@@ -26,7 +26,6 @@ RUST = Path('native/crates/ehviewer-database/src/migrations/data.rs')
 KSP = Path('core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database')
 SPECS = Path('core/data/src/commonMain/kotlin/com/ehviewer/core/database/DatabaseMigrations.kt')
 DECLARATIONS = Path('core/data/src/commonMain/kotlin/com/ehviewer/core/database/Database.kt')
-REGISTRATION = Path('app/src/main/kotlin/com/hippo/ehviewer/EhDB.kt')
 COMPILER = 'androidx.room:room-compiler:2.8.4'
 NAMES = {'EhDatabase': 'Eh', 'SearchDatabase': 'Search'}
 IMPL = re.compile(r'^(EhDatabase|SearchDatabase)_AutoMigration_(\d+)_(\d+)_Impl\.kt$')
@@ -200,14 +199,20 @@ def ksp_files() -> dict[str, str] | None:
 
 
 def declared() -> set[tuple[str, int, int]]:
-    """AutoMigration declarations plus the manual 17->18 registered in EhDB."""
+    """AutoMigration declarations plus the manual 17->18.
+
+    EhDB registered Schema17to18 with Room until C2 slice 2; since then
+    ehviewer-storage opens both databases and runs it from the Rust data. The
+    class must stay declared; the frozen hash of DatabaseMigrations.kt binds its
+    body.
+    """
     text = (ROOT / DECLARATIONS).read_text(encoding='utf-8')
     pairs = set()
     for block, name in re.findall(r'(@Database\((?:.|\n)*?\))\s*(?:@\w+(?:\([^)]*\))?\s*)*abstract class (\w+)', text):
         for start, end in re.findall(r'AutoMigration\(from = (\d+), to = (\d+)', block):
             pairs.add((name, int(start), int(end)))
-    if (ROOT / REGISTRATION).read_text(encoding='utf-8').count('addMigrations(Schema17to18())') != 2:
-        fail('Schema17to18 registration changed')
+    if (ROOT / SPECS).read_text(encoding='utf-8').count('class Schema17to18 : Migration(17, 18)') != 1:
+        fail('Schema17to18 declaration changed')
     pairs.add(('EhDatabase', 17, 18))
     return pairs
 

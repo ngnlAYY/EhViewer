@@ -372,6 +372,14 @@ Not done: the application does not call the crate yet, so there was no device
 run.
 Not run: CI.
 
+Repair, room-migrations lane: C2 slice 2 removed the Room registration in
+`EhDB.kt` that the lane counted, and that slice did not re-run the native
+sweep, so `--check` failed from `7b077c491` on; the C3 slice 1 sweep found it.
+Rust now runs `Schema17to18` for both databases from the lane's data, so the
+lane requires the class declaration instead, and the frozen hash of
+`DatabaseMigrations.kt` still binds its body. A copy without the declaration
+is rejected, and the lane passes again.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

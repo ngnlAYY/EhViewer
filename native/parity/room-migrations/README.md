@@ -3,8 +3,11 @@
 Binds `ehviewer_database::migrations` to the migrations Room registers.
 
 `EhDatabase` declares auto-migrations 4→17 and 18→25 in `Database.kt`.
-`SearchDatabase` declares 1→2. `EhDB` registers the manual `Schema17to18` with
-`addMigrations`, for the live database and for `importDB`'s temporary one.
+`SearchDatabase` declares 1→2. Until C2 slice 2, `EhDB` registered the manual
+`Schema17to18` with `addMigrations`, for the live database and for
+`importDB`'s temporary one. Since then `ehviewer-storage` opens both and runs
+it from this lane's Rust data. The lane requires the `Schema17to18` class in
+`DatabaseMigrations.kt`, whose frozen hash binds its body.
 room-compiler 2.8.4 generates each auto-migration as
 `*_AutoMigration_<from>_<to>_Impl.kt` under
 `core/data/build/generated/ksp/android/androidMain/`. Its `migrate` runs:
@@ -46,7 +49,7 @@ must equal what the evidence generates.
   - rows from version 4 come through every data step;
   - foreign-key violations and failing statements roll back.
 
-## Failed attempt
+## Failed attempts
 
 The first extractor matched `execSQL(connection, …)`, a form the generated code
 never uses. It kept only the spec bodies and foreign-key checks. `--check`
@@ -54,6 +57,10 @@ passed because it compared the extraction with itself. Migrating every
 retained version exposed it: `UPDATE HISTORY SET FAVORITE_SLOT …` ran before
 the column existed. The extractor now matches `connection.execSQL` and rejects
 unrecognized lines.
+
+C2 slice 2 (`7b077c491`) removed `EhDB`'s Room registration without re-running
+this lane. The check counted that registration, so `--check` failed from that
+commit until the declaration check replaced it.
 
 ## Limits
 
