@@ -48,7 +48,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// Read-only connection; `immutable` URI only when no sidecar can hold state.
-fn open(path: &Path) -> Result<Connection, Error> {
+fn connect(path: &Path) -> Result<Connection, Error> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let sidecar = |suffix: &str| {
         let mut name = OsString::from(path.as_os_str());
@@ -84,7 +84,40 @@ fn immutable_uri(path: &Path) -> Option<String> {
     Some(uri)
 }
 
+/// An identified read-only connection to a database copy.
+pub struct ReadOnlyCopy {
+    connection: Connection,
+    schema: &'static Schema,
+}
+
+impl ReadOnlyCopy {
+    /// The exact retained descriptor this copy was identified as.
+    #[must_use]
+    pub fn schema(&self) -> &'static Schema {
+        self.schema
+    }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.connection
+    }
+}
+
+impl fmt::Debug for ReadOnlyCopy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ReadOnlyCopy([redacted])")
+    }
+}
+
 /// Identify a caller-supplied database copy without modifying it.
+///
+/// # Errors
+///
+/// As [`open`].
+pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error> {
+    open(path, database).map(|copy| copy.schema)
+}
+
+/// Identify a caller-supplied database copy and keep its read-only connection.
 ///
 /// The connection is read-only and never creates a missing file. Like Room, the
 /// version selects the expected identity; two versions that share one identity
@@ -98,8 +131,8 @@ fn immutable_uri(path: &Path) -> Option<String> {
 ///
 /// Returns a redacted [`Error`] when the copy cannot be opened or read, its
 /// version is not retained, or its Room identity is absent or different.
-pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error> {
-    let connection = open(path)?;
+pub fn open(path: &Path, database: Database) -> Result<ReadOnlyCopy, Error> {
+    let connection = connect(path)?;
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|_| Error::Unreadable)?;
@@ -131,6 +164,9 @@ pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error
     match matches {
         None => Err(Error::MissingIdentity),
         Some(false) => Err(Error::IdentityMismatch),
-        Some(true) => Ok(expected),
+        Some(true) => Ok(ReadOnlyCopy {
+            connection,
+            schema: expected,
+        }),
     }
 }

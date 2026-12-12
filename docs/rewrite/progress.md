@@ -68,7 +68,10 @@ sidecars beside a closed WAL-mode copy; quiescent copies now open `immutable`.
 Slice 2: Room's legacy identity hash is reproduced from the original
 declarations (algorithm transcribed from room-compiler 2.8.4 bytecode) and
 cross-checked against Room-generated pairs for EhDatabase 24/25 and
-SearchDatabase 2; inspection accepts it like Room. Open F1 gaps:
+SearchDatabase 2; inspection accepts it like Room. Slice 3: quick searches, filters and download
+labels are read through the verbatim Room-generated DAO SQL and column mapping
+(Kotlin `toInt()` wrapping, `FilterMode` ordinals); storage classes Room never
+writes fail closed instead of `CursorWindow` coercion. Open F1 gaps:
 missing-identity schema validation fails closed; no write path, transaction,
 migration, settings/backup import or device run yet.
 
