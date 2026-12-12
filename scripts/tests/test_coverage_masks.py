@@ -5,6 +5,7 @@ from pathlib import Path
 
 CI = Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
 OWNERS = (
+    "preview_paging", "gallery_actions", "display_rules",
     "recovery_persistence", "reader_navigation", "thumbnail_flow",
     "quick_search", "list_order", "favorite_batch",
     "download_startup", "catalog_state", "label_rules", "entry_actions",

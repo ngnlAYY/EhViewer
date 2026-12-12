@@ -637,3 +637,36 @@ APK 验收曾发现同次调用中的 lint…Release 触发仓库已有的 unive
 证据：`/tmp/ehviewer-round4-{rust-tests,jni,coverage,clippy,rustdoc,script-tests}.log`、`/tmp/ehviewer-round4-reader-coverage-final.log`、`/tmp/ehviewer-round4-android-rebuild.log`、`/tmp/ehviewer-round4-lint.log`、`/tmp/ehviewer-round4-artifacts.json`、`/tmp/ehviewer-round4-frozen-source.json` 与 `/tmp/ehviewer-round4-source-check.json`。复现入口为 `scripts/test_followup_jni.sh` 和 `scripts/check_followup_coverage.py`。本批变更留在工作区，未安装 APK。
 
 后续优先级为详情预览整数分页、评论/标签动作与评分显示、设置和轻量显示规则。阅读器连续布局/动画、Coil/SAF/Room 引擎继续保留平台职责；`native/` 不恢复开发。
+
+## 2026-12-11：第五批实施记录（剩余可迁规则）
+
+基线 `10ad46726`。用户要求把审查列出的剩余可迁规则全部迁入现有应用，`native/` 与完整 Rust 应用继续暂停。新增 `preview_paging`、`gallery_actions`、`display_rules` 三个 domain owner，四个 JNI V1 导出（`nativePreviewPagingV1`、`nativeGalleryActionsV1`、`nativeCommentAnchorV1`、`nativeDisplayRulesV1`），全部使用 Int/UTF-16 原始帧，不新增 CBOR 合约。
+
+### 迁移内容与保留职责
+
+- **详情预览分页**：refresh key 截断、Refresh/Prepend/Append 的 offset/limit、end 上界、prev/next key、itemsBefore/itemsAfter，以及缺失位置到预览页号的首次出现顺序去重进入 Rust；全部按 Java Int 环绕运算。pageSize 为 0 且存在缺失位置时仍抛 `ArithmeticException("/ by zero")`，并保持在 `runSuspendCatching` 内变成 `LoadResult.Error`。窗口计算仍在 catch 之外，缺页计划在其内，与原顺序一致。`PagingUtils` 中仅被详情页使用的三个旧函数删除，`foldToLoadResult` 保留。Paging 对象、previewPagesMap、parMap 并发、预取和 requireNotNull 路径留在 Android。
+- **评论动作**：菜单资格与顺序（复制、屏蔽、编辑、投票/取消、查看投票）、投票值、投票成功提示种类、投票状态文本的逗号拆分（保留空段）、JVM 空白 trim 与最后 ASCII 空格切分进入 Rust。空白分类由 Kotlin `Char::isWhitespace` 观察后传入。`#c` 锚点按 Kotlin `toLongOrNull` 语义（可选符号、`Character.digit` 数字事实、Long 溢出）解析并返回首个匹配下标；非锚点继续走原导航。投票后先刷新评论、刷新成功才提示的服务器权威顺序不变。
+- **标签动作**：首个冒号之后的原始值、"复制翻译"条件（原始值与翻译逐 UTF-16 单位不等）、登录后按 None/Up/Down 给出投票或撤回及其票值进入 Rust；资源文字、对话框、过滤器写入与网络执行保留。标签投票后仍用服务器返回的 tagGroups 重建详情。
+- **评分显示**：显示档位 `(rating*2).roundToInt()` 以 Java `Math.round(float)` 位级算法移植，NaN 仍抛 `IllegalArgumentException("Cannot round NaN value.")`；评分对话框最小值 `coerceAtLeast(0.5f)` 保留 NaN 与原始位。请求 planner 的 ceil 取整（`net/gallery/request.rs`）未改动，两种取整继续分属不同职责。
+- **归档列表**：普通/H@H 分组（各自保持源顺序）、`org` 原图标签、普通下载 `Free!` 与 H@H `Free` 两种免费标记进入 Rust；资源文字与网格布局保留。
+- **下载排序 flag**：`flag` 编码与 `from(flag)` 解码（`(flag and 0xF) shr 1`、非法字段回落 TIME、`flag shr 4 == 1` 分组）进入 Rust。`Settings` 初始化可能早于 `System.loadLibrary`（`EhApplication.onCreate` 先在 IO 协程读取 Settings），因此默认值改为常量 `SortMode.DEFAULT_FLAG = 5`，由 JVM 测试、host JNI oracle 与设备测试源码钉住 Rust 编码结果。
+
+### 评估后未迁移
+
+- **收藏十槽默认名与计数和**：解析器桥接已强制十个分类与十个计数，剩余规则只有 `sum()` 与 `"Favorites $it"` 默认名；后者在 Settings 初始化时求值，同样可能早于原生库加载。为单个求和新增 JNI 或修改既有收藏 CBOR 黄金合约收益不足，保留 Kotlin。
+- **SessionController 请求代次**：锁、`NonCancellable` 与 token 消费顺序风险高于收益，维持原状。
+- `SortMode.comparator`、`DownloadsFilterState.take` 链与 `StringUtils.unescapeXml` 仍为清理候选，本批未删除。
+
+### 验证记录
+
+| 检查 | 结果 |
+| --- | --- |
+| Rust workspace / all features / integration / doctests | 652 项通过（原 634 + 新 18），0 失败 |
+| 独立覆盖率（check_followup_coverage.py） | preview_paging 85/85 行、10/10 函数；gallery_actions 206/206 行、22/22 函数；display_rules 129/129 行、16/16 函数；既有 15 个 follow-up owner 同时重跑通过 |
+| Host JNI oracle（test_followup_jni.sh） | 17 个 Java fixture 全部通过；新增三个对照原规则的 Java 实现：Int 窗口网格、500 组随机缺页、2 万余个随机 float 对照 `Math.round`、`Long.parseLong` 锚点、Kotlin 空白 split/trim |
+| JVM defaultDebug / marshmallowDebug | 各 488 项通过（原 474 + 新 14），0 失败、0 跳过；新测试以被替换的原 Kotlin 代码为 oracle、调用真实 host JNI 库 |
+| Rust 静态检查 | host workspace/all-features/all-targets Clippy `-D warnings`、rustdoc `-D warnings`、rustfmt 通过 |
+| JNI 导出 | CI 同款 JVM Symbol Check 通过；`jvm-v1-symbols.txt` 按 C locale 重新排序（上一批把 3 个符号追加在末尾，会使 CI 的排序 diff 失败）。四个 debug 分包（default/marshmallow × arm64-v8a/x86_64）的 V1 导出与清单逐项一致，Java 导出分别为 136/135，另各有 JNI_OnLoad |
+| Android lint | lintMarshmallowRelease 0 错误，仍为既有 2 个警告（arrays.xml:169 Typos、build.gradle.kts:37 ChromeOsAbiSupport） |
+| 格式 / 脚本 | 触及的 Kotlin 文件按 Spotless IDE hook 逐文件 ktfmt（Google style）；42 项 Python 脚本测试（含 42 个 coverage mask 同步）通过 |
+| 设备 | 新增 `GalleryDisplayDeviceTest` 源码（Android libcore 空白/数字/float 语义），两变体编译通过；adb 无设备，未执行 |

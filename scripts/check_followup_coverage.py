@@ -5,6 +5,9 @@ except ImportError:
     from check_p3_coverage import main
 
 OWNERS = (
+    ("eh_domain", "preview_paging", "crates/domain/src/preview_paging.rs"),
+    ("eh_domain", "gallery_actions", "crates/domain/src/gallery_actions.rs"),
+    ("eh_domain", "display_rules", "crates/domain/src/display_rules.rs"),
     ("eh_domain", "recovery_persistence", "crates/domain/src/recovery_persistence.rs"),
     ("eh_domain", "reader_navigation", "crates/domain/src/reader_navigation.rs"),
     ("eh_domain", "thumbnail_flow", "crates/domain/src/thumbnail_flow.rs"),

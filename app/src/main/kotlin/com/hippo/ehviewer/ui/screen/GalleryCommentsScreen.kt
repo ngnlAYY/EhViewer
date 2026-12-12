@@ -96,7 +96,15 @@ import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.launchIO
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.bridge.gallery.CommentAction
+import com.hippo.ehviewer.bridge.gallery.CommentVoteMessage
+import com.hippo.ehviewer.bridge.gallery.NOT_COMMENT_ANCHOR
+import com.hippo.ehviewer.bridge.gallery.commentActions
+import com.hippo.ehviewer.bridge.gallery.commentAnchorIndex
 import com.hippo.ehviewer.bridge.gallery.commentLinks
+import com.hippo.ehviewer.bridge.gallery.commentVote
+import com.hippo.ehviewer.bridge.gallery.commentVoteMessage
+import com.hippo.ehviewer.bridge.gallery.commentVoteStatusRows
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhFilter.remember
 import com.hippo.ehviewer.client.EhUrl
@@ -256,16 +264,7 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
     }
 
     suspend fun showCommentVoteStatus(status: String) {
-      val data =
-        status.split(',').map {
-          val str = it.trim()
-          val index = str.lastIndexOf(' ')
-          if (index < 0) {
-            str to ""
-          } else {
-            str.substring(0, index).trim() to str.substring(index + 1).trim()
-          }
-        }
+      val data = commentVoteStatusRows(status)
       // Wait cancellation
       showNoButton<Unit> {
         Column {
@@ -369,17 +368,18 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
             suspend fun voteComment(comment: GalleryComment, isUp: Boolean) {
               galleryDetail
                 .runSuspendCatching {
-                  EhEngine.voteComment(apiUid, apiKey, gid, token, comment.id, if (isUp) 1 else -1)
+                  EhEngine.voteComment(apiUid, apiKey, gid, token, comment.id, commentVote(isUp))
                     .also {
                       refreshComment(true)
                     }
                 }
                 .onSuccess { result ->
                   snackbar(
-                    if (isUp) {
-                      if (0 != result.vote) voteUpSucceed else cancelVoteUpSucceed
-                    } else {
-                      if (0 != result.vote) voteDownSucceed else cancelVoteDownSucceed
+                    when (commentVoteMessage(isUp, result.vote)) {
+                      CommentVoteMessage.VOTED_UP -> voteUpSucceed
+                      CommentVoteMessage.CANCELLED_UP -> cancelVoteUpSucceed
+                      CommentVoteMessage.VOTED_DOWN -> voteDownSucceed
+                      CommentVoteMessage.CANCELLED_DOWN -> cancelVoteDownSucceed
                     }
                   )
                 }
@@ -390,32 +390,27 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
 
             suspend fun doCommentAction(comment: GalleryComment) =
               awaitSelectAction {
-                onSelect(copyComment) {
-                  addTextToClipboard(comment.comment.parseAsHtml())
-                }
-                if (!comment.uploader && !comment.editable) {
-                  onSelect(blockCommenter) { showFilterCommenter(comment) }
-                }
-                if (comment.editable) {
-                  onSelect(editComment) {
-                    userComment = TextFieldValue(AnnotatedString.fromHtml(comment.comment))
-                    commentId = comment.id
-                    commenting = true
-                  }
-                }
-                if (comment.voteUpAble) {
-                  onSelect(if (comment.voteUpEd) cancelVoteUp else voteUp) {
-                    voteComment(comment, true)
-                  }
-                }
-                if (comment.voteDownAble) {
-                  onSelect(if (comment.voteDownEd) cancelVoteDown else voteDown) {
-                    voteComment(comment, false)
-                  }
-                }
-                if (!comment.voteState.isNullOrEmpty()) {
-                  onSelect(checkVoteStatus) {
-                    showCommentVoteStatus(comment.voteState!!)
+                commentActions(comment).forEach { action ->
+                  when (action) {
+                    CommentAction.COPY ->
+                      onSelect(copyComment) {
+                        addTextToClipboard(comment.comment.parseAsHtml())
+                      }
+                    CommentAction.BLOCK -> onSelect(blockCommenter) { showFilterCommenter(comment) }
+                    CommentAction.EDIT ->
+                      onSelect(editComment) {
+                        userComment = TextFieldValue(AnnotatedString.fromHtml(comment.comment))
+                        commentId = comment.id
+                        commenting = true
+                      }
+                    CommentAction.VOTE_UP -> onSelect(voteUp) { voteComment(comment, true) }
+                    CommentAction.CANCEL_VOTE_UP ->
+                      onSelect(cancelVoteUp) { voteComment(comment, true) }
+                    CommentAction.VOTE_DOWN -> onSelect(voteDown) { voteComment(comment, false) }
+                    CommentAction.CANCEL_VOTE_DOWN ->
+                      onSelect(cancelVoteDown) { voteComment(comment, false) }
+                    CommentAction.VOTE_STATUS ->
+                      onSelect(checkVoteStatus) { showCommentVoteStatus(comment.voteState!!) }
                   }
                 }
               }()
@@ -434,15 +429,12 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
               },
               onCardClick = { launch { doCommentAction(item) } },
               onUrlClick = {
-                if (it.startsWith("#c")) {
-                  it.substring(2).toLongOrNull()?.let { id ->
-                    val index = comments.comments.indexOfFirst { c -> c.id == id }
-                    if (index != -1) {
-                      launch { lazyListState.animateScrollToItem(index) }
-                    }
-                  }
-                } else {
+                val ids = LongArray(comments.comments.size) { index -> comments.comments[index].id }
+                val index = commentAnchorIndex(it, ids)
+                if (index == NOT_COMMENT_ANCHOR) {
                   if (!jumpToReaderByPage(it, galleryDetail)) if (!navWithUrl(it)) openBrowser(it)
+                } else if (index >= 0) {
+                  launch { lazyListState.animateScrollToItem(index) }
                 }
               },
               processComment = { c, ig -> processComment(c, ig) },

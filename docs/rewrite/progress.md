@@ -57,6 +57,17 @@ the 414 native files and prior three batches are preserved.
 Next audit candidates are detail-preview integer paging, comment/tag/rating UI
 policies, and settings/display rules. These are not part of the fourth batch;
 full Rust application development stays paused.
+
+Fifth batch (2026-12-11): the operator asked to migrate every remaining rule the
+audit judged worthwhile. Three new owners (`preview_paging`, `gallery_actions`,
+`display_rules`) and four JNI V1 endpoints now carry detail-preview paging,
+comment/tag action menus, vote-status rows, comment anchors, rating buckets,
+archive option labels and download sort flags. Favorite slot defaults/sums and
+SessionController generations were evaluated and left in Kotlin. Validation:
+652 Rust tests, 488 JVM tests per flavor, 100% line/function coverage per new
+owner, 17 host JNI oracles, lint with the two existing warnings, and four
+ARM64/x86_64 debug APKs with exact V1 exports (136/135 Java exports). Device
+test sources compile; no device was connected.
 See the 2026-10-29 audit and implementation record in the
 [migration boundary audit](../audits/rust-migration-2026-10-06.md).
 

@@ -82,7 +82,6 @@ import com.ehviewer.core.model.GalleryPreview
 import com.ehviewer.core.model.GalleryTagGroup
 import com.ehviewer.core.model.TagNamespace
 import com.ehviewer.core.model.V2GalleryPreview
-import com.ehviewer.core.model.VoteStatus
 import com.ehviewer.core.ui.component.CrystalCard
 import com.ehviewer.core.ui.component.FastScrollLazyVerticalGrid
 import com.ehviewer.core.ui.component.FilledTertiaryIconButton
@@ -105,7 +104,15 @@ import com.ehviewer.core.util.withIOContext
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.bridge.gallery.PreviewLoad
+import com.hippo.ehviewer.bridge.gallery.TagAction
 import com.hippo.ehviewer.bridge.gallery.extractGalleryTitle
+import com.hippo.ehviewer.bridge.gallery.missingPreviewPages
+import com.hippo.ehviewer.bridge.gallery.previewRefreshKey
+import com.hippo.ehviewer.bridge.gallery.previewWindow
+import com.hippo.ehviewer.bridge.gallery.tagMenu
+import com.hippo.ehviewer.bridge.ratingAtLeastHalf
+import com.hippo.ehviewer.bridge.ratingBucket
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhFilter.remember
 import com.hippo.ehviewer.client.EhUrl
@@ -144,9 +151,6 @@ import com.hippo.ehviewer.ui.tools.awaitSelectAction
 import com.hippo.ehviewer.ui.tools.awaitSelectItem
 import com.hippo.ehviewer.ui.tools.dialog
 import com.hippo.ehviewer.ui.tools.foldToLoadResult
-import com.hippo.ehviewer.ui.tools.getClippedRefreshKey
-import com.hippo.ehviewer.ui.tools.getLimit
-import com.hippo.ehviewer.ui.tools.getOffset
 import com.hippo.ehviewer.ui.tools.showNoButton
 import com.hippo.ehviewer.util.FavouriteStatusRouter
 import com.hippo.ehviewer.util.addTextToClipboard
@@ -155,7 +159,6 @@ import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import io.ktor.http.encodeURLParameter
 import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -717,7 +720,7 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
         return@launchIO
       }
       val pendingRating =
-        awaitResult(galleryDetail.rating.coerceAtLeast(.5f), title = R.string.rate) {
+        awaitResult(ratingAtLeastHalf(galleryDetail.rating), title = R.string.rate) {
           Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -728,7 +731,7 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
             GalleryRatingBar(
               rating = expectedValue,
               onRatingChange = {
-                expectedValue = it.coerceAtLeast(.5f)
+                expectedValue = ratingAtLeastHalf(it)
                 text = getRatingText(expectedValue)
               },
             )
@@ -786,38 +789,33 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
       tagGroups = tags,
       onTagClick = ::search,
       onTagLongClick = { tag, translation, vote ->
-        val rawValue = tag.substringAfter(':')
         launchIO {
+          val menu = tagMenu(tag, translation, galleryDetail.apiUid >= 0, vote)
           awaitSelectAction {
-            onSelect(ctx.getString(R.string.search_bar_hint, tag)) {
-              withUIContext { search(tag) }
-            }
-            onSelect(copy) {
-              addTextToClipboard(tag)
-            }
-            if (rawValue != translation) {
-              onSelect(copyTrans) {
-                addTextToClipboard(translation)
-              }
-            }
-            onSelect(showDefine) {
-              openBrowser(EhUrl.getTagDefinitionUrl(rawValue))
-            }
-            onSelect(addFilter) {
-              awaitConfirmationOrCancel {
-                Text(text = stringResource(R.string.filter_the_tag, tag))
-              }
-              Filter(FilterMode.TAG, tag).remember()
-              snackbar(filterAdded)
-            }
-            if (galleryDetail.apiUid >= 0) {
-              when (vote) {
-                VoteStatus.None -> {
-                  onSelect(upTag) { galleryDetail.voteTag(tag, 1) }
-                  onSelect(downTag) { galleryDetail.voteTag(tag, -1) }
-                }
-                VoteStatus.Up -> onSelect(withDraw) { galleryDetail.voteTag(tag, -1) }
-                VoteStatus.Down -> onSelect(withDraw) { galleryDetail.voteTag(tag, 1) }
+            menu.actions.forEach { (action, value) ->
+              when (action) {
+                TagAction.SEARCH ->
+                  onSelect(ctx.getString(R.string.search_bar_hint, tag)) {
+                    withUIContext { search(tag) }
+                  }
+                TagAction.COPY -> onSelect(copy) { addTextToClipboard(tag) }
+                TagAction.COPY_TRANSLATION ->
+                  onSelect(copyTrans) { addTextToClipboard(translation) }
+                TagAction.DEFINITION ->
+                  onSelect(showDefine) {
+                    openBrowser(EhUrl.getTagDefinitionUrl(menu.rawValue))
+                  }
+                TagAction.FILTER ->
+                  onSelect(addFilter) {
+                    awaitConfirmationOrCancel {
+                      Text(text = stringResource(R.string.filter_the_tag, tag))
+                    }
+                    Filter(FilterMode.TAG, tag).remember()
+                    snackbar(filterAdded)
+                  }
+                TagAction.VOTE_UP -> onSelect(upTag) { galleryDetail.voteTag(tag, value) }
+                TagAction.VOTE_DOWN -> onSelect(downTag) { galleryDetail.voteTag(tag, value) }
+                TagAction.WITHDRAW -> onSelect(withDraw) { galleryDetail.voteTag(tag, value) }
               }
             }
           }()
@@ -835,9 +833,16 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
   }
 }
 
+private fun PagingSource.LoadParams<Int>.previewLoad() =
+  when (this) {
+    is PagingSource.LoadParams.Refresh -> PreviewLoad.REFRESH
+    is PagingSource.LoadParams.Prepend -> PreviewLoad.PREPEND
+    is PagingSource.LoadParams.Append -> PreviewLoad.APPEND
+  }
+
 @StringRes
 private fun getRatingText(rating: Float): Int =
-  when ((rating * 2).roundToInt()) {
+  when (ratingBucket(rating)) {
     1 -> R.string.rating1
     2 -> R.string.rating2
     3 -> R.string.rating3
@@ -873,18 +878,14 @@ private fun GalleryDetail.collectPreviewItems() =
         ) {
           object : PagingSource<Int, GalleryPreview>() {
             override fun getRefreshKey(state: PagingState<Int, GalleryPreview>) =
-              state.getClippedRefreshKey()
+              previewRefreshKey(state.anchorPosition, state.config.initialLoadSize)
 
             override suspend fun load(params: LoadParams<Int>): LoadResult<Int, GalleryPreview> =
               withIOContext {
                 val key = params.key ?: 0
-                val up = getOffset(params, key, pages)
-                val end = (up + getLimit(params, key) - 1).coerceAtMost(pages - 1)
+                val window = previewWindow(params.previewLoad(), key, params.loadSize, pages)
                 runSuspendCatching {
-                  (up..end)
-                    .filterNot { it in previewPagesMap }
-                    .map { it / pageSize }
-                    .toSet()
+                  missingPreviewPages(pageSize, window) { it in previewPagesMap }
                     .parMap(concurrency = Settings.multiThreadDownload.value) { page ->
                       val url = EhUrl.getGalleryDetailUrl(gid, token, page)
                       EhEngine.getPreviewList(url).previews
@@ -897,10 +898,14 @@ private fun GalleryDetail.collectPreviewItems() =
                     }
                 }
                   .foldToLoadResult {
-                    val r = (up..end).map { requireNotNull(previewPagesMap[it]) }
-                    val prevK = if (up <= 0 || r.isEmpty()) null else up
-                    val nextK = if (end == pages - 1) null else end + 1
-                    LoadResult.Page(r, prevK, nextK, up, pages - end - 1)
+                    val r = (window.start..window.end).map { requireNotNull(previewPagesMap[it]) }
+                    LoadResult.Page(
+                      r,
+                      window.previous,
+                      window.next,
+                      window.itemsBefore,
+                      window.itemsAfter,
+                    )
                   }
               }
 

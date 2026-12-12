@@ -8,10 +8,10 @@ mkdir -p "$probe"
 cc -shared -o "$probe/libehviewer-host.so" \
   -Wl,--whole-archive target/debug/libehviewer_rust.a \
   -Wl,--no-whole-archive -ldl -lpthread -lm
-for fixture in RecoveryMapping DownloadFiles UpdatePackage CommentDisplay DownloadStartup CatalogState LabelRules EntryActions QuickSearchEdit ListOrder FavoriteBatch RecoveryPersistence ReaderNavigation ThumbnailFlow; do
+for fixture in RecoveryMapping DownloadFiles UpdatePackage CommentDisplay DownloadStartup CatalogState LabelRules EntryActions QuickSearchEdit ListOrder FavoriteBatch RecoveryPersistence ReaderNavigation ThumbnailFlow PreviewPaging GalleryActions DisplayRules; do
   javac -d "$probe" "$root/scripts/fixtures/${fixture}JniSmoke.java"
 done
-for class in download.RecoveryMapping files.DownloadFiles updater.UpdatePackage gallery.CommentDisplay download.DownloadStartup gallery.CatalogState download.LabelRules download.EntryActions gallery.QuickSearchEdit library.ListOrder gallery.FavoriteBatch download.RecoveryPersistence reader.ReaderNavigation files.ThumbnailFlow; do
+for class in download.RecoveryMapping files.DownloadFiles updater.UpdatePackage gallery.CommentDisplay download.DownloadStartup gallery.CatalogState download.LabelRules download.EntryActions gallery.QuickSearchEdit library.ListOrder gallery.FavoriteBatch download.RecoveryPersistence reader.ReaderNavigation files.ThumbnailFlow gallery.PreviewPaging gallery.GalleryActions DisplayRules; do
   java --enable-native-access=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED \
     -cp "$probe" "com.hippo.ehviewer.bridge.${class}BridgeKt" \
     "$probe/libehviewer-host.so" crates/domain/test_data
