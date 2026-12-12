@@ -10,9 +10,8 @@
 //! stored values.
 
 use crate::{
-    inspection::ReadOnlyCopy,
     library::{self, Gallery},
-    query::{self, Error, redacted_debug},
+    query::{self, Error, Store, redacted_debug},
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
@@ -102,8 +101,8 @@ fn dirname_row(row: &Row<'_>) -> Result<Dirname, Corrupt> {
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn downloads(copy: &ReadOnlyCopy) -> Result<Vec<Download>, Error> {
-    query::rows(copy, Database::Eh, DOWNLOAD_LIST, [], download_row)
+pub fn downloads(store: &Store) -> Result<Vec<Download>, Error> {
+    query::rows(store, Database::Eh, DOWNLOAD_LIST, [], download_row)
 }
 
 /// The relation query for one batch: Room's `appendPlaceholders` text.
@@ -163,8 +162,8 @@ fn relations(connection: &Connection, keys: &[i64]) -> Result<Relations, Error> 
 ///
 /// A redacted [`Error`]; a download whose gallery row is missing is
 /// [`Error::Corrupt`] (Room throws). No partial list is returned.
-pub fn download_infos(copy: &ReadOnlyCopy) -> Result<Vec<DownloadInfo>, Error> {
-    let connection = query::current(copy, Database::Eh)?;
+pub fn download_infos(store: &Store) -> Result<Vec<DownloadInfo>, Error> {
+    let connection = query::current(store, Database::Eh)?;
     let transaction = connection
         .unchecked_transaction()
         .map_err(|_| Error::Unreadable)?;
@@ -196,8 +195,8 @@ pub fn download_infos(copy: &ReadOnlyCopy) -> Result<Vec<DownloadInfo>, Error> {
         .collect()
 }
 
-fn group_counts(copy: &ReadOnlyCopy, sql: &str, key: &str) -> Result<Vec<GroupCount>, Error> {
-    let rows = query::rows(copy, Database::Eh, sql, [], |row| {
+fn group_counts(store: &Store, sql: &str, key: &str) -> Result<Vec<GroupCount>, Error> {
+    let rows = query::rows(store, Database::Eh, sql, [], |row| {
         Ok(GroupCount {
             key: room_values::nullable_text(row, key)?,
             count: room_values::int(row, "COUNT")?,
@@ -217,8 +216,8 @@ fn group_counts(copy: &ReadOnlyCopy, sql: &str, key: &str) -> Result<Vec<GroupCo
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn count_by_label(copy: &ReadOnlyCopy) -> Result<Vec<GroupCount>, Error> {
-    group_counts(copy, COUNT_BY_LABEL, "LABEL")
+pub fn count_by_label(store: &Store) -> Result<Vec<GroupCount>, Error> {
+    group_counts(store, COUNT_BY_LABEL, "LABEL")
 }
 
 /// One emission of `DownloadsDao.countByArtist()`: most downloads first.
@@ -226,8 +225,8 @@ pub fn count_by_label(copy: &ReadOnlyCopy) -> Result<Vec<GroupCount>, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn count_by_artist(copy: &ReadOnlyCopy) -> Result<Vec<GroupCount>, Error> {
-    group_counts(copy, COUNT_BY_ARTIST, "ARTIST")
+pub fn count_by_artist(store: &Store) -> Result<Vec<GroupCount>, Error> {
+    group_counts(store, COUNT_BY_ARTIST, "ARTIST")
 }
 
 /// `DownloadDirnameDao.load(gid)`.
@@ -235,8 +234,8 @@ pub fn count_by_artist(copy: &ReadOnlyCopy) -> Result<Vec<GroupCount>, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn dirname(copy: &ReadOnlyCopy, gid: i64) -> Result<Option<Dirname>, Error> {
-    query::first(copy, Database::Eh, DIRNAME_LOAD, [gid], dirname_row)
+pub fn dirname(store: &Store, gid: i64) -> Result<Option<Dirname>, Error> {
+    query::first(store, Database::Eh, DIRNAME_LOAD, [gid], dirname_row)
 }
 
 /// `DownloadDirnameDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s scan.
@@ -244,6 +243,6 @@ pub fn dirname(copy: &ReadOnlyCopy, gid: i64) -> Result<Option<Dirname>, Error> 
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn dirnames(copy: &ReadOnlyCopy) -> Result<Vec<Dirname>, Error> {
-    query::rows(copy, Database::Eh, DIRNAME_LIST, [], dirname_row)
+pub fn dirnames(store: &Store) -> Result<Vec<Dirname>, Error> {
+    query::rows(store, Database::Eh, DIRNAME_LIST, [], dirname_row)
 }

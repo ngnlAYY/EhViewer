@@ -69,10 +69,36 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `SQLite` is built with `SQLITE_ENABLE_ICU`), ported from `SQLite` 3.55.0's
   `icuLikeCompare` with Unicode 16.0.0 simple case folding. Proven against the C
   code and ICU 76 by [the icu-like lane](../../parity/icu-like/README.md).
-- `query`: the redacted `Error` shared by every reader and the runners that
-  require the copy to be the current schema of its database.
+- `query`: the `Store` (an identified connection; `ReadOnlyCopy` and
+  `Writer` dereference to it, so readers take either), the redacted `Error`
+  shared by every reader and writer and the runners that require the store to
+  be the current schema of its database.
+- `writer`: `open(path, database, journal)` identifies a caller-supplied copy
+  like `inspection` (no create, no write), accepts only the current version
+  (`NotCurrent`: Room would migrate first) and a writable file (`ReadOnly`),
+  then applies the platform build defaults the bundled engine lacks and Room's
+  connection settings in Room's order: `foreign_keys` off,
+  `legacy_alter_table` and `secure_delete` on, the framework's 2,500 ms busy
+  timeout raised to 3,000 ms, `journal_mode` WAL with `synchronous` NORMAL
+  (`JournalMode::Truncate`: TRUNCATE with FULL, low-RAM devices), then
+  `foreign_keys` on for `EhDatabase` only (generated `onOpen`) and the
+  invalidation tracker's `temp_store = MEMORY` and `recursive_triggers`.
+  Each DAO write is one `BEGIN IMMEDIATE` transaction
+  (`performSuspending(db, false, true)`), rolled back on any error.
+- `lists` writes: `insert_*` (single returns the row id), `update_*`,
+  `delete_*` and `fill_*_positions` bind the generated `INSERT OR ABORT`,
+  `UPDATE OR ABORT`, `DELETE … WHERE _id = ?` and `fill` statements exactly
+  like the KSP adapters; list calls are all-or-nothing. `remove_quick_search`,
+  `remove_download_label`, `add_download_label` and `add_filter` are the
+  `EhDB` operations, one transaction per DAO call like the original;
+  `add_filter` inserts when `load` finds nothing or fails (`runCatching`).
+  Constraint failures are `Constraint` (Room's `SQLiteConstraintException`),
+  everything else `Unwritable`.
 - `room_values` (private): Room's statement getters with fail-closed storage
   classes.
+- `room_writes` (private): `EntityInsertAdapter`/`EntityDeleteOrUpdateAdapter`
+  stepping (prepare once, step per entity) and `insertAndReturnId`
+  (`changes() == 0` answers `-1`).
 
 ## Read-only contract
 
@@ -83,6 +109,13 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 - A copy with a sidecar opens plainly read-only so committed WAL frames are read
   without checkpointing; `SQLite` may create a missing `-shm`.
 - Callers must copy live databases first; nothing here discovers application paths.
+
+## Write contract
+
+- `writer::open` also never creates a missing file; it writes nothing before the
+  copy is identified as the current version. Switching to WAL may then create
+  `-wal`/`-shm` sidecars. Only copies are opened; nothing here touches live
+  data or migrates.
 
 ## Differences from Room
 
@@ -100,10 +133,13 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   defines it, so the repository's `.cargo/config.toml` sets
   `LIBSQLITE3_FLAGS=-USQLITE_ENABLE_FTS3_PARENTHESIS`; `inspection` refuses every
   connection with `Error::Engine` when a build still has it.
-  Other platform build flags matter for write slices: `SQLITE_DEFAULT_AUTOVACUUM=1`,
-  `SQLITE_SECURE_DELETE` and `SQLITE_DEFAULT_LEGACY_ALTER_TABLE`.
-- Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`).
-  Inspection does not depend on it; write slices must set the pragma explicitly.
+  The platform's `SQLITE_SECURE_DELETE` and `SQLITE_DEFAULT_LEGACY_ALTER_TABLE`
+  are applied per connection by `writer`; `SQLITE_DEFAULT_AUTOVACUUM=1` only
+  affects newly created files, which no slice creates yet.
+- Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`);
+  `writer` turns it off first and back on only where Room's `onOpen` does.
+  The framework's `android_metadata` table, locale collators,
+  `journal_size_limit` and `wal_autocheckpoint` are not reproduced yet.
 
 ## Gates
 
@@ -111,11 +147,16 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
 `tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
-a valid identity; `src/icu_like/tests.rs` replays the C differential cases and
+a valid identity; `tests/list_writes.rs` writes through `writer` and reads
+back; `src/writer/tests.rs` reads the applied pragmas and holds a second
+connection against the `BEGIN IMMEDIATE` lock and busy timeout;
+`src/room_writes/tests.rs` covers `-1` from an ignored insert;
+`src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
 coverage ≥95% for `src/downloads/mod.rs`, `src/icu_like/mod.rs`,
 `src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
-`src/paging/mod.rs`, `src/query/mod.rs` and `src/room_values/mod.rs`
+`src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
+`src/room_writes/mod.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;
 not device-verified.

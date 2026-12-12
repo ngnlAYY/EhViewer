@@ -8,8 +8,7 @@
 //! values.
 
 use crate::{
-    inspection::ReadOnlyCopy,
-    query::{self, Error, redacted_debug},
+    query::{self, Error, Store, redacted_debug},
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
@@ -112,20 +111,20 @@ fn time_row(row: &Row<'_>) -> Result<TimeRecord, Corrupt> {
 }
 
 fn rows<T>(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     sql: &str,
     map: impl Fn(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Vec<T>, Error> {
-    query::rows(copy, Database::Eh, sql, [], map)
+    query::rows(store, Database::Eh, sql, [], map)
 }
 
 fn first<T>(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     sql: &str,
     params: impl Params,
     map: impl FnOnce(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Option<T>, Error> {
-    query::first(copy, Database::Eh, sql, params, map)
+    query::first(store, Database::Eh, sql, params, map)
 }
 
 /// `GalleryDao.load(gid)`.
@@ -133,8 +132,8 @@ fn first<T>(
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn gallery(copy: &ReadOnlyCopy, gid: i64) -> Result<Option<Gallery>, Error> {
-    first(copy, GALLERY_LOAD, [gid], gallery_row)
+pub fn gallery(store: &Store, gid: i64) -> Result<Option<Gallery>, Error> {
+    first(store, GALLERY_LOAD, [gid], gallery_row)
 }
 
 /// `GalleryDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s table scan.
@@ -142,8 +141,8 @@ pub fn gallery(copy: &ReadOnlyCopy, gid: i64) -> Result<Option<Gallery>, Error> 
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn galleries(copy: &ReadOnlyCopy) -> Result<Vec<Gallery>, Error> {
-    rows(copy, GALLERY_LIST, gallery_row)
+pub fn galleries(store: &Store) -> Result<Vec<Gallery>, Error> {
+    rows(store, GALLERY_LIST, gallery_row)
 }
 
 /// `HistoryDao.list()`: history rows whose gallery exists, by `TIME`.
@@ -151,8 +150,8 @@ pub fn galleries(copy: &ReadOnlyCopy) -> Result<Vec<Gallery>, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn history(copy: &ReadOnlyCopy) -> Result<Vec<TimeRecord>, Error> {
-    rows(copy, HISTORY_LIST, time_row)
+pub fn history(store: &Store) -> Result<Vec<TimeRecord>, Error> {
+    rows(store, HISTORY_LIST, time_row)
 }
 
 /// `LocalFavoritesDao.list()`: favorites whose gallery exists, by `TIME`.
@@ -160,8 +159,8 @@ pub fn history(copy: &ReadOnlyCopy) -> Result<Vec<TimeRecord>, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn local_favorites(copy: &ReadOnlyCopy) -> Result<Vec<TimeRecord>, Error> {
-    rows(copy, LOCAL_FAVORITE_LIST, time_row)
+pub fn local_favorites(store: &Store) -> Result<Vec<TimeRecord>, Error> {
+    rows(store, LOCAL_FAVORITE_LIST, time_row)
 }
 
 /// One emission of `LocalFavoritesDao.count()`: every row, joined or not.
@@ -169,8 +168,8 @@ pub fn local_favorites(copy: &ReadOnlyCopy) -> Result<Vec<TimeRecord>, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn local_favorite_count(copy: &ReadOnlyCopy) -> Result<i32, Error> {
-    first(copy, LOCAL_FAVORITE_COUNT, [], |row| {
+pub fn local_favorite_count(store: &Store) -> Result<i32, Error> {
+    first(store, LOCAL_FAVORITE_COUNT, [], |row| {
         room_values::int(row, 0)
     })
     .map(Option::unwrap_or_default)
@@ -181,8 +180,8 @@ pub fn local_favorite_count(copy: &ReadOnlyCopy) -> Result<i32, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn is_local_favorite(copy: &ReadOnlyCopy, gid: i64) -> Result<bool, Error> {
-    first(copy, LOCAL_FAVORITE_CONTAINS, [gid], |row| {
+pub fn is_local_favorite(store: &Store, gid: i64) -> Result<bool, Error> {
+    first(store, LOCAL_FAVORITE_CONTAINS, [gid], |row| {
         room_values::int(row, 0).map(|exists| exists != 0)
     })
     .map(Option::unwrap_or_default)
@@ -193,8 +192,8 @@ pub fn is_local_favorite(copy: &ReadOnlyCopy, gid: i64) -> Result<bool, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn random_local_favorite(copy: &ReadOnlyCopy) -> Result<Option<Gallery>, Error> {
-    first(copy, LOCAL_FAVORITE_RANDOM, [], gallery_row)
+pub fn random_local_favorite(store: &Store) -> Result<Option<Gallery>, Error> {
+    first(store, LOCAL_FAVORITE_RANDOM, [], gallery_row)
 }
 
 /// `ProgressDao.getPage(gid)`; Room returns 0 when no row exists.
@@ -202,8 +201,9 @@ pub fn random_local_favorite(copy: &ReadOnlyCopy) -> Result<Option<Gallery>, Err
 /// # Errors
 ///
 /// A redacted [`Error`].
-pub fn progress_page(copy: &ReadOnlyCopy, gid: i64) -> Result<i32, Error> {
-    first(copy, PROGRESS_PAGE, [gid], |row| room_values::int(row, 0)).map(Option::unwrap_or_default)
+pub fn progress_page(store: &Store, gid: i64) -> Result<i32, Error> {
+    first(store, PROGRESS_PAGE, [gid], |row| room_values::int(row, 0))
+        .map(Option::unwrap_or_default)
 }
 
 /// `ProgressDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s table scan.
@@ -211,8 +211,8 @@ pub fn progress_page(copy: &ReadOnlyCopy, gid: i64) -> Result<i32, Error> {
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn progress(copy: &ReadOnlyCopy) -> Result<Vec<Progress>, Error> {
-    rows(copy, PROGRESS_LIST, |row| {
+pub fn progress(store: &Store) -> Result<Vec<Progress>, Error> {
+    rows(store, PROGRESS_LIST, |row| {
         Ok(Progress {
             gid: room_values::long(row, "GID")?,
             page: room_values::int(row, "PAGE")?,

@@ -8,8 +8,7 @@
 //! values.
 
 use crate::{
-    inspection::ReadOnlyCopy,
-    query::{self, Error, redacted_debug},
+    query::{self, Error, Store, redacted_debug},
     room_values,
 };
 use ehviewer_database::schema::Database;
@@ -27,11 +26,11 @@ pub struct Suggestion {
 redacted_debug!(Suggestion);
 
 fn suggestions(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     sql: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<Suggestion>, Error> {
-    query::rows(copy, Database::Search, sql, params, |row| {
+    query::rows(store, Database::Search, sql, params, |row| {
         Ok(Suggestion {
             query: room_values::text(row, 0)?,
         })
@@ -43,8 +42,8 @@ fn suggestions(
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn matching(copy: &ReadOnlyCopy, prefix: &str, limit: i32) -> Result<Vec<Suggestion>, Error> {
-    suggestions(copy, MATCHING, (prefix, i64::from(limit)))
+pub fn matching(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestion>, Error> {
+    suggestions(store, MATCHING, (prefix, i64::from(limit)))
 }
 
 /// `SearchDao.list(limit)`; a negative limit is unbounded.
@@ -52,6 +51,6 @@ pub fn matching(copy: &ReadOnlyCopy, prefix: &str, limit: i32) -> Result<Vec<Sug
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
-pub fn recent(copy: &ReadOnlyCopy, limit: i32) -> Result<Vec<Suggestion>, Error> {
-    suggestions(copy, RECENT, [i64::from(limit)])
+pub fn recent(store: &Store, limit: i32) -> Result<Vec<Suggestion>, Error> {
+    suggestions(store, RECENT, [i64::from(limit)])
 }

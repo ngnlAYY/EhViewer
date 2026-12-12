@@ -9,10 +9,10 @@
 //! sidecar opens plainly read-only so committed WAL frames are read; `SQLite` may
 //! then create a missing `-shm` next to it. Callers must not inspect live files.
 
-use crate::icu_like;
+use crate::{icu_like, query::Store};
 use ehviewer_database::schema::{Database, Schema, schema};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, types::ValueRef};
-use std::{ffi::OsString, fmt, fmt::Write as _, path::Path, sync::OnceLock};
+use std::{ffi::OsString, fmt, fmt::Write as _, ops::Deref, path::Path, sync::OnceLock};
 
 /// `RoomMasterTable.READ_QUERY`, verbatim from room-common 2.8.4 bytecode.
 const IDENTITY_QUERY: &str = "SELECT identity_hash FROM room_master_table WHERE id = 42 LIMIT 1";
@@ -58,7 +58,7 @@ impl std::error::Error for Error {}
 ///
 /// AOSP never defines `SQLITE_ENABLE_FTS3_PARENTHESIS` (external/sqlite/dist/Android.bp),
 /// so `MATCH` takes the standard query syntax; the workspace build undefines it.
-fn standard_fts_syntax() -> bool {
+pub(crate) fn standard_fts_syntax() -> bool {
     static STANDARD: OnceLock<bool> = OnceLock::new();
     *STANDARD.get_or_init(|| {
         Connection::open_in_memory()
@@ -112,21 +112,17 @@ fn immutable_uri(path: &Path) -> Option<String> {
     Some(uri)
 }
 
-/// An identified read-only connection to a database copy.
+/// An identified read-only connection to a database copy; DAO readers take
+/// the [`Store`] it dereferences to.
 pub struct ReadOnlyCopy {
-    connection: Connection,
-    schema: &'static Schema,
+    store: Store,
 }
 
-impl ReadOnlyCopy {
-    /// The exact retained descriptor this copy was identified as.
-    #[must_use]
-    pub fn schema(&self) -> &'static Schema {
-        self.schema
-    }
+impl Deref for ReadOnlyCopy {
+    type Target = Store;
 
-    pub(crate) fn connection(&self) -> &Connection {
-        &self.connection
+    fn deref(&self) -> &Store {
+        &self.store
     }
 }
 
@@ -142,7 +138,7 @@ impl fmt::Debug for ReadOnlyCopy {
 ///
 /// As [`open`].
 pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error> {
-    open(path, database).map(|copy| copy.schema)
+    open(path, database).map(|copy| copy.schema())
 }
 
 /// Identify a caller-supplied database copy and keep its read-only connection.
@@ -161,6 +157,17 @@ pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error
 /// version is not retained, or its Room identity is absent or different.
 pub fn open(path: &Path, database: Database) -> Result<ReadOnlyCopy, Error> {
     let connection = connect(path)?;
+    let schema = identify(&connection, database)?;
+    Ok(ReadOnlyCopy {
+        store: Store::new(connection, schema),
+    })
+}
+
+/// Room's version and identity check on an open connection, without writing.
+pub(crate) fn identify(
+    connection: &Connection,
+    database: Database,
+) -> Result<&'static Schema, Error> {
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|_| Error::Unreadable)?;
@@ -192,9 +199,6 @@ pub fn open(path: &Path, database: Database) -> Result<ReadOnlyCopy, Error> {
     match matches {
         None => Err(Error::MissingIdentity),
         Some(false) => Err(Error::IdentityMismatch),
-        Some(true) => Ok(ReadOnlyCopy {
-            connection,
-            schema: expected,
-        }),
+        Some(true) => Ok(expected),
     }
 }

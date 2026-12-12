@@ -1,0 +1,203 @@
+//! Room-configured writable connections to identified copies.
+//!
+//! [`open`] identifies the copy without writing, exactly like `inspection`, and
+//! then applies what Android's platform `SQLite` and Room 2.8.4 set before any DAO
+//! runs (room-runtime `RoomConnectionManager`, the generated
+//! `RoomOpenDelegate.onOpen` and `TriggerBasedInvalidationTracker`, from
+//! bytecode):
+//!
+//! 1. Platform build defaults the bundled engine does not share: foreign keys
+//!    off (the bundled build defines `SQLITE_DEFAULT_FOREIGN_KEYS=1`),
+//!    `legacy_alter_table` on (`SQLITE_DEFAULT_LEGACY_ALTER_TABLE`),
+//!    `secure_delete` on (`SQLITE_SECURE_DELETE`) and the framework's 2,500 ms
+//!    busy timeout.
+//! 2. Room: `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
+//!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
+//! 3. `onOpen`: `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the
+//!    invalidation tracker's `temp_store = MEMORY` and `recursive_triggers = 1`.
+//!
+//! Only the current version opens: Room would migrate an older one first, and
+//! migrations are not ported yet. Every DAO write runs in its own
+//! `BEGIN IMMEDIATE` transaction like `performSuspending(db, false, true)` and
+//! rolls back on any error. Callers pass copies; nothing here discovers
+//! application paths or live data.
+
+use crate::{
+    icu_like,
+    inspection::{self, standard_fts_syntax},
+    query::{self, Error, Store},
+    room_writes,
+};
+use ehviewer_database::schema::{Database, schemas};
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
+use std::{fmt, ops::Deref, path::Path};
+
+/// Android's `SQLiteDatabase` busy timeout before Room raises it.
+const PLATFORM_BUSY_TIMEOUT_MS: i64 = 2_500;
+/// `RoomConnectionManager.configureBusyTimeout`.
+const ROOM_BUSY_TIMEOUT_MS: i64 = 3_000;
+
+/// Room's resolved journal mode (`RoomDatabase.JournalMode.AUTOMATIC`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum JournalMode {
+    /// WAL with `synchronous = NORMAL`: every device that is not low-RAM.
+    WriteAheadLogging,
+    /// TRUNCATE with `synchronous = FULL`: `ActivityManager.isLowRamDevice()`.
+    Truncate,
+}
+
+impl JournalMode {
+    fn pragmas(self) -> (&'static str, &'static str) {
+        match self {
+            Self::WriteAheadLogging => ("wal", "NORMAL"),
+            Self::Truncate => ("truncate", "FULL"),
+        }
+    }
+}
+
+/// Redacted failures to open a writable copy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenError {
+    /// The file could not be opened for writing (missing, permission or path).
+    Open,
+    /// The copy is not an identified Room database, as `inspection` reports it.
+    Inspection(inspection::Error),
+    /// The copy is an older retained version, which Room would migrate first.
+    NotCurrent,
+    /// The file opened read-only (permissions or a read-only file system).
+    ReadOnly,
+    /// A pragma Room or the platform sets could not be applied.
+    Configure,
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Open => f.write_str("database copy cannot be opened for writing"),
+            Self::Inspection(error) => error.fmt(f),
+            Self::NotCurrent => f.write_str("database copy needs a migration first"),
+            Self::ReadOnly => f.write_str("database copy cannot be written"),
+            Self::Configure => f.write_str("database copy rejected Room's connection settings"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+impl From<inspection::Error> for OpenError {
+    fn from(error: inspection::Error) -> Self {
+        Self::Inspection(error)
+    }
+}
+
+/// A Room-configured writable connection; DAO readers take the [`Store`] it
+/// dereferences to and DAO writers take it mutably.
+pub struct Writer {
+    store: Store,
+}
+
+impl Deref for Writer {
+    type Target = Store;
+
+    fn deref(&self) -> &Store {
+        &self.store
+    }
+}
+
+impl fmt::Debug for Writer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Writer([redacted])")
+    }
+}
+
+impl Writer {
+    /// One DAO write method: a `BEGIN IMMEDIATE` transaction committed when
+    /// `body` succeeds and rolled back otherwise.
+    pub(crate) fn write<T>(
+        &mut self,
+        database: Database,
+        body: impl FnOnce(&Connection) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let connection = query::current(&self.store, database)?;
+        let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
+            .map_err(room_writes::failure)?;
+        let value = body(&transaction)?;
+        transaction.commit().map_err(room_writes::failure)?;
+        Ok(value)
+    }
+}
+
+fn pragma(
+    connection: &Connection,
+    name: &str,
+    value: &dyn rusqlite::ToSql,
+) -> Result<(), OpenError> {
+    connection
+        .pragma_update(None, name, value)
+        .map_err(|_| OpenError::Configure)
+}
+
+fn configure(
+    connection: &Connection,
+    database: Database,
+    journal: JournalMode,
+) -> Result<(), OpenError> {
+    pragma(connection, "foreign_keys", &false)?;
+    pragma(connection, "legacy_alter_table", &true)?;
+    pragma(connection, "secure_delete", &true)?;
+    pragma(connection, "busy_timeout", &PLATFORM_BUSY_TIMEOUT_MS)?;
+    let busy: i64 = connection
+        .pragma_query_value(None, "busy_timeout", |row| row.get(0))
+        .map_err(|_| OpenError::Configure)?;
+    if busy < ROOM_BUSY_TIMEOUT_MS {
+        pragma(connection, "busy_timeout", &ROOM_BUSY_TIMEOUT_MS)?;
+    }
+    let (mode, synchronous) = journal.pragmas();
+    let applied: String = connection
+        .pragma_update_and_check(None, "journal_mode", mode, |row| row.get(0))
+        .map_err(|_| OpenError::Configure)?;
+    if !applied.eq_ignore_ascii_case(mode) {
+        return Err(OpenError::Configure);
+    }
+    pragma(connection, "synchronous", &synchronous)?;
+    if database == Database::Eh {
+        pragma(connection, "foreign_keys", &true)?;
+    }
+    pragma(connection, "temp_store", &"MEMORY")?;
+    pragma(connection, "recursive_triggers", &true)
+}
+
+/// Open a caller-supplied copy for DAO reads and writes, configured like Room.
+///
+/// Never creates a missing file. The copy is identified before anything is
+/// written; then the journal mode may create `-wal`/`-shm` sidecars.
+///
+/// # Errors
+///
+/// A redacted [`OpenError`]: the copy is not identified, not the current
+/// version, not writable, or rejects a pragma.
+pub fn open(path: &Path, database: Database, journal: JournalMode) -> Result<Writer, OpenError> {
+    if !standard_fts_syntax() {
+        return Err(inspection::Error::Engine.into());
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(path, flags).map_err(|_| OpenError::Open)?;
+    icu_like::register(&connection).map_err(|_| OpenError::Open)?;
+    let schema = inspection::identify(&connection, database)?;
+    if !schemas(database)
+        .last()
+        .is_some_and(|current| std::ptr::eq(current, schema))
+    {
+        return Err(OpenError::NotCurrent);
+    }
+    if connection.is_readonly(rusqlite::MAIN_DB).unwrap_or(true) {
+        return Err(OpenError::ReadOnly);
+    }
+    configure(&connection, database, journal)?;
+    Ok(Writer {
+        store: Store::new(connection, schema),
+    })
+}
+
+#[cfg(test)]
+mod tests;

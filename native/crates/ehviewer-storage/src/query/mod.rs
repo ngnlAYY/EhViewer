@@ -1,44 +1,80 @@
-//! Runs Room DAO statements on identified copies of the current schema.
+//! Runs Room DAO statements on identified stores of the current schema.
 //!
-//! Room runs DAOs only after migrating, so every query requires the copy to be
-//! the current version of its database. Multi-row DAOs return every mapped row
+//! A [`Store`] is an identified connection: a read-only copy from
+//! `inspection` or a Room-configured `writer`. Room runs DAOs only after
+//! migrating, so every query requires the store to be the current version of its
+//! database. Multi-row DAOs return every mapped row
 //! or an error, never a partial list; single-row DAOs map the first row like the
 //! generated `if (_stmt.step())` and leave the caller to pick Room's default.
 //! Errors never carry stored values or paths.
 
-use crate::{inspection::ReadOnlyCopy, room_values::Corrupt};
-use ehviewer_database::schema::{Database, schemas};
+use crate::room_values::Corrupt;
+use ehviewer_database::schema::{Database, Schema, schemas};
 use rusqlite::{Connection, Params, Row, Rows};
 use std::fmt;
 
-/// Redacted read failures shared by every DAO reader.
+/// Redacted failures shared by every DAO reader and writer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// The copy is not the current schema of the database the query targets.
+    /// The store is not the current schema of the database the query targets.
     UnsupportedSchema,
     /// `SQLite` could not run the query (missing table, corrupt page, I/O).
     Unreadable,
     /// A row does not hold what Room's generated mapping reads.
     Corrupt,
+    /// A constraint rejected a write, where Room throws `SQLiteConstraintException`;
+    /// the write's transaction is rolled back.
+    Constraint,
+    /// `SQLite` could not run or commit a write (busy, read-only, I/O); the
+    /// write's transaction is rolled back.
+    Unwritable,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::UnsupportedSchema => "copy is not the current schema of its database",
-            Self::Unreadable => "copy table is not readable",
-            Self::Corrupt => "copy row does not match the original mapping",
+            Self::UnsupportedSchema => "store is not the current schema of its database",
+            Self::Unreadable => "store table is not readable",
+            Self::Corrupt => "store row does not match the original mapping",
+            Self::Constraint => "write violates a constraint of the original schema",
+            Self::Unwritable => "store cannot be written",
         })
     }
 }
 
 impl std::error::Error for Error {}
 
-/// The copy's connection, once the copy is the current schema of `database`.
-pub(crate) fn current(copy: &ReadOnlyCopy, database: Database) -> Result<&Connection, Error> {
+/// An identified connection to a Room database; DAO readers run on it.
+///
+/// Obtained by dereferencing an `inspection::ReadOnlyCopy` or a `writer::Writer`.
+pub struct Store {
+    connection: Connection,
+    schema: &'static Schema,
+}
+
+impl Store {
+    pub(crate) fn new(connection: Connection, schema: &'static Schema) -> Self {
+        Self { connection, schema }
+    }
+
+    /// The exact retained descriptor this store was identified as.
+    #[must_use]
+    pub fn schema(&self) -> &'static Schema {
+        self.schema
+    }
+}
+
+impl fmt::Debug for Store {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Store([redacted])")
+    }
+}
+
+/// The store's connection, once the store is the current schema of `database`.
+pub(crate) fn current(store: &Store, database: Database) -> Result<&Connection, Error> {
     let current = schemas(database).last();
-    if current.is_some_and(|schema| std::ptr::eq(schema, copy.schema())) {
-        Ok(copy.connection())
+    if current.is_some_and(|schema| std::ptr::eq(schema, store.schema)) {
+        Ok(&store.connection)
     } else {
         Err(Error::UnsupportedSchema)
     }
@@ -72,13 +108,13 @@ pub(crate) fn collect<T>(
 
 /// Every row of a multi-row DAO query, mapped in `SQLite` order.
 pub(crate) fn rows<T>(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     database: Database,
     sql: &str,
     params: impl Params,
     map: impl FnMut(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Vec<T>, Error> {
-    collect(current(copy, database)?, sql, params, map)
+    collect(current(store, database)?, sql, params, map)
 }
 
 /// The first row of `sql` on an already checked connection, like the generated
@@ -100,13 +136,13 @@ pub(crate) fn single<T>(
 
 /// The first row of a single-row DAO query; `None` when the query is empty.
 pub(crate) fn first<T>(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     database: Database,
     sql: &str,
     params: impl Params,
     map: impl FnOnce(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Option<T>, Error> {
-    single(current(copy, database)?, sql, params, map)
+    single(current(store, database)?, sql, params, map)
 }
 
 /// `Debug` that names the record type but never its stored values.

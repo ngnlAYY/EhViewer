@@ -16,9 +16,8 @@
 //! `Debug` never carry stored values or the search text.
 
 use crate::{
-    inspection::ReadOnlyCopy,
     library::{self, Gallery},
-    query,
+    query::{self, Store},
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
@@ -121,7 +120,7 @@ pub struct InitialPage<T> {
 /// Redacted paging failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// The copy, the query or a row failed like any DAO read.
+    /// The store, the query or a row failed like any DAO read.
     Read(query::Error),
     /// `LoadResult.Page` rejects a negative `itemsBefore` and Room's `load` turns
     /// that into `LoadResult.Error`; only negative keys reach it.
@@ -210,12 +209,12 @@ fn page<T>(
 ///
 /// A redacted [`Error`]; no partial page is returned.
 pub fn initial_load(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     list: GalleryList,
     title: Option<&str>,
     load: Load,
 ) -> Result<InitialPage<Gallery>, Error> {
-    let connection = query::current(copy, Database::Eh)?;
+    let connection = query::current(store, Database::Eh)?;
     let source = list.source(title.is_some());
     let transaction = connection
         .unchecked_transaction()
@@ -240,13 +239,13 @@ pub fn initial_load(
 ///
 /// A redacted [`Error`]; no partial page is returned.
 pub fn non_initial_load(
-    copy: &ReadOnlyCopy,
+    store: &Store,
     list: GalleryList,
     title: Option<&str>,
     load: Load,
     item_count: i32,
 ) -> Result<Page<Gallery>, Error> {
-    let connection = query::current(copy, Database::Eh)?;
+    let connection = query::current(store, Database::Eh)?;
     let source = list.source(title.is_some());
     page(
         connection,

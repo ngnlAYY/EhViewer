@@ -380,7 +380,13 @@ fn forged_tables_under_a_valid_identity_fail_closed() {
 
 #[test]
 fn errors_and_rows_are_redacted() {
-    let all = [Error::UnsupportedSchema, Error::Unreadable, Error::Corrupt];
+    let all = [
+        Error::UnsupportedSchema,
+        Error::Unreadable,
+        Error::Corrupt,
+        Error::Constraint,
+        Error::Unwritable,
+    ];
     let mut messages: Vec<_> = all.iter().map(ToString::to_string).collect();
     for (error, message) in all.iter().zip(&messages) {
         assert!(!message.contains('/'));
@@ -402,5 +408,6 @@ fn errors_and_rows_are_redacted() {
         lists::download_labels(&copy).unwrap()
     );
     assert!(!debug.contains("private-marker"));
+    assert_eq!(format!("{:?}", *copy), "Store([redacted])");
     assert_eq!(copy.schema().version, 25);
 }

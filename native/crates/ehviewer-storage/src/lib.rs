@@ -10,4 +10,6 @@ pub mod lists;
 pub mod paging;
 pub mod query;
 mod room_values;
+mod room_writes;
 pub mod suggestions;
+pub mod writer;

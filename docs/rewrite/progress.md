@@ -110,8 +110,19 @@ differently. The repository's `.cargo/config.toml` now undefines it and
 failed every inspection test with `Engine`. A first draft ran the engine
 check on the file connection, which turned a garbage file's `Unreadable`
 into `Open`; it now runs once on an in-memory connection.
-Open F1 gaps: missing-identity schema validation fails closed; `LoadResult.Invalid`
-after writes, write path, transaction, migration, settings/backup import and
+Slice 8: a Room-configured writer opens writable copies of the current version
+(platform build defaults the bundled engine lacks, then Room's busy timeout,
+journal mode, `onOpen` foreign keys and tracker pragmas, in Room's order; from
+room-runtime 2.8.4 and sqlite-framework 2.6.2 bytecode) and runs each DAO write
+in one `BEGIN IMMEDIATE` transaction. Quick searches, filters and download
+labels are written through the generated insert/update/delete/fill statements,
+with the `EhDB` operations built from them. Readers now take the shared
+`Store`. The writer's first open error reused inspection's
+"cannot be opened read-only" message; it now has its own variant.
+Open F1 gaps: missing-identity schema validation fails closed; gallery/history/
+favorite/progress, download and search writes (Room's upsert adapter), change
+notifications and `LoadResult.Invalid`, migrations, export/import,
+`android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`, and the
 device run are not done.
 
 ## Earlier direction (2026-10-29)
