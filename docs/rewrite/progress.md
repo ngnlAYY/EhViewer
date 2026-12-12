@@ -487,6 +487,13 @@ Not run: CI, a release build.
 (`DatabaseMigrations.kt`, `MainActivity.kt`, `PrivacyScreen.kt`,
 `KtorExtensionsTest.kt`). The files it changes pass.
 
+Repair, formatting: those four files are formatted one by one with
+`spotlessApply -PspotlessIdeHook`. The changes are whitespace, line breaks
+and trailing commas only; no string literal changes. `./gradlew
+spotlessCheck` passes. The room-migrations lane binds `DatabaseMigrations.kt`
+by SHA-256, so it is rebound with `export.py --write`. Only that hash
+changed, and `--check` re-extracts all 21 KSP auto-migrations unchanged.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

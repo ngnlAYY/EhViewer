@@ -1,7 +1,7 @@
 {
  "compiler": "androidx.room:room-compiler:2.8.4",
  "sources": {
-  "core/data/src/commonMain/kotlin/com/ehviewer/core/database/DatabaseMigrations.kt": "4f20f78f4d1b532dd293102ad183124e89589fce2bfe34c900edc63ef0822855",
+  "core/data/src/commonMain/kotlin/com/ehviewer/core/database/DatabaseMigrations.kt": "8282f45ee1420b7e92929a9fee588dd05347953aa5b137ac6b75d0ba08aea9e4",
   "core/data/src/commonMain/kotlin/com/ehviewer/core/database/Database.kt": "94bf0f5dda916e00948b263ccc4dfd1927efc439c805ae85144e0cf679a4ce24",
   "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_10_11_Impl.kt": "ef53cc2f0e946dc08001560697f4a0de742458fb2c639c896a0725733f982b1f",
   "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_11_12_Impl.kt": "d14fcf5e0d6768596e616a2dd5bacfc4c8ce81fa3402b190651a992a7420c5b7",
