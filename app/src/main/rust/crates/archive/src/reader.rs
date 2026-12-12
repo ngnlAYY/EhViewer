@@ -20,15 +20,7 @@ use rawzip::{
 };
 use thiserror::Error;
 
-/// Current JNI-facing ZIP reader protocol version.
-pub const ZIP_READER_API_VERSION: u8 = 1;
-
-/// Stable module discriminator for the ZIP reader boundary.
-pub const ZIP_READER_MODULE: &str = "archiveReader";
-
 /// Maximum number of central-directory entries accepted by the Rust reader.
-pub const MAX_ZIP_ARCHIVE_ENTRIES: usize = 100_000;
-
 const MAX_ZIP_ARCHIVE_ENTRIES_U64: u64 = 100_000;
 
 /// Maximum uncompressed size of one image returned to Android.

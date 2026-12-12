@@ -52,23 +52,18 @@ class UpdaterDeviceTest {
   }
 
   @Test
-  fun customPredicateKeepsUtf16OrderAndStopsImmediatelyAtFirstMatch() {
-    val visited = mutableListOf<String>()
-    assertEquals(
-      1,
-      selectUpdateBinary(
-        listOf("\ue000", "😀", "😀"),
-        true,
-        {
-          visited.add(it)
-          true
-        },
-      ),
-    )
-    assertEquals(listOf("😀"), visited)
+  fun forcedCheckUsesRealNativeBoundary() {
     assertEquals(
       UpdateDecision.CHECK,
-      planUpdatePolicy(UpdatePolicyRequest(operation = UpdateOperation.CHECK, forceCheck = true))
+      checkNotNull(
+          planUpdate(
+              UpdateRequest(
+                operation = UpdateResponseOperation.POLICY,
+                policy = UpdatePolicyRequest(operation = UpdateOperation.CHECK, forceCheck = true),
+              )
+            )
+            .policy
+        )
         .decision,
     )
   }

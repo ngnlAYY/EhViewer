@@ -18,8 +18,6 @@ package com.hippo.ehviewer.client
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.EhApplication.Companion.noRedirectKtorClient
-import com.hippo.ehviewer.util.bodyAsUtf8Text
-import com.hippo.ehviewer.util.ensureSuccess
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.header
@@ -32,25 +30,9 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.cancel
-import kotlinx.io.Source
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.io.decodeFromSource
-
-inline fun JsonObjectBuilder.array(name: String, builder: JsonArrayBuilder.() -> Unit) =
-  put(name, buildJsonArray(builder))
-
-suspend inline fun <reified T> HttpStatement.executeAndParseAs() = executeSafely {
-  it.status.ensureSuccess()
-  it.bodyAsUtf8Text().parseAs<T>()
-}
-
-inline fun <reified T> Source.parseAs(): T = json.decodeFromSource(this)
-
-inline fun <reified T> String.parseAs(): T = json.decodeFromString(this)
 
 val json = Json {
   ignoreUnknownKeys = true

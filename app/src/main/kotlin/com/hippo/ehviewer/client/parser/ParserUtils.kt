@@ -15,29 +15,23 @@
  */
 package com.hippo.ehviewer.client.parser
 
-import com.ehviewer.core.util.toEpochMillis
-import com.ehviewer.core.util.toIntOrDefault
 import com.ehviewer.core.util.toLocalDateTime
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.char
 
 object ParserUtils {
-    // yyyy-MM-dd HH:mm
-    private val formatter = LocalDateTime.Format {
-        year()
-        char('-')
-        monthNumber()
-        char('-')
-        day()
-        char(' ')
-        hour()
-        char(':')
-        minute()
-    }
+  // yyyy-MM-dd HH:mm
+  private val formatter = LocalDateTime.Format {
+    year()
+    char('-')
+    monthNumber()
+    char('-')
+    day()
+    char(' ')
+    hour()
+    char(':')
+    minute()
+  }
 
-    fun formatDate(time: Long): String = formatter.format(time.toLocalDateTime())
-
-    fun parseDate(str: String): Long = formatter.parse(str).toEpochMillis()
-
-    fun parseInt(str: String, defValue: Int): Int = str.replace(",", "").toIntOrDefault(defValue)
+  fun formatDate(time: Long): String = formatter.format(time.toLocalDateTime())
 }

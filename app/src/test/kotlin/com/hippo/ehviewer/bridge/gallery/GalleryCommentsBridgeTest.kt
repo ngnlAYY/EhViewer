@@ -45,7 +45,7 @@ class GalleryCommentsBridgeTest {
 
     assertEquals(1, envelope.version)
     assertEquals("galleryComments", envelope.module)
-    assertTrue(envelope.isOk())
+    assertTrue(envelope.error == null)
     assertEquals(123L, envelope.toGalleryCommentList().comments.single().id)
   }
 

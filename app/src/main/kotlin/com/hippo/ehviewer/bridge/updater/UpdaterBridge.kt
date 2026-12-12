@@ -139,18 +139,6 @@ internal fun planUpdate(
   return plan
 }
 
-internal fun planUpdatePolicy(
-  request: UpdatePolicyRequest,
-  nativeCall: UpdateNativeCall = ::nativePlanUpdateV1,
-): UpdatePolicyPlan =
-  checkNotNull(
-    planUpdate(
-        UpdateRequest(operation = UpdateResponseOperation.POLICY, policy = request),
-        nativeCall,
-      )
-      .policy
-  )
-
 private fun validateInput(request: UpdateRequest) {
   val facts = request.policy
   require(

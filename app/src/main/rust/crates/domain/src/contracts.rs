@@ -176,26 +176,6 @@ pub struct AccountProfile {
     pub avatar: Option<String>,
 }
 
-/// Authentication and account-capability state for the active session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "the compatibility DTO must retain its established serialized boolean fields"
-)]
-pub struct SessionState {
-    /// Whether authenticated requests may use the active session.
-    pub logged_in: bool,
-    /// The display username when known; `None` for anonymous or unknown users.
-    pub username: Option<String>,
-    /// Whether the remote service reports an IP-address ban.
-    pub ip_banned: bool,
-    /// Whether a H@H client is available to the account.
-    pub has_hath: bool,
-    /// Whether the account currently has sufficient funds for gated operations.
-    pub sufficient_funds: bool,
-}
-
 /// The catalog fields needed to render, favorite, and open one gallery result.
 ///
 /// Explicit `serde` names preserve the existing Android CBOR contract while
@@ -767,24 +747,6 @@ pub struct ArchiveDownloadTarget {
     pub url: Option<String>,
 }
 
-/// Serializable progress state for one download task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadTask {
-    /// The application-assigned stable task identifier.
-    pub task_id: String,
-    /// The remote gallery identifier associated with the task.
-    pub gallery_id: String,
-    /// The Android-owned destination path represented as an opaque string.
-    pub path: String,
-    /// The number of pages persisted successfully so far.
-    pub downloaded_pages: i32,
-    /// The total number of pages expected for the task.
-    pub total_pages: i32,
-    /// Whether the task has reached its successful terminal state.
-    pub completed: bool,
-}
-
 #[cfg(test)]
 mod tests {
     use serde::{Serialize, de::DeserializeOwned};
@@ -792,13 +754,12 @@ mod tests {
 
     use super::{
         AccountProfile, ApiEnvelope, ArchiveDownloadTarget, ArchiveFunds, ArchiveListPage,
-        ArchiveOption, DownloadTask, FavoriteCategories, GalleryComment, GalleryCommentVote,
-        GalleryCommentsPage, GalleryDetail, GalleryDetailPage, GalleryFavoritesPage,
-        GalleryItemSummary, GalleryMetadataBatch, GalleryMetadataItem, GalleryPage, GalleryPreview,
-        GalleryPreviewKind, GalleryPreviewPage, GalleryRating, GalleryTag, GalleryTagGroup,
-        GalleryTagPower, GalleryTagVote, GalleryTags, GalleryToken, GalleryVersionSummary,
-        ImageLimits, MpvTokens, NewsPage, ReaderPage, RustError, SessionState, SignInIdentity,
-        TorrentEntry, TorrentListPage,
+        ArchiveOption, FavoriteCategories, GalleryComment, GalleryCommentVote, GalleryCommentsPage,
+        GalleryDetail, GalleryDetailPage, GalleryFavoritesPage, GalleryItemSummary,
+        GalleryMetadataBatch, GalleryMetadataItem, GalleryPage, GalleryPreview, GalleryPreviewKind,
+        GalleryPreviewPage, GalleryRating, GalleryTag, GalleryTagGroup, GalleryTagPower,
+        GalleryTagVote, GalleryTags, GalleryToken, GalleryVersionSummary, ImageLimits, MpvTokens,
+        NewsPage, ReaderPage, RustError, SignInIdentity, TorrentEntry, TorrentListPage,
     };
 
     fn assert_cbor_round_trip<T>(value: &T)
@@ -1002,41 +963,6 @@ mod tests {
         };
         assert!(!manually_conflicting.is_valid());
         assert!(!manually_conflicting.is_ok());
-    }
-
-    #[test]
-    fn session_state_serde_preserves_optional_username() {
-        let authenticated = SessionState {
-            logged_in: true,
-            username: Some("reader".to_owned()),
-            ip_banned: false,
-            has_hath: true,
-            sufficient_funds: true,
-        };
-        assert_eq!(
-            serde_json::to_value(&authenticated).expect("session should serialize"),
-            json!({
-                "loggedIn": true,
-                "username": "reader",
-                "ipBanned": false,
-                "hasHath": true,
-                "sufficientFunds": true,
-            })
-        );
-        assert_cbor_round_trip(&authenticated);
-
-        let anonymous = SessionState {
-            logged_in: false,
-            username: None,
-            ip_banned: true,
-            has_hath: false,
-            sufficient_funds: false,
-        };
-        assert_eq!(
-            serde_json::to_value(&anonymous).expect("anonymous session should serialize")["username"],
-            Value::Null
-        );
-        assert_cbor_round_trip(&anonymous);
     }
 
     #[test]
@@ -1645,43 +1571,5 @@ mod tests {
             json!({"url": null})
         );
         assert_cbor_round_trip(&pending);
-    }
-
-    #[test]
-    fn download_task_serde_preserves_progress_and_path() {
-        let task = DownloadTask {
-            task_id: "task-1".to_owned(),
-            gallery_id: "301".to_owned(),
-            path: "/android-owned/gallery".to_owned(),
-            downloaded_pages: 4,
-            total_pages: 10,
-            completed: false,
-        };
-        assert_eq!(
-            serde_json::to_value(&task).expect("download task should serialize"),
-            json!({
-                "taskId": "task-1",
-                "galleryId": "301",
-                "path": "/android-owned/gallery",
-                "downloadedPages": 4,
-                "totalPages": 10,
-                "completed": false,
-            })
-        );
-        assert_cbor_round_trip(&task);
-
-        let completed = DownloadTask {
-            downloaded_pages: 10,
-            completed: true,
-            ..task
-        };
-        assert_eq!(
-            serde_json::from_value::<DownloadTask>(
-                serde_json::to_value(&completed).expect("completed task should serialize")
-            )
-            .expect("completed task should deserialize"),
-            completed
-        );
-        assert_cbor_round_trip(&completed);
     }
 }

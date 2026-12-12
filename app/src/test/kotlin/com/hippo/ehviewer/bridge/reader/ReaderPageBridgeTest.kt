@@ -30,7 +30,7 @@ class ReaderPageBridgeTest {
 
     assertEquals(1, envelope.version)
     assertEquals("readerPage", envelope.module)
-    assertTrue(envelope.isOk())
+    assertTrue(envelope.error == null)
     assertEquals("https://img.example/page.jpg", envelope.toGalleryPageResult().imageUrl)
   }
 

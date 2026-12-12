@@ -64,7 +64,7 @@ class GalleryListBridgeTest {
 
     assertEquals(1, envelope.version)
     assertEquals("galleryList", envelope.module)
-    assertTrue(envelope.isOk())
+    assertTrue(envelope.error == null)
     assertEquals("Title", envelope.toGalleryListResult().galleryInfoList.single().title)
   }
 

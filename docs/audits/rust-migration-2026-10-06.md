@@ -696,3 +696,35 @@ APK 验收曾发现同次调用中的 lint…Release 触发仓库已有的 unive
 | 构建 | `./gradlew :app:assembleRelease` 通过（default/marshmallow arm64 release APK）；release 库 Java 导出与清单逐项一致（default 121、marshmallow 120，后者缺少仅 API 26+ 的 `copyBitmapToAHB`，与此前一致），均含 `JNI_OnLoad` |
 | 格式 / 脚本 | 触及的 Kotlin 文件逐文件 Spotless（ktfmt Google style）；42 项 Python 脚本测试、actionlint、shellcheck、`git diff --check` 通过 |
 | 设备 | adb 无设备，设备测试只编译未执行 |
+
+## 2026-12-11：冗余源码清理
+
+基线 `1647767b6`。用户要求审计全部源码并删除冗余代码。方法：先 `codegraph sync`，再对 8088 个 Kotlin/Rust/Java 声明做标识符频次交叉比对（区分生产代码、测试文件和 Rust `#[cfg(test)]` 模块），排除 override、`@Destination`、`@Preview`、`@TypeConverter`、JNI 导出、serde 回调等由框架调用的声明，逐项用 `rg` 与 CodeGraph 调用边复核。删除后重新扫描两轮，处理连带变成死代码的部分。`native/` 未改动。
+
+### 删除范围
+
+- **无调用的 Kotlin 代码**：`EhRequestBuilder` 的 `executeAndParseAs`、两个 `parseAs`、`JsonObjectBuilder.array`；`EhUrl.addQueryParameter`；`ParserUtils.parseDate`/`parseInt` 与只为它们服务的 `LocalDateTime.toEpochMillis`；`ComicInfo.toSimpleTags`；`AppConfig.matchVariant`；`StringUtils.unescapeXml`（及其实体表）和 `containsIgnoreCase`；`SortMode.comparator`；`DownloadsFilterState.take` 与 `DownloadsFilterMode.take` 旧过滤链（生产路径早已使用 Rust 排序/过滤）；`ApiEnvelope.isOk`（仅测试使用，测试改为直接断言 `error == null`）。
+- **QuickSearch 匹配链**：`ListUrlBuilder.equalsQuickSearch` 无调用。它下游的 `resolveQuickSearchMatch`、`QuickSearchMatchRequest`/`Plan`、JNI `nativePlanQuickSearchMatchV1`（同步移出 `jvm-v1-symbols.txt`）、Rust `plan_quick_search_match` 及请求/计划类型随之删除。批量创建预检仍使用 `quick_search_matches`。
+- **更新器的 Kotlin 侧遗留**：生产路径由 Rust `eh_net::updater` 解析 GitHub 响应并选包。只被测试使用的 `GithubRelease`/`GitHubAssets`/`GithubArtifacts`/`GithubArtifact`/`GithubWorkflowRuns`/`GithubRepo`/`GithubCommitComparison` 与 Kotlin 谓词选包 `selectUpdateBinary` 删除，相关单元测试同删；`planUpdatePolicy` 移入测试源集作为测试辅助。Rust 更新策略的 Match/Prepare 操作与 27 个 CBOR golden 保持不变。
+- **未使用的契约**：Kotlin 与 Rust 两侧的 `DownloadTask`、`SessionState`（只剩 Rust 序列化自测），以及 Rust `CATEGORY_NONE`、`ZIP_READER_API_VERSION`、`ZIP_READER_MODULE`、`MAX_ZIP_ARCHIVE_ENTRIES`（`usize` 重复常量）。
+- **分支库中未用的 API**：accompanist WebView 分支只保留 URL 加载、返回键和加载状态；删除 HTML/POST 内容、前进/后退/刷新/停止导航事件、标题/图标/错误收集、视图状态恢复和可替换的 client/factory 参数。滚动条分支删除未使用的 `HorizontalScrollbar`。
+- **资源**：12 个语言中 9 个从未被引用的字符串（`error_unknown_host`、`error_redirection`、`error_socket`、`error_decoding_failed`、`error_reading_failed`、`error_invalid_url`、`search_cover`、`rating0`、`wide_color_gamut`）。
+
+### 有意保留
+
+- `RustBridge` 健康探针：生产不调用，但它是诊断用的 JNI 连通性探针，由 JVM 与设备测试使用。
+- `detectBorder` JNI：只被 `CropPolicyDeviceTest` 作为原裁边策略的对照使用。移除需要改写设备测试，当前无设备可验证。
+- Rust 更新策略的 Match/Prepare 操作、`matches`/`order` 字段：现在只有测试和 golden 覆盖。删除会改动跨语言 CBOR 契约并需要重生成全部 updater golden，留作单独一轮。
+- 图标 `@Preview`、benchmark 模块、`scripts/fixtures` 的 Java oracle（README 中的生成器）。
+
+### 验证记录
+
+| 检查 | 结果 |
+| --- | --- |
+| Rust | rustfmt、host workspace/all-targets Clippy `-D warnings`、rustdoc `-D warnings`、`aarch64-linux-android` 的 `android`/`android-26` Clippy 通过；workspace/all features 测试全部通过 |
+| Host JNI | CI 同款 JVM Symbol Check、`test_followup_jni.sh`、Updater 27 个 golden 冒烟通过 |
+| 覆盖率门禁 | P1、P2、P3、P4、follow-up、updater owner 门禁通过 |
+| JVM defaultDebug / marshmallowDebug | 各 433 项通过（删除的 9 项为只测试已删代码的用例），0 失败；androidTest 两变体编译通过 |
+| 构建 | `assembleRelease` 通过；release 库 JNI 导出与清单逐项一致（marshmallow 仍只缺 API 26+ 的 `copyBitmapToAHB`） |
+| lint / 格式 | lintMarshmallowRelease 0 错误、既有 2 个警告；触及的 Kotlin 文件逐文件 Spotless；42 项 Python 脚本测试、`git diff --check` 通过 |
+| 设备 | adb 无设备，设备测试只编译未执行 |

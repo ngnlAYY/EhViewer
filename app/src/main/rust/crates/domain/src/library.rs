@@ -65,35 +65,7 @@ pub struct QuickSearchSnapshot {
     pub page_to: i32,
 }
 
-/// Versioned duplicate-detection request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuickSearchMatchRequest {
-    /// Protocol version; callers must use [`LIBRARY_RULE_API_VERSION`].
-    pub version: u8,
-    /// Current mutable builder projection.
-    pub current: QuickSearchSnapshot,
-    /// Optional persisted row projection.
-    pub saved: Option<QuickSearchSnapshot>,
-}
-
-/// Whether the saved row has exactly the same portable fields.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuickSearchMatchPlan {
-    /// Whether all seven portable fields match exactly.
-    pub matches: bool,
-}
-
-/// Compares exactly the seven fields used by the legacy builder.
-#[must_use]
-pub fn plan_quick_search_match(request: &QuickSearchMatchRequest) -> QuickSearchMatchPlan {
-    QuickSearchMatchPlan {
-        matches: quick_search_matches(&request.current, request.saved.as_ref()),
-    }
-}
-
-/// Shared comparison for one legacy query or a batched creation preflight.
+/// Compares exactly the seven portable fields during a batched creation preflight.
 #[must_use]
 pub fn quick_search_matches(
     current: &QuickSearchSnapshot,
@@ -260,9 +232,8 @@ mod tests {
     use super::{
         DatabaseSearchQueryRequest, LIBRARY_RULE_API_VERSION, LIBRARY_RULE_MODULE,
         LocalFavoriteAction, LocalFavoriteMutationRequest, QuickSearchImportPlan,
-        QuickSearchImportRequest, QuickSearchMatchRequest, QuickSearchSnapshot,
-        plan_database_search_query, plan_local_favorite_mutation, plan_quick_search_import,
-        plan_quick_search_match,
+        QuickSearchImportRequest, plan_database_search_query, plan_local_favorite_mutation,
+        plan_quick_search_import,
     };
 
     const QUICK_SEARCH_IMPORT_REQUEST_GOLDEN: &str = "a46776657273696f6e016c63757272656e744e616d6573816473616d656d696d706f727465644e616d6573836473616d65636e6577636e65776c63757272656e74436f756e7401";
@@ -275,21 +246,6 @@ mod tests {
             keyword: "artist name".to_owned(),
         };
         assert_eq!(plan_database_search_query(&request).query, "*artist name*");
-    }
-
-    #[test]
-    fn quick_search_match_uses_only_the_seven_portable_fields() {
-        let snapshot = quick_search();
-        let mut request = QuickSearchMatchRequest {
-            version: LIBRARY_RULE_API_VERSION,
-            current: snapshot.clone(),
-            saved: Some(snapshot),
-        };
-        assert!(plan_quick_search_match(&request).matches);
-        request.saved.as_mut().expect("saved snapshot").page_to = 99;
-        assert!(!plan_quick_search_match(&request).matches);
-        request.saved = None;
-        assert!(!plan_quick_search_match(&request).matches);
     }
 
     #[test]
@@ -440,17 +396,5 @@ mod tests {
             local_favorited,
         })
         .expect("valid favorite transition")
-    }
-
-    fn quick_search() -> QuickSearchSnapshot {
-        QuickSearchSnapshot {
-            mode: 0,
-            category: 2,
-            keyword: Some("query".to_owned()),
-            advanced_search: 3,
-            minimum_rating: 4,
-            page_from: 5,
-            page_to: 6,
-        }
     }
 }

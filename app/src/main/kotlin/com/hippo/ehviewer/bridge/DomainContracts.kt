@@ -49,9 +49,6 @@ data class ApiEnvelope<T>(
       "A Rust API envelope must contain exactly one of payload or error"
     }
   }
-
-  /** Returns whether this envelope contains a success payload and no error. */
-  fun isOk(): Boolean = payload != null && error == null
 }
 
 /** Identity confirmed by the V1 `eh_net::auth::sign_in` response parser. */
@@ -59,20 +56,6 @@ data class ApiEnvelope<T>(
 
 /** Account presentation data emitted by the V1 `eh_net::auth::profile` parser. */
 @Serializable data class AccountProfile(val displayName: String, val avatar: String? = null)
-
-/**
- * Authentication and account capabilities for the active Rust session.
- *
- * This type mirrors `eh_domain::contracts::SessionState` field-for-field.
- */
-@Serializable
-data class SessionState(
-  val loggedIn: Boolean,
-  val username: String? = null,
-  val ipBanned: Boolean,
-  val hasHath: Boolean,
-  val sufficientFunds: Boolean,
-)
 
 /** Catalog fields needed to render, favorite, and open one gallery result. */
 @Serializable
@@ -335,14 +318,3 @@ data class ArchiveListPage(
 
 /** Validated final archive URL, or a successful pending server response. */
 @Serializable data class ArchiveDownloadTarget(val url: String? = null)
-
-/** Serializable progress state for one Android-owned download task. */
-@Serializable
-data class DownloadTask(
-  val taskId: String,
-  val galleryId: String,
-  val path: String,
-  val downloadedPages: Int,
-  val totalPages: Int,
-  val completed: Boolean,
-)

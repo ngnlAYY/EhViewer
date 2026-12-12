@@ -53,8 +53,6 @@ fun GalleryInfo.getComicInfo(): ComicInfo =
     )
   )
 
-fun ComicInfo.toSimpleTags(): List<String>? = simpleTags
-
 fun writeComicInfo(info: ComicInfo, file: Path) {
   val encoded = encodeComicInfoXml(info)
   file.write { write(encoded) }

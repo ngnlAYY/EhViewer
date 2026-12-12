@@ -15,9 +15,9 @@ use jni::sys::{JNI_TRUE, jboolean, jstring};
 use jni::sys::{jint, jlong};
 use jni_fn::jni_fn;
 
-use super::jni_throwing;
 #[cfg(target_os = "android")]
 use super::deref_mut_direct_bytebuffer;
+use super::jni_throwing;
 
 #[cfg(any(target_os = "android", all(test, feature = "jvm")))]
 mod archive_native;

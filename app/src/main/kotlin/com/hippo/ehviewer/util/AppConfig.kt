@@ -20,10 +20,6 @@ import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.isDirectory
 import com.ehviewer.core.files.mkdirs
 import com.hippo.ehviewer.BuildConfig
-import com.hippo.ehviewer.bridge.updater.UpdateOperation
-import com.hippo.ehviewer.bridge.updater.facts
-import com.hippo.ehviewer.bridge.updater.installedUpdateVariant
-import com.hippo.ehviewer.bridge.updater.planUpdatePolicy
 import com.hippo.ehviewer.client.parser.ParserUtils
 import java.io.File
 import okio.Path
@@ -43,14 +39,6 @@ object AppConfig {
   private const val TAG_TRANSLATIONS = "tag-translations"
 
   val isBenchmark = "nonMinified" in BuildConfig.BUILD_TYPE || "benchmark" in BuildConfig.BUILD_TYPE
-
-  fun matchVariant(name: String) =
-    checkNotNull(
-      planUpdatePolicy(
-          installedUpdateVariant().facts(UpdateOperation.MATCH).copy(names = listOf(name))
-        )
-        .matched
-    )
 
   val commitTime = ParserUtils.formatDate(BuildConfig.COMMIT_TIME * 1000)
 

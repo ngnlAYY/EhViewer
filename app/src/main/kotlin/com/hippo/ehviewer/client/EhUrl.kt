@@ -223,8 +223,3 @@ fun ehUrl(
     pathSegments = path,
     parameters = parameters,
   )
-
-fun ParametersBuilder.addQueryParameter(
-  name: String,
-  value: String,
-) = append(name, value)

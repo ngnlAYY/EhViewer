@@ -43,18 +43,12 @@
     <string name="clipboard_gallery_url_snack_action">查看</string>
 
     <string name="error_timeout">超時</string>
-    <string name="error_unknown_host">未知主機</string>
-    <string name="error_redirection">太多重定向</string>
-    <string name="error_socket">網絡錯誤</string>
     <string name="error_unknown">奇怪的錯誤</string>
     <string name="error_cant_find_activity">找不到相應的應用</string>
     <string name="error_cannot_parse_the_url">無法解析鏈接</string>
-    <string name="error_decoding_failed">解碼失敗</string>
-    <string name="error_reading_failed">讀取失敗</string>
     <string name="error_out_of_range">越界</string>
     <string name="error_parse_error">解析失敗</string>
     <string name="error_509">509</string>
-    <string name="error_invalid_url">無效鏈接</string>
     <string name="error_get_ptoken_error">獲取 pToken 錯誤</string>
     <string name="error_cant_save_image">無法保存圖片</string>
     <string name="error_invalid_number">非法數字</string>
@@ -124,7 +118,6 @@
     <string name="share">分享</string>
     <string name="rate">評分</string>
     <string name="similar_gallery">相似畫廊</string>
-    <string name="search_cover">搜索封面</string>
     <string name="no_tags">暫無標籤</string>
     <string name="no_comments">暫無評論</string>
     <string name="no_more_comments">已顯示所有評論</string>
@@ -156,7 +149,6 @@
     <string name="rating3">糟糕</string>
     <string name="rating2">瞎眼</string>
     <string name="rating1">快要窒息了</string>
-    <string name="rating0">…</string>
 
     <!-- Gallery Info -->
     <string name="gallery_info">畫廊信息</string>

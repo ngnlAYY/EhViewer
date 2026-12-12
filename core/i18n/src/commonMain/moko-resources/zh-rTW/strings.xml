@@ -34,18 +34,12 @@
     <string name="clipboard_gallery_url_snack_message">剪貼簿裡有圖庫連結</string>
     <string name="clipboard_gallery_url_snack_action">檢視</string>
     <string name="error_timeout">逾時</string>
-    <string name="error_unknown_host">未知的主機</string>
-    <string name="error_redirection">重新導向迴圈</string>
-    <string name="error_socket">網路錯誤</string>
     <string name="error_unknown">奇怪的錯誤</string>
     <string name="error_cant_find_activity">找不到相對應的應用程式</string>
     <string name="error_cannot_parse_the_url">無法解析連結</string>
-    <string name="error_decoding_failed">解碼失敗</string>
-    <string name="error_reading_failed">讀取失敗</string>
     <string name="error_out_of_range">超出範圍</string>
     <string name="error_parse_error">解析失敗</string>
     <string name="error_509">509</string>
-    <string name="error_invalid_url">不正確的連結</string>
     <string name="error_get_ptoken_error">取得 pToken 時發生錯誤</string>
     <string name="error_cant_save_image">無法儲存圖片</string>
     <string name="error_invalid_number">無效的數字</string>
@@ -110,7 +104,6 @@
     <string name="share">分享</string>
     <string name="rate">評分</string>
     <string name="similar_gallery">類似圖庫</string>
-    <string name="search_cover">以封面搜尋</string>
     <string name="no_tags">還沒有標籤</string>
     <string name="no_comments">沒有留言</string>
     <string name="no_more_comments">已顯示所有的留言了</string>
@@ -147,7 +140,6 @@
     <string name="rating3">超爛</string>
     <string name="rating2">快瞎了</string>
     <string name="rating1">快要窒息了</string>
-    <string name="rating0">下去！</string>
     <!-- Gallery Info -->
     <string name="gallery_info">圖庫資訊</string>
     <string name="copied_to_clipboard">已複製到剪貼簿</string>
@@ -571,7 +563,6 @@
     <string name="pref_navigate_pan">輕觸時移動圖片</string>
     <string name="rotation_reverse_portrait">顛倒直向</string>
     <string name="disabled_nav">停用</string>
-    <string name="wide_color_gamut">使用 Display P3 色彩空間</string>
     <string name="settings_eh_request_news_timepicker">設定請求新聞頁面的時間</string>
     <string name="dark_theme">深色主題</string>
     <string name="dark_theme_follow_system">跟隨系統</string>

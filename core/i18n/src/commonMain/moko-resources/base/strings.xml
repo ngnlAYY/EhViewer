@@ -48,19 +48,13 @@
     <string name="clipboard_gallery_url_snack_message">There is a gallery URL in the clipboard</string>
     <string name="clipboard_gallery_url_snack_action">View</string>
     <string name="error_timeout">Timeout</string>
-    <string name="error_unknown_host">Unknown host</string>
-    <string name="error_redirection">Too many redirections</string>
-    <string name="error_socket">Network error</string>
     <string name="error_unknown">Weird</string>
     <string name="error_cant_find_activity">Can\'t find the application</string>
     <string name="error_cannot_parse_the_url">Can\'t parse the URL</string>
-    <string name="error_decoding_failed">Decoding failed</string>
-    <string name="error_reading_failed">Reading Failed</string>
     <string name="error_out_of_range">Out of range</string>
     <string name="error_parse_error">Parse error</string>
     <string name="error_509">Image quota exhausted</string>
     <string name="error_ip_banned">IP banned</string>
-    <string name="error_invalid_url">Invalid URL</string>
     <string name="error_get_ptoken_error">Get pToken error</string>
     <string name="error_cant_save_image">Can\'t save image</string>
     <string name="error_invalid_number">Invalid number</string>
@@ -128,7 +122,6 @@
     <string name="share">Share</string>
     <string name="rate">Rate</string>
     <string name="similar_gallery">Similar</string>
-    <string name="search_cover">Search Cover</string>
     <string name="no_tags">No tags</string>
     <string name="no_comments">No comments</string>
     <string name="no_more_comments">No more comments</string>
@@ -165,7 +158,6 @@
     <string name="rating3">AWFUL</string>
     <string name="rating2">PAINFUL</string>
     <string name="rating1">UNBEARABLE</string>
-    <string name="rating0">DISASTER</string>
     <string name="rating_none" translatable="false">(´_ゝ`)</string>
     <!-- Gallery Info -->
     <string name="gallery_info">Gallery Info</string>
@@ -608,7 +600,6 @@
     <string name="action_copy">Copy</string>
     <string name="action_save">Save</string>
     <string name="action_save_to">Save to…</string>
-    <string name="wide_color_gamut">Use Display P3 color space</string>
     <string name="settings_eh_request_news_timepicker">Set time to request news</string>
     <string name="dark_theme_follow_system">Follow system</string>
     <string name="dark_theme_off">Always off</string>

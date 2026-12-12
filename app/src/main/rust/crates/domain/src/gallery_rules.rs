@@ -15,8 +15,6 @@ pub const GALLERY_TITLE_API_VERSION: u8 = 1;
 /// Stable module identifier used by the similar-gallery title envelope.
 pub const GALLERY_TITLE_MODULE: &str = "galleryTitle";
 
-/// Homepage/no-category sentinel retained by Android navigation state.
-pub const CATEGORY_NONE: i32 = -1;
 /// Miscellaneous category bit.
 pub const CATEGORY_MISC: i32 = 0x1;
 /// Doujinshi category bit.
@@ -235,7 +233,6 @@ mod tests {
             (CATEGORY_UNKNOWN, "unknown", &["unknown"][..]),
         ];
 
-        assert_eq!(CATEGORY_NONE, -1);
         assert_eq!(ALL_CATEGORIES, 0x3ff);
         for (value, canonical, aliases) in golden {
             assert_eq!(category_name(value), canonical);
@@ -251,7 +248,7 @@ mod tests {
         assert_eq!(category_from_alias(" misc "), None);
         assert_eq!(category_value(" misc "), CATEGORY_UNKNOWN);
         assert_eq!(category_from_alias("missing"), None);
-        assert_eq!(category_name(CATEGORY_NONE), "unknown");
+        assert_eq!(category_name(-1), "unknown");
     }
 
     #[test]

@@ -16,7 +16,7 @@ pub(crate) fn unescape(raw: &str) -> Result<Cow<'_, str>, EscapeError> {
     unescape_with(raw, resolve_entity)
 }
 
-/// Reproduces the frozen Kotlin `unescapeXml` replacement set in one pass.
+/// Reproduces the former Kotlin `unescapeXml` replacement set in one pass.
 ///
 /// Unknown entities stay unchanged, and replacement output is never scanned again.
 pub(crate) fn unescape_legacy_entities(input: &str) -> String {

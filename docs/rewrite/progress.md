@@ -82,6 +82,18 @@ exports. `native/` is unchanged.
 See the 2026-10-29 audit and implementation record in the
 [migration boundary audit](../audits/rust-migration-2026-10-06.md).
 
+Redundancy cleanup (2026-12-11): a CodeGraph plus identifier-frequency audit
+removed production code with no production caller. This covered the Kotlin
+QuickSearch match bridge and its `nativePlanQuickSearchMatchV1` export, the
+legacy download comparator and filter chain, the test-only GitHub
+release/artifact selection models and `selectUpdateBinary`, and the unused
+`DownloadTask`/`SessionState` contracts. It also removed unused
+WebView-navigator and scrollbar fork API, nine unreferenced strings, and
+assorted helpers. The updater CBOR contract and goldens are unchanged.
+Validation: Rust tests, host and Android Clippy, 433 JVM tests per flavor,
+host JNI fixtures, owner coverage gates, lint and `assembleRelease` with
+exact JNI exports.
+
 Original full-application target, currently paused: entire project-owned
 application in Rust, original UI and interactions preserved, one completed
 feature per commit, parallel isolated work

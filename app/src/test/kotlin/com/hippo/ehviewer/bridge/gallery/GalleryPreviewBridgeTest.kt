@@ -47,7 +47,7 @@ class GalleryPreviewBridgeTest {
 
     assertEquals(1, envelope.version)
     assertEquals("galleryPreview", envelope.module)
-    assertTrue(envelope.isOk())
+    assertTrue(envelope.error == null)
     assertEquals(12, envelope.toGalleryPreviewList().total)
   }
 

@@ -36,18 +36,12 @@
     <string name="clipboard_gallery_url_snack_message">クリップボードからギャラリーの URL が検出されました。</string>
     <string name="clipboard_gallery_url_snack_action">表示</string>
     <string name="error_timeout">タイムアウト</string>
-    <string name="error_unknown_host">不明なホスト</string>
-    <string name="error_redirection">リダイレクトが多すぎます</string>
-    <string name="error_socket">ネットワークエラー</string>
     <string name="error_unknown">不明なエラー</string>
     <string name="error_cant_find_activity">アクティビティが見つかりません。</string>
     <string name="error_cannot_parse_the_url">リンクを解析できません</string>
-    <string name="error_decoding_failed">デコードに失敗しました</string>
-    <string name="error_reading_failed">読み込めませんでした</string>
     <string name="error_out_of_range">範囲外</string>
     <string name="error_parse_error">ファイルの解析に失敗しました</string>
     <string name="error_509">509 エラー</string>
-    <string name="error_invalid_url">無効なリンクです</string>
     <string name="error_get_ptoken_error">pToken 取得エラー</string>
     <string name="error_cant_save_image">画像を保存できませんでした</string>
     <string name="error_invalid_number">無効な数字です</string>
@@ -115,7 +109,6 @@
     <string name="share">共有</string>
     <string name="rate">評価</string>
     <string name="similar_gallery">類似のギャラリー</string>
-    <string name="search_cover">カバーを検索</string>
     <string name="no_tags">タグなし</string>
     <string name="no_comments">コメントなし</string>
     <string name="no_more_comments">コメントはこれ以上ありません</string>
@@ -152,7 +145,6 @@
     <string name="rating3">とても悪い</string>
     <string name="rating2">目の障害になる</string>
     <string name="rating1">悪くて呼吸できない</string>
-    <string name="rating0">…</string>
     <!-- Gallery Info -->
     <string name="gallery_info">ギャラリー情報</string>
     <string name="copied_to_clipboard">クリップボードにコピーしました</string>
@@ -589,7 +581,6 @@
     <string name="action_copy">コピー</string>
     <string name="action_save">保存</string>
     <string name="action_save_to">名前を付けて保存…</string>
-    <string name="wide_color_gamut">Display P3 カラースペースを使用する</string>
     <string name="settings_eh_request_news_timepicker">ニュースをリクエストする時間を設定</string>
     <string name="dark_theme_follow_system">システムに従う</string>
     <string name="dark_theme_off">常に OFF にする</string>

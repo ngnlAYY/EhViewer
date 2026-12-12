@@ -389,3 +389,13 @@ class UpdaterBridgeTest {
       "release_no_match",
     )
 }
+
+/** Plans one policy-only request through the production envelope validator. */
+internal fun planUpdatePolicy(
+  request: UpdatePolicyRequest,
+  nativeCall: UpdateNativeCall? = null,
+): UpdatePolicyPlan {
+  val wrapped = UpdateRequest(operation = UpdateResponseOperation.POLICY, policy = request)
+  val plan = if (nativeCall == null) planUpdate(wrapped) else planUpdate(wrapped, nativeCall)
+  return checkNotNull(plan.policy)
+}

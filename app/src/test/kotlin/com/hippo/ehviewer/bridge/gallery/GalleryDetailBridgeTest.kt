@@ -71,7 +71,7 @@ class GalleryDetailBridgeTest {
 
     assertEquals(1, envelope.version)
     assertEquals("galleryDetail", envelope.module)
-    assertTrue(envelope.isOk())
+    assertTrue(envelope.error == null)
     assertEquals("Title", envelope.toGalleryDetailResult().detail.title)
   }
 

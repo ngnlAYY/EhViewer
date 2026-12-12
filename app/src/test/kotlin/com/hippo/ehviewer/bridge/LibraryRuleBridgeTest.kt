@@ -9,23 +9,13 @@ import kotlinx.serialization.encodeToByteArray
 
 class LibraryRuleBridgeTest {
   @Test
-  fun databaseAndQuickSearchRequestsUseRustPlans() {
+  fun databaseRequestUsesRustPlan() {
     val databaseRequest = DatabaseSearchQueryRequest.create("artist name")
     assertEquals(
       "*artist name*",
       resolveDatabaseSearchQuery(databaseRequest) { input, size, output ->
         assertEquals(databaseRequest, input.decodeRequest<DatabaseSearchQueryRequest>(size))
         output.writeEnvelope(DatabaseSearchQueryPlan("*artist name*"))
-      },
-    )
-
-    val snapshot = QuickSearchSnapshot(0, 1, "query", 2, 3, 4, 5)
-    val quickSearchRequest = QuickSearchMatchRequest(1, snapshot, snapshot.copy())
-    assertEquals(
-      true,
-      resolveQuickSearchMatch(quickSearchRequest) { input, size, output ->
-        assertEquals(quickSearchRequest, input.decodeRequest<QuickSearchMatchRequest>(size))
-        output.writeEnvelope(QuickSearchMatchPlan(true))
       },
     )
   }

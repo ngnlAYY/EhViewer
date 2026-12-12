@@ -51,26 +51,6 @@ internal data class QuickSearchSnapshot(
 }
 
 @Serializable
-internal data class QuickSearchMatchRequest(
-  val version: Int,
-  val current: QuickSearchSnapshot,
-  val saved: QuickSearchSnapshot?,
-)
-
-@Serializable internal data class QuickSearchMatchPlan(val matches: Boolean)
-
-internal fun resolveQuickSearchMatch(
-  request: QuickSearchMatchRequest,
-  nativeCall: (ByteBuffer, Int, ByteBuffer) -> Int = ::nativePlanQuickSearchMatchV1,
-): Boolean =
-  invokeLibraryRule<QuickSearchMatchPlan>(
-      rustCbor.encodeToByteArray(request),
-      "QuickSearch match",
-      nativeCall,
-    )
-    .matches
-
-@Serializable
 internal data class LocalFavoriteMutationRequest(
   val version: Int,
   @SerialName("requestedSlot") val requestedSlot: Int,
@@ -134,12 +114,6 @@ private inline fun <reified T> invokeLibraryRule(
 }
 
 private external fun nativePlanDatabaseSearchQueryV1(
-  request: ByteBuffer,
-  requestSize: Int,
-  response: ByteBuffer,
-): Int
-
-private external fun nativePlanQuickSearchMatchV1(
   request: ByteBuffer,
   requestSize: Int,
   response: ByteBuffer,

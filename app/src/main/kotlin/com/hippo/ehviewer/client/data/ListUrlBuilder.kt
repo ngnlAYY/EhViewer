@@ -18,8 +18,6 @@ package com.hippo.ehviewer.client.data
 import com.ehviewer.core.database.model.QuickSearch
 import com.ehviewer.core.model.GalleryInfo
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.bridge.LIBRARY_RULE_API_VERSION
-import com.hippo.ehviewer.bridge.QuickSearchMatchRequest
 import com.hippo.ehviewer.bridge.QuickSearchSnapshot
 import com.hippo.ehviewer.bridge.gallery.CatalogNavigation
 import com.hippo.ehviewer.bridge.gallery.CatalogNumbers
@@ -33,7 +31,6 @@ import com.hippo.ehviewer.bridge.gallery.buildGalleryListUrl
 import com.hippo.ehviewer.bridge.gallery.catalogText
 import com.hippo.ehviewer.bridge.gallery.savedSearchProgress
 import com.hippo.ehviewer.bridge.gallery.transitionCatalog
-import com.hippo.ehviewer.bridge.resolveQuickSearchMatch
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
 import kotlinx.serialization.Serializable
@@ -112,16 +109,6 @@ data class ListUrlBuilder(
       pageFrom = pageFrom,
       pageTo = pageTo,
     )
-
-  fun equalsQuickSearch(q: QuickSearch?): Boolean {
-    val request =
-      QuickSearchMatchRequest(
-        version = LIBRARY_RULE_API_VERSION,
-        current = quickSearchSnapshot(),
-        saved = q?.let(QuickSearchSnapshot::from),
-      )
-    return resolveQuickSearchMatch(request)
-  }
 
   internal fun quickSearchSnapshot() =
     QuickSearchSnapshot(mode, category, keyword, advanceSearch, minRating, pageFrom, pageTo)
