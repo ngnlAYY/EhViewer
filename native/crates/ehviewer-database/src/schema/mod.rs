@@ -113,6 +113,9 @@ pub struct Schema {
     pub version: u32,
     /// Exact original Room identity hash.
     pub identity_hash: &'static str,
+    /// Room's legacy identity hash, derived from the original declarations with
+    /// room-compiler 2.8.4's algorithm. Room accepts either hash as identity.
+    pub legacy_identity_hash: &'static str,
     /// SHA-256 of original committed schema JSON bytes.
     pub source_sha256: &'static str,
     /// Entity declarations in original order.

@@ -5,6 +5,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 4,
         identity_hash: r"f5752deda842dccabded1cdbf1c78384",
+        legacy_identity_hash: r"a682633a87b09817312d13728cddd257",
         source_sha256: r"f1595689318bf889dbe434c3c6f93fa2e2b38f1dd7e9e8b7ea8e59c603ae1b33",
         entities: &[
             Entity {
@@ -625,6 +626,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 5,
         identity_hash: r"f5752deda842dccabded1cdbf1c78384",
+        legacy_identity_hash: r"a682633a87b09817312d13728cddd257",
         source_sha256: r"271b34a17914ba538707207974d790f0cc77d1da7fcb37f371651b91a8935ed4",
         entities: &[
             Entity {
@@ -1245,6 +1247,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 6,
         identity_hash: r"e45f4380ef769c127604cb2a502a942b",
+        legacy_identity_hash: r"6f104102816a3ca17a8527969313e471",
         source_sha256: r"8c8b9ca37e6403376f56d8593bdf7ebf16f80b98e7056a2f86a2921812f62375",
         entities: &[
             Entity {
@@ -1865,6 +1868,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 7,
         identity_hash: r"9563c2017be4341dc1bada115426df77",
+        legacy_identity_hash: r"1032399e74f4d9ce477b70bdc0b5d2da",
         source_sha256: r"cc4c256dda97338d9b3d43c3c4b7e1c43c689b54ebc6a6fdab866072376f2fe4",
         entities: &[
             Entity {
@@ -2385,6 +2389,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 8,
         identity_hash: r"f09bae277bbdab54ecbb0d698c83e734",
+        legacy_identity_hash: r"ae411254519d1f1d0ef0d484b92f0c6f",
         source_sha256: r"958142c9aff61eec0c0031e24bc30004f91d9b6cd6a7d14d771338af4bef6d94",
         entities: &[
             Entity {
@@ -2905,6 +2910,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 9,
         identity_hash: r"64f51a531e13d2b0b971f3d8da0876b0",
+        legacy_identity_hash: r"902fafd105690c91d9f3ea08aa890aae",
         source_sha256: r"edfd03d357f9c3394206fdbd7bffc766a4b4cdda3f8c6c34ef1eca134f2e814d",
         entities: &[
             Entity {
@@ -3425,6 +3431,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 10,
         identity_hash: r"613604f93bf815adeb87f03e2166e983",
+        legacy_identity_hash: r"5c138af8544739a3d1b7564c8d4e3926",
         source_sha256: r"8372a1f8c29e3b6b42945133f4e0909294f24c016058f9dd654bcaad6aa98cac",
         entities: &[
             Entity {
@@ -3945,6 +3952,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 11,
         identity_hash: r"92915e937cb7ccc536d352fda5cf287f",
+        legacy_identity_hash: r"482b461aaa979ebfb32d0be1469487f2",
         source_sha256: r"3d6f64df5862cedf5af056d5c2ac3f00af7355ffe82eee2777e46a58657544e4",
         entities: &[
             Entity {
@@ -4486,6 +4494,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 12,
         identity_hash: r"d40b38b0ba3b1c53b773728cdee328c8",
+        legacy_identity_hash: r"bdb6dede021e4ecff07fee60755d8f2d",
         source_sha256: r"c2118dcaf99d9f89d11c76e6dda877eee8c7c3b0f24c8e63a2554f70489d864b",
         entities: &[
             Entity {
@@ -5013,6 +5022,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 13,
         identity_hash: r"df15d8f70f45047a738c8911212ea73c",
+        legacy_identity_hash: r"e2879aa2f84d3eb44db4b49fd9f76fd0",
         source_sha256: r"0facac670a1df95ed6c9ca2045ce3144d2b978225dad5f7d52d85347ee134bae",
         entities: &[
             Entity {
@@ -5633,6 +5643,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 14,
         identity_hash: r"54e4f2704cc47c5a6a2f4b96de978cce",
+        legacy_identity_hash: r"5f7d203612f423315edc0152193b3518",
         source_sha256: r"cc98762f6aa4fbf714ec51905f202f774d56fc218331e9d5c13b3c8dceeaa78b",
         entities: &[
             Entity {
@@ -6075,6 +6086,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 15,
         identity_hash: r"991a3a3ddc4fe8d4dbcb39b975ab73b8",
+        legacy_identity_hash: r"8d42cf634058f705bafa2b370bbf874e",
         source_sha256: r"3418bddf6440499c0403f41c593d964b74c23f34f0a5a9aa8a1dea88c1987b4b",
         entities: &[
             Entity {
@@ -6524,6 +6536,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 16,
         identity_hash: r"06e5ff8fd6797d5801e86753fa5831b2",
+        legacy_identity_hash: r"4b16b2ed9c69b9d91b90c2c4c487dff2",
         source_sha256: r"c8d1ed3716e73806cd54bc68ee7cb8f36b119656567f58df70c9841b56ac1419",
         entities: &[
             Entity {
@@ -6989,6 +7002,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 17,
         identity_hash: r"d6375317a9298b7feae5925a23272bb9",
+        legacy_identity_hash: r"641ce16d527a2794f6225b7c0404ce20",
         source_sha256: r"73ed136116e770f80adcfdbbb90e0af986bb3b542d57e435e7f8c4deb043e573",
         entities: &[
             Entity {
@@ -7490,6 +7504,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 18,
         identity_hash: r"bc90acf4ffb4e7cce9a16cd5a0f662f3",
+        legacy_identity_hash: r"fc2858b15afe8e3a151b624231b2b8c5",
         source_sha256: r"bda073e5489db962b9669109321f0880c282347d76ccd6b7c01b3e7785a86a72",
         entities: &[
             Entity {
@@ -7991,6 +8006,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 19,
         identity_hash: r"edd2f8e628072889f7702b50eb2c44a1",
+        legacy_identity_hash: r"04369ce633ef3d921f6b4f0e98d7b9bc",
         source_sha256: r"bfa7661933b4e7d4064ab64497524c7f4ac180741aa30706fe5e8addfacf6ac4",
         entities: &[
             Entity {
@@ -8485,6 +8501,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 20,
         identity_hash: r"a8dd0226b286cc57a8c99ba7ad416730",
+        legacy_identity_hash: r"9eb1450ceecf74db689f86394c3e09e5",
         source_sha256: r"8fe775e987e8f6fb38117ca798c2397bac51fc0127cf73b48f670f9e5481bb76",
         entities: &[
             Entity {
@@ -8986,6 +9003,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 21,
         identity_hash: r"6a9926f6722f8fc6f9c4426b31260e33",
+        legacy_identity_hash: r"b0b031810f02fec3cd3ce184cb90699f",
         source_sha256: r"742a1485747127933a389f536ac0c7a1d669eb7305be898d4d2d2f93cc4ebc4b",
         entities: &[
             Entity {
@@ -9528,6 +9546,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 22,
         identity_hash: r"f61ae3beef3739c0de7db945d2c9a4a4",
+        legacy_identity_hash: r"121a60e484125da1e7f784d20ea45f9b",
         source_sha256: r"f060780b56383f7a11ddfdfb2e2bf50de7df9a9b4e22d4fa3a868ccbdda60895",
         entities: &[
             Entity {
@@ -10084,6 +10103,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 23,
         identity_hash: r"7d1cfc4e9a9d506a73eb0520ae414d25",
+        legacy_identity_hash: r"5c80fa7b5b5770b4da556a5bfd9b379f",
         source_sha256: r"35f0871aef3f9a48460d860c95f88328f2aeef7b584c589ade5acfdeb20d7287",
         entities: &[
             Entity {
@@ -10676,6 +10696,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 24,
         identity_hash: r"0d05b032b9d5fbd1358d6e5803832535",
+        legacy_identity_hash: r"080a37d98549ecf1467a0c29998c3ec6",
         source_sha256: r"05af2b550cf537b799d2c60579831ed1b78d233b652a95031658dda17ed6f0d9",
         entities: &[
             Entity {
@@ -11471,6 +11492,7 @@ pub(super) static EH_SCHEMAS: &[Schema] = &[
         database: Database::Eh,
         version: 25,
         identity_hash: r"7d1cfc4e9a9d506a73eb0520ae414d25",
+        legacy_identity_hash: r"5c80fa7b5b5770b4da556a5bfd9b379f",
         source_sha256: r"c1a6592fd154fdae90dbb8c0b5d89a8d217365c0162a853e24d6c50759f3f29f",
         entities: &[
             Entity {
@@ -12065,6 +12087,7 @@ pub(super) static SEARCH_SCHEMAS: &[Schema] = &[
         database: Database::Search,
         version: 1,
         identity_hash: r"69230710633494b4b331e10dae436fb7",
+        legacy_identity_hash: r"6476b33a7aed15dc5263ae10d7e24acd",
         source_sha256: r"b24ad76e6e82a4231622746add7fb299f582819d5a684443a0b7237d45a2d997",
         entities: &[Entity {
             table: r"suggestions",
@@ -12116,6 +12139,7 @@ pub(super) static SEARCH_SCHEMAS: &[Schema] = &[
         database: Database::Search,
         version: 2,
         identity_hash: r"bf4a5b5f3cb9bc7383488bae14f5d4bd",
+        legacy_identity_hash: r"667f0cb80aab28d61b2380951bcb218f",
         source_sha256: r"94202663916ae78c18c673e9dd32bebef28445f04b35bfedced556176102f007",
         entities: &[Entity {
             table: r"suggestions",

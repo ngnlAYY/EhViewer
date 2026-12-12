@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic negative gates; all write fixtures under private lane build only."""
 import copy
+import hashlib
 import importlib.util
 import io
 import shutil
@@ -48,6 +49,7 @@ class SchemaEvidence(unittest.TestCase):
             'native/crates/ehviewer-database/src/schema/data.rs',
             str(export.LANE / 'source-hashes.json'), str(export.LANE / 'export.py'),
             str(export.LANE / 'fixtures.json'), str(export.LANE / 'artifact-hashes.json'),
+            str(export.LANE / export.ROOM_GENERATED),
             str(export.BUILD / 'rust-ddl.json'),
         ]
         for file in files:
@@ -91,6 +93,41 @@ class SchemaEvidence(unittest.TestCase):
         code, output, error = invoke(export.main, ['--check'], self.root)
         self.assertEqual((code, error), (0, ''))
         self.assertIn('24-version SQLite differential passed', output)
+
+    def test_legacy_identity_follows_room_algorithm(self):
+        database = {'entities': [
+            {'tableName': 'B', 'createSql': 'CREATE TABLE `${TABLE_NAME}` (x)', 'indices': [
+                {'unique': False, 'createSql': 'CREATE INDEX `i` ON `${TABLE_NAME}` (x)'}]},
+            {'tableName': 'A', 'createSql': 'CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (y)', 'indices': [
+                {'unique': True, 'createSql': 'CREATE UNIQUE INDEX IF NOT EXISTS `j` ON `${TABLE_NAME}` (y)'}]}]}
+        # Tables sorted by name; indices in declaration order; missing IF NOT EXISTS keeps the query.
+        text = export.LEGACY_SEPARATOR.join([
+            'CREATE TABLE IF NOT EXISTS `A` (y)', 'CREATE TABLE `B` (x)',
+            'CREATE  INDEXCREATE INDEX `i` ON `B` (x)', 'CREATE UNIQUE INDEX `j` ON `A` (y)'])
+        self.assertEqual(export.LEGACY_SEPARATOR, '\u00af\\_(\u30c4)_/\u00af')
+        self.assertEqual(export.legacy_identity(database), hashlib.md5(text.encode(), usedforsecurity=False).hexdigest())
+        with self.assertRaises(ValueError):
+            export.legacy_identity(dict(database, views=[{}]))
+
+    def test_room_generated_identities_cross_check(self):
+        path = self.root / export.LANE / export.ROOM_GENERATED
+        original = export.load(path.read_bytes())
+        for transform in [
+            lambda v: v['records'][0].update(legacy_identity='0' * 32),
+            lambda v: v['records'][0].update(identity='0' * 32),
+            lambda v: v['records'].pop(0),
+            lambda v: v['records'].append(copy.deepcopy(v['records'][1])),
+            lambda v: v['records'][1].update(version=3),
+            lambda v: v['records'][1].update(extra=True),
+            lambda v: v.update(compiler='androidx.room:room-compiler:2.8.3'),
+            lambda v: v.update(records={}),
+        ]:
+            value = copy.deepcopy(original)
+            transform(value)
+            path.write_bytes(export.encoded(value))
+            self.failure()
+        path.write_bytes(export.encoded(original))
+        self.assertEqual(invoke(export.main, ['--check'], self.root)[0], 0)
 
     def test_empty_recovery_hashes_invalid(self):
         (self.root / export.LANE / 'source-hashes.json').write_bytes(b'')

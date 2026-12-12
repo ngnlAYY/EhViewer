@@ -101,12 +101,14 @@ fn schema(value: &Schema) -> String {
     };
     format!(
         concat!(
-            "{{\"name\":{},\"version\":{},\"identity\":{},\"source_sha256\":{},\"ddl\":{},",
+            "{{\"name\":{},\"version\":{},\"identity\":{},\"legacy_identity\":{},",
+            "\"source_sha256\":{},\"ddl\":{},",
             "\"database\":{{\"version\":{},\"identityHash\":{},\"entities\":{},\"setupQueries\":{}}}}}"
         ),
         quoted(name),
         value.version,
         quoted(value.identity_hash),
+        quoted(value.legacy_identity_hash),
         quoted(value.source_sha256),
         strings(value.ddl),
         value.version,

@@ -285,6 +285,37 @@ fn version_25_drops_only_recovery_candidates_and_restores_version_23() {
 }
 
 #[test]
+fn legacy_identities_match_room_generated_code() {
+    for (database, version, legacy) in [
+        (Database::Eh, 24, "080a37d98549ecf1467a0c29998c3ec6"),
+        (Database::Eh, 25, "5c80fa7b5b5770b4da556a5bfd9b379f"),
+        (Database::Search, 2, "667f0cb80aab28d61b2380951bcb218f"),
+    ] {
+        assert_eq!(
+            schema(database, version).unwrap().legacy_identity_hash,
+            legacy
+        );
+    }
+    // Identical declarations: versions 23 and 25 share both hashes.
+    assert_eq!(
+        schema(Database::Eh, 23).unwrap().legacy_identity_hash,
+        schema(Database::Eh, 25).unwrap().legacy_identity_hash
+    );
+    for database in [Database::Eh, Database::Search] {
+        for value in schemas(database) {
+            let legacy = value.legacy_identity_hash;
+            assert_eq!(legacy.len(), 32);
+            assert!(
+                legacy
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            );
+            assert_ne!(legacy, value.identity_hash);
+        }
+    }
+}
+
+#[test]
 fn descriptor_debug_and_errors_are_redacted_even_for_constructed_input() {
     let value = schema(Database::Eh, 25).unwrap();
     let labels = entity(value, "DOWNLOAD_LABELS");

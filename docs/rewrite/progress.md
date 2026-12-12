@@ -65,8 +65,11 @@ lock only adds five packages; Cargo's re-resolution also moved five unrelated
 `user_version` and Room identity (`RoomMasterTable.READ_QUERY` from room-common
 2.8.4 bytecode) for every retained version. A first cut left `-shm`/`-wal`
 sidecars beside a closed WAL-mode copy; quiescent copies now open `immutable`.
-Open F1 gaps: Room's generated legacy identity hash (not in schema JSON) and
-missing-identity schema validation fail closed; no write path, transaction,
+Slice 2: Room's legacy identity hash is reproduced from the original
+declarations (algorithm transcribed from room-compiler 2.8.4 bytecode) and
+cross-checked against Room-generated pairs for EhDatabase 24/25 and
+SearchDatabase 2; inspection accepts it like Room. Open F1 gaps:
+missing-identity schema validation fails closed; no write path, transaction,
 migration, settings/backup import or device run yet.
 
 ## Earlier direction (2026-10-29)

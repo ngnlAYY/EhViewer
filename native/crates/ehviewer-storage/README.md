@@ -13,7 +13,8 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   descriptor, and compares Room's identity with
   `RoomMasterTable.READ_QUERY` (verbatim from room-common 2.8.4 bytecode).
   The value compares as text, as Room reads it, so TEXT and BLOB bytes both
-  match; NULL or a missing table/row is `MissingIdentity`. Errors are fixed,
+  match, and either the identity or Room's legacy identity hash is accepted;
+  NULL or a missing table/row is `MissingIdentity`. Errors are fixed,
   redacted variants.
 
 ## Read-only contract
@@ -26,11 +27,10 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   without checkpointing; `SQLite` may create a missing `-shm`.
 - Callers must copy live databases first; nothing here discovers application paths.
 
-## Deliberate differences from Room
+## Differences from Room
 
-- Room also accepts its generated legacy identity hash; that value is not in the
-  committed schema JSON and is not bound yet, so such a database is
-  `IdentityMismatch` (fail closed).
+- Room checks identity only at its current version, after migrations; inspection
+  checks the exact pair for every retained version.
 - Room validates the schema when `room_master_table` is absent; inspection
   rejects with `MissingIdentity`.
 - Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`).

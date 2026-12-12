@@ -19,7 +19,7 @@ ARTIFACTS = (
     *(str(LANE / name) for name in (
         'README.md', 'export.py', 'rust_replay.rs', 'coverage.py', 'test_evidence.py',
         'verify.sh', 'check_artifacts.py', 'source-hashes.json', 'artifact-hashes.json',
-        'fixtures.json', 'coverage-summary.json',
+        'fixtures.json', 'coverage-summary.json', 'room-generated-identities.json',
     )),
 )
 FAILURE = 'Schema artifacts failed\n'

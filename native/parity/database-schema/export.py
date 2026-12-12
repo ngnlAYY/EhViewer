@@ -24,6 +24,9 @@ BEHAVIOR_VERSIONS = (24, 25)
 # Execute only fixed statements from retained version constants, not caller text.
 VERSION_PRAGMAS = {v: f'PRAGMA user_version={v}' for versions in VERSIONS.values() for v in versions}
 FAILURE = 'Schema evidence failed\n'
+# room-compiler 2.8.4 Database.legacyIdentityHash joins with this exact separator.
+LEGACY_SEPARATOR = '\u00af\\_(\u30c4)_/\u00af'
+ROOM_GENERATED = 'room-generated-identities.json'
 
 
 def require(condition: bool) -> None:
@@ -138,8 +141,41 @@ def sources(root: Path = ROOT) -> list[dict[str, Any]]:
             database = original['database']
             validate_database(database, name, version)
             result.append({'name': name, 'version': version, 'identity': database['identityHash'],
+                           'legacy_identity': legacy_identity(database),
                            'source_sha256': hashes[path], 'database': database})
     return result
+
+
+def legacy_identity(database: dict[str, Any]) -> str:
+    """Room's legacy identity (room-compiler 2.8.4 bytecode); MD5 here is Room's, not security."""
+    entities = database['entities']
+    tables = [e['createSql'].replace('${TABLE_NAME}', e['tableName'])
+              for e in sorted(entities, key=lambda e: e['tableName'])]
+    indices = []
+    for entity in entities:
+        for index in entity.get('indices', []):
+            query = index['createSql'].replace('${TABLE_NAME}', entity['tableName'])
+            _, found, tail = query.partition('IF NOT EXISTS')
+            indices.append(('CREATE UNIQUE INDEX' if index['unique'] else 'CREATE  INDEX') + (tail if found else query))
+    require(not database.get('views', []))
+    return hashlib.md5(LEGACY_SEPARATOR.join(tables + indices).encode(), usedforsecurity=False).hexdigest()
+
+
+def room_generated(root: Path, retained: list[dict[str, Any]]) -> None:
+    """Room-generated identity pairs must match; every current version needs one."""
+    generated = load((root / LANE / ROOM_GENERATED).read_bytes())
+    require(type(generated) is dict and set(generated) == {'algorithm', 'compiler', 'records'})
+    require(generated['compiler'] == 'androidx.room:room-compiler:2.8.4' and type(generated['records']) is list)
+    by_key = {(s['name'], s['version']): s for s in retained}
+    seen = set()
+    for record in generated['records']:
+        require(type(record) is dict and set(record) == {'name', 'version', 'identity', 'legacy_identity', 'provenance'})
+        key = (record['name'], record['version'])
+        require(key in by_key and key not in seen)
+        seen.add(key)
+        require(record['identity'] == by_key[key]['identity'])
+        require(record['legacy_identity'] == by_key[key]['legacy_identity'])
+    require({(name, max(versions)) for name, versions in VERSIONS.items()} <= seen)
 
 
 def ddl(database: dict[str, Any]) -> list[str]:
@@ -216,7 +252,9 @@ def rust_data(retained: list[dict[str, Any]]) -> bytes:
             database = source['database']
             text += rust_struct('Schema', {
                 'database': f'Database::{namespace}', 'version': str(source['version']),
-                'identity_hash': rust_string(source['identity']), 'source_sha256': rust_string(source['source_sha256']),
+                'identity_hash': rust_string(source['identity']),
+                'legacy_identity_hash': rust_string(source['legacy_identity']),
+                'source_sha256': rust_string(source['source_sha256']),
                 'entities': '&[' + ','.join(entity_rust(e) for e in database['entities']) + ']',
                 'setup_queries': strings(database['setupQueries']), 'ddl': strings(ddl(database))}) + ',\n'
         text += '];\n'
@@ -415,6 +453,7 @@ def artifacts(root: Path, retained: list[dict[str, Any]]) -> dict[str, bytes]:
 def check(root=ROOT):
     """Drift checks plus real compiled-Rust DDL against independent source."""
     retained = sources(root)
+    room_generated(root, retained)
     expected = artifacts(root, retained)
     require((root / 'native/crates/ehviewer-database/src/schema/data.rs').read_bytes() == expected['database_schema_data.rs'])
     for name in ('fixtures.json', 'artifact-hashes.json'):
@@ -422,9 +461,9 @@ def check(root=ROOT):
     emitted = load((root / BUILD / 'rust-ddl.json').read_bytes())
     require(type(emitted) is list and len(emitted) == len(retained))
     for source, rust in zip(retained, emitted, strict=True):
-        require(set(rust) == {'name', 'version', 'identity', 'source_sha256', 'ddl', 'database'})
-        require({k: rust[k] for k in ('name', 'version', 'identity', 'source_sha256')} ==
-                {k: source[k] for k in ('name', 'version', 'identity', 'source_sha256')})
+        require(set(rust) == {'name', 'version', 'identity', 'legacy_identity', 'source_sha256', 'ddl', 'database'})
+        keys = ('name', 'version', 'identity', 'legacy_identity', 'source_sha256')
+        require({k: rust[k] for k in keys} == {k: source[k] for k in keys})
         require(rust['database'] == normalized_database(source['database']))
         # No equality shortcut on SQL hashes: execute actual Rust-emitted DDL
         # and compare complete catalog and seeded logical behavior.

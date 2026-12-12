@@ -90,8 +90,9 @@ fn immutable_uri(path: &Path) -> Option<String> {
 /// version selects the expected identity; two versions that share one identity
 /// (`EhDatabase` 23 and 25) stay distinguished only by `user_version`.
 ///
-/// Stricter than Room, which also accepts its generated legacy identity hash and
-/// validates the schema when `room_master_table` is absent: both fail closed here.
+/// Like Room, the generated legacy identity hash is accepted as well. Stricter
+/// than Room, which validates the schema when `room_master_table` is absent:
+/// that fails closed here.
 ///
 /// # Errors
 ///
@@ -112,13 +113,15 @@ pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error
     }
     let matches = connection
         .query_row(IDENTITY_QUERY, [], |row| {
-            // Room reads the value as text: blob bytes compare as text, numbers
-            // never spell a retained identity, and NULL is no identity.
+            // Room reads the value as text and accepts its identity or legacy hash:
+            // blob bytes compare as text, numbers never spell a retained hash, and
+            // NULL is no identity.
             Ok(match row.get_ref(0)? {
                 ValueRef::Null => None,
-                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
-                    Some(bytes == expected.identity_hash.as_bytes())
-                }
+                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => Some(
+                    bytes == expected.identity_hash.as_bytes()
+                        || bytes == expected.legacy_identity_hash.as_bytes(),
+                ),
                 ValueRef::Integer(_) | ValueRef::Real(_) => Some(false),
             })
         })

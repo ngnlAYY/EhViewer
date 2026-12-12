@@ -207,9 +207,15 @@ fn missing_or_malformed_identity_fails_closed() {
         "INSERT INTO room_master_table VALUES (42, '{}')",
         identity.to_ascii_uppercase()
     );
-    // TEXT affinity stores 7 as '7'; an untyped column keeps a real number.
+    // Another version's legacy hash never substitutes; TEXT affinity stores 7 as
+    // '7'; an untyped column keeps a real number.
+    let other = format!(
+        "INSERT INTO room_master_table VALUES (42, '{}')",
+        schema(Database::Eh, 24).unwrap().legacy_identity_hash
+    );
     for (master, row) in [
         (MASTER, upper.as_str()),
+        (MASTER, other.as_str()),
         (MASTER, "INSERT INTO room_master_table VALUES (42, 7)"),
         (
             "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash)",
@@ -221,10 +227,13 @@ fn missing_or_malformed_identity_fails_closed() {
             Error::IdentityMismatch
         );
     }
-    // Room reads the value as text, so exact identity bytes match as TEXT or BLOB.
+    // Room reads the value as text, so exact identity bytes match as TEXT or BLOB,
+    // and its generated legacy identity hash is accepted too.
+    let legacy = schema(Database::Eh, 25).unwrap().legacy_identity_hash;
     for row in [
         format!("INSERT INTO room_master_table VALUES (42, '{identity}')"),
         format!("INSERT INTO room_master_table VALUES (42, CAST('{identity}' AS BLOB))"),
+        format!("INSERT INTO room_master_table VALUES (42, '{legacy}')"),
     ] {
         assert_eq!(
             inspect(&empty_room(25, MASTER, Some(&row)), Database::Eh)
