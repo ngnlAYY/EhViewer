@@ -133,8 +133,12 @@ completes the DAO write surface of both databases. A first test expected a
 duplicated query to sort by its newest date; `DISTINCT` with `ORDER BY` on an
 unselected column leaves that row unspecified (the bundled engine took the
 first scanned row), so the test no longer orders duplicates.
-Open F1 gaps: missing-identity schema validation fails closed; change
-notifications and `LoadResult.Invalid`, migrations, export/import,
+Slice 12: `EhDB.exportDB`. A first test expected the exported file to shrink;
+in WAL mode the original's `VACUUM` runs after the checkpoint and stays in the
+WAL unless an automatic checkpoint follows, so the copy may hold the
+pre-`VACUUM` pages (same rows). The test now checks the rows.
+Open F1 gaps: missing-identity schema validation fails closed; import;
+change notifications and `LoadResult.Invalid`, migrations, export/import,
 `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`, and the
 device run are not done.
 

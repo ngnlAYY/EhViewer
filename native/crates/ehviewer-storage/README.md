@@ -9,6 +9,12 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 ## Modules
 
+- `backup`: `export` is `EhDB.exportDB`: `PRAGMA wal_checkpoint(FULL)` and
+  `VACUUM` outside a transaction, then the main file copied into the caller's
+  sink (`Copy` on I/O failure, nothing copied when `SQLite` refuses). In WAL mode
+  `VACUUM` lands in the WAL after the checkpoint, so whether the copy holds the
+  vacuumed pages depends on `wal_autocheckpoint` (bundled 1,000 pages; the
+  platform's configured value is not reproduced); the rows are the same.
 - `downloads`: `downloads` (`DownloadsDao.list`), `download_infos`
   (`DownloadsDao.joinList`), `count_by_label`/`count_by_artist` (one emission of
   the `Map<String?, Int>` flows, `LinkedHashMap` first-key-wins order) and
@@ -177,7 +183,7 @@ version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch roo
 `tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
 a valid identity; `tests/list_writes.rs`, `tests/library_writes.rs`,
-`tests/download_writes.rs` and `tests/search_writes.rs` write
+`tests/download_writes.rs`, `tests/search_writes.rs` and `tests/backup.rs` write
 through `writer` and read back (including the FTS triggers after an upsert
 update); `src/writer/tests.rs` reads the applied pragmas and holds a second
 connection against the `BEGIN IMMEDIATE` lock and busy timeout;
@@ -185,7 +191,7 @@ connection against the `BEGIN IMMEDIATE` lock and busy timeout;
 classification;
 `src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
-coverage ≥95% for `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
+coverage ≥95% for `src/backup/mod.rs`, `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
 `src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
