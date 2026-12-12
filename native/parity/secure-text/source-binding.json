@@ -17,7 +17,7 @@
     },
     {
       "path": "native/Cargo.toml",
-      "sha256": "4055aa855e44477b0cd3df2b5f5ca2486f2445588c6da45ecf8f70750fe72f51"
+      "sha256": "1aeaa7b22feae57b2755d39d5b3b3072412e325591d9330423ad070c8c31452c"
     },
     {
       "path": "native/Cargo.lock",

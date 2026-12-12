@@ -9,6 +9,7 @@
 //! sidecar opens plainly read-only so committed WAL frames are read; `SQLite` may
 //! then create a missing `-shm` next to it. Callers must not inspect live files.
 
+use crate::icu_like;
 use ehviewer_database::schema::{Database, Schema, schema};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, types::ValueRef};
 use std::{ffi::OsString, fmt, fmt::Write as _, path::Path};
@@ -61,7 +62,10 @@ fn connect(path: &Path) -> Result<Connection, Error> {
         let uri = immutable_uri(path).ok_or(Error::Open)?;
         Connection::open_with_flags(uri, flags | OpenFlags::SQLITE_OPEN_URI)
     };
-    connection.map_err(|_| Error::Open)
+    let connection = connection.map_err(|_| Error::Open)?;
+    // Android's platform SQLite (SQLITE_ENABLE_ICU) replaces LIKE on every connection.
+    icu_like::register(&connection).map_err(|_| Error::Open)?;
+    Ok(connection)
 }
 
 /// `file:` URI with every byte outside RFC 3986 unreserved characters escaped.

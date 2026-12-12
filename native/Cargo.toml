@@ -38,8 +38,9 @@ android_logger = { version = "0.15", default-features = false }
 log = "0.4"
 
 # Storage. Operator-approved 2026-12-11: bundled SQLite pins one engine (with FTS4)
-# for every Android API level instead of the platform library.
-rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+# for every Android API level instead of the platform library. "functions" (no new
+# packages) registers the ICU-compatible LIKE Android's platform SQLite provides.
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "functions"] }
 
 [workspace.lints.rust]
 missing_docs = "deny"

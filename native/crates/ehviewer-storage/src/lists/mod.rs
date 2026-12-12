@@ -1,7 +1,8 @@
 //! Read-only `EhDatabase` user lists through the original Room DAO queries.
 //!
 //! SQL is verbatim from the Room-generated DAOs (room-compiler 2.8.4 KSP):
-//! `QuickSearchDao.list()`, `FilterDao.list()` and `DownloadLabelDao.list()`.
+//! `QuickSearchDao.list()`, `FilterDao.list()`, `DownloadLabelDao.list()` and
+//! `DownloadLabelDao.search()` (ICU `LIKE`, see `suggestions`).
 //! Rows map by column name exactly like the generated code. Queries run only on
 //! a copy identified as the current `EhDatabase` version, as Room runs DAOs only
 //! after migrating. Errors ([`query::Error`]) and `Debug` never carry stored
@@ -18,6 +19,8 @@ use rusqlite::Row;
 const QUICK_SEARCH_LIST: &str = "SELECT * FROM QUICK_SEARCH ORDER BY POSITION";
 const FILTER_LIST: &str = "SELECT * FROM FILTER";
 const DOWNLOAD_LABEL_LIST: &str = "SELECT * FROM DOWNLOAD_LABELS ORDER BY POSITION";
+const DOWNLOAD_LABEL_SEARCH: &str =
+    "SELECT LABEL FROM DOWNLOAD_LABELS WHERE LABEL LIKE ? ORDER BY POSITION LIMIT ?";
 
 /// One `QUICK_SEARCH` row (`com.ehviewer.core.database.model.QuickSearch`).
 #[derive(Clone, Eq, PartialEq)]
@@ -103,7 +106,14 @@ pub struct DownloadLabel {
     pub id: Option<i64>,
 }
 
-redacted_debug!(QuickSearch, Filter, DownloadLabel);
+/// One `DownloadLabelDao.search` result.
+#[derive(Clone, Eq, PartialEq)]
+pub struct LabelMatch {
+    /// `LABEL`.
+    pub label: String,
+}
+
+redacted_debug!(QuickSearch, Filter, DownloadLabel, LabelMatch);
 
 /// `QuickSearchDao.list()`.
 ///
@@ -156,6 +166,30 @@ pub fn download_labels(copy: &ReadOnlyCopy) -> Result<Vec<DownloadLabel>, Error>
             id: room_values::nullable_long(row, "_id")?,
         })
     })
+}
+
+/// `DownloadLabelDao.search(pattern, limit)`: `pattern` is a full `LIKE` pattern
+/// evaluated like Android's ICU `LIKE`; a negative limit is unbounded.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial list is returned.
+pub fn search_download_labels(
+    copy: &ReadOnlyCopy,
+    pattern: &str,
+    limit: i32,
+) -> Result<Vec<LabelMatch>, Error> {
+    query::rows(
+        copy,
+        Database::Eh,
+        DOWNLOAD_LABEL_SEARCH,
+        (pattern, i64::from(limit)),
+        |row| {
+            Ok(LabelMatch {
+                label: room_values::text(row, 0)?,
+            })
+        },
+    )
 }
 
 fn list<T>(

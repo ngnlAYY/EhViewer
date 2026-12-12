@@ -47,6 +47,14 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `None`) when no row exists, and the `JOIN GALLERIES` lists drop rows without a
   gallery exactly as the SQL does. Paging sources, FTS title search and one-shot
   reads of `Flow` queries beyond `count()` are not covered.
+- `suggestions`: `recent` and `matching` (`SearchDao.list`/`rawSuggestions`) on
+  the current `SearchDatabase`; `lists::search_download_labels` is
+  `DownloadLabelDao.search`. The prefix is not escaped, so `%`/`_` stay
+  wildcards as in the original; a negative limit is unbounded like `SQLite`.
+- `icu_like` (private): every connection gets Android's ICU `like()` (platform
+  `SQLite` is built with `SQLITE_ENABLE_ICU`), ported from `SQLite` 3.55.0's
+  `icuLikeCompare` with Unicode 16.0.0 simple case folding. Proven against the C
+  code and ICU 76 by [the icu-like lane](../../parity/icu-like/README.md).
 - `query`: the redacted `Error` shared by every reader and the runners that
   require the copy to be the current schema of its database.
 - `room_values` (private): Room's statement getters with fail-closed storage
@@ -71,6 +79,9 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 - Storage classes Room never writes (TEXT in INTEGER or REAL columns, BLOB in
   TEXT columns, REAL in INTEGER columns) and invalid UTF-8 text are `Corrupt`; Android's `CursorWindow`
   would coerce them.
+- `LIKE` follows Android's ICU build, not the bundled engine's ASCII built-in.
+  Other platform build flags matter for write slices: `SQLITE_DEFAULT_AUTOVACUUM=1`,
+  `SQLITE_SECURE_DELETE` and `SQLITE_DEFAULT_LEGACY_ALTER_TABLE`.
 - Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`).
   Inspection does not depend on it; write slices must set the pragma explicitly.
 
@@ -78,9 +89,11 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 `tests/inspection.rs` builds synthetic copies from the retained DDL of every
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
-`tests/lists.rs`, `tests/library.rs` and `tests/downloads.rs` add rows to
-current-version copies and forged tables under a valid identity. Owner coverage
-≥95% for `src/downloads/mod.rs`, `src/inspection/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
+`tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs` and
+`tests/suggestions.rs` add rows to current-version copies and forged tables under
+a valid identity; `src/icu_like/tests.rs` replays the C differential cases. Owner
+coverage ≥95% for `src/downloads/mod.rs`, `src/icu_like/mod.rs`,
+`src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
 `src/query/mod.rs` and `src/room_values/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;

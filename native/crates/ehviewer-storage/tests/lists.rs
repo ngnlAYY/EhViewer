@@ -3,7 +3,7 @@
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
     inspection::{self, ReadOnlyCopy},
-    lists::{self, DownloadLabel, Filter, FilterMode, QuickSearch},
+    lists::{self, DownloadLabel, Filter, FilterMode, LabelMatch, QuickSearch},
     query::Error,
 };
 use rusqlite::Connection;
@@ -170,6 +170,45 @@ fn download_labels_follow_dao_order() {
     assert_eq!(
         lists::download_labels(&copy).unwrap(),
         [label("a", 0, 7), label("b", 1, 5), label("c", 2, 1)]
+    );
+}
+
+#[test]
+fn download_label_search_uses_android_icu_like() {
+    let copy = current(
+        "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('Ärger',2,1),('ärmel',0,2),('Arm',1,3),('x_y',3,4);",
+    );
+    let labels = |found: Vec<LabelMatch>| -> Vec<String> {
+        found.into_iter().map(|label| label.label).collect()
+    };
+    assert_eq!(
+        labels(lists::search_download_labels(&copy, "är%", 10).unwrap()),
+        ["ärmel", "Ärger"]
+    );
+    assert_eq!(
+        labels(lists::search_download_labels(&copy, "%R%", 2).unwrap()),
+        ["ärmel", "Arm"]
+    );
+    assert_eq!(
+        labels(lists::search_download_labels(&copy, "x_y", -1).unwrap()),
+        ["x_y"]
+    );
+    assert!(
+        lists::search_download_labels(&copy, "ar", 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        format!(
+            "{:?}",
+            lists::search_download_labels(&copy, "x%", 1).unwrap()
+        ),
+        "[LabelMatch([redacted])]"
+    );
+    let previous = open(&copy_with(Database::Eh, 24, ""));
+    assert_eq!(
+        lists::search_download_labels(&previous, "%", 1),
+        Err(Error::UnsupportedSchema)
     );
 }
 

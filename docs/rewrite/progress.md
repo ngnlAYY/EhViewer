@@ -90,10 +90,16 @@ local favorites and reading progress are read the same way (`GalleryDao`,
 `SimpleTagsConverter` and `Double.toFloat()` ratings); the shared runner and
 redacted error moved to `query`. Slice 5: downloads (`DownloadsDao` list, `@Transaction`
 `joinList` with Room's 999-key `@Relation` batches, label/artist counts) and
-`DownloadDirnameDao` reads. A first test assumed text `'4.5'` in `RATING`
+`DownloadDirnameDao` reads. Slice 6: Android's platform `SQLite` is built with
+`SQLITE_ENABLE_ICU`, so `LIKE` is Unicode case-insensitive on devices; every storage
+connection now registers a port of `SQLite` 3.55.0's `icuLikeCompare` (Unicode 16.0.0
+simple folding, equal to host ICU 76 for every code point, replaying 1,510 cases from
+the extracted C code), and search suggestions and label searches read through it.
+First expectations wrongly assumed values above U+10FFFF become U+FFFD and that a
+trailing escape matches; the C differential settled both. A first test assumed text `'4.5'` in `RATING`
 stays TEXT; REAL affinity converts it, so the case now uses non-numeric text.
 Open F1 gaps: missing-identity schema validation fails closed; paging/FTS
-queries, search suggestions, write path, transaction, migration,
+queries, offset pages and `FilterDao.load`, write path, transaction, migration,
 settings/backup import and device run are not done.
 
 ## Earlier direction (2026-10-29)
