@@ -4,42 +4,20 @@
 //! `QuickSearchDao.list()`, `FilterDao.list()` and `DownloadLabelDao.list()`.
 //! Rows map by column name exactly like the generated code. Queries run only on
 //! a copy identified as the current `EhDatabase` version, as Room runs DAOs only
-//! after migrating. Errors and `Debug` never carry stored values.
+//! after migrating. Errors ([`query::Error`]) and `Debug` never carry stored
+//! values.
 
 use crate::{
     inspection::ReadOnlyCopy,
+    query::{self, Error, redacted_debug},
     room_values::{self, Corrupt},
 };
-use ehviewer_database::schema::{Database, schemas};
+use ehviewer_database::schema::Database;
 use rusqlite::Row;
-use std::fmt;
 
 const QUICK_SEARCH_LIST: &str = "SELECT * FROM QUICK_SEARCH ORDER BY POSITION";
 const FILTER_LIST: &str = "SELECT * FROM FILTER";
 const DOWNLOAD_LABEL_LIST: &str = "SELECT * FROM DOWNLOAD_LABELS ORDER BY POSITION";
-
-/// Redacted read failures.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Error {
-    /// The copy is not the current `EhDatabase` schema these queries target.
-    UnsupportedSchema,
-    /// `SQLite` could not run the query (missing table, corrupt page, I/O).
-    Unreadable,
-    /// A row does not hold what Room's generated mapping reads.
-    Corrupt,
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::UnsupportedSchema => "copy is not the current EhDatabase schema",
-            Self::Unreadable => "copy table is not readable",
-            Self::Corrupt => "copy row does not match the original mapping",
-        })
-    }
-}
-
-impl std::error::Error for Error {}
 
 /// One `QUICK_SEARCH` row (`com.ehviewer.core.database.model.QuickSearch`).
 #[derive(Clone, Eq, PartialEq)]
@@ -125,15 +103,6 @@ pub struct DownloadLabel {
     pub id: Option<i64>,
 }
 
-macro_rules! redacted_debug {
-    ($($name:ident),+) => {$(
-        impl fmt::Debug for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(concat!(stringify!($name), "([redacted])"))
-            }
-        }
-    )+};
-}
 redacted_debug!(QuickSearch, Filter, DownloadLabel);
 
 /// `QuickSearchDao.list()`.
@@ -194,18 +163,5 @@ fn list<T>(
     sql: &str,
     map: impl Fn(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Vec<T>, Error> {
-    let current = schemas(Database::Eh).last();
-    if !current.is_some_and(|schema| std::ptr::eq(schema, copy.schema())) {
-        return Err(Error::UnsupportedSchema);
-    }
-    let mut statement = copy
-        .connection()
-        .prepare(sql)
-        .map_err(|_| Error::Unreadable)?;
-    let mut rows = statement.query([]).map_err(|_| Error::Unreadable)?;
-    let mut result = Vec::new();
-    while let Some(row) = rows.next().map_err(|_| Error::Unreadable)? {
-        result.push(map(row).map_err(|Corrupt| Error::Corrupt)?);
-    }
-    Ok(result)
+    query::rows(copy, Database::Eh, sql, [], map)
 }

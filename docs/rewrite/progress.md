@@ -71,9 +71,15 @@ cross-checked against Room-generated pairs for EhDatabase 24/25 and
 SearchDatabase 2; inspection accepts it like Room. Slice 3: quick searches, filters and download
 labels are read through the verbatim Room-generated DAO SQL and column mapping
 (Kotlin `toInt()` wrapping, `FilterMode` ordinals); storage classes Room never
-writes fail closed instead of `CursorWindow` coercion. Open F1 gaps:
-missing-identity schema validation fails closed; no write path, transaction,
-migration, settings/backup import or device run yet.
+writes fail closed instead of `CursorWindow` coercion. Slice 4: galleries, history,
+local favorites and reading progress are read the same way (`GalleryDao`,
+`HistoryDao`, `LocalFavoritesDao`, `ProgressDao` non-paging queries, including
+`SimpleTagsConverter` and `Double.toFloat()` ratings); the shared runner and
+redacted error moved to `query`. A first test assumed text `'4.5'` in `RATING`
+stays TEXT; REAL affinity converts it, so the case now uses non-numeric text.
+Open F1 gaps: missing-identity schema validation fails closed; paging/FTS
+queries, downloads, search suggestions, write path, transaction, migration,
+settings/backup import and device run are not done.
 
 ## Earlier direction (2026-10-29)
 

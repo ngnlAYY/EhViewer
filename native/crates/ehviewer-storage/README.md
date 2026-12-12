@@ -27,6 +27,18 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   before wrapping; ties and `FILTER`'s unordered scan follow `SQLite`. Only
   the current `EhDatabase` version is queried, as Room runs DAOs only after
   migrating. Records have redacted `Debug`; no partial list is returned.
+- `library`: `gallery`/`galleries` (`GalleryDao.load`/`list`), `history`
+  (`HistoryDao.list`), `local_favorites`, `local_favorite_count`,
+  `is_local_favorite`, `random_local_favorite` (`LocalFavoritesDao`) and
+  `progress_page`/`progress` (`ProgressDao`), with the same verbatim-SQL and
+  by-name mapping rules. `SIMPLE_TAGS` follows `SimpleTagsConverter` (Kotlin
+  `split(", ")`, empty parts kept), `RATING` is `getDouble(..).toFloat()`
+  (round to nearest), single-row queries return Room's default (`0`, `false`,
+  `None`) when no row exists, and the `JOIN GALLERIES` lists drop rows without a
+  gallery exactly as the SQL does. Paging sources, FTS title search and one-shot
+  reads of `Flow` queries beyond `count()` are not covered.
+- `query`: the redacted `Error` shared by every reader and the runners that
+  require the copy to be the current schema of its database.
 - `room_values` (private): Room's statement getters with fail-closed storage
   classes.
 
@@ -46,8 +58,8 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   checks the exact pair for every retained version.
 - Room validates the schema when `room_master_table` is absent; inspection
   rejects with `MissingIdentity`.
-- Storage classes Room never writes (TEXT in INTEGER columns, BLOB in TEXT
-  columns, REAL) and invalid UTF-8 text are `Corrupt`; Android's `CursorWindow`
+- Storage classes Room never writes (TEXT in INTEGER or REAL columns, BLOB in
+  TEXT columns, REAL in INTEGER columns) and invalid UTF-8 text are `Corrupt`; Android's `CursorWindow`
   would coerce them.
 - Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`).
   Inspection does not depend on it; write slices must set the pragma explicitly.
@@ -56,9 +68,10 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 `tests/inspection.rs` builds synthetic copies from the retained DDL of every
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
-`tests/lists.rs` adds rows to current-version copies and forged tables under a
-valid identity. Owner coverage ≥95% for `src/inspection/mod.rs`,
-`src/lists/mod.rs` and `src/room_values/mod.rs`
+`tests/lists.rs` and `tests/library.rs` add rows to current-version copies and
+forged tables under a valid identity. Owner coverage ≥95% for
+`src/inspection/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
+`src/query/mod.rs` and `src/room_values/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;
 not device-verified.

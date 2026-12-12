@@ -3,7 +3,8 @@
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
     inspection::{self, ReadOnlyCopy},
-    lists::{self, DownloadLabel, Error, Filter, FilterMode, QuickSearch},
+    lists::{self, DownloadLabel, Filter, FilterMode, QuickSearch},
+    query::Error,
 };
 use rusqlite::Connection;
 use std::{
