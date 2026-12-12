@@ -115,6 +115,13 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `put_download_artists` (nothing for an empty list, else delete by `GID`
   then insert each artist with its own `GID`). A download needs a stored label;
   label renames cascade and label deletes set it to `NULL`.
+- `suggestions` writes: `insert_search` (`INSERT OR ABORT`), `clear_searches`,
+  `delete_query` and `record_search` (`SearchBarScreen.onApplySearch`: for a
+  non-empty resolved query, `deleteQuery` then insert at the caller's time), on
+  `SearchDatabase` with foreign keys off. `SearchDao.list`'s `DISTINCT` with
+  `ORDER BY date` orders a duplicated query by an unspecified row's date (the
+  bundled 3.55.0 uses the first row it scans); the search bar never stores
+  duplicates, and the platform engine's choice is not device-verified.
 - `room_writes` (private): `EntityInsertAdapter`/`EntityDeleteOrUpdateAdapter`
   stepping (prepare once, step per entity), `insertAndReturnId`
   (`changes() == 0` answers `-1`) and `EntityUpsertAdapter`: insert, then the
@@ -169,8 +176,8 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
 `tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
-a valid identity; `tests/list_writes.rs`, `tests/library_writes.rs` and
-`tests/download_writes.rs` write
+a valid identity; `tests/list_writes.rs`, `tests/library_writes.rs`,
+`tests/download_writes.rs` and `tests/search_writes.rs` write
 through `writer` and read back (including the FTS triggers after an upsert
 update); `src/writer/tests.rs` reads the applied pragmas and holds a second
 connection against the `BEGIN IMMEDIATE` lock and busy timeout;
@@ -182,7 +189,7 @@ coverage ≥95% for `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_
 `src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
-`src/room_writes/mod.rs` and `src/writer/mod.rs`
+`src/room_writes/mod.rs`, `src/suggestions/writes.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;
 not device-verified.

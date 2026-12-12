@@ -28,6 +28,7 @@ OWNERS = (
     "native/crates/ehviewer-storage/src/room_values/mod.rs",
     "native/crates/ehviewer-storage/src/room_writes/mod.rs",
     "native/crates/ehviewer-storage/src/suggestions/mod.rs",
+    "native/crates/ehviewer-storage/src/suggestions/writes.rs",
     "native/crates/ehviewer-storage/src/writer/mod.rs",
 )
 MINIMUM = 95

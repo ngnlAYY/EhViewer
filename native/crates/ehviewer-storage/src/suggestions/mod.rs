@@ -1,11 +1,11 @@
-//! Read-only search suggestions through the original Room `SearchDao` queries.
+//! Search suggestions through the original Room `SearchDao` queries.
 //!
 //! SQL is verbatim from the Room-generated `SearchDao` (room-compiler 2.8.4 KSP)
 //! and runs only on the current `SearchDatabase` version. `rawSuggestions` uses
 //! `LIKE`, which every storage connection evaluates like Android's ICU-enabled
 //! platform `SQLite` (Unicode simple case folding); `%` and `_` in the prefix
-//! stay wildcards, as in the original. Errors and `Debug` never carry stored
-//! values.
+//! stay wildcards, as in the original. Writes are in `writes`. Errors and
+//! `Debug` never carry stored values.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -24,6 +24,9 @@ pub struct Suggestion {
 }
 
 redacted_debug!(Suggestion);
+
+mod writes;
+pub use writes::{Search, clear_searches, delete_query, insert_search, record_search};
 
 fn suggestions(
     store: &Store,

@@ -128,8 +128,13 @@ Slice 10: downloads, download artists and directory names are written through
 the generated adapters with the `EhDB` download operations; tests cover the
 label foreign key (an unknown label fails after the gallery upsert committed,
 renames cascade, deletes set `NULL`) and artists cascading with their download.
-Open F1 gaps: missing-identity schema validation fails closed; search writes,
-change notifications and `LoadResult.Invalid`, migrations, export/import,
+Slice 11: `SearchDao` writes and the search bar's delete-then-insert, which
+completes the DAO write surface of both databases. A first test expected a
+duplicated query to sort by its newest date; `DISTINCT` with `ORDER BY` on an
+unselected column leaves that row unspecified (the bundled engine took the
+first scanned row), so the test no longer orders duplicates.
+Open F1 gaps: missing-identity schema validation fails closed; change
+notifications and `LoadResult.Invalid`, migrations, export/import,
 `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`, and the
 device run are not done.
 
