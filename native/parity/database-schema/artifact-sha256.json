@@ -1,5 +1,5 @@
 {
-  "native/crates/ehviewer-database/src/lib.rs": "1bf52af392f00b7e07c1d6039e9037a75ec8d9a19485ba7104d654f0415d169a",
+  "native/crates/ehviewer-database/src/lib.rs": "22707c618ac21a5ac3c3aa5cbc952695df7571025a23e07ca0b9e5e7a208e57c",
   "native/crates/ehviewer-database/src/schema/data.rs": "5c95a1da6b9fc61233ddbd54152327f6e1902f4b7f90bafc71b01014f19a7622",
   "native/crates/ehviewer-database/src/schema/mod.rs": "bab58f7dd09b949313c2b47fdd4a7a81db529dfd168a8ef7fccb1da4365846ba",
   "native/crates/ehviewer-database/tests/schema.rs": "0e5a99b80d2779a568642d618539e042e8ff5a4d6fe46952ad084b73b22d9082",

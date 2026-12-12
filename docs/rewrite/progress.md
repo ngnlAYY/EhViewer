@@ -145,7 +145,18 @@ source. The tracker's pragmas moved from `writer` into its setup, keeping
 Room's order. Tests cover foreign-key cascades (`PROGRESS` after a gallery
 delete, `DOWNLOADS` after a label rename), rolled-back and no-op writes and a
 failed trigger sync.
-Open F1 gaps: missing-identity schema validation fails closed; migrations;
+Slice 14: Room's schema validation. A new room-delegate lane extracts the
+generated open delegates (identity, `createAllTables`, `onOpen`/
+`onPreMigrate`/`onPostMigrate`, expected `TableInfo`/`FtsTableInfo`, tracker
+tables) from KSP output with SHA-256 binding. The tracker now uses that data
+instead of its own constants. `TableInfo`/`FtsTableInfo` reading and
+comparison come from a bytecode spec of room-runtime 2.8.4: affinity, defaults
+stripped of one layer of parentheses on the entity side, `index_` names
+interchangeable and collapsing in sets, `seq = 0` foreign keys, and FTS
+options with two different trims. The writer adopts a current copy without
+`room_master_table` like `checkIdentity`. No JVM oracle runs Room's
+comparison; the spec is javap-derived.
+Open F1 gaps: read-only inspection still fails closed without identity; migrations;
 import; `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`;
 acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
 consumer work; the device run is not done.

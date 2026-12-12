@@ -15,6 +15,7 @@ OWNERS = (
     "native/crates/ehviewer-signin/src/layout/mod.rs",
     "native/crates/ehviewer-ui/src/signin/artwork/mod.rs",
     "native/crates/ehviewer-text-input/src/ime/mod.rs",
+    "native/crates/ehviewer-database/src/delegate/mod.rs",
     "native/crates/ehviewer-storage/src/backup/mod.rs",
     "native/crates/ehviewer-storage/src/downloads/mod.rs",
     "native/crates/ehviewer-storage/src/downloads/writes.rs",
@@ -31,6 +32,7 @@ OWNERS = (
     "native/crates/ehviewer-storage/src/room_writes/mod.rs",
     "native/crates/ehviewer-storage/src/suggestions/mod.rs",
     "native/crates/ehviewer-storage/src/suggestions/writes.rs",
+    "native/crates/ehviewer-storage/src/validation/mod.rs",
     "native/crates/ehviewer-storage/src/writer/mod.rs",
 )
 MINIMUM = 95

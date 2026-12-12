@@ -2,7 +2,8 @@
 //!
 //! Ported from room-runtime `TriggerBasedInvalidationTracker`,
 //! `ObservedTableStates` and `ObservedTableVersions` (bytecode). Table ids are the
-//! generated tracker's constructor order and names resolve case-insensitively
+//! generated tracker's constructor order (`ehviewer_database::delegate`) and names
+//! resolve case-insensitively
 //! (`Locale.ROOT`); `GALLERIES_FTS` shares `GALLERIES`'s id through the shadow
 //! map, so its triggers sit on `galleries`. Observing a table creates three
 //! `TEMP` triggers that mark `room_table_modification_log`; every DAO write first
@@ -14,25 +15,10 @@
 //! triggers only at the next sync.
 
 use crate::{query::Error, writer::Writer};
-use ehviewer_database::schema::Database;
+use ehviewer_database::{delegate::delegate, schema::Database};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::{collections::BTreeMap, fmt};
 
-const EH_TABLES: &[&str] = &[
-    "GALLERIES",
-    "DOWNLOAD_LABELS",
-    "DOWNLOADS",
-    "DOWNLOAD_DIRNAME",
-    "DOWNLOAD_ARTISTS",
-    "FILTER",
-    "HISTORY",
-    "LOCAL_FAVORITES",
-    "PROGRESS",
-    "QUICK_SEARCH",
-    "GALLERIES_FTS",
-];
-const EH_SHADOWS: &[(&str, &str)] = &[("GALLERIES_FTS", "GALLERIES")];
-const SEARCH_TABLES: &[&str] = &["suggestions"];
 const TRIGGERS: [&str; 3] = ["INSERT", "UPDATE", "DELETE"];
 const INVALIDATED: &str = "SELECT * FROM room_table_modification_log WHERE invalidated = 1";
 const RESET: &str = "UPDATE room_table_modification_log SET invalidated = 0 WHERE invalidated = 1";
@@ -115,10 +101,8 @@ pub(crate) struct Tracker {
 
 impl Tracker {
     pub(crate) fn new(database: Database) -> Self {
-        let (tables, shadows) = match database {
-            Database::Eh => (EH_TABLES, EH_SHADOWS),
-            Database::Search => (SEARCH_TABLES, &[][..]),
-        };
+        let generated = delegate(database);
+        let (tables, shadows) = (generated.tracked_tables, generated.shadow_tables);
         let tracked = tables
             .iter()
             .map(|name| {

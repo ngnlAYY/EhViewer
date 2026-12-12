@@ -102,7 +102,12 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `foreign_keys` on for `EhDatabase` only (generated `onOpen`) and the
   invalidation tracker's setup (`temp_store = MEMORY`, `recursive_triggers`,
   a fresh `TEMP` `room_table_modification_log`; skipped on a `query_only`
-  connection). Each DAO write syncs the tracker's triggers, is one
+  connection). A current copy without `room_master_table` is adopted first, as
+  Room's `checkIdentity` does, in one `BEGIN EXCLUSIVE` transaction with foreign
+  keys still off. That runs `validation` (`InvalidSchema` rolls back), then
+  `onPostMigrate` (the FTS sync triggers) and `RoomMasterTable`'s create and
+  identity insert; a write failure there is `Unwritable`. Each DAO write syncs
+  the tracker's triggers, is one
   `BEGIN IMMEDIATE` transaction (`performSuspending(db, false, true)`), rolled
   back on any error, and refreshes the tracker once committed.
 - `lists` writes: `insert_*` (single returns the row id), `update_*`,
@@ -148,6 +153,26 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   update statement when the failure is one Room reads as uniqueness (extended
   code 1555/2067, or a message containing `unique`, `2067` or `1555`, as in
   Android's exception text); anything else is rethrown.
+- `validation`: Room's `onValidateSchema` against the generated delegate's
+  expected tables (`ehviewer_database::delegate`), ported from room-runtime
+  2.8.4's `SchemaInfoUtilKt`, `TableInfoKt` and `FtsTableInfoKt` bytecode.
+  Columns come from `PRAGMA table_info` (a repeated name keeps its last row).
+  Foreign keys come from `PRAGMA foreign_key_list` (`seq = 0` rows, columns
+  grouped by id and sorted by sequence). Indices come from `PRAGMA index_list`
+  (`origin = 'c'` only, partial ones included, `unique` only when exactly 1) and
+  `PRAGMA index_xinfo` (`cid >= 0`, by `seqno`, `DESC` when `desc > 0`).
+  Comparison follows Room's `equals`:
+  - a column matches on primary-key membership but not its position;
+  - its default is checked only when the entity declares one, and only the
+    entity side loses one layer of parentheses (Kotlin whitespace trim);
+  - affinity comes from the `Locale.ROOT`-uppercased declared type;
+  - sets collapse duplicates first;
+  - any `index_` name equals any other.
+
+  FTS tables compare column names and the options `parseFtsOptions` reads from
+  the first `sqlite_master` row of that name. That parser trims middle arguments
+  at `<= ' '` and the last one with Kotlin whitespace. The first mismatch, in
+  generated order, is a `Mismatch` naming the table and entity class.
 
 ## Read-only contract
 
@@ -165,15 +190,24 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   copy is identified as the current version. Switching to WAL may then create
   `-wal`/`-shm` sidecars, and the tracker's `DROP TABLE IF EXISTS
   room_table_modification_log` drops a main-database table of that name, as
-  Room's does. Only copies are opened; nothing here touches live data or
-  migrates.
+  Room's does. Adopting a current copy without `room_master_table` writes the
+  FTS sync triggers and the identity after validation passes. Only copies are
+  opened; nothing here touches live data or migrates.
 
 ## Differences from Room
 
 - Room checks identity only at its current version, after migrations; inspection
   checks the exact pair for every retained version.
-- Room validates the schema when `room_master_table` is absent; inspection
-  rejects with `MissingIdentity`.
+- When `room_master_table` is absent, read-only `inspection` rejects with
+  `MissingIdentity`. `writer` validates and adopts like Room's `checkIdentity`,
+  but only at the current version. Room would migrate an older version without
+  checking its identity. A present table without the identity row stays
+  `MissingIdentity`; Room reports the mismatch with `found: null`.
+- Room's validation message prints both table descriptions; `Mismatch` names
+  only the table and entity. Room's `parseFtsOptions` throws on a statement
+  without a closing parenthesis, and its getters would fail on a NULL `sql`;
+  both count as mismatches here. `TableInfo.read`'s null-indices branch needs
+  `PRAGMA` columns that `SQLite` always returns, so it is not ported.
 - Storage classes Room never writes (TEXT in INTEGER or REAL columns, BLOB in
   TEXT columns, REAL in INTEGER columns) and invalid UTF-8 text are `Corrupt`; Android's `CursorWindow`
   would coerce them.
@@ -213,7 +247,12 @@ through `writer` and read back (including the FTS triggers after an upsert
 update); `tests/invalidation.rs` checks which subscriptions each write notifies
 (foreign-key cascades, rolled-back and no-op writes, case-insensitive and
 shadowed names, both databases) and `src/invalidation/tests.rs` the generated
-names, the `query_only` skip, the temp triggers and a failed sync; `src/writer/tests.rs` reads the applied pragmas and holds a second
+names, the `query_only` skip, the temp triggers and a failed sync;
+`src/validation/tests.rs` covers Room's affinity, default, FTS option and index
+name rules on hand-made values and on real `PRAGMA` output: accepted variants
+and the first mismatching table. `tests/validation.rs` covers adoption, a
+refused invalid schema with nothing written, the cases not adopted, an
+unreadable table and a busy adoption; `src/writer/tests.rs` reads the applied pragmas and holds a second
 connection against the `BEGIN IMMEDIATE` lock and busy timeout;
 `src/room_writes/tests.rs` covers `-1` from an ignored insert and the upsert
 classification;
@@ -223,7 +262,7 @@ coverage ≥95% for `src/backup/mod.rs`, `src/downloads/mod.rs`, `src/downloads/
 `src/inspection/mod.rs`, `src/invalidation/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
-`src/room_writes/mod.rs`, `src/suggestions/writes.rs` and `src/writer/mod.rs`
+`src/room_writes/mod.rs`, `src/suggestions/writes.rs`, `src/validation/mod.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;
 not device-verified.

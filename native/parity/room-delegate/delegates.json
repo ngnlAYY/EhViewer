@@ -1,0 +1,626 @@
+{
+ "compiler": "androidx.room:room-compiler:2.8.4",
+ "sources": {
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_Impl.kt": "b5a51737be6ea77228c65bde58037e387511e37e36dd8073a0e56b7d2d247202",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/SearchDatabase_Impl.kt": "9e3c484cf7a7e1f6e152ae8377354d87f2288352199c02c71cf46e13590347de"
+ },
+ "delegates": {
+  "EhDatabase": {
+   "version": 25,
+   "identity_hash": "7d1cfc4e9a9d506a73eb0520ae414d25",
+   "legacy_identity_hash": "5c80fa7b5b5770b4da556a5bfd9b379f",
+   "create_all_tables": [
+    "CREATE TABLE IF NOT EXISTS `GALLERIES` (`GID` INTEGER NOT NULL, `TOKEN` TEXT NOT NULL, `TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, `UPLOADER` TEXT, `RATING` REAL NOT NULL, `SIMPLE_TAGS` TEXT, `PAGES` INTEGER NOT NULL DEFAULT 0, `SIMPLE_LANGUAGE` TEXT, `FAVORITE_SLOT` INTEGER NOT NULL, PRIMARY KEY(`GID`))",
+    "CREATE TABLE IF NOT EXISTS `DOWNLOAD_LABELS` (`LABEL` TEXT NOT NULL, `POSITION` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `index_DOWNLOAD_LABELS_LABEL` ON `DOWNLOAD_LABELS` (`LABEL`)",
+    "CREATE TABLE IF NOT EXISTS `DOWNLOADS` (`GID` INTEGER NOT NULL, `STATE` INTEGER NOT NULL, `LEGACY` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, `LABEL` TEXT, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`LABEL`) REFERENCES `DOWNLOAD_LABELS`(`LABEL`) ON UPDATE CASCADE ON DELETE SET NULL )",
+    "CREATE INDEX IF NOT EXISTS `index_DOWNLOADS_LABEL` ON `DOWNLOADS` (`LABEL`)",
+    "CREATE TABLE IF NOT EXISTS `DOWNLOAD_DIRNAME` (`GID` INTEGER NOT NULL, `DIRNAME` TEXT NOT NULL, PRIMARY KEY(`GID`))",
+    "CREATE TABLE IF NOT EXISTS `DOWNLOAD_ARTISTS` (`GID` INTEGER NOT NULL, `ARTIST` TEXT NOT NULL, PRIMARY KEY(`GID`, `ARTIST`), FOREIGN KEY(`GID`) REFERENCES `DOWNLOADS`(`GID`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE TABLE IF NOT EXISTS `FILTER` (`MODE` INTEGER NOT NULL, `TEXT` TEXT NOT NULL, `ENABLE` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))",
+    "CREATE TABLE IF NOT EXISTS `HISTORY` (`GID` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+    "CREATE TABLE IF NOT EXISTS `LOCAL_FAVORITES` (`GID` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+    "CREATE TABLE IF NOT EXISTS `PROGRESS` (`GID` INTEGER NOT NULL, `PAGE` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE TABLE IF NOT EXISTS `QUICK_SEARCH` (`_id` INTEGER, `NAME` TEXT NOT NULL, `MODE` INTEGER NOT NULL, `CATEGORY` INTEGER NOT NULL, `KEYWORD` TEXT, `ADVANCE_SEARCH` INTEGER NOT NULL, `MIN_RATING` INTEGER NOT NULL, `PAGE_FROM` INTEGER NOT NULL, `PAGE_TO` INTEGER NOT NULL, `POSITION` INTEGER NOT NULL, PRIMARY KEY(`_id`))",
+    "CREATE VIRTUAL TABLE IF NOT EXISTS `GALLERIES_FTS` USING FTS4(`TITLE` TEXT NOT NULL, `TITLE_JPN` TEXT NOT NULL, `SIMPLE_TAGS` TEXT, content=`GALLERIES`)",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_BEFORE_UPDATE BEFORE UPDATE ON `GALLERIES` BEGIN DELETE FROM `GALLERIES_FTS` WHERE `docid`=OLD.`rowid`; END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_BEFORE_DELETE BEFORE DELETE ON `GALLERIES` BEGIN DELETE FROM `GALLERIES_FTS` WHERE `docid`=OLD.`rowid`; END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_AFTER_UPDATE AFTER UPDATE ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_AFTER_INSERT AFTER INSERT ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END",
+    "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+    "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7d1cfc4e9a9d506a73eb0520ae414d25')"
+   ],
+   "foreign_keys_on_open": true,
+   "drops_fts_sync_triggers": true,
+   "post_migrate": [
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_BEFORE_UPDATE BEFORE UPDATE ON `GALLERIES` BEGIN DELETE FROM `GALLERIES_FTS` WHERE `docid`=OLD.`rowid`; END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_BEFORE_DELETE BEFORE DELETE ON `GALLERIES` BEGIN DELETE FROM `GALLERIES_FTS` WHERE `docid`=OLD.`rowid`; END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_AFTER_UPDATE AFTER UPDATE ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_AFTER_INSERT AFTER INSERT ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END"
+   ],
+   "expected": [
+    {
+     "kind": "table",
+     "name": "GALLERIES",
+     "entity": "com.ehviewer.core.database.model.GalleryEntity",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "TOKEN",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "TITLE",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "TITLE_JPN",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "THUMB",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "CATEGORY",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "POSTED",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "UPLOADER",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "RATING",
+       "type": "REAL",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "SIMPLE_TAGS",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "PAGES",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": "0"
+      },
+      {
+       "name": "SIMPLE_LANGUAGE",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "FAVORITE_SLOT",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "DOWNLOAD_LABELS",
+     "entity": "com.ehviewer.core.database.model.DownloadLabel",
+     "columns": [
+      {
+       "name": "LABEL",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "POSITION",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "_id",
+       "type": "INTEGER",
+       "not_null": false,
+       "primary_key_position": 1,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [],
+     "indices": [
+      {
+       "name": "index_DOWNLOAD_LABELS_LABEL",
+       "unique": true,
+       "columns": [
+        "LABEL"
+       ],
+       "orders": [
+        "ASC"
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "table",
+     "name": "DOWNLOADS",
+     "entity": "com.ehviewer.core.database.model.DownloadEntity",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "STATE",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "LEGACY",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "TIME",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "LABEL",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [
+      {
+       "reference_table": "GALLERIES",
+       "on_delete": "NO ACTION",
+       "on_update": "NO ACTION",
+       "columns": [
+        "GID"
+       ],
+       "reference_columns": [
+        "GID"
+       ]
+      },
+      {
+       "reference_table": "DOWNLOAD_LABELS",
+       "on_delete": "SET NULL",
+       "on_update": "CASCADE",
+       "columns": [
+        "LABEL"
+       ],
+       "reference_columns": [
+        "LABEL"
+       ]
+      }
+     ],
+     "indices": [
+      {
+       "name": "index_DOWNLOADS_LABEL",
+       "unique": false,
+       "columns": [
+        "LABEL"
+       ],
+       "orders": [
+        "ASC"
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "table",
+     "name": "DOWNLOAD_DIRNAME",
+     "entity": "com.ehviewer.core.database.model.DownloadDirname",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "DIRNAME",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "DOWNLOAD_ARTISTS",
+     "entity": "com.ehviewer.core.database.model.DownloadArtist",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "ARTIST",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 2,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [
+      {
+       "reference_table": "DOWNLOADS",
+       "on_delete": "CASCADE",
+       "on_update": "NO ACTION",
+       "columns": [
+        "GID"
+       ],
+       "reference_columns": [
+        "GID"
+       ]
+      }
+     ],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "FILTER",
+     "entity": "com.ehviewer.core.database.model.Filter",
+     "columns": [
+      {
+       "name": "MODE",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "TEXT",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "ENABLE",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "_id",
+       "type": "INTEGER",
+       "not_null": false,
+       "primary_key_position": 1,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "HISTORY",
+     "entity": "com.ehviewer.core.database.model.HistoryInfo",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "TIME",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [
+      {
+       "reference_table": "GALLERIES",
+       "on_delete": "NO ACTION",
+       "on_update": "NO ACTION",
+       "columns": [
+        "GID"
+       ],
+       "reference_columns": [
+        "GID"
+       ]
+      }
+     ],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "LOCAL_FAVORITES",
+     "entity": "com.ehviewer.core.database.model.LocalFavoriteInfo",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "TIME",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [
+      {
+       "reference_table": "GALLERIES",
+       "on_delete": "NO ACTION",
+       "on_update": "NO ACTION",
+       "columns": [
+        "GID"
+       ],
+       "reference_columns": [
+        "GID"
+       ]
+      }
+     ],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "PROGRESS",
+     "entity": "com.ehviewer.core.database.model.ProgressInfo",
+     "columns": [
+      {
+       "name": "GID",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "PAGE",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [
+      {
+       "reference_table": "GALLERIES",
+       "on_delete": "CASCADE",
+       "on_update": "NO ACTION",
+       "columns": [
+        "GID"
+       ],
+       "reference_columns": [
+        "GID"
+       ]
+      }
+     ],
+     "indices": []
+    },
+    {
+     "kind": "table",
+     "name": "QUICK_SEARCH",
+     "entity": "com.ehviewer.core.database.model.QuickSearch",
+     "columns": [
+      {
+       "name": "_id",
+       "type": "INTEGER",
+       "not_null": false,
+       "primary_key_position": 1,
+       "default_value": null
+      },
+      {
+       "name": "NAME",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "MODE",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "CATEGORY",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "KEYWORD",
+       "type": "TEXT",
+       "not_null": false,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "ADVANCE_SEARCH",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "MIN_RATING",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "PAGE_FROM",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "PAGE_TO",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "POSITION",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [],
+     "indices": []
+    },
+    {
+     "kind": "fts",
+     "name": "GALLERIES_FTS",
+     "entity": "com.ehviewer.core.database.model.GalleryFtsEntity",
+     "columns": [
+      "TITLE",
+      "TITLE_JPN",
+      "SIMPLE_TAGS"
+     ],
+     "create_sql": "CREATE VIRTUAL TABLE IF NOT EXISTS `GALLERIES_FTS` USING FTS4(`TITLE` TEXT NOT NULL, `TITLE_JPN` TEXT NOT NULL, `SIMPLE_TAGS` TEXT, content=`GALLERIES`)"
+    }
+   ],
+   "tracker": {
+    "tables": [
+     "GALLERIES",
+     "DOWNLOAD_LABELS",
+     "DOWNLOADS",
+     "DOWNLOAD_DIRNAME",
+     "DOWNLOAD_ARTISTS",
+     "FILTER",
+     "HISTORY",
+     "LOCAL_FAVORITES",
+     "PROGRESS",
+     "QUICK_SEARCH",
+     "GALLERIES_FTS"
+    ],
+    "shadows": [
+     [
+      "GALLERIES_FTS",
+      "GALLERIES"
+     ]
+    ]
+   }
+  },
+  "SearchDatabase": {
+   "version": 2,
+   "identity_hash": "bf4a5b5f3cb9bc7383488bae14f5d4bd",
+   "legacy_identity_hash": "667f0cb80aab28d61b2380951bcb218f",
+   "create_all_tables": [
+    "CREATE TABLE IF NOT EXISTS `suggestions` (`date` INTEGER NOT NULL, `query` TEXT NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))",
+    "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+    "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bf4a5b5f3cb9bc7383488bae14f5d4bd')"
+   ],
+   "foreign_keys_on_open": false,
+   "drops_fts_sync_triggers": true,
+   "post_migrate": [],
+   "expected": [
+    {
+     "kind": "table",
+     "name": "suggestions",
+     "entity": "com.ehviewer.core.database.model.Search",
+     "columns": [
+      {
+       "name": "date",
+       "type": "INTEGER",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "query",
+       "type": "TEXT",
+       "not_null": true,
+       "primary_key_position": 0,
+       "default_value": null
+      },
+      {
+       "name": "_id",
+       "type": "INTEGER",
+       "not_null": false,
+       "primary_key_position": 1,
+       "default_value": null
+      }
+     ],
+     "foreign_keys": [],
+     "indices": []
+    }
+   ],
+   "tracker": {
+    "tables": [
+     "suggestions"
+    ],
+    "shadows": []
+   }
+  }
+ }
+}

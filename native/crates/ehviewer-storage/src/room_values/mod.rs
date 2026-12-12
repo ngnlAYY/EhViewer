@@ -28,7 +28,7 @@ fn decode(value: ValueRef<'_>) -> Result<String, Corrupt> {
     clippy::cast_possible_truncation,
     reason = "Room maps Int columns with Kotlin Long.toInt(), which keeps the low 32 bits"
 )]
-const fn low_bits(value: i64) -> i32 {
+pub(crate) const fn low_bits(value: i64) -> i32 {
     value as i32
 }
 
