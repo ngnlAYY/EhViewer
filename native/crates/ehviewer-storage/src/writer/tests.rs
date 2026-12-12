@@ -1,6 +1,6 @@
 //! Room's connection settings and DAO transaction shape on synthetic copies.
 
-use super::{JournalMode, Writer, open};
+use super::{JournalMode, Platform, Writer, open};
 use crate::query::{self, Error};
 use ehviewer_database::schema::{Database, schema, schemas};
 use rusqlite::{Connection, ErrorCode};
@@ -10,6 +10,15 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -56,7 +65,12 @@ fn pragma(writer: &Writer, database: Database, name: &str) -> String {
 #[test]
 fn eh_connections_get_platform_defaults_room_settings_and_foreign_keys() {
     let path = copy(Database::Eh);
-    let writer = open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap();
+    let writer = open(
+        &path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap();
     let settings: Vec<_> = [
         "foreign_keys",
         "legacy_alter_table",
@@ -66,13 +80,15 @@ fn eh_connections_get_platform_defaults_room_settings_and_foreign_keys() {
         "synchronous",
         "temp_store",
         "recursive_triggers",
+        "journal_size_limit",
+        "wal_autocheckpoint",
     ]
     .into_iter()
     .map(|name| pragma(&writer, Database::Eh, name))
     .collect();
     assert_eq!(
         settings,
-        ["1", "1", "1", "3000", "wal", "1", "2", "1"].map(str::to_owned)
+        ["1", "1", "1", "3000", "wal", "1", "2", "1", "524288", "100"].map(str::to_owned)
     );
     cleanup(&path, writer);
 }
@@ -80,7 +96,7 @@ fn eh_connections_get_platform_defaults_room_settings_and_foreign_keys() {
 #[test]
 fn search_connections_keep_foreign_keys_off_and_low_ram_mode_truncates() {
     let path = copy(Database::Search);
-    let writer = open(&path, Database::Search, JournalMode::Truncate).unwrap();
+    let writer = open(&path, Database::Search, &platform(JournalMode::Truncate)).unwrap();
     assert_eq!(pragma(&writer, Database::Search, "foreign_keys"), "0");
     assert_eq!(
         pragma(&writer, Database::Search, "journal_mode"),
@@ -93,7 +109,12 @@ fn search_connections_keep_foreign_keys_off_and_low_ram_mode_truncates() {
 #[test]
 fn writes_hold_an_immediate_transaction_and_roll_back_on_error() {
     let path = copy(Database::Eh);
-    let mut writer = open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap();
+    let mut writer = open(
+        &path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap();
     let other = Connection::open(&path).unwrap();
     other.busy_timeout(Duration::ZERO).unwrap();
     let insert = "INSERT INTO FILTER (MODE,TEXT,ENABLE) VALUES (0,'x',1)";

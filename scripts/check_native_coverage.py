@@ -21,6 +21,7 @@ OWNERS = (
     "native/crates/ehviewer-storage/src/backup/import.rs",
     "native/crates/ehviewer-storage/src/downloads/mod.rs",
     "native/crates/ehviewer-storage/src/downloads/writes.rs",
+    "native/crates/ehviewer-storage/src/framework_open/mod.rs",
     "native/crates/ehviewer-storage/src/icu_like/mod.rs",
     "native/crates/ehviewer-storage/src/inspection/mod.rs",
     "native/crates/ehviewer-storage/src/invalidation/mod.rs",

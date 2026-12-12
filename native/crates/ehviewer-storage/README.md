@@ -101,24 +101,34 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `Writer` dereference to it, so readers take either), the redacted `Error`
   shared by every reader and writer and the runners that require the store to
   be the current schema of its database.
-- `writer`: `open(path, database, journal)` opens a caller-supplied copy (no
+- `writer`: `open(path, database, &Platform)` opens a caller-supplied copy (no
   create) and decides from `user_version`, without writing, what Room must do
   (`room_open`). At the current version the identity is checked like
   `inspection`. Version 0 is created. Any other version needs Room's migration
   path (`NoMigrationPath` otherwise, like Room without a destructive fallback,
-  which `EhViewer` never registers). A read-only file is `ReadOnly`. It then
-  applies the platform build defaults the bundled engine lacks and Room's
+  which `EhViewer` never registers). A read-only file is `ReadOnly`. `Platform`
+  carries what Android reads from the device: Room's journal mode, the `/data`
+  block size and the default locale. It then sets the framework's page size
+  (and full auto-vacuum for a file without pages), applies the platform build defaults the bundled engine lacks and Room's
   connection settings in Room's order: `foreign_keys` off,
   `legacy_alter_table` and `secure_delete` on, the framework's 2,500 ms busy
   timeout raised to 3,000 ms, `journal_mode` WAL with `synchronous` NORMAL
-  (`JournalMode::Truncate`: TRUNCATE with FULL, low-RAM devices). Next come
-  Room's open-time writes, then `foreign_keys` on for `EhDatabase` only
+  (`JournalMode::Truncate`: TRUNCATE with FULL, low-RAM devices), then the
+  framework's `journal_size_limit` (524,288) and `wal_autocheckpoint` (100) and
+  `android_metadata` (`framework_open`). Next come Room's open-time writes, then `foreign_keys` on for `EhDatabase` only
   (generated `onOpen`) and the invalidation tracker's setup (`temp_store =
   MEMORY`, `recursive_triggers`, a fresh `TEMP` `room_table_modification_log`;
   skipped on a `query_only` connection). Each DAO write syncs the tracker's
   triggers, is one `BEGIN IMMEDIATE` transaction
   (`performSuspending(db, false, true)`), rolled back on any error, and
   refreshes the tracker once committed.
+- `framework_open` (private): `SQLiteConnection.open`'s steps for a
+  read-write connection (AOSP API 26 to `main`): `setPageSize`, the build's
+  `SQLITE_DEFAULT_AUTOVACUUM=1` for a file without pages (before anything
+  writes page 1), `setJournalSizeLimit`, `setAutoCheckpointInterval`, and
+  `setLocaleFromConfiguration`: `CREATE TABLE IF NOT EXISTS android_metadata`,
+  then, unless the greatest stored locale reads as the device's, one
+  transaction replacing its rows. A failure is `Configure`.
 - `room_open` (private): `RoomConnectionManager`'s open-time writes, each in one
   `BEGIN EXCLUSIVE` transaction with foreign keys still off, rolled back
   entirely on any failure.
@@ -249,11 +259,21 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   connection with `Error::Engine` when a build still has it.
   The platform's `SQLITE_SECURE_DELETE` and `SQLITE_DEFAULT_LEGACY_ALTER_TABLE`
   are applied per connection by `writer`; `SQLITE_DEFAULT_AUTOVACUUM=1` only
-  affects newly created files, which no slice creates yet.
+  affects new files, so `framework_open` sets full auto-vacuum only on a file
+  without pages (a per-connection setting would also convert old files at the
+  next `VACUUM`).
 - Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`);
   `writer` turns it off first and back on only where Room's `onOpen` does.
-  The framework's `android_metadata` table, locale collators,
-  `journal_size_limit` and `wal_autocheckpoint` are not reproduced yet.
+  The framework's `LOCALIZED`/`UNICODE` ICU collators and its custom
+  functions are not registered; no Room schema or DAO statement names them, so
+  `REINDEX LOCALIZED` is skipped, and a forged copy using them fails when that
+  SQL is prepared.
+- Android runs the framework's open steps (WAL switch, `android_metadata`)
+  before Room reads the version; `writer` runs them after the plan, so a copy
+  Room would refuse is not touched. `journal_size_limit` and
+  `wal_autocheckpoint` are the AOSP `config.xml` values; OEM overlays and
+  `debug.sqlite.*` properties are not read. The locale and page size come from
+  the caller's `Platform`.
 - Room refreshes the tracker asynchronously and emits on coroutines; here the
   refresh runs synchronously after each committed write, a failed refresh is
   dropped like Room's (the marks stay for the next one), and the caller drains
@@ -288,6 +308,9 @@ covers foreign-key violations rolling back (13 to 14, and 17 to 19 after
 `Schema17to18` drops tokenless galleries), a failing statement, creation at
 version 0 (an empty file, conflicting and matching tables) and versions without
 a path;
+`tests/framework_open.rs` checks the page size and auto-vacuum of new and
+existing files and the `android_metadata` rules (kept, rewritten, blob and
+number values, an unwritable view);
 `tests/import.rs` merges current and older backups and an empty file, and
 covers the refused scratch path and store, a failed copy, a backup Room cannot
 open, a planner refusal and a failing download write keeping earlier steps;
@@ -302,7 +325,7 @@ connection against the `BEGIN IMMEDIATE` lock and busy timeout;
 classification;
 `src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
-coverage ≥95% for `src/backup/mod.rs`, `src/backup/import.rs`, `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
+coverage ≥95% for `src/backup/mod.rs`, `src/backup/import.rs`, `src/framework_open/mod.rs`, `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
 `src/inspection/mod.rs`, `src/invalidation/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,

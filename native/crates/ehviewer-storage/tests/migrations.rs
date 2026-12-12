@@ -4,7 +4,7 @@ use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::{
     inspection,
     validation::Mismatch,
-    writer::{self, JournalMode, OpenError},
+    writer::{self, JournalMode, OpenError, Platform},
 };
 use rusqlite::Connection;
 use std::{
@@ -12,6 +12,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -47,7 +56,7 @@ fn copy(database: Database, version: u32, rows: &str) -> PathBuf {
 }
 
 fn open(path: &Path, database: Database) -> Result<(), OpenError> {
-    writer::open(path, database, JournalMode::WriteAheadLogging).map(drop)
+    writer::open(path, database, &platform(JournalMode::WriteAheadLogging)).map(drop)
 }
 
 fn query<T: rusqlite::types::FromSql>(path: &Path, sql: &str) -> Vec<Vec<T>> {
@@ -233,9 +242,10 @@ fn version_zero_is_created_and_conflicting_tables_are_refused() {
         })
     );
     assert_eq!(version(&conflicting), 0);
+    // Only Room's transaction rolls back; the framework's metadata stays.
     assert_eq!(
-        query::<String>(&conflicting, "SELECT name FROM sqlite_master"),
-        [["FILTER"]]
+        query::<String>(&conflicting, "SELECT name FROM sqlite_master ORDER BY name"),
+        [["FILTER"], ["android_metadata"]]
     );
 
     // Tables already in place at version 0 pass validation and are kept.

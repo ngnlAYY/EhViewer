@@ -5,7 +5,7 @@ use ehviewer_storage::{
     inspection,
     lists::{self, DownloadLabel, Filter, FilterMode, QuickSearch},
     query::Error,
-    writer::{self, JournalMode, OpenError, Writer},
+    writer::{self, JournalMode, OpenError, Platform, Writer},
 };
 use rusqlite::Connection;
 use std::{
@@ -13,6 +13,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -45,7 +54,12 @@ fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
 
 fn current(rows: &str) -> Writer {
     let path = copy_with(Database::Eh, 25, rows);
-    writer::open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap()
+    writer::open(
+        &path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap()
 }
 
 fn quick(id: Option<i64>, name: &str, position: i32) -> QuickSearch {
@@ -108,27 +122,27 @@ fn open_accepts_only_writable_current_copies() {
     assert_eq!(writer.schema().version, 25);
     assert_eq!(format!("{writer:?}"), "Writer([redacted])");
     let search = copy_with(Database::Search, 2, "");
-    assert!(writer::open(&search, Database::Search, JournalMode::Truncate).is_ok());
+    assert!(writer::open(&search, Database::Search, &platform(JournalMode::Truncate)).is_ok());
     let missing = database_path();
     assert_eq!(
-        writer::open(&missing, Database::Eh, JournalMode::Truncate).unwrap_err(),
+        writer::open(&missing, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err(),
         OpenError::Open
     );
     assert!(!missing.exists());
     let garbage = database_path();
     fs::write(&garbage, vec![0x5a; 4096]).unwrap();
     assert_eq!(
-        writer::open(&garbage, Database::Eh, JournalMode::Truncate).unwrap_err(),
+        writer::open(&garbage, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err(),
         OpenError::Inspection(inspection::Error::Unreadable)
     );
     // Room finds no migration from SearchDatabase's version 2 to 25.
     assert_eq!(
-        writer::open(&search, Database::Eh, JournalMode::Truncate).unwrap_err(),
+        writer::open(&search, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err(),
         OpenError::NoMigrationPath
     );
     let previous = schemas(Database::Eh).iter().rev().nth(1).unwrap().version;
     let older = copy_with(Database::Eh, previous, "");
-    let migrated = writer::open(&older, Database::Eh, JournalMode::Truncate).unwrap();
+    let migrated = writer::open(&older, Database::Eh, &platform(JournalMode::Truncate)).unwrap();
     assert!(std::ptr::eq(
         migrated.schema(),
         schemas(Database::Eh).last().unwrap()
@@ -138,7 +152,7 @@ fn open_accepts_only_writable_current_copies() {
     permissions.set_readonly(true);
     fs::set_permissions(&locked, permissions).unwrap();
     assert_eq!(
-        writer::open(&locked, Database::Eh, JournalMode::Truncate).unwrap_err(),
+        writer::open(&locked, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err(),
         OpenError::ReadOnly
     );
     let messages: Vec<_> = [
@@ -163,7 +177,12 @@ fn journal_switch_waits_for_other_writers_then_fails_to_configure() {
     let other = Connection::open(&path).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     assert_eq!(
-        writer::open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap_err(),
+        writer::open(
+            &path,
+            Database::Eh,
+            &platform(JournalMode::WriteAheadLogging)
+        )
+        .unwrap_err(),
         OpenError::Configure
     );
     other.execute_batch("ROLLBACK").unwrap();
@@ -372,7 +391,8 @@ fn download_label_writes_keep_the_unique_label_index() {
 #[test]
 fn list_writes_require_the_current_eh_database() {
     let search = copy_with(Database::Search, 2, "");
-    let mut writer = writer::open(&search, Database::Search, JournalMode::Truncate).unwrap();
+    let mut writer =
+        writer::open(&search, Database::Search, &platform(JournalMode::Truncate)).unwrap();
     let unsupported = Err(Error::UnsupportedSchema);
     assert_eq!(
         lists::insert_quick_search(&mut writer, &quick(None, "x", 0)),

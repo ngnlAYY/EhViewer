@@ -5,7 +5,7 @@ use ehviewer_storage::{
     backup::{self, ImportError, Imported},
     lists::DownloadLabel,
     query::Error,
-    writer::{self, JournalMode, OpenError, Writer},
+    writer::{self, JournalMode, OpenError, Platform, Writer},
 };
 use rusqlite::Connection;
 use std::{
@@ -13,6 +13,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -61,7 +70,12 @@ fn query<T: rusqlite::types::FromSql>(path: &Path, sql: &str) -> Vec<Vec<T>> {
 }
 
 fn open(path: &Path) -> Writer {
-    writer::open(path, Database::Eh, JournalMode::WriteAheadLogging).unwrap()
+    writer::open(
+        path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap()
 }
 
 fn import(
@@ -70,7 +84,12 @@ fn import(
     scratch: &Path,
 ) -> (Imported, Result<(), ImportError>) {
     let mut source = fs::File::open(backup).unwrap();
-    backup::import(writer, &mut source, scratch, JournalMode::WriteAheadLogging)
+    backup::import(
+        writer,
+        &mut source,
+        scratch,
+        &platform(JournalMode::WriteAheadLogging),
+    )
 }
 
 const GALLERY: &str =
@@ -262,8 +281,12 @@ fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
     );
 
     let search = copy(&directory, "search.db", Database::Search, 2, "");
-    let mut searches =
-        writer::open(&search, Database::Search, JournalMode::WriteAheadLogging).unwrap();
+    let mut searches = writer::open(
+        &search,
+        Database::Search,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap();
     let scratch = directory.join("tmp.db");
     let (_, outcome) = import(&mut searches, &source, &scratch);
     let error = outcome.unwrap_err();
@@ -272,7 +295,12 @@ fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
     assert!(!scratch.exists());
 
     // Like `sendTo` before the copy is a resource, a failed copy stays.
-    let (_, outcome) = backup::import(&mut writer, &mut Failing, &scratch, JournalMode::Truncate);
+    let (_, outcome) = backup::import(
+        &mut writer,
+        &mut Failing,
+        &scratch,
+        &platform(JournalMode::Truncate),
+    );
     let error = outcome.unwrap_err();
     assert_eq!(error, ImportError::Copy);
     assert_eq!(error.to_string(), "backup could not be copied for import");

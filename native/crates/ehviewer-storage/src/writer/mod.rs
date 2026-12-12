@@ -6,18 +6,24 @@
 //! runs (room-runtime `RoomConnectionManager`, the generated delegate and
 //! `TriggerBasedInvalidationTracker`, from bytecode):
 //!
-//! 1. Platform build defaults the bundled engine does not share: foreign keys
+//! 1. The framework's page size and, for a file without pages, the platform
+//!    build's auto-vacuum default (`framework_open`).
+//! 2. Platform build defaults the bundled engine does not share: foreign keys
 //!    off (the bundled build defines `SQLITE_DEFAULT_FOREIGN_KEYS=1`),
 //!    `legacy_alter_table` on (`SQLITE_DEFAULT_LEGACY_ALTER_TABLE`),
 //!    `secure_delete` on (`SQLITE_SECURE_DELETE`) and the framework's 2,500 ms
 //!    busy timeout.
-//! 2. Room: `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
+//! 3. Room: `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
 //!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
-//! 3. `configureDatabase` and `checkIdentity` (`room_open`): version 0 is
+//! 4. The framework's `journal_size_limit` and `wal_autocheckpoint`, then
+//!    `android_metadata` with the device locale (`framework_open`). Android
+//!    does these before Room reads the version; here they follow the plan, so
+//!    a copy Room would refuse stays untouched.
+//! 5. `configureDatabase` and `checkIdentity` (`room_open`): version 0 is
 //!    created, another version migrates along Room's path, and a current copy
 //!    without `room_master_table` is adopted, each in one `BEGIN EXCLUSIVE`
 //!    transaction ending in schema validation (`validation`).
-//! 4. `onOpen`: `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the
+//! 6. `onOpen`: `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the
 //!    invalidation tracker's setup (`invalidation`).
 //!
 //! Every DAO write syncs the tracker's triggers,
@@ -27,7 +33,7 @@
 //! application paths or live data.
 
 use crate::{
-    icu_like,
+    framework_open, icu_like,
     inspection::{self, standard_fts_syntax},
     invalidation::Tracker,
     query::{self, Error, Store},
@@ -59,6 +65,19 @@ impl JournalMode {
             Self::Truncate => ("truncate", "FULL"),
         }
     }
+}
+
+/// What Android reads from the device when it opens a database.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Platform {
+    /// Room's journal mode for this device.
+    pub journal: JournalMode,
+    /// `SQLiteGlobal.getDefaultPageSize()`: `StatFs("/data").getBlockSize()`
+    /// unless `debug.sqlite.pagesize` overrides it.
+    pub page_size: i64,
+    /// `Locale.getDefault().toString()` when the database opens (`en_US`,
+    /// `zh_CN_#Hans`, …), kept in `android_metadata`.
+    pub locale: String,
 }
 
 /// Redacted failures to open a writable copy.
@@ -193,7 +212,8 @@ fn configure(connection: &Connection, journal: JournalMode) -> Result<(), OpenEr
     pragma(connection, "synchronous", &synchronous)
 }
 
-/// Open a caller-supplied copy for DAO reads and writes, configured like Room.
+/// Open a caller-supplied copy for DAO reads and writes, configured like the
+/// framework and Room on `platform`.
 ///
 /// Never creates a missing file; an existing empty one is created like Room's
 /// `onCreate`. Nothing is written before the plan is decided; then the journal
@@ -204,7 +224,7 @@ fn configure(connection: &Connection, journal: JournalMode) -> Result<(), OpenEr
 /// A redacted [`OpenError`]: the copy is not identified, has no migration path,
 /// is not writable, rejects a pragma, or fails creating, migrating or Room's
 /// schema validation (all rolled back).
-pub fn open(path: &Path, database: Database, journal: JournalMode) -> Result<Writer, OpenError> {
+pub fn open(path: &Path, database: Database, platform: &Platform) -> Result<Writer, OpenError> {
     if !standard_fts_syntax() {
         return Err(inspection::Error::Engine.into());
     }
@@ -215,7 +235,11 @@ pub fn open(path: &Path, database: Database, journal: JournalMode) -> Result<Wri
     if connection.is_readonly(rusqlite::MAIN_DB).unwrap_or(true) {
         return Err(OpenError::ReadOnly);
     }
-    configure(&connection, journal)?;
+    let configured = |result: rusqlite::Result<()>| result.map_err(|_| OpenError::Configure);
+    configured(framework_open::pages(&connection, platform.page_size))?;
+    configure(&connection, platform.journal)?;
+    configured(framework_open::limits(&connection))?;
+    configured(framework_open::locale(&connection, &platform.locale))?;
     room_open::run(&connection, database, plan)?;
     let schema = inspection::identify(&connection, database)?;
     if delegate(database).foreign_keys_on_open {

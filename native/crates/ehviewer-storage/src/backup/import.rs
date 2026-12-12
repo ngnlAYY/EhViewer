@@ -16,7 +16,7 @@ use crate::{
     library,
     lists::{self, DownloadLabel, QuickSearch},
     query::{self, Error, redacted_debug},
-    writer::{self, JournalMode, OpenError, Writer},
+    writer::{self, OpenError, Platform, Writer},
 };
 use eh_domain::{
     backup_import::{self, BackupImportPlan, BackupImportRequest, ImportDownload, ImportLabel},
@@ -78,7 +78,7 @@ impl From<Error> for ImportError {
 }
 
 /// `EhDB.importDB`: copy `source` to `scratch`, open it as `EhDatabase` with
-/// `journal`, merge it into `writer`, then close and delete the copy.
+/// `platform`, merge it into `writer`, then close and delete the copy.
 ///
 /// The merge order is the original's: galleries and progress (`insertOrIgnore`),
 /// new labels (`DownloadManager.addDownloadLabel`), directory names
@@ -99,12 +99,12 @@ pub fn import(
     writer: &mut Writer,
     source: &mut impl io::Read,
     scratch: &Path,
-    journal: JournalMode,
+    platform: &Platform,
 ) -> (Imported, Result<(), ImportError>) {
     let mut imported = Imported::default();
     let outcome = start(writer, scratch).and_then(|()| {
         copy(source, scratch).map_err(|_| ImportError::Copy)?;
-        let merged = writer::open(scratch, Database::Eh, journal)
+        let merged = writer::open(scratch, Database::Eh, platform)
             .map_err(ImportError::Open)
             .and_then(|old| merge(writer, &old, &mut imported));
         merged.and(removed(fs::remove_file(scratch)))

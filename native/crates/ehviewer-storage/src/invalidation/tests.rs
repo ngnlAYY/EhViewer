@@ -1,7 +1,7 @@
 //! Tracker setup, name resolution and trigger sync on synthetic copies.
 
 use super::{SubscribeError, Tracker, subscribe, take, unsubscribe};
-use crate::writer::{self, JournalMode, Writer};
+use crate::writer::{self, JournalMode, Platform, Writer};
 use ehviewer_database::schema::{Database, schema, schemas};
 use rusqlite::Connection;
 use std::{
@@ -10,6 +10,15 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -34,7 +43,7 @@ fn open(database: Database) -> (PathBuf, Writer) {
         .pragma_update(None, "user_version", version)
         .unwrap();
     drop(connection);
-    let writer = writer::open(&path, database, JournalMode::WriteAheadLogging).unwrap();
+    let writer = writer::open(&path, database, &platform(JournalMode::WriteAheadLogging)).unwrap();
     (path, writer)
 }
 

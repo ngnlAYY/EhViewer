@@ -8,7 +8,7 @@ use ehviewer_storage::{
     lists::{self, DownloadLabel},
     query::Error,
     suggestions,
-    writer::{self, JournalMode, Writer},
+    writer::{self, JournalMode, Platform, Writer},
 };
 use rusqlite::Connection;
 use std::{
@@ -16,6 +16,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -48,7 +57,7 @@ fn create(database: Database, extra: &str) -> PathBuf {
 
 fn open(database: Database) -> Writer {
     let path = create(database, "");
-    writer::open(&path, database, JournalMode::WriteAheadLogging).unwrap()
+    writer::open(&path, database, &platform(JournalMode::WriteAheadLogging)).unwrap()
 }
 
 fn gallery(gid: i64, title: &str) -> Gallery {
@@ -210,7 +219,12 @@ fn opening_drops_a_main_table_named_like_the_modification_log() {
         Database::Eh,
         "CREATE TABLE room_table_modification_log (table_id INTEGER PRIMARY KEY)",
     );
-    let writer = writer::open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap();
+    let writer = writer::open(
+        &path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap();
     let other = Connection::open(&path).unwrap();
     let main: i64 = other
         .query_row(

@@ -6,7 +6,7 @@ use ehviewer_storage::{
     inspection,
     library::{self, Gallery},
     query::Error,
-    writer::{self, JournalMode, Writer},
+    writer::{self, JournalMode, Platform, Writer},
 };
 use rusqlite::Connection;
 use std::{
@@ -14,6 +14,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -76,8 +85,12 @@ impl io::Write for Broken {
 fn export_checkpoints_vacuums_and_copies_an_identified_file() {
     let directory = scratch();
     let path = copy(&directory, Database::Eh, 25);
-    let mut writer: Writer =
-        writer::open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap();
+    let mut writer: Writer = writer::open(
+        &path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap();
     for gid in 0..64 {
         library::put_history(&mut writer, &gallery(gid), gid).unwrap();
     }
@@ -110,7 +123,8 @@ fn export_checkpoints_vacuums_and_copies_an_identified_file() {
 fn export_fails_before_copying_when_sqlite_refuses() {
     let directory = scratch();
     let search = copy(&directory, Database::Search, 2);
-    let mut writer = writer::open(&search, Database::Search, JournalMode::Truncate).unwrap();
+    let mut writer =
+        writer::open(&search, Database::Search, &platform(JournalMode::Truncate)).unwrap();
     let mut sink = Vec::new();
     assert_eq!(
         backup::export(&mut writer, &mut sink),
@@ -118,7 +132,7 @@ fn export_fails_before_copying_when_sqlite_refuses() {
     );
     let eh_directory = scratch();
     let path = copy(&eh_directory, Database::Eh, 25);
-    let mut writer = writer::open(&path, Database::Eh, JournalMode::Truncate).unwrap();
+    let mut writer = writer::open(&path, Database::Eh, &platform(JournalMode::Truncate)).unwrap();
     let other = Connection::open(&path).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     assert_eq!(

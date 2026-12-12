@@ -4,7 +4,7 @@ use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
     query::Error,
     suggestions::{self, Search},
-    writer::{self, JournalMode, Writer},
+    writer::{self, JournalMode, Platform, Writer},
 };
 use rusqlite::Connection;
 use std::{
@@ -12,6 +12,15 @@ use std::{
     path::Path,
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -34,7 +43,7 @@ fn open(database: Database, version: u32) -> Writer {
         .pragma_update(None, "user_version", version)
         .unwrap();
     drop(connection);
-    writer::open(&path, database, JournalMode::Truncate).unwrap()
+    writer::open(&path, database, &platform(JournalMode::Truncate)).unwrap()
 }
 
 fn recent(writer: &Writer) -> Vec<String> {

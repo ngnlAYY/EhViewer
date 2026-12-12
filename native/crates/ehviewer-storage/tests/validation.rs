@@ -4,7 +4,7 @@ use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::{
     inspection,
     validation::Mismatch,
-    writer::{self, JournalMode, OpenError},
+    writer::{self, JournalMode, OpenError, Platform},
 };
 use rusqlite::Connection;
 use std::{
@@ -12,6 +12,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -75,7 +84,8 @@ fn current_copies_without_identity_are_validated_then_adopted() {
         let current = schemas(database).last().unwrap();
         let path = copy(database, current.version, "");
         assert_eq!(identity(&path), None);
-        let writer = writer::open(&path, database, JournalMode::WriteAheadLogging).unwrap();
+        let writer =
+            writer::open(&path, database, &platform(JournalMode::WriteAheadLogging)).unwrap();
         assert!(std::ptr::eq(writer.schema(), current));
         drop(writer);
         assert_eq!(identity(&path).as_deref(), Some(current.identity_hash));
@@ -100,7 +110,7 @@ fn invalid_schemas_are_refused_without_writing() {
         25,
         "ALTER TABLE HISTORY ADD COLUMN EXTRA TEXT",
     );
-    let error = writer::open(&path, Database::Eh, JournalMode::Truncate).unwrap_err();
+    let error = writer::open(&path, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err();
     assert_eq!(
         error,
         OpenError::InvalidSchema(Mismatch {
@@ -125,13 +135,25 @@ fn a_master_table_without_its_row_is_refused_and_older_copies_migrate() {
         "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
     );
     assert_eq!(
-        writer::open(&empty, Database::Eh, JournalMode::WriteAheadLogging).unwrap_err(),
+        writer::open(
+            &empty,
+            Database::Eh,
+            &platform(JournalMode::WriteAheadLogging)
+        )
+        .unwrap_err(),
         OpenError::Inspection(inspection::Error::MissingIdentity)
     );
     assert_eq!(identity(&empty), None);
     // Room checks no identity before migrating and writes the current one after.
     let older = copy(Database::Eh, 24, "");
-    drop(writer::open(&older, Database::Eh, JournalMode::WriteAheadLogging).unwrap());
+    drop(
+        writer::open(
+            &older,
+            Database::Eh,
+            &platform(JournalMode::WriteAheadLogging),
+        )
+        .unwrap(),
+    );
     assert_eq!(
         identity(&older).as_deref(),
         Some(schemas(Database::Eh).last().unwrap().identity_hash)
@@ -147,7 +169,12 @@ fn unreadable_schemas_fail_adoption_as_unreadable() {
         "DROP TABLE GALLERIES; CREATE VIEW GALLERIES AS SELECT * FROM MISSING",
     );
     assert_eq!(
-        writer::open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap_err(),
+        writer::open(
+            &path,
+            Database::Eh,
+            &platform(JournalMode::WriteAheadLogging)
+        )
+        .unwrap_err(),
         OpenError::Inspection(inspection::Error::Unreadable)
     );
     assert_eq!(identity(&path), None);
@@ -155,10 +182,22 @@ fn unreadable_schemas_fail_adoption_as_unreadable() {
 
 #[test]
 fn a_busy_adoption_fails_after_the_busy_timeout() {
-    let path = copy(Database::Search, 2, "PRAGMA journal_mode = WAL");
+    // The framework's metadata is current, so only Room's adoption needs the lock.
+    let path = copy(
+        Database::Search,
+        2,
+        "PRAGMA journal_mode = WAL;
+         CREATE TABLE android_metadata (locale TEXT);
+         INSERT INTO android_metadata VALUES ('en_US');",
+    );
     let other = Connection::open(&path).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let error = writer::open(&path, Database::Search, JournalMode::WriteAheadLogging).unwrap_err();
+    let error = writer::open(
+        &path,
+        Database::Search,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap_err();
     assert_eq!(error, OpenError::Unwritable);
     assert_eq!(
         error.to_string(),

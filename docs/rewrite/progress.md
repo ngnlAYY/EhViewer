@@ -180,8 +180,16 @@ the current rows, which `DownloadManager`'s lists mirror; the JNI byte limits
 are not reproduced. Tests cover the merge rules, older and empty backups, the
 refusals, a failed copy, an unopenable backup, a planner refusal and a failing
 download write that keeps earlier steps.
-Open F1 gaps: read-only inspection still fails closed without identity; `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`;
-acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
+Slice 17: the framework's open steps from AOSP `SQLiteConnection` (identical
+from API 26 to `main` for these): page size, `SQLITE_DEFAULT_AUTOVACUUM` for
+files without pages, `journal_size_limit`, `wal_autocheckpoint` and
+`android_metadata` (`AndroidSQLiteDriver` never sets
+`NO_LOCALIZED_COLLATORS`). `writer::open` takes a `Platform` (journal mode,
+`/data` block size, locale). They run after Room's plan, so refused copies stay
+untouched. The ICU collators are not registered and `REINDEX LOCALIZED` is
+skipped.
+Open F1 gaps: read-only inspection still fails closed without identity; the ICU
+collators; acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
 consumer work; the device run is not done.
 
 ## Earlier direction (2026-10-29)

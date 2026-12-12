@@ -5,7 +5,7 @@ use ehviewer_storage::{
     library::{self, Gallery, Progress, TimeRecord},
     paging::{self, GalleryList, Load},
     query::Error,
-    writer::{self, JournalMode, Writer},
+    writer::{self, JournalMode, Platform, Writer},
 };
 use rusqlite::Connection;
 use std::{
@@ -13,6 +13,15 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
+fn platform(journal: JournalMode) -> Platform {
+    Platform {
+        journal,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -39,7 +48,7 @@ fn open(database: Database, version: u32) -> Writer {
         .pragma_update(None, "user_version", version)
         .unwrap();
     drop(connection);
-    writer::open(&path, database, JournalMode::WriteAheadLogging).unwrap()
+    writer::open(&path, database, &platform(JournalMode::WriteAheadLogging)).unwrap()
 }
 
 fn current() -> Writer {
