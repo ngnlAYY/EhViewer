@@ -1,4 +1,4 @@
-//! Read-only download records through the original Room DAO queries.
+//! Download records through the original Room DAO queries.
 //!
 //! SQL is verbatim from the Room-generated `DownloadsDao` and
 //! `DownloadDirnameDao` (room-compiler 2.8.4 KSP); rows map by column name like
@@ -6,8 +6,8 @@
 //! transaction runs the main query, then Room's `@Relation` loaders for
 //! `GALLERIES` and `DOWNLOAD_ARTISTS` in batches of 999 sorted keys
 //! (`RelationUtil.recursiveFetchLongSparseArray`, room-runtime 2.8.4). Queries run
-//! only on the current `EhDatabase` version. Errors and `Debug` never carry
-//! stored values.
+//! only on the current `EhDatabase` version; writes are in `writes`. Errors and
+//! `Debug` never carry stored values.
 
 use crate::{
     library::{self, Gallery},
@@ -78,6 +78,14 @@ pub struct GroupCount {
 }
 
 redacted_debug!(Download, DownloadInfo, Dirname, GroupCount);
+
+mod writes;
+pub use writes::{
+    Artist, delete_artists_by_gid, delete_download, delete_downloads, insert_downloads,
+    insert_or_ignore_artists, insert_or_ignore_dirnames, put_dirname, put_download_artists,
+    put_download_info, remove_dirname, remove_download_info, remove_download_infos,
+    update_downloads, upsert_download,
+};
 
 fn download_row(row: &Row<'_>) -> Result<Download, Corrupt> {
     Ok(Download {

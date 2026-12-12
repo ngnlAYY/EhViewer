@@ -81,6 +81,7 @@ pub struct Progress {
 redacted_debug!(Gallery, TimeRecord, Progress);
 
 mod writes;
+pub(crate) use writes::try_delete_gallery;
 pub use writes::{
     clear_history, clear_progress, delete_all_history, delete_gallery, delete_gallery_by_key,
     delete_history, delete_history_by_key, delete_local_favorite_by_key,

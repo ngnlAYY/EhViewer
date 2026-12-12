@@ -124,8 +124,12 @@ through the generated adapters, including Room's upsert (update only after a
 failure Room reads as uniqueness, which also covers a CHECK constraint whose
 name contains "unique"), and the `EhDB` operations that swallow gallery
 deletes under `NO ACTION` foreign keys while `PROGRESS` cascades.
-Open F1 gaps: missing-identity schema validation fails closed; download and
-search writes, change notifications and `LoadResult.Invalid`, migrations, export/import,
+Slice 10: downloads, download artists and directory names are written through
+the generated adapters with the `EhDB` download operations; tests cover the
+label foreign key (an unknown label fails after the gallery upsert committed,
+renames cascade, deletes set `NULL`) and artists cascading with their download.
+Open F1 gaps: missing-identity schema validation fails closed; search writes,
+change notifications and `LoadResult.Invalid`, migrations, export/import,
 `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`, and the
 device run are not done.
 

@@ -107,6 +107,14 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   referenced under `NO ACTION` stays while `PROGRESS` cascades, and
   `update_favorite_slot` loads then updates. Times are caller-supplied where the
   original reads `Clock.System` (`put_local_favorites` takes a clock).
+- `downloads` writes: `insert_downloads` (`INSERT OR ABORT`), `update_downloads`,
+  `upsert_download`, `delete_download(s)`, `insert_or_ignore_artists`,
+  `delete_artists_by_gid`, `put_dirname` (upsert), `insert_or_ignore_dirnames`
+  and `remove_dirname`, plus `EhDB`'s `put_download_info` (gallery upsert
+  first), `remove_download_info(s)` (gallery delete inside `runCatching`) and
+  `put_download_artists` (nothing for an empty list, else delete by `GID`
+  then insert each artist with its own `GID`). A download needs a stored label;
+  label renames cascade and label deletes set it to `NULL`.
 - `room_writes` (private): `EntityInsertAdapter`/`EntityDeleteOrUpdateAdapter`
   stepping (prepare once, step per entity), `insertAndReturnId`
   (`changes() == 0` answers `-1`) and `EntityUpsertAdapter`: insert, then the
@@ -161,7 +169,8 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
 `tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
-a valid identity; `tests/list_writes.rs` and `tests/library_writes.rs` write
+a valid identity; `tests/list_writes.rs`, `tests/library_writes.rs` and
+`tests/download_writes.rs` write
 through `writer` and read back (including the FTS triggers after an upsert
 update); `src/writer/tests.rs` reads the applied pragmas and holds a second
 connection against the `BEGIN IMMEDIATE` lock and busy timeout;
@@ -169,7 +178,7 @@ connection against the `BEGIN IMMEDIATE` lock and busy timeout;
 classification;
 `src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
-coverage ≥95% for `src/downloads/mod.rs`, `src/icu_like/mod.rs`,
+coverage ≥95% for `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
 `src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
