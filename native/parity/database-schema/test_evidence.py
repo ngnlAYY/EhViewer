@@ -38,7 +38,7 @@ def invoke(function, args, root):
 
 
 class SchemaEvidence(unittest.TestCase):
-    """Actual 23-schema positive check plus corruption/drift/semantic negatives."""
+    """Actual 24-schema positive check plus corruption/drift/semantic negatives."""
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(dir=BUILD, prefix='negative-')
@@ -54,7 +54,7 @@ class SchemaEvidence(unittest.TestCase):
             target = self.root / file
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / file, target)
-        self.current_path = self.root / 'core/data/schemas/com.ehviewer.core.database.EhDatabase/24.json'
+        self.current_path = self.root / 'core/data/schemas/com.ehviewer.core.database.EhDatabase/25.json'
 
     def failure(self):
         self.assertEqual(invoke(export.main, ['--check'], self.root), (1, '', export.FAILURE))
@@ -62,7 +62,7 @@ class SchemaEvidence(unittest.TestCase):
     def mutate_replay(self, transform):
         path = self.root / export.BUILD / 'rust-ddl.json'
         emitted = export.load(path.read_bytes())
-        value = next(v for v in emitted if v['name'] == 'EhDatabase' and v['version'] == 24)
+        value = next(v for v in emitted if v['name'] == 'EhDatabase' and v['version'] == 25)
         transform(value)
         path.write_bytes(export.encoded(emitted))
         self.failure()
@@ -87,10 +87,10 @@ class SchemaEvidence(unittest.TestCase):
         for version, statement in export.VERSION_PRAGMAS.items():
             self.assertEqual(statement, f'PRAGMA user_version={version}')
 
-    def test_actual_all23_positive(self):
+    def test_actual_all24_positive(self):
         code, output, error = invoke(export.main, ['--check'], self.root)
         self.assertEqual((code, error), (0, ''))
-        self.assertIn('23-version SQLite differential passed', output)
+        self.assertIn('24-version SQLite differential passed', output)
 
     def test_empty_recovery_hashes_invalid(self):
         (self.root / export.LANE / 'source-hashes.json').write_bytes(b'')
@@ -128,9 +128,10 @@ class SchemaEvidence(unittest.TestCase):
 
     def test_version_number_cannot_substitute_shared_identity(self):
         raw = export.load(self.current_path.read_bytes())
+        # Original 23 and 25 share one Room identity; the version still decides.
         raw['database']['version'] = 23
         with self.assertRaises(ValueError):
-            export.validate_database(raw['database'], 'EhDatabase', 24)
+            export.validate_database(raw['database'], 'EhDatabase', 25)
 
     def test_original_long_preserved(self):
         first = next(v for v in export.sources(self.root) if v['name'] == 'SearchDatabase' and v['version'] == 1)

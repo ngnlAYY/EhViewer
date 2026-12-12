@@ -1,6 +1,6 @@
 //! Source-bound Room schema contracts, not a database engine or migration runner.
 //!
-//! Only retained `EhDatabase` versions 4–24 and `SearchDatabase` versions 1–2 exist.
+//! Only retained `EhDatabase` versions 4–25 and `SearchDatabase` versions 1–2 exist.
 //! Lookup never discovers paths, opens files, executes SQL, or accepts user SQL.
 //! Entity SQL retains original whitespace and quoting; executable DDL substitutes
 //! only `${TABLE_NAME}`. Host fixtures prove fresh-schema `SQLite` behavior, not

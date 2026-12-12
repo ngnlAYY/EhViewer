@@ -13,5 +13,5 @@
   },
   "measurement": "rustc instrument-coverage; actual focused tests; sysroot llvm-profdata/llvm-cov",
   "owner": "native/crates/ehviewer-database/src/schema/mod.rs",
-  "owner_sha256": "88c3ea9e4278bb58e5c43c611072d6a4c51d1526d758b4398c913cc64baf5bc1"
+  "owner_sha256": "cd2a82eae86dd8135ff691c91b6837db01af5a9f9f4e91e2e2dee5a2fbd08c77"
 }

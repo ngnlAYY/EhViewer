@@ -13626,6 +13626,986 @@
       "version": 24
     },
     {
+      "name": "EhDatabase",
+      "results": {
+        "behavior": {
+          "artists_cascade": [
+            [
+              22,
+              "unrelated-artist"
+            ]
+          ],
+          "final": {
+            "DOWNLOADS": [
+              [
+                22,
+                0,
+                0,
+                9223372036854775807,
+                "unrelated-label"
+              ]
+            ],
+            "DOWNLOAD_ARTISTS": [
+              [
+                22,
+                "unrelated-artist"
+              ]
+            ],
+            "DOWNLOAD_LABELS": [
+              [
+                "unrelated-label",
+                1,
+                2
+              ]
+            ],
+            "GALLERIES": [
+              [
+                22,
+                "synthetic",
+                "preserveterm",
+                null,
+                null,
+                0,
+                null,
+                null,
+                4.25,
+                null,
+                0,
+                null,
+                -1
+              ]
+            ],
+            "PROGRESS": [
+              [
+                22,
+                2147483647
+              ]
+            ]
+          },
+          "fts_delete": {
+            "cascade": [],
+            "deleted": [],
+            "unrelated": [
+              22
+            ]
+          },
+          "fts_insert": [
+            11
+          ],
+          "fts_update": {
+            "new": [
+              11
+            ],
+            "old": [],
+            "tag": [
+              11
+            ]
+          },
+          "gallery_no_action_rejected": true,
+          "label_delete": [
+            [
+              11,
+              null
+            ],
+            [
+              22,
+              "unrelated-label"
+            ]
+          ],
+          "label_rename": [
+            [
+              11,
+              "renamed-label"
+            ],
+            [
+              22,
+              "unrelated-label"
+            ]
+          ],
+          "seeded": {
+            "DOWNLOADS": [
+              [
+                11,
+                0,
+                0,
+                -9223372036854775808,
+                "synthetic-label"
+              ],
+              [
+                22,
+                0,
+                0,
+                9223372036854775807,
+                "unrelated-label"
+              ]
+            ],
+            "DOWNLOAD_ARTISTS": [
+              [
+                11,
+                "synthetic-artist"
+              ],
+              [
+                22,
+                "unrelated-artist"
+              ]
+            ],
+            "DOWNLOAD_LABELS": [
+              [
+                "synthetic-label",
+                0,
+                1
+              ],
+              [
+                "unrelated-label",
+                1,
+                2
+              ]
+            ],
+            "GALLERIES": [
+              [
+                11,
+                "synthetic",
+                "alphaterm",
+                null,
+                null,
+                0,
+                null,
+                null,
+                4.25,
+                null,
+                0,
+                null,
+                -1
+              ],
+              [
+                22,
+                "synthetic",
+                "preserveterm",
+                null,
+                null,
+                0,
+                null,
+                null,
+                4.25,
+                null,
+                0,
+                null,
+                -1
+              ],
+              [
+                33,
+                "synthetic",
+                "cascadeprobe",
+                null,
+                null,
+                0,
+                null,
+                null,
+                4.25,
+                null,
+                0,
+                null,
+                -1
+              ]
+            ],
+            "PROGRESS": [
+              [
+                11,
+                -2147483648
+              ],
+              [
+                22,
+                2147483647
+              ],
+              [
+                33,
+                0
+              ]
+            ]
+          }
+        },
+        "foreign_key_check": [],
+        "foreign_keys": 1,
+        "integrity_check": [
+          [
+            "ok"
+          ]
+        ],
+        "master_identity": [
+          [
+            42,
+            "7d1cfc4e9a9d506a73eb0520ae414d25"
+          ]
+        ],
+        "sqlite_master": [
+          [
+            "index",
+            "index_DOWNLOADS_LABEL",
+            "DOWNLOADS",
+            "CREATE INDEX `index_DOWNLOADS_LABEL` ON `DOWNLOADS` (`LABEL`)"
+          ],
+          [
+            "index",
+            "index_DOWNLOAD_LABELS_LABEL",
+            "DOWNLOAD_LABELS",
+            "CREATE UNIQUE INDEX `index_DOWNLOAD_LABELS_LABEL` ON `DOWNLOAD_LABELS` (`LABEL`)"
+          ],
+          [
+            "index",
+            "sqlite_autoindex_DOWNLOAD_ARTISTS_1",
+            "DOWNLOAD_ARTISTS",
+            null
+          ],
+          [
+            "index",
+            "sqlite_autoindex_GALLERIES_FTS_segdir_1",
+            "GALLERIES_FTS_segdir",
+            null
+          ],
+          [
+            "table",
+            "DOWNLOADS",
+            "DOWNLOADS",
+            "CREATE TABLE `DOWNLOADS` (`GID` INTEGER NOT NULL, `STATE` INTEGER NOT NULL, `LEGACY` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, `LABEL` TEXT, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`LABEL`) REFERENCES `DOWNLOAD_LABELS`(`LABEL`) ON UPDATE CASCADE ON DELETE SET NULL )"
+          ],
+          [
+            "table",
+            "DOWNLOAD_ARTISTS",
+            "DOWNLOAD_ARTISTS",
+            "CREATE TABLE `DOWNLOAD_ARTISTS` (`GID` INTEGER NOT NULL, `ARTIST` TEXT NOT NULL, PRIMARY KEY(`GID`, `ARTIST`), FOREIGN KEY(`GID`) REFERENCES `DOWNLOADS`(`GID`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+          ],
+          [
+            "table",
+            "DOWNLOAD_DIRNAME",
+            "DOWNLOAD_DIRNAME",
+            "CREATE TABLE `DOWNLOAD_DIRNAME` (`GID` INTEGER NOT NULL, `DIRNAME` TEXT NOT NULL, PRIMARY KEY(`GID`))"
+          ],
+          [
+            "table",
+            "DOWNLOAD_LABELS",
+            "DOWNLOAD_LABELS",
+            "CREATE TABLE `DOWNLOAD_LABELS` (`LABEL` TEXT NOT NULL, `POSITION` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+          ],
+          [
+            "table",
+            "FILTER",
+            "FILTER",
+            "CREATE TABLE `FILTER` (`MODE` INTEGER NOT NULL, `TEXT` TEXT NOT NULL, `ENABLE` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+          ],
+          [
+            "table",
+            "GALLERIES",
+            "GALLERIES",
+            "CREATE TABLE `GALLERIES` (`GID` INTEGER NOT NULL, `TOKEN` TEXT NOT NULL, `TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, `UPLOADER` TEXT, `RATING` REAL NOT NULL, `SIMPLE_TAGS` TEXT, `PAGES` INTEGER NOT NULL DEFAULT 0, `SIMPLE_LANGUAGE` TEXT, `FAVORITE_SLOT` INTEGER NOT NULL, PRIMARY KEY(`GID`))"
+          ],
+          [
+            "table",
+            "GALLERIES_FTS",
+            "GALLERIES_FTS",
+            "CREATE VIRTUAL TABLE `GALLERIES_FTS` USING FTS4(`TITLE` TEXT NOT NULL, `TITLE_JPN` TEXT NOT NULL, `SIMPLE_TAGS` TEXT, content=`GALLERIES`)"
+          ],
+          [
+            "table",
+            "GALLERIES_FTS_docsize",
+            "GALLERIES_FTS_docsize",
+            "CREATE TABLE 'GALLERIES_FTS_docsize'(docid INTEGER PRIMARY KEY, size BLOB)"
+          ],
+          [
+            "table",
+            "GALLERIES_FTS_segdir",
+            "GALLERIES_FTS_segdir",
+            "CREATE TABLE 'GALLERIES_FTS_segdir'(level INTEGER,idx INTEGER,start_block INTEGER,leaves_end_block INTEGER,end_block INTEGER,root BLOB,PRIMARY KEY(level, idx))"
+          ],
+          [
+            "table",
+            "GALLERIES_FTS_segments",
+            "GALLERIES_FTS_segments",
+            "CREATE TABLE 'GALLERIES_FTS_segments'(blockid INTEGER PRIMARY KEY, block BLOB)"
+          ],
+          [
+            "table",
+            "GALLERIES_FTS_stat",
+            "GALLERIES_FTS_stat",
+            "CREATE TABLE 'GALLERIES_FTS_stat'(id INTEGER PRIMARY KEY, value BLOB)"
+          ],
+          [
+            "table",
+            "HISTORY",
+            "HISTORY",
+            "CREATE TABLE `HISTORY` (`GID` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+          ],
+          [
+            "table",
+            "LOCAL_FAVORITES",
+            "LOCAL_FAVORITES",
+            "CREATE TABLE `LOCAL_FAVORITES` (`GID` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+          ],
+          [
+            "table",
+            "PROGRESS",
+            "PROGRESS",
+            "CREATE TABLE `PROGRESS` (`GID` INTEGER NOT NULL, `PAGE` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+          ],
+          [
+            "table",
+            "QUICK_SEARCH",
+            "QUICK_SEARCH",
+            "CREATE TABLE `QUICK_SEARCH` (`_id` INTEGER, `NAME` TEXT NOT NULL, `MODE` INTEGER NOT NULL, `CATEGORY` INTEGER NOT NULL, `KEYWORD` TEXT, `ADVANCE_SEARCH` INTEGER NOT NULL, `MIN_RATING` INTEGER NOT NULL, `PAGE_FROM` INTEGER NOT NULL, `PAGE_TO` INTEGER NOT NULL, `POSITION` INTEGER NOT NULL, PRIMARY KEY(`_id`))"
+          ],
+          [
+            "table",
+            "room_master_table",
+            "room_master_table",
+            "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)"
+          ],
+          [
+            "trigger",
+            "room_fts_content_sync_GALLERIES_FTS_AFTER_INSERT",
+            "GALLERIES",
+            "CREATE TRIGGER room_fts_content_sync_GALLERIES_FTS_AFTER_INSERT AFTER INSERT ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END"
+          ],
+          [
+            "trigger",
+            "room_fts_content_sync_GALLERIES_FTS_AFTER_UPDATE",
+            "GALLERIES",
+            "CREATE TRIGGER room_fts_content_sync_GALLERIES_FTS_AFTER_UPDATE AFTER UPDATE ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END"
+          ],
+          [
+            "trigger",
+            "room_fts_content_sync_GALLERIES_FTS_BEFORE_DELETE",
+            "GALLERIES",
+            "CREATE TRIGGER room_fts_content_sync_GALLERIES_FTS_BEFORE_DELETE BEFORE DELETE ON `GALLERIES` BEGIN DELETE FROM `GALLERIES_FTS` WHERE `docid`=OLD.`rowid`; END"
+          ],
+          [
+            "trigger",
+            "room_fts_content_sync_GALLERIES_FTS_BEFORE_UPDATE",
+            "GALLERIES",
+            "CREATE TRIGGER room_fts_content_sync_GALLERIES_FTS_BEFORE_UPDATE BEFORE UPDATE ON `GALLERIES` BEGIN DELETE FROM `GALLERIES_FTS` WHERE `docid`=OLD.`rowid`; END"
+          ]
+        ],
+        "tables": {
+          "DOWNLOADS": {
+            "foreign_key_list": [
+              [
+                0,
+                0,
+                "DOWNLOAD_LABELS",
+                "LABEL",
+                "LABEL",
+                "CASCADE",
+                "SET NULL",
+                "NONE"
+              ],
+              [
+                1,
+                0,
+                "GALLERIES",
+                "GID",
+                "GID",
+                "NO ACTION",
+                "NO ACTION",
+                "NONE"
+              ]
+            ],
+            "index_list": [
+              [
+                0,
+                "index_DOWNLOADS_LABEL",
+                0,
+                "c",
+                0
+              ]
+            ],
+            "index_xinfo": {
+              "index_DOWNLOADS_LABEL": [
+                [
+                  0,
+                  4,
+                  "LABEL",
+                  0,
+                  "BINARY",
+                  1
+                ],
+                [
+                  1,
+                  -1,
+                  null,
+                  0,
+                  "BINARY",
+                  0
+                ]
+              ]
+            },
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "STATE",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "LEGACY",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                3,
+                "TIME",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                4,
+                "LABEL",
+                "TEXT",
+                0,
+                null,
+                0
+              ]
+            ]
+          },
+          "DOWNLOAD_ARTISTS": {
+            "foreign_key_list": [
+              [
+                0,
+                0,
+                "DOWNLOADS",
+                "GID",
+                "GID",
+                "NO ACTION",
+                "CASCADE",
+                "NONE"
+              ]
+            ],
+            "index_list": [
+              [
+                0,
+                "sqlite_autoindex_DOWNLOAD_ARTISTS_1",
+                1,
+                "pk",
+                0
+              ]
+            ],
+            "index_xinfo": {
+              "sqlite_autoindex_DOWNLOAD_ARTISTS_1": [
+                [
+                  0,
+                  0,
+                  "GID",
+                  0,
+                  "BINARY",
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  "ARTIST",
+                  0,
+                  "BINARY",
+                  1
+                ],
+                [
+                  2,
+                  -1,
+                  null,
+                  0,
+                  "BINARY",
+                  0
+                ]
+              ]
+            },
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "ARTIST",
+                "TEXT",
+                1,
+                null,
+                2
+              ]
+            ]
+          },
+          "DOWNLOAD_DIRNAME": {
+            "foreign_key_list": [],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "DIRNAME",
+                "TEXT",
+                1,
+                null,
+                0
+              ]
+            ]
+          },
+          "DOWNLOAD_LABELS": {
+            "foreign_key_list": [],
+            "index_list": [
+              [
+                0,
+                "index_DOWNLOAD_LABELS_LABEL",
+                1,
+                "c",
+                0
+              ]
+            ],
+            "index_xinfo": {
+              "index_DOWNLOAD_LABELS_LABEL": [
+                [
+                  0,
+                  0,
+                  "LABEL",
+                  0,
+                  "BINARY",
+                  1
+                ],
+                [
+                  1,
+                  -1,
+                  null,
+                  0,
+                  "BINARY",
+                  0
+                ]
+              ]
+            },
+            "table_info": [
+              [
+                0,
+                "LABEL",
+                "TEXT",
+                1,
+                null,
+                0
+              ],
+              [
+                1,
+                "POSITION",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "_id",
+                "INTEGER",
+                0,
+                null,
+                1
+              ]
+            ]
+          },
+          "FILTER": {
+            "foreign_key_list": [],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "MODE",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                1,
+                "TEXT",
+                "TEXT",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "ENABLE",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                3,
+                "_id",
+                "INTEGER",
+                0,
+                null,
+                1
+              ]
+            ]
+          },
+          "GALLERIES": {
+            "foreign_key_list": [],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "TOKEN",
+                "TEXT",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "TITLE",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                3,
+                "TITLE_JPN",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                4,
+                "THUMB",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                5,
+                "CATEGORY",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                6,
+                "POSTED",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                7,
+                "UPLOADER",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                8,
+                "RATING",
+                "REAL",
+                1,
+                null,
+                0
+              ],
+              [
+                9,
+                "SIMPLE_TAGS",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                10,
+                "PAGES",
+                "INTEGER",
+                1,
+                "0",
+                0
+              ],
+              [
+                11,
+                "SIMPLE_LANGUAGE",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                12,
+                "FAVORITE_SLOT",
+                "INTEGER",
+                1,
+                null,
+                0
+              ]
+            ]
+          },
+          "GALLERIES_FTS": {
+            "foreign_key_list": [],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "TITLE",
+                "",
+                0,
+                null,
+                0
+              ],
+              [
+                1,
+                "TITLE_JPN",
+                "",
+                0,
+                null,
+                0
+              ],
+              [
+                2,
+                "SIMPLE_TAGS",
+                "",
+                0,
+                null,
+                0
+              ]
+            ]
+          },
+          "HISTORY": {
+            "foreign_key_list": [
+              [
+                0,
+                0,
+                "GALLERIES",
+                "GID",
+                "GID",
+                "NO ACTION",
+                "NO ACTION",
+                "NONE"
+              ]
+            ],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "TIME",
+                "INTEGER",
+                1,
+                null,
+                0
+              ]
+            ]
+          },
+          "LOCAL_FAVORITES": {
+            "foreign_key_list": [
+              [
+                0,
+                0,
+                "GALLERIES",
+                "GID",
+                "GID",
+                "NO ACTION",
+                "NO ACTION",
+                "NONE"
+              ]
+            ],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "TIME",
+                "INTEGER",
+                1,
+                null,
+                0
+              ]
+            ]
+          },
+          "PROGRESS": {
+            "foreign_key_list": [
+              [
+                0,
+                0,
+                "GALLERIES",
+                "GID",
+                "GID",
+                "NO ACTION",
+                "CASCADE",
+                "NONE"
+              ]
+            ],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "GID",
+                "INTEGER",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "PAGE",
+                "INTEGER",
+                1,
+                null,
+                0
+              ]
+            ]
+          },
+          "QUICK_SEARCH": {
+            "foreign_key_list": [],
+            "index_list": [],
+            "index_xinfo": {},
+            "table_info": [
+              [
+                0,
+                "_id",
+                "INTEGER",
+                0,
+                null,
+                1
+              ],
+              [
+                1,
+                "NAME",
+                "TEXT",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "MODE",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                3,
+                "CATEGORY",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                4,
+                "KEYWORD",
+                "TEXT",
+                0,
+                null,
+                0
+              ],
+              [
+                5,
+                "ADVANCE_SEARCH",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                6,
+                "MIN_RATING",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                7,
+                "PAGE_FROM",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                8,
+                "PAGE_TO",
+                "INTEGER",
+                1,
+                null,
+                0
+              ],
+              [
+                9,
+                "POSITION",
+                "INTEGER",
+                1,
+                null,
+                0
+              ]
+            ]
+          }
+        },
+        "user_version": 25
+      },
+      "source_sha256": "c1a6592fd154fdae90dbb8c0b5d89a8d217365c0162a853e24d6c50759f3f29f",
+      "version": 25
+    },
+    {
       "name": "SearchDatabase",
       "results": {
         "foreign_key_check": [],

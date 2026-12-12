@@ -18,7 +18,9 @@ from typing import Any, cast
 ROOT = Path(__file__).resolve().parents[3]
 LANE = Path('native/parity/database-schema')
 BUILD = Path('native/build/database-schema')
-VERSIONS = {'EhDatabase': tuple(range(4, 25)), 'SearchDatabase': (1, 2)}
+VERSIONS = {'EhDatabase': tuple(range(4, 26)), 'SearchDatabase': (1, 2)}
+# Seeded logical behavior runs on v24 and the current v25 (v24 minus recovery candidates).
+BEHAVIOR_VERSIONS = (24, 25)
 # Execute only fixed statements from retained version constants, not caller text.
 VERSION_PRAGMAS = {v: f'PRAGMA user_version={v}' for versions in VERSIONS.values() for v in versions}
 FAILURE = 'Schema evidence failed\n'
@@ -120,7 +122,7 @@ def validate_database(database: dict[str, Any], name: str, version: int) -> None
 
 
 def sources(root: Path = ROOT) -> list[dict[str, Any]]:
-    """Read exactly 23 retained schemas; missing/extra versions fail closed."""
+    """Read exactly 24 retained schemas; missing/extra versions fail closed."""
     hashes = load((root / LANE / 'source-hashes.json').read_bytes())
     require(set(hashes) == set(source_paths()))
     result = []
@@ -310,7 +312,7 @@ def catalog(connection: sqlite3.Connection, database: dict[str, Any]) -> dict[st
 
 
 def current_behavior(connection):
-    """True v24 fields only; actual typed rows, FTS sync and FK preservation."""
+    """Fields shared by v24 and v25 only; actual typed rows, FTS sync and FK preservation."""
     for gid, title in [(11, 'alphaterm'), (22, 'preserveterm'), (33, 'cascadeprobe')]:
         connection.execute('INSERT INTO GALLERIES (GID,TOKEN,TITLE,TITLE_JPN,CATEGORY,RATING,FAVORITE_SLOT) '
                            'VALUES (?,?,?,?,?,?,?)', (gid, 'synthetic', title, None, 0, 4.25, -1))
@@ -383,7 +385,7 @@ def replay(source: dict[str, Any], statements: list[str] | None = None, version:
         connection.execute(VERSION_PRAGMAS[chosen_version])
         result = catalog(connection, database)
         require(result['user_version'] == source['version'] and result['foreign_keys'] == 1)
-        if source['name'] == 'EhDatabase' and source['version'] == 24:
+        if source['name'] == 'EhDatabase' and source['version'] in BEHAVIOR_VERSIONS:
             result['behavior'] = current_behavior(connection)
         verify_intent(connection, database)
         require(rows(connection, 'PRAGMA integrity_check') == [['ok']])
@@ -463,7 +465,7 @@ def main(argv=None, root=ROOT):
             print('Schema candidates generated; frozen evidence unchanged')
         else:
             check(root)
-            print('Schema drift and 23-version SQLite differential passed')
+            print(f'Schema drift and {len(source_paths())}-version SQLite differential passed')
         return 0
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError,
             RecursionError, OverflowError, sqlite3.Error, subprocess.SubprocessError):

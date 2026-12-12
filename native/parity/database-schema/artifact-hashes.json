@@ -1,6 +1,6 @@
 {
-  "exporter_sha256": "dc17b2a8ccff2c8e6acfc7764f780a5fcb3dab7f12835e18d78ee8a26b891fe9",
-  "fixture_sha256": "7cb55d49de71824764a05eb6a924ccd6b76e1b982d99d3d763eeabc57f1ef6c5",
-  "rust_data_sha256": "ffa6b76d6ffc47239f5eca4eb092073fd4e5bb07debad7055986db29381a80fd",
-  "source_inventory_sha256": "9b6deffd2236c1a35fc8e0dd0d8baef80a37f74f0449cd0e95fa3d2bdf919d9a"
+  "exporter_sha256": "57248a610c9f07c1654e61a1e9cd7fb4a898cba0714f329184bdc9d09056a075",
+  "fixture_sha256": "1140ecaeae9bd6da3728f65b37291d630f163a675b67a16b738834bfb5321fb7",
+  "rust_data_sha256": "c58377ae3eb5e3906479010f3dd45ea36f1b92d220c3e4821521e962de0f64d5",
+  "source_inventory_sha256": "516fdbd4316eadf1b4e663016e7ec05276bf7142e95034cda9157c07e7ef207e"
 }

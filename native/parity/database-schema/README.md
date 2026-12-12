@@ -2,7 +2,7 @@
 
 ## Scope
 
-Std-only Rust lookup of original retained EhDatabase 4–24 and independent SearchDatabase 1–2: **23 exact schemas**. Missing EhDatabase 1–3 remain unsupported/missing-source gate. No path discovery, file opening, SQLite Rust engine, migration execution, arbitrary caller SQL, settings/backup policy, UI change, Room/device oracle or cutover claim. Existing Rust domain policies remain canonical. Registered public Rust module in diagnostic workspace; product/data consumers remain unchanged.
+Std-only Rust lookup of original retained EhDatabase 4–25 and independent SearchDatabase 1–2: **24 exact schemas** (23 until 2026-12-11; see the EhDatabase 25 section). Missing EhDatabase 1–3 remain unsupported/missing-source gate. No path discovery, file opening, SQLite Rust engine, migration execution, arbitrary caller SQL, settings/backup policy, UI change, Room/device oracle or cutover claim. Existing Rust domain policies remain canonical. Registered public Rust module in diagnostic workspace; product/data consumers remain unchanged.
 
 `ehviewer_database::schema` (`native/crates/ehviewer-database/src/schema/mod.rs`, originally `native/src/database_schema.rs`) supplies exact lookup, ordered descriptors, exact Room identity and original-source SHA-256, original createSql/setupQueries/entity-level contentSyncTriggers, plus fixed executable DDL. Only `${TABLE_NAME}` substitutes in executable statements. Original quoting/whitespace remains intact. Source fields/primary keys/generated-key flags/FKs/indices/orders/FTS options preserved; omitted notNull means false. SearchDatabase 1's original `date LONG` remains LONG, not guessed INTEGER. SQL FTS4 declarations retain NOT NULL/type flags even though real SQLite virtual-table `table_info` strips both. Diagnostics/Debug never serialize SQL, paths, settings or caller-constructed descriptor strings.
 
@@ -46,4 +46,13 @@ Moved into the `ehviewer-database` crate: `schema/mod.rs` (one change: the `#[pa
 
 Host drift found while re-running: Python's stdlib SQLite moved from 3.50.4 to 3.55.0. `export.py --generate` then reproduced every catalog/fixture byte except the recorded `sqlite_version`, so `fixtures.json` and `artifact-hashes.json` were re-frozen with 3.55.0. Under 3.15, unclosed `sqlite3` connections raise `ResourceWarning` and failed 21 evidence tests; the replay now closes each connection with `contextlib.closing`. Descriptor bytes are unchanged.
 
-Still open: the original application ships EhDatabase 25. The full lane fails closed on the missing version 25 descriptor; this move was verified with `25.json` temporarily set aside and restored byte-identical.
+The full lane failed closed on the missing version 25 descriptor; this move was verified with `25.json` temporarily set aside and restored byte-identical. The next section closes that gap.
+
+## EhDatabase 25 (2026-12-11)
+
+The original application's redundancy cleanup (`1647767b6`) removed download recovery and committed Room schema `25.json`: version 24 minus `DOWNLOAD_RECOVERY_CANDIDATES`. Its Room identity `7d1cfc4e9a9d506a73eb0520ae414d25` equals version 23's; the raw JSON differs from 23 only in serializer style (omitted `notNull: false` and empty index/foreign-key arrays), so normalized descriptors and executable DDL are identical. Versions stay distinct: lookup is still exact and never treats 23 and 25 as substitutes.
+
+- `source-hashes.json` binds the exact `25.json` bytes; `export.py` retains EhDatabase 4–25 and runs the seeded logical behavior on 24 and 25 (`BEHAVIOR_VERSIONS`). The check message counts versions instead of hard-coding them.
+- Regenerated with `--generate`: `schema/data.rs` gains one descriptor; `fixtures.json` only adds the version 25 replay (every previous schema result, provenance and `sqlite_version` unchanged); `artifact-hashes.json` follows.
+- `tests/schema.rs` (6 tests) covers exact 4–25 lookup with 26 rejected, current-version keys/FKs/FTS on 25, recovery candidates kept on 24 only, and 25 = 24 minus recovery candidates = 23 by tables, identity and DDL with distinct source hashes. `test_evidence.py` uses 25 as the current source for corruption/drift negatives.
+- No migration, Room reopen or device claim. Room's own 24→25 auto-migration remains the original application's behavior.

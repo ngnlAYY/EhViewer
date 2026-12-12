@@ -49,9 +49,10 @@ Python's SQLite 3.50.4 → 3.55.0 (schema fixtures re-frozen; only the version l
 changed), Python 3.15 `ResourceWarning` on unclosed SQLite connections (replay
 now closes them), and Cargo cache cleanup that removed Windows-target `.crate`
 archives (restored by `cargo fetch --locked` from crates.io, same checksums).
-- Open: native schema descriptors cover EhDatabase 4–24, but the app now ships
-  version 25 (`DOWNLOAD_RECOVERY_CANDIDATES` dropped). The schema checker fails
-  closed until a version 25 descriptor is added.
+- Native schema descriptors covered EhDatabase 4–24 while the app ships version 25
+  (`DOWNLOAD_RECOVERY_CANDIDATES` dropped), so the schema checker failed closed.
+  Resolved by the version 25 descriptor: 25 equals 24 without that table and
+  shares version 23's Room identity; previous fixtures are unchanged.
 - The queued favorite-policy work is not in the working tree, stash, worktrees or
   `native/build`. It is not available; F1 re-derives it from source when reached.
 

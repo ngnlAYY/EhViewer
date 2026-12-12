@@ -26,6 +26,7 @@ const EH_IDENTITIES: &[&str] = &[
     "f61ae3beef3739c0de7db945d2c9a4a4",
     "7d1cfc4e9a9d506a73eb0520ae414d25",
     "0d05b032b9d5fbd1358d6e5803832535",
+    "7d1cfc4e9a9d506a73eb0520ae414d25", // Original 25 restores the 23 identity.
 ];
 
 fn entity<'a>(value: &'a Schema, table: &str) -> &'a Entity {
@@ -47,8 +48,8 @@ fn column<'a>(value: &'a Entity, name: &str) -> &'a Column {
 #[test]
 fn exact_original_versions_identities_and_no_nearest_fallback() {
     let eh = schemas(Database::Eh);
-    assert_eq!(eh.len(), 21);
-    for (index, version) in (4..=24).enumerate() {
+    assert_eq!(eh.len(), 22);
+    for (index, version) in (4..=25).enumerate() {
         let exact = schema(Database::Eh, version).unwrap();
         assert!(std::ptr::eq(exact, std::ptr::from_ref(&eh[index])));
         assert_eq!(exact.database, Database::Eh);
@@ -77,7 +78,7 @@ fn exact_original_versions_identities_and_no_nearest_fallback() {
             ][index]
         );
     }
-    for version in [0, 1, 2, 3, 25, u32::MAX] {
+    for version in [0, 1, 2, 3, 26, u32::MAX] {
         assert_eq!(
             schema(Database::Eh, version).unwrap_err(),
             Error::UnsupportedVersion
@@ -180,7 +181,7 @@ fn original_search_long_and_nullability_are_not_normalized() {
         )
         .not_null
     );
-    let current = entity(schema(Database::Eh, 24).unwrap(), "GALLERIES");
+    let current = entity(schema(Database::Eh, 25).unwrap(), "GALLERIES");
     assert_eq!(column(current, "PAGES").default_value, Some("0"));
     assert_eq!(column(current, "TITLE").default_value, None);
     assert!(!column(current, "TITLE").not_null);
@@ -188,7 +189,7 @@ fn original_search_long_and_nullability_are_not_normalized() {
 
 #[test]
 fn original_current_keys_indices_actions_and_fts_triggers() {
-    let current = schema(Database::Eh, 24).unwrap();
+    let current = schema(Database::Eh, 25).unwrap();
     let labels = entity(current, "DOWNLOAD_LABELS");
     assert_eq!(labels.primary_key.columns, &["_id"]);
     assert!(!labels.primary_key.auto_generate);
@@ -208,7 +209,10 @@ fn original_current_keys_indices_actions_and_fts_triggers() {
     let artists = entity(current, "DOWNLOAD_ARTISTS");
     assert_eq!(artists.primary_key.columns, &["GID", "ARTIST"]);
     assert_eq!(artists.foreign_keys[0].on_delete, "CASCADE");
-    let recovery = entity(current, "DOWNLOAD_RECOVERY_CANDIDATES");
+    let recovery = entity(
+        schema(Database::Eh, 24).unwrap(),
+        "DOWNLOAD_RECOVERY_CANDIDATES",
+    );
     assert!(recovery.primary_key.auto_generate);
     assert_eq!(recovery.indices.len(), 4);
     assert!(recovery.indices[0].unique);
@@ -217,7 +221,7 @@ fn original_current_keys_indices_actions_and_fts_triggers() {
             .create_sql
             .contains("INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL")
     );
-    for version in 21..=24 {
+    for version in 21..=25 {
         let value = schema(Database::Eh, version).unwrap();
         let fts = entity(
             value,
@@ -254,8 +258,35 @@ fn original_current_keys_indices_actions_and_fts_triggers() {
 }
 
 #[test]
+fn version_25_drops_only_recovery_candidates_and_restores_version_23() {
+    let tables = |version| {
+        schema(Database::Eh, version)
+            .unwrap()
+            .entities
+            .iter()
+            .map(|entity| entity.table)
+            .collect::<Vec<_>>()
+    };
+    let mut previous = tables(24);
+    previous.retain(|table| *table != "DOWNLOAD_RECOVERY_CANDIDATES");
+    assert_eq!(tables(25), previous);
+    assert_eq!(tables(25), tables(23));
+    let (restored, current) = (
+        schema(Database::Eh, 23).unwrap(),
+        schema(Database::Eh, 25).unwrap(),
+    );
+    assert_eq!(current.identity_hash, restored.identity_hash);
+    assert_eq!(current.ddl, restored.ddl);
+    assert_ne!(current.source_sha256, restored.source_sha256);
+    for (left, right) in current.entities.iter().zip(restored.entities) {
+        assert_eq!(left.create_sql, right.create_sql);
+        assert_eq!(left.content_sync_triggers, right.content_sync_triggers);
+    }
+}
+
+#[test]
 fn descriptor_debug_and_errors_are_redacted_even_for_constructed_input() {
-    let value = schema(Database::Eh, 24).unwrap();
+    let value = schema(Database::Eh, 25).unwrap();
     let labels = entity(value, "DOWNLOAD_LABELS");
     let downloads = entity(value, "DOWNLOADS");
     let untrusted = Column {
