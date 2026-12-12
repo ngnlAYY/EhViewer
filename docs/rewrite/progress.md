@@ -219,9 +219,20 @@ four-space `PrivacyScreen.kt`, where only an import changed). Gap in `9bb344cd0`
 and preferences lanes, which pin both hashes, so both failed closed from then
 on (reproduced on a clean checkout of `54e4a186c`). Only those two inputs had
 drifted; this slice rebinds them and both lanes pass again.
-Not run: the device install (the phone refuses adb installs until MIUI's
-"Install via USB" is on), an upgrade over a Room-created file on a device, a
-release build and CI.
+Device run (arm64 phone, Android 15/API 35, debug build of `a14e77a8a` as the
+separate `.debug` package, with the operator's approval): the first search-bar
+open created `search_database.db` with mode 0600, `user_version` 2, Room's
+identity, page size 4096, WAL, full auto-vacuum and `android_metadata`
+`zh_CN`; records, recent and prefix suggestions, the delete dialog and
+Privacy's clear all reached the file, and a restarted process reopened it.
+Upgrade: the pre-C2 build (`54e4a186c`) let Room create the file and record
+two queries (still in its WAL when the process was stopped); the new build
+installed over it listed both newest first and appended a third. Room's file
+had the same pragmas, metadata and identity as Rust's; Room leaves
+`search_database.db.lck` and a 512-byte `-journal`, which stay. No crash
+buffer entries. Both builds show "download location unavailable" on a fresh
+install, so that is older than this slice; not investigated yet.
+Not run: a release build and CI.
 
 ## Earlier direction (2026-10-29)
 
