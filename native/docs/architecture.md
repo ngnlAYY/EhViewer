@@ -1,9 +1,14 @@
 # Native workspace architecture
 
 `native/` is the isolated Cargo workspace of the full Rust application
-([ADR 0008](../../docs/rewrite/adr/0008-full-rust-application.md) slices F0–F8). It is
-not built by the original Android application and never replaces it without an
-explicit cutover decision.
+([ADR 0008](../../docs/rewrite/adr/0008-full-rust-application.md), re-sequenced by
+[ADR 0009](../../docs/rewrite/adr/0009-compose-rendering-rust-core.md)). It is not
+built by the original Android application and never replaces it without an
+explicit cutover decision. Under ADR 0009 the Compose screens render first: the
+UI-independent crates (database, storage, preferences, SignIn reducer,
+secure-text policy) are product owners, while the egui composition root, UI,
+Android adapter, IME transport, `android/` and `vendor/winit` are a frozen
+reference spike for a later Rust renderer.
 
 ## Layout
 

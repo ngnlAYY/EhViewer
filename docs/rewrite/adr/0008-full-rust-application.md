@@ -6,6 +6,12 @@ Target accepted on 2026-10-07 after the operator explicitly selected
 **full-stack rewriting, including UI**. Bootstrap implementation is separate
 from production cutover. This does not claim the rewrite is complete.
 
+Amended on 2026-12-12 by [ADR 0009](0009-compose-rendering-rust-core.md): the
+existing Compose screens render first, over Rust-owned state and effects; Rust
+rendering is deferred and the egui bootstrap below is frozen as its reference
+spike. Statements below that make Compose a non-permanent owner apply only once
+Rust rendering is selected again.
+
 ## Decision
 
 Project-owned application implementation will move to Rust: UI, navigation,

@@ -1,6 +1,19 @@
 # Full Rust application progress
 
-## Current direction (2026-12-11)
+## Current direction (2026-12-12)
+
+The operator chose Compose rendering over Rust-owned state and effects
+([ADR 0009](adr/0009-compose-rendering-rust-core.md)) after a stack review: render
+with the existing Compose screens first to save development time; Rust rendering
+may follow later. The egui/`GameActivity` bootstrap is frozen as the reference
+spike (still compiled and gated, no new screens). Work continues with C1, the
+persistence engine (storage slices 1–5 done, listed below), then the per-database
+cutover through `eh_ffi`, settings, HTTP/session and screen-by-screen state.
+Constraint found during review: Room uses `AndroidSQLiteDriver` while
+`ehviewer-storage` bundles SQLite, so a database file must never be opened by
+both in one process; each database moves in one atomic slice.
+
+## Earlier direction (2026-12-11)
 
 The operator resumed full Rust application development on 2026-12-11. The
 2026-10-29 pause below is historical. ADR 0008 rules are unchanged: no production

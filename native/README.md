@@ -5,6 +5,16 @@ for the [full Rust rewrite](../docs/rewrite/full-rust.md). Product UI must match
 the [original presentation and interaction contracts](../docs/rewrite/ui-parity.md).
 Stock egui controls are not accepted as equivalent Material3 widgets.
 
+Since [ADR 0009](../docs/rewrite/adr/0009-compose-rendering-rust-core.md)
+(2026-12-12) the existing Compose screens render the application over Rust-owned
+state and effects. The UI-independent crates here (`ehviewer-database`,
+`ehviewer-storage`, `ehviewer-preferences`, the SignIn reducer and secure-text
+policy) are product owners on that path. The egui/`GameActivity` parts
+(`apps/ehviewer`, `ehviewer-ui`, `ehviewer-android`, the text-input IME
+transport, `android/`, `vendor/winit`) are frozen as the reference spike for a
+later Rust renderer: they keep compiling and their gates keep running, without
+new screens.
+
 ## Layout
 
 Virtual Cargo workspace: `apps/ehviewer` is the composition root (library

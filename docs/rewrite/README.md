@@ -2,10 +2,10 @@
 
 This directory is the maintainer guide for the Rust-first EhViewer rewrite.
 The live application keeps Android lifecycle and UI integration in Kotlin while
-business rules and CPU-intensive work run in Rust. The newly accepted full-stack
-target also migrates UI and effect execution; its isolated bootstrap is not yet
-a production replacement. See [Full Rust migration](full-rust.md) and
-[ADR 0008](adr/0008-full-rust-application.md).
+business rules and CPU-intensive work run in Rust. The full-stack target moves
+state, persistence and effect execution into Rust while the existing Compose
+screens render ([ADR 0009](adr/0009-compose-rendering-rust-core.md)); Rust
+rendering is deferred. See [Full Rust migration](full-rust.md).
 
 ## Documents
 
@@ -30,6 +30,12 @@ a production replacement. See [Full Rust migration](full-rust.md) and
   of gallery detail and reader-page navigation references.
 - [ADR 0006](adr/0006-reader-fetch-policy.md): pure Reader Fetch policy with
   Android-owned effects, strict post-selection behavior, and deterministic cleanup.
+- [ADR 0007](adr/0007-single-rust-core-selection.md): Rust is the sole production
+  core; no runtime switch or Kotlin fallback.
+- [ADR 0008](adr/0008-full-rust-application.md): full Rust application target,
+  including UI.
+- [ADR 0009](adr/0009-compose-rendering-rust-core.md): Compose renders over
+  Rust-owned state and effects first; Rust rendering deferred.
 
 ## Non-Negotiable Gates
 

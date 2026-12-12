@@ -1,23 +1,45 @@
 # Full Rust application migration
 
-Scope confirmed 2026-10-07: **including UI**, not only portable core policies.
-Target ownership is [ADR 0008](adr/0008-full-rust-application.md). The existing
-Android application remains the production implementation until explicit cutover.
-UI, interaction and feedback must match the original, not a redesign. The hard
-[fidelity contract and source inventory](ui-parity.md) govern every screen.
+Scope confirmed 2026-10-07: **including UI** ([ADR 0008](adr/0008-full-rust-application.md)).
+Re-sequenced 2026-12-12 by [ADR 0009](adr/0009-compose-rendering-rust-core.md):
+the existing Compose screens render over Rust-owned state and effects first; Rust
+rendering is deferred. The existing Android application remains the production
+implementation until explicit cutover. UI, interaction and feedback must match
+the original, not a redesign. The hard [fidelity contract and source
+inventory](ui-parity.md) governs every screen.
 
 ## Current state
 
-`native/` is an isolated Rust application bootstrap. It renders its own UI and
-calls the existing gallery navigation parser in-process. It does not browse,
-authenticate, read galleries, download, or access existing application data.
-Those features remain **not migrated into the new application**, even where a
-reusable Rust parser or policy already exists.
+- `native/` holds the UI-independent owners (`ehviewer-database`,
+  `ehviewer-storage`, `ehviewer-preferences`, the SignIn reducer and the
+  secure-text policy) and the frozen egui/`GameActivity` reference spike
+  (`apps/ehviewer`, `ehviewer-ui`, `ehviewer-android`, the text-input IME
+  transport, `native/android`, `vendor/winit`). The spike keeps compiling and its
+  gates keep running; it receives no new screens.
+- `ehviewer-storage` reads copied Room databases (identity, user lists, gallery
+  library, downloads). Nothing in the application calls it yet.
+- The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
+  the portable policies migrated under ADR 0007.
 
-The earlier seven-category migration remains valid for the existing Kotlin app;
-it does not establish a full-stack Rust application.
+## Ordered slices (ADR 0009)
 
-## Ordered slices and completion gates
+| Slice | Moves to Rust | Stays in Kotlin | Existing anchors | Completion evidence |
+| --- | --- | --- | --- | --- |
+| C1 | Persistence engine: every `EhDatabase`/`SearchDatabase` DAO read and write, transactions, paging/FTS queries, change notification, migrations (EhDatabase 4→25, SearchDatabase 1→2), open/validate | nothing data-related | `core/data/`, `EhDB.kt`, `ehviewer-storage` | DAO parity on copied/synthetic fixtures, migration chains from every retained version, crash/rollback tests, 95% owners |
+| C2 | Persistence cutover, one database at a time: all DAO, `Flow` and paging consumers call Rust through `eh_ffi`; Room no longer opens that file | Compose consumers, paging adapter glue | `EhDB.kt`, DAO users, `PagingSource` users | One SQLite owner per file (ADR 0009 §7), JNI contract tests, upgrade on a test install (device runs need permission) |
+| C3 | Settings: DataStore files read/write/migrate through `ehviewer-preferences`, backup import/export | settings composables | `Settings.kt`, `core/data` DataStore | byte-compatible preference files, backup round trips |
+| C4 | HTTP/session: transport (client chosen at the slice), cookies, redirects, proxy/DNS/TLS, authentication decisions | WebView login surface and `CookieManager` handoff | `EhEngine.kt`, `SessionController`, `ktor/`, `EhCookieStore` | offline HTTP contracts, cancellation, cookie/redirect/proxy/DNS/TLS compatibility |
+| C5 | Screen state, screen by screen: Rust state machine and intents; composables render snapshots | composables, presentation-local state | `ui/screen`, `ui/main`, `ui/settings`, view models | unchanged screenshots/interactions, reducer 95% gates |
+| C6 | Downloads/background: queue, scheduling, file layout, recovery, progress | foreground service/`WorkManager`/notification adapters | `DownloadManager`, `DownloadService`, `spider/` | process death, cancel/resume, SAF permission loss |
+| C7 | Reader/image: fetch, cache, decode (`eh_image`), archives | Compose reader surfaces, bitmap upload | `ui/reader`, `coil/`, `gallery/`, `spider/` | page/webtoon modes, animation, memory fixtures |
+| C8 | Updates and integrations: package selection, intent/deep-link decisions | install handoff, shortcuts | `AppUpdater`, `UrlOpener` | bounds, intent and permission contracts |
+| C9 | Production upgrade and retirement of replaced Kotlin | — | manifests, build, CI | signed install-over-old, ABI/flavor parity, rollback evidence; explicit permission |
+| Later | Optional Rust renderer over the same contracts | — | `native/` spike | new toolkit decision |
+
+C1 continues the storage slices already committed. Dependencies (HTTP client,
+runtime, screenshot tooling) are still selected at their slice.
+
+## Original F0–F8 plan (ADR 0008, re-sequenced by ADR 0009)
 
 | Slice | Application responsibility | Existing source anchors | Completion evidence |
 | --- | --- | --- | --- |
@@ -48,7 +70,7 @@ TalkBack/IME and original presentation gates remain open; accessibility is not w
    OS calls. Java/Kotlin shims cannot keep the migrated implementation.
 3. Critical owners retain independent 95% line/function gates. Add protocol/data
    compatibility tests and effect order/cancellation/partial-failure tests.
-4. Rust UI tests and host rendering are not Android lifecycle, gesture, IME,
+4. Host tests and host rendering are not Android lifecycle, gesture, IME,
    accessibility, background-service or hardware-decoder evidence.
 5. Network, storage and codec dependencies are selected at their slice, not
    installed speculatively. Existing data formats are not silently abandoned.
