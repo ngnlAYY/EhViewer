@@ -3,8 +3,9 @@
 //! `EntityInsertAdapter` prepares once and binds, steps and resets per entity;
 //! `insertAndReturnId` answers `-1` when `SELECT changes()` is 0 and
 //! `SELECT last_insert_rowid()` otherwise. `EntityDeleteOrUpdateAdapter` steps
-//! one statement per entity. Any failure ends the DAO call, so its transaction
-//! rolls back (room-runtime bytecode).
+//! one statement per entity. `EntityUpsertAdapter` inserts and falls back to its
+//! update statement only for a uniqueness failure. Any other failure ends the DAO
+//! call, so its transaction rolls back (room-runtime bytecode).
 
 use crate::query::Error;
 use rusqlite::{Connection, ErrorCode, Params, ffi};
@@ -46,6 +47,40 @@ pub(crate) fn each<P: Params>(
 /// `_stmt.step()`.
 pub(crate) fn one<P: Params>(connection: &Connection, sql: &str, params: P) -> Result<(), Error> {
     each(connection, sql, [params])
+}
+
+/// `EntityUpsertAdapter.checkUniquenessException`: Android's exception message is
+/// `sqlite3_errmsg` followed by `(code <extended code> <name>)`, and Room updates
+/// when it contains `unique` (ignoring case), `2067` or `1555`.
+fn unique_violation(error: &rusqlite::Error) -> bool {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, message) => {
+            matches!(
+                failure.extended_code.get(),
+                ffi::SQLITE_CONSTRAINT_UNIQUE | ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+            ) || message.as_deref().is_some_and(|message| {
+                message.to_ascii_lowercase().contains("unique")
+                    || message.contains("2067")
+                    || message.contains("1555")
+            })
+        }
+        _ => false,
+    }
+}
+
+/// `EntityUpsertAdapter.upsert`: the insert statement, then the update statement
+/// when the insert hit a uniqueness failure; no transaction of its own.
+pub(crate) fn upsert<P: Params, Q: Params>(
+    connection: &Connection,
+    insert: (&str, P),
+    update: (&str, Q),
+) -> Result<(), Error> {
+    let (sql, params) = insert;
+    match connection.execute(sql, params) {
+        Ok(_) => Ok(()),
+        Err(error) if unique_violation(&error) => one(connection, update.0, update.1),
+        Err(error) => Err(failure(error)),
+    }
 }
 
 /// `EntityInsertAdapter.insertAndReturnId`.

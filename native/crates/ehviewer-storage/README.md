@@ -96,9 +96,23 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   everything else `Unwritable`.
 - `room_values` (private): Room's statement getters with fail-closed storage
   classes.
+- `library` writes: `GalleryDao` (`insert_or_ignore_galleries`, `update_gallery(s)`,
+  `put_gallery` = upsert, `delete_gallery`, `delete_gallery_by_key`),
+  `HistoryDao`, `LocalFavoritesDao` and `ProgressDao` (`insert_or_ignore_*`,
+  upserts, `delete_*`) with the generated statements and bindings
+  (`rating.toDouble()`, `SimpleTagsConverter.toString`). The `EhDB`
+  operations keep its call sequence: `put_history`/`put_local_favorite(s)`
+  upsert the gallery first, `delete_history`/`remove_local_favorite(s)` and
+  `clear_history` delete galleries inside `runCatching`, so a gallery still
+  referenced under `NO ACTION` stays while `PROGRESS` cascades, and
+  `update_favorite_slot` loads then updates. Times are caller-supplied where the
+  original reads `Clock.System` (`put_local_favorites` takes a clock).
 - `room_writes` (private): `EntityInsertAdapter`/`EntityDeleteOrUpdateAdapter`
-  stepping (prepare once, step per entity) and `insertAndReturnId`
-  (`changes() == 0` answers `-1`).
+  stepping (prepare once, step per entity), `insertAndReturnId`
+  (`changes() == 0` answers `-1`) and `EntityUpsertAdapter`: insert, then the
+  update statement when the failure is one Room reads as uniqueness (extended
+  code 1555/2067, or a message containing `unique`, `2067` or `1555`, as in
+  Android's exception text); anything else is rethrown.
 
 ## Read-only contract
 
@@ -147,14 +161,17 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
 `tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
-a valid identity; `tests/list_writes.rs` writes through `writer` and reads
-back; `src/writer/tests.rs` reads the applied pragmas and holds a second
+a valid identity; `tests/list_writes.rs` and `tests/library_writes.rs` write
+through `writer` and read back (including the FTS triggers after an upsert
+update); `src/writer/tests.rs` reads the applied pragmas and holds a second
 connection against the `BEGIN IMMEDIATE` lock and busy timeout;
-`src/room_writes/tests.rs` covers `-1` from an ignored insert;
+`src/room_writes/tests.rs` covers `-1` from an ignored insert and the upsert
+classification;
 `src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
 coverage ≥95% for `src/downloads/mod.rs`, `src/icu_like/mod.rs`,
-`src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
+`src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
+`src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
 `src/room_writes/mod.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the

@@ -19,6 +19,7 @@ OWNERS = (
     "native/crates/ehviewer-storage/src/icu_like/mod.rs",
     "native/crates/ehviewer-storage/src/inspection/mod.rs",
     "native/crates/ehviewer-storage/src/library/mod.rs",
+    "native/crates/ehviewer-storage/src/library/writes.rs",
     "native/crates/ehviewer-storage/src/lists/mod.rs",
     "native/crates/ehviewer-storage/src/lists/writes.rs",
     "native/crates/ehviewer-storage/src/paging/mod.rs",

@@ -1,11 +1,11 @@
-//! Read-only gallery library records through the original Room DAO queries.
+//! Gallery library records through the original Room DAO queries.
 //!
 //! SQL is verbatim from the Room-generated `GalleryDao`, `HistoryDao`,
 //! `LocalFavoritesDao` and `ProgressDao` (room-compiler 2.8.4 KSP) and rows map
 //! by column name like the generated code, including `SimpleTagsConverter`.
 //! Queries run only on the current `EhDatabase` version. Paging and full-text
-//! search queries are not covered here. Errors and `Debug` never carry stored
-//! values.
+//! search queries are not covered here; writes are in `writes`. Errors and
+//! `Debug` never carry stored values.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -79,6 +79,16 @@ pub struct Progress {
 }
 
 redacted_debug!(Gallery, TimeRecord, Progress);
+
+mod writes;
+pub use writes::{
+    clear_history, clear_progress, delete_all_history, delete_gallery, delete_gallery_by_key,
+    delete_history, delete_history_by_key, delete_local_favorite_by_key,
+    insert_or_ignore_galleries, insert_or_ignore_history, insert_or_ignore_local_favorites,
+    insert_or_ignore_progress, put_gallery, put_history, put_local_favorite, put_local_favorites,
+    put_read_progress, remove_local_favorite, remove_local_favorites, update_favorite_slot,
+    update_galleries, update_gallery, upsert_history, upsert_local_favorite,
+};
 
 /// `GalleryEntity` mapping, shared with the download relation loader.
 pub(crate) fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {

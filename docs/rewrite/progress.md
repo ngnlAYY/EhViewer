@@ -119,9 +119,13 @@ labels are written through the generated insert/update/delete/fill statements,
 with the `EhDB` operations built from them. Readers now take the shared
 `Store`. The writer's first open error reused inspection's
 "cannot be opened read-only" message; it now has its own variant.
-Open F1 gaps: missing-identity schema validation fails closed; gallery/history/
-favorite/progress, download and search writes (Room's upsert adapter), change
-notifications and `LoadResult.Invalid`, migrations, export/import,
+Slice 9: galleries, history, local favorites and reading progress are written
+through the generated adapters, including Room's upsert (update only after a
+failure Room reads as uniqueness, which also covers a CHECK constraint whose
+name contains "unique"), and the `EhDB` operations that swallow gallery
+deletes under `NO ACTION` foreign keys while `PROGRESS` cascades.
+Open F1 gaps: missing-identity schema validation fails closed; download and
+search writes, change notifications and `LoadResult.Invalid`, migrations, export/import,
 `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`, and the
 device run are not done.
 
