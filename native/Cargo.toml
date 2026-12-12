@@ -18,6 +18,7 @@ ehviewer-android = { path = "crates/ehviewer-android" }
 ehviewer-database = { path = "crates/ehviewer-database" }
 ehviewer-preferences = { path = "crates/ehviewer-preferences" }
 ehviewer-signin = { path = "crates/ehviewer-signin" }
+ehviewer-storage = { path = "crates/ehviewer-storage" }
 ehviewer-text-input = { path = "crates/ehviewer-text-input" }
 ehviewer-ui = { path = "crates/ehviewer-ui" }
 
@@ -35,6 +36,10 @@ accesskit_winit = { version = "=0.32.2", default-features = false }
 rustix = { version = "=1.1.5", default-features = false, features = ["fs", "std"] }
 android_logger = { version = "0.15", default-features = false }
 log = "0.4"
+
+# Storage. Operator-approved 2026-12-11: bundled SQLite pins one engine (with FTS4)
+# for every Android API level instead of the platform library.
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
 
 [workspace.lints.rust]
 missing_docs = "deny"

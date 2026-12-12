@@ -1,0 +1,133 @@
+//! Read-only identification of a copied Room database.
+//!
+//! Opens without create or write access, reads `PRAGMA user_version` and Room's
+//! `room_master_table` identity, and accepts only the exact retained descriptor for
+//! that version. Diagnostics never carry paths, SQL or stored values.
+//!
+//! A quiescent copy without `-wal` or `-journal` opens `immutable`: no locks and
+//! no `-shm`/`-wal` sidecars are created, even for a WAL-mode header. A copy with a
+//! sidecar opens plainly read-only so committed WAL frames are read; `SQLite` may
+//! then create a missing `-shm` next to it. Callers must not inspect live files.
+
+use ehviewer_database::schema::{Database, Schema, schema};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, types::ValueRef};
+use std::{ffi::OsString, fmt, fmt::Write as _, path::Path};
+
+/// `RoomMasterTable.READ_QUERY`, verbatim from room-common 2.8.4 bytecode.
+const IDENTITY_QUERY: &str = "SELECT identity_hash FROM room_master_table WHERE id = 42 LIMIT 1";
+const MASTER_TABLE_QUERY: &str =
+    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'room_master_table'";
+
+/// Redacted inspection failures; no variant carries input-derived data.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// The file could not be opened read-only (missing, permission or path).
+    Open,
+    /// `SQLite` could not read the file as a Room database (corrupt, locked, I/O).
+    Unreadable,
+    /// `user_version` names no retained original schema of this database.
+    UnsupportedVersion,
+    /// Room's identity table, row or value is absent.
+    MissingIdentity,
+    /// Room's identity differs from the exact retained version.
+    IdentityMismatch,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Open => "database copy cannot be opened read-only",
+            Self::Unreadable => "database copy is not readable",
+            Self::UnsupportedVersion => "database version is not a retained original schema",
+            Self::MissingIdentity => "database has no Room identity",
+            Self::IdentityMismatch => "database identity does not match its version",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Read-only connection; `immutable` URI only when no sidecar can hold state.
+fn open(path: &Path) -> Result<Connection, Error> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let sidecar = |suffix: &str| {
+        let mut name = OsString::from(path.as_os_str());
+        name.push(suffix);
+        Path::new(&name).exists()
+    };
+    let connection = if sidecar("-wal") || sidecar("-journal") {
+        Connection::open_with_flags(path, flags)
+    } else {
+        let uri = immutable_uri(path).ok_or(Error::Open)?;
+        Connection::open_with_flags(uri, flags | OpenFlags::SQLITE_OPEN_URI)
+    };
+    connection.map_err(|_| Error::Open)
+}
+
+/// `file:` URI with every byte outside RFC 3986 unreserved characters escaped.
+/// An empty authority keeps a leading `//` in the path; non-UTF-8 paths reject.
+fn immutable_uri(path: &Path) -> Option<String> {
+    let text = path.to_str()?;
+    let mut uri = String::from(if path.is_absolute() {
+        "file://"
+    } else {
+        "file:"
+    });
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            let _ = write!(uri, "%{byte:02X}");
+        }
+    }
+    uri.push_str("?immutable=1");
+    Some(uri)
+}
+
+/// Identify a caller-supplied database copy without modifying it.
+///
+/// The connection is read-only and never creates a missing file. Like Room, the
+/// version selects the expected identity; two versions that share one identity
+/// (`EhDatabase` 23 and 25) stay distinguished only by `user_version`.
+///
+/// Stricter than Room, which also accepts its generated legacy identity hash and
+/// validates the schema when `room_master_table` is absent: both fail closed here.
+///
+/// # Errors
+///
+/// Returns a redacted [`Error`] when the copy cannot be opened or read, its
+/// version is not retained, or its Room identity is absent or different.
+pub fn inspect(path: &Path, database: Database) -> Result<&'static Schema, Error> {
+    let connection = open(path)?;
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|_| Error::Unreadable)?;
+    let version = u32::try_from(version).map_err(|_| Error::UnsupportedVersion)?;
+    let expected = schema(database, version).map_err(|_| Error::UnsupportedVersion)?;
+    let tables: i64 = connection
+        .query_row(MASTER_TABLE_QUERY, [], |row| row.get(0))
+        .map_err(|_| Error::Unreadable)?;
+    if tables == 0 {
+        return Err(Error::MissingIdentity);
+    }
+    let matches = connection
+        .query_row(IDENTITY_QUERY, [], |row| {
+            // Room reads the value as text: blob bytes compare as text, numbers
+            // never spell a retained identity, and NULL is no identity.
+            Ok(match row.get_ref(0)? {
+                ValueRef::Null => None,
+                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+                    Some(bytes == expected.identity_hash.as_bytes())
+                }
+                ValueRef::Integer(_) | ValueRef::Real(_) => Some(false),
+            })
+        })
+        .optional()
+        .map_err(|_| Error::Unreadable)?
+        .flatten();
+    match matches {
+        None => Err(Error::MissingIdentity),
+        Some(false) => Err(Error::IdentityMismatch),
+        Some(true) => Ok(expected),
+    }
+}

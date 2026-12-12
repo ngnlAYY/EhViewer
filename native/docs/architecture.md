@@ -30,6 +30,7 @@ native/
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | domain | SignIn reducer and logical-dp layout | — |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | domain | IME session transport, secure-text policy | — |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | domain data | Room schema descriptors | — |
+| [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room database copies | database (rusqlite) |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | storage adapter | DataStore codec, host runtime, directory lock, JVM UTF-8 | — (rustix) |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | platform adapter | Android SDK IME bridge implementing `ImeProbe` | ui, text-input |
 
@@ -41,6 +42,7 @@ apps/ehviewer ──► ehviewer-android ──► ehviewer-ui
       │                 └──────────► ehviewer-text-input
       ├──► ehviewer-ui
       └──► ehviewer-text-input
+ehviewer-storage ──► ehviewer-database
 ehviewer-signin, ehviewer-database, ehviewer-preferences: no workspace dependencies
 ```
 

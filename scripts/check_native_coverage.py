@@ -15,6 +15,7 @@ OWNERS = (
     "native/crates/ehviewer-signin/src/layout/mod.rs",
     "native/crates/ehviewer-ui/src/signin/artwork/mod.rs",
     "native/crates/ehviewer-text-input/src/ime/mod.rs",
+    "native/crates/ehviewer-storage/src/inspection/mod.rs",
 )
 MINIMUM = 95
 

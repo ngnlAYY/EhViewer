@@ -56,6 +56,19 @@ archives (restored by `cargo fetch --locked` from crates.io, same checksums).
 - The queued favorite-policy work is not in the working tree, stash, worktrees or
   `native/build`. It is not available; F1 re-derives it from source when reached.
 
+F1 data compatibility, slice 1 (2026-12-11): the operator approved the bundled
+`SQLite` dependency (`rusqlite` `=0.44.0` with `bundled`, `SQLite` 3.55.0). The
+lock only adds five packages; Cargo's re-resolution also moved five unrelated
+`windows-sys` edges (including rustix's) to 0.61.2, which were restored to
+0.60.2 by hand so the frozen preference-lock closure stays exact. New crate
+`ehviewer-storage` identifies copied Room databases read-only by exact
+`user_version` and Room identity (`RoomMasterTable.READ_QUERY` from room-common
+2.8.4 bytecode) for every retained version. A first cut left `-shm`/`-wal`
+sidecars beside a closed WAL-mode copy; quiescent copies now open `immutable`.
+Open F1 gaps: Room's generated legacy identity hash (not in schema JSON) and
+missing-identity schema validation fail closed; no write path, transaction,
+migration, settings/backup import or device run yet.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
