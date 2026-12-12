@@ -1,8 +1,9 @@
 //! Read-only `EhDatabase` user lists through the original Room DAO queries.
 //!
 //! SQL is verbatim from the Room-generated DAOs (room-compiler 2.8.4 KSP):
-//! `QuickSearchDao.list()`, `FilterDao.list()`, `DownloadLabelDao.list()` and
-//! `DownloadLabelDao.search()` (ICU `LIKE`, see `suggestions`).
+//! `QuickSearchDao.list()` and `list(offset, limit)`, `FilterDao.list()` and
+//! `load(text, mode)`, `DownloadLabelDao.list()`, `list(offset, limit)` and
+//! `search()` (ICU `LIKE`, see `suggestions`).
 //! Rows map by column name exactly like the generated code. Queries run only on
 //! a copy identified as the current `EhDatabase` version, as Room runs DAOs only
 //! after migrating. Errors ([`query::Error`]) and `Debug` never carry stored
@@ -17,8 +18,12 @@ use ehviewer_database::schema::Database;
 use rusqlite::Row;
 
 const QUICK_SEARCH_LIST: &str = "SELECT * FROM QUICK_SEARCH ORDER BY POSITION";
+const QUICK_SEARCH_PAGE: &str = "SELECT * FROM QUICK_SEARCH ORDER BY POSITION LIMIT ? OFFSET ?";
 const FILTER_LIST: &str = "SELECT * FROM FILTER";
+const FILTER_LOAD: &str = "SELECT * FROM FILTER WHERE TEXT = ? AND MODE = ?";
 const DOWNLOAD_LABEL_LIST: &str = "SELECT * FROM DOWNLOAD_LABELS ORDER BY POSITION";
+const DOWNLOAD_LABEL_PAGE: &str =
+    "SELECT * FROM DOWNLOAD_LABELS ORDER BY POSITION LIMIT ? OFFSET ?";
 const DOWNLOAD_LABEL_SEARCH: &str =
     "SELECT LABEL FROM DOWNLOAD_LABELS WHERE LABEL LIKE ? ORDER BY POSITION LIMIT ?";
 
@@ -115,26 +120,59 @@ pub struct LabelMatch {
 
 redacted_debug!(QuickSearch, Filter, DownloadLabel, LabelMatch);
 
+fn quick_search_row(row: &Row<'_>) -> Result<QuickSearch, Corrupt> {
+    Ok(QuickSearch {
+        id: room_values::nullable_long(row, "_id")?,
+        name: room_values::text(row, "NAME")?,
+        mode: room_values::int(row, "MODE")?,
+        category: room_values::int(row, "CATEGORY")?,
+        keyword: room_values::nullable_text(row, "KEYWORD")?,
+        advance_search: room_values::int(row, "ADVANCE_SEARCH")?,
+        min_rating: room_values::int(row, "MIN_RATING")?,
+        page_from: room_values::int(row, "PAGE_FROM")?,
+        page_to: room_values::int(row, "PAGE_TO")?,
+        position: room_values::int(row, "POSITION")?,
+    })
+}
+
+fn filter_row(row: &Row<'_>) -> Result<Filter, Corrupt> {
+    Ok(Filter {
+        mode: FilterMode::from_ordinal(room_values::int(row, "MODE")?).ok_or(Corrupt)?,
+        text: room_values::text(row, "TEXT")?,
+        enable: room_values::int(row, "ENABLE")? != 0,
+        id: room_values::nullable_long(row, "_id")?,
+    })
+}
+
+fn download_label_row(row: &Row<'_>) -> Result<DownloadLabel, Corrupt> {
+    Ok(DownloadLabel {
+        label: room_values::text(row, "LABEL")?,
+        position: room_values::int(row, "POSITION")?,
+        id: room_values::nullable_long(row, "_id")?,
+    })
+}
+
 /// `QuickSearchDao.list()`.
 ///
 /// # Errors
 ///
 /// A redacted [`Error`]; no partial list is returned.
 pub fn quick_searches(copy: &ReadOnlyCopy) -> Result<Vec<QuickSearch>, Error> {
-    list(copy, QUICK_SEARCH_LIST, |row| {
-        Ok(QuickSearch {
-            id: room_values::nullable_long(row, "_id")?,
-            name: room_values::text(row, "NAME")?,
-            mode: room_values::int(row, "MODE")?,
-            category: room_values::int(row, "CATEGORY")?,
-            keyword: room_values::nullable_text(row, "KEYWORD")?,
-            advance_search: room_values::int(row, "ADVANCE_SEARCH")?,
-            min_rating: room_values::int(row, "MIN_RATING")?,
-            page_from: room_values::int(row, "PAGE_FROM")?,
-            page_to: room_values::int(row, "PAGE_TO")?,
-            position: room_values::int(row, "POSITION")?,
-        })
-    })
+    list(copy, QUICK_SEARCH_LIST, quick_search_row)
+}
+
+/// `QuickSearchDao.list(offset, limit)`: limit then offset bound as longs, so a
+/// negative limit is unbounded and a negative offset starts at the first row.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial list is returned.
+pub fn quick_searches_page(
+    copy: &ReadOnlyCopy,
+    offset: i32,
+    limit: i32,
+) -> Result<Vec<QuickSearch>, Error> {
+    page(copy, QUICK_SEARCH_PAGE, offset, limit, quick_search_row)
 }
 
 /// `FilterDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s table scan.
@@ -143,14 +181,23 @@ pub fn quick_searches(copy: &ReadOnlyCopy) -> Result<Vec<QuickSearch>, Error> {
 ///
 /// A redacted [`Error`]; an unknown mode ordinal is [`Error::Corrupt`].
 pub fn filters(copy: &ReadOnlyCopy) -> Result<Vec<Filter>, Error> {
-    list(copy, FILTER_LIST, |row| {
-        Ok(Filter {
-            mode: FilterMode::from_ordinal(room_values::int(row, "MODE")?).ok_or(Corrupt)?,
-            text: room_values::text(row, "TEXT")?,
-            enable: room_values::int(row, "ENABLE")? != 0,
-            id: room_values::nullable_long(row, "_id")?,
-        })
-    })
+    list(copy, FILTER_LIST, filter_row)
+}
+
+/// `FilterDao.load(text, mode)`: the first row in table-scan order with exactly
+/// this text and raw mode ordinal.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; an unknown stored mode ordinal is [`Error::Corrupt`].
+pub fn filter(copy: &ReadOnlyCopy, text: &str, mode: i32) -> Result<Option<Filter>, Error> {
+    query::first(
+        copy,
+        Database::Eh,
+        FILTER_LOAD,
+        (text, i64::from(mode)),
+        filter_row,
+    )
 }
 
 /// `DownloadLabelDao.list()`.
@@ -159,13 +206,20 @@ pub fn filters(copy: &ReadOnlyCopy) -> Result<Vec<Filter>, Error> {
 ///
 /// A redacted [`Error`]; no partial list is returned.
 pub fn download_labels(copy: &ReadOnlyCopy) -> Result<Vec<DownloadLabel>, Error> {
-    list(copy, DOWNLOAD_LABEL_LIST, |row| {
-        Ok(DownloadLabel {
-            label: room_values::text(row, "LABEL")?,
-            position: room_values::int(row, "POSITION")?,
-            id: room_values::nullable_long(row, "_id")?,
-        })
-    })
+    list(copy, DOWNLOAD_LABEL_LIST, download_label_row)
+}
+
+/// `DownloadLabelDao.list(offset, limit)`, bound like [`quick_searches_page`].
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial list is returned.
+pub fn download_labels_page(
+    copy: &ReadOnlyCopy,
+    offset: i32,
+    limit: i32,
+) -> Result<Vec<DownloadLabel>, Error> {
+    page(copy, DOWNLOAD_LABEL_PAGE, offset, limit, download_label_row)
 }
 
 /// `DownloadLabelDao.search(pattern, limit)`: `pattern` is a full `LIKE` pattern
@@ -198,4 +252,15 @@ fn list<T>(
     map: impl Fn(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Vec<T>, Error> {
     query::rows(copy, Database::Eh, sql, [], map)
+}
+
+fn page<T>(
+    copy: &ReadOnlyCopy,
+    sql: &str,
+    offset: i32,
+    limit: i32,
+    map: impl Fn(&Row<'_>) -> Result<T, Corrupt>,
+) -> Result<Vec<T>, Error> {
+    let bound = [i64::from(limit), i64::from(offset)];
+    query::rows(copy, Database::Eh, sql, bound, map)
 }

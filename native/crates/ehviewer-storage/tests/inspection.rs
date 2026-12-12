@@ -265,6 +265,7 @@ fn unreadable_inputs_are_redacted() {
         Error::UnsupportedVersion,
         Error::MissingIdentity,
         Error::IdentityMismatch,
+        Error::Engine,
     ];
     let messages: Vec<_> = all.iter().map(ToString::to_string).collect();
     for (error, message) in all.iter().zip(&messages) {

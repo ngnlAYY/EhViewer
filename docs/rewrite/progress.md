@@ -98,9 +98,21 @@ the extracted C code), and search suggestions and label searches read through it
 First expectations wrongly assumed values above U+10FFFF become U+FFFD and that a
 trailing escape matches; the C differential settled both. A first test assumed text `'4.5'` in `RATING`
 stays TEXT; REAL affinity converts it, so the case now uses non-numeric text.
-Open F1 gaps: missing-identity schema validation fails closed; paging/FTS
-queries, offset pages and `FilterDao.load`, write path, transaction, migration,
-settings/backup import and device run are not done.
+Slice 7: the history/local-favorite `joinListLazy` paging sources port room-paging
+2.8.4 `RoomPagingUtil` and the `CommonLimitOffsetImpl` initial/non-initial split.
+A new room-paging lane runs the pinned jars on 3,250 loads and refresh keys and
+the Rust test replays them through real `SQLite`. Offset pages and
+`FilterDao.load` are also read. While porting the FTS title search, AOSP's
+`dist/Android.bp` showed that the platform build lacks `SQLITE_ENABLE_FTS3_PARENTHESIS`
+while the bundled engine defines it, so `MATCH` parsed `-`, `AND` and `NOT`
+differently. The repository's `.cargo/config.toml` now undefines it and
+`inspection` fails closed (`Error::Engine`); a control build without the flag
+failed every inspection test with `Engine`. A first draft ran the engine
+check on the file connection, which turned a garbage file's `Unreadable`
+into `Open`; it now runs once on an in-memory connection.
+Open F1 gaps: missing-identity schema validation fails closed; `LoadResult.Invalid`
+after writes, write path, transaction, migration, settings/backup import and
+device run are not done.
 
 ## Earlier direction (2026-10-29)
 

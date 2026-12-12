@@ -12,12 +12,14 @@
 use crate::icu_like;
 use ehviewer_database::schema::{Database, Schema, schema};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, types::ValueRef};
-use std::{ffi::OsString, fmt, fmt::Write as _, path::Path};
+use std::{ffi::OsString, fmt, fmt::Write as _, path::Path, sync::OnceLock};
 
 /// `RoomMasterTable.READ_QUERY`, verbatim from room-common 2.8.4 bytecode.
 const IDENTITY_QUERY: &str = "SELECT identity_hash FROM room_master_table WHERE id = 42 LIMIT 1";
 const MASTER_TABLE_QUERY: &str =
     "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'room_master_table'";
+const ENHANCED_FTS_SYNTAX_QUERY: &str =
+    "SELECT sqlite_compileoption_used('ENABLE_FTS3_PARENTHESIS')";
 
 /// Redacted inspection failures; no variant carries input-derived data.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,6 +34,8 @@ pub enum Error {
     MissingIdentity,
     /// Room's identity differs from the exact retained version.
     IdentityMismatch,
+    /// The bundled `SQLite` was not built like Android's platform `SQLite`.
+    Engine,
 }
 
 impl fmt::Display for Error {
@@ -42,14 +46,34 @@ impl fmt::Display for Error {
             Self::UnsupportedVersion => "database version is not a retained original schema",
             Self::MissingIdentity => "database has no Room identity",
             Self::IdentityMismatch => "database identity does not match its version",
+            Self::Engine => "bundled SQLite is not built like Android's platform SQLite",
         })
     }
 }
 
 impl std::error::Error for Error {}
 
+/// Whether the bundled engine parses FTS `MATCH` like Android's platform `SQLite`,
+/// checked once per process on a private in-memory connection.
+///
+/// AOSP never defines `SQLITE_ENABLE_FTS3_PARENTHESIS` (external/sqlite/dist/Android.bp),
+/// so `MATCH` takes the standard query syntax; the workspace build undefines it.
+fn standard_fts_syntax() -> bool {
+    static STANDARD: OnceLock<bool> = OnceLock::new();
+    *STANDARD.get_or_init(|| {
+        Connection::open_in_memory()
+            .and_then(|connection| {
+                connection.query_row(ENHANCED_FTS_SYNTAX_QUERY, [], |row| row.get::<_, bool>(0))
+            })
+            .is_ok_and(|enhanced| !enhanced)
+    })
+}
+
 /// Read-only connection; `immutable` URI only when no sidecar can hold state.
 fn connect(path: &Path) -> Result<Connection, Error> {
+    if !standard_fts_syntax() {
+        return Err(Error::Engine);
+    }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let sidecar = |suffix: &str| {
         let mut name = OsString::from(path.as_os_str());

@@ -1,7 +1,8 @@
 # ehviewer-storage
 
 `SQLite` storage adapter for the original Room databases, on the bundled engine
-(`rusqlite` `=0.44.0` with `bundled`: `SQLite` 3.55.0, FTS3/4/5 enabled). Bundling
+(`rusqlite` `=0.44.0` with `bundled`: `SQLite` 3.55.0, FTS3/4/5 enabled; the
+repository's `.cargo/config.toml` undefines `SQLITE_ENABLE_FTS3_PARENTHESIS`). Bundling
 pins one engine for every Android API level instead of the platform library;
 the operator approved this dependency on 2026-12-11. Contracts come from
 `ehviewer-database`; this crate never redefines a schema.
@@ -28,9 +29,12 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   match, and either the identity or Room's legacy identity hash is accepted;
   NULL or a missing table/row is `MissingIdentity`. Errors are fixed,
   redacted variants.
-- `lists`: `quick_searches`, `filters` and `download_labels` run the SQL of
-  the Room-generated `QuickSearchDao.list()`, `FilterDao.list()` and
-  `DownloadLabelDao.list()` verbatim (room-compiler 2.8.4 KSP output) and map
+- `lists`: `quick_searches`/`quick_searches_page`, `filters`/`filter` and
+  `download_labels`/`download_labels_page` run the SQL of the Room-generated
+  `QuickSearchDao.list()`/`list(offset, limit)`, `FilterDao.list()`/`load(text,
+  mode)` and `DownloadLabelDao.list()`/`list(offset, limit)` verbatim
+  (room-compiler 2.8.4 KSP output; offset pages bind limit then offset, so a
+  negative limit is unbounded and a negative offset starts at the first row) and map
   columns by name like the generated code: `getLong(..).toInt()` keeps the low
   32 bits, `ENABLE` is `!= 0`, `FilterMode` is `entries[MODE]` with an
   unknown ordinal `Corrupt` (Room throws). `ORDER BY` sees the stored value
@@ -45,8 +49,18 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `split(", ")`, empty parts kept), `RATING` is `getDouble(..).toFloat()`
   (round to nearest), single-row queries return Room's default (`0`, `false`,
   `None`) when no row exists, and the `JOIN GALLERIES` lists drop rows without a
-  gallery exactly as the SQL does. Paging sources, FTS title search and one-shot
-  reads of `Flow` queries beyond `count()` are not covered.
+  gallery exactly as the SQL does. One-shot reads of `Flow` queries beyond
+  `count()` are not covered; the paging sources are in `paging`.
+- `paging`: `initial_load`/`non_initial_load` port room-paging 2.8.4's
+  `LimitOffsetPagingSource` for `HistoryDao`/`LocalFavoritesDao.joinListLazy`
+  with and without the `GALLERIES_FTS MATCH` title. The first load counts
+  (`SELECT COUNT(*) FROM ( … )`, `getInt`) and reads in one deferred
+  transaction; later loads reuse the caller's count. `getLimit`/`getOffset`,
+  keys and `itemsBefore`/`itemsAfter` wrap like JVM `Int`s, a negative
+  `itemsBefore` is `NegativeItemsBefore` (Room's `LoadResult.Error`), and
+  `refresh_key` is `getClippedRefreshKey`. Proven against the pinned jars by
+  [the room-paging lane](../../parity/room-paging/README.md). `LoadResult.Invalid`
+  after a write is left to change notifications.
 - `suggestions`: `recent` and `matching` (`SearchDao.list`/`rawSuggestions`) on
   the current `SearchDatabase`; `lists::search_download_labels` is
   `DownloadLabelDao.search`. The prefix is not escaped, so `%`/`_` stay
@@ -80,6 +94,12 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   TEXT columns, REAL in INTEGER columns) and invalid UTF-8 text are `Corrupt`; Android's `CursorWindow`
   would coerce them.
 - `LIKE` follows Android's ICU build, not the bundled engine's ASCII built-in.
+- FTS `MATCH` uses the standard query syntax like Android's platform build, which
+  never defines `SQLITE_ENABLE_FTS3_PARENTHESIS` (AOSP `external/sqlite/dist/Android.bp`):
+  unary `-` excludes and `AND`/`NOT` are ordinary terms. The bundled engine
+  defines it, so the repository's `.cargo/config.toml` sets
+  `LIBSQLITE3_FLAGS=-USQLITE_ENABLE_FTS3_PARENTHESIS`; `inspection` refuses every
+  connection with `Error::Engine` when a build still has it.
   Other platform build flags matter for write slices: `SQLITE_DEFAULT_AUTOVACUUM=1`,
   `SQLITE_SECURE_DELETE` and `SQLITE_DEFAULT_LEGACY_ALTER_TABLE`.
 - Bundled builds default `foreign_keys` on (`SQLITE_DEFAULT_FOREIGN_KEYS=1`).
@@ -89,12 +109,13 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 `tests/inspection.rs` builds synthetic copies from the retained DDL of every
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
-`tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs` and
+`tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
-a valid identity; `src/icu_like/tests.rs` replays the C differential cases. Owner
+a valid identity; `src/icu_like/tests.rs` replays the C differential cases and
+`src/paging/tests.rs` the room-paging oracle cases. Owner
 coverage ≥95% for `src/downloads/mod.rs`, `src/icu_like/mod.rs`,
 `src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
-`src/query/mod.rs` and `src/room_values/mod.rs`
+`src/paging/mod.rs`, `src/query/mod.rs` and `src/room_values/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;
 not device-verified.

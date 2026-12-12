@@ -81,6 +81,23 @@ pub(crate) fn rows<T>(
     collect(current(copy, database)?, sql, params, map)
 }
 
+/// The first row of `sql` on an already checked connection, like the generated
+/// `if (_stmt.step())`; `None` when the query is empty.
+pub(crate) fn single<T>(
+    connection: &Connection,
+    sql: &str,
+    params: impl Params,
+    map: impl FnOnce(&Row<'_>) -> Result<T, Corrupt>,
+) -> Result<Option<T>, Error> {
+    run(connection, sql, params, |mut rows| {
+        rows.next()
+            .map_err(|_| Error::Unreadable)?
+            .map(map)
+            .transpose()
+            .map_err(|Corrupt| Error::Corrupt)
+    })
+}
+
 /// The first row of a single-row DAO query; `None` when the query is empty.
 pub(crate) fn first<T>(
     copy: &ReadOnlyCopy,
@@ -89,13 +106,7 @@ pub(crate) fn first<T>(
     params: impl Params,
     map: impl FnOnce(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Option<T>, Error> {
-    run(current(copy, database)?, sql, params, |mut rows| {
-        rows.next()
-            .map_err(|_| Error::Unreadable)?
-            .map(map)
-            .transpose()
-            .map_err(|Corrupt| Error::Corrupt)
-    })
+    single(current(copy, database)?, sql, params, map)
 }
 
 /// `Debug` that names the record type but never its stored values.

@@ -158,6 +158,75 @@ fn filters_map_mode_ordinals_and_enable_like_room() {
 }
 
 #[test]
+fn offset_pages_bind_limit_then_offset_like_the_dao() {
+    let copy = current(
+        "INSERT INTO QUICK_SEARCH (_id,NAME,MODE,CATEGORY,KEYWORD,ADVANCE_SEARCH,MIN_RATING,PAGE_FROM,PAGE_TO,POSITION) VALUES
+            (1,'a',0,0,NULL,0,0,0,0,0),(2,'b',0,0,NULL,0,0,0,0,1),
+            (3,'c',0,0,NULL,0,0,0,0,2),(4,'d',0,0,NULL,0,0,0,0,3);
+         INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('x',0,1),('y',1,2),('z',2,3);",
+    );
+    let names = |offset, limit| -> Vec<String> {
+        lists::quick_searches_page(&copy, offset, limit)
+            .unwrap()
+            .into_iter()
+            .map(|search| search.name)
+            .collect()
+    };
+    assert_eq!(names(1, 2), ["b", "c"]);
+    assert_eq!(names(3, 5), ["d"]);
+    assert!(names(9, 2).is_empty());
+    assert!(names(0, 0).is_empty());
+    // SQLite: a negative limit is unbounded, a negative offset starts at row one.
+    assert_eq!(names(1, -1), ["b", "c", "d"]);
+    assert_eq!(names(-2, 1), ["a"]);
+    assert_eq!(
+        lists::quick_searches_page(&copy, 0, 1).unwrap(),
+        [quick(1, "a", None, [0; 7])]
+    );
+    let labels = |offset, limit| -> Vec<String> {
+        lists::download_labels_page(&copy, offset, limit)
+            .unwrap()
+            .into_iter()
+            .map(|label| label.label)
+            .collect()
+    };
+    assert_eq!(labels(1, 1), ["y"]);
+    assert_eq!(labels(0, i32::MAX), ["x", "y", "z"]);
+    assert_eq!(labels(i32::MIN, 2), ["x", "y"]);
+}
+
+#[test]
+fn filter_load_matches_text_and_raw_mode_exactly() {
+    let copy = current(
+        "INSERT INTO FILTER (MODE,TEXT,ENABLE,_id) VALUES
+            (2,'tag:x',1,1),(2,'tag:x',0,2),(0,'Tag:X',1,3),(4294967298,'wrapped',1,4),(9,'bad',1,5);",
+    );
+    let filter = |mode, text: &str, id| {
+        Some(Filter {
+            mode,
+            text: text.to_owned(),
+            enable: true,
+            id: Some(id),
+        })
+    };
+    // The first row in table-scan order wins, like the generated `if (_stmt.step())`.
+    assert_eq!(
+        lists::filter(&copy, "tag:x", 2).unwrap(),
+        filter(FilterMode::Tag, "tag:x", 1)
+    );
+    // TEXT = ? compares with BINARY collation; MODE compares the stored integer.
+    assert_eq!(lists::filter(&copy, "tag:x", 0).unwrap(), None);
+    assert_eq!(lists::filter(&copy, "TAG:X", 0).unwrap(), None);
+    assert_eq!(
+        lists::filter(&copy, "Tag:X", 0).unwrap(),
+        filter(FilterMode::Title, "Tag:X", 3)
+    );
+    // A stored 2^32+2 is not the bound 2, although Kotlin would read it as Tag.
+    assert_eq!(lists::filter(&copy, "wrapped", 2).unwrap(), None);
+    assert_eq!(lists::filter(&copy, "bad", 9), Err(Error::Corrupt));
+}
+
+#[test]
 fn download_labels_follow_dao_order() {
     let copy = current(
         "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('b',1,5),('a',0,7),('c',2,1);",
@@ -222,6 +291,18 @@ fn queries_run_only_on_the_current_eh_schema() {
     assert_eq!(lists::filters(&previous), Err(Error::UnsupportedSchema));
     assert_eq!(
         lists::download_labels(&previous),
+        Err(Error::UnsupportedSchema)
+    );
+    assert_eq!(
+        lists::quick_searches_page(&previous, 0, 1),
+        Err(Error::UnsupportedSchema)
+    );
+    assert_eq!(
+        lists::download_labels_page(&previous, 0, 1),
+        Err(Error::UnsupportedSchema)
+    );
+    assert_eq!(
+        lists::filter(&previous, "x", 0),
         Err(Error::UnsupportedSchema)
     );
     let search = inspection::open(&copy_with(Database::Search, 2, ""), Database::Search).unwrap();

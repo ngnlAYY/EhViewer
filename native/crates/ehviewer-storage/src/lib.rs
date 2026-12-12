@@ -7,6 +7,7 @@ mod icu_like;
 pub mod inspection;
 pub mod library;
 pub mod lists;
+pub mod paging;
 pub mod query;
 mod room_values;
 pub mod suggestions;

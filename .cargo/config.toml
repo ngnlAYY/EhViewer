@@ -1,0 +1,8 @@
+# Native Rust workspace (native/): match Android's platform SQLite build.
+#
+# AOSP compiles libsqlite without SQLITE_ENABLE_FTS3_PARENTHESIS
+# (external/sqlite/dist/Android.bp), so FTS MATCH uses SQLite's standard query
+# syntax. rusqlite's bundled build defines it; undefine it for every build run
+# from this repository. ehviewer-storage refuses connections when it is still on.
+[env]
+LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3_PARENTHESIS"
