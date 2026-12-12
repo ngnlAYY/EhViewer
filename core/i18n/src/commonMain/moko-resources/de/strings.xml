@@ -245,15 +245,6 @@
     <string name="settings_download_preload_image_summary">Die nächste %s Bilder vorabladen</string>
     <string name="settings_download_download_origin_image">Originale Bilder herunterladen</string>
     <string name="settings_download_download_origin_image_summary">Wenn es aktiviert wird, wird der 509-Fehler dir schneller widerfahren</string>
-    <string name="settings_download_restore_download_items">Download-Elemente wiederherstellen</string>
-    <string name="settings_download_restore_download_items_summary">Alle Download-Elemente im Downloadpfad wiederherstellen</string>
-    <string name="settings_download_restore_not_found">Keine zu wiederhestellenden Elemente</string>
-    <string name="settings_download_restore_failed">Wiederherstellung gescheitert</string>
-    <string name="settings_download_restore_successfully">%d Element(e) wiederhergestellt</string>
-    <string name="settings_download_clean_redundancy">Unnötige Dateien löschen</string>
-    <string name="settings_download_clean_redundancy_summary">Bilddateien, die sich im Downloadpfad befinden, aber nicht in Downloadliste, löschen</string>
-    <string name="settings_download_clean_redundancy_no_redundancy">Keine zu löschenden Dateien gefunden</string>
-    <string name="settings_download_clean_redundancy_done">Reinigung abgeschlossen. %d Datei(en) wurde(n) gelöscht.</string>
     <string name="settings_advanced">Erweiterte Optionen</string>
     <string name="settings_advanced_save_parse_error_body">HTML-Datei beim Parsing-Fehler speichern</string>
     <string name="settings_advanced_save_parse_error_body_summary">Die Datei könnte etwas Privates enthalten</string>

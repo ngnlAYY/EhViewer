@@ -10,16 +10,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use eh_archive::archive_filters::DecodedSource;
 use eh_archive::production_tar::{self, TarMember};
 use eh_archive::production_zip::{self, ZipMember, ZipScan};
-use eh_archive::recovery_batch::{
-    MAX_RECOVERY_BATCH_NAME_BYTES, RecoveryBatch, RecoveryBatchContext, RecoveryBatchEntry,
-    RecoveryBatchRequest, finish_recovery_batch, plan_recovery_batch,
-};
 use rars::{ArchiveReadOptions, ArchiveReader as RarArchiveReader};
 use sevenz_rust2::{
     Archive as SevenZipArchive, EncoderMethod, Error as SevenZipError,
@@ -34,7 +29,6 @@ pub(super) static ARCHIVE_READER_REGISTRY: LazyLock<ArchiveReaderRegistry> =
 
 const MAX_ARCHIVE_ENTRIES: usize = 100_000;
 const MAX_IMAGE_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_RECOVERY_METADATA_BYTES: u64 = 512 * 1024;
 const COPY_BUFFER_BYTES: usize = 64 * 1024;
 const RAR4_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x00";
 const RAR5_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x01\x00";
@@ -60,19 +54,12 @@ enum EntryLocator {
     SevenZip(usize),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum RecoveryMetadataKind {
-    SpiderInfo,
-    ComicInfo,
-}
-
 #[derive(Clone, Debug)]
 struct ArchiveEntry {
     locator: EntryLocator,
     name: String,
     extension: String,
     size: u64,
-    metadata_kind: Option<RecoveryMetadataKind>,
 }
 
 struct ArchivePassword {
@@ -107,23 +94,20 @@ struct ArchiveReader {
     password: Option<ArchivePassword>,
     state: ArchiveReaderState,
     entries: Vec<ArchiveEntry>,
-    metadata_entries: Vec<ArchiveEntry>,
     unsafe_path: bool,
-    recovery_progress: Option<(u32, bool)>,
 }
 
 impl ArchiveReader {
     fn open(mut source: File, sort_entries: bool) -> Result<Self> {
         let kind = detect_archive_kind(&mut source)?;
         let outcome = scan_archive_kind(&mut source, kind, None, sort_entries, false)?;
-        let (entries, metadata_entries, needs_password, unsafe_path) = match outcome {
+        let (entries, needs_password, unsafe_path) = match outcome {
             ScanOutcome::Complete {
                 entries,
-                metadata_entries,
                 encrypted,
                 unsafe_path,
-            } => (entries, metadata_entries, encrypted, unsafe_path),
-            ScanOutcome::PasswordRequired => (Vec::new(), Vec::new(), true, false),
+            } => (entries, encrypted, unsafe_path),
+            ScanOutcome::PasswordRequired => (Vec::new(), true, false),
         };
         ensure!(
             needs_password || !entries.is_empty(),
@@ -140,9 +124,7 @@ impl ArchiveReader {
                 ArchiveReaderState::Ready
             },
             entries,
-            metadata_entries,
             unsafe_path,
-            recovery_progress: None,
         })
     }
 
@@ -165,7 +147,6 @@ impl ArchiveReader {
             ScanOutcome::PasswordRequired => Ok(false),
             ScanOutcome::Complete {
                 entries,
-                metadata_entries,
                 unsafe_path,
                 ..
             } => {
@@ -176,7 +157,6 @@ impl ArchiveReader {
                 self.password = Some(password);
                 self.state = ArchiveReaderState::Ready;
                 self.entries = entries;
-                self.metadata_entries = metadata_entries;
                 self.unsafe_path = unsafe_path;
                 Ok(true)
             }
@@ -208,81 +188,6 @@ impl ArchiveReader {
     fn verify_entry(&mut self, index: usize) -> Result<bool> {
         let mut sink = std::io::sink();
         self.extract_to(index, &mut sink).map(|_| true)
-    }
-
-    fn inspect_recovery_batch(&mut self, request: &RecoveryBatchRequest) -> Result<RecoveryBatch> {
-        ensure!(
-            self.state != ArchiveReaderState::Closed,
-            "Rust archive reader is closed"
-        );
-        let encrypted = self.state == ArchiveReaderState::PasswordRequired;
-        let context = RecoveryBatchContext {
-            entry_count: if encrypted {
-                0
-            } else {
-                u32::try_from(self.entries.len())?
-            },
-            encrypted,
-            unsafe_path: self.unsafe_path,
-        };
-        let range = plan_recovery_batch(context, request)?;
-        if request.start_index != 0 {
-            ensure!(
-                self.recovery_progress == Some((request.start_index, request.all_readable)),
-                "Archive recovery cursor does not match inspected state"
-            );
-        }
-        let started = Instant::now();
-        let mut entries = Vec::new();
-        for index in range {
-            let index = usize::try_from(index)?;
-            let entry = self.entry(index)?;
-            ensure!(
-                entry.name.len() <= MAX_RECOVERY_BATCH_NAME_BYTES,
-                "Archive recovery entry name exceeds wire limit"
-            );
-            let name = entry.name.clone();
-            let size = entry.size;
-            let readable = self.verify_entry(index).is_ok();
-            entries.push(RecoveryBatchEntry {
-                name,
-                size,
-                readable,
-            });
-            // Cooperative time slice: a single decoder call cannot be interrupted, as in V2.
-            if started.elapsed() >= Duration::from_millis(25) {
-                break;
-            }
-        }
-        let batch = finish_recovery_batch(context, request, entries)?;
-        self.recovery_progress = Some((batch.next_index, batch.all_readable));
-        Ok(batch)
-    }
-
-    fn recovery_metadata(&mut self, kind: RecoveryMetadataKind) -> Result<Option<Vec<u8>>> {
-        self.ensure_ready()?;
-        let target = self
-            .metadata_entries
-            .iter()
-            .filter(|entry| entry.metadata_kind == Some(kind))
-            .min_by(|left, right| natural_compare(&left.name, &right.name))
-            .cloned();
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let capacity = usize::try_from(target.size)
-            .context("Recovery metadata size exceeds the platform range")?;
-        let mut output = Vec::with_capacity(capacity);
-        let password = self.password.as_ref();
-        let archive_kind = self.kind;
-        with_source_position_restored(&mut self.source, |source| {
-            extract_entry(source, archive_kind, password, &target, &mut output)
-        })?;
-        ensure!(
-            output.len() == capacity,
-            "Recovery metadata size does not match archive metadata"
-        );
-        Ok(Some(output))
     }
 
     fn extract_to(&mut self, index: usize, output: &mut (dyn Write + Send)) -> Result<u64> {
@@ -368,22 +273,6 @@ impl ArchiveReaderRegistry {
         self.with_reader(handle, |reader| reader.verify_entry(index))
     }
 
-    pub(super) fn inspect_recovery_batch(
-        &self,
-        handle: i64,
-        request: &RecoveryBatchRequest,
-    ) -> Result<RecoveryBatch> {
-        self.with_reader(handle, |reader| reader.inspect_recovery_batch(request))
-    }
-
-    pub(super) fn recovery_metadata(
-        &self,
-        handle: i64,
-        kind: RecoveryMetadataKind,
-    ) -> Result<Option<Vec<u8>>> {
-        self.with_reader(handle, |reader| reader.recovery_metadata(kind))
-    }
-
     pub(super) fn extract_to(
         &self,
         handle: i64,
@@ -436,7 +325,6 @@ impl ArchiveReaderRegistry {
 enum ScanOutcome {
     Complete {
         entries: Vec<ArchiveEntry>,
-        metadata_entries: Vec<ArchiveEntry>,
         encrypted: bool,
         unsafe_path: bool,
     },
@@ -542,7 +430,6 @@ fn scan_zip_source<R: Read + Seek>(
         ZipScan::PasswordRequired => return Ok(ScanOutcome::PasswordRequired),
     };
     let mut entries = Vec::new();
-    let mut metadata_entries = Vec::new();
     let mut encrypted = false;
     let mut unsafe_path = false;
     for member in members {
@@ -552,7 +439,6 @@ fn scan_zip_source<R: Read + Seek>(
             continue;
         }
         let extension = playable_extension(&member.name).map(str::to_owned);
-        let metadata_kind = recovery_metadata_kind(&member.name);
         if let Some(extension) = extension {
             validate_image_size(member.size)?;
             entries.push(ArchiveEntry {
@@ -560,23 +446,12 @@ fn scan_zip_source<R: Read + Seek>(
                 size: member.size,
                 locator: EntryLocator::Zip(member),
                 extension,
-                metadata_kind: None,
-            });
-        } else if let Some(metadata_kind) = metadata_kind {
-            validate_recovery_metadata_size(member.size)?;
-            metadata_entries.push(ArchiveEntry {
-                name: member.name.clone(),
-                size: member.size,
-                locator: EntryLocator::Zip(member),
-                extension: String::new(),
-                metadata_kind: Some(metadata_kind),
             });
         }
     }
     sort_archive_entries(&mut entries, sort_entries);
     Ok(ScanOutcome::Complete {
         entries,
-        metadata_entries,
         encrypted,
         unsafe_path,
     })
@@ -585,7 +460,6 @@ fn scan_zip_source<R: Read + Seek>(
 fn scan_tar_source<R: Read + Seek>(input: &mut R, sort_entries: bool) -> Result<ScanOutcome> {
     let members = production_tar::scan(input)?;
     let mut entries = Vec::new();
-    let mut metadata_entries = Vec::new();
     let mut unsafe_path = false;
     for member in members {
         unsafe_path |= is_unsafe_archive_path(&member.name);
@@ -593,7 +467,6 @@ fn scan_tar_source<R: Read + Seek>(input: &mut R, sort_entries: bool) -> Result<
             continue;
         }
         let extension = playable_extension(&member.name).map(str::to_owned);
-        let metadata_kind = recovery_metadata_kind(&member.name);
         if let Some(extension) = extension {
             validate_image_size(member.size)?;
             entries.push(ArchiveEntry {
@@ -601,23 +474,12 @@ fn scan_tar_source<R: Read + Seek>(input: &mut R, sort_entries: bool) -> Result<
                 size: member.size,
                 locator: EntryLocator::Tar(member),
                 extension,
-                metadata_kind: None,
-            });
-        } else if let Some(metadata_kind) = metadata_kind {
-            validate_recovery_metadata_size(member.size)?;
-            metadata_entries.push(ArchiveEntry {
-                name: member.name.clone(),
-                size: member.size,
-                locator: EntryLocator::Tar(member),
-                extension: String::new(),
-                metadata_kind: Some(metadata_kind),
             });
         }
     }
     sort_archive_entries(&mut entries, sort_entries);
     Ok(ScanOutcome::Complete {
         entries,
-        metadata_entries,
         encrypted: false,
         unsafe_path,
     })
@@ -637,7 +499,6 @@ fn scan_rar(
     };
 
     let mut entries = Vec::new();
-    let mut metadata_entries = Vec::new();
     let mut encrypted = false;
     let mut unsafe_path = false;
     for (source_index, member) in archive.members().enumerate() {
@@ -658,16 +519,6 @@ fn scan_rar(
                 name,
                 extension,
                 size: member.meta.unpacked_size,
-                metadata_kind: None,
-            });
-        } else if let Some(metadata_kind) = recovery_metadata_kind(&name) {
-            validate_recovery_metadata_size(member.meta.unpacked_size)?;
-            metadata_entries.push(ArchiveEntry {
-                locator: EntryLocator::Rar(source_index),
-                name,
-                extension: String::new(),
-                size: member.meta.unpacked_size,
-                metadata_kind: Some(metadata_kind),
             });
         }
     }
@@ -688,7 +539,6 @@ fn scan_rar(
     sort_archive_entries(&mut entries, sort_entries);
     Ok(ScanOutcome::Complete {
         entries,
-        metadata_entries,
         encrypted,
         unsafe_path,
     })
@@ -736,7 +586,6 @@ fn scan_seven_zip(
             .any(|coder| coder.encoder_method_id() == EncoderMethod::ID_AES256_SHA256)
     });
     let mut entries = Vec::new();
-    let mut metadata_entries = Vec::new();
     let mut unsafe_path = false;
     for (source_index, entry) in archive.files.iter().enumerate() {
         ensure!(
@@ -754,16 +603,6 @@ fn scan_seven_zip(
                 name: entry.name.clone(),
                 extension: extension.to_owned(),
                 size: entry.size,
-                metadata_kind: None,
-            });
-        } else if let Some(metadata_kind) = recovery_metadata_kind(&entry.name) {
-            validate_recovery_metadata_size(entry.size)?;
-            metadata_entries.push(ArchiveEntry {
-                locator: EntryLocator::SevenZip(source_index),
-                name: entry.name.clone(),
-                extension: String::new(),
-                size: entry.size,
-                metadata_kind: Some(metadata_kind),
             });
         }
     }
@@ -782,7 +621,6 @@ fn scan_seven_zip(
     sort_archive_entries(&mut entries, sort_entries);
     Ok(ScanOutcome::Complete {
         entries,
-        metadata_entries,
         encrypted,
         unsafe_path,
     })
@@ -821,15 +659,6 @@ fn validate_image_size(size: u64) -> Result<()> {
     ensure!(
         size <= MAX_IMAGE_BYTES,
         "Archive image entry exceeds the supported size limit"
-    );
-    Ok(())
-}
-
-fn validate_recovery_metadata_size(size: u64) -> Result<()> {
-    ensure!(size > 0, "Recovery metadata entry is empty");
-    ensure!(
-        size <= MAX_RECOVERY_METADATA_BYTES,
-        "Recovery metadata entry exceeds the supported size limit"
     );
     Ok(())
 }
@@ -1023,17 +852,6 @@ fn playable_extension(name: &str) -> Option<&str> {
         .find(|candidate| extension.eq_ignore_ascii_case(candidate))
 }
 
-fn recovery_metadata_kind(name: &str) -> Option<RecoveryMetadataKind> {
-    let leaf = name.rsplit(['/', '\\']).next()?;
-    if leaf.eq_ignore_ascii_case(".ehviewer") {
-        Some(RecoveryMetadataKind::SpiderInfo)
-    } else if leaf.eq_ignore_ascii_case("ComicInfo.xml") {
-        Some(RecoveryMetadataKind::ComicInfo)
-    } else {
-        None
-    }
-}
-
 fn is_unsafe_archive_path(name: &str) -> bool {
     let bytes = name.as_bytes();
     name.starts_with('/')
@@ -1143,143 +961,6 @@ mod tests {
         }
     }
 
-    fn batch_request(start_index: u32, all_readable: bool) -> RecoveryBatchRequest {
-        RecoveryBatchRequest {
-            version: 3,
-            start_index,
-            max_entries: 1,
-            maximum_entries: 100_000,
-            all_readable,
-        }
-    }
-
-    #[test]
-    fn recovery_batches_preserve_positions_and_reject_unverified_cursors() {
-        let mut source = fixture_file(include_bytes!(
-            "../../../../archive/src/production_zip/test_data/mixed.zip"
-        ));
-        source.seek(SeekFrom::Start(7)).unwrap();
-        let registry = &ARCHIVE_READER_REGISTRY;
-        let handle = registry
-            .open(duplicate_file_descriptor(source.as_raw_fd()).unwrap(), true)
-            .unwrap();
-        assert!(
-            registry
-                .inspect_recovery_batch(handle, &batch_request(1, true))
-                .is_err()
-        );
-        for cursor in 0..3 {
-            let batch = registry
-                .inspect_recovery_batch(handle, &batch_request(cursor, true))
-                .unwrap();
-            assert_eq!(batch.next_index, cursor + 1);
-            assert_eq!(batch.entries.len(), 1);
-            assert!(batch.all_readable);
-            assert_eq!(batch.complete, cursor == 2);
-            assert_eq!(source.stream_position().unwrap(), 7);
-        }
-        assert!(
-            registry
-                .inspect_recovery_batch(handle, &batch_request(2, false))
-                .is_err()
-        );
-        assert!(registry.close(handle).unwrap());
-        assert!(
-            registry
-                .inspect_recovery_batch(handle, &batch_request(0, true))
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn recovery_batches_classify_encryption_limits_and_bad_crc() {
-        let registry = &ARCHIVE_READER_REGISTRY;
-        for fixture in [RAR4_ENCRYPTED, RAR5_ENCRYPTED, SEVEN_ZIP_ENCRYPTED] {
-            let handle = registry.open(fixture_file(fixture), false).unwrap();
-            let batch = registry
-                .inspect_recovery_batch(handle, &batch_request(0, true))
-                .unwrap();
-            assert_eq!(
-                batch.issues,
-                [eh_archive::recovery_batch::RecoveryBatchIssue::EncryptedArchive]
-            );
-            assert!(batch.entries.is_empty() && !batch.complete);
-            registry.close(handle).unwrap();
-        }
-        let fixture = include_bytes!("../../../../archive/src/production_zip/test_data/mixed.zip");
-        let handle = registry.open(fixture_file(fixture), true).unwrap();
-        let limited = RecoveryBatchRequest {
-            maximum_entries: 1,
-            ..batch_request(0, true)
-        };
-        assert!(
-            registry
-                .inspect_recovery_batch(handle, &limited)
-                .unwrap()
-                .entries
-                .is_empty()
-        );
-        registry.close(handle).unwrap();
-
-        let mut bytes = fixture.to_vec();
-        let central = bytes
-            .windows(4)
-            .position(|value| value == b"PK\x01\x02")
-            .unwrap();
-        bytes[central + 16] ^= 0x80;
-        let handle = registry.open(fixture_file(&bytes), false).unwrap();
-        let mut cursor = 0;
-        let mut readable = true;
-        while cursor < 3 {
-            let batch = registry
-                .inspect_recovery_batch(handle, &batch_request(cursor, readable))
-                .unwrap();
-            cursor = batch.next_index;
-            readable = batch.all_readable;
-            if cursor == 3 {
-                assert!(!batch.complete);
-            }
-        }
-        assert!(!readable);
-        registry.close(handle).unwrap();
-    }
-
-    #[test]
-    fn recovery_batches_use_existing_multi_format_codecs() {
-        let registry = &ARCHIVE_READER_REGISTRY;
-        for fixture in [
-            RAR4,
-            RAR5,
-            SEVEN_ZIP,
-            include_bytes!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../../androidTest/assets/archive-v2/images.tar"
-            ))
-            .as_slice(),
-            include_bytes!("../../../../archive/src/production_tar/test_data/images.tar.gz")
-                .as_slice(),
-            include_bytes!("../../../../archive/src/production_tar/test_data/images.tar.xz")
-                .as_slice(),
-            include_bytes!("../../../../archive/src/production_tar/test_data/images.tar.gz.xz")
-                .as_slice(),
-        ] {
-            let handle = registry.open(fixture_file(fixture), false).unwrap();
-            let mut cursor = 0;
-            loop {
-                let batch = registry
-                    .inspect_recovery_batch(handle, &batch_request(cursor, true))
-                    .unwrap();
-                assert!(batch.all_readable);
-                cursor = batch.next_index;
-                if cursor == batch.entry_count {
-                    assert!(batch.complete);
-                    break;
-                }
-            }
-            registry.close(handle).unwrap();
-        }
-    }
-
     #[test]
     fn production_zip_registry_preserves_order_metadata_and_descriptor_position() {
         let bytes = include_bytes!("../../../../archive/src/production_zip/test_data/mixed.zip");
@@ -1307,18 +988,6 @@ mod tests {
             assert!(registry.verify_entry(handle, index).unwrap());
             assert_eq!(source.stream_position().unwrap(), 7);
         }
-        assert_eq!(
-            registry
-                .recovery_metadata(handle, RecoveryMetadataKind::ComicInfo)
-                .unwrap(),
-            Some(b"<ComicInfo/>".to_vec())
-        );
-        assert_eq!(
-            registry
-                .recovery_metadata(handle, RecoveryMetadataKind::SpiderInfo)
-                .unwrap(),
-            Some(b"spider".to_vec())
-        );
         assert_eq!(source.stream_position().unwrap(), 7);
         assert!(registry.close(handle).unwrap());
         assert!(registry.entry_count(handle).is_err());
@@ -1371,12 +1040,6 @@ mod tests {
             assert_eq!(
                 ARCHIVE_READER_REGISTRY.entry_name(handle, 1).unwrap(),
                 "page2.png"
-            );
-            assert_eq!(
-                ARCHIVE_READER_REGISTRY
-                    .recovery_metadata(handle, RecoveryMetadataKind::SpiderInfo)
-                    .unwrap(),
-                Some(b"spider".to_vec())
             );
             assert!(ARCHIVE_READER_REGISTRY.verify_entry(handle, 1).unwrap());
             assert!(ARCHIVE_READER_REGISTRY.close(handle).unwrap());
@@ -1434,12 +1097,6 @@ mod tests {
         assert!(!registry.entry_name(handle, 0).unwrap().is_empty());
         assert!(!registry.has_unsafe_path(handle).unwrap());
         assert!(registry.verify_entry(handle, 0).unwrap());
-        assert!(
-            registry
-                .recovery_metadata(handle, RecoveryMetadataKind::SpiderInfo)
-                .unwrap()
-                .is_none()
-        );
         assert_eq!(registry.extension(handle, 0).unwrap(), "png");
         assert_eq!(
             registry.entry_size(handle, 0).unwrap(),

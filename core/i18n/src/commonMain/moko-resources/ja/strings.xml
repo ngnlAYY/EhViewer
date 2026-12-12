@@ -316,8 +316,6 @@
     <string name="settings_eh_filter_summary">タイトル、アップローダー、タグ、コメントの投稿者またはギャラリーをブロックします</string>
     <string name="settings_read_volume_page">音量ボタンでページをめくる</string>
     <string name="settings_read_reverse_volume">音量ボタンを入れ替える</string>
-    <string name="settings_block_extraneous_ads">[試験的] 関係のない広告をブロック</string>
-    <string name="settings_ads_placeholder">[任意] 広告を置換するプレースホルダーを選択</string>
     <string name="settings_download">ダウンロード</string>
     <string name="settings_download_download_location">ダウンロード先</string>
     <string name="settings_download_cant_get_download_location">ダウンロード先を取得できません</string>
@@ -336,19 +334,6 @@
     <string name="settings_download_save_as_cbz">CBZ アーカイブで保存</string>
     <string name="settings_download_archive_metadata">アーカイブのメタデータ</string>
     <string name="settings_download_archive_metadata_summary">アーカイブのダウンロード時に ComicInfo.xml を生成します</string>
-    <string name="settings_download_reload_metadata">メタデータを再読み込み</string>
-    <string name="settings_download_reload_metadata_summary">タグが変更された可能性のあるダウンロード項目の ComicInfo.xml を再生成します</string>
-    <string name="settings_download_reload_metadata_successfully">%d 個の項目を再読み込みしました</string>
-    <string name="settings_download_reload_metadata_failed">メタデータの再読み込みに失敗: %s</string>
-    <string name="settings_download_restore_download_items">ダウンロードタスクを復元</string>
-    <string name="settings_download_restore_download_items_summary">ダウンロードディレクトリのダウンロードタスクを復元します</string>
-    <string name="settings_download_restore_not_found">復元可能なダウンロードが見つかりません</string>
-    <string name="settings_download_restore_failed">復元できませんでした</string>
-    <string name="settings_download_restore_successfully">%d 件のタスクが復元されました</string>
-    <string name="settings_download_clean_redundancy">ダウンロードフォルダの不要なファイルを整理</string>
-    <string name="settings_download_clean_redundancy_summary">ダウンロードディレクトリからダウンロードタスクにない画像ファイルを削除します</string>
-    <string name="settings_download_clean_redundancy_no_redundancy">不要なファイルが見つかりませんでした</string>
-    <string name="settings_download_clean_redundancy_done">%d 件のファイルを削除しました</string>
     <string name="settings_advanced">その他の設定</string>
     <string name="settings_advanced_save_parse_error_body">解析の失敗時に HTML ファイルを保存</string>
     <string name="settings_advanced_save_parse_error_body_summary">HTML ファイルに個人情報が含まれている場合があります</string>
@@ -360,7 +345,6 @@
     <string name="settings_advanced_dump_logcat_to">Logcat のログが「%s」にダンプされました</string>
     <string name="settings_advanced_read_cache_size">読書用キャッシュのサイズ</string>
     <string name="settings_advanced_app_language_title">アプリの言語</string>
-    <string name="settings_advanced_enable_quic">QUIC をサポート</string>
     <string name="settings_advanced_hardware_bitmap_threshold">ハードウェアビットマップ (パフォーマンス向上) のしきい値</string>
     <string name="settings_advanced_hardware_bitmap_threshold_summary">長い画像の読み込みに失敗する場合はこれを減らしてみてください</string>
     <string name="settings_advanced_export_data">データをエクスポート</string>
@@ -610,7 +594,5 @@
     <string name="dark_theme_follow_system">システムに従う</string>
     <string name="dark_theme_off">常に OFF にする</string>
     <string name="dark_theme_on">常に ON にする</string>
-    <string name="blocked_image">ブロックされた画像</string>
-    <string name="show_blocked_image">ブロックされた画像を表示</string>
     <!-- Tachiyomi Reader End-->
 </resources>

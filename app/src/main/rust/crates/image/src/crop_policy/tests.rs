@@ -4,26 +4,18 @@ use anyhow::anyhow;
 // Drive all scenarios through one production monomorph. Separate closure types
 // otherwise give LLVM constant-folded instances with incompatible line counters.
 fn run<'a>(
-    qr: bool,
     dimensions: impl FnOnce() -> Result<(i32, i32)> + 'a,
     detect: impl FnOnce() -> Result<[i32; 4]> + 'a,
 ) -> Result<Option<[i32; 4]>> {
     let dimensions: Box<dyn FnOnce() -> Result<(i32, i32)> + 'a> = Box::new(dimensions);
     let detect: Box<dyn FnOnce() -> Result<[i32; 4]> + 'a> = Box::new(detect);
-    plan_crop(qr, dimensions, detect)
+    plan_crop(dimensions, detect)
 }
 
 #[test]
-fn skips_qr_before_observations_and_elongated_images_before_detection() {
-    assert_eq!(
-        run(true, || panic!("dimensions read"), || panic!("pixels read")).unwrap(),
-        None
-    );
+fn skips_elongated_images_before_detection() {
     for size in [(200, 100), (100, 200), (1, i32::MAX), (i32::MAX, 1)] {
-        assert_eq!(
-            run(false, || Ok(size), || panic!("pixels read")).unwrap(),
-            None
-        );
+        assert_eq!(run(|| Ok(size), || panic!("pixels read")).unwrap(), None);
     }
 }
 
@@ -40,7 +32,7 @@ fn preserves_integer_ratio_and_strict_float_thresholds() {
         ((100, 100), [i32::MIN, 0, i32::MAX, 100], false),
     ] {
         assert_eq!(
-            run(false, || Ok(size), || Ok(rect)).unwrap(),
+            run(|| Ok(size), || Ok(rect)).unwrap(),
             accepted.then_some(rect)
         );
     }
@@ -50,7 +42,6 @@ fn preserves_integer_ratio_and_strict_float_thresholds() {
 fn errors_propagate_without_detection_replay() {
     assert_eq!(
         run(
-            false,
             || Err(anyhow!("dimension failure")),
             || panic!("pixels read")
         )
@@ -60,14 +51,14 @@ fn errors_propagate_without_detection_replay() {
     );
     for size in [(0, 1), (1, 0), (-1, 1), (1, -1)] {
         assert_eq!(
-            run(false, || Ok(size), || panic!("pixels read"))
+            run(|| Ok(size), || panic!("pixels read"))
                 .unwrap_err()
                 .to_string(),
             "Invalid crop dimensions"
         );
     }
     assert_eq!(
-        run(false, || Ok((100, 100)), || Err(anyhow!("pixel failure")))
+        run(|| Ok((100, 100)), || Err(anyhow!("pixel failure")))
             .unwrap_err()
             .to_string(),
         "pixel failure"

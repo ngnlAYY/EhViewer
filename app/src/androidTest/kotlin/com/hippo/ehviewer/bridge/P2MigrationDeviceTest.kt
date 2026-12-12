@@ -38,18 +38,6 @@ class P2MigrationDeviceTest {
       )
     assertEquals(ReaderPageCompletion.ARCHIVE, counters.completion)
     assertEquals(
-      1L,
-      planRecoverySearch(
-          RecoverySearchRequest(cached = false, elapsedMillis = 2999, cacheSize = 128)
-        )
-        .waitMillis,
-    )
-    assertEquals(
-      listOf(1, 0),
-      selectLocalPages(LocalPagesRequest(names = listOf("00000002.jpg", "00000001.JPG", "ignored")))
-        .map { it.sourceIndex },
-    )
-    assertEquals(
       "$" + "m/7-2",
       planCacheKey(CacheKeyRequest(kind = CacheKeyKind.PREVIEW, input = "/cm/t/7-2.webp")),
     )

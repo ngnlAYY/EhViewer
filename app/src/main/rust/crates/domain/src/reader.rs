@@ -32,8 +32,6 @@ pub enum ReaderPageState {
     Queued,
     /// The page source is loading or decoding.
     Loading,
-    /// The decoded page is hidden by the Android content filter.
-    Blocked,
     /// The decoded page is ready for display.
     Ready,
     /// The previous request failed and the page may be prefetched again.
@@ -393,7 +391,7 @@ mod tests {
         let snapshot = snapshot(
             &[
                 ReaderPageState::Ready,
-                ReaderPageState::Blocked,
+                ReaderPageState::Ready,
                 ReaderPageState::Loading,
                 ReaderPageState::Queued,
                 ReaderPageState::Error,

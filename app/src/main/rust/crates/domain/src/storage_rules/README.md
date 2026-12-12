@@ -1,16 +1,13 @@
-# Legacy storage ordering reference
+# Legacy storage retention reference
 
-`legacy_oracle.jsonl` freezes 1,536 deterministic JDK reference cases: 512 each
-for Java String name ordering, stable newest-first file retention and legacy
-recovery candidate ordering/capping. Inputs include duplicate names, raw lone
-surrogates, supplementary characters, signed extreme timestamps, empty arrays,
-zero/negative retention counts and directory/archive identity ties.
+`legacy_oracle.jsonl` freezes 512 deterministic JDK reference cases for stable
+newest-first file retention. Inputs include duplicate timestamps, signed extreme
+timestamps, empty arrays and zero/negative retention counts.
 
-Reference generator reproduces retired Kotlin operations via their JDK
-comparators: directories first then archives, stable `sourceId` sorting, and
-stable descending modification timestamps followed by `index >= maxFiles`.
-It uses only generated observations, no production paths or user data. It is
-never loaded by Android or normal tests.
+Reference generator reproduces the retired Kotlin operation via the JDK
+comparator: stable descending modification timestamps followed by
+`index >= maxFiles`. It uses only generated observations, no production paths
+or user data. It is never loaded by Android or normal tests.
 
 Regenerate/verify from repository root (JDK 17+):
 
@@ -22,6 +19,3 @@ java -cp /tmp/eh-storage-oracle StorageRulesDiffOracle \
 ```
 
 Rust consumes frozen results under `storage_rules::tests::legacy`.
-Classification and malformed/bounded CBOR tests are separate. Device page-name
-Regex observations are deliberately not replaced with a host JDK or Rust
-Unicode case-folding implementation.

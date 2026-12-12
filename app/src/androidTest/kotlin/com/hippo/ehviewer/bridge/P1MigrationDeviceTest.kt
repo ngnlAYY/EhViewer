@@ -81,37 +81,4 @@ class P1MigrationDeviceTest {
       )
     assertEquals("https://exhentai.org/s/abc/-7--2147483648", page.url)
   }
-
-  @Test
-  fun recoveryLookupAndReconciliationRunWithoutHttpOrRoomEffects() {
-    val lookup =
-      planRecoveryEhLookup(
-        RecoveryEhRequest(
-          1,
-          RecoveryEhKind.LOOKUP,
-          token = "012345abcd",
-          title = "123- Name",
-          displayName = "123- Name",
-          hasPageToken = true,
-        )
-      )
-    assertEquals(listOf("pageToken", "storedToken", "title", "gid"), lookup.steps.map { it.kind })
-    val apply =
-      planRecoveryEhLookup(
-        RecoveryEhRequest(
-          1,
-          RecoveryEhKind.APPLY,
-          gid = 123,
-          token = "012345abcd",
-          issues = "MISSING_TOKEN",
-          evidence = "LOCAL",
-          localPages = 3,
-          declaredPages = 3,
-          usablePath = true,
-        )
-      )
-    assertEquals("READY", apply.status)
-    assertEquals("", apply.issues)
-    assertEquals("LOCAL,EH_LOOKUP", apply.evidence)
-  }
 }

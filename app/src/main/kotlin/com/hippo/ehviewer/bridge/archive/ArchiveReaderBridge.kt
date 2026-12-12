@@ -41,17 +41,6 @@ internal interface ArchiveReaderNativeApi {
 
   fun hasUnsafePath(readerHandle: Long): Boolean
 
-  fun recoveryMetadata(
-    readerHandle: Long,
-    kind: Int,
-  ): ByteArray?
-
-  fun inspectRecovery(
-    readerHandle: Long,
-    request: ByteBuffer,
-    requestSize: Int,
-  ): ByteArray
-
   fun extract(
     readerHandle: Long,
     index: Int,
@@ -138,19 +127,6 @@ private constructor(
   fun verify(index: Int): Boolean {
     validateIndex(index)
     return nativeApi.verify(readerHandle, index)
-  }
-
-  fun recoveryMetadata(kind: RecoveryArchiveMetadataKind): ByteArray? {
-    checkOpen()
-    return nativeApi.recoveryMetadata(readerHandle, kind.nativeId)
-  }
-
-  /** Inspects one validated V3 batch without per-entry JNI calls. */
-  fun inspectRecovery(request: ArchiveRecoveryRequest): ArchiveRecoveryBatch {
-    checkOpen()
-    return inspectArchiveRecovery(request) { buffer, size ->
-      nativeApi.inspectRecovery(readerHandle, buffer, size)
-    }
   }
 
   /** Extracts one image into a Java-owned direct buffer after CRC verification. */
@@ -255,17 +231,6 @@ private object JniArchiveReaderNativeApi : ArchiveReaderNativeApi {
 
   override fun hasUnsafePath(readerHandle: Long) = nativeArchiveHasUnsafePathV2(readerHandle)
 
-  override fun recoveryMetadata(
-    readerHandle: Long,
-    kind: Int,
-  ) = nativeArchiveRecoveryMetadataV2(readerHandle, kind)
-
-  override fun inspectRecovery(
-    readerHandle: Long,
-    request: ByteBuffer,
-    requestSize: Int,
-  ) = nativeInspectArchiveRecoveryV3(readerHandle, request, requestSize)
-
   override fun extract(
     readerHandle: Long,
     index: Int,
@@ -321,18 +286,6 @@ private external fun nativeVerifyArchiveEntryV2(
 
 private external fun nativeArchiveHasUnsafePathV2(readerHandle: Long): Boolean
 
-private external fun nativeArchiveRecoveryMetadataV2(
-  readerHandle: Long,
-  kind: Int,
-): ByteArray?
-
-/** Returns one exact-sized CBOR envelope from the Rust recovery batch owner. */
-private external fun nativeInspectArchiveRecoveryV3(
-  readerHandle: Long,
-  request: ByteBuffer,
-  requestSize: Int,
-): ByteArray
-
 /** Fills one Java-owned direct buffer and returns the CRC-verified byte count. */
 private external fun nativeExtractArchiveEntryV2(
   readerHandle: Long,
@@ -349,8 +302,3 @@ private external fun nativeExtractArchiveEntryToFdV2(
 
 /** Idempotently closes one opaque Rust archive reader handle. */
 private external fun nativeCloseArchiveV2(readerHandle: Long): Boolean
-
-internal enum class RecoveryArchiveMetadataKind(internal val nativeId: Int) {
-  SPIDER_INFO(0),
-  COMIC_INFO(1),
-}

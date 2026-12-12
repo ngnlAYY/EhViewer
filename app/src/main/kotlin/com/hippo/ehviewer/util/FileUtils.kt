@@ -17,7 +17,6 @@ package com.hippo.ehviewer.util
 
 import com.ehviewer.core.files.write
 import com.hippo.ehviewer.bridge.files.FileRuleKind
-import com.hippo.ehviewer.bridge.files.StorageOperation
 import com.hippo.ehviewer.bridge.files.StorageRulesRequest
 import com.hippo.ehviewer.bridge.files.planFileRules
 import com.hippo.ehviewer.bridge.files.planStorageRules
@@ -53,7 +52,6 @@ object FileUtils {
       val plan =
         planStorageRules(
           StorageRulesRequest(
-            operation = StorageOperation.CLEANUP,
             modified = files.map { it.lastModified() },
             maxItems = maxFiles,
           )

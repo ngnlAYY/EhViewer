@@ -41,7 +41,6 @@ import com.ehviewer.core.files.toUri
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.coil.AnimatedWebPDrawable
 import com.hippo.ehviewer.coil.BitmapImageWithExtraInfo
-import com.hippo.ehviewer.coil.detectQrCode
 import com.hippo.ehviewer.coil.hardwareThreshold
 import com.hippo.ehviewer.coil.maybeCropBorder
 import com.hippo.ehviewer.jni.prepareGifSourceOwned
@@ -65,12 +64,6 @@ class Image private constructor(image: CoilImage, src: ImageSource) {
   fun unpin() = (refcnt.decrementAndFetch() == 0).also { if (it) recycle() }
 
   val intrinsicSize = with(image) { IntSize(width, height) }
-  val hasQrCode =
-    when (image) {
-      is BitmapImageWithExtraInfo -> image.hasQrCode
-      else -> false
-    }
-
   var innerImage: CoilImage? =
     when (image) {
       is BitmapImageWithExtraInfo -> image.image
@@ -113,9 +106,7 @@ class Image private constructor(image: CoilImage, src: ImageSource) {
         SizeResolver(Size(targetSize, targetSize))
       }
 
-    private suspend fun Either<ByteBufferSource, PathSource>.decodeCoil(
-      checkExtraneousAds: Boolean
-    ): CoilImage {
+    private suspend fun Either<ByteBufferSource, PathSource>.decodeCoil(): CoilImage {
       val request =
         with(appCtx) {
           imageRequest {
@@ -128,7 +119,6 @@ class Image private constructor(image: CoilImage, src: ImageSource) {
             allowHardware(false)
             hardwareThreshold(Settings.hardwareBitmapThreshold.value)
             maybeCropBorder(Settings.cropBorder.value)
-            detectQrCode(checkExtraneousAds)
             memoryCachePolicy(CachePolicy.DISABLED)
           }
         }
@@ -138,14 +128,11 @@ class Image private constructor(image: CoilImage, src: ImageSource) {
       }
     }
 
-    private suspend fun decodePreparedGif(
-      source: ByteArray,
-      checkExtraneousAds: Boolean,
-    ): Image {
+    private suspend fun decodePreparedGif(source: ByteArray): Image {
       val prepared = byteBufferSource(ByteBuffer.wrap(source)) {}
       val image =
         try {
-          prepared.left().decodeCoil(checkExtraneousAds)
+          prepared.left().decodeCoil()
         } catch (failure: Throwable) {
           prepared.close()
           throw failure
@@ -153,7 +140,7 @@ class Image private constructor(image: CoilImage, src: ImageSource) {
       return Image(image, prepared)
     }
 
-    suspend fun decode(src: ImageSource, checkExtraneousAds: Boolean = false): Image {
+    suspend fun decode(src: ImageSource): Image {
       val useGifWorkaround = shouldUseGifWorkaround(Build.VERSION.SDK_INT)
       val image =
         when (src) {
@@ -165,16 +152,16 @@ class Image private constructor(image: CoilImage, src: ImageSource) {
                 }
               if (prepared != null) {
                 src.close()
-                return decodePreparedGif(prepared, checkExtraneousAds)
+                return decodePreparedGif(prepared)
               }
             }
-            src.right().decodeCoil(checkExtraneousAds)
+            src.right().decodeCoil()
           }
           is ByteBufferSource -> {
             if (useGifWorkaround) {
               rewriteGifSource(src.source)
             }
-            src.left().decodeCoil(checkExtraneousAds)
+            src.left().decodeCoil()
           }
         }
       return Image(image, src)
@@ -209,10 +196,7 @@ inline fun byteBufferSource(buffer: ByteBuffer, crossinline release: () -> Unit)
 external fun detectBorder(bitmap: Bitmap): IntArray
 
 /** Returns an accepted Rust crop, or null when the original image must be kept. */
-external fun detectCropV1(bitmap: Bitmap, hasQrCode: Boolean): IntArray?
-
-/** Returns whether the host-tested Rust finder-pattern algorithm detects a QR code. */
-external fun hasQrCode(bitmap: Bitmap): Boolean
+external fun detectCropV1(bitmap: Bitmap): IntArray?
 
 /**
  * Copies the [dst] sized region of [src] at ([x], [y]) into the hardware-buffer origin.

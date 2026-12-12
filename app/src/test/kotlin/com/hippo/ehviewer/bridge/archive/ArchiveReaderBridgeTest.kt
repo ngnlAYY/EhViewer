@@ -164,17 +164,6 @@ class ArchiveReaderBridgeTest {
 
     override fun hasUnsafePath(readerHandle: Long) = false
 
-    override fun recoveryMetadata(
-      readerHandle: Long,
-      kind: Int,
-    ): ByteArray? = null
-
-    override fun inspectRecovery(
-      readerHandle: Long,
-      request: ByteBuffer,
-      requestSize: Int,
-    ): ByteArray = error("V2 characterization never invokes recovery batches")
-
     override fun extract(
       readerHandle: Long,
       index: Int,

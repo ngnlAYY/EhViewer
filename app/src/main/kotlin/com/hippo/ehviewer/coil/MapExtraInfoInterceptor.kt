@@ -9,21 +9,20 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 
 data class BitmapImageWithExtraInfo(
-    val image: BitmapImage,
-    val rect: IntRect = IntRect(0, 0, image.width, image.height),
-    val hasQrCode: Boolean = false,
+  val image: BitmapImage,
+  val rect: IntRect = IntRect(0, 0, image.width, image.height),
 ) : Image by image
 
 object MapExtraInfoInterceptor : Interceptor {
-    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-        val result = chain.proceed()
-        val needMap = with(chain.request) { maybeCropBorder || detectQrCode || !allowHardware }
-        if (needMap && result is SuccessResult) {
-            val image = result.image
-            if (image is BitmapImage) {
-                return result.copy(image = BitmapImageWithExtraInfo(image))
-            }
-        }
-        return result
+  override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+    val result = chain.proceed()
+    val needMap = with(chain.request) { maybeCropBorder || !allowHardware }
+    if (needMap && result is SuccessResult) {
+      val image = result.image
+      if (image is BitmapImage) {
+        return result.copy(image = BitmapImageWithExtraInfo(image))
+      }
     }
+    return result
+  }
 }

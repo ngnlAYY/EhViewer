@@ -41,9 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import coil3.BitmapImage
 import coil3.DrawableImage
-import coil3.compose.AsyncImagePainter
-import coil3.compose.SubcomposeAsyncImage
-import coil3.compose.SubcomposeAsyncImageContent
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.unreachable
@@ -56,173 +53,166 @@ import com.hippo.ehviewer.gallery.PageStatus
 import com.hippo.ehviewer.gallery.progressObserved
 import com.hippo.ehviewer.gallery.statusObserved
 import com.hippo.ehviewer.image.Image
-import com.hippo.ehviewer.util.AdsPlaceholderFile
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.drop
 
 @Composable
 fun PagerItem(
-    page: Page,
-    pageLoader: PageLoader,
-    contentScale: ContentScale,
-    modifier: Modifier = Modifier,
-    contentModifier: Modifier = Modifier,
+  page: Page,
+  pageLoader: PageLoader,
+  contentScale: ContentScale,
+  modifier: Modifier = Modifier,
+  contentModifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(Unit) {
+  LaunchedEffect(Unit) {
+    pageLoader.request(page.index)
+    // In case page loader restart
+    page.statusFlow.drop(1).collect {
+      if (page.statusFlow.value == PageStatus.Queued) {
         pageLoader.request(page.index)
-        // In case page loader restart
-        page.statusFlow.drop(1).collect {
-            if (page.statusFlow.value == PageStatus.Queued) {
-                pageLoader.request(page.index)
-            }
-        }
+      }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            pageLoader.cancelRequest(page.index)
-        }
+  }
+  DisposableEffect(Unit) {
+    onDispose {
+      pageLoader.cancelRequest(page.index)
     }
-    val defaultError = stringResource(id = R.string.decode_image_error)
-    when (val state = page.statusObserved) {
-        is PageStatus.Queued, is PageStatus.Loading -> {
-            Box(
-                modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT),
-                contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                    targetState = state is PageStatus.Loading,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "progressState",
-                ) { determinate ->
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = state.progressObserved,
-                        animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
-                        label = "progress",
-                    )
-                    if (determinate) {
-                        CircularWavyProgressIndicator(progress = { animatedProgress })
-                    } else {
-                        CircularWavyProgressIndicator()
-                    }
-                }
-            }
-        }
-        is PageStatus.Ready -> {
-            val image = state.image
-            var painter by remember { mutableStateOf<Painter?>(null) }
-            LaunchedEffect(image) {
-                if (image.pin()) {
-                    painter = image.toPainter()
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        if (image.unpin()) {
-                            pageLoader.notifyPageWait(page.index)
-                        }
-                    }
-                }
-            }
-            painter?.let { painter ->
-                val drawable = (painter as? DrawablePainter)?.drawable
-                val grayScale by Settings.grayScale.collectAsState()
-                val invert by Settings.invertedColors.collectAsState()
-                Image(
-                    // DrawablePainter <: RememberObserver
-                    painter = remember(painter) { painter },
-                    contentDescription = null,
-                    modifier = Modifier.thenIf(drawable is Animatable) {
-                        onVisibilityChanged(minDurationMs = 33, minFractionVisible = 0.5f) {
-                            drawable!!.setVisible(it, false)
-                        }
-                    }.then(contentModifier).fillMaxSize(),
-                    contentScale = contentScale,
-                    colorFilter = when {
-                        grayScale && invert -> grayScaleAndInvertFilter
-                        grayScale -> grayScaleFilter
-                        invert -> invertFilter
-                        else -> null
-                    },
-                )
-            } ?: Spacer(modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT))
-        }
-        is PageStatus.Blocked -> {
-            AdsPlaceholder(
-                modifier = modifier.fillMaxSize(),
-                contentScale = if (contentScale == ContentScale.Inside) ContentScale.Fit else contentScale,
+  }
+  val defaultError = stringResource(id = R.string.decode_image_error)
+  when (val state = page.statusObserved) {
+    is PageStatus.Queued,
+    is PageStatus.Loading -> {
+      Box(
+        modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT),
+        contentAlignment = Alignment.Center,
+      ) {
+        AnimatedContent(
+          targetState = state is PageStatus.Loading,
+          transitionSpec = { fadeIn() togetherWith fadeOut() },
+          label = "progressState",
+        ) { determinate ->
+          val animatedProgress by
+            animateFloatAsState(
+              targetValue = state.progressObserved,
+              animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
+              label = "progress",
             )
+          if (determinate) {
+            CircularWavyProgressIndicator(progress = { animatedProgress })
+          } else {
+            CircularWavyProgressIndicator()
+          }
         }
-        is PageStatus.Error -> {
-            Box(modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT)) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = state.message ?: defaultError,
-                        modifier = Modifier.padding(8.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Button(
-                        onClick = { pageLoader.retryPage(page.index) },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.padding(8.dp),
-                    ) {
-                        Text(text = stringResource(id = R.string.action_retry))
-                    }
-                }
-            }
-        }
+      }
     }
+    is PageStatus.Ready -> {
+      val image = state.image
+      var painter by remember { mutableStateOf<Painter?>(null) }
+      LaunchedEffect(image) {
+        if (image.pin()) {
+          painter = image.toPainter()
+          try {
+            awaitCancellation()
+          } finally {
+            if (image.unpin()) {
+              pageLoader.notifyPageWait(page.index)
+            }
+          }
+        }
+      }
+      painter?.let { painter ->
+        val drawable = (painter as? DrawablePainter)?.drawable
+        val grayScale by Settings.grayScale.collectAsState()
+        val invert by Settings.invertedColors.collectAsState()
+        Image(
+          // DrawablePainter <: RememberObserver
+          painter = remember(painter) { painter },
+          contentDescription = null,
+          modifier =
+            Modifier.thenIf(drawable is Animatable) {
+                onVisibilityChanged(minDurationMs = 33, minFractionVisible = 0.5f) {
+                  drawable!!.setVisible(it, false)
+                }
+              }
+              .then(contentModifier)
+              .fillMaxSize(),
+          contentScale = contentScale,
+          colorFilter =
+            when {
+              grayScale && invert -> grayScaleAndInvertFilter
+              grayScale -> grayScaleFilter
+              invert -> invertFilter
+              else -> null
+            },
+        )
+      } ?: Spacer(modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT))
+    }
+    is PageStatus.Error -> {
+      Box(modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT)) {
+        Column(
+          modifier = Modifier.align(Alignment.Center),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Text(
+            text = state.message ?: defaultError,
+            modifier = Modifier.padding(8.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          Button(
+            onClick = { pageLoader.retryPage(page.index) },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.padding(8.dp),
+          ) {
+            Text(text = stringResource(id = R.string.action_retry))
+          }
+        }
+      }
+    }
+  }
 }
 
-private fun Image.toPainter() = when (val image = innerImage) {
+private fun Image.toPainter() =
+  when (val image = innerImage) {
     is BitmapImage -> BitmapPainter(image.bitmap, intrinsicSize.toSize())
     is DrawableImage -> DrawablePainter(image.drawable)
     else -> unreachable()
-}
+  }
 
 private const val DEFAULT_ASPECT = 1 / 1.4125f
 
-private val invertMatrix = ColorMatrix(
+private val invertMatrix =
+  ColorMatrix(
     floatArrayOf(
-        -1f, 0f, 0f, 0f, 255f,
-        0f, -1f, 0f, 0f, 255f,
-        0f, 0f, -1f, 0f, 255f,
-        0f, 0f, 0f, 1f, 0f,
-    ),
-)
+      -1f,
+      0f,
+      0f,
+      0f,
+      255f,
+      0f,
+      -1f,
+      0f,
+      0f,
+      255f,
+      0f,
+      0f,
+      -1f,
+      0f,
+      255f,
+      0f,
+      0f,
+      0f,
+      1f,
+      0f,
+    )
+  )
 private val grayScaleMatrix = ColorMatrix().apply { setToSaturation(0f) }
-private val grayScaleAndInvertMatrix = ColorMatrix().also { mtx ->
+private val grayScaleAndInvertMatrix =
+  ColorMatrix().also { mtx ->
     mtx.setToSaturation(0f)
     mtx *= invertMatrix
-}
+  }
 
 private val grayScaleFilter = ColorFilter.colorMatrix(grayScaleMatrix)
 private val invertFilter = ColorFilter.colorMatrix(invertMatrix)
 private val grayScaleAndInvertFilter = ColorFilter.colorMatrix(grayScaleAndInvertMatrix)
-
-@Composable
-fun AdsPlaceholder(
-    modifier: Modifier = Modifier,
-    contentScale: ContentScale,
-) = SubcomposeAsyncImage(
-    model = AdsPlaceholderFile,
-    contentDescription = null,
-    modifier = modifier,
-    contentScale = contentScale,
-) {
-    val placeholderState by painter.state.collectAsState()
-    if (placeholderState is AsyncImagePainter.State.Success) {
-        SubcomposeAsyncImageContent()
-    } else {
-        Box(
-            modifier = Modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (placeholderState is AsyncImagePainter.State.Error) {
-                Text(text = stringResource(id = R.string.blocked_image))
-            }
-        }
-    }
-}

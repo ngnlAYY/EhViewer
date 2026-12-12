@@ -16,7 +16,6 @@ import kotlinx.serialization.encodeToByteArray
 internal enum class ReaderPolicyKind {
   @SerialName("memory") MEMORY,
   @SerialName("pageTransition") PAGE_TRANSITION,
-  @SerialName("ads") ADS,
   @SerialName("quota") QUOTA,
   @SerialName("speedLevel") SPEED_LEVEL,
 }
@@ -58,9 +57,6 @@ internal data class ReaderPolicyRequest(
   val downloaded: Int? = null,
   val oldState: ReaderSpiderState? = null,
   val newState: ReaderSpiderState? = null,
-  val index: Int? = null,
-  val enabled: Boolean? = null,
-  val tags: List<String>? = null,
   val url: String? = null,
   val level: Int? = null,
 )
@@ -76,8 +72,6 @@ internal data class ReaderPolicyPlan(
   val downloaded: Int? = null,
   val notification: ReaderPageNotification? = null,
   val completion: ReaderPageCompletion? = null,
-  val detect: Boolean? = null,
-  val hasAds: Boolean? = null,
   val exceeded: Boolean? = null,
   val kibPerSecond: Int? = null,
 )
@@ -108,8 +102,6 @@ internal fun planReaderPolicy(
       plan.downloaded,
       plan.notification,
       plan.completion,
-      plan.detect,
-      plan.hasAds,
       plan.exceeded,
       plan.kibPerSecond,
     )
@@ -162,17 +154,13 @@ internal fun planReaderPolicy(
         }
         setOf(3, 4, 5, 6)
       }
-      ReaderPolicyKind.ADS -> {
-        require(plan.detect != null && plan.hasAds != null) { "Invalid reader advertisement plan" }
-        setOf(7, 8)
-      }
       ReaderPolicyKind.QUOTA -> {
         require(plan.exceeded != null) { "Invalid reader quota plan" }
-        setOf(9)
+        setOf(7)
       }
       ReaderPolicyKind.SPEED_LEVEL -> {
         require(plan.kibPerSecond != null && plan.kibPerSecond >= 0) { "Invalid speed threshold" }
-        setOf(10)
+        setOf(8)
       }
     }
   require(fields.indices.all { (fields[it] != null) == (it in required) }) {

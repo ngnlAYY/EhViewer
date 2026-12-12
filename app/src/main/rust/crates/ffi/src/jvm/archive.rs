@@ -11,19 +11,19 @@ use jni::JNIEnv;
 use jni::objects::{JByteArray, JByteBuffer};
 use jni::objects::{JClass, JIntArray, JObjectArray, JString};
 #[cfg(target_os = "android")]
-use jni::sys::{JNI_TRUE, jboolean, jbyteArray, jstring};
+use jni::sys::{JNI_TRUE, jboolean, jstring};
 use jni::sys::{jint, jlong};
 use jni_fn::jni_fn;
 
 use super::jni_throwing;
 #[cfg(target_os = "android")]
-use super::{decode_request, deref_direct_bytebuffer, deref_mut_direct_bytebuffer};
+use super::deref_mut_direct_bytebuffer;
 
 #[cfg(any(target_os = "android", all(test, feature = "jvm")))]
 mod archive_native;
 
 #[cfg(target_os = "android")]
-use archive_native::{ARCHIVE_READER_REGISTRY, RecoveryMetadataKind};
+use archive_native::ARCHIVE_READER_REGISTRY;
 
 /// Writes one application-generated CBZ through `eh_archive` V1.
 ///
@@ -212,7 +212,7 @@ pub fn nativeArchiveEntryNameV2(
     })
 }
 
-/// Decodes one V2 image to a Rust sink so recovery can prove it is readable.
+/// Decodes one V2 image to a Rust sink so callers can prove it is readable.
 #[cfg(target_os = "android")]
 #[jni_fn("com.hippo.ehviewer.bridge.archive.ArchiveReaderBridgeKt")]
 pub fn nativeVerifyArchiveEntryV2(
@@ -224,37 +224,6 @@ pub fn nativeVerifyArchiveEntryV2(
     jni_throwing(&mut env, |_| {
         ARCHIVE_READER_REGISTRY.verify_entry(reader_handle, archive_entry_index(index)?)?;
         Ok(JNI_TRUE)
-    })
-}
-
-/// Returns one bounded V3 recovery batch from the same V2 opaque handle.
-///
-/// The codec retains the expected cursor/readability state, validates the request
-/// before decoding, and contains failures without exporting filenames in errors.
-#[cfg(target_os = "android")]
-#[jni_fn("com.hippo.ehviewer.bridge.archive.ArchiveReaderBridgeKt")]
-pub fn nativeInspectArchiveRecoveryV3(
-    mut env: JNIEnv<'_>,
-    _: JClass<'_>,
-    reader_handle: jlong,
-    request_buffer: JByteBuffer<'_>,
-    request_size: jint,
-) -> jbyteArray {
-    jni_throwing(&mut env, |env| {
-        ensure!(
-            request_size <= 256,
-            "Archive recovery request exceeds wire limit"
-        );
-        let input = deref_direct_bytebuffer(env, &request_buffer)?;
-        let request = decode_request(input, request_size)?;
-        let batch = ARCHIVE_READER_REGISTRY.inspect_recovery_batch(reader_handle, &request)?;
-        let envelope = eh_domain::contracts::ApiEnvelope::ok(3, "archiveRecovery", batch);
-        let bytes = serde_cbor::to_vec(&envelope)?;
-        ensure!(
-            bytes.len() <= 3 * 1024 * 1024,
-            "Archive recovery response exceeds wire limit"
-        );
-        Ok(env.byte_array_from_slice(&bytes)?.into_raw())
     })
 }
 
@@ -272,28 +241,6 @@ pub fn nativeArchiveHasUnsafePathV2(
         } else {
             0
         })
-    })
-}
-
-/// Extracts one bounded recovery sidecar, or returns null when it is absent.
-#[cfg(target_os = "android")]
-#[jni_fn("com.hippo.ehviewer.bridge.archive.ArchiveReaderBridgeKt")]
-pub fn nativeArchiveRecoveryMetadataV2(
-    mut env: JNIEnv<'_>,
-    _: JClass<'_>,
-    reader_handle: jlong,
-    kind: jint,
-) -> jbyteArray {
-    jni_throwing(&mut env, |env| {
-        let kind = match kind {
-            0 => RecoveryMetadataKind::SpiderInfo,
-            1 => RecoveryMetadataKind::ComicInfo,
-            _ => anyhow::bail!("Unknown recovery metadata kind"),
-        };
-        match ARCHIVE_READER_REGISTRY.recovery_metadata(reader_handle, kind)? {
-            Some(bytes) => Ok(env.byte_array_from_slice(&bytes)?.into_raw()),
-            None => Ok(std::ptr::null_mut()),
-        }
     })
 }
 

@@ -182,26 +182,13 @@ jobs:
             com.hippo.ehviewer.bridge.archive.ComicInfoPolicyBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data
 
-      - name: Storage Rules and Recovery Scan Host JNI Smoke Test
+      - name: Storage Rules Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |
           javac -d target/jni-probe \
-            ../../../../scripts/fixtures/StorageRulesJniSmoke.java \
-            ../../../../scripts/fixtures/RecoveryScanJniSmoke.java
+            ../../../../scripts/fixtures/StorageRulesJniSmoke.java
           java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
             com.hippo.ehviewer.bridge.files.StorageRulesBridgeKt \
-            target/jni-probe/libehviewer-host.so crates/domain/test_data
-          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
-            com.hippo.ehviewer.bridge.download.RecoveryScanBridgeKt \
-            target/jni-probe/libehviewer-host.so crates/domain/test_data
-
-      - name: Recovery Directory Host JNI Smoke Test
-        working-directory: ./app/src/main/rust
-        run: |
-          javac -d target/jni-probe \
-            ../../../../scripts/fixtures/RecoveryDirectoryJniSmoke.java
-          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
-            com.hippo.ehviewer.bridge.download.RecoveryDirectoryBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data
 
       - name: Backup Import Host JNI Smoke Test
@@ -254,19 +241,19 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/jvm/|/jvm\.rs$|/health\.rs$|' \
               '/webp\.rs$|/lib\.rs$)')" \
             --lcov \
@@ -282,19 +269,19 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/jvm/|/jvm\.rs$|/codec\.rs$|/' \
               'webp\.rs$|/lib\.rs$)')" \
             --lcov \
@@ -315,28 +302,8 @@ jobs:
       - name: P4 Critical Owner Coverage
         run: python3 scripts/check_p4_coverage.py
 
-      - name: Archive Recovery Batch Coverage
-        run: |
-          python3 - <<'PY'
-          from scripts.check_p3_coverage import main
-          main((
-              ('eh_archive', 'recovery_batch',
-               'crates/archive/src/recovery_batch.rs'),
-          ), 'p5')
-          PY
-
       - name: Follow-up Owner Coverage
         run: python3 -B scripts/check_followup_coverage.py
-
-      - name: Recovery Directory Coverage
-        run: |
-          python3 - <<'PY'
-          from scripts.check_p3_coverage import main
-          main((
-              ('eh_domain', 'recovery_directory',
-               'crates/domain/src/recovery_directory.rs'),
-          ), 'p5')
-          PY
 
       - name: Backup Import Owner Coverage
         run: |
@@ -374,19 +341,19 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/download/tests\.rs$|/downloa' \
               'd/progress/tests\.rs$|/reader/fetch/tests\.rs$)')" \
             --lcov \
@@ -402,26 +369,26 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/comic_info\.rs' \
               '$|/contracts\.rs$|/daily\.rs$|/download/|/downlo' \
               'ad\.rs$|/download_catalog\.rs$|/gallery_rules\.r' \
-              's$|/library\.rs$|/reader/|/reader\.rs$|/recovery' \
-              '\.rs$|/search\.rs$|/session/|/session\.rs$|/sett' \
+              's$|/library\.rs$|/reader/|/reader\.rs$|' \
+              '/search\.rs$|/session/|/session\.rs$|/sett' \
               'ings\.rs$|/lib\.rs$)')" \
             --lcov \
             --output-path target/llvm-cov/eh-domain-gallery-filter.lcov \
@@ -437,26 +404,26 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/comic_info\.rs' \
               '$|/contracts\.rs$|/daily\.rs$|/download/|/downlo' \
               'ad\.rs$|/download_catalog\.rs$|/gallery_filter\.' \
-              'rs$|/library\.rs$|/reader/|/reader\.rs$|/recover' \
-              'y\.rs$|/search\.rs$|/session/|/session\.rs$|/set' \
+              'rs$|/library\.rs$|/reader/|/reader\.rs$|' \
+              '/search\.rs$|/session/|/session\.rs$|/set' \
               'tings\.rs$|/lib\.rs$)')" \
             --lcov \
             --output-path target/llvm-cov/eh-domain-gallery-rules.lcov \
@@ -472,21 +439,21 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/download/tests' \
               '\.rs$|/download/progress/tests\.rs$|/download/pr' \
               'ogress\.rs$|/reader/|/reader\.rs$|/session/|/ses' \
@@ -504,21 +471,21 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/download/tests' \
               '\.rs$|/download/progress/tests\.rs$|/download\.r' \
               's$|/reader/|/reader\.rs$|/session/|/session\.rs$' \
@@ -536,21 +503,21 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/contracts\.rs$' \
               '|/download/|/download\.rs$|/reader/fetch\.rs$|/r' \
               'eader/fetch/tests\.rs$|/session/|/session\.rs$|/' \
@@ -568,21 +535,21 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/contracts\.rs$' \
               '|/download/|/download\.rs$|/reader\.rs$|/reader/' \
               'fetch/tests\.rs$|/session/|/session\.rs$|/lib\.r' \
@@ -600,21 +567,21 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/contracts\.rs$' \
               '|/download/|/download\.rs$|/reader/|/reader\.rs$' \
               '|/session/lifecycle\.rs$|/lib\.rs$)')" \
@@ -631,21 +598,21 @@ jobs:
           cargo llvm-cov --package eh_domain \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/contracts\.rs$' \
               '|/download/|/download\.rs$|/reader/|/reader\.rs$' \
               '|/session\.rs$|/lib\.rs$)')" \
@@ -666,35 +633,6 @@ jobs:
             --fail-under-lines 95 \
             --fail-under-functions 95
 
-      - name: Archive Recovery Policy Coverage
-        working-directory: ./app/src/main/rust
-        run: |
-          cargo llvm-cov clean --workspace
-          mkdir -p target/llvm-cov
-          cargo llvm-cov --package eh_archive \
-            --lib \
-            --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
-              '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
-              '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
-              '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
-              '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
-              '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
-              'ache_keys(/|\.rs$)|/lib\.rs$|/reader\.rs$|/write' \
-              'r\.rs$)')" \
-            --lcov \
-            --output-path target/llvm-cov/eh-archive-recovery.lcov \
-            --fail-under-lines 95 \
-            --fail-under-functions 95 \
-            -- recovery::tests::
-
       - name: Archive Reader Coverage
         working-directory: ./app/src/main/rust
         run: |
@@ -702,19 +640,19 @@ jobs:
           cargo llvm-cov --package eh_archive \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/lib\.rs$|/writer\.rs$)')" \
             --lcov \
             --output-path target/llvm-cov/eh-archive-reader.lcov \
@@ -729,19 +667,19 @@ jobs:
           cargo llvm-cov --package eh_archive \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/lib\.rs$|/reader\.rs$)')" \
             --lcov \
             --output-path target/llvm-cov/eh-archive-writer.lcov \
@@ -768,21 +706,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
-              'ache_keys(/|\.rs$)|/border\.rs$|/pixel\.rs$|/qr' \
-              '\.rs$|/region\.rs$|/lib\.rs$)')" \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
+              'ache_keys(/|\.rs$)|/border\.rs$|/pixel\.rs$|' \
+              '/region\.rs$|/lib\.rs$)')" \
             --lcov \
             --output-path target/llvm-cov/eh-image-gif.lcov \
             --fail-under-lines 95 \
@@ -797,21 +735,21 @@ jobs:
           cargo llvm-cov --package eh_image \
             --lib \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/border\.rs$|/gif\.rs$|/pixel' \
-              '\.rs$|/qr\.rs$|/lib\.rs$)')" \
+              '\.rs$|/lib\.rs$)')" \
             --lcov \
             --output-path target/llvm-cov/eh-image-region.lcov \
             --fail-under-lines 95 \
@@ -825,21 +763,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/gallery/|/read' \
               'er/|/gallery\.rs$|/reader\.rs$|/home\.rs$|/news' \
               '\.rs$|/user_config\.rs$|/torrent\.rs$|/html\.rs$' \
@@ -857,21 +795,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -899,21 +837,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -941,21 +879,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -983,21 +921,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/reader\.rs$|/gallery/archive\.rs$|/' \
               'gallery/archive_request\.rs$|/gallery/comment_vo' \
@@ -1025,21 +963,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1067,21 +1005,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1111,21 +1049,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1154,21 +1092,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/reader\.rs$|/gallery/archive\.rs$|/' \
               'gallery/archive_request\.rs$|/gallery/comment_vo' \
@@ -1198,21 +1136,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/reader\.rs$|/gallery/(archive|comme' \
               'nt_vote|comments|detail|favorite_note|favorite_m' \
@@ -1235,21 +1173,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive_request\.rs$|/galle' \
               'ry/comment_vote\.rs$|/gallery/comments\.rs$|/gal' \
@@ -1277,21 +1215,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1319,21 +1257,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comments\.rs$|/gallery/' \
@@ -1361,21 +1299,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1403,21 +1341,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1445,21 +1383,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1487,21 +1425,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1529,21 +1467,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1571,21 +1509,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/reader/' \
               '|/auth\.rs$|/gallery/archive\.rs$|/gallery/archi' \
               've_request\.rs$|/gallery/comment_vote\.rs$|/gall' \
@@ -1613,21 +1551,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/gallery' \
               '/|/auth\.rs$|/gallery\.rs$|/reader/mpv\.rs$|/rea' \
               'der\.rs$|/home\.rs$|/news\.rs$|/user_config\.rs$' \
@@ -1646,21 +1584,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/gallery' \
               '/|/auth\.rs$|/gallery\.rs$|/reader/page\.rs$|/re' \
               'ader\.rs$|/home\.rs$|/news\.rs$|/torrent\.rs$|/u' \
@@ -1679,21 +1617,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/gallery' \
               '/|/reader/|/auth\.rs$|/gallery\.rs$|/reader\.rs$' \
               '|/news\.rs$|/user_config\.rs$|/torrent\.rs$|/htm' \
@@ -1711,21 +1649,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/gallery' \
               '/|/reader/|/auth\.rs$|/gallery\.rs$|/reader\.rs$' \
               '|/home\.rs$|/user_config\.rs$|/torrent\.rs$|/htm' \
@@ -1743,21 +1681,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/gallery' \
               '/|/reader/|/auth\.rs$|/gallery\.rs$|/reader\.rs$' \
               '|/home\.rs$|/news\.rs$|/torrent\.rs$|/html\.rs$|' \
@@ -1775,21 +1713,21 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/gallery_enrichment(/|\.rs$)|' \
-              '/recovery_eh_lookup(/|\.rs$)|/tag_translation(/|' \
+              '/tag_translation(/|' \
               '\.rs$)|/gallery/request(/|\.rs$)|/auth/|/gallery' \
               '/|/reader/|/auth\.rs$|/gallery\.rs$|/reader\.rs$' \
               '|/home\.rs$|/news\.rs$|/user_config\.rs$|/html\.' \
@@ -1808,19 +1746,19 @@ jobs:
             --lib \
             --all-features \
             --ignore-filename-regex "$(printf '%s' \
-              '(/recovery_mapping(/|\.rs$)|/download_files(/|\.rs$)|' \
+              '(/download_files(/|\.rs$)|' \
               '/comment_display(/|\.rs$)|/crop_policy(/|\.rs$)|' \
-              '/update_package(/|\.rs$)|/recovery_directory(/|\.rs$)|/backup_import(/|' \
+              '/update_package(/|\.rs$)|/backup_import(/|' \
               '\.rs$)|/download_metadata(/|\.rs$)|/update_polic' \
-              'y(/|\.rs$)|/updater(/|\.rs$)|/recovery_scan(/|\.' \
-              'rs$)|/storage_rules(/|\.rs$)|/comic_info_policy(' \
+              'y(/|\.rs$)|/updater(/|\.rs$)|' \
+              '/storage_rules(/|\.rs$)|/comic_info_policy(' \
               '/|\.rs$)|/bbcode(/|\.rs$)|/crates/codec_limits/|' \
               '/vendor/|/webp(/|\.rs$)|/production_tar(/|\.rs$)' \
               '|/archive_filters(/|\.rs$)|/production_zip(/|\.r' \
-              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|/r' \
-              'ecovery_batch(/|\.rs$)|/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/recovery_persistence(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
-              'transfer_speed(/|\.rs$)|/recovery_search(/|\.rs$' \
-              ')|/spider_info(/|\.rs$)|/local_pages(/|\.rs$)|/c' \
+              's$)|/file_rules(/|\.rs$)|/text_spans(/|\.rs$)|' \
+              '/download_startup(/|\.rs$)|/catalog_state(/|\.rs$)|/label_rules(/|\.rs$)|/entry_actions(/|\.rs$)|/quick_search(/|\.rs$)|/list_order(/|\.rs$)|/favorite_batch(/|\.rs$)|/reader_navigation(/|\.rs$)|/thumbnail_flow(/|\.rs$)|/preview_paging(/|\.rs$)|/gallery_actions(/|\.rs$)|/display_rules(/|\.rs$)|/reader_policy(/|\.rs$)|/' \
+              'transfer_speed(/|\.rs$)|' \
+              '/spider_info(/|\.rs$)|/c' \
               'ache_keys(/|\.rs$)|/jvm/|/jvm\.rs$|/codec\.rs$|/' \
               'health\.rs$|/lib\.rs$)')" \
             --lcov \
@@ -1984,15 +1922,6 @@ jobs:
           diff -u \
             app/src/main/rust/crates/ffi/archive-v2-symbols.txt \
             app/build/android-archive-v2-symbols.txt
-          grep \
-            "$(printf '%s' \
-              '^Java_com_hippo_ehviewer_bridge_archive_ArchiveR' \
-              'eaderBridgeKt_.*V3$')" \
-            app/build/android-java-symbols.txt \
-            > app/build/android-archive-v3-symbols.txt
-          diff -u \
-            app/src/main/rust/crates/ffi/archive-v3-symbols.txt \
-            app/build/android-archive-v3-symbols.txt
           grep '^Java_com_hippo_ehviewer_jni_HashKt_sha1$' \
             app/build/android-java-symbols.txt \
             > app/build/android-compat-symbols.txt
@@ -2011,7 +1940,6 @@ jobs:
           cat \
             app/src/main/rust/crates/ffi/jvm-v1-symbols.txt \
             app/src/main/rust/crates/ffi/archive-v2-symbols.txt \
-            app/src/main/rust/crates/ffi/archive-v3-symbols.txt \
             app/src/main/rust/crates/ffi/jvm-compat-symbols.txt \
             app/src/main/rust/crates/ffi/android-image-symbols.txt \
             | sort -u \

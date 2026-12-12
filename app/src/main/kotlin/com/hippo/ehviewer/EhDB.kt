@@ -27,7 +27,6 @@ import com.ehviewer.core.database.model.DownloadArtist
 import com.ehviewer.core.database.model.DownloadDirname
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.database.model.DownloadLabel
-import com.ehviewer.core.database.model.DownloadRecoveryCandidate
 import com.ehviewer.core.database.model.Filter
 import com.ehviewer.core.database.model.GalleryEntity
 import com.ehviewer.core.database.model.HistoryInfo
@@ -39,7 +38,6 @@ import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.sendTo
 import com.ehviewer.core.model.GalleryInfo
 import com.hippo.ehviewer.bridge.DatabaseSearchQueryRequest
-import com.hippo.ehviewer.bridge.download.RustRecoveryMergePolicy
 import com.hippo.ehviewer.bridge.download.projectDownloadStartupStates
 import com.hippo.ehviewer.bridge.resolveDatabaseSearchQuery
 import com.hippo.ehviewer.bridge.resolveQuickSearchImport
@@ -86,50 +84,6 @@ object EhDB {
     putGalleryInfo(downloadInfo.galleryInfo)
     db.downloadsDao().upsert(downloadInfo.downloadInfo)
   }
-
-  suspend fun getDownloadInfo(gid: Long) = db.downloadRecoveryDao().loadJoinedDownload(gid)
-
-  val downloadRecoveryCandidates
-    get() = db.downloadRecoveryDao().observeAll()
-
-  suspend fun getDownloadRecoveryCandidates() = db.downloadRecoveryDao().list()
-
-  suspend fun putDownloadRecoveryCandidate(candidate: DownloadRecoveryCandidate) {
-    db.downloadRecoveryDao().upsertBySourceKey(candidate)
-  }
-
-  suspend fun markDownloadRecoverySourcesMissing(
-    rootKey: String,
-    runId: String,
-    updatedAt: Long,
-  ) {
-    db.downloadRecoveryDao().markUnseenSourcesMissing(rootKey, runId, updatedAt)
-  }
-
-  suspend fun removeDownloadRecoveryCandidate(candidateId: Long) {
-    db.downloadRecoveryDao().deleteById(candidateId)
-  }
-
-  /** Commits one Rust-verified candidate atomically; callers reconcile memory after return. */
-  suspend fun promoteDownloadRecoveryCandidate(
-    candidateId: Long,
-    expectedSourceKey: String,
-    gallery: GalleryEntity,
-    relativePath: String,
-    artists: List<String>,
-    promotedAt: Long,
-  ) =
-    db
-      .downloadRecoveryDao()
-      .promoteVerified(
-        candidateId,
-        expectedSourceKey,
-        gallery,
-        relativePath,
-        artists,
-        promotedAt,
-        RustRecoveryMergePolicy,
-      )
 
   suspend fun removeDownloadInfo(downloadInfo: DownloadInfo) {
     val dao = db.downloadsDao()

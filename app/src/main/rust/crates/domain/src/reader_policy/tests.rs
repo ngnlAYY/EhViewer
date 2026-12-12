@@ -102,62 +102,7 @@ fn all_page_transitions_and_repeated_notifications() {
 }
 
 #[test]
-fn ads_exact_quota_and_float_speed_compatibility() {
-    for (index, enabled, expected) in [
-        (10, true, false),
-        (11, true, true),
-        (19, true, true),
-        (19, false, false),
-    ] {
-        assert_eq!(
-            plan(&ReaderPolicyRequest::Ads {
-                index: Some(index),
-                pages: Some(20),
-                enabled,
-                tags: Some(vec!["other".into(), "misc:extraneous ads".into()])
-            })
-            .unwrap(),
-            ReaderPolicyPlan::Ads {
-                detect: expected,
-                has_ads: true
-            }
-        );
-    }
-    assert_eq!(
-        plan(&ReaderPolicyRequest::Ads {
-            index: None,
-            pages: None,
-            enabled: true,
-            tags: None
-        })
-        .unwrap(),
-        ReaderPolicyPlan::Ads {
-            detect: false,
-            has_ads: false
-        }
-    );
-    assert_eq!(
-        plan(&ReaderPolicyRequest::Ads {
-            index: None,
-            pages: None,
-            enabled: false,
-            tags: Some(vec!["EXTRANEOUS ADS".into()])
-        })
-        .unwrap(),
-        ReaderPolicyPlan::Ads {
-            detect: false,
-            has_ads: false
-        }
-    );
-    assert!(
-        plan(&ReaderPolicyRequest::Ads {
-            index: Some(1),
-            pages: None,
-            enabled: true,
-            tags: None
-        })
-        .is_err()
-    );
+fn quota_and_float_speed_compatibility() {
     for url in [
         "https://ehgt.org/g/509.gif",
         "https://ehgt.org/g/509s.gif",
@@ -212,12 +157,6 @@ fn wire_round_trips() {
             downloaded: 0,
             old_state: PageState::None,
             new_state: PageState::Finished,
-        },
-        ReaderPolicyRequest::Ads {
-            index: None,
-            pages: None,
-            enabled: false,
-            tags: None,
         },
         ReaderPolicyRequest::Quota {
             url: "image".into(),

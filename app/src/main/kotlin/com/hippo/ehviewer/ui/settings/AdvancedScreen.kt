@@ -7,10 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -30,14 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
-import com.ehviewer.core.files.delete
-import com.ehviewer.core.files.sendTo
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.util.isAtLeastO
 import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.logcat
-import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
@@ -49,7 +43,6 @@ import com.hippo.ehviewer.ktor.isCronetAvailable
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.showRestartDialog
-import com.hippo.ehviewer.util.AdsPlaceholderFile
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.CrashHandler
 import com.hippo.ehviewer.util.ReadableTime
@@ -65,7 +58,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.merge
 import me.zhanghai.compose.preference.DropdownListPreference
 import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.snackbar
@@ -132,26 +124,6 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) =
           summary = stringResource(id = R.string.settings_advanced_save_parse_error_body_summary),
           state = Settings.saveParseErrorBody.asMutableState(),
         )
-        val stripAds = Settings.stripExtraneousAds.asMutableState()
-        SwitchPreference(
-          title = stringResource(id = R.string.settings_block_extraneous_ads),
-          state = stripAds,
-        )
-        AnimatedVisibility(visible = stripAds.value) {
-          LauncherPreference(
-            title = stringResource(id = R.string.settings_ads_placeholder),
-            contract = ActivityResultContracts.PickVisualMedia(),
-            key = PickVisualMediaRequest(mediaType = ImageOnly),
-          ) { uri ->
-            withIOContext {
-              if (uri != null) {
-                uri.toOkioPath() sendTo AdsPlaceholderFile
-              } else {
-                AdsPlaceholderFile.delete()
-              }
-            }
-          }
-        }
         SwitchPreference(
           title = stringResource(id = R.string.settings_advanced_save_crash_log),
           summary = stringResource(id = R.string.settings_advanced_save_crash_log_summary),
@@ -201,20 +173,8 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) =
               state = enableCronet,
             )
           }
-          AnimatedVisibility(enableCronet.value) {
-            SwitchPreference(
-              title = stringResource(id = R.string.settings_advanced_enable_quic),
-              state = Settings.enableQuic.asMutableState(),
-            )
-          }
           LaunchedEffect(Unit) {
-            merge(
-                Settings.enableCronet.changesFlow(),
-                Settings.enableQuic.changesFlow(),
-              )
-              .collectLatest {
-                showRestartDialog()
-              }
+            Settings.enableCronet.changesFlow().collectLatest { showRestartDialog() }
           }
         }
         if (isAtLeastO) {

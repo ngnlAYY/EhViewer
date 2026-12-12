@@ -25,7 +25,7 @@ object DetectBorderInterceptor : Interceptor {
     if (chain.request.maybeCropBorder && result is SuccessResult) {
       val image = result.image
       if (image is BitmapImageWithExtraInfo) {
-        val array = detectCropV1(image.image.bitmap, image.hasQrCode) ?: return result
+        val array = detectCropV1(image.image.bitmap) ?: return result
         require(
           array.size == 4 &&
             array[0] >= 0 &&

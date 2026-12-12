@@ -11,8 +11,7 @@
 //! catalog sorting/filtering, [`gallery_filter`] owns Gallery list/comment filter
 //! decisions, [`gallery_rules`] owns category and similar-title compatibility,
 //! [`library`] owns Android-persistence-facing plans, [`file_rules`] owns filename
-//! compatibility, [`storage_rules`] owns recovery candidate ordering and retention,
-//! [`recovery_scan`] owns bounded BFS and provider identity deduplication,
+//! compatibility, [`storage_rules`] owns stale-file retention,
 //! [`text_spans`] owns batched text interval normalization, [`search`] owns query
 //! normalization, [`settings`] owns portable repair rules, [`reader`] plans page
 //! scheduling and deterministic image-fetch transitions, and [`session`] plans
@@ -63,19 +62,11 @@ pub mod gallery_rules;
 pub mod label_rules;
 pub mod library;
 pub mod list_order;
-pub mod local_pages;
 pub mod preview_paging;
 pub mod quick_search;
 pub mod reader;
 pub mod reader_navigation;
 pub mod reader_policy;
-pub mod recovery;
-pub mod recovery_directory;
-pub mod recovery_eh_lookup;
-pub mod recovery_mapping;
-pub mod recovery_persistence;
-pub mod recovery_scan;
-pub mod recovery_search;
 pub mod search;
 pub mod session;
 pub mod settings;

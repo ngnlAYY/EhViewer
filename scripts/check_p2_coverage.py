@@ -8,9 +8,7 @@ RUST_ROOT = Path(__file__).resolve().parents[1] / "app/src/main/rust"
 OWNERS = (
     ("eh_domain", "reader_policy", "crates/domain/src/reader_policy.rs"),
     ("eh_domain", "transfer_speed", "crates/domain/src/transfer_speed.rs"),
-    ("eh_domain", "recovery_search", "crates/domain/src/recovery_search.rs"),
     ("eh_domain", "spider_info", "crates/domain/src/spider_info.rs"),
-    ("eh_domain", "local_pages", "crates/domain/src/local_pages.rs"),
     ("eh_net", "cache_keys", "crates/net/src/cache_keys.rs"),
 )
 

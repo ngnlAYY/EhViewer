@@ -72,12 +72,8 @@ import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.archiveFile
 import com.hippo.ehviewer.gallery.Page
 import com.hippo.ehviewer.gallery.PageLoader
-import com.hippo.ehviewer.gallery.PageStatus
-import com.hippo.ehviewer.gallery.status
-import com.hippo.ehviewer.gallery.unblock
 import com.hippo.ehviewer.gallery.useArchivePageLoader
 import com.hippo.ehviewer.gallery.useEhPageLoader
-import com.hippo.ehviewer.gallery.useLocalDirectoryPageLoader
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.theme.EhTheme
@@ -85,7 +81,6 @@ import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitInputText
 import com.hippo.ehviewer.ui.tools.dialog
 import com.hippo.ehviewer.util.displayString
-import com.hippo.ehviewer.util.hasAds
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -97,7 +92,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingModeType
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -110,8 +104,6 @@ sealed interface ReaderScreenArgs {
   @Serializable data class Gallery(val info: BaseGalleryInfo, val page: Int) : ReaderScreenArgs
 
   @Serializable data class Archive(val path: String) : ReaderScreenArgs
-
-  @Serializable data class Directory(val path: String, val title: String) : ReaderScreenArgs
 }
 
 @Composable
@@ -201,7 +193,7 @@ fun ReaderScreen(pageLoader: PageLoader, info: BaseGalleryInfo?) {
   }
   LaunchedEffect(pageLoader) {
     with(Settings) {
-      merge(cropBorder.changesFlow(), stripExtraneousAds.changesFlow()).collect {
+      cropBorder.changesFlow().collect {
         pageLoader.restart()
       }
     }
@@ -271,7 +263,6 @@ fun ReaderScreen(pageLoader: PageLoader, info: BaseGalleryInfo?) {
     val onSelectPage = { page: Page ->
       if (Settings.readerLongTapAction.value) {
         launch {
-          val blocked = page.status is PageStatus.Blocked
           dialog { cont ->
             fun dispose() = cont.resume(Unit)
             val state = rememberModalBottomSheetState()
@@ -289,7 +280,6 @@ fun ReaderScreen(pageLoader: PageLoader, info: BaseGalleryInfo?) {
                 copy = { launchIO { with(pageLoader) { copy(page) } } },
                 save = { launchIO { with(pageLoader) { save(page) } } },
                 saveTo = { launchIO { with(pageLoader) { saveTo(page) } } },
-                showAds = { page.unblock() }.takeIf { blocked },
                 dismiss = { launch { state.hide().also { dispose() } } },
               )
             }
@@ -426,7 +416,6 @@ suspend fun <T> usePageLoader(args: ReaderScreenArgs, block: suspend (PageLoader
           archive,
           info,
           page,
-          info.hasAds,
           { error("Managed Archive have password???") },
           block,
         )
@@ -447,12 +436,6 @@ suspend fun <T> usePageLoader(args: ReaderScreenArgs, block: suspend (PageLoader
             ensure(invalidator(text)) { string(R.string.passwd_wrong) }
           }
         },
-        block = block,
-      )
-    is ReaderScreenArgs.Directory ->
-      useLocalDirectoryPageLoader(
-        directory = args.path.toPath(),
-        title = args.title,
         block = block,
       )
   }

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -35,19 +34,11 @@ class CropPolicyDeviceTest {
                 it[2] - it[0] > width * 0.75f && it[3] - it[1] > height * 0.75f
               }
             else null
-          assertArrayEquals(expected, detectCropV1(bitmap, false))
-          assertNull(detectCropV1(bitmap, true))
+          assertArrayEquals(expected, detectCropV1(bitmap))
         } finally {
           bitmap.recycle()
         }
       }
     }
-  }
-
-  @Test
-  fun qrSkipDoesNotReadRecycledPixels() {
-    val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-    bitmap.recycle()
-    assertNull(detectCropV1(bitmap, true))
   }
 }

@@ -1,5 +1,5 @@
 //! Shared V1 request/response fixtures for the P2 portable owners.
-use eh_domain::{local_pages, reader_policy, recovery_search, spider_info};
+use eh_domain::{reader_policy, spider_info};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -50,12 +50,6 @@ fn exact_shared_p2_response_goldens() {
         "reader_policy",
         reader_policy::build_envelope(request.version, &request.request),
     );
-    let request: recovery_search::RecoverySearchRequest =
-        serde_cbor::from_slice(&bytes("recovery_search")).unwrap();
-    verify("recovery_search", recovery_search::build_envelope(&request));
-    let request: local_pages::LocalPagesRequest =
-        serde_cbor::from_slice(&bytes("local_pages")).unwrap();
-    verify("local_pages", local_pages::build_envelope(&request));
     let request: SpiderWire = serde_cbor::from_slice(&bytes("spider_info")).unwrap();
     verify(
         "spider_info",

@@ -153,7 +153,6 @@ object Settings : DataStorePreferences(null) {
   val saveCrashLog = boolPref("save_crash_log", true)
   val readCacheSize = intPref("read_cache_size_2", 640)
   val enableCronet = boolPref("enable_cronet", true)
-  val enableQuic = boolPref("enable_quic", true)
   val hardwareBitmapThreshold = intPref("hardware_bitmap_threshold", 16384)
   val preloadThumbAggressively = boolPref("preload_thumb_aggressively", false)
   val animateItems = boolPref("animate_items", true)
@@ -227,7 +226,6 @@ object Settings : DataStorePreferences(null) {
   val zoomStart = intPref("pref_zoom_start_key", 1)
   val showNavigationOverlayNewUser = boolPref("reader_navigation_overlay_new_user", true)
   val showNavigationOverlayOnStart = boolPref("reader_navigation_overlay_on_start", false)
-  val stripExtraneousAds = boolPref("strip_extraneous_ads", false)
 
   init {
     runBlocking {

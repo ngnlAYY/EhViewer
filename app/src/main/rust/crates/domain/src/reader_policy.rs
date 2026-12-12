@@ -1,4 +1,4 @@
-//! Portable reader budgets, completion counters, quota and advertisement rules.
+//! Portable reader budgets, completion counters and quota rules.
 
 use crate::contracts::{ApiEnvelope, RustError};
 use serde::{Deserialize, Serialize};
@@ -30,17 +30,6 @@ pub enum ReaderPolicyRequest {
         old_state: PageState,
         /// New closed page state.
         new_state: PageState,
-    },
-    /// Evaluate the legacy last-nine-page detection rule and tag presence.
-    Ads {
-        /// Zero-based index, absent for a tags-only query.
-        index: Option<i32>,
-        /// Page count, present exactly with the index.
-        pages: Option<i32>,
-        /// Snapshot of the strip-extraneous-ads setting.
-        enabled: bool,
-        /// Unmodified gallery tags.
-        tags: Option<Vec<String>>,
     },
     /// Identify the exact known quota placeholder URL without HTTP.
     Quota {
@@ -119,13 +108,6 @@ pub enum ReaderPolicyPlan {
         notification: PageNotification,
         /// Gallery completion intent.
         completion: PageCompletion,
-    },
-    /// Independent tag and detection flags.
-    Ads {
-        /// Whether QR detection is enabled for this index.
-        detect: bool,
-        /// Whether any tag contains the exact legacy marker.
-        has_ads: bool,
     },
     /// Quota marker decision.
     Quota {
@@ -220,25 +202,6 @@ pub fn plan(request: &ReaderPolicyRequest) -> Result<ReaderPolicyPlan, RustError
                 } else {
                     PageCompletion::Failure
                 },
-            }
-        }
-        ReaderPolicyRequest::Ads {
-            index,
-            pages,
-            enabled,
-            tags,
-        } => {
-            if index.is_some() != pages.is_some() {
-                return Err(invalid());
-            }
-            ReaderPolicyPlan::Ads {
-                detect: *enabled
-                    && index
-                        .zip(*pages)
-                        .is_some_and(|(index, pages)| i64::from(index) > i64::from(pages) - 10),
-                has_ads: tags
-                    .as_ref()
-                    .is_some_and(|tags| tags.iter().any(|tag| tag.contains("extraneous ads"))),
             }
         }
         ReaderPolicyRequest::Quota { url } => ReaderPolicyPlan::Quota {

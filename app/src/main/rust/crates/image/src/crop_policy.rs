@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 
 /// Resolve one crop, invoking platform observations only when needed.
 ///
-/// QR images bypass even dimension reads. Elongated images bypass pixel detection.
+/// Elongated images bypass pixel detection.
 /// Threshold multiplication and rectangle subtraction match JVM Float/Int behavior.
 ///
 /// # Errors
@@ -13,13 +13,9 @@ use anyhow::{Result, ensure};
     reason = "matches Kotlin Int-to-Float threshold arithmetic"
 )]
 pub fn plan_crop(
-    has_qr_code: bool,
     dimensions: impl FnOnce() -> Result<(i32, i32)>,
     detect: impl FnOnce() -> Result<[i32; 4]>,
 ) -> Result<Option<[i32; 4]>> {
-    if has_qr_code {
-        return Ok(None);
-    }
     let (width, height) = dimensions()?;
     ensure!(width > 0 && height > 0, "Invalid crop dimensions");
     let ratio = if height > width {

@@ -9,7 +9,6 @@ use anyhow::{Context as _, Result, anyhow, ensure};
 use eh_image::border::DetectBorder;
 use eh_image::crop_policy::plan_crop;
 use eh_image::pixel::{CustomPixel, ImageConsumer, Rgb565, Rgba8888, RgbaF16};
-use eh_image::qr::DetectQrCode;
 use image::ImageBuffer;
 use jni::JNIEnv;
 use jni::objects::JClass;
@@ -38,15 +37,9 @@ pub fn detectBorder(mut env: JNIEnv<'_>, _class: JClass<'_>, object: jobject) ->
 /// Applies the original crop policy and pixel detector in one Android call.
 /// Returns null to keep the original image; exceptions are never a fallback signal.
 #[jni_fn("com.hippo.ehviewer.image.ImageKt")]
-pub fn detectCropV1(
-    mut env: JNIEnv<'_>,
-    _: JClass<'_>,
-    object: jobject,
-    has_qr_code: jboolean,
-) -> jintArray {
+pub fn detectCropV1(mut env: JNIEnv<'_>, _: JClass<'_>, object: jobject) -> jintArray {
     jni_throwing(&mut env, |env| {
         let rect = plan_crop(
-            has_qr_code != 0,
             || {
                 ensure!(!object.is_null(), "Crop bitmap is null");
                 // SAFETY: the synchronous call borrows a live Java Bitmap; it never escapes.
@@ -66,21 +59,6 @@ pub fn detectCropV1(
         let array = env.new_int_array(4)?;
         env.set_int_array_region(&array, 0, &rect)?;
         Ok(array.into_raw())
-    })
-}
-
-/// Reports whether one supported Android Bitmap contains a QR finder layout.
-///
-/// Null or unsupported bitmaps produce a contained Java `RuntimeException` and
-/// every successful native lock is released before returning.
-#[jni_fn("com.hippo.ehviewer.image.ImageKt")]
-pub fn hasQrCode(mut env: JNIEnv<'_>, _class: JClass<'_>, object: jobject) -> jboolean {
-    jni_throwing(&mut env, |env| {
-        Ok(jboolean::from(use_bitmap_content(
-            env,
-            object,
-            DetectQrCode,
-        )?))
     })
 }
 

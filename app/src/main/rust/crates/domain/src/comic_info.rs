@@ -22,7 +22,7 @@ pub const XML_SCHEMA_INSTANCE: &str = "http://www.w3.org/2001/XMLSchema-instance
 pub const XML_SCHEMA_LOCATION: &str =
     "https://raw.githubusercontent.com/anansi-project/comicinfo/main/schema/v2.0/ComicInfo.xsd";
 
-/// Portable `ComicInfo` fields used by archive metadata and local recovery.
+/// Portable `ComicInfo` fields used by archive metadata.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComicInfo {

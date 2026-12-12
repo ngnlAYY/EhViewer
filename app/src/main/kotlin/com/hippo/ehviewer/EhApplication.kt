@@ -60,7 +60,6 @@ import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.HardwareBitmapInterceptor
 import com.hippo.ehviewer.coil.MapExtraInfoInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
-import com.hippo.ehviewer.coil.QrCodeInterceptor
 import com.hippo.ehviewer.dailycheck.checkDawn
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadsFilterMode
@@ -204,7 +203,6 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
       }
       add(CropBorderInterceptor)
       add(DetectBorderInterceptor)
-      add(QrCodeInterceptor)
       add(MapExtraInfoInterceptor)
       add(AnimatedWebPDecoder.Factory)
       if (isAtLeastP) {
@@ -239,7 +237,7 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
     val ktorClient by lazy {
       if (isCronetAvailable && Settings.enableCronet.value) {
         HttpClient(Cronet) {
-          engine { configureClient(Settings.enableQuic.value) }
+          engine { configureClient() }
           configureCommon()
         }
       } else {

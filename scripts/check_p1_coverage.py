@@ -9,7 +9,6 @@ OWNERS = (
     ("eh_net", "tag_translation", "crates/net/src/tag_translation.rs"),
     ("eh_net", "gallery::request", "crates/net/src/gallery/request.rs"),
     ("eh_domain", "gallery_enrichment", "crates/domain/src/gallery_enrichment.rs"),
-    ("eh_domain", "recovery_eh_lookup", "crates/domain/src/recovery_eh_lookup.rs"),
 )
 
 

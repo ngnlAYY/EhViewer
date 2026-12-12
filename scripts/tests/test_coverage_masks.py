@@ -6,15 +6,15 @@ from pathlib import Path
 CI = Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
 OWNERS = (
     "preview_paging", "gallery_actions", "display_rules",
-    "recovery_persistence", "reader_navigation", "thumbnail_flow",
+    "reader_navigation", "thumbnail_flow",
     "quick_search", "list_order", "favorite_batch",
     "download_startup", "catalog_state", "label_rules", "entry_actions",
-    "reader_policy", "transfer_speed", "recovery_search", "spider_info",
-    "local_pages", "cache_keys", "file_rules", "text_spans", "bbcode",
-    "comic_info_policy", "recovery_scan", "storage_rules", "production_zip",
-    "production_tar", "archive_filters", "webp", "recovery_batch",
-    "recovery_mapping", "download_files", "comment_display", "crop_policy", "update_package",
-    "recovery_directory", "backup_import", "download_metadata", "update_policy", "updater",
+    "reader_policy", "transfer_speed", "spider_info",
+    "cache_keys", "file_rules", "text_spans", "bbcode",
+    "comic_info_policy", "storage_rules", "production_zip",
+    "production_tar", "archive_filters", "webp",
+    "download_files", "comment_display", "crop_policy", "update_package",
+    "backup_import", "download_metadata", "update_policy", "updater",
 )
 MASK_ARGUMENT = re.compile(
     r"""--ignore-filename-regex\s+('[^']*'|"\$\(printf '%s'\s+.*?\)")""",
@@ -42,7 +42,7 @@ def coverage_masks(source):
 class CoverageMaskTest(unittest.TestCase):
     def test_followup_masks_cover_both_owner_files_and_test_subdirectories(self):
         masks = coverage_masks(CI.read_text())
-        self.assertEqual(len(masks), 42)
+        self.assertEqual(len(masks), 41)
         followup = [mask for mask in masks if "/reader_policy(" in mask]
         self.assertGreater(len(followup), 30)
         for mask in followup:

@@ -7,7 +7,6 @@ import androidx.room.TypeConverters
 import com.ehviewer.core.database.dao.DownloadArtistDao
 import com.ehviewer.core.database.dao.DownloadDirnameDao
 import com.ehviewer.core.database.dao.DownloadLabelDao
-import com.ehviewer.core.database.dao.DownloadRecoveryDao
 import com.ehviewer.core.database.dao.DownloadsDao
 import com.ehviewer.core.database.dao.FilterDao
 import com.ehviewer.core.database.dao.GalleryDao
@@ -20,7 +19,6 @@ import com.ehviewer.core.database.model.DownloadArtist
 import com.ehviewer.core.database.model.DownloadDirname
 import com.ehviewer.core.database.model.DownloadEntity
 import com.ehviewer.core.database.model.DownloadLabel
-import com.ehviewer.core.database.model.DownloadRecoveryCandidate
 import com.ehviewer.core.database.model.Filter
 import com.ehviewer.core.database.model.FilterModeConverter
 import com.ehviewer.core.database.model.GalleryEntity
@@ -45,9 +43,8 @@ import com.ehviewer.core.database.model.Search
       ProgressInfo::class,
       QuickSearch::class,
       GalleryFtsEntity::class,
-      DownloadRecoveryCandidate::class,
     ],
-  version = 24,
+  version = 25,
   exportSchema = true,
   autoMigrations =
     [
@@ -70,6 +67,7 @@ import com.ehviewer.core.database.model.Search
       AutoMigration(from = 21, to = 22, spec = Schema21to22::class),
       AutoMigration(from = 22, to = 23),
       AutoMigration(from = 23, to = 24),
+      AutoMigration(from = 24, to = 25, spec = Schema24to25::class),
     ],
 )
 @TypeConverters(FilterModeConverter::class)
@@ -81,8 +79,6 @@ abstract class EhDatabase : RoomDatabase() {
   abstract fun downloadDirnameDao(): DownloadDirnameDao
 
   abstract fun downloadLabelDao(): DownloadLabelDao
-
-  abstract fun downloadRecoveryDao(): DownloadRecoveryDao
 
   abstract fun downloadsDao(): DownloadsDao
 

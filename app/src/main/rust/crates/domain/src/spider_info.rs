@@ -1,4 +1,4 @@
-//! Bounded current-CBOR and legacy `SpiderInfo` codecs shared by reader and recovery.
+//! Bounded current-CBOR and legacy `SpiderInfo` codecs.
 
 pub mod preview_tokens;
 use crate::contracts::{ApiEnvelope, RustError};
@@ -91,7 +91,7 @@ pub fn decode(bytes: &[u8], allow_legacy: bool) -> Result<SpiderInfo, RustError>
     bounded(bytes)?;
     serde_cbor::from_slice(bytes)
         .ok()
-        .or_else(|| allow_legacy.then(|| legacy(bytes, true)).flatten())
+        .or_else(|| allow_legacy.then(|| legacy(bytes)).flatten())
         .ok_or_else(invalid)
 }
 
@@ -110,38 +110,16 @@ pub fn encode(info: &SpiderInfo) -> Result<Vec<u8>, RustError> {
     Ok(bytes)
 }
 
-/// Extracts the historical recovery identity, ignoring unrelated CBOR token-map fields.
-///
-/// # Errors
-/// Rejects malformed or oversized input. Recovery validates identity/page semantics.
-pub fn decode_identity(bytes: &[u8]) -> Result<(i64, String, i32), RustError> {
-    #[derive(Deserialize)]
-    struct Identity {
-        gid: i64,
-        token: String,
-        pages: i32,
-    }
-    bounded(bytes)?;
-    if let Ok(info) = serde_cbor::from_slice::<Identity>(bytes) {
-        return Ok((info.gid, info.token, info.pages));
-    }
-    let info = legacy(bytes, false).ok_or_else(invalid)?;
-    Ok((info.gid, info.token, info.pages))
-}
-
-fn legacy(bytes: &[u8], strict: bool) -> Option<SpiderInfo> {
+fn legacy(bytes: &[u8]) -> Option<SpiderInfo> {
     let text = std::str::from_utf8(bytes).ok()?;
-    let mut lines = if strict {
-        text.split_inclusive('\n')
-            .filter_map(|line| {
-                line.strip_suffix('\n')
-                    .map(|line| line.strip_suffix('\r').unwrap_or(line))
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-    } else {
-        text.lines().collect::<Vec<_>>().into_iter()
-    };
+    let mut lines = text
+        .split_inclusive('\n')
+        .filter_map(|line| {
+            line.strip_suffix('\n')
+                .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        })
+        .collect::<Vec<_>>()
+        .into_iter();
     lines.next()?;
     lines.next()?;
     let gid = lines.next()?.parse().ok()?;

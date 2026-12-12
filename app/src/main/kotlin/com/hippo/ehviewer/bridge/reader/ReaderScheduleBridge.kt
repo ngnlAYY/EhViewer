@@ -14,7 +14,6 @@ import kotlinx.serialization.encodeToByteArray
 internal enum class ReaderPageState {
   @SerialName("queued") QUEUED,
   @SerialName("loading") LOADING,
-  @SerialName("blocked") BLOCKED,
   @SerialName("ready") READY,
   @SerialName("error") ERROR,
 }

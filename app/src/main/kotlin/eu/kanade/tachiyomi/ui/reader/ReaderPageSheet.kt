@@ -31,31 +31,34 @@ import moe.tarsin.kt.andThen
 
 @Composable
 fun ReaderPageSheetMeta(
-    retry: () -> Unit,
-    retryOrigin: () -> Unit,
-    share: () -> Unit,
-    copy: () -> Unit,
-    save: () -> Unit,
-    saveTo: () -> Unit,
-    showAds: (() -> Unit)?,
-    dismiss: () -> Unit,
+  retry: () -> Unit,
+  retryOrigin: () -> Unit,
+  share: () -> Unit,
+  copy: () -> Unit,
+  save: () -> Unit,
+  saveTo: () -> Unit,
+  dismiss: () -> Unit,
 ) {
-    @Composable
-    fun Item(icon: ImageVector, @StringRes text: Int, onClick: () -> Unit) = Row(
-        modifier = Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick andThen dismiss).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+  @Composable
+  fun Item(icon: ImageVector, @StringRes text: Int, onClick: () -> Unit) =
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(56.dp)
+          .clickable(onClick = onClick andThen dismiss)
+          .padding(horizontal = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(imageVector = icon, contentDescription = null)
-        Spacer(modifier = Modifier.size(32.dp))
-        Text(text = stringResource(id = text))
+      Icon(imageVector = icon, contentDescription = null)
+      Spacer(modifier = Modifier.size(32.dp))
+      Text(text = stringResource(id = text))
     }
-    Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-        showAds?.let { Item(icon = Icons.Default.Visibility, text = R.string.show_blocked_image, onClick = it) }
-        Item(icon = Icons.Default.Refresh, text = R.string.refresh, onClick = retry)
-        Item(icon = Icons.Default.Visibility, text = R.string.view_original, onClick = retryOrigin)
-        Item(icon = Icons.Default.Share, text = R.string.action_share, onClick = share)
-        Item(icon = Icons.Default.FileCopy, text = R.string.action_copy, onClick = copy)
-        Item(icon = Icons.Default.Save, text = R.string.action_save, onClick = save)
-        Item(icon = Icons.Default.Save, text = R.string.action_save_to, onClick = saveTo)
-    }
+  Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+    Item(icon = Icons.Default.Refresh, text = R.string.refresh, onClick = retry)
+    Item(icon = Icons.Default.Visibility, text = R.string.view_original, onClick = retryOrigin)
+    Item(icon = Icons.Default.Share, text = R.string.action_share, onClick = share)
+    Item(icon = Icons.Default.FileCopy, text = R.string.action_copy, onClick = copy)
+    Item(icon = Icons.Default.Save, text = R.string.action_save, onClick = save)
+    Item(icon = Icons.Default.Save, text = R.string.action_save_to, onClick = saveTo)
+  }
 }

@@ -68,6 +68,17 @@ SessionController generations were evaluated and left in Kotlin. Validation:
 owner, 17 host JNI oracles, lint with the two existing warnings, and four
 ARM64/x86_64 debug APKs with exact V1 exports (136/135 Java exports). Device
 test sources compile; no device was connected.
+
+Feature removal (2026-12-11): at the operator's request the download recovery
+family (scan-and-recover, pending recovery items, reload metadata, restore
+download items, clear download redundancy), QUIC support and extraneous-ad
+blocking were removed with every owner, JNI export, resource, test, fixture
+and gate that only served them. The `DOWNLOAD_RECOVERY_CANDIDATES` table is
+dropped by a 24→25 auto-migration; the local-directory reader and the
+`local_pages`, `qr` and `recovery*` Rust owners are gone. Validation: 585
+Rust tests, 442 JVM tests per flavor, 15 host JNI fixtures, owner coverage
+gates, Android-target Clippy and a passing `assembleRelease` with exact
+exports. `native/` is unchanged.
 See the 2026-10-29 audit and implementation record in the
 [migration boundary audit](../audits/rust-migration-2026-10-06.md).
 

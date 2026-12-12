@@ -44,42 +44,6 @@ class P2BridgeTest {
   }
 
   @Test
-  fun schedulerGoldenKeepsOrderedEvictionAndWait() {
-    val request =
-      rustCbor.decodeFromByteArray<RecoverySearchRequest>(golden("recovery_search", "request"))
-    val plan = planRecoverySearch(request, direct(request, golden("recovery_search", "response")))
-    assertEquals(1L, plan.waitMillis)
-    assertEquals(1, plan.evictCount)
-    assertTrue(plan.store)
-    assertFalse(plan.useCache)
-  }
-
-  @Test
-  fun localSelectionGoldenAndAllIndexValidation() {
-    val request = rustCbor.decodeFromByteArray<LocalPagesRequest>(golden("local_pages", "request"))
-    assertEquals(
-      listOf(2, 0),
-      selectLocalPages(request, direct(request, golden("local_pages", "response"))).map {
-        it.sourceIndex
-      },
-    )
-    for (pages in
-      listOf(
-        listOf(LocalPageSelection(-1, "jpg")),
-        listOf(LocalPageSelection(99, "jpg")),
-        listOf(LocalPageSelection(0, "JPG")),
-        listOf(LocalPageSelection(0, "jpg"), LocalPageSelection(0, "jpg")),
-      )) {
-      assertFailsWith<IllegalArgumentException> {
-        selectLocalPages(
-          request,
-          direct(request, rustCbor.encodeToByteArray(ApiEnvelope(1, "localPages", pages, null))),
-        )
-      }
-    }
-  }
-
-  @Test
   fun fullSpiderInfoGoldenPreservesEveryTokenAndDecodeShape() {
     val request =
       rustCbor.decodeFromByteArray<SpiderInfoCodecRequest>(golden("spider_info", "request"))

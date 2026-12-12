@@ -17,7 +17,7 @@ class StorageRulesBridgeKt {
     public static void main(String[] args) throws Exception {
         System.load(Path.of(args[0]).toAbsolutePath().toString());
         var root = Path.of(args[1]);
-        for (String name : new String[] { "classify", "candidates", "names", "cleanup" }) {
+        for (String name : new String[] { "cleanup" }) {
             byte[] request = HexFormat.of().parseHex(Files.readString(root.resolve("storage_" + name + "_request.cbor.hex")).trim());
             byte[] expected = HexFormat.of().parseHex(Files.readString(root.resolve("storage_" + name + "_response.cbor.hex")).trim());
             var input = ByteBuffer.allocateDirect(request.length).put(request).flip();
@@ -38,6 +38,6 @@ class StorageRulesBridgeKt {
             failure(() -> nativePlanStorageRulesV1(input, request.length, tiny));
             if (tiny.get(0) != (byte) 0x5a) throw new AssertionError("Partial native output");
         }
-        System.out.println("Storage host JNI: 4 exact responses, immutable input, bounds/direct buffers, atomic output");
+        System.out.println("Storage host JNI: 1 exact response, immutable input, bounds/direct buffers, atomic output");
     }
 }

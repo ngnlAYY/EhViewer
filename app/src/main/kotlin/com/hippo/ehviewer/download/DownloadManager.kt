@@ -220,52 +220,6 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
   }
 
-  suspend fun restoreDownload(
-    galleryInfo: BaseGalleryInfo,
-    dirname: String,
-  ) {
-    val info = DownloadInfo(galleryInfo.asEntity(), dirname)
-    info.state = DownloadInfo.STATE_NONE
-
-    // Add to all download list and map
-    sortMutex.withLock {
-      insertDownloadInfoLocked(info, sortMode)
-    }
-    mAllInfoMap[galleryInfo.gid] = info
-
-    // Save to
-    EhDB.putDownloadInfo(info)
-
-    // Notify
-    mutableNotifyFlow.emit(info)
-  }
-
-  /**
-   * Reconciles a verified recovery only after its Room promotion transaction committed.
-   *
-   * This method never writes Room and never turns an unresolved source into a queue item.
-   */
-  suspend fun reconcileVerifiedRecovery(gid: Long) {
-    val restored =
-      requireNotNull(EhDB.getDownloadInfo(gid)) {
-        "Promoted recovery is missing from Room"
-      }
-    require(restored.state == DownloadInfo.STATE_FINISH) {
-      "Promoted recovery is not marked finished"
-    }
-    sortMutex.withLock {
-      mutex.withLock {
-        require(mCurrentTask?.gid != gid && mWaitList.none { it.gid == gid }) {
-          "An active download cannot be reconciled as recovered"
-        }
-        mAllInfoMap.remove(gid)?.let(allInfoList::remove)
-        insertDownloadInfoLocked(restored, sortMode)
-        mAllInfoMap[gid] = restored
-      }
-    }
-    mutableNotifyFlow.emit(restored)
-  }
-
   suspend fun stopDownload(gid: Long) {
     runRustDownloadQueueCommand(DownloadQueueCommand.stopOne(gid))
   }

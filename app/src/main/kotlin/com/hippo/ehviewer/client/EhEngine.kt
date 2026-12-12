@@ -374,12 +374,6 @@ object EhEngine {
       .apply { galleryInfoList.fillInfo(url, true) }
       .takeUnless { it.galleryInfoList.isEmpty() } ?: GalleryListParser.emptyResult
 
-  /** Recovery-only neutral list request: no browsing filters, favorites, or implicit gdata. */
-  internal suspend fun getRecoveryGalleryList(url: String) =
-    ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryListParser::parse).takeUnless {
-      it.galleryInfoList.isEmpty()
-    } ?: GalleryListParser.emptyResult
-
   suspend fun getGalleryDetail(url: String) =
     ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryDetailParser::parse).run {
       event?.let {

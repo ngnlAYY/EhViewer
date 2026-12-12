@@ -670,3 +670,29 @@ APK 验收曾发现同次调用中的 lint…Release 触发仓库已有的 unive
 | Android lint | lintMarshmallowRelease 0 错误，仍为既有 2 个警告（arrays.xml:169 Typos、build.gradle.kts:37 ChromeOsAbiSupport） |
 | 格式 / 脚本 | 触及的 Kotlin 文件按 Spotless IDE hook 逐文件 ktfmt（Google style）；42 项 Python 脚本测试（含 42 个 coverage mask 同步）通过 |
 | 设备 | 新增 `GalleryDisplayDeviceTest` 源码（Android libcore 空白/数字/float 语义），两变体编译通过；adb 无设备，未执行 |
+
+## 2026-12-11：功能删除记录（下载恢复系列、QUIC、外部广告屏蔽）
+
+基线 `b569a4ad8`。用户要求删除下载设置中的"扫描并恢复本地下载""待恢复下载项""重新加载元数据""恢复下载项""清理下载冗余"五项，以及 QUIC 支持和"屏蔽外部广告"，并清理只为它们存在的全部代码与注释。删除是功能移除，不是迁移；`native/`（暂停的完整 Rust 应用）未改动，其中仍保留旧数据库 schema 与偏好键的历史夹具。
+
+### 删除范围
+
+- **下载恢复系列**：设置入口、扫描进度页与待恢复项页、WorkManager 任务与通知、SAF 目录遍历、EH 查找/搜索调度；Kotlin 恢复桥接（scan、directory、mapping、persistence、search、EH lookup、download recovery、archive recovery）；Rust `eh_domain` 的 `recovery*` owner、`eh_archive` 的 `recovery`/`recovery_batch`、`eh_ffi` 对应 JNI 适配与 `recovery_scan` 模块，以及 `archive-v3-symbols.txt` 和 V2 的 `nativeArchiveRecoveryMetadataV2`。`storage_rules` 只保留下载清理用的 cleanup 操作，删除为扫描/冗余清理服务的 classify、candidates、names 操作；`spider_info` 删除只供扫描使用的身份解码。旧的"恢复下载项""重新加载元数据""清理下载冗余"实现及 `DownloadManager.restoreDownload` 等辅助函数一并删除。
+- **数据库**：删除 `DownloadRecoveryCandidate` 实体、DAO 与合并策略；数据库版本 24→25，`AutoMigration(24, 25)` 用 `@DeleteTable("DOWNLOAD_RECOVERY_CANDIDATES")` 删表，新增 `schemas/.../25.json`（与 24 相比只少这一张表），历史 schema 保留。
+- **本地目录阅读入口**：`ReaderScreenArgs.Directory`、`LocalDirectoryPageLoader`、`LocalPagesBridge` 与 Rust `local_pages` owner 及其 JNI 导出的唯一调用方是待恢复项的"本地阅读"，随之删除。
+- **QUIC**：删除设置开关、偏好键、QUIC hint 及只为缓存 QUIC hint 存在的 HttpEngine 磁盘缓存配置、h3/SPDY 协议映射。Cronet 仍可用，但 `HttpEngine` 默认开启 QUIC，因此显式 `setEnableQuic(false)`。
+- **外部广告屏蔽**：删除设置开关与占位图选择、按标签判断画廊含广告、末尾页 QR 检测（Coil 拦截器、`hasQrCode` JNI、`eh_image::qr` 与 `rxing` 依赖）、页面 `Blocked` 状态（Kotlin `PageStatus`、Rust `ReaderPageState` 与桥接）、"显示被屏蔽图片"菜单和占位图组件；`reader_policy` 删除 Ads 操作，裁边策略 `detectCropV1` 去掉 QR 参数。
+- **配套**：12 个语言的对应字符串、JVM/设备测试、Java fixture、`test_followup_jni.sh`、P1/P2/P4/follow-up 覆盖率 owner 表、CI 覆盖率掩码（现为 41 个）与掩码测试同步更新。删除后 Android 目标出现的 `archive.rs` 未使用导入已清理。
+
+### 验证记录
+
+| 检查 | 结果 |
+| --- | --- |
+| Rust workspace / all features | 585 项通过，0 失败（删除功能的测试随之移除） |
+| Rust 静态检查 | host workspace/all-targets Clippy `-D warnings`、rustdoc `-D warnings`、rustfmt 通过；`aarch64-linux-android` 的 `android` 与 `android-26` 两种特性 Clippy `-D warnings` 通过 |
+| Host JNI | CI 同款 JVM Symbol Check 通过；`test_followup_jni.sh` 15 个 fixture 与 Storage Rules 冒烟测试通过 |
+| 覆盖率门禁 | follow-up、P1、P2、P4 各 owner 独立门禁通过（crop_policy 17/17 行、reader_policy 74/74 行等） |
+| JVM defaultDebug / marshmallowDebug | 各 442 项通过，0 失败、0 跳过；androidTest 两变体编译通过 |
+| 构建 | `./gradlew :app:assembleRelease` 通过（default/marshmallow arm64 release APK）；release 库 Java 导出与清单逐项一致（default 121、marshmallow 120，后者缺少仅 API 26+ 的 `copyBitmapToAHB`，与此前一致），均含 `JNI_OnLoad` |
+| 格式 / 脚本 | 触及的 Kotlin 文件逐文件 Spotless（ktfmt Google style）；42 项 Python 脚本测试、actionlint、shellcheck、`git diff --check` 通过 |
+| 设备 | adb 无设备，设备测试只编译未执行 |

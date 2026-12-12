@@ -21,7 +21,6 @@ import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.OSUtils
-import com.hippo.ehviewer.util.detectAds
 import com.hippo.ehviewer.util.displayString
 import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -49,7 +48,6 @@ abstract class PageLoader(
   val info: GalleryInfo?,
   startPage: Int,
   val size: Int,
-  val hasAds: Boolean = false,
 ) : AutoCloseable {
   var startPage = startPage.coerceIn(0, size - 1)
 
@@ -80,7 +78,7 @@ abstract class PageLoader(
       { openSource(index) },
       { src ->
         withNonCancellableContext {
-          notifyPageSucceed(index, Image.decode(src, hasAds && detectAds(index, size)))
+          notifyPageSucceed(index, Image.decode(src))
         }
       },
       { src, case -> if (case !is ExitCase.Completed) src.close() },
@@ -134,9 +132,7 @@ abstract class PageLoader(
 
   fun notifyPageSucceed(index: Int, image: Image, replaceCache: Boolean = true) {
     if (replaceCache) lock.write { cache[index] = image }
-    pages[index].statusFlow.update {
-      if (image.hasQrCode) PageStatus.Blocked(image) else PageStatus.Ready(image)
-    }
+    pages[index].statusFlow.update { PageStatus.Ready(image) }
   }
 
   fun notifyPageFailed(index: Int, error: String?) {
@@ -190,7 +186,6 @@ abstract class PageLoader(
           when (page.status) {
             PageStatus.Queued -> ReaderPageState.QUEUED
             is PageStatus.Loading -> ReaderPageState.LOADING
-            is PageStatus.Blocked -> ReaderPageState.BLOCKED
             is PageStatus.Ready -> ReaderPageState.READY
             is PageStatus.Error -> ReaderPageState.ERROR
           }

@@ -26,10 +26,6 @@ pub mod production_tar;
 pub mod production_zip;
 /// Safe ZIP/CBZ reader metadata, extraction, sorting, and opaque-handle lifecycle.
 pub mod reader;
-/// Recovery-specific all-entry inspection policy and resource budgets.
-pub mod recovery;
-/// Versioned bounded recovery batch planning and cumulative completion.
-pub mod recovery_batch;
 /// Update ZIP selection and bounded extraction, separate from comic archives.
 pub mod update_package;
 /// Deterministic, sequential application-generated CBZ writing.

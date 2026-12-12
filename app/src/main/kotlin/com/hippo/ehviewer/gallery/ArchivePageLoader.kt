@@ -39,7 +39,6 @@ suspend fun <T> useArchivePageLoader(
   file: Path,
   info: GalleryInfo? = null,
   startPage: Int = 0,
-  hasAds: Boolean = false,
   passwdProvider: PasswdProvider,
   block: suspend (PageLoader) -> T,
 ) = autoCloseScope {
@@ -60,7 +59,7 @@ suspend fun <T> useArchivePageLoader(
     check(size > 0) { "Archive have no content!" }
     val loader =
       install(
-        object : PageLoader(this, info, startPage, size, hasAds) {
+        object : PageLoader(this, info, startPage, size) {
           override val title by lazy {
             if (info != null) {
               EhUtils.getSuitableTitle(info)

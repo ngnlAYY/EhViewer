@@ -303,15 +303,6 @@
     <string name="settings_download_preload_image_summary">Charger les prochaine %s images</string>
     <string name="settings_download_download_origin_image">Télécharger l\'images originales</string>
     <string name="settings_download_download_origin_image_summary">Vous allez obtenir l\'erreur 509 plus facilement</string>
-    <string name="settings_download_restore_download_items">Rétablir les galeries téléchargées</string>
-    <string name="settings_download_restore_download_items_summary">Rétablir tous objets déjà téléchargés dans la destination de téléchargement</string>
-    <string name="settings_download_restore_not_found">Aucun objet trouvé à rétablir</string>
-    <string name="settings_download_restore_failed">Échec de rétablissement</string>
-    <string name="settings_download_restore_successfully">%d objets rétablis avec succès</string>
-    <string name="settings_download_clean_redundancy">Effacer fiches inutiles de téléchargement</string>
-    <string name="settings_download_clean_redundancy_summary">Effacer les fiches des galeries qui ne sont pas dans la liste de téléchargement mais se trouvent dans la destination de téléchargement</string>
-    <string name="settings_download_clean_redundancy_no_redundancy">Rien à effacer</string>
-    <string name="settings_download_clean_redundancy_done">Nettoyage complété avec succès, %d objets effacés</string>
 
     <string name="settings_advanced">Avancé</string>
     <string name="settings_advanced_save_parse_error_body">Enrég. les HTMLs avec erreurs</string>
