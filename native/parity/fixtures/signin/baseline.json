@@ -721,8 +721,8 @@
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/Settings.kt",
-      "sha256": "8f864df70d074ad7e54f9853fb37088028dfe7e4545ea5d34d5408d7dfceed0b",
-      "size_bytes": 13451
+      "sha256": "121ef450a2e9f4d61e8a627cd9dc28ee6724c39ab251e1fe7f4a58af84bc25df",
+      "size_bytes": 13335
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/SettingsCollector.kt",
@@ -731,8 +731,8 @@
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/client/EhUrl.kt",
-      "sha256": "75e6636e9408d4fe3033942dda611a326d86cb7ede3332bf4ccbce1b0c24fde4",
-      "size_bytes": 5886
+      "sha256": "6414e5a6b198479bf7573fc47cc10fd9baeda674aeda69ca6070a00e8b7357b8",
+      "size_bytes": 5787
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/Theme.kt",
@@ -786,13 +786,13 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml",
-      "sha256": "f2fc7ad42b2b844519bcf2e0b3dbdfad9f070c4c2783724247482968807a51e6",
-      "size_bytes": 45312
+      "sha256": "c3bddfe6bea516715dd5e48d4ebf94cbf93ffef8324f5df8641af74031c7d2bb",
+      "size_bytes": 40081
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml",
-      "sha256": "b9dac00ac1ef52864b2931cd4ec4fd5e3f5eca9b4be29af57be6fce925b3ace2",
-      "size_bytes": 23314
+      "sha256": "3c3a4b59662281778fd0d87b3349b9613d3d805bf53a8a4b3310aa45dc063b7c",
+      "size_bytes": 21793
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/es/plurals.xml",
@@ -801,8 +801,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml",
-      "sha256": "ece7ab557d0bbde4cd1c2533ccc6789c7dcfe8f14bf8808c7b00146bb51540db",
-      "size_bytes": 23026
+      "sha256": "e6420dbbaf843bf156d17a3cae49ad3ee8dc2a7691e9af41f1e00d744b81dbc5",
+      "size_bytes": 21488
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/fr/plurals.xml",
@@ -811,8 +811,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml",
-      "sha256": "ca9a9bbd3d17c85e694e2f1157b63d8f6f76aa9c7236837f14a2dfe1ca6bde3f",
-      "size_bytes": 25045
+      "sha256": "f365241da4b14eece2ff92d05360f4f57e1731f5297b426bd7e1ae6ac153f78b",
+      "size_bytes": 23469
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/ja/plurals.xml",
@@ -821,8 +821,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml",
-      "sha256": "fe9ed92e3c3e0d8b595761cd12da26dd655a1a734f9a498f1605f78d3fd93bcb",
-      "size_bytes": 47934
+      "sha256": "87fcf9047200ec3b0bda163c3fcffc8e5df72711b22738feb7a2bccb81c3cb75",
+      "size_bytes": 45174
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/ko/plurals.xml",
@@ -831,8 +831,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml",
-      "sha256": "2bd9cb6e9d3352dc836204ed86cd9f0a3944b4cec059374aac101d7bba0db534",
-      "size_bytes": 22784
+      "sha256": "9320cb879d79e946be899f7a3489cded0399da65df50f356b1dad7d560387867",
+      "size_bytes": 21260
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/plurals.xml",
@@ -841,8 +841,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml",
-      "sha256": "dc7a65a2741e00e1355d0e8b76c8c0e153a054be1d5714c999d8c646796c6f83",
-      "size_bytes": 10706
+      "sha256": "503ebd9c5a7ac569ef8e822bad1868d12383b98b0cc5d039e9ae6afdedd2c585",
+      "size_bytes": 10217
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/th/plurals.xml",
@@ -851,13 +851,13 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml",
-      "sha256": "c76fe4ce0fdb81412946a077bbc3cd1c69c461b11aa10719cdfe59477b3e9c2d",
-      "size_bytes": 32742
+      "sha256": "1e72fd3c31779cb693948f75ed588be25bf701366dc73ca139aad5b874a79b9d",
+      "size_bytes": 30462
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml",
-      "sha256": "96087adbeb5dd6f42e21a0df8a57298bd714093bbe5e2171656a7afb634ecf0f",
-      "size_bytes": 5202
+      "sha256": "f883673dfdc30b3039c72631a0c000f12371742689c57c1b47fd79b295ed5b74",
+      "size_bytes": 4793
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/plurals.xml",
@@ -866,8 +866,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml",
-      "sha256": "47d4f32d0531a89218d054d2e4c4966f4708a4dc3b1534b2b7fc6e22df33a8c5",
-      "size_bytes": 43603
+      "sha256": "9a35a06e00be430c07c8ae7483220154433a7396ee3b3583088cf8e2d250d55c",
+      "size_bytes": 38488
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/plurals.xml",
@@ -876,8 +876,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml",
-      "sha256": "46778dd55d98c71cc120ebc564e4a2823d91f884453a13ab3479069754f4bcdb",
-      "size_bytes": 28173
+      "sha256": "0d65eb666dc0bc13da91a40884e7b98f58b8531a355934c7c65296a89b11fda5",
+      "size_bytes": 26854
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/plurals.xml",
@@ -886,8 +886,8 @@
     },
     {
       "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml",
-      "sha256": "6421519bdd41e7d83bc24d7386b7b3adbcfa054446cf5751e704fb3097bea19b",
-      "size_bytes": 39054
+      "sha256": "b330d7862fd350086b9184b51721b36a8c91f1886ddfb1bda1a2818fff0e3dc3",
+      "size_bytes": 37192
     },
     {
       "path": "core/ui/build.gradle.kts",
@@ -923,7 +923,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 67,
+                  "line": 61,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">The content of this application is from the Internet. Some of it may do physical or mental harm to you. You have learnt the risks above and would like to undertake them. By continuing to use it, you agree to the above terms.</string>",
@@ -942,7 +942,7 @@
                   "name": "app_waring_2"
                 },
                 "source": {
-                  "line": 68,
+                  "line": 62,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -961,7 +961,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 70,
+                  "line": 64,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">Password cannot be empty</string>",
@@ -980,7 +980,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 69,
+                  "line": 63,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">Username cannot be empty</string>",
@@ -999,7 +999,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 74,
+                  "line": 68,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">Got it</string>",
@@ -1018,7 +1018,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 71,
+                  "line": 65,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">Guest mode</string>",
@@ -1094,7 +1094,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 72,
+                  "line": 66,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">Sign in failed</string>",
@@ -1113,7 +1113,7 @@
                   "name": "sign_in_failed_tip"
                 },
                 "source": {
-                  "line": 73,
+                  "line": 67,
                   "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -1177,7 +1177,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 290,
+                  "line": 273,
                   "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">Inhalt dieser App kommt aus dem Internet, von dem einige dir körperlichen oder emotionalen Schaden zufügen kann. Du hast es wirklich erfahrt und möchtest immer noch fortsetzen.</string>",
@@ -1194,7 +1194,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -1213,7 +1213,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 292,
+                  "line": 275,
                   "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">Gibt das Passwort ein</string>",
@@ -1232,7 +1232,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 291,
+                  "line": 274,
                   "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">Gibt den Nutzername ein</string>",
@@ -1251,7 +1251,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 51,
+                  "line": 45,
                   "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">Verstanden</string>",
@@ -1270,7 +1270,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 293,
+                  "line": 276,
                   "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">Anmeldung überspringen</string>",
@@ -1346,7 +1346,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 294,
+                  "line": 277,
                   "path": "core/i18n/src/commonMain/moko-resources/de/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">Anmeldung fehlgeschlagen</string>",
@@ -1363,7 +1363,7 @@
                 "name": "sign_in_failed_tip"
               },
               "source": {
-                "line": 73,
+                "line": 67,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -1428,7 +1428,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 59,
+                  "line": 53,
                   "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">El contenido de esta aplicación es de Internet. Algunas de ellas pueden causarle daño psicológico. Ahora sabes los riesgos anteriormente mencionado y te gustaría asumirlos</string>",
@@ -1445,7 +1445,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -1464,7 +1464,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 350,
+                  "line": 333,
                   "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">La contraseña no puede estar vacía</string>",
@@ -1483,7 +1483,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 60,
+                  "line": 54,
                   "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">El usuario no puede estar vacío</string>",
@@ -1502,7 +1502,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 63,
+                  "line": 57,
                   "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">Entendido</string>",
@@ -1521,7 +1521,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 61,
+                  "line": 55,
                   "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">Saltar inicio de sesión</string>",
@@ -1597,7 +1597,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 62,
+                  "line": 56,
                   "path": "core/i18n/src/commonMain/moko-resources/es/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">Inicio de sesión fallido</string>",
@@ -1614,7 +1614,7 @@
                 "name": "sign_in_failed_tip"
               },
               "source": {
-                "line": 73,
+                "line": 67,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -1679,7 +1679,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 59,
+                  "line": 53,
                   "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">Le contenu de l\\'application provient de l\\'Internet, dont quelque chose peut vous causer le dommage physique ou mentale. Vous l\\'avez bien compris et voulez continuer quand même.</string>",
@@ -1696,7 +1696,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -1715,7 +1715,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 61,
+                  "line": 55,
                   "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">Mot de passe ne doit pas être une chaîne vide</string>",
@@ -1734,7 +1734,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 60,
+                  "line": 54,
                   "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">Nom d\\'ultilisateur ne doit pas être une chaîne vide</string>",
@@ -1753,7 +1753,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 64,
+                  "line": 58,
                   "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">Compris</string>",
@@ -1772,7 +1772,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 62,
+                  "line": 56,
                   "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">Continuer sans se connecter</string>",
@@ -1848,7 +1848,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 63,
+                  "line": 57,
                   "path": "core/i18n/src/commonMain/moko-resources/fr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">Impossible de se connecter</string>",
@@ -1865,7 +1865,7 @@
                 "name": "sign_in_failed_tip"
               },
               "source": {
-                "line": 73,
+                "line": 67,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -1930,7 +1930,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 54,
+                  "line": 48,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">このアプリの内容はインターネットから取得したものです。その内容の一部は心身に悪影響を与える可能性があります。それでも続行しますか？</string>",
@@ -1949,7 +1949,7 @@
                   "name": "app_waring_2"
                 },
                 "source": {
-                  "line": 55,
+                  "line": 49,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring_2\">利用を続行することにより、上記の規約に同意したものとみなされます。</string>",
@@ -1968,7 +1968,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 57,
+                  "line": 51,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">パスワードは空欄にできません</string>",
@@ -1987,7 +1987,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 56,
+                  "line": 50,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">ユーザー名は空欄にできません</string>",
@@ -2006,7 +2006,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 61,
+                  "line": 55,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">了解</string>",
@@ -2025,7 +2025,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 58,
+                  "line": 52,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">ゲストモード</string>",
@@ -2101,7 +2101,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 59,
+                  "line": 53,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">ログインに失敗しました</string>",
@@ -2120,7 +2120,7 @@
                   "name": "sign_in_failed_tip"
                 },
                 "source": {
-                  "line": 60,
+                  "line": 54,
                   "path": "core/i18n/src/commonMain/moko-resources/ja/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed_tip\">この問題が続く場合は「%s」をお試しください。</string>",
@@ -2185,7 +2185,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 61,
+                  "line": 55,
                   "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">이 앱의 내용은 인터넷에서 받아옵니다. 이 앱을 사용하기 위해서는 받아온 내용 중 일부가 사용자에게 가할 수 있는 신체적 또는 정신적 피해를 감수해야 합니다.</string>",
@@ -2202,7 +2202,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -2221,7 +2221,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 63,
+                  "line": 57,
                   "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">비밀번호는 비워둘 수 없습니다.</string>",
@@ -2240,7 +2240,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 62,
+                  "line": 56,
                   "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">사용자 이름은 비워둘 수 없습니다.</string>",
@@ -2259,7 +2259,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 66,
+                  "line": 60,
                   "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">알겠습니다</string>",
@@ -2278,7 +2278,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 64,
+                  "line": 58,
                   "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">로그인 없이 사용</string>",
@@ -2354,7 +2354,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 65,
+                  "line": 59,
                   "path": "core/i18n/src/commonMain/moko-resources/ko/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">로그인 실패</string>",
@@ -2371,7 +2371,7 @@
                 "name": "sign_in_failed_tip"
               },
               "source": {
-                "line": 73,
+                "line": 67,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -2434,7 +2434,7 @@
                 "name": "app_waring"
               },
               "source": {
-                "line": 67,
+                "line": 61,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring\">The content of this application is from the Internet. Some of it may do physical or mental harm to you. You have learnt the risks above and would like to undertake them. By continuing to use it, you agree to the above terms.</string>",
@@ -2451,7 +2451,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -2468,7 +2468,7 @@
                 "name": "error_password_cannot_empty"
               },
               "source": {
-                "line": 70,
+                "line": 64,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"error_password_cannot_empty\">Password cannot be empty</string>",
@@ -2485,7 +2485,7 @@
                 "name": "error_username_cannot_empty"
               },
               "source": {
-                "line": 69,
+                "line": 63,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"error_username_cannot_empty\">Username cannot be empty</string>",
@@ -2504,7 +2504,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 52,
+                  "line": 48,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">Skjønner</string>",
@@ -2523,7 +2523,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 30,
+                  "line": 27,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">Fortsett uten å logge inn</string>",
@@ -2542,7 +2542,7 @@
                   "name": "password"
                 },
                 "source": {
-                  "line": 10,
+                  "line": 7,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"password\">Passord</string>",
@@ -2561,7 +2561,7 @@
                   "name": "register"
                 },
                 "source": {
-                  "line": 13,
+                  "line": 10,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"register\">Registrering</string>",
@@ -2580,7 +2580,7 @@
                   "name": "sign_in"
                 },
                 "source": {
-                  "line": 21,
+                  "line": 18,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in\">Logg inn</string>",
@@ -2597,7 +2597,7 @@
                 "name": "sign_in_failed"
               },
               "source": {
-                "line": 72,
+                "line": 66,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed\">Sign in failed</string>",
@@ -2614,7 +2614,7 @@
                 "name": "sign_in_failed_tip"
               },
               "source": {
-                "line": 73,
+                "line": 67,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -2633,7 +2633,7 @@
                   "name": "sign_in_via_webview"
                 },
                 "source": {
-                  "line": 11,
+                  "line": 8,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_via_webview\">Logg inn via WebView</string>",
@@ -2652,7 +2652,7 @@
                   "name": "username"
                 },
                 "source": {
-                  "line": 20,
+                  "line": 17,
                   "path": "core/i18n/src/commonMain/moko-resources/nb-rNO/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"username\">Brukernavn</string>",
@@ -2679,7 +2679,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 61,
+                  "line": 55,
                   "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">เนื้อหาภายในแอปพลิเคชั่นนี้มาจากอินเทอร์เน็ตทั้งหมด อาจมีเนื้อหาบางอย่างที่มีผลต่อร่างกายหรือจิตใจของคุณ คุณจะต้องยอมรับความเสี่ยงที่ดังกล่าว และดำเนินการต่อไป</string>",
@@ -2696,7 +2696,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -2715,7 +2715,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 63,
+                  "line": 57,
                   "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">รหัสผ่านห้ามเว้นว่างไว้</string>",
@@ -2734,7 +2734,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 62,
+                  "line": 56,
                   "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">ชื่อผู้ใช้ห้ามเว้นว่างไว้</string>",
@@ -2753,7 +2753,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 66,
+                  "line": 60,
                   "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">เข้าใจแล้ว ไม่ต้องแสดงอีก</string>",
@@ -2772,7 +2772,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 64,
+                  "line": 58,
                   "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">ดำเนินการต่อโดยไม่ต้องลงชื่อเข้าระบบ</string>",
@@ -2848,7 +2848,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 65,
+                  "line": 59,
                   "path": "core/i18n/src/commonMain/moko-resources/th/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">การลงชื่อเข้าใช้ล้มเหลว</string>",
@@ -2865,7 +2865,7 @@
                 "name": "sign_in_failed_tip"
               },
               "source": {
-                "line": 73,
+                "line": 67,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"sign_in_failed_tip\">If this issue continues, try \\\"%s\\\".</string>",
@@ -2929,7 +2929,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 68,
+                  "line": 62,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">Bu uygulamadaki içerikler internetten alınmaktadır. Bazı içerikler fiziksel veya zihinsel olarak size zararlı gelebilir.Yukarıda, riskleri öğrendiniz ve üstleneceksiniz.\n\\nKullanmaya devam ederek, yukarıdaki koşulları kabul edersiniz.</string>",
@@ -2946,7 +2946,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -2965,7 +2965,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 37,
+                  "line": 32,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">Şifre boş bir metin olamaz</string>",
@@ -2984,7 +2984,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 36,
+                  "line": 31,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">Kullanıcı adı boş bir metin olamaz</string>",
@@ -3003,7 +3003,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 40,
+                  "line": 35,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">Anladım</string>",
@@ -3022,7 +3022,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 38,
+                  "line": 33,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">Giriş yapmaksızın devam et</string>",
@@ -3098,7 +3098,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 39,
+                  "line": 34,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">Giriş başarısız</string>",
@@ -3117,7 +3117,7 @@
                   "name": "sign_in_failed_tip"
                 },
                 "source": {
-                  "line": 70,
+                  "line": 64,
                   "path": "core/i18n/src/commonMain/moko-resources/tr/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed_tip\">Bu sorun devam ederse, \\\"%s\\\" seçeneğini deneyin.</string>",
@@ -3182,7 +3182,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 53,
+                  "line": 47,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">本应用中内容来自互联网，部分内容可能对您的生理及心理造成难以恢复的伤害。本应用作者不会对由本应用造成的任何后果负责。未成年人应在监护人指导下使用本应用。请遵守所在地的法律法规。</string>",
@@ -3201,7 +3201,7 @@
                   "name": "app_waring_2"
                 },
                 "source": {
-                  "line": 54,
+                  "line": 48,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring_2\">继续使用即代表您同意上述条款。</string>",
@@ -3220,7 +3220,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 56,
+                  "line": 50,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">密码不可为空</string>",
@@ -3239,7 +3239,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 55,
+                  "line": 49,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">用户名不可为空</string>",
@@ -3258,7 +3258,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 60,
+                  "line": 54,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">知道了</string>",
@@ -3277,7 +3277,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 57,
+                  "line": 51,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">游客模式</string>",
@@ -3353,7 +3353,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 58,
+                  "line": 52,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">登录失败</string>",
@@ -3372,7 +3372,7 @@
                   "name": "sign_in_failed_tip"
                 },
                 "source": {
-                  "line": 59,
+                  "line": 53,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rCN/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed_tip\">若持续出错，请尝试“%s”。</string>",
@@ -3437,7 +3437,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 62,
+                  "line": 56,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">本應用中內容來自互聯網，部分內容可能對您的生理及心理造成難以恢復的傷害。本應用作者不會對由本應用造成的任何後果負責。\\n\\n未成年人應在監護人指導下使用本應用。</string>",
@@ -3454,7 +3454,7 @@
                 "name": "app_waring_2"
               },
               "source": {
-                "line": 68,
+                "line": 62,
                 "path": "core/i18n/src/commonMain/moko-resources/base/strings.xml"
               },
               "xml_element_raw": "<string name=\"app_waring_2\">By continuing to use it, you agree to the above terms.</string>",
@@ -3473,7 +3473,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 64,
+                  "line": 58,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">密碼不可為空</string>",
@@ -3492,7 +3492,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 63,
+                  "line": 57,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">用户名不可為空</string>",
@@ -3511,7 +3511,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 68,
+                  "line": 62,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">知道了</string>",
@@ -3530,7 +3530,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 65,
+                  "line": 59,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">跳過登錄</string>",
@@ -3606,7 +3606,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 66,
+                  "line": 60,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">登錄失敗</string>",
@@ -3625,7 +3625,7 @@
                   "name": "sign_in_failed_tip"
                 },
                 "source": {
-                  "line": 67,
+                  "line": 61,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rHK/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed_tip\">若持續出錯，請嘗試“%s”。</string>",
@@ -3690,7 +3690,7 @@
                   "name": "app_waring"
                 },
                 "source": {
-                  "line": 52,
+                  "line": 46,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring\">本應用程式中內容來自網際網路，部分內容可能對您的生理及心理造成難以恢復的傷害。本應用程式的作者不會對由其所造成的任何影響負責。\\n\\n未成年人應在監護人指導下使用本應用程式。\\n\\n繼續使用即代表您同意上述條款。</string>",
@@ -3709,7 +3709,7 @@
                   "name": "app_waring_2"
                 },
                 "source": {
-                  "line": 53,
+                  "line": 47,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"app_waring_2\">繼續使用即表示您同意上述條款。</string>",
@@ -3728,7 +3728,7 @@
                   "name": "error_password_cannot_empty"
                 },
                 "source": {
-                  "line": 55,
+                  "line": 49,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_password_cannot_empty\">密碼欄位不能為空</string>",
@@ -3747,7 +3747,7 @@
                   "name": "error_username_cannot_empty"
                 },
                 "source": {
-                  "line": 54,
+                  "line": 48,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"error_username_cannot_empty\">使用者名稱欄位不能為空</string>",
@@ -3766,7 +3766,7 @@
                   "name": "get_it"
                 },
                 "source": {
-                  "line": 59,
+                  "line": 53,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"get_it\">知道了</string>",
@@ -3785,7 +3785,7 @@
                   "name": "guest_mode"
                 },
                 "source": {
-                  "line": 56,
+                  "line": 50,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"guest_mode\">略過登入</string>",
@@ -3861,7 +3861,7 @@
                   "name": "sign_in_failed"
                 },
                 "source": {
-                  "line": 57,
+                  "line": 51,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed\">登入失敗</string>",
@@ -3880,7 +3880,7 @@
                   "name": "sign_in_failed_tip"
                 },
                 "source": {
-                  "line": 58,
+                  "line": 52,
                   "path": "core/i18n/src/commonMain/moko-resources/zh-rTW/strings.xml"
                 },
                 "xml_element_raw": "<string name=\"sign_in_failed_tip\">若持續出錯，請嘗試“%s”。</string>",

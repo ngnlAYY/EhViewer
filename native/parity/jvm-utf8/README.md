@@ -20,7 +20,9 @@ Cached proto SHA256 `d9bbd94f78e9a6c93308eed26b8a7ed46b1f128a19c282fe36f96804e9d
 
 Installed primary decoder source unavailable: both src.zip candidates are broken symlinks (OpenJDK 25 package has no readable source archive). No online replacement fetched. Installed bytecode (`java.lang.String.decodeUTF8_UTF16`, `sun.nio.cs.UTF_8$Decoder`, generated classes, protobuf `CodedInputStream$ArrayDecoder`/`MapEntryLite`) inspected in private javap evidence. `readString` constructs `java.lang.String(..., Internal.UTF_8)`; separate strict `readStringRequireUtf8` exists. Generated map-key rejection is independently exercised, not inferred from value policy.
 
-Pinned JDK: OpenJDK 25.0.4.1, 2026-08-18, build `25.0.4.1+1-1-deb13u1-Debian`, 64-bit Server VM. Modules SHA256 `3bef2c6f236e54e3cb4c2a3ec13033cf1d7cbff2b0008d5d7b4626f059610d8a`; libjvm `2503c6a2b9c6baef22e8cb7e12b1b9f689d7ae5c597f1d68fb35cbff246db504`. Binary/tool/release pins remain exact in manifest. Host-JVM characterization is NOT Android libcore equivalence.
+Pinned JDK: OpenJDK 25.0.5.1, 2026-11-17, build `25.0.5.1+2-1-deb13u1-Debian`, 64-bit Server VM. Modules SHA256 `5e2105a58d0f6cbeb9a2c2f3bf26814c1be40331093f50e2a8866394ee9361aa`; libjvm `597255a17f79aed632b915b4a28fcb33155a61802d4f7cfedb9c20c762fbd60f`. Binary/tool/release pins remain exact in manifest. Host-JVM characterization is NOT Android libcore equivalence.
+
+JDK re-pin (2026-12-11): the distribution upgraded the installed JDK from the originally pinned 25.0.4.1 (modules `3bef2c6f…`, libjvm `2503c6a2…`) to 25.0.5.1. All six JDK pins failed closed. Only those six hashes were refreshed; the real pinned-path oracle on the new JDK reproduced the frozen 5,174,663-byte golden `6ad30e1b…` exactly (258,862 cases), the three Java negatives still passed, and the frozen descriptor, cached DataStore artifacts, 77 live inputs and 92-entry historical snapshot are unchanged.
 
 ## Frozen proof
 

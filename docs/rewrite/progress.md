@@ -1,6 +1,37 @@
 # Full Rust application progress
 
-## Current direction (2026-10-29)
+## Current direction (2026-12-11)
+
+The operator resumed full Rust application development on 2026-12-11. The
+2026-10-29 pause below is historical. ADR 0008 rules are unchanged: no production
+cutover, network credentials, live-data migration or APK install/publish without
+explicit permission; one finished bounded feature per commit; unrun gates and
+failed attempts are recorded.
+
+Resumption baseline repair (no product behavior change):
+
+- `native/Cargo.lock`: the Android-side cleanup removed `eh_net`'s SHA-2 chain.
+  The lock was resynchronized offline; six packages were dropped and no version
+  changed.
+- The distribution upgraded the host JDK from 25.0.4.1 to 25.0.5.1, so all six JDK
+  pins of the JVM UTF8 proof failed closed. They were re-pinned only after the
+  real pinned-path oracle reproduced the frozen 258,862-case golden byte for byte.
+- SignIn baseline: 14 bound source identities and declaration line numbers moved
+  because of the redundancy cleanup (strings and settings removed elsewhere). All
+  extracted SignIn strings, layout values and assets are unchanged, and the
+  fixture was rebound.
+- Discovered pre-existing gate failure: all-target strict Clippy rejects dead code
+  in `tests/preference_lock.rs` and `tests/preferences.rs`, which compile
+  `src/preferences.rs` through `#[path]`. Sources, tests and toolchain are
+  unchanged since `253852b49`. The workspace layout change removes `#[path]`
+  test inclusion instead of suppressing the lint.
+- Open: native schema descriptors cover EhDatabase 4–24, but the app now ships
+  version 25 (`DOWNLOAD_RECOVERY_CANDIDATES` dropped). The schema checker fails
+  closed until a version 25 descriptor is added.
+- The queued favorite-policy work is not in the working tree, stash, worktrees or
+  `native/build`. It is not available; F1 re-derives it from source when reached.
+
+## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
 `253852b49`. Retain the accepted `native/` foundation and isolated pending work;

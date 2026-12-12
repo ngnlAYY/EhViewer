@@ -13,12 +13,12 @@
     "native/src/jvm_utf8.rs": "9f7ccc15c78f37e161ed6b4924e0a5d1350292217290a24934a35d6361b00e64",
     "native/parity/jvm-utf8/historical-snapshot.json": "dcee6b145b076f95b47f4bf585daed188a4504d470a35316d9bcfb9e56a6d7d1",
     "native/tests/jvm_utf8.rs": "b5cff6e4839d2566cd8279853792c3723a98bf46b881402144962a10d24b6ba8",
-    "/usr/lib/jvm/java-25-openjdk-amd64/bin/java": "8122d0376609cd3b75feda8f8eaf3cae24986f8cea55f0d2ce386e241084fedb",
-    "/usr/lib/jvm/java-25-openjdk-amd64/bin/javac": "733da53132edd4d48a84e1867f399f26d018b766bb8ea3c1997bdcf9cdfdbe28",
-    "/usr/lib/jvm/java-25-openjdk-amd64/bin/javap": "3f00ae60fe624f9811a7191913b01d557a3e5ec46ead7b07597c97e53145b678",
-    "/usr/lib/jvm/java-25-openjdk-amd64/lib/modules": "3bef2c6f236e54e3cb4c2a3ec13033cf1d7cbff2b0008d5d7b4626f059610d8a",
-    "/usr/lib/jvm/java-25-openjdk-amd64/lib/server/libjvm.so": "2503c6a2b9c6baef22e8cb7e12b1b9f689d7ae5c597f1d68fb35cbff246db504",
-    "/usr/lib/jvm/java-25-openjdk-amd64/release": "bda5693fcfcc27e8f84ad677b856681ac2397bc2dc6f2b3ff5d7b7bca9b2be19"
+    "/usr/lib/jvm/java-25-openjdk-amd64/bin/java": "f26678ac9703da00d756e4eb853c72d7da432632533b5f29ac7a1715dca174fa",
+    "/usr/lib/jvm/java-25-openjdk-amd64/bin/javac": "7bdf8a4ccda473bade23c332c22050b5522ae67938f10aa01869fb1d4b584063",
+    "/usr/lib/jvm/java-25-openjdk-amd64/bin/javap": "6c86e8f96ea84e927d12d03157ed5a8d4d824faa07f2c44d42e823bb237d797b",
+    "/usr/lib/jvm/java-25-openjdk-amd64/lib/modules": "5e2105a58d0f6cbeb9a2c2f3bf26814c1be40331093f50e2a8866394ee9361aa",
+    "/usr/lib/jvm/java-25-openjdk-amd64/lib/server/libjvm.so": "597255a17f79aed632b915b4a28fcb33155a61802d4f7cfedb9c20c762fbd60f",
+    "/usr/lib/jvm/java-25-openjdk-amd64/release": "e244f7c003c6b0f7159ee9b4f7dc3485c0af5bad9154739facf8cba102fd9885"
   },
   "snapshot_sha256": "dcee6b145b076f95b47f4bf585daed188a4504d470a35316d9bcfb9e56a6d7d1"
 }
