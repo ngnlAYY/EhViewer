@@ -11,6 +11,7 @@ pub mod library;
 pub mod lists;
 pub mod paging;
 pub mod query;
+mod room_open;
 mod room_values;
 mod room_writes;
 pub mod suggestions;

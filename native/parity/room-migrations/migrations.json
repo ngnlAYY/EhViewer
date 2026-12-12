@@ -1,0 +1,574 @@
+{
+ "compiler": "androidx.room:room-compiler:2.8.4",
+ "sources": {
+  "core/data/src/commonMain/kotlin/com/ehviewer/core/database/DatabaseMigrations.kt": "4f20f78f4d1b532dd293102ad183124e89589fce2bfe34c900edc63ef0822855",
+  "core/data/src/commonMain/kotlin/com/ehviewer/core/database/Database.kt": "94bf0f5dda916e00948b263ccc4dfd1927efc439c805ae85144e0cf679a4ce24",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_10_11_Impl.kt": "ef53cc2f0e946dc08001560697f4a0de742458fb2c639c896a0725733f982b1f",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_11_12_Impl.kt": "d14fcf5e0d6768596e616a2dd5bacfc4c8ce81fa3402b190651a992a7420c5b7",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_12_13_Impl.kt": "cddc08b1ee58f26a69cae74eca4bafd21a4954613e041ba0ad8f33fd8154eee5",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_13_14_Impl.kt": "606414cf1df440987a765d37472d3b9b936fe4cff200ccf2c0d416619a2c3314",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_14_15_Impl.kt": "ae479ad687cd73aad1072a191c26ad45f5545b777409a6312b22241709401a89",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_15_16_Impl.kt": "d652e8484a9c789f9ed790e2021dc97d3b4515ca14b12cf6d76a8ee1c9bde00d",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_16_17_Impl.kt": "0347b1435f6d3bab6510909ce71f033102fe732349dbcc21e4b84a9ad2596427",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_18_19_Impl.kt": "a5fb5c2600d74a794606158a7581c14968ce5336e1991cceb254974d4b73ddc0",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_19_20_Impl.kt": "f6c3826233630f2b16401df373b0102734d345f30e24802cb67c68d102b9be73",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_20_21_Impl.kt": "5066c5f6e7486b151941404c4cfb242c87b1322152a26efeeef5374212bde651",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_21_22_Impl.kt": "0615423d80c17b9227f76ee19fbf3243122145f7ae3ada38e296402b55a23df7",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_22_23_Impl.kt": "0d25d6701793ae21442a14ee2f3cffd2fe31ed042e2323030928d110049c71e8",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_23_24_Impl.kt": "c79412a948665c5c722396d3eaf059aee19764f0722a3e4f9e750d1326b2ce65",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_24_25_Impl.kt": "c4f4bcc8f00c67df549027e3b102fcb0a2c4e633af09e89dddeffbb995c2eeb3",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_4_5_Impl.kt": "c796b01d47481ae07428d36e02361c00b5c0ff47c16410275ba77b1f31b2fadd",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_5_6_Impl.kt": "d416a0c24e1dc726dc34693dc3912328349d6f9fc73dd6c6a8d37f3aedd7e90c",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_6_7_Impl.kt": "1f48e9626dfa821999ec600ebf5f48e5b5b7fde05c36f8da0b8f2aca496fc2e7",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_7_8_Impl.kt": "5f7122949fb409a9d8db09e8734394cc631bea67108cc0b349530d2022590fe9",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_8_9_Impl.kt": "92dad2794028135290ecf8c8a4a557fc21f0b3ca73dc71d4bff820ebf9cd9d29",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_9_10_Impl.kt": "de73fe1952a560ff7e79348a8ba7b75b6b50d1d9b7f0c58cca3fa191055079de",
+  "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/SearchDatabase_AutoMigration_1_2_Impl.kt": "43b62decd41b43af9bab66234ea049b1b9a0b3217524df9ecf604601ed2e651d"
+ },
+ "migrations": [
+  {
+   "database": "EhDatabase",
+   "from": 4,
+   "to": 5,
+   "kind": "auto",
+   "spec": "Schema4to5",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_4_5_Impl.kt",
+   "steps": [
+    {
+     "sql": "UPDATE DOWNLOADS SET thumb = SUBSTR(thumb ,LENGTH('https://ehgt.org/') + 1) WHERE thumb LIKE 'https://ehgt.org/%'"
+    },
+    {
+     "sql": "UPDATE DOWNLOADS SET thumb = SUBSTR(thumb ,LENGTH('https://s.exhentai.org/t/') + 1) WHERE thumb LIKE 'https://s.exhentai.org/t/%'"
+    },
+    {
+     "sql": "UPDATE DOWNLOADS SET thumb = SUBSTR(thumb ,LENGTH('https://exhentai.org/t/') + 1) WHERE thumb LIKE 'https://exhentai.org/t/%'"
+    },
+    {
+     "sql": "UPDATE HISTORY SET thumb = SUBSTR(thumb ,LENGTH('https://ehgt.org/') + 1) WHERE thumb LIKE 'https://ehgt.org/%'"
+    },
+    {
+     "sql": "UPDATE HISTORY SET thumb = SUBSTR(thumb ,LENGTH('https://s.exhentai.org/t/') + 1) WHERE thumb LIKE 'https://s.exhentai.org/t/%'"
+    },
+    {
+     "sql": "UPDATE HISTORY SET thumb = SUBSTR(thumb ,LENGTH('https://exhentai.org/t/') + 1) WHERE thumb LIKE 'https://exhentai.org/t/%'"
+    },
+    {
+     "sql": "UPDATE LOCAL_FAVORITES SET thumb = SUBSTR(thumb ,LENGTH('https://ehgt.org/') + 1) WHERE thumb LIKE 'https://ehgt.org/%'"
+    },
+    {
+     "sql": "UPDATE LOCAL_FAVORITES SET thumb = SUBSTR(thumb ,LENGTH('https://s.exhentai.org/t/') + 1) WHERE thumb LIKE 'https://s.exhentai.org/t/%'"
+    },
+    {
+     "sql": "UPDATE LOCAL_FAVORITES SET thumb = SUBSTR(thumb ,LENGTH('https://exhentai.org/t/') + 1) WHERE thumb LIKE 'https://exhentai.org/t/%'"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 5,
+   "to": 6,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_5_6_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOAD_DIRNAME` (`GID` INTEGER NOT NULL, `DIRNAME` TEXT NOT NULL, PRIMARY KEY(`GID`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOAD_DIRNAME` (`GID`,`DIRNAME`) SELECT `GID`,`DIRNAME` FROM `DOWNLOAD_DIRNAME`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOAD_DIRNAME`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOAD_DIRNAME` RENAME TO `DOWNLOAD_DIRNAME`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 6,
+   "to": 7,
+   "kind": "auto",
+   "spec": "Schema6to7",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_6_7_Impl.kt",
+   "steps": [
+    {
+     "sql": "DROP TABLE `BOOKMARKS`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 7,
+   "to": 8,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_7_8_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_FILTER` (`MODE` INTEGER NOT NULL, `TEXT` TEXT NOT NULL, `ENABLE` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_FILTER` (`MODE`,`TEXT`,`ENABLE`,`_id`) SELECT `MODE`,`TEXT`,`ENABLE`,`_id` FROM `FILTER`"
+    },
+    {
+     "sql": "DROP TABLE `FILTER`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_FILTER` RENAME TO `FILTER`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 8,
+   "to": 9,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_8_9_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOAD_LABELS` (`LABEL` TEXT NOT NULL, `TIME` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOAD_LABELS` (`LABEL`,`TIME`,`_id`) SELECT `LABEL`,`TIME`,`_id` FROM `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOAD_LABELS` RENAME TO `DOWNLOAD_LABELS`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 9,
+   "to": 10,
+   "kind": "auto",
+   "spec": "Schema9to10",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_9_10_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_HISTORY` (`TIME` INTEGER NOT NULL, `FAVORITE_SLOT` INTEGER NOT NULL, `GID` INTEGER NOT NULL, `TOKEN` TEXT, `TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, `UPLOADER` TEXT, `RATING` REAL NOT NULL, `SIMPLE_LANGUAGE` TEXT, PRIMARY KEY(`GID`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_HISTORY` (`TIME`,`FAVORITE_SLOT`,`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_LANGUAGE`) SELECT `TIME`,`MODE`,`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_LANGUAGE` FROM `HISTORY`"
+    },
+    {
+     "sql": "DROP TABLE `HISTORY`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_HISTORY` RENAME TO `HISTORY`"
+    },
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_QUICK_SEARCH` (`_id` INTEGER, `NAME` TEXT NOT NULL, `MODE` INTEGER NOT NULL, `CATEGORY` INTEGER NOT NULL, `KEYWORD` TEXT, `ADVANCE_SEARCH` INTEGER NOT NULL, `MIN_RATING` INTEGER NOT NULL, `PAGE_FROM` INTEGER NOT NULL, `PAGE_TO` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_QUICK_SEARCH` (`_id`,`NAME`,`MODE`,`CATEGORY`,`KEYWORD`,`ADVANCE_SEARCH`,`MIN_RATING`,`PAGE_FROM`,`PAGE_TO`,`TIME`) SELECT `_id`,`NAME`,`MODE`,`CATEGORY`,`KEYWORD`,`ADVANCE_SEARCH`,`MIN_RATING`,`PAGE_FROM`,`PAGE_TO`,`TIME` FROM `QUICK_SEARCH`"
+    },
+    {
+     "sql": "DROP TABLE `QUICK_SEARCH`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_QUICK_SEARCH` RENAME TO `QUICK_SEARCH`"
+    },
+    {
+     "sql": "UPDATE HISTORY SET FAVORITE_SLOT = FAVORITE_SLOT - 2"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 10,
+   "to": 11,
+   "kind": "auto",
+   "spec": "Schema10to11",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_10_11_Impl.kt",
+   "steps": [
+    {
+     "sql": "ALTER TABLE `DOWNLOADS` ADD COLUMN `POSITION` INTEGER NOT NULL DEFAULT 0"
+    },
+    {
+     "sql": "ALTER TABLE `DOWNLOAD_LABELS` ADD COLUMN `POSITION` INTEGER NOT NULL DEFAULT 0"
+    },
+    {
+     "sql": "ALTER TABLE `QUICK_SEARCH` ADD COLUMN `POSITION` INTEGER NOT NULL DEFAULT 0"
+    },
+    {
+     "sql": "UPDATE QUICK_SEARCH SET POSITION = (SELECT COUNT(*) FROM QUICK_SEARCH T WHERE T.TIME < QUICK_SEARCH.TIME)"
+    },
+    {
+     "sql": "UPDATE DOWNLOAD_LABELS SET POSITION = (SELECT COUNT(*) FROM DOWNLOAD_LABELS T WHERE T.TIME < DOWNLOAD_LABELS.TIME)"
+    },
+    {
+     "sql": "UPDATE DOWNLOADS SET POSITION = (SELECT COUNT(*) FROM DOWNLOADS T WHERE T.TIME < DOWNLOADS.TIME)"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 11,
+   "to": 12,
+   "kind": "auto",
+   "spec": "Schema11to12",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_11_12_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOADS` (`STATE` INTEGER NOT NULL, `LEGACY` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, `LABEL` TEXT, `POSITION` INTEGER NOT NULL, `GID` INTEGER NOT NULL, `TOKEN` TEXT, `TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, `UPLOADER` TEXT, `RATING` REAL NOT NULL, `SIMPLE_LANGUAGE` TEXT, PRIMARY KEY(`GID`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOADS` (`STATE`,`LEGACY`,`TIME`,`LABEL`,`POSITION`,`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_LANGUAGE`) SELECT `STATE`,`LEGACY`,`TIME`,`LABEL`,`POSITION`,`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_LANGUAGE` FROM `DOWNLOADS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOADS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOADS` RENAME TO `DOWNLOADS`"
+    },
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOAD_LABELS` (`LABEL` TEXT NOT NULL, `POSITION` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOAD_LABELS` (`LABEL`,`POSITION`,`_id`) SELECT `LABEL`,`POSITION`,`_id` FROM `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOAD_LABELS` RENAME TO `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_QUICK_SEARCH` (`_id` INTEGER, `NAME` TEXT NOT NULL, `MODE` INTEGER NOT NULL, `CATEGORY` INTEGER NOT NULL, `KEYWORD` TEXT, `ADVANCE_SEARCH` INTEGER NOT NULL, `MIN_RATING` INTEGER NOT NULL, `PAGE_FROM` INTEGER NOT NULL, `PAGE_TO` INTEGER NOT NULL, `POSITION` INTEGER NOT NULL, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_QUICK_SEARCH` (`_id`,`NAME`,`MODE`,`CATEGORY`,`KEYWORD`,`ADVANCE_SEARCH`,`MIN_RATING`,`PAGE_FROM`,`PAGE_TO`,`POSITION`) SELECT `_id`,`NAME`,`MODE`,`CATEGORY`,`KEYWORD`,`ADVANCE_SEARCH`,`MIN_RATING`,`PAGE_FROM`,`PAGE_TO`,`POSITION` FROM `QUICK_SEARCH`"
+    },
+    {
+     "sql": "DROP TABLE `QUICK_SEARCH`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_QUICK_SEARCH` RENAME TO `QUICK_SEARCH`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 12,
+   "to": 13,
+   "kind": "auto",
+   "spec": "Schema12to13",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_12_13_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `GALLERIES` (`GID` INTEGER NOT NULL, `TOKEN` TEXT, `TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, `UPLOADER` TEXT, `RATING` REAL NOT NULL, `SIMPLE_LANGUAGE` TEXT, `FAVORITE_SLOT` INTEGER NOT NULL, PRIMARY KEY(`GID`))"
+    },
+    {
+     "sql": "INSERT OR IGNORE INTO GALLERIES SELECT GID, TOKEN, TITLE, TITLE_JPN, THUMB, CATEGORY, POSTED, UPLOADER, RATING, SIMPLE_LANGUAGE, FAVORITE_SLOT FROM HISTORY"
+    },
+    {
+     "sql": "INSERT OR IGNORE INTO GALLERIES SELECT GID, TOKEN, TITLE, TITLE_JPN, THUMB, CATEGORY, POSTED, UPLOADER, RATING, SIMPLE_LANGUAGE, -2 FROM DOWNLOADS"
+    },
+    {
+     "sql": "INSERT OR IGNORE INTO GALLERIES SELECT GID, TOKEN, TITLE, TITLE_JPN, THUMB, CATEGORY, POSTED, UPLOADER, RATING, SIMPLE_LANGUAGE, -2 FROM LOCAL_FAVORITES"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 13,
+   "to": 14,
+   "kind": "auto",
+   "spec": "Schema13to14",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_13_14_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOADS` (`GID` INTEGER NOT NULL, `STATE` INTEGER NOT NULL, `LEGACY` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, `LABEL` TEXT, `POSITION` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOADS` (`GID`,`STATE`,`LEGACY`,`TIME`,`LABEL`,`POSITION`) SELECT `GID`,`STATE`,`LEGACY`,`TIME`,`LABEL`,`POSITION` FROM `DOWNLOADS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOADS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOADS` RENAME TO `DOWNLOADS`"
+    },
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_HISTORY` (`GID` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+    },
+    {
+     "sql": "INSERT INTO `_new_HISTORY` (`GID`,`TIME`) SELECT `GID`,`TIME` FROM `HISTORY`"
+    },
+    {
+     "sql": "DROP TABLE `HISTORY`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_HISTORY` RENAME TO `HISTORY`"
+    },
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_LOCAL_FAVORITES` (`GID` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+    },
+    {
+     "sql": "INSERT INTO `_new_LOCAL_FAVORITES` (`GID`,`TIME`) SELECT `GID`,`TIME` FROM `LOCAL_FAVORITES`"
+    },
+    {
+     "sql": "DROP TABLE `LOCAL_FAVORITES`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_LOCAL_FAVORITES` RENAME TO `LOCAL_FAVORITES`"
+    },
+    {
+     "foreign_key_check": "DOWNLOADS"
+    },
+    {
+     "foreign_key_check": "HISTORY"
+    },
+    {
+     "foreign_key_check": "LOCAL_FAVORITES"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 14,
+   "to": 15,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_14_15_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOAD_LABELS` (`LABEL` TEXT NOT NULL, `POSITION` INTEGER NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOAD_LABELS` (`LABEL`,`POSITION`,`_id`) SELECT `LABEL`,`POSITION`,`_id` FROM `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOAD_LABELS` RENAME TO `DOWNLOAD_LABELS`"
+    },
+    {
+     "sql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_DOWNLOAD_LABELS_LABEL` ON `DOWNLOAD_LABELS` (`LABEL`)"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 15,
+   "to": 16,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_15_16_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOADS` (`GID` INTEGER NOT NULL, `STATE` INTEGER NOT NULL, `LEGACY` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, `LABEL` TEXT, `POSITION` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`LABEL`) REFERENCES `DOWNLOAD_LABELS`(`LABEL`) ON UPDATE CASCADE ON DELETE SET NULL )"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOADS` (`GID`,`STATE`,`LEGACY`,`TIME`,`LABEL`,`POSITION`) SELECT `GID`,`STATE`,`LEGACY`,`TIME`,`LABEL`,`POSITION` FROM `DOWNLOADS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOADS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOADS` RENAME TO `DOWNLOADS`"
+    },
+    {
+     "sql": "CREATE INDEX IF NOT EXISTS `index_DOWNLOADS_LABEL` ON `DOWNLOADS` (`LABEL`)"
+    },
+    {
+     "foreign_key_check": "DOWNLOADS"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 16,
+   "to": 17,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_16_17_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `PROGRESS` (`GID` INTEGER NOT NULL, `PAGE` INTEGER NOT NULL, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 17,
+   "to": 18,
+   "kind": "manual",
+   "spec": "Schema17to18",
+   "source": "core/data/src/commonMain/kotlin/com/ehviewer/core/database/DatabaseMigrations.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_GALLERIES` (`GID` INTEGER NOT NULL, `TOKEN` TEXT NOT NULL, `TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, `UPLOADER` TEXT, `RATING` REAL NOT NULL, `SIMPLE_LANGUAGE` TEXT, `FAVORITE_SLOT` INTEGER NOT NULL, PRIMARY KEY(`GID`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) SELECT `GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT` FROM `GALLERIES` WHERE `TOKEN` IS NOT NULL"
+    },
+    {
+     "sql": "DROP TABLE `GALLERIES`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_GALLERIES` RENAME TO `GALLERIES`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 18,
+   "to": 19,
+   "kind": "auto",
+   "spec": "Schema18to19",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_18_19_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_DOWNLOADS` (`GID` INTEGER NOT NULL, `STATE` INTEGER NOT NULL, `LEGACY` INTEGER NOT NULL, `TIME` INTEGER NOT NULL, `LABEL` TEXT, PRIMARY KEY(`GID`), FOREIGN KEY(`GID`) REFERENCES `GALLERIES`(`GID`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`LABEL`) REFERENCES `DOWNLOAD_LABELS`(`LABEL`) ON UPDATE CASCADE ON DELETE SET NULL )"
+    },
+    {
+     "sql": "INSERT INTO `_new_DOWNLOADS` (`GID`,`STATE`,`LEGACY`,`TIME`,`LABEL`) SELECT `GID`,`STATE`,`LEGACY`,`POSITION`,`LABEL` FROM `DOWNLOADS`"
+    },
+    {
+     "sql": "DROP TABLE `DOWNLOADS`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_DOWNLOADS` RENAME TO `DOWNLOADS`"
+    },
+    {
+     "sql": "CREATE INDEX IF NOT EXISTS `index_DOWNLOADS_LABEL` ON `DOWNLOADS` (`LABEL`)"
+    },
+    {
+     "foreign_key_check": "DOWNLOADS"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 19,
+   "to": 20,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_19_20_Impl.kt",
+   "steps": [
+    {
+     "sql": "ALTER TABLE `GALLERIES` ADD COLUMN `PAGES` INTEGER NOT NULL DEFAULT 0"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 20,
+   "to": 21,
+   "kind": "auto",
+   "spec": "Schema20to21",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_20_21_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE VIRTUAL TABLE IF NOT EXISTS `GalleryFts` USING FTS4(`TITLE` TEXT NOT NULL, `TITLE_JPN` TEXT NOT NULL, content=`GALLERIES`)"
+    },
+    {
+     "sql": "INSERT INTO GalleryFts(GalleryFts) VALUES('rebuild')"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 21,
+   "to": 22,
+   "kind": "auto",
+   "spec": "Schema21to22",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_21_22_Impl.kt",
+   "steps": [
+    {
+     "sql": "ALTER TABLE `GALLERIES` ADD COLUMN `SIMPLE_TAGS` TEXT DEFAULT NULL"
+    },
+    {
+     "sql": "DROP TABLE `GalleryFts`"
+    },
+    {
+     "sql": "CREATE VIRTUAL TABLE IF NOT EXISTS `GALLERIES_FTS` USING FTS4(`TITLE` TEXT NOT NULL, `TITLE_JPN` TEXT NOT NULL, `SIMPLE_TAGS` TEXT, content=`GALLERIES`)"
+    },
+    {
+     "sql": "INSERT INTO `GALLERIES_FTS` (`TITLE`,`TITLE_JPN`,`docid`) SELECT `TITLE`,`TITLE_JPN`,`rowId` FROM `GALLERIES`"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 22,
+   "to": 23,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_22_23_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `DOWNLOAD_ARTISTS` (`GID` INTEGER NOT NULL, `ARTIST` TEXT NOT NULL, PRIMARY KEY(`GID`, `ARTIST`), FOREIGN KEY(`GID`) REFERENCES `DOWNLOADS`(`GID`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 23,
+   "to": 24,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_23_24_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `DOWNLOAD_RECOVERY_CANDIDATES` (`CANDIDATE_ID` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `SOURCE_KEY` TEXT NOT NULL, `ROOT_KEY` TEXT NOT NULL, `SOURCE_LOCATOR` TEXT NOT NULL, `RELATIVE_PATH` TEXT NOT NULL, `DISPLAY_NAME` TEXT NOT NULL, `SOURCE_KIND` TEXT NOT NULL, `GID` INTEGER, `TOKEN` TEXT, `PAGE_TOKEN` TEXT, `PAGE_INDEX` INTEGER, `TITLE` TEXT, `TITLE_JPN` TEXT, `DECLARED_PAGES` INTEGER, `LOCAL_PAGE_COUNT` INTEGER NOT NULL, `EVIDENCE` TEXT NOT NULL, `ISSUES` TEXT NOT NULL, `STATUS` TEXT NOT NULL, `FINGERPRINT` TEXT NOT NULL, `LAST_SEEN_RUN_ID` TEXT NOT NULL, `CREATED_AT` INTEGER NOT NULL, `UPDATED_AT` INTEGER NOT NULL)"
+    },
+    {
+     "sql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_DOWNLOAD_RECOVERY_CANDIDATES_SOURCE_KEY` ON `DOWNLOAD_RECOVERY_CANDIDATES` (`SOURCE_KEY`)"
+    },
+    {
+     "sql": "CREATE INDEX IF NOT EXISTS `index_DOWNLOAD_RECOVERY_CANDIDATES_ROOT_KEY` ON `DOWNLOAD_RECOVERY_CANDIDATES` (`ROOT_KEY`)"
+    },
+    {
+     "sql": "CREATE INDEX IF NOT EXISTS `index_DOWNLOAD_RECOVERY_CANDIDATES_STATUS` ON `DOWNLOAD_RECOVERY_CANDIDATES` (`STATUS`)"
+    },
+    {
+     "sql": "CREATE INDEX IF NOT EXISTS `index_DOWNLOAD_RECOVERY_CANDIDATES_GID` ON `DOWNLOAD_RECOVERY_CANDIDATES` (`GID`)"
+    }
+   ]
+  },
+  {
+   "database": "EhDatabase",
+   "from": 24,
+   "to": 25,
+   "kind": "auto",
+   "spec": "Schema24to25",
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_AutoMigration_24_25_Impl.kt",
+   "steps": [
+    {
+     "sql": "DROP TABLE `DOWNLOAD_RECOVERY_CANDIDATES`"
+    }
+   ]
+  },
+  {
+   "database": "SearchDatabase",
+   "from": 1,
+   "to": 2,
+   "kind": "auto",
+   "spec": null,
+   "source": "core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/SearchDatabase_AutoMigration_1_2_Impl.kt",
+   "steps": [
+    {
+     "sql": "CREATE TABLE IF NOT EXISTS `_new_suggestions` (`date` INTEGER NOT NULL, `query` TEXT NOT NULL, `_id` INTEGER, PRIMARY KEY(`_id`))"
+    },
+    {
+     "sql": "INSERT INTO `_new_suggestions` (`date`,`query`,`_id`) SELECT `date`,`query`,`_id` FROM `suggestions`"
+    },
+    {
+     "sql": "DROP TABLE `suggestions`"
+    },
+    {
+     "sql": "ALTER TABLE `_new_suggestions` RENAME TO `suggestions`"
+    }
+   ]
+  }
+ ]
+}

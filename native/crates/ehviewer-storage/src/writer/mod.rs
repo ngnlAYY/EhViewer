@@ -1,10 +1,10 @@
 //! Room-configured writable connections to identified copies.
 //!
-//! [`open`] identifies the copy without writing, exactly like `inspection`, and
-//! then applies what Android's platform `SQLite` and Room 2.8.4 set before any DAO
-//! runs (room-runtime `RoomConnectionManager`, the generated
-//! `RoomOpenDelegate.onOpen` and `TriggerBasedInvalidationTracker`, from
-//! bytecode):
+//! [`open`] decides what Room must write from `user_version` and, at the
+//! current version, the identity exactly like `inspection`, without writing. It
+//! then applies what Android's platform `SQLite` and Room 2.8.4 do before any DAO
+//! runs (room-runtime `RoomConnectionManager`, the generated delegate and
+//! `TriggerBasedInvalidationTracker`, from bytecode):
 //!
 //! 1. Platform build defaults the bundled engine does not share: foreign keys
 //!    off (the bundled build defines `SQLITE_DEFAULT_FOREIGN_KEYS=1`),
@@ -13,14 +13,14 @@
 //!    busy timeout.
 //! 2. Room: `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
 //!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
-//! 3. `checkIdentity`: a current copy without `room_master_table` is adopted
-//!    like Room does, in one `BEGIN EXCLUSIVE` transaction: `onValidateSchema`
-//!    (`validation`), `onPostMigrate`, then the identity row.
+//! 3. `configureDatabase` and `checkIdentity` (`room_open`): version 0 is
+//!    created, another version migrates along Room's path, and a current copy
+//!    without `room_master_table` is adopted, each in one `BEGIN EXCLUSIVE`
+//!    transaction ending in schema validation (`validation`).
 //! 4. `onOpen`: `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the
 //!    invalidation tracker's setup (`invalidation`).
 //!
-//! Only the current version opens: Room would migrate an older one first, and
-//! migrations are not ported yet. Every DAO write syncs the tracker's triggers,
+//! Every DAO write syncs the tracker's triggers,
 //! runs in its own `BEGIN IMMEDIATE` transaction like
 //! `performSuspending(db, false, true)`, rolls back on any error and, once
 //! committed, refreshes the tracker. Callers pass copies; nothing here discovers
@@ -31,26 +31,17 @@ use crate::{
     inspection::{self, standard_fts_syntax},
     invalidation::Tracker,
     query::{self, Error, Store},
-    room_writes,
-    validation::{self, Mismatch},
+    room_open, room_writes,
+    validation::Mismatch,
 };
-use ehviewer_database::{
-    delegate::delegate,
-    schema::{Database, schemas},
-};
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
+use ehviewer_database::{delegate::delegate, schema::Database};
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::{fmt, ops::Deref, path::Path};
 
 /// Android's `SQLiteDatabase` busy timeout before Room raises it.
 const PLATFORM_BUSY_TIMEOUT_MS: i64 = 2_500;
 /// `RoomConnectionManager.configureBusyTimeout`.
 const ROOM_BUSY_TIMEOUT_MS: i64 = 3_000;
-/// `RoomConnectionManager.hasRoomMasterTable`.
-const MASTER_TABLE_PRESENT: &str =
-    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'room_master_table'";
-/// `RoomMasterTable.CREATE_QUERY`.
-const CREATE_MASTER_TABLE: &str =
-    "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)";
 
 /// Room's resolved journal mode (`RoomDatabase.JournalMode.AUTOMATIC`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -77,14 +68,20 @@ pub enum OpenError {
     Open,
     /// The copy is not an identified Room database, as `inspection` reports it.
     Inspection(inspection::Error),
-    /// The copy is an older retained version, which Room would migrate first.
-    NotCurrent,
     /// The file opened read-only (permissions or a read-only file system).
     ReadOnly,
     /// A pragma Room or the platform sets could not be applied.
     Configure,
-    /// Room's schema validation failed for a copy without `room_master_table`
-    /// (Room's "Pre-packaged database has an invalid schema"); nothing was written.
+    /// No registered migration path leads from `user_version` to the current
+    /// version (Room's "A migration from … was required but not found").
+    NoMigrationPath,
+    /// A migration statement failed; everything rolled back.
+    MigrationFailed,
+    /// A migration's `foreignKeyCheck` found violations in this table; everything
+    /// rolled back.
+    ForeignKeyViolation(&'static str),
+    /// Room's schema validation failed after creating, migrating or for a copy
+    /// without `room_master_table`; everything rolled back.
     InvalidSchema(Mismatch),
     /// A write Room makes while opening failed (busy or I/O); it rolled back.
     Unwritable,
@@ -95,9 +92,15 @@ impl fmt::Display for OpenError {
         match self {
             Self::Open => f.write_str("database copy cannot be opened for writing"),
             Self::Inspection(error) => error.fmt(f),
-            Self::NotCurrent => f.write_str("database copy needs a migration first"),
             Self::ReadOnly => f.write_str("database copy cannot be written"),
             Self::Configure => f.write_str("database copy rejected Room's connection settings"),
+            Self::NoMigrationPath => {
+                f.write_str("database version has no migration path to the current version")
+            }
+            Self::MigrationFailed => f.write_str("a database migration statement failed"),
+            Self::ForeignKeyViolation(table) => {
+                write!(f, "migration left foreign key violations in {table}")
+            }
             Self::InvalidSchema(mismatch) => mismatch.fmt(f),
             Self::Unwritable => f.write_str("database copy cannot be prepared for Room"),
         }
@@ -190,65 +193,17 @@ fn configure(connection: &Connection, journal: JournalMode) -> Result<(), OpenEr
     pragma(connection, "synchronous", &synchronous)
 }
 
-fn unreadable(_: rusqlite::Error) -> OpenError {
-    OpenError::Inspection(inspection::Error::Unreadable)
-}
-
-fn unwritable(_: rusqlite::Error) -> OpenError {
-    OpenError::Unwritable
-}
-
-/// Whether Room's `checkIdentity` would validate instead of comparing hashes:
-/// `room_master_table` is absent. Only the current version is adopted here.
-fn adoptable(connection: &Connection, database: Database) -> Result<bool, OpenError> {
-    let version: i64 = connection
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(unreadable)?;
-    let present = connection
-        .query_row(MASTER_TABLE_PRESENT, [], |_| Ok(()))
-        .optional()
-        .map_err(unreadable)?
-        .is_some();
-    Ok(!present && version == i64::from(delegate(database).version))
-}
-
-/// `checkIdentity` without `room_master_table`: validate, run `onPostMigrate`
-/// and write the identity in one `BEGIN EXCLUSIVE` transaction.
-fn adopt(connection: &Connection, database: Database) -> Result<(), OpenError> {
-    let generated = delegate(database);
-    let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Exclusive)
-        .map_err(unwritable)?;
-    validation::validate(&transaction, database)
-        .map_err(unreadable)?
-        .map_err(OpenError::InvalidSchema)?;
-    for statement in generated.post_migrate {
-        transaction.execute_batch(statement).map_err(unwritable)?;
-    }
-    transaction
-        .execute_batch(CREATE_MASTER_TABLE)
-        .map_err(unwritable)?;
-    transaction
-        .execute(
-            &format!(
-                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '{}')",
-                generated.identity_hash
-            ),
-            [],
-        )
-        .map_err(unwritable)?;
-    transaction.commit().map_err(unwritable)
-}
-
 /// Open a caller-supplied copy for DAO reads and writes, configured like Room.
 ///
-/// Never creates a missing file. The copy is identified before anything is
-/// written; then the journal mode may create `-wal`/`-shm` sidecars.
+/// Never creates a missing file; an existing empty one is created like Room's
+/// `onCreate`. Nothing is written before the plan is decided; then the journal
+/// mode may create `-wal`/`-shm` sidecars.
 ///
 /// # Errors
 ///
-/// A redacted [`OpenError`]: the copy is not identified, not the current
-/// version, not writable, rejects a pragma, or lacks its identity and fails
-/// Room's schema validation.
+/// A redacted [`OpenError`]: the copy is not identified, has no migration path,
+/// is not writable, rejects a pragma, or fails creating, migrating or Room's
+/// schema validation (all rolled back).
 pub fn open(path: &Path, database: Database, journal: JournalMode) -> Result<Writer, OpenError> {
     if !standard_fts_syntax() {
         return Err(inspection::Error::Engine.into());
@@ -256,27 +211,13 @@ pub fn open(path: &Path, database: Database, journal: JournalMode) -> Result<Wri
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = Connection::open_with_flags(path, flags).map_err(|_| OpenError::Open)?;
     icu_like::register(&connection).map_err(|_| OpenError::Open)?;
-    let identified = match inspection::identify(&connection, database) {
-        Err(inspection::Error::MissingIdentity) if adoptable(&connection, database)? => None,
-        other => Some(other?),
-    };
-    if identified.is_some_and(|schema| {
-        !schemas(database)
-            .last()
-            .is_some_and(|current| std::ptr::eq(current, schema))
-    }) {
-        return Err(OpenError::NotCurrent);
-    }
+    let plan = room_open::plan(&connection, database)?;
     if connection.is_readonly(rusqlite::MAIN_DB).unwrap_or(true) {
         return Err(OpenError::ReadOnly);
     }
     configure(&connection, journal)?;
-    let schema = if let Some(schema) = identified {
-        schema
-    } else {
-        adopt(&connection, database)?;
-        inspection::identify(&connection, database)?
-    };
+    room_open::run(&connection, database, plan)?;
+    let schema = inspection::identify(&connection, database)?;
     if delegate(database).foreign_keys_on_open {
         pragma(&connection, "foreign_keys", &true)?;
     }

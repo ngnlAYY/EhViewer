@@ -121,16 +121,18 @@ fn open_accepts_only_writable_current_copies() {
         writer::open(&garbage, Database::Eh, JournalMode::Truncate).unwrap_err(),
         OpenError::Inspection(inspection::Error::Unreadable)
     );
+    // Room finds no migration from SearchDatabase's version 2 to 25.
     assert_eq!(
         writer::open(&search, Database::Eh, JournalMode::Truncate).unwrap_err(),
-        OpenError::Inspection(inspection::Error::UnsupportedVersion)
+        OpenError::NoMigrationPath
     );
     let previous = schemas(Database::Eh).iter().rev().nth(1).unwrap().version;
     let older = copy_with(Database::Eh, previous, "");
-    assert_eq!(
-        writer::open(&older, Database::Eh, JournalMode::Truncate).unwrap_err(),
-        OpenError::NotCurrent
-    );
+    let migrated = writer::open(&older, Database::Eh, JournalMode::Truncate).unwrap();
+    assert!(std::ptr::eq(
+        migrated.schema(),
+        schemas(Database::Eh).last().unwrap()
+    ));
     let locked = copy_with(Database::Eh, 25, "");
     let mut permissions = fs::metadata(&locked).unwrap().permissions();
     permissions.set_readonly(true);
@@ -142,7 +144,7 @@ fn open_accepts_only_writable_current_copies() {
     let messages: Vec<_> = [
         OpenError::Open,
         OpenError::Inspection(inspection::Error::Unreadable),
-        OpenError::NotCurrent,
+        OpenError::NoMigrationPath,
         OpenError::ReadOnly,
         OpenError::Configure,
     ]

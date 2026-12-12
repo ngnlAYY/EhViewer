@@ -118,20 +118,24 @@ fn invalid_schemas_are_refused_without_writing() {
 }
 
 #[test]
-fn only_an_absent_master_table_at_the_current_version_is_adopted() {
+fn a_master_table_without_its_row_is_refused_and_older_copies_migrate() {
     let empty = copy(
         Database::Eh,
         25,
         "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
     );
+    assert_eq!(
+        writer::open(&empty, Database::Eh, JournalMode::WriteAheadLogging).unwrap_err(),
+        OpenError::Inspection(inspection::Error::MissingIdentity)
+    );
+    assert_eq!(identity(&empty), None);
+    // Room checks no identity before migrating and writes the current one after.
     let older = copy(Database::Eh, 24, "");
-    for path in [empty, older] {
-        assert_eq!(
-            writer::open(&path, Database::Eh, JournalMode::WriteAheadLogging).unwrap_err(),
-            OpenError::Inspection(inspection::Error::MissingIdentity)
-        );
-        assert_eq!(identity(&path), None);
-    }
+    drop(writer::open(&older, Database::Eh, JournalMode::WriteAheadLogging).unwrap());
+    assert_eq!(
+        identity(&older).as_deref(),
+        Some(schemas(Database::Eh).last().unwrap().identity_hash)
+    );
 }
 
 #[test]

@@ -4,4 +4,5 @@
 //! No `SQLite` engine, migration or application database path yet.
 
 pub mod delegate;
+pub mod migrations;
 pub mod schema;

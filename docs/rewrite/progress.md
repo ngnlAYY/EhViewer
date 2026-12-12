@@ -156,7 +156,22 @@ interchangeable and collapsing in sets, `seq = 0` foreign keys, and FTS
 options with two different trims. The writer adopts a current copy without
 `room_master_table` like `checkIdentity`. No JVM oracle runs Room's
 comparison; the spec is javap-derived.
-Open F1 gaps: read-only inspection still fails closed without identity; migrations;
+Slice 15: Room's open-time writes. The writer plans from `user_version`
+without writing: open, adopt, create (version 0) or migrate along Room's greedy
+path, else `NoMigrationPath` (no destructive fallback is registered). Create and
+migrate each run in one `BEGIN EXCLUSIVE` transaction like
+`RoomConnectionManager`: `dropFtsSyncTriggers`, every generated statement,
+`foreignKeyCheck`, validation, `onPostMigrate`, identity, `user_version`;
+any failure rolls the copy back. Tests migrate every retained version of both
+databases, carry version-4 rows through every data step and roll back foreign
+key violations and failing statements.
+Failed attempt: the first, uncommitted room-migrations extractor matched
+`execSQL(connection, …)`, which the generated code never uses, so it dropped
+every auto-migration statement and kept only spec bodies and foreign-key checks.
+Its `--check` compared the extraction with itself and passed. Running the first
+real migration exposed it. The extractor now matches `connection.execSQL` and
+fails closed on any line it does not recognize.
+Open F1 gaps: read-only inspection still fails closed without identity;
 import; `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`;
 acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
 consumer work; the device run is not done.

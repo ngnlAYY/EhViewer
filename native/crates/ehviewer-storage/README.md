@@ -91,25 +91,39 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `Writer` dereference to it, so readers take either), the redacted `Error`
   shared by every reader and writer and the runners that require the store to
   be the current schema of its database.
-- `writer`: `open(path, database, journal)` identifies a caller-supplied copy
-  like `inspection` (no create, no write), accepts only the current version
-  (`NotCurrent`: Room would migrate first) and a writable file (`ReadOnly`),
-  then applies the platform build defaults the bundled engine lacks and Room's
+- `writer`: `open(path, database, journal)` opens a caller-supplied copy (no
+  create) and decides from `user_version`, without writing, what Room must do
+  (`room_open`). At the current version the identity is checked like
+  `inspection`. Version 0 is created. Any other version needs Room's migration
+  path (`NoMigrationPath` otherwise, like Room without a destructive fallback,
+  which `EhViewer` never registers). A read-only file is `ReadOnly`. It then
+  applies the platform build defaults the bundled engine lacks and Room's
   connection settings in Room's order: `foreign_keys` off,
   `legacy_alter_table` and `secure_delete` on, the framework's 2,500 ms busy
   timeout raised to 3,000 ms, `journal_mode` WAL with `synchronous` NORMAL
-  (`JournalMode::Truncate`: TRUNCATE with FULL, low-RAM devices), then
-  `foreign_keys` on for `EhDatabase` only (generated `onOpen`) and the
-  invalidation tracker's setup (`temp_store = MEMORY`, `recursive_triggers`,
-  a fresh `TEMP` `room_table_modification_log`; skipped on a `query_only`
-  connection). A current copy without `room_master_table` is adopted first, as
-  Room's `checkIdentity` does, in one `BEGIN EXCLUSIVE` transaction with foreign
-  keys still off. That runs `validation` (`InvalidSchema` rolls back), then
-  `onPostMigrate` (the FTS sync triggers) and `RoomMasterTable`'s create and
-  identity insert; a write failure there is `Unwritable`. Each DAO write syncs
-  the tracker's triggers, is one
-  `BEGIN IMMEDIATE` transaction (`performSuspending(db, false, true)`), rolled
-  back on any error, and refreshes the tracker once committed.
+  (`JournalMode::Truncate`: TRUNCATE with FULL, low-RAM devices). Next come
+  Room's open-time writes, then `foreign_keys` on for `EhDatabase` only
+  (generated `onOpen`) and the invalidation tracker's setup (`temp_store =
+  MEMORY`, `recursive_triggers`, a fresh `TEMP` `room_table_modification_log`;
+  skipped on a `query_only` connection). Each DAO write syncs the tracker's
+  triggers, is one `BEGIN IMMEDIATE` transaction
+  (`performSuspending(db, false, true)`), rolled back on any error, and
+  refreshes the tracker once committed.
+- `room_open` (private): `RoomConnectionManager`'s open-time writes, each in one
+  `BEGIN EXCLUSIVE` transaction with foreign keys still off, rolled back
+  entirely on any failure.
+  - Create (version 0, an existing empty file): `createAllTables`, validation
+    when the file already held tables other than `android_metadata`, the
+    identity and `PRAGMA user_version`.
+  - Migrate: `dropFtsSyncTriggers` (names spliced unquoted, one statement
+    each), then every step of `ehviewer_database::migrations::path`. A failing
+    statement is `MigrationFailed`; a `foreignKeyCheck` with rows is
+    `ForeignKeyViolation(table)`. Validation follows (`InvalidSchema`), then
+    `onPostMigrate`, the identity and `PRAGMA user_version`.
+  - Adopt (current version without `room_master_table`, `checkIdentity`):
+    validation, `onPostMigrate` and the identity.
+
+  Begin, commit and Room's fixed statements fail as `Unwritable`.
 - `lists` writes: `insert_*` (single returns the row id), `update_*`,
   `delete_*` and `fill_*_positions` bind the generated `INSERT OR ABORT`,
   `UPDATE OR ABORT`, `DELETE … WHERE _id = ?` and `fill` statements exactly
@@ -186,23 +200,23 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 ## Write contract
 
-- `writer::open` also never creates a missing file; it writes nothing before the
-  copy is identified as the current version. Switching to WAL may then create
-  `-wal`/`-shm` sidecars, and the tracker's `DROP TABLE IF EXISTS
-  room_table_modification_log` drops a main-database table of that name, as
-  Room's does. Adopting a current copy without `room_master_table` writes the
-  FTS sync triggers and the identity after validation passes. Only copies are
-  opened; nothing here touches live data or migrates.
+- `writer::open` also never creates a missing file; it writes nothing before
+  deciding what Room must do. Switching to WAL may then create `-wal`/`-shm`
+  sidecars. The tracker's `DROP TABLE IF EXISTS room_table_modification_log`
+  drops a main-database table of that name, as Room's does. Creating, migrating
+  and adopting rewrite the copy in one exclusive transaction each and leave
+  it untouched when they fail. Only copies are opened; nothing here touches
+  live data.
 
 ## Differences from Room
 
 - Room checks identity only at its current version, after migrations; inspection
   checks the exact pair for every retained version.
 - When `room_master_table` is absent, read-only `inspection` rejects with
-  `MissingIdentity`. `writer` validates and adopts like Room's `checkIdentity`,
-  but only at the current version. Room would migrate an older version without
-  checking its identity. A present table without the identity row stays
-  `MissingIdentity`; Room reports the mismatch with `found: null`.
+  `MissingIdentity`. `writer` validates and adopts like Room's `checkIdentity`.
+  Like Room, `writer` migrates an older version without checking its identity;
+  validation afterwards is the guard. A present table without the identity row
+  stays `MissingIdentity`; Room reports the mismatch with `found: null`.
 - Room's validation message prints both table descriptions; `Mismatch` names
   only the table and entity. Room's `parseFtsOptions` throws on a statement
   without a closing parenthesis, and its getters would fail on a NULL `sql`;
@@ -248,6 +262,12 @@ update); `tests/invalidation.rs` checks which subscriptions each write notifies
 (foreign-key cascades, rolled-back and no-op writes, case-insensitive and
 shadowed names, both databases) and `src/invalidation/tests.rs` the generated
 names, the `query_only` skip, the temp triggers and a failed sync;
+`tests/migrations.rs` migrates every retained version of both databases to the
+current one and proves rows through every data step from version 4. It also
+covers foreign-key violations rolling back (13 to 14, and 17 to 19 after
+`Schema17to18` drops tokenless galleries), a failing statement, creation at
+version 0 (an empty file, conflicting and matching tables) and versions without
+a path;
 `src/validation/tests.rs` covers Room's affinity, default, FTS option and index
 name rules on hand-made values and on real `PRAGMA` output: accepted variants
 and the first mismatching table. `tests/validation.rs` covers adoption, a
@@ -262,7 +282,7 @@ coverage ≥95% for `src/backup/mod.rs`, `src/downloads/mod.rs`, `src/downloads/
 `src/inspection/mod.rs`, `src/invalidation/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
-`src/room_writes/mod.rs`, `src/suggestions/writes.rs`, `src/validation/mod.rs` and `src/writer/mod.rs`
+`src/room_open/mod.rs`, `src/room_writes/mod.rs`, `src/suggestions/writes.rs`, `src/validation/mod.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;
 not device-verified.
