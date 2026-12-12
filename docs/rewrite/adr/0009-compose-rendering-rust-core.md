@@ -63,7 +63,8 @@ a toolkit is selected) found:
    SignIn reducer) become callable from the application's Rust core
    (`app/src/main/rust`). How the two Cargo workspaces and lockfiles converge is
    decided and recorded in the first integration slice; the shipped lock is the
-   one evidence lanes must eventually bind.
+   one evidence lanes must eventually bind. Decided in
+   [ADR 0010](0010-workspace-convergence.md).
 7. **One SQLite owner per database file.** Room uses `AndroidSQLiteDriver`
    (platform SQLite); `ehviewer-storage` bundles its own SQLite. Two SQLite copies
    in one process do not share POSIX lock state and can corrupt a file they both

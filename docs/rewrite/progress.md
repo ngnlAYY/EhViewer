@@ -191,6 +191,37 @@ skipped.
 Open F1 gaps: read-only inspection still fails closed without identity; the ICU
 collators; acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
 consumer work; the device run is not done.
+C2 slice 1: `search_database.db` is owned by Rust. The search bar's
+suggestions, record and delete and Privacy's clear call `SearchHistory`, which
+reaches `ehviewer-storage` through five `eh_ffi` V1 JNI functions; Room's
+`SearchDatabase` is no longer built (its classes stay for the KSP evidence
+lanes until C9). The open takes what Android reads from the device: Room's
+automatic journal mode (`isLowRamDevice`), the `/data` block size and the
+default locale. An absent file is created with mode 0600 and Room's creation
+runs on it; an existing Room file is validated or migrated.
+`suggestions::suggestions` is the search bar's `isBlank` dispatch.
+[ADR 0010](adr/0010-workspace-convergence.md) records the workspace decision:
+path dependencies and two locks whose shared closure must match
+(`scripts/check_shared_lock.py`). Aligning them moved `native/Cargo.lock` to
+the shipped `serde`, `syn` 2, `proc-macro2`, `quote`, `memchr`, `smallvec`
+and `unicode-ident`, and the shipped lock to `bitflags` 2.13.2 and `cc` 1.6.0.
+Evidence: storage, `eh_ffi` and Kotlin decoder tests sharing CBOR goldens; a
+host JNI smoke (file mode, page size, Unicode queries through modified UTF-8,
+one writer per process); the JNI symbol manifest; app workspace tests, rustdoc
+and Clippy; the native sweep and owner coverage; `assembleDefaultDebug`.
+Failed attempt: the first smoke expected `σ` not to match `ΣΟ`; storage
+implements Android's ICU `LIKE`, so the expectation was wrong.
+`spotlessCheck` still fails on four files this slice did not format
+(`MainActivity.kt`, `KtorExtensionsTest.kt`, `DatabaseMigrations.kt` and the
+four-space `PrivacyScreen.kt`, where only an import changed). Gap in `9bb344cd0`
+(slice 16) and the two commits after it: the `eh_domain` edge changed
+`native/Cargo.toml` and `native/Cargo.lock` without re-running the secure-text
+and preferences lanes, which pin both hashes, so both failed closed from then
+on (reproduced on a clean checkout of `54e4a186c`). Only those two inputs had
+drifted; this slice rebinds them and both lanes pass again.
+Not run: the device install (the phone refuses adb installs until MIUI's
+"Install via USB" is on), an upgrade over a Room-created file on a device, a
+release build and CI.
 
 ## Earlier direction (2026-10-29)
 

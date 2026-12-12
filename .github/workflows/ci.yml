@@ -40,6 +40,12 @@ jobs:
           python3 -m unittest scripts.tests.test_check_rewrite_names
           python3 scripts/check_rewrite_names.py
 
+      - name: Shared Lock Check
+        # ADR 0010: crates reused from native/ resolve identically in both locks.
+        run: |
+          python3 -B -m unittest scripts.tests.test_check_shared_lock
+          python3 -B scripts/check_shared_lock.py
+
       - name: Retired Compatibility Source Check
         run: |
           test ! -e app/src/main/cpp/archive.c
@@ -70,6 +76,10 @@ jobs:
       - name: Android Clippy Check
         working-directory: ./app/src/main/rust
         run: |
+          # Bundled SQLite (ehviewer-storage) is C; cc-rs needs the NDK compiler.
+          ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$ndk_bin/aarch64-linux-android23-clang"
+          export AR_aarch64_linux_android="$ndk_bin/llvm-ar"
           cargo clippy --package ehviewer_rust --target aarch64-linux-android \
             --all-features -- -D warnings
 
@@ -208,6 +218,15 @@ jobs:
           java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
             com.hippo.ehviewer.bridge.download.DownloadMetadataBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data
+
+      - name: Search History Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/SearchHistoryJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.storage.SearchHistoryBridgeKt \
+            target/jni-probe/libehviewer-host.so
 
       - name: Preview Tokens Host JNI Smoke Test
         run: bash scripts/test_preview_tokens_jni.sh

@@ -2,7 +2,8 @@
 //!
 //! `eh_ffi` is the only target crate that translates JVM buffers, Android image
 //! storage, and versioned wire contracts into calls to `eh_archive`, [`eh_domain`],
-//! `eh_image`, and [`eh_net`]. It contains no UI, Android lifecycle, persistence,
+//! `eh_image`, and [`eh_net`], and, under `jvm`, into `ehviewer-storage` for the
+//! databases Rust owns. It contains no UI, Android lifecycle, persistence rules,
 //! credentials, or legacy parser behavior. The root packaging facade links this
 //! crate while checked manifests keep the Java symbols stable.
 //!
@@ -10,6 +11,7 @@
 //!
 //! ```text
 //! eh_archive / eh_domain / eh_image / eh_net <- eh_ffi <- Android shell
+//! ehviewer-storage (native/, by path)        <-
 //! ```
 //!
 //! # Example

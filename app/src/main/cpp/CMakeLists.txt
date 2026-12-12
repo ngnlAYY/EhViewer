@@ -41,6 +41,9 @@ corrosion_add_target_rustflags(
         $<$<NOT:$<CONFIG:Debug>>:-Z unstable-options -C panic=immediate-abort -Z location-detail=none -Z fmt-debug=none>
 )
 corrosion_link_libraries(ehviewer_rust android jnigraphics log)
+# Bundled SQLite (ehviewer-storage) without FTS3 parenthesis syntax, like AOSP's
+# platform build; the repository .cargo/config.toml sets the same for cargo runs.
+corrosion_set_env_vars(ehviewer_rust LIBSQLITE3_FLAGS=-USQLITE_ENABLE_FTS3_PARENTHESIS)
 
 # Build the behavior-free app wrapper and link the Rust-owned native surfaces.
 add_library(${PROJECT_NAME} SHARED link_anchor.c)

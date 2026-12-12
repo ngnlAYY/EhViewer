@@ -65,17 +65,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
-import com.ehviewer.core.database.dao.SearchDao
-import com.ehviewer.core.database.model.Search
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.TagNamespace
 import com.ehviewer.core.ui.util.ifNotNullThen
 import com.ehviewer.core.ui.util.ifTrueThen
 import com.ehviewer.core.ui.util.thenIf
-import com.hippo.ehviewer.EhApplication.Companion.searchDatabase
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.bridge.SearchRuleRequest
 import com.hippo.ehviewer.bridge.resolveSearchRule
+import com.hippo.ehviewer.bridge.storage.SearchHistory
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.LocalNavDrawerState
@@ -107,9 +105,6 @@ abstract class Suggestion {
   open val canOpenDirectly: Boolean = false
 }
 
-suspend fun SearchDao.suggestions(prefix: String, limit: Int) =
-  (if (prefix.isBlank()) list(limit) else rawSuggestions(prefix, limit))
-
 @Composable
 context(_: DialogState, _: DestinationsNavigator)
 fun SearchBarScreen(
@@ -128,7 +123,6 @@ fun SearchBarScreen(
   content: @Composable (PaddingValues) -> Unit,
 ) {
   var mSuggestionList by remember { mutableStateOf(emptyList<Suggestion>()) }
-  val mSearchDatabase = searchDatabase.searchDao()
   val scope = rememberCoroutineScope { Dispatchers.IO }
   val context = LocalContext.current
   val animateItems by Settings.animateItems.collectAsState()
@@ -169,7 +163,7 @@ fun SearchBarScreen(
       flow {
         val query = searchFieldState.text.toString()
         suggestionProvider?.run { providerSuggestions(query).forEach { emit(it) } }
-        mSearchDatabase.suggestions(query, 128).forEach { emit(KeywordSuggestion(it)) }
+        SearchHistory.suggestions(query, 128).forEach { emit(KeywordSuggestion(it)) }
         val index =
           if (localSearch) query.lastIndexOf(' ') else query.lastIndexOfAny(TagTerminators)
         val keyword = query.substring(index + 1).trimStart()
@@ -204,9 +198,7 @@ fun SearchBarScreen(
       resolveSearchRule(SearchRuleRequest.normalizeQuery(searchFieldState.text.toString()))
     if (query.isNotEmpty()) {
       scope.launch {
-        mSearchDatabase.deleteQuery(query)
-        val search = Search(System.currentTimeMillis(), query)
-        mSearchDatabase.insert(search)
+        SearchHistory.record(query)
       }
     }
     onApplySearch(query)
@@ -217,7 +209,7 @@ fun SearchBarScreen(
       awaitConfirmationOrCancel(confirmText = R.string.delete) {
         Text(text = stringResource(id = R.string.delete_search_history, keyword))
       }
-      mSearchDatabase.deleteQuery(keyword)
+      SearchHistory.delete(keyword)
       updateSuggestions()
     }
   }

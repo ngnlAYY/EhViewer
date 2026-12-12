@@ -10,6 +10,8 @@ default = []
 jvm = [
     "dep:eh_archive",
     "dep:eh_image",
+    "dep:ehviewer-database",
+    "dep:ehviewer-storage",
     "dep:jni",
     "dep:jni_fn",
     "dep:libc",
@@ -27,6 +29,9 @@ eh_archive = { path = "../archive", optional = true }
 eh_domain = { path = "../domain" }
 eh_image = { path = "../image", optional = true }
 eh_net = { path = "../net" }
+# Room database owner (native/ workspace, reused by path; ADR 0010).
+ehviewer-database = { path = "../../../../../../native/crates/ehviewer-database", optional = true }
+ehviewer-storage = { path = "../../../../../../native/crates/ehviewer-storage", optional = true }
 image = { default-features = false, version = "0.25", optional = true }
 jni = { version = "0.21", optional = true }
 jni_fn = { version = "0.1", optional = true }

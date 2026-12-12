@@ -90,7 +90,8 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   come from `invalidation` (`observed::HISTORY_PAGES` and the others);
   invalidating the source and answering `LoadResult.Invalid` is the consumer's.
 - `suggestions`: `recent` and `matching` (`SearchDao.list`/`rawSuggestions`) on
-  the current `SearchDatabase`; `lists::search_download_labels` is
+  the current `SearchDatabase`, and `suggestions`, the search bar's extension
+  (`recent` for a prefix Kotlin's `isBlank` accepts, else `matching`); `lists::search_download_labels` is
   `DownloadLabelDao.search`. The prefix is not escaped, so `%`/`_` stay
   wildcards as in the original; a negative limit is unbounded like `SQLite`.
 - `icu_like` (private): every connection gets Android's ICU `like()` (platform
@@ -331,5 +332,6 @@ coverage ≥95% for `src/backup/mod.rs`, `src/backup/import.rs`, `src/framework_
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
 `src/room_open/mod.rs`, `src/room_writes/mod.rs`, `src/suggestions/writes.rs`, `src/validation/mod.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
-bundled engine with the NDK for three ABIs. No consumer in the application yet;
-not device-verified.
+bundled engine with the NDK for three ABIs. The application's search history
+(`eh_ffi` `jvm/search_history.rs`, C2 slice 1) is the first consumer; not
+device-verified.

@@ -34,6 +34,7 @@ mod preview_paging;
 mod preview_tokens;
 mod reader_navigation;
 mod reader_policy;
+mod search_history;
 mod spider_info;
 mod storage_rules;
 mod tag_translation;

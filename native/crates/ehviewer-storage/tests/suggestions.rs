@@ -75,6 +75,27 @@ fn recent_lists_distinct_queries_newest_first() {
 }
 
 #[test]
+fn blank_prefixes_list_recent_queries_like_kotlin_is_blank() {
+    let copy = current(SAMPLE);
+    for blank in ["", " ", "\u{3000}\t", "\u{1f}"] {
+        assert_eq!(
+            texts(&suggestions::suggestions(&copy, blank, 2).unwrap()),
+            ["ΣΟΦΙΑ", "Äpfel"]
+        );
+    }
+    // NEL is not Kotlin whitespace: it stays a prefix and matches nothing.
+    assert!(
+        suggestions::suggestions(&copy, "\u{85}", 2)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        texts(&suggestions::suggestions(&copy, "ban", 2).unwrap()),
+        ["banana"]
+    );
+}
+
+#[test]
 fn matching_uses_android_icu_like() {
     let copy = current(SAMPLE);
     // Unicode simple case folding, not SQLite's ASCII-only LIKE.

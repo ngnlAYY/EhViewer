@@ -10,6 +10,7 @@
 use crate::{
     query::{self, Error, Store, redacted_debug},
     room_values,
+    validation::kotlin_whitespace,
 };
 use ehviewer_database::schema::Database;
 
@@ -28,11 +29,7 @@ redacted_debug!(Suggestion);
 mod writes;
 pub use writes::{Search, clear_searches, delete_query, insert_search, record_search};
 
-fn suggestions(
-    store: &Store,
-    sql: &str,
-    params: impl rusqlite::Params,
-) -> Result<Vec<Suggestion>, Error> {
+fn rows(store: &Store, sql: &str, params: impl rusqlite::Params) -> Result<Vec<Suggestion>, Error> {
     query::rows(store, Database::Search, sql, params, |row| {
         Ok(Suggestion {
             query: room_values::text(row, 0)?,
@@ -46,7 +43,7 @@ fn suggestions(
 ///
 /// A redacted [`Error`]; no partial list is returned.
 pub fn matching(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestion>, Error> {
-    suggestions(store, MATCHING, (prefix, i64::from(limit)))
+    rows(store, MATCHING, (prefix, i64::from(limit)))
 }
 
 /// `SearchDao.list(limit)`; a negative limit is unbounded.
@@ -55,5 +52,19 @@ pub fn matching(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestio
 ///
 /// A redacted [`Error`]; no partial list is returned.
 pub fn recent(store: &Store, limit: i32) -> Result<Vec<Suggestion>, Error> {
-    suggestions(store, RECENT, [i64::from(limit)])
+    rows(store, RECENT, [i64::from(limit)])
+}
+
+/// `SearchDao.suggestions(prefix, limit)`, the search bar's extension:
+/// [`recent`] when `prefix` is blank (Kotlin `isBlank`), else [`matching`].
+///
+/// # Errors
+///
+/// As the query it runs.
+pub fn suggestions(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestion>, Error> {
+    if prefix.chars().all(kotlin_whitespace) {
+        recent(store, limit)
+    } else {
+        matching(store, prefix, limit)
+    }
 }

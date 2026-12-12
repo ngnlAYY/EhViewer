@@ -41,8 +41,6 @@ import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.util.DebugLogger
-import com.ehviewer.core.database.SearchDatabase
-import com.ehviewer.core.database.roomDb
 import com.ehviewer.core.files.deleteContent
 import com.ehviewer.core.ui.util.initSETConnection
 import com.ehviewer.core.util.isAtLeastO
@@ -260,7 +258,5 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
         maxSizeBytes(80L * 1024 * 1024)
       }
     }
-
-    val searchDatabase by lazy { roomDb<SearchDatabase>("search_database.db") }
   }
 }
