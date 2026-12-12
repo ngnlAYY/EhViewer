@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "app/src/main/res/drawable/ic_launcher_foreground.xml"
-OUTPUT = ROOT / "native/src/signin_artwork_data.rs"
+OUTPUT = ROOT / "native/crates/ehviewer-ui/src/signin/artwork/data.rs"
 EXPECTED_SHA = "7b5508de9a8564a86cd7461bfcf0d88b52a492653011f4b7e0bf20cc48570c89"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 TOKEN = re.compile(r"[MHVLCZ]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?")

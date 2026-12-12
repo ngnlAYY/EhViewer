@@ -20,11 +20,35 @@ Resumption baseline repair (no product behavior change):
   because of the redundancy cleanup (strings and settings removed elsewhere). All
   extracted SignIn strings, layout values and assets are unchanged, and the
   fixture was rebound.
-- Discovered pre-existing gate failure: all-target strict Clippy rejects dead code
-  in `tests/preference_lock.rs` and `tests/preferences.rs`, which compile
-  `src/preferences.rs` through `#[path]`. Sources, tests and toolchain are
-  unchanged since `253852b49`. The workspace layout change removes `#[path]`
-  test inclusion instead of suppressing the lint.
+- Discovered pre-existing gate failure: all-target strict Clippy rejected dead code
+  in the old `native/tests/preference_lock.rs` and `native/tests/preferences.rs`,
+  which compiled `native/src/preferences.rs` through `#[path]`. Sources, tests
+  and toolchain were unchanged since `253852b49`. The workspace layout change
+  below removes `#[path]` test inclusion instead of suppressing the lint.
+- Gaps in `e07cb268b` itself: the lock resynchronization was committed without
+  re-running the secure-text and preference-lock lanes. Both failed closed on the
+  new lock hash, and the JVM UTF8 README pin was left stale. The layout commit
+  repairs all three and re-runs every lane.
+
+Workspace layout (operator request, modeled on the Auction project): `native/`
+is now a virtual workspace with `apps/ehviewer` as composition root and six
+crates (`ehviewer-ui`, `-signin`, `-text-input`, `-preferences`, `-database`,
+`-android`). Layers and enforced rules are in
+[native/docs/architecture.md](../../native/docs/architecture.md);
+`native/ci/checks/source_layout.py` gates thin crate roots, no `#[path]`,
+per-package README and lints, and 600/500-line limits with a shrink-only baseline
+(`preferences.rs` 680 and SignIn `layout/mod.rs` 821 production lines). Owner
+source bytes moved unchanged except the documented test-surface and port
+adjustments; the UI reaches the Android IME through the `ImeProbe` port instead
+of `cfg` gates. Every evidence lane was rebound to the new paths and re-run.
+Inline tests now run once each, so the workspace reports 111 Rust tests where the
+single package reported 125.
+
+Host environment drift found during the re-run, recorded in each lane README:
+Python's SQLite 3.50.4 → 3.55.0 (schema fixtures re-frozen; only the version line
+changed), Python 3.15 `ResourceWarning` on unclosed SQLite connections (replay
+now closes them), and Cargo cache cleanup that removed Windows-target `.crate`
+archives (restored by `cargo fetch --locked` from crates.io, same checksums).
 - Open: native schema descriptors cover EhDatabase 4–24, but the app now ships
   version 25 (`DOWNLOAD_RECOVERY_CANDIDATES` dropped). The schema checker fails
   closed until a version 25 descriptor is added.

@@ -19,7 +19,7 @@ CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
 SENTINEL = "synthetic-private-payload-never-emit"
 FUNCTION = {
-    "filenames": [str(ROOT / "native/src/preferences.rs")],
+    "filenames": [str(ROOT / "native/crates/ehviewer-preferences/src/datastore/preferences.rs")],
     "regions": [[1, 1, 2, 1]],
     "count": 1,
 }

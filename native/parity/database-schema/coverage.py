@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-OWNER = 'native/src/database_schema.rs'
+OWNER = 'native/crates/ehviewer-database/src/schema/mod.rs'
 ROOT = Path(__file__).resolve().parents[3]
 REPORT = Path('native/build/database-schema/coverage.json')
 FAILURE = 'Schema coverage failed\n'

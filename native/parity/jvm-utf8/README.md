@@ -1,6 +1,6 @@
 # JVM UTF8 decoder — host-proven Rust foundation
 
-`native/src/jvm_utf8.rs` is registered as a std-only public Rust module. Original preference value/key decoding and filesystem behavior remain unchanged: no preferences/auth/UI consumer is switched to this helper. No product, Android runtime, migration, or cutover acceptance.
+`native/crates/ehviewer-preferences/src/codec/jvm_utf8.rs` is registered as the std-only public module `ehviewer_preferences::jvm_utf8` (originally `native/src/jvm_utf8.rs`). Original preference value/key decoding and filesystem behavior remain unchanged: no preferences/auth/UI consumer is switched to this helper. No product, Android runtime, migration, or cutover acceptance.
 
 ## Reproduce
 
@@ -56,6 +56,12 @@ Resource incident: /tmp filled during source edit; own source briefly truncated 
 Compiler, positive oracle, and all three Java negatives now launch absolute `/usr/lib/jvm/java-25-openjdk-amd64/bin/javac` or `/usr/lib/jvm/java-25-openjdk-amd64/bin/java`, matching immutable executable pins. No PATH-selected JVM fallback. Cached artifacts, JDK pins, frozen oracle identity, Rust decoder and supplied snapshot92 remain unchanged; only intentionally changed owned source hashes refresh.
 
 Launcher regression intercepts full runner command selection under replaced PATH, checking compiler and all four Oracle launches. This unit interception is NOT real-JVM proof. Separate actual full verification runs with executable `java`/`javac` traps prepended to PATH; control calls demonstrate traps execute, while pinned compiler/oracle and all three real Java negatives must bypass them. Dedicated `jdk-provenance-fix` scratch output preserves historical ledgers rather than retroactively claiming their bare launchers were pinned. Repair evidence records control results, exact launcher commands, unchanged replay digest, and trap non-selection.
+
+## Workspace layout move (2026-12-11)
+
+The native workspace adopted the `apps/*` + `crates/*` layout ([architecture](../../docs/architecture.md)). Owner bytes moved unchanged to `native/crates/ehviewer-preferences/src/codec/jvm_utf8.rs`; tests moved to `native/crates/ehviewer-preferences/tests/jvm_utf8.rs` with only crate import and fixture path changes. `verify.py` now compiles the owner through `build/harness.rs` into `libehviewer_preferences.rlib` and passes it with `--extern` to the Clippy test build and the coverage build, so tests import the real crate name. `evidence.py` checks the `pub mod jvm_utf8;` registration in `src/codec/mod.rs`. `pins.json` renames the source/test keys and refreshes owned README, evidence, verifier, source and test hashes; JDK, artifact, oracle and golden pins are unchanged. Re-run on the moved tree: 258,862 cases byte-identical; owner 61/62 lines, 6/6 functions.
+
+Commit `e07cb268b` re-pinned the six JDK hashes after the 25.0.5.1 upgrade but left this README's own pin stale; this move rebinds it.
 
 ## Remaining gates
 

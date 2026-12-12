@@ -147,3 +147,9 @@ malformed JSON raises redacted DriftError with suppressed original exception,
 carrying parent parser fix. Source-version changes require manual evidence
 re-review; checker cannot update fixtures or fetch artifacts. Javap formatting
 changes also fail closed.
+
+## Workspace layout move (2026-12-11)
+
+Owner bytes moved unchanged to `native/crates/ehviewer-text-input/src/secure_text/mod.rs`; tests to `native/crates/ehviewer-text-input/tests/secure_text.rs` (crate import and fixture paths only). `check_host.sh` compiles the owner as a harness rlib named `ehviewer_text_input` and passes it with `--extern`. `source-binding.json` rebinds the workspace `Cargo.toml` and `Cargo.lock`; pinned class/AAR evidence is unchanged. Re-run: 98.50% owner lines, 100% functions.
+
+Commit `e07cb268b` resynchronized `Cargo.lock` without re-running this lane, which left the lock hash stale; this move rebinds it.

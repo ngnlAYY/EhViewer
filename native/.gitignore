@@ -6,3 +6,6 @@
 /android/build/
 /android/app/build/
 /android/local.properties
+# Host test scratch roots created under each crate manifest directory.
+/crates/*/fixtures/
+/crates/*/kernel-fixtures/

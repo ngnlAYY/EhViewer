@@ -13,7 +13,7 @@ def main(arguments=None):
         if len(arguments) != 2:
             raise ValueError
         root = pathlib.Path(__file__).resolve().parents[3]
-        source = root / "native/src/preferences.rs"
+        source = root / "native/crates/ehviewer-preferences/src/datastore/preferences.rs"
         boundary = source.read_text().splitlines().index("mod tests {") + 1
         export = json.loads(pathlib.Path(arguments[0]).read_text())["data"][0]
         functions = {}
@@ -58,7 +58,7 @@ def main(arguments=None):
     if any(percent < 95 for _, _, _, percent in metrics):
         print("FAIL: owner-specific 95% gate failed", file=sys.stderr)
         return 1
-    print(f"Scope: native/src/preferences.rs lines 1..{boundary - 1}; cfg(test) hooks remain, unit-test module excluded.")
+    print(f"Scope: native/crates/ehviewer-preferences/src/datastore/preferences.rs lines 1..{boundary - 1}; cfg(test) hooks remain, unit-test module excluded.")
     print("Coverage observes synthetic host tests, not Android execution or power-loss durability.")
     return 0
 

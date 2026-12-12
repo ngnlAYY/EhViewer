@@ -124,7 +124,7 @@ class EvidenceTests(unittest.TestCase):
     def source_fixture(self):
         """Copy actual immutable lock source/test into isolated binding fixture."""
         root = Path(self.temp.name) / "source-tree"
-        names = ["native/src/preference_lock.rs", "native/tests/preference_lock.rs"]
+        names = ["native/crates/ehviewer-preferences/src/datastore/preference_lock.rs", "native/crates/ehviewer-preferences/tests/preference_lock.rs"]
         rows = []
         for name in names:
             target = root / name

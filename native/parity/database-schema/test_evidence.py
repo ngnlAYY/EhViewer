@@ -45,7 +45,7 @@ class SchemaEvidence(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         files = export.source_paths() + [
-            'native/src/database_schema_data.rs',
+            'native/crates/ehviewer-database/src/schema/data.rs',
             str(export.LANE / 'source-hashes.json'), str(export.LANE / 'export.py'),
             str(export.LANE / 'fixtures.json'), str(export.LANE / 'artifact-hashes.json'),
             str(export.BUILD / 'rust-ddl.json'),
@@ -193,7 +193,7 @@ class SchemaEvidence(unittest.TestCase):
         self.failure()
 
     def test_generated_data_drift_no_refresh(self):
-        path = self.root / 'native/src/database_schema_data.rs'
+        path = self.root / 'native/crates/ehviewer-database/src/schema/data.rs'
         path.write_bytes(path.read_bytes() + b'// drift\n')
         before = path.read_bytes()
         self.failure()
@@ -237,7 +237,7 @@ class SchemaEvidence(unittest.TestCase):
 
     def test_explicit_generation_candidates_only_never_overwrite(self):
         frozen = {p: (self.root / p).read_bytes() for p in (
-            'native/src/database_schema_data.rs', str(export.LANE / 'fixtures.json'), str(export.LANE / 'artifact-hashes.json'))}
+            'native/crates/ehviewer-database/src/schema/data.rs', str(export.LANE / 'fixtures.json'), str(export.LANE / 'artifact-hashes.json'))}
         code, _, error = invoke(export.main, ['--generate'], self.root)
         self.assertEqual((code, error), (0, ''))
         self.assertEqual(invoke(export.main, ['--generate'], self.root), (1, '', export.FAILURE))
@@ -255,7 +255,7 @@ class CoverageEvidence(unittest.TestCase):
 
     def test_threshold_and_owner_only(self):
         report = self.report()
-        report['data'][0]['files'].append({'filename': 'native/src/preferences.rs'})
+        report['data'][0]['files'].append({'filename': 'native/crates/ehviewer-preferences/src/datastore/preferences.rs'})
         self.assertEqual(coverage.check(report), {'lines': 95.0, 'functions': 95.0})
 
     def test_bad_empty_boolean_subthreshold_counts(self):
@@ -266,7 +266,7 @@ class CoverageEvidence(unittest.TestCase):
     def test_dotdot_owner_is_same_file_not_omission_or_duplicate(self):
         report = self.report()
         entry = report['data'][0]['files'][0]
-        entry['filename'] = '/private-root/native/tests/../src/database_schema.rs'
+        entry['filename'] = '/private-root/native/crates/ehviewer-database/tests/../src/schema/mod.rs'
         self.assertEqual(coverage.check(report), {'lines': 95.0, 'functions': 95.0})
         report['data'][0]['files'].append(self.report()['data'][0]['files'][0])
         with self.assertRaises(ValueError):
@@ -319,7 +319,7 @@ class ArtifactEvidence(unittest.TestCase):
         self.assertEqual(invoke(artifacts.main, ['private-path'], self.root), (1, '', artifacts.FAILURE))
 
     def test_source_drift_and_missing_fixture(self):
-        (self.root / 'native/src/database_schema.rs').write_bytes(b'private-payload')
+        (self.root / 'native/crates/ehviewer-database/src/schema/mod.rs').write_bytes(b'private-payload')
         self.failure()
         (self.root / artifacts.LANE / 'fixtures.json').unlink()
         self.failure()
@@ -330,7 +330,7 @@ class ArtifactEvidence(unittest.TestCase):
         extra = dict(original, extra='private-payload')
         path.write_bytes(export.encoded(extra))
         self.failure()
-        del original['native/src/database_schema.rs']
+        del original['native/crates/ehviewer-database/src/schema/mod.rs']
         path.write_bytes(export.encoded(original))
         self.failure()
 

@@ -106,7 +106,8 @@ val compileRust by tasks.registering(Exec::class) {
     repositoryRoot.resolve("native/Cargo.lock"),
     repositoryRoot.resolve("app/src/main/rust/Cargo.toml"),
   )
-  inputs.dir(repositoryRoot.resolve("native/src"))
+  inputs.dir(repositoryRoot.resolve("native/apps"))
+  inputs.dir(repositoryRoot.resolve("native/crates"))
   inputs.dir(repositoryRoot.resolve("app/src/main/rust/crates/net"))
   inputs.dir(repositoryRoot.resolve("app/src/main/rust/crates/domain"))
   inputs.property("abis", requestedAbis)

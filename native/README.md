@@ -5,6 +5,15 @@ for the [full Rust rewrite](../docs/rewrite/full-rust.md). Product UI must match
 the [original presentation and interaction contracts](../docs/rewrite/ui-parity.md).
 Stock egui controls are not accepted as equivalent Material3 widgets.
 
+## Layout
+
+Virtual Cargo workspace: `apps/ehviewer` is the composition root (library
+`eh_native`, loaded as `libeh_native.so`); `crates/` holds `ehviewer-ui`,
+`ehviewer-signin`, `ehviewer-text-input`, `ehviewer-preferences`,
+`ehviewer-database` and `ehviewer-android`. Layers, dependency direction and
+enforced layout rules: [docs/architecture.md](docs/architecture.md). Each package
+has its own README.
+
 ## Current implementation
 
 - Rust egui/eframe diagnostic UI and direct in-process `eh_net` URL parsing.
@@ -47,28 +56,34 @@ Diagnostic UI still uses English/default fonts. URL inspection never opens a gal
 Use repository-pinned Rust toolchain and SDK. Tests never open production data.
 
 ```sh
-cargo fmt --manifest-path native/Cargo.toml --check
+cargo fmt --manifest-path native/Cargo.toml --all --check
+python3 -B native/ci/checks/source_layout.py
+python3 -B -m unittest discover -s native/ci/checks
 # Generate/check the pinned synthetic JVM fixture before aggregate Rust tests.
 # Keep the same JVM_UTF8_BUILD environment for Cargo if overridden.
 python3 -B native/parity/jvm-utf8/verify.py
-cargo test --locked --manifest-path native/Cargo.toml --jobs 2
-cargo clippy --locked --manifest-path native/Cargo.toml --all-targets --jobs 2 -- -D warnings
+cargo test --locked --manifest-path native/Cargo.toml --workspace --jobs 2
+cargo clippy --locked --manifest-path native/Cargo.toml --workspace --all-targets --jobs 2 -- -D warnings
+# Repeat Clippy with --target aarch64-linux-android, x86_64-linux-android and
+# armv7-linux-androideabi; android-activity's C++ glue needs CC_/CXX_/AR_<target>
+# and CARGO_TARGET_<TARGET>_LINKER pointing at the NDK clang/clang++/llvm-ar.
 python3 -B -m unittest scripts.tests.test_build_native scripts.tests.test_check_native_coverage scripts.tests.test_export_signin_artwork
 python3 -B scripts/export_signin_artwork.py --check
 python3 -B -m unittest discover -s native/parity/tests
 python3 -B native/parity/tools/export_signin_baseline.py --repo . --output native/parity/fixtures/signin --check
-cargo llvm-cov --locked --manifest-path native/Cargo.toml --package eh_native --lib --tests --json --output-path native/build/coverage/coverage.json --jobs 2
+mkdir -p native/build/coverage
+cargo llvm-cov --locked --manifest-path native/Cargo.toml --workspace --lib --tests --json --output-path native/build/coverage/coverage.json --jobs 2
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json
-python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/src/signin_layout.rs
-python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/src/signin_artwork.rs
-python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/src/ime_session.rs
+python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-signin/src/layout/mod.rs
+python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-ui/src/signin/artwork/mod.rs
+python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-text-input/src/ime/mod.rs
 python3 -B native/vendor/winit/tests/android_input_handler.py -v
 bash native/parity/secure-text/check_host.sh --coverage
 bash native/parity/preferences/verify.sh
 bash native/parity/database-schema/verify.sh
 ```
 
-Latest host integration: 107 native Rust tests, strict all-target Clippy and three-ABI debug APK/v1-v2 signature checks pass; nothing installed. JVM decoder owner coverage is 61/62 executable lines and 6/6 functions; schema owner is 18/18 lines and 5/5 functions. Original UI/device and preferences integration gates remain open.
+Latest host integration (2026-12-11, apps/crates layout): 111 workspace Rust tests (inline tests now run once; the single package counted 125), 12 layout-gate tests, strict host and three-ABI Android all-target Clippy and the arm64-v8a debug APK/v1-v2 signature checks pass; nothing installed. The three-ABI APK build was not re-run after the move. JVM decoder owner coverage is 61/62 executable lines and 6/6 functions; schema owner is 18/18 lines and 5/5 functions. Original UI/device and preferences integration gates remain open.
 
 Login, layout, artwork, pure IME-session, secure-text policy, preference codec/host-runtime, JVM decoder and schema lookup owners each have an independent 95% line/function gate. Android callback/SDK effect execution remains separate and is not covered by host percentages. Neither merged averages,
 test counts nor source fixtures prove branch/effect/device/pixel equivalence.

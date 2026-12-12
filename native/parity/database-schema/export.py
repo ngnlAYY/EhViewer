@@ -5,6 +5,7 @@
 --check never writes or refreshes frozen source/data/fixture evidence.
 All input/read/SQLite failures have one payload-free diagnostic.
 """
+import contextlib
 import hashlib
 import json
 import re
@@ -372,7 +373,8 @@ def current_behavior(connection):
 def replay(source: dict[str, Any], statements: list[str] | None = None, version: int | None = None) -> dict[str, Any]:
     """Execute SQLite memory DB, never open supplied paths or real data."""
     database = source['database']
-    with sqlite3.connect(':memory:') as connection:
+    # closing(): sqlite3's own context manager ends the transaction, not the connection.
+    with contextlib.closing(sqlite3.connect(':memory:')) as connection:
         connection.execute('PRAGMA foreign_keys=ON')
         for statement in ddl(database) if statements is None else statements:
             connection.execute(statement)
@@ -412,7 +414,7 @@ def check(root=ROOT):
     """Drift checks plus real compiled-Rust DDL against independent source."""
     retained = sources(root)
     expected = artifacts(root, retained)
-    require((root / 'native/src/database_schema_data.rs').read_bytes() == expected['database_schema_data.rs'])
+    require((root / 'native/crates/ehviewer-database/src/schema/data.rs').read_bytes() == expected['database_schema_data.rs'])
     for name in ('fixtures.json', 'artifact-hashes.json'):
         require((root / LANE / name).read_bytes() == expected[name])
     emitted = load((root / BUILD / 'rust-ddl.json').read_bytes())

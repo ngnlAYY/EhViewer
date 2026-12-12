@@ -161,9 +161,9 @@ def bind(root, manifest_path):
     if digest(SNAPSHOT) != manifest["snapshot_sha256"]:
         raise ValueError
     original_inputs(root, document(SNAPSHOT))
-    if bounded(root / "native/src/lib.rs", 65536).splitlines().count(b"pub mod jvm_utf8;") != 1:
+    if bounded(root / "native/crates/ehviewer-preferences/src/codec/mod.rs", 65536).splitlines().count(b"pub mod jvm_utf8;") != 1:
         raise ValueError
-    required = {"native/src/jvm_utf8.rs", "native/tests/jvm_utf8.rs", *["native/parity/jvm-utf8/" + name for name in ["Oracle.java", "evidence.py", "test_evidence.py", "verify.py", "README.md", "integration-proposal.md", "frozen-jvm.json", "historical-snapshot.json"]]}
+    required = {"native/crates/ehviewer-preferences/src/codec/jvm_utf8.rs", "native/crates/ehviewer-preferences/tests/jvm_utf8.rs", *["native/parity/jvm-utf8/" + name for name in ["Oracle.java", "evidence.py", "test_evidence.py", "verify.py", "README.md", "integration-proposal.md", "frozen-jvm.json", "historical-snapshot.json"]]}
     jdk = pathlib.Path("/usr/lib/jvm/java-25-openjdk-amd64")
     required.update(str(jdk / name) for name in ["bin/java", "bin/javac", "bin/javap", "lib/modules", "lib/server/libjvm.so", "release"])
     required.update(line.split("  ", 1)[1] for line in (root / "native/parity/preferences/artifact-sha256.txt").read_text().splitlines())
@@ -214,7 +214,7 @@ def main(arguments=None):
         elif len(arguments) == 2 and arguments[0] == "replay":
             print(f"Frozen synthetic JVM replay passed: {replay(arguments[1])} cases")
         elif len(arguments) == 2 and arguments[0] == "coverage":
-            covered, total, hit, functions = coverage(arguments[1], root / "native/src/jvm_utf8.rs")
+            covered, total, hit, functions = coverage(arguments[1], root / "native/crates/ehviewer-preferences/src/codec/jvm_utf8.rs")
             print(f"Owner lines: {covered}/{total} = {100 * covered / total:.2f}%")
             print(f"Owner functions/closures: {hit}/{functions} = {100 * hit / functions:.2f}%")
         else:

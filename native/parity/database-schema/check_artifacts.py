@@ -12,10 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 LANE = Path('native/parity/database-schema')
 ARTIFACTS = (
-    'native/src/lib.rs',
-    'native/src/database_schema.rs',
-    'native/src/database_schema_data.rs',
-    'native/tests/database_schema.rs',
+    'native/crates/ehviewer-database/src/lib.rs',
+    'native/crates/ehviewer-database/src/schema/mod.rs',
+    'native/crates/ehviewer-database/src/schema/data.rs',
+    'native/crates/ehviewer-database/tests/schema.rs',
     *(str(LANE / name) for name in (
         'README.md', 'export.py', 'rust_replay.rs', 'coverage.py', 'test_evidence.py',
         'verify.sh', 'check_artifacts.py', 'source-hashes.json', 'artifact-hashes.json',

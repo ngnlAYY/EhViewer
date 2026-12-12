@@ -1,0 +1,37 @@
+[package]
+name = "ehviewer"
+description = "Assembly root of the full Rust EhViewer application (Android entry and desktop diagnostics)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The Android loader and manifest load libeh_native.so; keep the artifact name.
+[lib]
+name = "eh_native"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "eh_native"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }
+ehviewer-ui.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-game-activity"] }
+winit = { workspace = true, features = ["android-game-activity"] }
+# Without this feature the Android AccessKit backend compiles as a no-op.
+accesskit_winit = { workspace = true, features = ["accesskit_android"] }
+android_logger.workspace = true
+log.workspace = true
+ehviewer-android.workspace = true
+ehviewer-text-input.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { workspace = true, features = ["x11", "wayland"] }
+
+[lints]
+workspace = true

@@ -71,12 +71,18 @@ def main():
             oracle_negative([*oracle_command, *arguments], records, environment)
         print("Three real Java argument/read/write negative checks passed")
         flags = ["--edition=2024", "-Dmissing_docs", "-Dunsafe_code", "-Drust_2018_idioms", "-Dunused_lifetimes"]
-        source = "native/src/jvm_utf8.rs"
-        tests = "native/tests/jvm_utf8.rs"
+        source = "native/crates/ehviewer-preferences/src/codec/jvm_utf8.rs"
+        tests = "native/crates/ehviewer-preferences/tests/jvm_utf8.rs"
+        # Same public path as Cargo: an isolated std-only library named like the crate.
+        harness = build / "harness.rs"
+        harness.write_text(f'//! Isolated JVM UTF8 test library.\n#[path = "{root / source}"]\npub mod jvm_utf8;\n')
+        library = build / "libehviewer_preferences.rlib"
+        external = ["--extern", f"ehviewer_preferences={library}"]
         run_tool(["rustfmt", "--check", "--edition", "2024", source, tests], records, environment)
         strict = [*flags, "-Dclippy::all", "-Dclippy::pedantic"]
         run_tool(["clippy-driver", "--crate-type", "lib", *strict, source, "--out-dir", str(build)], records, environment)
-        run_tool(["clippy-driver", "--test", *strict, tests, "-o", str(build / "tests")], records, environment)
+        run_tool(["clippy-driver", "--crate-name", "ehviewer_preferences", "--crate-type", "rlib", *strict, str(harness), "-o", str(library)], records, environment)
+        run_tool(["clippy-driver", "--test", *strict, tests, *external, "-o", str(build / "tests")], records, environment)
         run_tool([str(build / "tests"), "--test-threads=1"], records, environment)
         print("Strict focused rustfmt/Clippy and five Rust tests passed")
         for target in ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]:
@@ -84,7 +90,8 @@ def main():
         print("All three Android metadata targets passed; no device execution")
         for profile in build.glob("jvm-utf8-*.profraw"):
             profile.unlink()
-        run_tool(["rustc", "--test", *flags, "-Cinstrument-coverage", tests, "-o", str(build / "coverage-tests")], records, environment)
+        run_tool(["rustc", "--crate-name", "ehviewer_preferences", "--crate-type", "rlib", *flags, "-Cinstrument-coverage", str(harness), "-o", str(library)], records, environment)
+        run_tool(["rustc", "--test", *flags, "-Cinstrument-coverage", tests, *external, "-o", str(build / "coverage-tests")], records, environment)
         coverage_env = dict(environment, LLVM_PROFILE_FILE=str(build / "jvm-utf8-%p.profraw"))
         run_tool([str(build / "coverage-tests"), "--test-threads=1"], records, coverage_env)
         sysroot = pathlib.Path(run_tool(["rustc", "--print", "sysroot"], records, environment).decode().strip())

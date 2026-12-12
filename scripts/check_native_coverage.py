@@ -9,12 +9,12 @@ import argparse
 import json
 from pathlib import Path
 
-OWNER = "native/src/login_state.rs"
+OWNER = "native/crates/ehviewer-signin/src/state/mod.rs"
 OWNERS = (
     OWNER,
-    "native/src/signin_layout.rs",
-    "native/src/signin_artwork.rs",
-    "native/src/ime_session.rs",
+    "native/crates/ehviewer-signin/src/layout/mod.rs",
+    "native/crates/ehviewer-ui/src/signin/artwork/mod.rs",
+    "native/crates/ehviewer-text-input/src/ime/mod.rs",
 )
 MINIMUM = 95
 

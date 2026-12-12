@@ -2,10 +2,7 @@
 #![deny(missing_docs, unsafe_code, rust_2018_idioms, unused_lifetimes)]
 #![deny(clippy::all, clippy::pedantic)]
 
-#[path = "../../src/database_schema.rs"]
-mod database_schema;
-
-use database_schema::{Column, Database, Entity, ForeignKey, Index, Schema};
+use ehviewer_database::schema::{Column, Database, Entity, ForeignKey, Index, Schema};
 use std::fmt::Write as _;
 use std::io::Write as _;
 
@@ -123,9 +120,9 @@ fn main() {
     // Exact lookup is exercised as well as iteration. No caller inputs accepted.
     let all = [Database::Eh, Database::Search]
         .into_iter()
-        .flat_map(database_schema::schemas)
+        .flat_map(ehviewer_database::schema::schemas)
         .map(|value| {
-            let exact = database_schema::schema(value.database, value.version)
+            let exact = ehviewer_database::schema::schema(value.database, value.version)
                 .expect("retained schema lookup");
             schema(exact)
         })

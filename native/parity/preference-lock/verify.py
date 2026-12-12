@@ -39,7 +39,7 @@ def load_json(raw):
 def source_gates():
     """Frozen codec/JVM and exact additive Cargo graph gates, not broad refresh."""
     baseline = load_json((BASE / "baseline-identities.json").read_text())
-    owner = (ROOT / "native/src/preferences.rs").read_bytes()
+    owner = (ROOT / "native/crates/ehviewer-preferences/src/datastore/preferences.rs").read_bytes()
     a = owner.index(b"/// Redacted error categories:")
     b = owner.index(b"/// Rename has committed new bytes;")
     if hashlib.sha256(owner[a:b]).hexdigest() != baseline["codec_sha256"]:
@@ -57,23 +57,40 @@ def source_gates():
         digest, path = line.split("  ", 1)
         if not path.startswith("/home/ngnl/.gradle/caches/modules-2/files-2.1/androidx.datastore/") or hashlib.sha256(Path(path).read_bytes()).hexdigest() != digest:
             raise ValueError
-    old = baseline["native_lock_packages"]
-    new = tomllib.loads((ROOT / "native/Cargo.lock").read_text())["package"]
-    if len(old) != len(new):
-        raise ValueError
-    for previous, current in zip(old, new, strict=True):
-        expected = dict(previous)
-        if expected["name"] == "eh_native":
-            expected["dependencies"] = sorted([*expected["dependencies"], "rustix 1.1.5"])
-        if current != expected:
-            raise ValueError
+    filesystem_closure(baseline["native_lock_packages"], tomllib.loads((ROOT / "native/Cargo.lock").read_text())["package"])
     source_manifests()
+
+
+def filesystem_closure(frozen, packages):
+    """Owner depends only on rustix 1.1.5; its whole locked closure keeps frozen identities.
+
+    The rest of the UI workspace may change; this slice's dependency graph may not.
+    """
+    owners = [p for p in packages if p["name"] == "ehviewer-preferences"]
+    if len(owners) != 1 or owners[0].get("dependencies") != ["rustix 1.1.5"] or "source" in owners[0]:
+        raise ValueError
+    identities = {(p["name"], p["version"]): p for p in frozen}
+    pending, seen = ["rustix 1.1.5"], set()
+    while pending:
+        fields = pending.pop().split()
+        matches = [p for p in packages if p["name"] == fields[0] and (len(fields) == 1 or p["version"] == fields[1])]
+        if len(matches) != 1:
+            raise ValueError
+        key = (matches[0]["name"], matches[0]["version"])
+        if key in seen:
+            continue
+        if identities.get(key) != matches[0]:
+            raise ValueError
+        seen.add(key)
+        pending.extend(matches[0].get("dependencies", []))
+    if ("rustix", "1.1.5") not in seen:
+        raise ValueError
 
 
 def source_manifests(root=None):
     """Consume source bindings; require lock source/test and forbid generated pyc."""
     root = ROOT if root is None else root
-    required = {"native/src/preference_lock.rs", "native/tests/preference_lock.rs"}
+    required = {"native/crates/ehviewer-preferences/src/datastore/preference_lock.rs", "native/crates/ehviewer-preferences/tests/preference_lock.rs"}
     for manifest in ["native/parity/preferences/changed-source-sha256.txt", "native/parity/preferences/source-sha256.txt", "native/parity/preferences/evidence-sha256.txt", "native/parity/preference-lock/evidence-sha256.txt"]:
         bound = set()
         for line in (root / manifest).read_text().splitlines():
@@ -104,7 +121,7 @@ def verify():
             continue
         if not any(all(package.get(k) == n.get(k) for k in ["name", "version", "source", "checksum"]) for n in native):
             raise ValueError
-    run(["rustfmt", "--check", "--edition", "2024", "--config", "skip_children=true", *[str(ROOT / p) for p in ["native/src/preferences.rs", "native/src/preference_lock.rs", "native/tests/preferences.rs", "native/tests/preference_lock.rs"]]], "focused formatting")
+    run(["rustfmt", "--check", "--edition", "2024", "--config", "skip_children=true", *[str(ROOT / p) for p in ["native/crates/ehviewer-preferences/src/datastore/preferences.rs", "native/crates/ehviewer-preferences/src/datastore/preference_lock.rs", "native/crates/ehviewer-preferences/tests/preferences.rs", "native/crates/ehviewer-preferences/tests/preference_lock.rs"]]], "focused formatting")
     run(["cargo", "clippy", "--offline", "--locked", "-j2", "--all-targets", "--", "-Dmissing_docs", "-Dunsafe_code", "-Drust_2018_idioms", "-Dunused_lifetimes", "-Dclippy::all", "-Dclippy::pedantic"], "focused strict library/test lints", cwd=harness, env=env)
     run(["cargo", "test", "--offline", "--locked", "-j2", "--tests"], "host descriptor/codec/runtime tests", cwd=harness, env=env)
     binaries = run(["cargo", "test", "--offline", "--locked", "-j2", "--tests", "--no-run", "--message-format=json"], "focused executable inventory", cwd=harness, env=env)
@@ -124,7 +141,7 @@ def verify():
 def compile_failure(harness, env):
     """Compile unchanged stale-editor fixture through real dependency harness."""
     text = (ROOT / "native/parity/preferences/stale-snapshot.rs.txt").read_text()
-    text = text.replace('#[path = "../../src/preferences.rs"]\nmod preferences;', 'use preference_filesystem_harness::preferences;')
+    text = text.replace('#[path = "../../src/preferences.rs"]\nmod preferences;', 'use ehviewer_preferences::preferences;')
     directory = harness / "src/bin"
     directory.mkdir(exist_ok=True)
     source = directory / "stale_snapshot.rs"
@@ -169,7 +186,7 @@ def coverage(harness, env):
     common = [bins[0], *[f"--object={p}" for p in bins[1:]], f"-instr-profile={profile}"]
     export = run([str(llvm / "llvm-cov"), "export", *common], "owner coverage export")
     (BUILD / "fresh-coverage.json").write_bytes(export.stdout)
-    text = run([str(llvm / "llvm-cov"), "show", *common, r"-ignore-filename-regex=(vendor|\.rustup|native/tests/(preferences|preference_lock)\.rs)"], "all lexical source aliases").stdout.decode()
+    text = run([str(llvm / "llvm-cov"), "show", *common, r"-ignore-filename-regex=(vendor|\.rustup|native/crates/ehviewer-preferences/tests/(preferences|preference_lock)\.rs)"], "all lexical source aliases").stdout.decode()
     chunks = {"preferences": [], "preference_lock": []}
     current = None
     for line in text.splitlines():

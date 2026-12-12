@@ -388,6 +388,8 @@ def stage_libraries(sdk: Path, abis: list[str], jobs: int) -> Path:
                 "--locked",
                 "--manifest-path",
                 NATIVE / "Cargo.toml",
+                "--package",
+                "ehviewer",
                 "--lib",
                 "--target",
                 target,

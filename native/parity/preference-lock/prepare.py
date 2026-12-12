@@ -75,6 +75,9 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 [workspace]
+# Tests use the real crate path ehviewer_preferences::{preferences, preference_lock}.
+[lib]
+name = "ehviewer_preferences"
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { version = "=1.1.5", default-features = false, features = ["fs", "std"] }
 [lints.rust]
@@ -87,11 +90,11 @@ all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 '''
     for name in ["preferences", "preference_lock"]:
-        manifest += f'\n[[test]]\nname = "{name}"\npath = "{ROOT / "native/tests" / (name + ".rs")}"\n'
+        manifest += f'\n[[test]]\nname = "{name}"\npath = "{ROOT / "native/crates/ehviewer-preferences/tests" / (name + ".rs")}"\n'
     (harness / "Cargo.toml").write_text(manifest)
     source = "//! Isolated safe filesystem/codec test harness; not application runtime.\n"
     for name in ["preference_lock", "preferences"]:
-        source += f'#[path = "{ROOT / "native/src" / (name + ".rs")}"]\npub mod {name};\n'
+        source += f'#[path = "{ROOT / "native/crates/ehviewer-preferences/src/datastore" / (name + ".rs")}"]\npub mod {name};\n'
     (harness / "src/lib.rs").write_text(source)
     config = f'''[source.crates-io]
 replace-with = "private-cached-closure"

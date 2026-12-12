@@ -22,7 +22,7 @@ renamed as completed migration.
 
 ## Current extracted sign-in seam
 
-`native/src/login_state.rs` plus `native/tests/sign_in_screen.rs` freeze:
+`native/crates/ehviewer-signin/src/state/mod.rs` plus `native/crates/ehviewer-signin/tests/state.rs` freeze:
 - active-job guard before username then password exact emptiness, no trimming;
 - sticky errors until next submit reaches the field; error icon replaces toggle;
 - original reveal-last-typed mode, not fully hidden password substitution;
@@ -51,7 +51,7 @@ Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:
 
 ## Rust presentation foundation
 
-`native/src/signin_layout.rs` publishes widths before real widget/text measurement,
+`native/crates/ehviewer-signin/src/layout/mod.rs` publishes widths before real widget/text measurement,
 then places compact/medium/expanded source containers from caller-measured allocations.
 Preserves modifier order, errors'16dp external padding, compact register/sign-in versus
 expanded sign-in/register, padding-before-width128+8 slots, shared whole-row scroll,
@@ -59,7 +59,7 @@ physical effective system-bar insets and independent outer spinner.19 synthetic 
 and source/bytecode provenance do not establish integer density rounding, real typography,
 paint/touch regions or gestures. `compose-semantics.md` records exact measured boundary.
 
-`native/src/signin_artwork.rs` renders original108dp logo from generated source coordinates,
+`native/crates/ehviewer-ui/src/signin/artwork/mod.rs` renders original108dp logo from generated source coordinates,
 colors and transforms. `scripts/export_signin_artwork.py --check` rejects source/code drift.
 Prototype exposes only diagnostic asset view. Rasterizer/antialiasing equality unaccepted;
 this is not a completed login page.

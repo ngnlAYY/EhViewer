@@ -12,7 +12,7 @@ def scopes():
     """Exclude codec and every nested cfg(test) module from filesystem gates."""
     result = []
     for name in ["preferences", "preference_lock"]:
-        source = ROOT / "native/src" / f"{name}.rs"
+        source = ROOT / "native/crates/ehviewer-preferences/src/datastore" / f"{name}.rs"
         text = source.read_text().splitlines()
         start = text.index("pub struct FixtureStore {") + 1 if name == "preferences" else 1
         tests = []

@@ -300,7 +300,9 @@ class NativePackagingTest(unittest.TestCase):
 
     def test_android_adapter_and_nonincremental_cargo_hook_remain_explicit(self):
         cargo = tomllib.loads(
-            (build_native.NATIVE / "Cargo.toml").read_text(encoding="utf-8")
+            (build_native.NATIVE / "apps/ehviewer/Cargo.toml").read_text(
+                encoding="utf-8"
+            )
         )
         android = cargo["target"]['cfg(target_os = "android")']["dependencies"]
         self.assertIn("accesskit_android", android["accesskit_winit"]["features"])

@@ -897,19 +897,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "eh_native"
-version = "0.1.0"
-dependencies = [
- "accesskit_winit",
- "android_logger",
- "eframe",
- "eh_net",
- "log",
- "rustix 1.1.5",
- "winit",
-]
-
-[[package]]
 name = "eh_net"
 version = "0.1.0"
 dependencies = [
@@ -922,6 +909,57 @@ dependencies = [
  "serde_json",
  "tl",
  "url",
+]
+
+[[package]]
+name = "ehviewer"
+version = "0.1.0"
+dependencies = [
+ "accesskit_winit",
+ "android_logger",
+ "eframe",
+ "ehviewer-android",
+ "ehviewer-text-input",
+ "ehviewer-ui",
+ "log",
+ "winit",
+]
+
+[[package]]
+name = "ehviewer-android"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "ehviewer-text-input",
+ "ehviewer-ui",
+ "winit",
+]
+
+[[package]]
+name = "ehviewer-database"
+version = "0.1.0"
+
+[[package]]
+name = "ehviewer-preferences"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.5",
+]
+
+[[package]]
+name = "ehviewer-signin"
+version = "0.1.0"
+
+[[package]]
+name = "ehviewer-text-input"
+version = "0.1.0"
+
+[[package]]
+name = "ehviewer-ui"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "eh_net",
 ]
 
 [[package]]
