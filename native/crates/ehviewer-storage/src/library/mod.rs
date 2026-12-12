@@ -81,7 +81,8 @@ pub struct Progress {
 
 redacted_debug!(Gallery, TimeRecord, Progress);
 
-fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
+/// `GalleryEntity` mapping, shared with the download relation loader.
+pub(crate) fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
     Ok(Gallery {
         gid: room_values::long(row, "GID")?,
         token: room_values::text(row, "TOKEN")?,

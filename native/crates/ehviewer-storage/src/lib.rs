@@ -2,6 +2,7 @@
 //!
 //! Callers pass copies; nothing here discovers application paths or live data.
 
+pub mod downloads;
 pub mod inspection;
 pub mod library;
 pub mod lists;

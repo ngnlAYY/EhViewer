@@ -8,6 +8,16 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 ## Modules
 
+- `downloads`: `downloads` (`DownloadsDao.list`), `download_infos`
+  (`DownloadsDao.joinList`), `count_by_label`/`count_by_artist` (one emission of
+  the `Map<String?, Int>` flows, `LinkedHashMap` first-key-wins order) and
+  `dirname`/`dirnames` (`DownloadDirnameDao.load`/`list`). `download_infos`
+  runs in one read transaction like `@Transaction`: the verbatim main query,
+  then Room's `@Relation` loaders for `GALLERIES` and `DOWNLOAD_ARTISTS` with
+  the generated SQL, in batches of 999 ascending keys
+  (`RelationUtil.recursiveFetchLongSparseArray`, room-runtime 2.8.4 bytecode).
+  Artist order is the relation query's row order; a download without its
+  gallery row is `Corrupt` (Room throws).
 - `inspection`: `open(path, database)` returns a `ReadOnlyCopy` (redacted
   `Debug`) holding the identified read-only connection; `inspect` returns only
   the descriptor. The caller supplies a **copy**, opened read-only.
@@ -68,9 +78,9 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 `tests/inspection.rs` builds synthetic copies from the retained DDL of every
 version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch root;
-`tests/lists.rs` and `tests/library.rs` add rows to current-version copies and
-forged tables under a valid identity. Owner coverage ≥95% for
-`src/inspection/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
+`tests/lists.rs`, `tests/library.rs` and `tests/downloads.rs` add rows to
+current-version copies and forged tables under a valid identity. Owner coverage
+≥95% for `src/downloads/mod.rs`, `src/inspection/mod.rs`, `src/library/mod.rs`, `src/lists/mod.rs`,
 `src/query/mod.rs` and `src/room_values/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. No consumer in the application yet;

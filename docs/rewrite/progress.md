@@ -75,10 +75,12 @@ writes fail closed instead of `CursorWindow` coercion. Slice 4: galleries, histo
 local favorites and reading progress are read the same way (`GalleryDao`,
 `HistoryDao`, `LocalFavoritesDao`, `ProgressDao` non-paging queries, including
 `SimpleTagsConverter` and `Double.toFloat()` ratings); the shared runner and
-redacted error moved to `query`. A first test assumed text `'4.5'` in `RATING`
+redacted error moved to `query`. Slice 5: downloads (`DownloadsDao` list, `@Transaction`
+`joinList` with Room's 999-key `@Relation` batches, label/artist counts) and
+`DownloadDirnameDao` reads. A first test assumed text `'4.5'` in `RATING`
 stays TEXT; REAL affinity converts it, so the case now uses non-numeric text.
 Open F1 gaps: missing-identity schema validation fails closed; paging/FTS
-queries, downloads, search suggestions, write path, transaction, migration,
+queries, search suggestions, write path, transaction, migration,
 settings/backup import and device run are not done.
 
 ## Earlier direction (2026-10-29)
