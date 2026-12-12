@@ -6,6 +6,7 @@ pub mod backup;
 pub mod downloads;
 mod icu_like;
 pub mod inspection;
+pub mod invalidation;
 pub mod library;
 pub mod lists;
 pub mod paging;

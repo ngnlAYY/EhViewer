@@ -14,17 +14,19 @@
 //! 2. Room: `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
 //!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
 //! 3. `onOpen`: `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the
-//!    invalidation tracker's `temp_store = MEMORY` and `recursive_triggers = 1`.
+//!    invalidation tracker's setup (`invalidation`).
 //!
 //! Only the current version opens: Room would migrate an older one first, and
-//! migrations are not ported yet. Every DAO write runs in its own
-//! `BEGIN IMMEDIATE` transaction like `performSuspending(db, false, true)` and
-//! rolls back on any error. Callers pass copies; nothing here discovers
+//! migrations are not ported yet. Every DAO write syncs the tracker's triggers,
+//! runs in its own `BEGIN IMMEDIATE` transaction like
+//! `performSuspending(db, false, true)`, rolls back on any error and, once
+//! committed, refreshes the tracker. Callers pass copies; nothing here discovers
 //! application paths or live data.
 
 use crate::{
     icu_like,
     inspection::{self, standard_fts_syntax},
+    invalidation::Tracker,
     query::{self, Error, Store},
     room_writes,
 };
@@ -94,6 +96,7 @@ impl From<inspection::Error> for OpenError {
 /// dereferences to and DAO writers take it mutably.
 pub struct Writer {
     store: Store,
+    tracker: Tracker,
 }
 
 impl Deref for Writer {
@@ -119,11 +122,20 @@ impl Writer {
         body: impl FnOnce(&Connection) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let connection = query::current(&self.store, database)?;
+        self.tracker.sync(connection)?;
         let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
             .map_err(room_writes::failure)?;
         let value = body(&transaction)?;
         transaction.commit().map_err(room_writes::failure)?;
+        // Room refreshes asynchronously and drops a failed refresh; the marks
+        // stay set, so the next refresh reports them.
+        let _pending = self.tracker.refresh(connection);
         Ok(value)
+    }
+
+    /// The tracker and this writer's connection.
+    pub(crate) fn tracking(&mut self) -> (&mut Tracker, &Connection) {
+        (&mut self.tracker, self.store.connection())
     }
 }
 
@@ -163,8 +175,7 @@ fn configure(
     if database == Database::Eh {
         pragma(connection, "foreign_keys", &true)?;
     }
-    pragma(connection, "temp_store", &"MEMORY")?;
-    pragma(connection, "recursive_triggers", &true)
+    Ok(())
 }
 
 /// Open a caller-supplied copy for DAO reads and writes, configured like Room.
@@ -194,8 +205,13 @@ pub fn open(path: &Path, database: Database, journal: JournalMode) -> Result<Wri
         return Err(OpenError::ReadOnly);
     }
     configure(&connection, database, journal)?;
+    let mut tracker = Tracker::new(database);
+    tracker
+        .init(&connection)
+        .map_err(|_| OpenError::Configure)?;
     Ok(Writer {
         store: Store::new(connection, schema),
+        tracker,
     })
 }
 

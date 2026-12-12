@@ -35,6 +35,17 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   match, and either the identity or Room's legacy identity hash is accepted;
   NULL or a missing table/row is `MissingIdentity`. Errors are fixed,
   redacted variants.
+- `invalidation`: room-runtime 2.8.4's `TriggerBasedInvalidationTracker` on a
+  `Writer` (bytecode). Ids follow the generated tracker's constructor order,
+  names resolve case-insensitively and `GALLERIES_FTS` shares `GALLERIES`'s id
+  (shadow map), so its triggers sit on `galleries`. `subscribe` validates the
+  names (`UnknownTable` like Room's `IllegalArgumentException`) and creates
+  missing `TEMP` triggers at once; each write syncs first (lazily dropping
+  triggers no one observes after `unsubscribe`) and, after it commits, reads and
+  clears the marks in an `IMMEDIATE` transaction. `take` drains, per
+  subscription, the names it gave whose tables changed: the conflated version
+  difference Room's Flows emit. `observed` lists the tables of each original
+  Flow query and `joinListLazy` paging source (KSP output).
 - `lists`: `quick_searches`/`quick_searches_page`, `filters`/`filter` and
   `download_labels`/`download_labels_page` run the SQL of the Room-generated
   `QuickSearchDao.list()`/`list(offset, limit)`, `FilterDao.list()`/`load(text,
@@ -65,8 +76,9 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   keys and `itemsBefore`/`itemsAfter` wrap like JVM `Int`s, a negative
   `itemsBefore` is `NegativeItemsBefore` (Room's `LoadResult.Error`), and
   `refresh_key` is `getClippedRefreshKey`. Proven against the pinned jars by
-  [the room-paging lane](../../parity/room-paging/README.md). `LoadResult.Invalid`
-  after a write is left to change notifications.
+  [the room-paging lane](../../parity/room-paging/README.md). Change notifications
+  come from `invalidation` (`observed::HISTORY_PAGES` and the others);
+  invalidating the source and answering `LoadResult.Invalid` is the consumer's.
 - `suggestions`: `recent` and `matching` (`SearchDao.list`/`rawSuggestions`) on
   the current `SearchDatabase`; `lists::search_download_labels` is
   `DownloadLabelDao.search`. The prefix is not escaped, so `%`/`_` stay
@@ -88,9 +100,11 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   timeout raised to 3,000 ms, `journal_mode` WAL with `synchronous` NORMAL
   (`JournalMode::Truncate`: TRUNCATE with FULL, low-RAM devices), then
   `foreign_keys` on for `EhDatabase` only (generated `onOpen`) and the
-  invalidation tracker's `temp_store = MEMORY` and `recursive_triggers`.
-  Each DAO write is one `BEGIN IMMEDIATE` transaction
-  (`performSuspending(db, false, true)`), rolled back on any error.
+  invalidation tracker's setup (`temp_store = MEMORY`, `recursive_triggers`,
+  a fresh `TEMP` `room_table_modification_log`; skipped on a `query_only`
+  connection). Each DAO write syncs the tracker's triggers, is one
+  `BEGIN IMMEDIATE` transaction (`performSuspending(db, false, true)`), rolled
+  back on any error, and refreshes the tracker once committed.
 - `lists` writes: `insert_*` (single returns the row id), `update_*`,
   `delete_*` and `fill_*_positions` bind the generated `INSERT OR ABORT`,
   `UPDATE OR ABORT`, `DELETE … WHERE _id = ?` and `fill` statements exactly
@@ -149,8 +163,10 @@ the operator approved this dependency on 2026-12-11. Contracts come from
 
 - `writer::open` also never creates a missing file; it writes nothing before the
   copy is identified as the current version. Switching to WAL may then create
-  `-wal`/`-shm` sidecars. Only copies are opened; nothing here touches live
-  data or migrates.
+  `-wal`/`-shm` sidecars, and the tracker's `DROP TABLE IF EXISTS
+  room_table_modification_log` drops a main-database table of that name, as
+  Room's does. Only copies are opened; nothing here touches live data or
+  migrates.
 
 ## Differences from Room
 
@@ -175,6 +191,15 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `writer` turns it off first and back on only where Room's `onOpen` does.
   The framework's `android_metadata` table, locale collators,
   `journal_size_limit` and `wal_autocheckpoint` are not reproduced yet.
+- Room refreshes the tracker asynchronously and emits on coroutines; here the
+  refresh runs synchronously after each committed write, a failed refresh is
+  dropped like Room's (the marks stay for the next one), and the caller drains
+  changes with `take`. A Flow's initial emission is the caller's own first
+  query. When syncing triggers fails, the subscription or write fails with
+  `Unwritable` and the sync is retried next time; the same lock or I/O failure
+  would fail the DAO transaction on Android. The paging source's
+  `refresh(tables)` on later loads, which Room's pending-refresh flag makes a
+  no-op in practice, is not ported.
 
 ## Gates
 
@@ -185,14 +210,17 @@ version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch roo
 a valid identity; `tests/list_writes.rs`, `tests/library_writes.rs`,
 `tests/download_writes.rs`, `tests/search_writes.rs` and `tests/backup.rs` write
 through `writer` and read back (including the FTS triggers after an upsert
-update); `src/writer/tests.rs` reads the applied pragmas and holds a second
+update); `tests/invalidation.rs` checks which subscriptions each write notifies
+(foreign-key cascades, rolled-back and no-op writes, case-insensitive and
+shadowed names, both databases) and `src/invalidation/tests.rs` the generated
+names, the `query_only` skip, the temp triggers and a failed sync; `src/writer/tests.rs` reads the applied pragmas and holds a second
 connection against the `BEGIN IMMEDIATE` lock and busy timeout;
 `src/room_writes/tests.rs` covers `-1` from an ignored insert and the upsert
 classification;
 `src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
 coverage ≥95% for `src/backup/mod.rs`, `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
-`src/inspection/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
+`src/inspection/mod.rs`, `src/invalidation/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
 `src/room_writes/mod.rs`, `src/suggestions/writes.rs` and `src/writer/mod.rs`

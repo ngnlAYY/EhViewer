@@ -137,10 +137,18 @@ Slice 12: `EhDB.exportDB`. A first test expected the exported file to shrink;
 in WAL mode the original's `VACUUM` runs after the checkpoint and stays in the
 WAL unless an automatic checkpoint follows, so the copy may hold the
 pre-`VACUUM` pages (same rows). The test now checks the rows.
-Open F1 gaps: missing-identity schema validation fails closed; import;
-change notifications and `LoadResult.Invalid`, migrations, export/import,
-`android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`, and the
-device run are not done.
+Slice 13: Room's trigger-based invalidation tracker (room-runtime 2.8.4
+bytecode): constructor-order ids, the `GALLERIES_FTS` shadow, `TEMP` triggers
+created on subscribe and dropped lazily before a later write, a refresh after
+each commit, and the observed tables of every original Flow query and paging
+source. The tracker's pragmas moved from `writer` into its setup, keeping
+Room's order. Tests cover foreign-key cascades (`PROGRESS` after a gallery
+delete, `DOWNLOADS` after a label rename), rolled-back and no-op writes and a
+failed trigger sync.
+Open F1 gaps: missing-identity schema validation fails closed; migrations;
+import; `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`;
+acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
+consumer work; the device run is not done.
 
 ## Earlier direction (2026-10-29)
 

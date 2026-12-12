@@ -62,6 +62,10 @@ impl Store {
     pub fn schema(&self) -> &'static Schema {
         self.schema
     }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.connection
+    }
 }
 
 impl fmt::Debug for Store {
