@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+eh_domain.workspace = true
 ehviewer-database.workspace = true
 rusqlite.workspace = true
 

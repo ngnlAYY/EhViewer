@@ -1,0 +1,357 @@
+//! `EhDB.importDB` on synthetic copies: merge rules, failures and cleanup.
+
+use ehviewer_database::schema::{Database, schema};
+use ehviewer_storage::{
+    backup::{self, ImportError, Imported},
+    lists::DownloadLabel,
+    query::Error,
+    writer::{self, JournalMode, OpenError, Writer},
+};
+use rusqlite::Connection;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+fn directory() -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "ehviewer-storage-import-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    if directory.exists() {
+        fs::remove_dir_all(&directory).unwrap();
+    }
+    fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+/// A file `name` in `directory` holding `database` at `version` (Room's DDL
+/// and identity), then `rows`.
+fn copy(directory: &Path, name: &str, database: Database, version: u32, rows: &str) -> PathBuf {
+    let path = directory.join(name);
+    let connection = Connection::open(&path).unwrap();
+    // Room's copies never enforce foreign keys outside its own connections.
+    connection
+        .execute_batch("PRAGMA foreign_keys = OFF; BEGIN")
+        .unwrap();
+    for statement in schema(database, version).unwrap().ddl {
+        connection.execute_batch(statement).unwrap();
+    }
+    connection.execute_batch(rows).unwrap();
+    connection.execute_batch("COMMIT").unwrap();
+    connection
+        .pragma_update(None, "user_version", version)
+        .unwrap();
+    path
+}
+
+fn query<T: rusqlite::types::FromSql>(path: &Path, sql: &str) -> Vec<Vec<T>> {
+    let connection = Connection::open(path).unwrap();
+    let mut statement = connection.prepare(sql).unwrap();
+    let columns = statement.column_count();
+    statement
+        .query_map([], |row| (0..columns).map(|index| row.get(index)).collect())
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn open(path: &Path) -> Writer {
+    writer::open(path, Database::Eh, JournalMode::WriteAheadLogging).unwrap()
+}
+
+fn import(
+    writer: &mut Writer,
+    backup: &Path,
+    scratch: &Path,
+) -> (Imported, Result<(), ImportError>) {
+    let mut source = fs::File::open(backup).unwrap();
+    backup::import(writer, &mut source, scratch, JournalMode::WriteAheadLogging)
+}
+
+const GALLERY: &str =
+    "INSERT INTO GALLERIES (GID, TOKEN, TITLE, CATEGORY, RATING, FAVORITE_SLOT) VALUES";
+const QUICK_SEARCH: &str = "INSERT INTO QUICK_SEARCH (NAME, MODE, CATEGORY, KEYWORD, ADVANCE_SEARCH, MIN_RATING, PAGE_FROM, PAGE_TO, POSITION, _id) VALUES";
+
+fn current(directory: &Path) -> PathBuf {
+    copy(
+        directory,
+        "eh.db",
+        Database::Eh,
+        25,
+        &format!(
+            "{GALLERY} (1, 'c1', 'current', 0, 0, -2);
+             INSERT INTO DOWNLOAD_LABELS (LABEL, POSITION, _id) VALUES ('kept', 4, 1);
+             INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL) VALUES (1, 3, 0, 100, 'kept');
+             {QUICK_SEARCH} ('same', 0, 0, 'k', 0, 0, 0, 0, 0, 1);
+             INSERT INTO FILTER (MODE, TEXT, ENABLE, _id) VALUES (0, 'dup', 1, 1);"
+        ),
+    )
+}
+
+const BACKUP: &str = "
+    INSERT INTO PROGRESS (GID, PAGE) VALUES (2, 7);
+    INSERT INTO DOWNLOAD_LABELS (LABEL, POSITION, _id) VALUES ('new', 0, 1), ('kept', 1, 2);
+    INSERT INTO DOWNLOAD_DIRNAME (GID, DIRNAME) VALUES (2, 'dir2');
+    INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL)
+        VALUES (1, 4, 0, 5, NULL), (2, 2, 0, 10, 'new'), (3, 1, 0, 20, 'kept');
+    INSERT INTO DOWNLOAD_ARTISTS (GID, ARTIST) VALUES (2, 'a'), (2, 'b');
+    INSERT INTO HISTORY (GID, TIME) VALUES (4, 40);
+    INSERT INTO LOCAL_FAVORITES (GID, TIME) VALUES (3, 30);
+    INSERT INTO FILTER (MODE, TEXT, ENABLE, _id) VALUES (0, 'dup', 0, 1), (1, 'fresh', 1, 2);";
+
+fn backup(directory: &Path, extra: &str) -> PathBuf {
+    copy(
+        directory,
+        "backup.db",
+        Database::Eh,
+        25,
+        &format!(
+            "{GALLERY} (1, 'b1', 'backup', 0, 0, -2), (2, 't2', 'two', 0, 0, -2),
+                 (3, 't3', 'three', 0, 0, -2), (4, 't4', 'four', 0, 0, -2);
+             {QUICK_SEARCH} ('same', 0, 0, 'b', 0, 0, 0, 0, 0, 1), ('other', 0, 0, 'o', 0, 0, 0, 0, 1, 2);
+             {BACKUP} {extra}"
+        ),
+    )
+}
+
+fn sidecars(scratch: &Path) -> Vec<bool> {
+    ["", "-wal", "-shm", "-journal"]
+        .iter()
+        .map(|suffix| Path::new(&format!("{}{suffix}", scratch.display())).exists())
+        .collect()
+}
+
+#[test]
+fn backups_merge_like_the_original() {
+    let directory = directory();
+    let live = current(&directory);
+    let source = backup(&directory, "");
+    let before = fs::read(&source).unwrap();
+    let scratch = directory.join("tmp.db");
+    let mut writer = open(&live);
+    let (imported, outcome) = import(&mut writer, &source, &scratch);
+    outcome.unwrap();
+    drop(writer);
+    // Existing rows win; new ones arrive.
+    assert_eq!(
+        query::<String>(&live, "SELECT TITLE FROM GALLERIES ORDER BY GID"),
+        [["current"], ["two"], ["three"], ["four"]]
+    );
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, PAGE FROM PROGRESS"),
+        [[2, 7]]
+    );
+    // New labels only, appended after the current maximum with fresh ids.
+    assert_eq!(
+        imported.labels,
+        [DownloadLabel {
+            label: "new".into(),
+            position: 5,
+            id: Some(2)
+        }]
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT LABEL FROM DOWNLOAD_LABELS ORDER BY POSITION"),
+        [["kept"], ["new"]]
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT DIRNAME FROM DOWNLOAD_DIRNAME"),
+        [["dir2"]]
+    );
+    // Oldest first, existing gids skipped, waiting and downloading reset to none.
+    let added: Vec<_> = imported
+        .downloads
+        .iter()
+        .map(|info| (info.gallery.gid, info.download.state))
+        .collect();
+    assert_eq!(added, [(2, 0), (3, 0)]);
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, STATE, TIME FROM DOWNLOADS ORDER BY GID"),
+        [[1, 3, 100], [2, 0, 10], [3, 0, 20]]
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT ARTIST FROM DOWNLOAD_ARTISTS ORDER BY ARTIST"),
+        [["a"], ["b"]]
+    );
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, TIME FROM HISTORY"),
+        [[4, 40]]
+    );
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, TIME FROM LOCAL_FAVORITES"),
+        [[3, 30]]
+    );
+    // New quick search names follow the current rows.
+    assert_eq!(
+        query::<String>(
+            &live,
+            "SELECT NAME || ':' || KEYWORD || ':' || POSITION || ':' || _id FROM QUICK_SEARCH ORDER BY POSITION"
+        ),
+        [["same:k:0:1"], ["other:o:1:2"]]
+    );
+    // addFilter skips a text and mode already present.
+    assert_eq!(
+        query::<i64>(&live, "SELECT MODE, ENABLE, _id FROM FILTER ORDER BY _id"),
+        [[0, 1, 1], [1, 1, 2]]
+    );
+    assert_eq!(sidecars(&scratch), [false; 4]);
+    assert_eq!(fs::read(&source).unwrap(), before);
+    assert_eq!(format!("{imported:?}"), "Imported([redacted])");
+}
+
+#[test]
+fn older_and_empty_backups_open_like_room() {
+    let directory = directory();
+    let live = current(&directory);
+    let older = copy(
+        &directory,
+        "older.db",
+        Database::Eh,
+        4,
+        "INSERT INTO HISTORY (TIME, MODE, GID, TOKEN, TITLE, THUMB, CATEGORY, RATING)
+             VALUES (10, 0, 9, 't9', 'nine', NULL, 2, 4.5)",
+    );
+    let scratch = directory.join("tmp.db");
+    let mut writer = open(&live);
+    let (imported, outcome) = import(&mut writer, &older, &scratch);
+    outcome.unwrap();
+    assert_eq!(imported, Imported::default());
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, TIME FROM HISTORY"),
+        [[9, 10]]
+    );
+    // Room creates an empty file, so nothing is merged.
+    let empty = directory.join("empty.db");
+    fs::File::create(&empty).unwrap();
+    let (imported, outcome) = import(&mut writer, &empty, &scratch);
+    outcome.unwrap();
+    assert_eq!(imported, Imported::default());
+    assert_eq!(query::<i64>(&live, "SELECT count(*) FROM GALLERIES"), [[2]]);
+    assert_eq!(sidecars(&scratch), [false; 4]);
+}
+
+struct Failing;
+
+impl io::Read for Failing {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("unreadable"))
+    }
+}
+
+#[test]
+fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
+    let directory = directory();
+    let live = current(&directory);
+    let source = backup(&directory, "");
+    let mut writer = open(&live);
+    let (_, outcome) = import(&mut writer, &source, &live);
+    let error = outcome.unwrap_err();
+    assert_eq!(error, ImportError::ScratchIsCurrent);
+    assert_eq!(
+        error.to_string(),
+        "scratch copy path is the current database"
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT TITLE FROM GALLERIES"),
+        [["current"]]
+    );
+
+    let search = copy(&directory, "search.db", Database::Search, 2, "");
+    let mut searches =
+        writer::open(&search, Database::Search, JournalMode::WriteAheadLogging).unwrap();
+    let scratch = directory.join("tmp.db");
+    let (_, outcome) = import(&mut searches, &source, &scratch);
+    let error = outcome.unwrap_err();
+    assert_eq!(error, ImportError::Store(Error::UnsupportedSchema));
+    assert_eq!(error.to_string(), Error::UnsupportedSchema.to_string());
+    assert!(!scratch.exists());
+
+    // Like `sendTo` before the copy is a resource, a failed copy stays.
+    let (_, outcome) = backup::import(&mut writer, &mut Failing, &scratch, JournalMode::Truncate);
+    let error = outcome.unwrap_err();
+    assert_eq!(error, ImportError::Copy);
+    assert_eq!(error.to_string(), "backup could not be copied for import");
+    assert!(scratch.exists());
+}
+
+#[test]
+fn failures_keep_earlier_steps_and_delete_the_copy() {
+    let directory = directory();
+    let live = current(&directory);
+    let scratch = directory.join("tmp.db");
+    let mut writer = open(&live);
+
+    let search = copy(&directory, "search.db", Database::Search, 2, "");
+    let (_, outcome) = import(&mut writer, &search, &scratch);
+    let error = outcome.unwrap_err();
+    assert_eq!(error, ImportError::Open(OpenError::NoMigrationPath));
+    assert_eq!(error.to_string(), OpenError::NoMigrationPath.to_string());
+    assert_eq!(sidecars(&scratch), [false; 4]);
+
+    // A label longer than the planner's 8 KiB of UTF-16 fails after galleries
+    // and progress were merged.
+    let long = copy(
+        &directory,
+        "long.db",
+        Database::Eh,
+        25,
+        &format!(
+            "{GALLERY} (2, 't2', 'two', 0, 0, -2);
+             INSERT INTO PROGRESS (GID, PAGE) VALUES (2, 7);
+             INSERT INTO DOWNLOAD_LABELS (LABEL, POSITION) VALUES ('{}', 0);",
+            "x".repeat(4097)
+        ),
+    );
+    let (imported, outcome) = import(&mut writer, &long, &scratch);
+    let error = outcome.unwrap_err();
+    assert_eq!(error, ImportError::Plan);
+    assert_eq!(
+        error.to_string(),
+        "backup labels or downloads exceed the import planner"
+    );
+    assert_eq!(imported, Imported::default());
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, PAGE FROM PROGRESS"),
+        [[2, 7]]
+    );
+    assert_eq!(
+        query::<i64>(&live, "SELECT count(*) FROM DOWNLOAD_LABELS"),
+        [[1]]
+    );
+    assert_eq!(sidecars(&scratch), [false; 4]);
+
+    // A download whose label the backup lacks fails its upsert last; earlier
+    // downloads stay, later steps never run.
+    let directory = self::directory();
+    let source = backup(
+        &directory,
+        &format!(
+            "{GALLERY} (5, 't5', 'five', 0, 0, -2);
+             INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL) VALUES (5, 3, 0, 50, 'ghost');"
+        ),
+    );
+    let (imported, outcome) = import(&mut writer, &source, &scratch);
+    assert_eq!(outcome, Err(ImportError::Store(Error::Constraint)));
+    let added: Vec<_> = imported
+        .downloads
+        .iter()
+        .map(|info| info.gallery.gid)
+        .collect();
+    assert_eq!(added, [2, 3]);
+    assert_eq!(imported.labels.len(), 1);
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID FROM DOWNLOADS ORDER BY GID"),
+        [[1], [2], [3]]
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT TITLE FROM GALLERIES WHERE GID = 5"),
+        [["five"]]
+    );
+    assert!(query::<i64>(&live, "SELECT GID FROM HISTORY").is_empty());
+    assert_eq!(sidecars(&scratch), [false; 4]);
+}

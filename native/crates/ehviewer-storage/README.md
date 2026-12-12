@@ -15,6 +15,16 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   `VACUUM` lands in the WAL after the checkpoint, so whether the copy holds the
   vacuumed pages depends on `wal_autocheckpoint` (bundled 1,000 pages; the
   platform's configured value is not reproduced); the rows are the same.
+  `import` is `EhDB.importDB`: the caller's source is copied to a scratch path
+  (`tmp.db`), opened like the live database (so older versions migrate and an
+  empty file is created), merged DAO call by DAO call in the original order,
+  then closed and deleted. Labels, downloads and quick searches go through the
+  live core's planners (`eh_domain::backup_import`, `plan_quick_search_import`)
+  exactly as `DownloadManager` and `resolveQuickSearchImport` call them; the
+  existing labels and download gids are read from the current rows the
+  manager's lists mirror. It returns the labels and downloads it added (for a
+  future download manager's lists) with the outcome. Steps finished before a
+  failure stay, like the original's separate transactions.
 - `downloads`: `downloads` (`DownloadsDao.list`), `download_infos`
   (`DownloadsDao.joinList`), `count_by_label`/`count_by_artist` (one emission of
   the `Map<String?, Int>` flows, `LinkedHashMap` first-key-wins order) and
@@ -207,6 +217,11 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   and adopting rewrite the copy in one exclusive transaction each and leave
   it untouched when they fail. Only copies are opened; nothing here touches
   live data.
+- `backup::import` only reads the source. It creates or truncates the scratch
+  path, refuses one that resolves to the current database file
+  (`ScratchIsCurrent`), and deletes it after opening was attempted. A failed
+  copy leaves the partial scratch file, as the original does before its
+  resource is registered.
 
 ## Differences from Room
 
@@ -248,6 +263,11 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   would fail the DAO transaction on Android. The paging source's
   `refresh(tables)` on later loads, which Room's pending-refresh flag makes a
   no-op in practice, is not ported.
+- `backup::import` plans against the current rows rather than
+  `DownloadManager`'s in-memory lists, which load and update the same rows.
+  The JNI transport's CBOR byte limits are not reproduced; the planners' own
+  item and label limits are (`Plan`). Like the original's `sendTo`, it does
+  not touch stale `-wal`/`-shm` files beside the scratch path.
 
 ## Gates
 
@@ -256,7 +276,7 @@ version (EhDatabase 4–25, SearchDatabase 1–2) under Cargo's test scratch roo
 `tests/lists.rs`, `tests/library.rs`, `tests/downloads.rs`, `tests/paging.rs` and
 `tests/suggestions.rs` add rows to current-version copies and forged tables under
 a valid identity; `tests/list_writes.rs`, `tests/library_writes.rs`,
-`tests/download_writes.rs`, `tests/search_writes.rs` and `tests/backup.rs` write
+`tests/download_writes.rs`, `tests/search_writes.rs`, `tests/backup.rs` and `tests/import.rs` write
 through `writer` and read back (including the FTS triggers after an upsert
 update); `tests/invalidation.rs` checks which subscriptions each write notifies
 (foreign-key cascades, rolled-back and no-op writes, case-insensitive and
@@ -268,6 +288,10 @@ covers foreign-key violations rolling back (13 to 14, and 17 to 19 after
 `Schema17to18` drops tokenless galleries), a failing statement, creation at
 version 0 (an empty file, conflicting and matching tables) and versions without
 a path;
+`tests/import.rs` merges current and older backups and an empty file, and
+covers the refused scratch path and store, a failed copy, a backup Room cannot
+open, a planner refusal and a failing download write keeping earlier steps;
+`src/backup/tests.rs` covers deleting the scratch copy;
 `src/validation/tests.rs` covers Room's affinity, default, FTS option and index
 name rules on hand-made values and on real `PRAGMA` output: accepted variants
 and the first mismatching table. `tests/validation.rs` covers adoption, a
@@ -278,7 +302,7 @@ connection against the `BEGIN IMMEDIATE` lock and busy timeout;
 classification;
 `src/icu_like/tests.rs` replays the C differential cases and
 `src/paging/tests.rs` the room-paging oracle cases. Owner
-coverage ≥95% for `src/backup/mod.rs`, `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
+coverage ≥95% for `src/backup/mod.rs`, `src/backup/import.rs`, `src/downloads/mod.rs`, `src/downloads/writes.rs`, `src/icu_like/mod.rs`,
 `src/inspection/mod.rs`, `src/invalidation/mod.rs`, `src/suggestions/mod.rs`, `src/library/mod.rs`,
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,

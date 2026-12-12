@@ -171,8 +171,16 @@ every auto-migration statement and kept only spec bodies and foreign-key checks.
 Its `--check` compared the extraction with itself and passed. Running the first
 real migration exposed it. The extractor now matches `connection.execSQL` and
 fails closed on any line it does not recognize.
-Open F1 gaps: read-only inspection still fails closed without identity;
-import; `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`;
+Slice 16: `EhDB.importDB`. The source is copied to a scratch path, opened like
+the live database (older versions migrate, an empty file is created), merged
+DAO call by DAO call in the original order and deleted. Labels, downloads and
+quick searches reuse the live core's planners from `eh_domain` by path (no new
+packages; the lockfile gains one edge). The existing labels and gids come from
+the current rows, which `DownloadManager`'s lists mirror; the JNI byte limits
+are not reproduced. Tests cover the merge rules, older and empty backups, the
+refusals, a failed copy, an unopenable backup, a planner refusal and a failing
+download write that keeps earlier steps.
+Open F1 gaps: read-only inspection still fails closed without identity; `android_metadata`/collators/`journal_size_limit`/`wal_autocheckpoint`;
 acting on invalidations (`LoadResult.Invalid`, re-running Flow queries) is
 consumer work; the device run is not done.
 

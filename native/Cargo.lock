@@ -954,6 +954,7 @@ version = "0.1.0"
 name = "ehviewer-storage"
 version = "0.1.0"
 dependencies = [
+ "eh_domain",
  "ehviewer-database",
  "rusqlite",
 ]

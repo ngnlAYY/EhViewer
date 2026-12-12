@@ -24,6 +24,8 @@ ehviewer-ui = { path = "crates/ehviewer-ui" }
 
 # Reused live Rust core. UI dependencies must not change its lockfile or features.
 eh_net = { path = "../app/src/main/rust/crates/net" }
+# Backup import planners DownloadManager calls (already locked through eh_net).
+eh_domain = { path = "../app/src/main/rust/crates/domain" }
 
 # UI runtime. Libraries use egui only; the assembly root selects eframe backends.
 eframe = { version = "=0.36.2", default-features = false }

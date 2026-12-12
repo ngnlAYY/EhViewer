@@ -35,7 +35,7 @@ native/
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | domain | SignIn reducer and logical-dp layout | — |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | domain | IME session transport, secure-text policy | — |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | domain data | Room schema descriptors | — |
-| [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room database copies | database (rusqlite) |
+| [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room database copies | database (rusqlite, `eh_domain`) |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | storage adapter | DataStore codec, host runtime, directory lock, JVM UTF-8 | — (rustix) |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | platform adapter | Android SDK IME bridge implementing `ImeProbe` | ui, text-input |
 
@@ -57,8 +57,8 @@ ehviewer-signin, ehviewer-database, ehviewer-preferences: no workspace dependenc
   application composes them.
 - Only `apps/ehviewer` depends on eframe, the `GameActivity` backend, the
   AccessKit Android adapter and logging. No crate depends on an application.
-- `eh_net` is the existing canonical Rust owner in `app/src/main/rust/crates/net`,
-  reused by path. Existing Rust owners are not copied; no Kotlin fallback exists.
+- `eh_net` and `eh_domain` are the existing canonical Rust owners in
+  `app/src/main/rust/crates/net` and `crates/domain`, reused by path. Existing Rust owners are not copied; no Kotlin fallback exists.
 - Versions are pinned once in `[workspace.dependencies]`; members use
   `workspace = true`. The lockfile stays offline-reproducible (`--locked`).
 

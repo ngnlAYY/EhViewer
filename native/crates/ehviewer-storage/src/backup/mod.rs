@@ -7,7 +7,7 @@
 //! opening the destination stays with the caller. In WAL mode `VACUUM` writes
 //! into the WAL after that checkpoint, so the copied main file holds the vacuumed
 //! pages only when `VACUUM`'s commit crossed `wal_autocheckpoint`; the rows are
-//! the same either way. Import is not ported yet.
+//! the same either way. [`import`] ports `EhDB.importDB`.
 
 use crate::{
     query::{self, Error},
@@ -15,6 +15,12 @@ use crate::{
 };
 use ehviewer_database::schema::Database;
 use std::{fmt, fs::File, io};
+
+mod import;
+pub use import::{ImportError, Imported, import};
+
+#[cfg(test)]
+mod tests;
 
 /// Redacted export failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
