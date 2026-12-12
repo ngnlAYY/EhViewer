@@ -93,6 +93,7 @@ python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json 
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-database/src/migrations/mod.rs
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-preferences/src/datastore/preferences.rs
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-preferences/src/datastore/store.rs
+python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-preferences/src/datastore/wire.rs
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-storage/src/backup/mod.rs
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-storage/src/backup/import.rs
 python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json --owner native/crates/ehviewer-storage/src/downloads/mod.rs

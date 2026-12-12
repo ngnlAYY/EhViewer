@@ -380,6 +380,14 @@ lane requires the class declaration instead, and the frozen hash of
 `DatabaseMigrations.kt` still binds its body. A copy without the declaration
 is rejected, and the lane passes again.
 
+Repair, source layout: C3 slice 1 committed `preferences.rs` at 602
+production lines, over the 600-line limit, after removing its baseline row;
+the slice 2 sweep found it. protobuf-lite's stream reader and the writer's
+encoding move unchanged to a private `datastore/wire.rs`, which joins the
+coverage owners. `preferences.rs` keeps the types, equality and the
+serializer rules: 132/132 lines and 30/30 functions; `wire.rs` 233/233 and
+24/24. The layout check passes, and the 183 serializer cases replay as before.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

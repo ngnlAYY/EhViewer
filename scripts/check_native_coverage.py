@@ -19,6 +19,7 @@ OWNERS = (
     "native/crates/ehviewer-database/src/migrations/mod.rs",
     "native/crates/ehviewer-preferences/src/datastore/preferences.rs",
     "native/crates/ehviewer-preferences/src/datastore/store.rs",
+    "native/crates/ehviewer-preferences/src/datastore/wire.rs",
     "native/crates/ehviewer-storage/src/backup/mod.rs",
     "native/crates/ehviewer-storage/src/backup/import.rs",
     "native/crates/ehviewer-storage/src/downloads/mod.rs",
