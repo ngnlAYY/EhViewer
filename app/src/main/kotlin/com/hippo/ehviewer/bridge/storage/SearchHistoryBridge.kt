@@ -1,10 +1,6 @@
 package com.hippo.ehviewer.bridge.storage
 
-import android.app.ActivityManager
-import android.os.StatFs
-import androidx.core.content.getSystemService
 import com.hippo.ehviewer.bridge.rustCbor
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromByteArray
@@ -19,13 +15,11 @@ object SearchHistory {
   private const val DATABASE_NAME = "search_database.db"
 
   private val opened by lazy {
-    // Room's JournalMode.AUTOMATIC and SQLiteGlobal.getDefaultPageSize().
-    val lowRam = appCtx.getSystemService<ActivityManager>()?.isLowRamDevice != false
     nativeOpenSearchDatabaseV1(
       appCtx.getDatabasePath(DATABASE_NAME).path,
-      lowRam,
-      StatFs("/data").blockSizeLong,
-      Locale.getDefault().toString(),
+      DevicePlatform.lowRam,
+      DevicePlatform.pageSize,
+      DevicePlatform.locale,
     )
   }
 

@@ -199,24 +199,18 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     runRustDownloadQueueCommand(DownloadQueueCommand.startAll())
   }
 
-  suspend fun addDownload(downloadInfoList: List<DownloadInfo>) {
+  /**
+   * `EhDB.importDB`: Rust planned and wrote [labels] and [downloads] (`addDownloadLabel` and
+   * `addDownload` of a backup); the in-memory lists follow.
+   */
+  suspend fun adoptImported(labels: List<DownloadLabel>, downloads: List<DownloadInfo>) {
+    labelList.addAll(labels)
     sortMutex.withLock {
-      val additions = planDownloadImport(mAllInfoMap.keys, downloadInfoList)
-      if (additions.isEmpty()) return@withLock
-      val ordered = orderDownloadInfos(allInfoList + additions, sortMode)
-      additions.forEach { info ->
-        mAllInfoMap[info.gid] = info
-        EhDB.putDownloadInfo(info)
-        EhDB.putDownloadArtist(info.gid, info.artistInfoList)
-      }
+      if (downloads.isEmpty()) return@withLock
+      val ordered = orderDownloadInfos(allInfoList + downloads, sortMode)
+      downloads.forEach { info -> mAllInfoMap[info.gid] = info }
       allInfoList.clear()
       allInfoList.addAll(ordered)
-    }
-  }
-
-  suspend fun addDownloadLabel(downloadLabelList: List<DownloadLabel>) {
-    planDownloadLabelImport(labelList, downloadLabelList).forEach { label ->
-      labelList.add(EhDB.addDownloadLabel(label))
     }
   }
 

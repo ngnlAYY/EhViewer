@@ -233,6 +233,67 @@ had the same pragmas, metadata and identity as Rust's; Room leaves
 buffer entries. Both builds show "download location unavailable" on a fresh
 install, so that is older than this slice; not investigated yet.
 Not run: a release build and CI.
+C2 slice 2: `eh.db` is owned by Rust. `EhDB` keeps its public API and
+reaches `ehviewer-storage` through two `eh_ffi` V1 JNI functions
+(`nativeOpenEhDatabaseV1`, and `nativeEhDatabaseCallV1`, which takes an op
+code and CBOR arguments, at most 64 MiB); Room's `EhDatabase` is no longer
+built (its classes stay for the KSP evidence lanes until C9). The open shares
+`jvm/database_file.rs` and `DevicePlatform` with search history. After each
+write op Kotlin takes the changed subscriptions from Rust's tracker and calls
+them, as Room's `InvalidationTracker.refresh` does: the label and artist
+download counts, the local-favorite count and reading progress are Flows over
+those changes. `GalleryPagingSource` follows room-paging 2.8.4's
+`CommonLimitOffsetImpl`, read from the pinned AAR with `javap`:
+- It watches its tables from construction, on the database scope.
+- Once the first load has completed, a change invalidates it.
+- Later loads reuse the first load's count. Each one refreshes the tracker
+  and answers `Invalid` when that refresh invalidated the source.
+- Every exception becomes `LoadResult.Error`.
+- The refresh key comes from Rust (op 403, the only op that runs without the
+  lock).
+
+Export writes the checkpointed, vacuumed copy into a temporary file and sends
+it to the document. Import copies the document into a temporary file, merges
+it in Rust with `tmp.db` as scratch, and hands the added labels and downloads
+to `DownloadManager.adoptImported`, which replaces the two entry points the
+Kotlin planners fed. Op 210 takes each download artist with its own GID, as
+`EhDB` does.
+Evidence:
+- `eh_ffi` tests: op dispatch, and wire goldens shared with
+  `EhDatabaseWireTest.kt`, including Rust's half floats and Kotlin's singles.
+- A host JNI smoke covering refusal before open, mode 0600, page size, WAL,
+  the tracker, paging, export and import (scratch removed), one writer per
+  process, and the argument limit.
+- The JNI symbol manifest; app workspace tests, rustdoc and Clippy;
+  `:app:testDefaultDebugUnitTest`; Lint; `assembleDefaultDebug`.
+
+Failed attempts: the first Kotlin artist argument did not have the Rust op's
+shape. The first gate run failed Rustfmt and two pedantic Clippy lints in the
+new tests; all three were fixed before the gates were rerun.
+Device run (same phone, debug build of the working tree as the `.debug`
+package, guest mode, with the operator's approval):
+- Old database: the pre-C2 build (`54e4a186c`) let Room create `eh.db`
+  (`user_version` 25, page size 4096, WAL, full auto-vacuum, `zh_CN`) with
+  two history entries, a local favorite, a quick search, a filter and a
+  download label.
+- Upgrade: the new build, installed over it, showed all of them.
+- Writes: a favorite added through Rust raised the count to 2 and was listed
+  first. Deleting a history entry updated the open list in place, which shows
+  the tracker invalidating the paging source. A new filter and label were
+  written.
+- Export through the system picker produced a valid copy: integrity check ok,
+  Room's identity and version kept.
+- Import: after removing a favorite (count 1), importing that copy brought it
+  back (count 2) with no duplicated labels, filters or quick searches. As in
+  the original import, galleries are `insertOrIgnore`, so the favorite slot
+  written by the removal stays.
+- Afterwards no `tmp.db` or temporary copy remained, and the crash buffer was
+  empty. The exported file was deleted.
+
+Not exercised on the device: reading progress (the reader did not advance
+past the first page in guest mode) and downloads (the download location is
+on shared storage).
+Not run: a release build and CI.
 
 ## Earlier direction (2026-10-29)
 

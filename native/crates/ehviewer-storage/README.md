@@ -332,6 +332,7 @@ coverage ≥95% for `src/backup/mod.rs`, `src/backup/import.rs`, `src/framework_
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
 `src/room_open/mod.rs`, `src/room_writes/mod.rs`, `src/suggestions/writes.rs`, `src/validation/mod.rs` and `src/writer/mod.rs`
 (`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
-bundled engine with the NDK for three ABIs. The application's search history
-(`eh_ffi` `jvm/search_history.rs`, C2 slice 1) is the first consumer; not
-device-verified.
+bundled engine with the NDK for three ABIs. The application is the consumer:
+search history (`eh_ffi` `jvm/search_history.rs`, C2 slice 1) and `eh.db`
+(`jvm/eh_database.rs`, C2 slice 2), both run on a test install over a
+Room-created file (`docs/rewrite/progress.md`).

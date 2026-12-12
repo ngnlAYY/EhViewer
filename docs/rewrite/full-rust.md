@@ -17,9 +17,9 @@ inventory](ui-parity.md) governs every screen.
   transport, `native/android`, `vendor/winit`). The spike keeps compiling and its
   gates keep running; it receives no new screens.
 - `ehviewer-storage` opens, migrates, reads and writes Room's databases. The
-  application uses it for `search_database.db` (C2 slice 1, through `eh_ffi`;
-  workspaces per [ADR 0010](adr/0010-workspace-convergence.md)); `EhDatabase`
-  is still Room's.
+  application uses it for `search_database.db` and `eh.db` (C2 slices 1 and 2,
+  through `eh_ffi`; workspaces per
+  [ADR 0010](adr/0010-workspace-convergence.md)); Room opens neither file.
 - The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
   the portable policies migrated under ADR 0007.
 

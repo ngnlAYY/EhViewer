@@ -15,335 +15,261 @@
  */
 package com.hippo.ehviewer
 
-import androidx.room.execSQL
-import androidx.room.useWriterConnection
-import arrow.fx.coroutines.resource
-import arrow.fx.coroutines.resourceScope
+import androidx.paging.PagingSource
 import com.ehviewer.core.data.model.asEntity
-import com.ehviewer.core.database.EhDatabase
-import com.ehviewer.core.database.Schema17to18
-import com.ehviewer.core.database.getDatabasePath
 import com.ehviewer.core.database.model.DownloadArtist
-import com.ehviewer.core.database.model.DownloadDirname
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.database.model.DownloadLabel
 import com.ehviewer.core.database.model.Filter
 import com.ehviewer.core.database.model.GalleryEntity
-import com.ehviewer.core.database.model.HistoryInfo
-import com.ehviewer.core.database.model.LocalFavoriteInfo
-import com.ehviewer.core.database.model.ProgressInfo
 import com.ehviewer.core.database.model.QuickSearch
-import com.ehviewer.core.database.roomDb
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.sendTo
 import com.ehviewer.core.model.GalleryInfo
 import com.hippo.ehviewer.bridge.DatabaseSearchQueryRequest
 import com.hippo.ehviewer.bridge.download.projectDownloadStartupStates
 import com.hippo.ehviewer.bridge.resolveDatabaseSearchQuery
-import com.hippo.ehviewer.bridge.resolveQuickSearchImport
+import com.hippo.ehviewer.bridge.storage.ArtistWire
+import com.hippo.ehviewer.bridge.storage.DirnameWire
+import com.hippo.ehviewer.bridge.storage.DownloadInfoWire
+import com.hippo.ehviewer.bridge.storage.EhDatabaseBridge
+import com.hippo.ehviewer.bridge.storage.EhDbOp
+import com.hippo.ehviewer.bridge.storage.FilterWire
+import com.hippo.ehviewer.bridge.storage.GalleryList
+import com.hippo.ehviewer.bridge.storage.GalleryPagingSource
+import com.hippo.ehviewer.bridge.storage.GalleryWire
+import com.hippo.ehviewer.bridge.storage.GidArtists
+import com.hippo.ehviewer.bridge.storage.GidPage
+import com.hippo.ehviewer.bridge.storage.GidSlot
+import com.hippo.ehviewer.bridge.storage.GroupCountWire
+import com.hippo.ehviewer.bridge.storage.ImportArgs
+import com.hippo.ehviewer.bridge.storage.ImportedWire
+import com.hippo.ehviewer.bridge.storage.KeywordLimit
+import com.hippo.ehviewer.bridge.storage.LabelWire
+import com.hippo.ehviewer.bridge.storage.Observed
+import com.hippo.ehviewer.bridge.storage.QuickSearchWire
+import com.hippo.ehviewer.bridge.storage.ehDatabase
+import com.hippo.ehviewer.bridge.storage.toEntity
+import com.hippo.ehviewer.bridge.storage.toFilter
+import com.hippo.ehviewer.bridge.storage.toInfo
+import com.hippo.ehviewer.bridge.storage.toLabel
+import com.hippo.ehviewer.bridge.storage.toQuickSearch
+import com.hippo.ehviewer.bridge.storage.toWire
 import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.util.AppConfig
 import kotlinx.coroutines.flow.Flow
 import okio.Path
+import splitties.init.appCtx
 
+/**
+ * `eh.db`: every query, write, migration, import and export runs in Rust (`EhDatabaseBridge`); Room
+ * never opens the file. Each function keeps the meaning it had over Room's DAOs.
+ */
 object EhDB {
-  private const val DB_NAME = "eh.db"
-  private val db =
-    roomDb<EhDatabase>(DB_NAME) {
-      addMigrations(Schema17to18())
-    }
+  private const val IMPORT_SCRATCH_NAME = "tmp.db"
 
-  suspend fun putGalleryInfo(galleryInfo: GalleryEntity) {
-    db.galleryDao().upsert(galleryInfo)
-  }
+  suspend fun putGalleryInfo(galleryInfo: GalleryEntity) =
+    update(EhDbOp.PUT_GALLERY, galleryInfo.toWire())
 
-  private suspend fun deleteGalleryInfo(galleryInfo: GalleryEntity) {
-    runCatching { db.galleryDao().delete(galleryInfo) }
-  }
+  suspend fun updateGalleryInfo(galleryInfoList: List<GalleryEntity>) =
+    update(EhDbOp.UPDATE_GALLERIES, galleryInfoList.map(GalleryEntity::toWire))
 
-  suspend fun updateGalleryInfo(galleryInfoList: List<GalleryEntity>) {
-    db.galleryDao().update(galleryInfoList)
-  }
+  fun getReadProgressFlow(gid: Long): Flow<Int> =
+    EhDatabaseBridge.observe(Observed.PROGRESS_PAGE) { now<Long, Int>(EhDbOp.PROGRESS_PAGE, gid) }
 
-  fun getReadProgressFlow(gid: Long) = db.progressDao().getPageFlow(gid)
-
-  suspend fun getReadProgress(gid: Long) = db.progressDao().getPage(gid)
+  suspend fun getReadProgress(gid: Long): Int = query(EhDbOp.PROGRESS_PAGE, gid)
 
   suspend fun putReadProgress(gid: Long, page: Int) =
-    db.progressDao().upsert(ProgressInfo(gid, page))
+    update(EhDbOp.PUT_PROGRESS, GidPage(gid, page))
 
-  suspend fun clearProgressInfo() = db.progressDao().deleteAll()
+  suspend fun clearProgressInfo() = update(EhDbOp.CLEAR_PROGRESS)
 
-  suspend fun getAllDownloadInfo() = projectDownloadStartupStates(db.downloadsDao().joinList())
+  suspend fun getAllDownloadInfo() =
+    projectDownloadStartupStates(
+      query<List<DownloadInfoWire>>(EhDbOp.DOWNLOAD_INFOS).map(DownloadInfoWire::toInfo)
+    )
 
-  suspend fun updateDownloadInfo(downloadInfo: Collection<DownloadInfo>) {
-    val dao = db.downloadsDao()
-    dao.update(downloadInfo.map(DownloadInfo::downloadInfo))
-  }
+  suspend fun updateDownloadInfo(downloadInfo: Collection<DownloadInfo>) =
+    update(EhDbOp.UPDATE_DOWNLOADS, downloadInfo.map { it.downloadInfo.toWire() })
 
-  suspend fun putDownloadInfo(downloadInfo: DownloadInfo) {
-    putGalleryInfo(downloadInfo.galleryInfo)
-    db.downloadsDao().upsert(downloadInfo.downloadInfo)
-  }
+  suspend fun putDownloadInfo(downloadInfo: DownloadInfo) =
+    update(EhDbOp.PUT_DOWNLOAD_INFO, downloadInfo.toWire())
 
-  suspend fun removeDownloadInfo(downloadInfo: DownloadInfo) {
-    val dao = db.downloadsDao()
-    dao.delete(downloadInfo.downloadInfo)
-    deleteGalleryInfo(downloadInfo.galleryInfo)
-  }
+  suspend fun removeDownloadInfo(downloadInfo: DownloadInfo) =
+    removeDownloadInfo(listOf(downloadInfo))
 
-  suspend fun randomLocalFav() = db.localFavoritesDao().random()
+  suspend fun randomLocalFav(): GalleryEntity? =
+    query<GalleryWire?>(EhDbOp.RANDOM_LOCAL_FAVORITE)?.toEntity()
 
-  suspend fun removeDownloadInfo(downloadInfo: List<DownloadInfo>) {
-    val dao = db.downloadsDao()
-    downloadInfo.forEach {
-      dao.delete(it.downloadInfo)
-      deleteGalleryInfo(it.galleryInfo)
-    }
-  }
+  suspend fun removeDownloadInfo(downloadInfo: List<DownloadInfo>) =
+    update(EhDbOp.REMOVE_DOWNLOAD_INFOS, downloadInfo.map(DownloadInfo::toWire))
 
-  suspend fun getDownloadDirname(gid: Long): String? {
-    val dao = db.downloadDirnameDao()
-    val raw = dao.load(gid)
-    return raw?.dirname
-  }
+  suspend fun getDownloadDirname(gid: Long): String? = query(EhDbOp.DIRNAME, gid)
 
-  suspend fun putDownloadDirname(gid: Long, dirname: String) {
-    val dao = db.downloadDirnameDao()
-    dao.upsert(DownloadDirname(gid, dirname))
-  }
+  suspend fun putDownloadDirname(gid: Long, dirname: String) =
+    update(EhDbOp.PUT_DIRNAME, DirnameWire(gid, dirname))
 
-  suspend fun removeDownloadDirname(gid: Long) {
-    val dao = db.downloadDirnameDao()
-    dao.deleteByKey(gid)
-  }
+  suspend fun removeDownloadDirname(gid: Long) = update(EhDbOp.REMOVE_DIRNAME, gid)
 
-  private suspend fun importDownloadDirname(downloadDirnameList: List<DownloadDirname>) {
-    val dao = db.downloadDirnameDao()
-    dao.insertOrIgnore(downloadDirnameList)
-  }
+  val downloadsCountByLabel: Flow<Map<String?, Int>>
+    get() = EhDatabaseBridge.observe(Observed.DOWNLOADS_BY_LABEL) { groups(EhDbOp.COUNT_BY_LABEL) }
 
-  val downloadsCountByLabel
-    get() = db.downloadsDao().countByLabel()
+  val downloadsCountByArtist: Flow<Map<String?, Int>>
+    get() =
+      EhDatabaseBridge.observe(Observed.DOWNLOADS_BY_ARTIST) { groups(EhDbOp.COUNT_BY_ARTIST) }
 
-  val downloadsCountByArtist
-    get() = db.downloadsDao().countByArtist()
-
-  suspend fun getAllDownloadLabelList() = db.downloadLabelDao().list()
+  suspend fun getAllDownloadLabelList(): List<DownloadLabel> =
+    query<List<LabelWire>>(EhDbOp.LABELS).map(LabelWire::toLabel)
 
   suspend fun addDownloadLabel(raw: DownloadLabel): DownloadLabel {
     // Reset id
     raw.id = null
-    val dao = db.downloadLabelDao()
-    raw.id = dao.insert(raw)
+    raw.id = query<LabelWire, LabelWire>(EhDbOp.ADD_LABEL, raw.toWire()).id
     return raw
   }
 
-  suspend fun updateDownloadLabel(raw: DownloadLabel) {
-    val dao = db.downloadLabelDao()
-    dao.update(raw)
-  }
+  suspend fun updateDownloadLabel(raw: DownloadLabel) = updateDownloadLabel(listOf(raw))
 
-  suspend fun updateDownloadLabel(downloadLabels: List<DownloadLabel>) {
-    val dao = db.downloadLabelDao()
-    dao.update(downloadLabels)
-  }
+  suspend fun updateDownloadLabel(downloadLabels: List<DownloadLabel>) =
+    update(EhDbOp.UPDATE_LABELS, downloadLabels.map(DownloadLabel::toWire))
 
-  suspend fun removeDownloadLabel(raw: DownloadLabel) {
-    val dao = db.downloadLabelDao()
-    dao.delete(raw)
-    dao.fill(raw.position)
-  }
+  suspend fun removeDownloadLabel(raw: DownloadLabel) = update(EhDbOp.REMOVE_LABEL, raw.toWire())
 
-  suspend fun searchDownloadLabel(keyword: String, limit: Int) =
-    db.downloadLabelDao().search("%$keyword%", limit)
+  suspend fun searchDownloadLabel(keyword: String, limit: Int): List<String> =
+    query(EhDbOp.SEARCH_LABELS, KeywordLimit(keyword, limit))
 
-  suspend fun putDownloadArtist(gid: Long, artists: List<DownloadArtist>) {
-    if (artists.isNotEmpty()) {
-      val dao = db.downloadArtistDao()
-      dao.deleteByGid(gid)
-      dao.insertOrIgnore(artists)
-    }
-  }
+  suspend fun putDownloadArtist(gid: Long, artists: List<DownloadArtist>) =
+    update(EhDbOp.PUT_ARTISTS, GidArtists(gid, artists.map { ArtistWire(it.gid, it.artist) }))
 
-  suspend fun removeLocalFavorites(galleryInfo: GalleryInfo) {
-    db.localFavoritesDao().deleteByKey(galleryInfo.gid)
-    deleteGalleryInfo(galleryInfo.asEntity())
-  }
+  suspend fun removeLocalFavorites(galleryInfo: GalleryInfo) =
+    removeLocalFavorites(listOf(galleryInfo))
 
-  suspend fun removeLocalFavorites(galleryInfoList: Collection<GalleryInfo>) {
-    galleryInfoList.forEach {
-      removeLocalFavorites(it)
-    }
-  }
+  suspend fun removeLocalFavorites(galleryInfoList: Collection<GalleryInfo>) =
+    update(EhDbOp.REMOVE_LOCAL_FAVORITES, galleryInfoList.map(GalleryInfo::gid))
 
-  suspend fun containLocalFavorites(gid: Long): Boolean {
-    val dao = db.localFavoritesDao()
-    return dao.contains(gid)
-  }
+  suspend fun containLocalFavorites(gid: Long): Boolean = query(EhDbOp.CONTAINS_LOCAL_FAVORITE, gid)
 
-  suspend fun putLocalFavorites(galleryInfo: GalleryInfo) {
-    putGalleryInfo(galleryInfo.asEntity())
-    db.localFavoritesDao().upsert(LocalFavoriteInfo(galleryInfo.gid))
-  }
+  suspend fun putLocalFavorites(galleryInfo: GalleryInfo) = putLocalFavorites(listOf(galleryInfo))
 
-  suspend fun putLocalFavorites(galleryInfoList: Collection<GalleryInfo>) {
-    galleryInfoList.forEach {
-      putLocalFavorites(it)
-    }
-  }
+  suspend fun putLocalFavorites(galleryInfoList: Collection<GalleryInfo>) =
+    update(EhDbOp.PUT_LOCAL_FAVORITES, galleryInfoList.map { it.asEntity().toWire() })
 
-  private suspend fun importLocalFavorites(localFavorites: List<LocalFavoriteInfo>) {
-    db.localFavoritesDao().insertOrIgnore(localFavorites)
-  }
-
-  suspend fun getAllQuickSearch() = db.quickSearchDao().list()
+  suspend fun getAllQuickSearch(): List<QuickSearch> =
+    query<List<QuickSearchWire>>(EhDbOp.QUICK_SEARCHES).map(QuickSearchWire::toQuickSearch)
 
   suspend fun insertQuickSearch(quickSearch: QuickSearch) {
-    val dao = db.quickSearchDao()
-    quickSearch.id = dao.insert(quickSearch)
+    quickSearch.id = query<QuickSearchWire, Long>(EhDbOp.INSERT_QUICK_SEARCH, quickSearch.toWire())
   }
 
-  private suspend fun importQuickSearch(quickSearchList: List<QuickSearch>) {
-    val dao = db.quickSearchDao()
-    dao.insert(quickSearchList)
-  }
+  suspend fun deleteQuickSearch(quickSearch: QuickSearch) =
+    update(EhDbOp.REMOVE_QUICK_SEARCH, quickSearch.toWire())
 
-  suspend fun deleteQuickSearch(quickSearch: QuickSearch) {
-    val dao = db.quickSearchDao()
-    dao.delete(quickSearch)
-    dao.fill(quickSearch.position)
-  }
+  suspend fun updateQuickSearch(quickSearchList: List<QuickSearch>) =
+    update(EhDbOp.UPDATE_QUICK_SEARCHES, quickSearchList.map(QuickSearch::toWire))
 
-  suspend fun updateQuickSearch(quickSearchList: List<QuickSearch>) {
-    val dao = db.quickSearchDao()
-    dao.update(quickSearchList)
-  }
+  val historyLazyList: PagingSource<Int, GalleryEntity>
+    get() = GalleryPagingSource(GalleryList.HISTORY, null)
 
-  val historyLazyList
-    get() = db.historyDao().joinListLazy()
+  fun searchHistory(keyword: String): PagingSource<Int, GalleryEntity> =
+    GalleryPagingSource(
+      GalleryList.HISTORY,
+      resolveDatabaseSearchQuery(DatabaseSearchQueryRequest.create(keyword)),
+    )
 
-  fun searchHistory(keyword: String) =
-    db
-      .historyDao()
-      .joinListLazy(resolveDatabaseSearchQuery(DatabaseSearchQueryRequest.create(keyword)))
-
-  val localFavLazyList
-    get() = db.localFavoritesDao().joinListLazy()
+  val localFavLazyList: PagingSource<Int, GalleryEntity>
+    get() = GalleryPagingSource(GalleryList.LOCAL_FAVORITES, null)
 
   val localFavCount: Flow<Int>
-    get() = db.localFavoritesDao().count()
+    get() =
+      EhDatabaseBridge.observe(Observed.LOCAL_FAVORITE_COUNT) {
+        now<Int>(EhDbOp.LOCAL_FAVORITE_COUNT)
+      }
 
-  fun searchLocalFav(keyword: String) =
-    db
-      .localFavoritesDao()
-      .joinListLazy(resolveDatabaseSearchQuery(DatabaseSearchQueryRequest.create(keyword)))
+  fun searchLocalFav(keyword: String): PagingSource<Int, GalleryEntity> =
+    GalleryPagingSource(
+      GalleryList.LOCAL_FAVORITES,
+      resolveDatabaseSearchQuery(DatabaseSearchQueryRequest.create(keyword)),
+    )
 
-  suspend fun putHistoryInfo(galleryInfo: GalleryInfo) {
-    putGalleryInfo(galleryInfo.asEntity())
-    db.historyDao().upsert(HistoryInfo(galleryInfo.gid))
-  }
+  suspend fun putHistoryInfo(galleryInfo: GalleryInfo) =
+    update(EhDbOp.PUT_HISTORY, galleryInfo.asEntity().toWire())
 
-  suspend fun updateFavoriteSlot(gid: Long, slot: Int) {
-    val dao = db.galleryDao()
-    dao.load(gid)?.let {
-      it.favoriteSlot = slot
-      dao.update(it)
-    }
-  }
+  suspend fun updateFavoriteSlot(gid: Long, slot: Int) =
+    update(EhDbOp.UPDATE_FAVORITE_SLOT, GidSlot(gid, slot))
 
-  private suspend fun importHistoryInfo(historyInfoList: List<HistoryInfo>) {
-    val dao = db.historyDao()
-    dao.insertOrIgnore(historyInfoList)
-  }
+  suspend fun deleteHistoryInfo(galleryInfo: GalleryEntity) =
+    update(EhDbOp.DELETE_HISTORY, galleryInfo.gid)
 
-  suspend fun deleteHistoryInfo(galleryInfo: GalleryEntity) {
-    val dao = db.historyDao()
-    dao.deleteByKey(galleryInfo.gid)
-    deleteGalleryInfo(galleryInfo)
-  }
+  suspend fun clearHistoryInfo() = update(EhDbOp.CLEAR_HISTORY)
 
-  suspend fun clearHistoryInfo() {
-    val dao = db.historyDao()
-    val historyList = dao.list()
-    dao.deleteAll()
-    historyList.forEach { runCatching { db.galleryDao().deleteByKey(it.gid) } }
-  }
-
-  suspend fun getAllFilter() = db.filterDao().list()
+  suspend fun getAllFilter(): List<Filter> =
+    query<List<FilterWire>>(EhDbOp.FILTERS).map(FilterWire::toFilter)
 
   suspend fun addFilter(filter: Filter): Boolean {
-    val existFilter = runCatching {
-      db.filterDao().load(filter.text, filter.mode.field)
-    }
-      .getOrNull()
-    return if (existFilter == null) {
-      filter.id = null
-      filter.id = db.filterDao().insert(filter)
+    val added: FilterWire? = query(EhDbOp.ADD_FILTER, filter.toWire())
+    return if (added != null) {
+      filter.id = added.id
       true
     } else {
       false
     }
   }
 
-  suspend fun deleteFilter(filter: Filter) {
-    db.filterDao().delete(filter)
-  }
+  suspend fun deleteFilter(filter: Filter) = update(EhDbOp.DELETE_FILTER, filter.toWire())
 
-  suspend fun updateFilter(filter: Filter) {
-    db.filterDao().update(filter)
-  }
+  suspend fun updateFilter(filter: Filter) = update(EhDbOp.UPDATE_FILTER, filter.toWire())
 
+  /** Rust checkpoints, vacuums and copies `eh.db` to a private file, which goes to [file]. */
   suspend fun exportDB(file: Path) {
-    db.useWriterConnection { conn ->
-      conn.execSQL("PRAGMA wal_checkpoint(FULL)")
-      conn.execSQL("VACUUM")
+    val copy = AppConfig.tempDir / "export.db"
+    try {
+      query<String, Long>(EhDbOp.EXPORT, copy.toString())
+      copy sendTo file
+    } finally {
+      copy.delete()
     }
-    val dbFile = getDatabasePath(DB_NAME)
-    dbFile sendTo file
   }
 
-  suspend fun importDB(file: Path) = resourceScope {
-    val tempDBName = "tmp.db"
-    val dbFile = getDatabasePath(tempDBName)
-    file sendTo dbFile
-    val oldDB =
-      resource {
-        roomDb<EhDatabase>(tempDBName) {
-          addMigrations(Schema17to18())
-        }
-      } release
-        { db ->
-          db.close()
-          dbFile.delete()
-        }
-
-    db.galleryDao().insertOrIgnore(oldDB.galleryDao().list())
-    db.progressDao().insertOrIgnore(oldDB.progressDao().list())
-
-    val downloadLabelList = oldDB.downloadLabelDao().list()
-    DownloadManager.addDownloadLabel(downloadLabelList)
-
-    oldDB.downloadDirnameDao().list().let {
-      importDownloadDirname(it)
+  /**
+   * [file] is copied to a private file Rust reads; Rust merges it through `tmp.db` like Room did.
+   * What it added joins `DownloadManager`'s lists, also when a later step failed.
+   */
+  suspend fun importDB(file: Path) {
+    val copy = AppConfig.tempDir / "import.db"
+    try {
+      file sendTo copy
+      val scratch = appCtx.getDatabasePath(IMPORT_SCRATCH_NAME).path
+      val imported: ImportedWire = query(EhDbOp.IMPORT, ImportArgs(copy.toString(), scratch))
+      DownloadManager.adoptImported(
+        imported.labels.map(LabelWire::toLabel),
+        imported.downloads.map(DownloadInfoWire::toInfo),
+      )
+      imported.error?.let { throw IllegalStateException("Import failed: $it") }
+    } finally {
+      copy.delete()
     }
+  }
 
-    val downloadInfoList = oldDB.downloadsDao().joinList().asReversed()
-    DownloadManager.addDownload(downloadInfoList)
+  private fun groups(op: EhDbOp): Map<String?, Int> =
+    now<List<GroupCountWire>>(op).associate { it.key to it.count }
 
-    val historyInfoList = oldDB.historyDao().list()
-    importHistoryInfo(historyInfoList)
+  private inline fun <reified R> now(op: EhDbOp): R = EhDatabaseBridge.run { decode(exec(op)) }
 
-    val quickSearchList = oldDB.quickSearchDao().list()
-    val currentQuickSearchList = db.quickSearchDao().list()
-    val importList = resolveQuickSearchImport(currentQuickSearchList, quickSearchList)
-    importQuickSearch(importList)
+  private inline fun <reified A, reified R> now(op: EhDbOp, args: A): R = EhDatabaseBridge.run {
+    decode(exec(op, encode(args)))
+  }
 
-    oldDB.localFavoritesDao().list().let {
-      importLocalFavorites(it)
-    }
+  private suspend inline fun <reified R> query(op: EhDbOp): R = ehDatabase { decode(exec(op)) }
 
-    oldDB.filterDao().list().forEach {
-      addFilter(it)
-    }
+  private suspend inline fun <reified A, reified R> query(op: EhDbOp, args: A): R = ehDatabase {
+    decode(exec(op, encode(args)))
+  }
+
+  private suspend fun update(op: EhDbOp) {
+    ehDatabase { exec(op) }
+  }
+
+  private suspend inline fun <reified A> update(op: EhDbOp, args: A) {
+    ehDatabase { exec(op, encode(args)) }
   }
 }

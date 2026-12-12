@@ -5,8 +5,6 @@
 //! it opens a database; every query, write, migration and validation runs here.
 //! Errors carry no path or stored text.
 
-use std::fs::OpenOptions;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -14,34 +12,24 @@ use anyhow::{Context as _, Result, anyhow};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::query::Error;
 use ehviewer_storage::suggestions;
-use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
+use ehviewer_storage::writer::{Platform, Writer};
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jint, jlong};
 use jni_fn::jni_fn;
 
+use super::database_file;
 use super::jni_throwing;
 
 static DATABASE: Mutex<Option<Writer>> = Mutex::new(None);
 
-/// `SQLiteDatabase.openOrCreateDatabase` then Room's open, once per process: an
-/// absent file is created empty (mode 0600, the platform build's
-/// `SQLITE_DEFAULT_FILE_PERMISSIONS`) and Room's creation runs on it.
+/// `SQLiteDatabase.openOrCreateDatabase` then Room's open, once per process.
 fn open(path: &Path, platform: &Platform) -> Result<()> {
     let mut database = DATABASE
         .lock()
         .map_err(|_| anyhow!("Search database is unavailable"))?;
     if database.is_none() {
-        OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(path)
-            .context("Search database file cannot be created")?;
-        let writer = writer::open(path, Database::Search, platform)
-            .map_err(|error| anyhow!("Search database cannot be opened: {error}"))?;
-        *database = Some(writer);
+        *database = Some(database_file::open(path, Database::Search, platform)?);
     }
     Ok(())
 }
@@ -76,18 +64,9 @@ pub fn nativeOpenSearchDatabaseV1(
     jni_throwing(&mut env, |env| {
         let path: String = env.get_string(&path)?.into();
         let locale: String = env.get_string(&locale)?.into();
-        let journal = if low_ram == 0 {
-            JournalMode::WriteAheadLogging
-        } else {
-            JournalMode::Truncate
-        };
         open(
             Path::new(&path),
-            &Platform {
-                journal,
-                page_size,
-                locale,
-            },
+            &database_file::platform(low_ram, page_size, locale),
         )
     });
 }
