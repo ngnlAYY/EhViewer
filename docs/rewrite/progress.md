@@ -388,6 +388,105 @@ coverage owners. `preferences.rs` keeps the types, equality and the
 serializer rules: 132/132 lines and 30/30 functions; `wire.rs` 233/233 and
 24/24. The layout check passes, and the 183 serializer cases replay as before.
 
+C3 slice 2: `Settings` and the `Remembered` store run on
+`ehviewer-preferences`; AndroidX `DataStoreImpl` no longer opens either file.
+Kotlin keeps what DataStore does in memory, and Rust does the file work. The
+port follows the published DataStore 1.2.1 sources (the sources jars of
+`datastore-core-android`, `datastore-preferences-core-android`,
+`datastore-android` and `datastore-preferences-android` from Google Maven),
+checked against the `javap` reading of slice 1:
+- `eh_ffi` `jvm/preferences.rs` keeps one `PreferencesFile` per path and
+  exports `nativeReadPreferencesV1` (three modes: the locked read that fills
+  Rust's cache, the read without the lock, and the read a write starts from),
+  `nativeUpdatePreferencesV1` and `nativeInitializePreferencesV1`. Entries
+  and outcomes are CBOR (status, message, version, entries), with goldens
+  shared by both sides. The symbols are in the V1 manifest. The crate is a
+  path dependency under ADR 0010 and a root of the shared-lock check.
+- `PreferencesBridge.kt`'s `RustPreferencesDataStore` ports `DataStoreImpl`
+  with a `SingleProcessCoordinator`:
+  - The cache states and `tryUpdate` rule.
+  - The write actor's order, and `NoValueDataState` for an update enqueued
+    over data.
+  - The nested-update check.
+  - `readDataAndUpdateCache` with `tryLock`, so a read inside a transform
+    cannot deadlock.
+  - `transformAndWrite` from a fresh read of the file, with the transform in
+    the caller's context. An update whose caller is cancelled still finishes
+    once its transform has run.
+  - Initialization, retried until it succeeds once: read, `shouldMigrate`,
+    the legacy entries, a write without the cache, then `cleanUp`.
+  - The version moves, so a failure before the rename leaves the cache stale
+    and a failed rename publishes the new value.
+
+  `AppPreferences.settings` keeps AndroidX's `SharedPreferencesMigration`
+  for `shouldMigrate`, the legacy entries and `cleanUp`. Rust merges,
+  compares and writes. The path is made canonical once, as
+  `FileStorage.createConnection` does. `core/data` loses `getDateStore`
+  and its Android actual.
+- Found while porting: `transformAndWrite` and initialization read the file
+  under the lock, not the cache (`readDataOrHandleCorruption(true)`), and
+  the coordinator counts a version when a write begins, after the parent
+  directories exist. Slice 1's `update(next)` compared against the cache and
+  had no version. `PreferencesFile` now has these methods:
+  - `read` (uncached).
+  - `data` (the locked cached read).
+  - `update(current, next)`.
+  - `initialize(current, legacy)`, which writes without the cache, then
+    caches.
+  - `version` (`AtomicInt` wrapping).
+- The signin baseline binds `Settings.kt`. It is rebound: only the hash and
+  three line anchors move.
+
+Evidence:
+- Crate: `tests/store.rs` runs 10 tests, including updates that start from
+  the file rather than the cache and the version after each failure. Owners:
+  `store.rs` 111/112 lines and 15/15 functions; `preferences.rs` and
+  `wire.rs` are fully covered.
+- `eh_ffi`: 4 tests: the goldens, refusals (no read before a write, unknown
+  mode, malformed or oversized entries), every mode and write on a scratch
+  file, and the failure outcomes, including a failed rename that reports the
+  cached value.
+- Kotlin `PreferencesBridgeTest`: 7 tests.
+  - Both goldens, and lone surrogates as `?`.
+  - Over an in-memory model of the Rust file: a migration retried after a
+    failed `cleanUp`, then served from the cache.
+  - An equal update publishes nothing, and a nested update throws.
+  - The stale cache after a failed scratch write is reread.
+  - A failed rename publishes.
+  - A corrupt file gives `CorruptionException("Value not set.")` for reads
+    and updates until it is readable.
+- Host JNI smoke `PreferencesJniSmoke.java` with its CI step, run on the
+  host library.
+- Gates passed:
+  - The app gate set (naming, shared lock, rustfmt, Android and core Clippy,
+    rustdoc, workspace tests, codec and WebP boundaries, JVM symbols, every
+    host JNI smoke, codec coverage, `testDefaultDebugUnitTest`,
+    instrumentation compile, `lintMarshmallowRelease`).
+  - The native sweep.
+
+Known differences:
+- Strings reach Rust as protobuf writes them (`String.getBytes(UTF_8)`, so a
+  lone surrogate becomes `?`). DataStore compares and caches the in-memory
+  strings, while Rust compares the encoded ones. So a change that only
+  replaces a stored `?` with a lone surrogate writes nothing and is not
+  cached. Two set members that differ only in lone surrogates become one
+  before the write.
+- `PreferenceDataStore` freezes the transform's result, but `freeze` is
+  internal, so `updateData` returns and caches a frozen copy. The
+  application ignores the returned value.
+- I/O failures are `IOException` with Rust's error-kind text, not
+  `FileDiagnostics`' path message. `CorruptionException` has no protobuf
+  cause.
+- Not ported: the "multiple DataStores active for the same file" check
+  (`AppPreferences` holds one store per file), and the collector
+  notifications, which are empty for the single-process coordinator.
+
+Not done: a device run over existing DataStore files, which needs permission.
+Not run: CI, a release build.
+`./gradlew spotlessCheck` fails on four files this slice does not touch
+(`DatabaseMigrations.kt`, `MainActivity.kt`, `PrivacyScreen.kt`,
+`KtorExtensionsTest.kt`). The files it changes pass.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

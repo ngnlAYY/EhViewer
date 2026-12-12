@@ -359,6 +359,7 @@ dependencies = [
  "eh_image",
  "eh_net",
  "ehviewer-database",
+ "ehviewer-preferences",
  "ehviewer-storage",
  "image",
  "jni",
@@ -367,6 +368,7 @@ dependencies = [
  "ndk",
  "rars",
  "serde",
+ "serde_bytes",
  "serde_cbor",
  "sevenz-rust2",
  "sha1 0.10.7",
@@ -403,6 +405,10 @@ dependencies = [
 
 [[package]]
 name = "ehviewer-database"
+version = "0.1.0"
+
+[[package]]
+name = "ehviewer-preferences"
 version = "0.1.0"
 
 [[package]]

@@ -721,8 +721,8 @@
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/Settings.kt",
-      "sha256": "121ef450a2e9f4d61e8a627cd9dc28ee6724c39ab251e1fe7f4a58af84bc25df",
-      "size_bytes": 13335
+      "sha256": "103465ad8779822a9fcfafcb166adc056376b742db4cfe1888af33c2dd947dd9",
+      "size_bytes": 13410
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/SettingsCollector.kt",
@@ -3967,7 +3967,7 @@
         "preference_key": "black_dark_theme",
         "source": {
           "anchor": "val blackDarkTheme =",
-          "line": 81,
+          "line": 82,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/Settings.kt"
         }
       },
@@ -3976,7 +3976,7 @@
         "preference_key": "harmonize_category_color",
         "source": {
           "anchor": "val harmonizeCategoryColor =",
-          "line": 82,
+          "line": 83,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/Settings.kt"
         }
       },
@@ -3985,7 +3985,7 @@
         "preference_key": "theme_2",
         "source": {
           "anchor": "val theme =",
-          "line": 80,
+          "line": 81,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/Settings.kt"
         }
       }

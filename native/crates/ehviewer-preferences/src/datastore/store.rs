@@ -1,15 +1,16 @@
 //! One `DataStore` 1.2.1 preferences file, as `DataStoreImpl` uses `FileStorage`
-//! in a single process without a corruption handler.
+//! and `SingleProcessCoordinator` without a corruption handler.
 //!
-//! The file is read on first use and cached. A missing file reads as empty
-//! preferences; one that exists but cannot be read is an I/O error
-//! (`FileReadScope`). An update that leaves the preferences equal writes nothing.
-//! Otherwise the parent directories are created and the document is written to
-//! `<file>.tmp`, synced and renamed over the file, with no lock file and no
-//! directory sync (`FileStorageConnection`). `DataStoreImpl` caches the new value
-//! after syncing the scratch file and before the rename, so a failed rename keeps
-//! the new value cached, while a failure before it leaves the cache stale and the
-//! next access rereads the file. The scratch file is removed after either failure.
+//! A missing file reads as empty preferences; one that exists but cannot be read
+//! is an I/O error (`FileReadScope`). `transformAndWrite` and initialization read
+//! the file itself, never the cache ([`PreferencesFile::read`]), and write only
+//! when the result differs from what they read. A write creates the parent
+//! directories, counts a new version, then writes `<file>.tmp`, syncs it and
+//! renames it over the file, with no lock file and no directory sync
+//! (`FileStorageConnection`). An update caches the new value after syncing the
+//! scratch file and before the rename, so a failed rename keeps it cached, while a
+//! failure before that leaves the cache behind the version and the next access
+//! rereads the file. The scratch file is removed after either failure.
 
 use crate::preferences::{self, Preferences, Value};
 use std::{
@@ -44,11 +45,12 @@ impl From<io::Error> for Error {
     }
 }
 
-/// A preferences file and its cached content.
+/// A preferences file, its cached content and its version.
 pub struct PreferencesFile {
     path: PathBuf,
     scratch: PathBuf,
     cache: Option<Preferences>,
+    version: i32,
 }
 
 impl fmt::Debug for PreferencesFile {
@@ -68,64 +70,101 @@ impl PreferencesFile {
             path,
             scratch: scratch.into(),
             cache: None,
+            version: 0,
         }
     }
 
-    /// The current preferences, read from the file unless cached.
+    /// `SingleProcessCoordinator.getVersion`: how many writes have begun, wrapping
+    /// like `AtomicInt`.
+    #[must_use]
+    pub fn version(&self) -> i32 {
+        self.version
+    }
+
+    /// `readDataAndUpdateCache` holding the lock: the cached preferences, else the
+    /// file's, which are then cached.
     ///
     /// # Errors
-    /// [`Error::Corrupt`] for undecodable content, [`Error::Io`] when the file
-    /// exists but cannot be read. Neither is cached; the next call reads again.
+    /// What [`Self::read`] returns; nothing is cached and the next call reads again.
     pub fn data(&mut self) -> Result<&Preferences, Error> {
         let current = match self.cache.take() {
             Some(current) => current,
-            None => read(&self.path)?,
+            None => self.read()?,
         };
         Ok(self.cache.insert(current))
     }
 
-    /// `updateData`: stores `next` unless it equals the current preferences.
-    /// Returns whether the file was written.
+    /// `readDataOrHandleCorruption`: the file's content now, leaving the cache alone.
     ///
     /// # Errors
-    /// What [`Self::data`] returns, or [`Error::Io`] when writing fails.
-    pub fn update(&mut self, next: Preferences) -> Result<bool, Error> {
-        if *self.data()? == next {
+    /// [`Error::Corrupt`] for undecodable content, [`Error::Io`] when the file
+    /// exists but cannot be read.
+    pub fn read(&self) -> Result<Preferences, Error> {
+        read(&self.path)
+    }
+
+    /// The rest of `transformAndWrite` once the transform turned `current`, what
+    /// [`Self::read`] returned, into `next`: writes and caches `next` unless they
+    /// are equal. Returns whether it wrote.
+    ///
+    /// # Errors
+    /// [`Error::Io`] when writing fails.
+    pub fn update(&mut self, current: &Preferences, next: &Preferences) -> Result<bool, Error> {
+        if current == next {
             return Ok(false);
         }
-        self.write(next)?;
+        self.write(next, true)?;
         Ok(true)
     }
 
-    /// `SharedPreferencesMigration.migrate` for all keys: appends each legacy
-    /// entry whose key is absent, in the given order, then updates like
-    /// [`Self::update`].
+    /// The cached preferences; [`None`] when the next access reads the file.
+    #[must_use]
+    pub fn cached(&self) -> Option<&Preferences> {
+        self.cache.as_ref()
+    }
+
+    /// `InitDataStore` with `SharedPreferencesMigration` for all keys, starting
+    /// from `current`, what [`Self::read`] returned: appends each legacy entry
+    /// whose key `current` lacks, in the given order, and writes the result
+    /// without caching it unless it equals `current`. Then the result is cached
+    /// as initialization ends. A failure leaves nothing cached, since
+    /// initialization runs again, rereading the file. Returns whether it wrote.
     ///
     /// # Errors
-    /// What [`Self::update`] returns.
-    pub fn migrate_shared_preferences(
+    /// [`Error::Io`] when writing fails.
+    pub fn initialize(
         &mut self,
+        current: &Preferences,
         legacy: impl IntoIterator<Item = (String, Value)>,
     ) -> Result<bool, Error> {
-        let current = self.data()?;
         let mut next = current.clone();
         for (key, value) in legacy {
             if current.get(&key).is_none() {
                 next.set(key, value);
             }
         }
-        self.update(next)
+        let changed = next != *current;
+        if changed && let Err(error) = self.write(&next, false) {
+            self.cache = None;
+            return Err(error);
+        }
+        self.cache = Some(next);
+        Ok(changed)
     }
 
-    fn write(&mut self, next: Preferences) -> Result<(), Error> {
+    /// `DataStoreImpl.writeData`; `cache` is its `updateCache`.
+    fn write(&mut self, next: &Preferences, cache: bool) -> Result<(), Error> {
         create_parent_directories(&self.path)?;
+        self.version = self.version.wrapping_add(1);
         if let Err(error) = write_synced(&self.scratch, &next.encode()) {
             // The version moved on without the cache, so the next access rereads.
             self.cache = None;
             self.discard_scratch();
             return Err(error.into());
         }
-        self.cache = Some(next);
+        if cache {
+            self.cache = Some(next.clone());
+        }
         if self.scratch.exists()
             && let Err(error) = fs::rename(&self.scratch, &self.path)
         {

@@ -21,8 +21,9 @@ inventory](ui-parity.md) governs every screen.
   through `eh_ffi`; workspaces per
   [ADR 0010](adr/0010-workspace-convergence.md)); Room opens neither file.
 - `ehviewer-preferences` reads, edits and writes DataStore files byte for byte
-  as DataStore 1.2.1 does (C3 slice 1). `Settings` still runs on AndroidX
-  DataStore until slice 2.
+  as DataStore 1.2.1 does (C3 slice 1). `Settings` and the `Remembered` store
+  use it through `eh_ffi`; Kotlin keeps `DataStoreImpl`'s locks, state and
+  data flow and the `SharedPreferences` side of the migration (C3 slice 2).
 - The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
   the portable policies migrated under ADR 0007.
 

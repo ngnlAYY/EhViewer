@@ -31,6 +31,7 @@ mod health;
 mod label_rules;
 mod parser;
 mod plan;
+mod preferences;
 mod preview_paging;
 mod preview_tokens;
 mod reader_navigation;

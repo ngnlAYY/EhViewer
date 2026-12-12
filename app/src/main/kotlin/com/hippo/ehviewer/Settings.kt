@@ -13,6 +13,7 @@ import com.ehviewer.core.network.EhCookieStore
 import com.ehviewer.core.preferences.DataStorePreferences
 import com.ehviewer.core.preferences.PrefDelegate
 import com.ehviewer.core.preferences.edit
+import com.hippo.ehviewer.bridge.storage.AppPreferences
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
 import com.hippo.ehviewer.download.DownloadsFilterMode
 import com.hippo.ehviewer.download.SortMode
@@ -66,7 +67,7 @@ fun <T> PrefDelegate<T>.asMutableState(): MutableState<T> {
   }
 }
 
-object Settings : DataStorePreferences(null) {
+object Settings : DataStorePreferences(AppPreferences.settings) {
   @Suppress("ktlint:standard:backing-property-naming")
   private val _favFlow = MutableSharedFlow<Unit>()
   val favChangesFlow = _favFlow.debounce(1000)
