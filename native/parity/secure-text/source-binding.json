@@ -17,11 +17,11 @@
     },
     {
       "path": "native/Cargo.toml",
-      "sha256": "ca8c2fabea6dc22f914dc865e3b4bc7a9e4756664abfd395ea984e751ffb44b9"
+      "sha256": "fc878a099f31985877252d09c99a2c2661911604d2dca563969b0043a80a5587"
     },
     {
       "path": "native/Cargo.lock",
-      "sha256": "7bdc35055c1e9077ab1642eb561ccf868212fed85a36b5830363430fffdd5d89"
+      "sha256": "9d7f1e7b5f7cd5217062c6fe0099690cdc1afa2c0d8747bb0667956d8e3bdda7"
     }
   ],
   "artifacts": [

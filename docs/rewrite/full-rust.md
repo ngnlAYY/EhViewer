@@ -20,6 +20,9 @@ inventory](ui-parity.md) governs every screen.
   application uses it for `search_database.db` and `eh.db` (C2 slices 1 and 2,
   through `eh_ffi`; workspaces per
   [ADR 0010](adr/0010-workspace-convergence.md)); Room opens neither file.
+- `ehviewer-preferences` reads, edits and writes DataStore files byte for byte
+  as DataStore 1.2.1 does (C3 slice 1). `Settings` still runs on AndroidX
+  DataStore until slice 2.
 - The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
   the portable policies migrated under ADR 0007.
 

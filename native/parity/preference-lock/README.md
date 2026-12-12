@@ -1,5 +1,10 @@
 # Preference filesystem seam: safe Linux + Android descriptors
 
+> **Retired 2026-12-12 (C3 slice 1).** DataStore 1.2.1 uses no lock file and no
+> directory sync, so `preference_lock`, its tests and the direct `rustix`
+> dependency were removed from `ehviewer-preferences`. This lane's scripts bind
+> deleted sources and are not run; the text below is historical.
+
 Approved isolated filesystem slice, not settings/UI/cutover/device acceptance. Base af7c40ea9 plus recorded parent92 candidate; `baseline-identities.json` preserves those identities, original Cargo inputs and immutable codec byte-region hash. No Cursor/Parser/value/set/JVM golden edits. Inspected parent ninth formatted-zero checker test carried as explicit two-file overlay.
 
 ## Filesystem behavior

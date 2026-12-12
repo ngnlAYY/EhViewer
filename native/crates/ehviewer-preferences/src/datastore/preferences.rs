@@ -1,883 +1,602 @@
-//! Valid-UTF8 subset of `AndroidX` `DataStore` Preferences 1.2.1's binary format.
+//! `DataStore` Preferences 1.2.1's file format, as `PreferencesSerializer` reads and writes it.
 //!
-//! Field definitions and duplicate semantics are frozen by the cached JVM oracle
-//! in `native/parity/preferences`. Untouched documents retain their exact wire
-//! bytes. Any unknown field makes the whole document read-only: mutation must not
-//! erase future fields, including fields in overwritten duplicate entries.
-//! Malformed UTF8 values/sets are rejected, unlike JVM replacement decoding.
+//! Reading follows the pinned serializer over protobuf-lite's stream parser
+//! (`PreferenceMap.parseFrom(InputStream)`): map entries keep the position of
+//! their key's first occurrence and the last value (`LinkedHashMap.put`), map keys
+//! must be UTF-8 while string values and set members decode with the JVM's
+//! replacement rules, unknown fields are skipped, and an entry whose effective
+//! value has no known member is `CorruptionException("Value not set.")`. The
+//! stream parser's tolerances are reproduced: a map entry or nested message may
+//! stop at the end of input before its limit, a tag read at the end of a map
+//! entry is ignored, and a stray end-group tag ends the top-level message.
+//! Writing emits entries in insertion order (`MutablePreferences`'s
+//! `LinkedHashMap`), each with its key and value, so a document the JVM wrote is
+//! reproduced byte for byte. [`Preferences`] equality is `MutablePreferences.equals`,
+//! which `DataStore` uses to skip writes. `native/parity/datastore-serializer`
+//! records the oracle cases the tests replay.
 //!
-//! `FixtureStore` is a synchronous, cooperating-writer, synthetic-file runtime,
-//! not a production `DataStore` replacement. Callers supply an existing private
-//! directory; no application path discovery, migration, or settings defaults.
-//! Linux/Android locking uses safe pinned rustix. Host crash recovery is tested;
-//! Android compilation is not device runtime acceptance. Unsupported hosts fail
-//! closed. Neither byte comparison nor advisory locks protect against a writer
-//! that ignores the ownership contract or replaces the lock inode/directory.
+//! Bounds are protobuf-lite's: unknown groups nest at most 99 deep where a message
+//! keeps them and 100 deep where a map entry skips them. The one bound of this
+//! crate's own is the replacement decoder's one MiB for a string value or set
+//! member that is not UTF-8, which the JVM, writing only UTF-8, never produces.
 
-#[cfg(test)]
-use crate::preference_lock::{DATA_FILE, LOCK_FILE, TEMP_SEQUENCE};
-use crate::preference_lock::{DirectoryLock, Temporary};
-use std::collections::BTreeMap;
+use crate::jvm_utf8;
 use std::fmt;
-use std::path::Path;
-#[cfg(test)]
-use std::{fs, path::PathBuf, sync::atomic::Ordering};
 
-/// Maximum encoded document size, including unknown fields: one MiB.
-pub const MAX_BYTES: usize = 1_048_576;
-/// Maximum map entries, including overwritten duplicate entries while decoding.
-pub const MAX_ENTRIES: usize = 4096;
-/// Maximum repeated strings per value, including duplicates while decoding.
-pub const MAX_SET_STRINGS: usize = 4096;
-const MAX_FIELDS: usize = 65_536;
-const MAX_GROUP_DEPTH: usize = 32;
+/// Groups `CodedInputStream.skipField` may nest; map entries skip unknown fields.
+const SKIPPED_GROUP_DEPTH: usize = 100;
+/// Groups `UnknownFieldSetLiteSchema` may nest; other messages keep unknown fields.
+const RETAINED_GROUP_DEPTH: usize = 99;
 
-/// Redacted error categories: never contain paths, keys, values, or OS messages.
+/// Why a document could not be read; never contains keys, values or paths.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// Input ends before its declared field completes.
-    Truncated,
-    /// Invalid tag, wire type, group, or overflowing varint.
-    InvalidWire,
-    /// String bytes are not valid UTF8; JVM value replacement is not implemented.
-    InvalidUtf8,
-    /// Map value has no supported oneof member; no default is substituted.
-    MissingValue,
-    /// Document exceeds a size, count, or nesting bound.
+    /// `CorruptionException("Unable to parse preferences proto.")`: truncated or
+    /// malformed wire data, a non-UTF-8 map key, or groups nested too deep.
+    Unparsable,
+    /// `CorruptionException("Value not set.")`: an effective value with no known member.
+    ValueNotSet,
+    /// A string that is not UTF-8 and is longer than the JVM replacement
+    /// decoder's one-MiB bound.
     LimitExceeded,
-    /// Mutation would discard uninterpreted wire fields.
-    UnknownFields,
-    /// Another cooperating runtime owns this directory.
-    Owned,
-    /// Kernel file locking is unavailable on this platform.
-    LockUnsupported,
-    /// File data differs from the runtime's last observed committed snapshot.
-    ExternalChange,
-    /// Filesystem operation failed before the rename commit point.
-    Io,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "preferences error: {self:?}")
+        f.write_str(match self {
+            Self::Unparsable => "Unable to parse preferences proto.",
+            Self::ValueNotSet => "Value not set.",
+            Self::LimitExceeded => "Preference string exceeds the decoder bound.",
+        })
     }
 }
+
 impl std::error::Error for Error {}
 
-/// Bounded string set preserving first-occurrence encounter order.
+/// A string set in first-occurrence order, like Kotlin's `toSet()`.
 ///
-/// Order is observable in original archive-password attempts. Private entries
-/// prohibit duplicate or unchecked mutation; immutable iteration preserves order.
-#[derive(Clone, Default, Eq, PartialEq)]
+/// Equality ignores order, like `Set.equals`.
+#[derive(Clone, Default)]
 pub struct PreferenceSet {
     strings: Vec<String>,
-    encoded_len: usize,
 }
+
 impl fmt::Debug for PreferenceSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("PreferenceSet([redacted])")
     }
 }
-impl PreferenceSet {
-    /// Build from encounter-ordered strings, keeping first occurrence only.
-    ///
-    /// # Errors
-    /// Returns `LimitExceeded` for more than 4096 input items (including
-    /// duplicates) or more than one MiB of encoded unique string fields.
-    pub fn from_strings(strings: impl IntoIterator<Item = String>) -> Result<Self, Error> {
-        let mut set = Self::default();
-        for (index, string) in strings.into_iter().enumerate() {
-            if index >= MAX_SET_STRINGS {
-                return Err(Error::LimitExceeded);
-            }
-            set.insert(string)?;
-        }
-        Ok(set)
-    }
 
-    /// Append a new member. Duplicate insertion leaves encounter order unchanged.
-    /// Returns whether a member was inserted.
-    ///
-    /// # Errors
-    /// Returns `LimitExceeded` without mutation if member/byte bounds would fail.
-    pub fn insert(&mut self, string: String) -> Result<bool, Error> {
+impl PartialEq for PreferenceSet {
+    fn eq(&self, other: &Self) -> bool {
+        self.strings.len() == other.strings.len()
+            && self
+                .strings
+                .iter()
+                .all(|string| other.strings.contains(string))
+    }
+}
+
+impl Eq for PreferenceSet {}
+
+impl FromIterator<String> for PreferenceSet {
+    fn from_iter<I: IntoIterator<Item = String>>(strings: I) -> Self {
+        let mut set = Self::default();
+        for string in strings {
+            set.insert(string);
+        }
+        set
+    }
+}
+
+impl PreferenceSet {
+    /// Appends a member unless present; returns whether it was added.
+    pub fn insert(&mut self, string: String) -> bool {
         if self.strings.contains(&string) {
-            return Ok(false);
-        }
-        if self.strings.len() >= MAX_SET_STRINGS {
-            return Err(Error::LimitExceeded);
-        }
-        let mut prefix = Vec::new();
-        varint(
-            &mut prefix,
-            u64::try_from(string.len()).map_err(|_| Error::LimitExceeded)?,
-        );
-        let encoded_len = self
-            .encoded_len
-            .saturating_add(string.len())
-            .saturating_add(1)
-            .saturating_add(prefix.len());
-        if encoded_len > MAX_BYTES {
-            return Err(Error::LimitExceeded);
+            return false;
         }
         self.strings.push(string);
-        self.encoded_len = encoded_len;
-        Ok(true)
+        true
     }
 
-    /// Ordered immutable members; no mutable string/vector access is exposed.
+    /// Members in insertion order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &str> {
         self.strings.iter().map(String::as_str)
     }
 
-    /// Number of unique members.
+    /// Number of members.
     #[must_use]
     pub fn len(&self) -> usize {
         self.strings.len()
     }
 
-    /// Whether no members exist.
+    /// Whether the set has no members.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.strings.is_empty()
     }
 }
 
-/// Typed preference value. Float/double bits preserve NaNs and signed zero.
-#[derive(Clone, Eq, PartialEq)]
+/// A typed preference value. Float and double keep their raw bits.
+///
+/// Equality is Kotlin's `areEqual` on the boxed values: types must match,
+/// floats and doubles compare like `Float.equals`/`Double.equals` (all NaNs
+/// equal, `0.0 != -0.0`), byte arrays by content and sets ignoring order.
+#[derive(Clone)]
 pub enum Value {
-    /// Boolean oneof field 1.
+    /// `Boolean`, oneof field 1.
     Boolean(bool),
-    /// IEEE754 binary32 bits, oneof field 2.
+    /// `Float` bits, oneof field 2.
     FloatBits(u32),
-    /// Signed int32 (not zigzag), oneof field 3.
+    /// `Int`, oneof field 3.
     Integer(i32),
-    /// Signed int64 (not zigzag), oneof field 4.
+    /// `Long`, oneof field 4.
     Long(i64),
-    /// Valid UTF8 string, oneof field 5.
+    /// `String`, oneof field 5.
     String(String),
-    /// First-occurrence-ordered strings, matching serializer semantics, field 6.
+    /// `Set<String>`, oneof field 6.
     StringSet(PreferenceSet),
-    /// IEEE754 binary64 bits, oneof field 7.
+    /// `Double` bits, oneof field 7.
     DoubleBits(u64),
-    /// Opaque bytes, oneof field 8.
+    /// `ByteArray`, oneof field 8.
     Bytes(Vec<u8>),
 }
+
 impl fmt::Debug for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Value([redacted])")
     }
 }
 
-/// Validated document with private wire-retention and mutation invariants.
-#[derive(Clone, Default, Eq, PartialEq)]
-pub struct Preferences {
-    entries: BTreeMap<String, Value>,
-    original: Option<Vec<u8>>,
-    unknown: bool,
+/// `Float.floatToIntBits`: every NaN becomes the canonical one.
+const fn float_identity(bits: u32) -> u32 {
+    if bits & 0x7f80_0000 == 0x7f80_0000 && bits & 0x007f_ffff != 0 {
+        0x7fc0_0000
+    } else {
+        bits
+    }
 }
+
+/// `Double.doubleToLongBits`: every NaN becomes the canonical one.
+const fn double_identity(bits: u64) -> u64 {
+    if bits & 0x7ff0_0000_0000_0000 == 0x7ff0_0000_0000_0000 && bits & 0x000f_ffff_ffff_ffff != 0 {
+        0x7ff8_0000_0000_0000
+    } else {
+        bits
+    }
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Boolean(left), Self::Boolean(right)) => left == right,
+            (Self::FloatBits(left), Self::FloatBits(right)) => {
+                float_identity(*left) == float_identity(*right)
+            }
+            (Self::Integer(left), Self::Integer(right)) => left == right,
+            (Self::Long(left), Self::Long(right)) => left == right,
+            (Self::String(left), Self::String(right)) => left == right,
+            (Self::StringSet(left), Self::StringSet(right)) => left == right,
+            (Self::DoubleBits(left), Self::DoubleBits(right)) => {
+                double_identity(*left) == double_identity(*right)
+            }
+            (Self::Bytes(left), Self::Bytes(right)) => left == right,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Value {}
+
+/// Preferences in insertion order; equality ignores order (`MutablePreferences.equals`).
+#[derive(Clone, Default)]
+pub struct Preferences {
+    entries: Vec<(String, Value)>,
+}
+
 impl fmt::Debug for Preferences {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Preferences([redacted])")
     }
 }
+
+impl PartialEq for Preferences {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries.len() == other.entries.len()
+            && self
+                .entries
+                .iter()
+                .all(|(key, value)| other.get(key) == Some(value))
+    }
+}
+
+impl Eq for Preferences {}
+
+/// `LinkedHashMap.put` for each pair: a repeated key keeps its first position.
+impl FromIterator<(String, Value)> for Preferences {
+    fn from_iter<I: IntoIterator<Item = (String, Value)>>(pairs: I) -> Self {
+        let mut preferences = Self::default();
+        for (key, value) in pairs {
+            preferences.set(key, value);
+        }
+        preferences
+    }
+}
+
 impl Preferences {
-    /// Decode bounded wire data. Duplicate keys/oneof scalars use last member.
+    /// `PreferencesSerializer.readFrom` over the whole file content.
     ///
     /// # Errors
-    /// Returns redacted corruption/limit errors. Unknown fields are retained
-    /// verbatim but prohibit mutation. Effective unset values (after all map
-    /// entries reduce with last-key-wins) and malformed UTF8 fail.
+    /// [`Error::Unparsable`] where the parser throws, [`Error::ValueNotSet`]
+    /// where the serializer does, [`Error::LimitExceeded`] for a string past the
+    /// replacement decoder's bound.
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
-        if bytes.len() > MAX_BYTES {
-            return Err(Error::LimitExceeded);
-        }
-        let mut parser = Parser {
-            fields: 0,
-            unknown: false,
+        let mut reader = Reader {
+            input: bytes,
+            position: 0,
+            limit: usize::MAX,
         };
-        let mut cursor = Cursor::new(bytes);
-        let mut entries = BTreeMap::new();
-        let mut count = 0;
-        while let Some(tag) = parser.tag(&mut cursor)? {
+        let mut entries: Vec<(String, Option<Value>)> = Vec::new();
+        loop {
+            let tag = reader.tag()?;
+            if tag == 0 {
+                break;
+            }
             if tag == 10 {
-                count += 1;
-                if count > MAX_ENTRIES {
-                    return Err(Error::LimitExceeded);
+                let (key, value) = reader.entry()?;
+                match entries.iter_mut().find(|(existing, _)| *existing == key) {
+                    Some(entry) => entry.1 = value,
+                    None => entries.push((key, value)),
                 }
-                let (key, value) = parser.entry(cursor.bytes()?)?;
-                entries.insert(key, value);
-            } else {
-                parser.skip(&mut cursor, tag, 0)?;
+            } else if !reader.skip(tag, 0, RETAINED_GROUP_DEPTH)? {
+                // A stray end-group tag ends the top-level message.
+                break;
             }
         }
-        // Physical entries may be unset and later replaced. Validate only the
-        // effective map, matching generated parsing then serializer validation.
         let entries = entries
             .into_iter()
-            .map(|(key, value)| Ok((key, value.ok_or(Error::MissingValue)?)))
-            .collect::<Result<BTreeMap<_, _>, Error>>()?;
-        Ok(Self {
-            entries,
-            original: Some(bytes.to_vec()),
-            unknown: parser.unknown,
-        })
+            .map(|(key, value)| Ok((key, value.ok_or(Error::ValueNotSet)?)))
+            .collect::<Result<_, Error>>()?;
+        Ok(Self { entries })
     }
 
-    /// Encode exact original bytes if untouched; otherwise canonical map key
-    /// order and preserved string-set encounter order. Original storage exposes
-    /// key lookup only; set member iteration is observable and is not sorted.
-    ///
-    /// # Errors
-    /// Returns `LimitExceeded` if encoded output exceeds bounded document size.
-    pub fn encode(&self) -> Result<Vec<u8>, Error> {
-        if let Some(original) = &self.original {
-            return Ok(original.clone());
+    /// `PreferencesSerializer.writeTo`: every entry in insertion order.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (key, value) in &self.entries {
+            let mut entry = Vec::new();
+            delimited(&mut entry, 10, key.as_bytes());
+            delimited(&mut entry, 18, &encode_value(value));
+            delimited(&mut out, 10, &entry);
         }
-        encode_entries(&self.entries)
+        out
     }
 
-    /// Look up a typed value. Absence remains absence, not a settings default.
+    /// The value stored under `key`.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
-        self.entries.get(key)
+        self.entries
+            .iter()
+            .find(|(existing, _)| existing == key)
+            .map(|(_, value)| value)
     }
 
-    /// Whether mutation is prohibited because unknown fields were observed.
+    /// Entries in insertion order.
     #[must_use]
-    pub const fn is_read_only(&self) -> bool {
-        self.unknown
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Value)> {
+        self.entries
+            .iter()
+            .map(|(key, value)| (key.as_str(), value))
     }
 
-    /// Number of effective keys (after last-key-wins decoding).
+    /// `MutablePreferences.set`: a present key keeps its position, a new one goes last.
+    pub fn set(&mut self, key: String, value: Value) {
+        match self
+            .entries
+            .iter_mut()
+            .find(|(existing, _)| *existing == key)
+        {
+            Some(entry) => entry.1 = value,
+            None => self.entries.push((key, value)),
+        }
+    }
+
+    /// `MutablePreferences.remove`: returns the removed value.
+    pub fn remove(&mut self, key: &str) -> Option<Value> {
+        let index = self
+            .entries
+            .iter()
+            .position(|(existing, _)| existing == key)?;
+        Some(self.entries.remove(index).1)
+    }
+
+    /// Number of entries.
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// Whether no keys exist.
+    /// Whether there are no entries.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
-
-    /// Set a typed value, preserving the previous document on validation failure.
-    ///
-    /// # Errors
-    /// Unknown fields prohibit all mutation. Oversized keys/values/maps fail.
-    pub fn set(&mut self, key: String, value: Value) -> Result<(), Error> {
-        self.mutate(|entries| {
-            entries.insert(key, value);
-        })
-    }
-
-    /// Remove a key. Even no-op mutation is refused for unknown-field documents.
-    ///
-    /// # Errors
-    /// Returns `UnknownFields` for a read-only document.
-    pub fn remove(&mut self, key: &str) -> Result<(), Error> {
-        self.mutate(|entries| {
-            entries.remove(key);
-        })
-    }
-
-    fn mutate(&mut self, change: impl FnOnce(&mut BTreeMap<String, Value>)) -> Result<(), Error> {
-        if self.unknown {
-            return Err(Error::UnknownFields);
-        }
-        let mut entries = self.entries.clone();
-        change(&mut entries);
-        encode_entries(&entries)?;
-        self.entries = entries;
-        self.original = None;
-        Ok(())
-    }
 }
 
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    offset: usize,
+/// protobuf-lite's `CodedInputStream` over an `InputStream`: reads past the
+/// current limit or the end of input fail, but a tag read at either returns 0.
+struct Reader<'a> {
+    input: &'a [u8],
+    position: usize,
+    limit: usize,
 }
-impl<'a> Cursor<'a> {
-    const fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, offset: 0 }
+
+impl<'a> Reader<'a> {
+    fn end(&self) -> usize {
+        self.limit.min(self.input.len())
     }
+
+    fn at_end(&self) -> bool {
+        self.position >= self.end()
+    }
+
     fn take(&mut self, count: usize) -> Result<&'a [u8], Error> {
-        let end = self.offset.checked_add(count).ok_or(Error::InvalidWire)?;
-        let bytes = self.bytes.get(self.offset..end).ok_or(Error::Truncated)?;
-        self.offset = end;
+        if count > self.end() - self.position {
+            return Err(Error::Unparsable);
+        }
+        let bytes = &self.input[self.position..self.position + count];
+        self.position += count;
         Ok(bytes)
     }
+
+    fn fixed<const N: usize>(&mut self) -> Result<[u8; N], Error> {
+        let mut bytes = [0; N];
+        bytes.copy_from_slice(self.take(N)?);
+        Ok(bytes)
+    }
+
+    /// `readRawVarint64`: at most ten bytes; bits past 64 are dropped.
     fn varint(&mut self) -> Result<u64, Error> {
         let mut value = 0;
-        for shift in (0..70).step_by(7) {
+        for shift in (0..64).step_by(7) {
             let byte = self.take(1)?[0];
-            if shift == 63 && byte > 1 {
-                return Err(Error::InvalidWire);
-            }
-            value |= u64::from(byte & 127) << shift;
-            if byte & 128 == 0 {
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
                 return Ok(value);
             }
         }
-        Err(Error::InvalidWire)
+        Err(Error::Unparsable)
     }
+
+    /// `readRawVarint32`: the low 32 bits of a varint of at most ten bytes.
+    fn varint32(&mut self) -> Result<u32, Error> {
+        let [first, second, third, fourth, ..] = self.varint()?.to_le_bytes();
+        Ok(u32::from_le_bytes([first, second, third, fourth]))
+    }
+
+    /// `readTag`: 0 at the limit or end of input; field number 0 is invalid.
+    fn tag(&mut self) -> Result<u32, Error> {
+        if self.at_end() {
+            return Ok(0);
+        }
+        let tag = self.varint32()?;
+        if tag >> 3 == 0 {
+            return Err(Error::Unparsable);
+        }
+        Ok(tag)
+    }
+
+    /// A length prefix, read as Java's signed `int`.
+    fn length(&mut self) -> Result<usize, Error> {
+        let length = i32::from_le_bytes(self.varint32()?.to_le_bytes());
+        usize::try_from(length).map_err(|_| Error::Unparsable)
+    }
+
     fn bytes(&mut self) -> Result<&'a [u8], Error> {
-        let len = usize::try_from(self.varint()?).map_err(|_| Error::InvalidWire)?;
-        self.take(len)
+        let length = self.length()?;
+        self.take(length)
     }
-    fn string(&mut self) -> Result<String, Error> {
-        String::from_utf8(self.bytes()?.to_vec()).map_err(|_| Error::InvalidUtf8)
+
+    /// `pushLimit`: a nested limit may pass the end of input but not its parent's.
+    fn push_limit(&mut self, length: usize) -> Result<usize, Error> {
+        let limit = self
+            .position
+            .checked_add(length)
+            .filter(|limit| *limit <= self.limit)
+            .ok_or(Error::Unparsable)?;
+        Ok(std::mem::replace(&mut self.limit, limit))
     }
-    fn fixed<const N: usize>(&mut self) -> Result<[u8; N], Error> {
-        self.take(N)?.try_into().map_err(|_| Error::Truncated)
-    }
-}
-struct Parser {
-    fields: usize,
-    unknown: bool,
-}
-impl Parser {
-    fn tag(&mut self, cursor: &mut Cursor<'_>) -> Result<Option<u32>, Error> {
-        if cursor.offset == cursor.bytes.len() {
-            return Ok(None);
-        }
-        self.fields += 1;
-        if self.fields > MAX_FIELDS {
-            return Err(Error::LimitExceeded);
-        }
-        let tag = u32::try_from(cursor.varint()?).map_err(|_| Error::InvalidWire)?;
-        if tag >> 3 == 0 || tag & 7 > 5 {
-            return Err(Error::InvalidWire);
-        }
-        Ok(Some(tag))
-    }
-    fn skip(&mut self, cursor: &mut Cursor<'_>, tag: u32, depth: usize) -> Result<(), Error> {
-        self.unknown = true;
+
+    /// Skips one field inside `groups` enclosing groups, allowing `limit` nested
+    /// groups; `false` for an end-group tag, which ends the enclosing message or group.
+    fn skip(&mut self, tag: u32, groups: usize, limit: usize) -> Result<bool, Error> {
         match tag & 7 {
             0 => {
-                cursor.varint()?;
+                self.varint()?;
             }
             1 => {
-                cursor.take(8)?;
+                self.take(8)?;
             }
             2 => {
-                cursor.bytes()?;
+                self.bytes()?;
             }
             3 => {
-                if depth >= MAX_GROUP_DEPTH {
-                    return Err(Error::LimitExceeded);
+                if groups >= limit {
+                    return Err(Error::Unparsable);
                 }
+                let end = (tag & !7) | 4;
                 loop {
-                    let nested = self.tag(cursor)?.ok_or(Error::Truncated)?;
-                    if nested & 7 == 4 {
-                        if nested >> 3 != tag >> 3 {
-                            return Err(Error::InvalidWire);
+                    let nested = self.tag()?;
+                    if nested == 0 || !self.skip(nested, groups + 1, limit)? {
+                        if nested != end {
+                            return Err(Error::Unparsable);
                         }
                         break;
                     }
-                    self.skip(cursor, nested, depth + 1)?;
                 }
             }
+            4 => return Ok(false),
             5 => {
-                cursor.take(4)?;
+                self.take(4)?;
             }
-            _ => return Err(Error::InvalidWire),
+            _ => return Err(Error::Unparsable),
         }
-        Ok(())
+        Ok(true)
     }
-    fn entry(&mut self, bytes: &[u8]) -> Result<(String, Option<Value>), Error> {
-        let mut cursor = Cursor::new(bytes);
+
+    /// `CodedInputStreamReader.readMap`: no truncation check, and a tag read at the
+    /// end of the entry or input is ignored.
+    fn entry(&mut self) -> Result<(String, Option<Value>), Error> {
+        let length = self.length()?;
+        let parent = self.push_limit(length)?;
         let mut key = String::new();
         let mut value = None;
-        while let Some(tag) = self.tag(&mut cursor)? {
+        loop {
+            let tag = self.tag()?;
+            if tag == 0 || self.at_end() {
+                break;
+            }
             match tag {
-                10 => key = cursor.string()?,
-                // Generated fast map decoder replaces each duplicate value field.
-                18 => value = self.value(cursor.bytes()?)?,
-                _ => self.skip(&mut cursor, tag, 0)?,
+                10 => {
+                    key =
+                        String::from_utf8(self.bytes()?.to_vec()).map_err(|_| Error::Unparsable)?;
+                }
+                18 => value = self.message(Self::value)?,
+                _ => {
+                    if !self.skip(tag, 0, SKIPPED_GROUP_DEPTH)? {
+                        return Err(Error::Unparsable);
+                    }
+                }
             }
         }
+        self.limit = parent;
         Ok((key, value))
     }
-    fn value(&mut self, bytes: &[u8]) -> Result<Option<Value>, Error> {
-        let mut cursor = Cursor::new(bytes);
+
+    /// `mergeMessageFieldInternal`: the body ends at its limit or the end of input,
+    /// without an end-group tag. Messages nest at most two deep here, far from
+    /// protobuf-lite's limit.
+    fn message<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let length = self.length()?;
+        let parent = self.push_limit(length)?;
+        let parsed = parse(self)?;
+        self.limit = parent;
+        Ok(parsed)
+    }
+
+    /// `PreferencesProto.Value`: the last oneof member wins; consecutive string sets merge.
+    fn value(&mut self) -> Result<Option<Value>, Error> {
         let mut value = None;
-        let mut set_count = 0;
-        while let Some(tag) = self.tag(&mut cursor)? {
-            let next = match tag {
-                8 => Value::Boolean(cursor.varint()? != 0),
-                21 => Value::FloatBits(u32::from_le_bytes(cursor.fixed()?)),
-                24 => {
-                    let raw = cursor.varint()?.to_le_bytes();
-                    Value::Integer(i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
-                }
-                32 => Value::Long(i64::from_le_bytes(cursor.varint()?.to_le_bytes())),
-                42 => Value::String(cursor.string()?),
+        loop {
+            let tag = self.tag()?;
+            if tag == 0 {
+                return Ok(value);
+            }
+            value = Some(match tag {
+                8 => Value::Boolean(self.varint()? != 0),
+                21 => Value::FloatBits(u32::from_le_bytes(self.fixed()?)),
+                24 => Value::Integer(i32::from_le_bytes(self.varint32()?.to_le_bytes())),
+                32 => Value::Long(i64::from_le_bytes(self.varint()?.to_le_bytes())),
+                42 => Value::String(replacement_string(self.bytes()?)?),
                 50 => {
-                    let mut set = if let Some(Value::StringSet(set)) = value.take() {
-                        set
-                    } else {
-                        set_count = 0;
-                        PreferenceSet::default()
+                    let mut set = match value.take() {
+                        Some(Value::StringSet(set)) => set,
+                        _ => PreferenceSet::default(),
                     };
-                    self.set(cursor.bytes()?, &mut set, &mut set_count)?;
+                    self.message(|reader| reader.string_set(&mut set))?;
                     Value::StringSet(set)
                 }
-                57 => Value::DoubleBits(u64::from_le_bytes(cursor.fixed()?)),
-                66 => Value::Bytes(cursor.bytes()?.to_vec()),
+                57 => Value::DoubleBits(u64::from_le_bytes(self.fixed()?)),
+                66 => Value::Bytes(self.bytes()?.to_vec()),
                 _ => {
-                    self.skip(&mut cursor, tag, 0)?;
+                    if !self.skip(tag, 0, RETAINED_GROUP_DEPTH)? {
+                        return Err(Error::Unparsable);
+                    }
                     continue;
                 }
-            };
-            value = Some(next);
+            });
         }
-        Ok(value)
     }
-    fn set(
-        &mut self,
-        bytes: &[u8],
-        set: &mut PreferenceSet,
-        count: &mut usize,
-    ) -> Result<(), Error> {
-        let mut cursor = Cursor::new(bytes);
-        while let Some(tag) = self.tag(&mut cursor)? {
+
+    /// `PreferencesProto.StringSet`: repeated strings, deduplicated like `toSet()`.
+    fn string_set(&mut self, set: &mut PreferenceSet) -> Result<(), Error> {
+        loop {
+            let tag = self.tag()?;
+            if tag == 0 {
+                return Ok(());
+            }
             if tag == 10 {
-                *count += 1;
-                if *count > MAX_SET_STRINGS {
-                    return Err(Error::LimitExceeded);
-                }
-                set.insert(cursor.string()?)?;
-            } else {
-                self.skip(&mut cursor, tag, 0)?;
+                set.insert(replacement_string(self.bytes()?)?);
+            } else if !self.skip(tag, 0, RETAINED_GROUP_DEPTH)? {
+                return Err(Error::Unparsable);
             }
         }
-        Ok(())
+    }
+}
+
+/// `new String(bytes, UTF_8)`: valid UTF-8 as is, anything else with JVM replacement.
+fn replacement_string(bytes: &[u8]) -> Result<String, Error> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Ok(text.to_owned()),
+        Err(_) => jvm_utf8::decode(bytes, jvm_utf8::MAX_OUTPUT_BYTES)
+            .map(jvm_utf8::Decoded::into_string)
+            .map_err(|_| Error::LimitExceeded),
     }
 }
 
 fn varint(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 128 {
-        out.push((value.to_le_bytes()[0] & 127) | 128);
+    while value >= 0x80 {
+        out.push(value.to_le_bytes()[0] | 0x80);
         value >>= 7;
     }
     out.push(value.to_le_bytes()[0]);
 }
-fn delimited(out: &mut Vec<u8>, tag: u8, bytes: &[u8]) -> Result<(), Error> {
-    let length = u64::try_from(bytes.len()).map_err(|_| Error::LimitExceeded)?;
-    let mut prefix = vec![tag];
-    varint(&mut prefix, length);
-    if out
-        .len()
-        .saturating_add(bytes.len())
-        .saturating_add(prefix.len())
-        > MAX_BYTES
-    {
-        return Err(Error::LimitExceeded);
-    }
-    out.extend_from_slice(&prefix);
+
+fn delimited(out: &mut Vec<u8>, tag: u8, bytes: &[u8]) {
+    out.push(tag);
+    varint(out, bytes.len() as u64);
     out.extend_from_slice(bytes);
-    Ok(())
 }
-fn encode_value(value: &Value) -> Result<Vec<u8>, Error> {
+
+fn encode_value(value: &Value) -> Vec<u8> {
     let mut out = Vec::new();
     match value {
-        Value::Boolean(v) => {
+        Value::Boolean(value) => {
             out.push(8);
-            varint(&mut out, u64::from(*v));
+            varint(&mut out, u64::from(*value));
         }
-        Value::FloatBits(v) => {
+        Value::FloatBits(bits) => {
             out.push(21);
-            out.extend_from_slice(&v.to_le_bytes());
+            out.extend_from_slice(&bits.to_le_bytes());
         }
-        Value::Integer(v) => {
+        Value::Integer(value) => {
             out.push(24);
-            varint(&mut out, u64::from_le_bytes(i64::from(*v).to_le_bytes()));
+            varint(
+                &mut out,
+                u64::from_le_bytes(i64::from(*value).to_le_bytes()),
+            );
         }
-        Value::Long(v) => {
+        Value::Long(value) => {
             out.push(32);
-            varint(&mut out, u64::from_le_bytes(v.to_le_bytes()));
+            varint(&mut out, u64::from_le_bytes(value.to_le_bytes()));
         }
-        Value::String(v) => delimited(&mut out, 42, v.as_bytes())?,
+        Value::String(text) => delimited(&mut out, 42, text.as_bytes()),
         Value::StringSet(set) => {
-            if set.len() > MAX_SET_STRINGS {
-                return Err(Error::LimitExceeded);
-            }
             let mut strings = Vec::new();
             for string in set.iter() {
-                delimited(&mut strings, 10, string.as_bytes())?;
+                delimited(&mut strings, 10, string.as_bytes());
             }
-            delimited(&mut out, 50, &strings)?;
+            delimited(&mut out, 50, &strings);
         }
-        Value::DoubleBits(v) => {
+        Value::DoubleBits(bits) => {
             out.push(57);
-            out.extend_from_slice(&v.to_le_bytes());
+            out.extend_from_slice(&bits.to_le_bytes());
         }
-        Value::Bytes(v) => delimited(&mut out, 66, v)?,
+        Value::Bytes(bytes) => delimited(&mut out, 66, bytes),
     }
-    Ok(out)
-}
-fn encode_entries(entries: &BTreeMap<String, Value>) -> Result<Vec<u8>, Error> {
-    if entries.len() > MAX_ENTRIES {
-        return Err(Error::LimitExceeded);
-    }
-    let mut out = Vec::new();
-    let mut fields = 0;
-    for (key, value) in entries {
-        fields += 4 + match value {
-            Value::StringSet(set) => set.len(),
-            _ => 0,
-        };
-        if fields > MAX_FIELDS {
-            return Err(Error::LimitExceeded);
-        }
-        let mut entry = Vec::new();
-        delimited(&mut entry, 10, key.as_bytes())?;
-        delimited(&mut entry, 18, &encode_value(value)?)?;
-        delimited(&mut out, 10, &entry)?;
-    }
-    Ok(out)
-}
-
-/// Rename has committed new bytes; this outcome is never a precommit error.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CommitOutcome {
-    /// File and containing directory sync both succeeded on this filesystem.
-    Synced,
-    /// New file committed, but directory sync was unavailable or failed.
-    DirectorySyncUnavailable,
-}
-
-/// Restricted current-snapshot editor. Cannot accept a replacement snapshot.
-///
-/// Only runtime constructs this editor; stale copied documents cannot be
-/// assigned through it. Methods apply to runtime's current owned snapshot.
-pub struct FixtureEdit<'a> {
-    preferences: &'a mut Preferences,
-}
-impl fmt::Debug for FixtureEdit<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("FixtureEdit([redacted])")
-    }
-}
-impl FixtureEdit<'_> {
-    /// Look up current owned value.
-    #[must_use]
-    pub fn get(&self, key: &str) -> Option<&Value> {
-        self.preferences.get(key)
-    }
-
-    /// Set current value; no whole-snapshot replacement is exposed.
-    ///
-    /// # Errors
-    /// Returns validation or unknown-field errors without partial mutation.
-    pub fn set(&mut self, key: String, value: Value) -> Result<(), Error> {
-        self.preferences.set(key, value)
-    }
-
-    /// Remove current key.
-    ///
-    /// # Errors
-    /// Returns `UnknownFields` if document is read-only.
-    pub fn remove(&mut self, key: &str) -> Result<(), Error> {
-        self.preferences.remove(key)
-    }
-}
-
-/// Single non-cloneable owner of caller-supplied synthetic directory.
-///
-/// All participating writers must hold this same stable lock-file inode. Caller
-/// must not replace/unlink lock file, rename directory, or allow untrusted path
-/// manipulation. Lock handle is never cloned, and kernel releases it on crash.
-/// Runtime holds no live-app paths and does not coordinate with JVM `DataStore`.
-/// Each update starts from owned current snapshot, not caller's stale document.
-pub struct FixtureStore {
-    filesystem: DirectoryLock,
-    baseline: Option<Vec<u8>>,
-    preferences: Preferences,
-}
-impl fmt::Debug for FixtureStore {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("FixtureStore([redacted])")
-    }
-}
-impl FixtureStore {
-    /// Open an existing private fixture directory and acquire nonblocking lock.
-    /// Missing data file yields empty preferences without creating data file.
-    ///
-    /// # Errors
-    /// Unsupported targets return `LockUnsupported` before filesystem effects.
-    /// Linux/Android return redacted lock/filesystem/decode errors. No-follow,
-    /// nonblocking opens reject symlink/FIFO leaves before reading or locking.
-    pub fn open(directory: &Path) -> Result<Self, Error> {
-        let filesystem = DirectoryLock::open(directory)?;
-        let baseline = filesystem.read()?;
-        let preferences = Preferences::decode(baseline.as_deref().unwrap_or_default())?;
-        Ok(Self {
-            filesystem,
-            baseline,
-            preferences,
-        })
-    }
-
-    /// Owned current snapshot. Cannot be replaced by an externally stale snapshot.
-    #[must_use]
-    pub const fn preferences(&self) -> &Preferences {
-        &self.preferences
-    }
-
-    /// Mutate current snapshot and atomically commit using same-directory temp.
-    /// Callback failure never changes in-memory or persisted baseline.
-    ///
-    /// # Errors
-    /// Returns precommit errors for observed drift, corruption, validation,
-    /// callback failure, or filesystem failure. Runtime never overwrites target
-    /// on these errors (an external writer may already have changed it).
-    /// After rename, baseline updates immediately; directory-sync failure is an
-    /// explicit committed outcome, not an error or instruction to replay update.
-    pub fn update(
-        &mut self,
-        change: impl FnOnce(&mut FixtureEdit<'_>) -> Result<(), Error>,
-    ) -> Result<CommitOutcome, Error> {
-        if self.filesystem.read()? != self.baseline {
-            return Err(Error::ExternalChange);
-        }
-        if self.preferences.is_read_only() {
-            return Err(Error::UnknownFields);
-        }
-        let mut next = self.preferences.clone();
-        change(&mut FixtureEdit {
-            preferences: &mut next,
-        })?;
-        let bytes = next.encode()?;
-        let mut temp = Temporary::create(&self.filesystem)?;
-        #[cfg(test)]
-        tests::fault(tests::Fault::Write)?;
-        temp.write(&bytes)?;
-        #[cfg(test)]
-        tests::fault(tests::Fault::FileSync)?;
-        temp.sync()?;
-        // Recheck immediately before commit; only cooperating writers are atomic.
-        if self.filesystem.read()? != self.baseline {
-            return Err(Error::ExternalChange);
-        }
-        #[cfg(test)]
-        tests::fault(tests::Fault::Rename)?;
-        temp.commit()?;
-        self.baseline = Some(bytes);
-        self.preferences = next;
-        Ok(sync_directory(&self.filesystem))
-    }
-}
-fn sync_directory(directory: &DirectoryLock) -> CommitOutcome {
-    #[cfg(test)]
-    if tests::fault(tests::Fault::DirectorySync).is_err() {
-        return CommitOutcome::DirectorySyncUnavailable;
-    }
-    directory.sync()
-}
-
-#[cfg(test)]
-// Android TLS expansion trips this lint although `FAILURE` is already const-initialized.
-#[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
-mod tests {
-    use super::*;
-    use std::cell::Cell;
-
-    #[derive(Clone, Copy, Eq, PartialEq)]
-    pub(super) enum Fault {
-        Write,
-        FileSync,
-        Rename,
-        DirectorySync,
-    }
-    thread_local! { static FAILURE: Cell<Option<Fault>> = const { Cell::new(None) }; }
-    pub(super) fn fault(point: Fault) -> Result<(), Error> {
-        FAILURE.with(|failure| {
-            if failure.get() == Some(point) {
-                failure.set(None);
-                Err(Error::Io)
-            } else {
-                Ok(())
-            }
-        })
-    }
-    struct Directory(PathBuf);
-    impl Directory {
-        fn new() -> Self {
-            let root = option_env!("CARGO_MANIFEST_DIR").map_or_else(
-                || PathBuf::from("native/parity/preferences/build"),
-                |manifest| Path::new(manifest).join("../../parity/preferences/build"),
-            );
-            let path = root.join(format!(
-                "unit-{}-{}",
-                std::process::id(),
-                TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-    }
-    impl Drop for Directory {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).unwrap();
-        }
-    }
-
-    #[test]
-    fn injected_write_sync_rename_errors_preserve_real_reopened_file() {
-        for point in [Fault::Write, Fault::FileSync, Fault::Rename] {
-            let directory = Directory::new();
-            let mut store = FixtureStore::open(&directory.0).unwrap();
-            store
-                .update(|doc| doc.set("x".to_owned(), Value::Integer(1)))
-                .unwrap();
-            let original = fs::read(directory.0.join(DATA_FILE)).unwrap();
-            FAILURE.with(|failure| failure.set(Some(point)));
-            assert_eq!(
-                store.update(|doc| doc.set("x".to_owned(), Value::Integer(2))),
-                Err(Error::Io)
-            );
-            assert_eq!(store.preferences().get("x"), Some(&Value::Integer(1)));
-            assert_eq!(fs::read(directory.0.join(DATA_FILE)).unwrap(), original);
-            assert_eq!(fs::read_dir(&directory.0).unwrap().count(), 2);
-            drop(store);
-            assert_eq!(
-                FixtureStore::open(&directory.0)
-                    .unwrap()
-                    .preferences()
-                    .get("x"),
-                Some(&Value::Integer(1))
-            );
-        }
-    }
-
-    #[test]
-    fn committed_directory_sync_failure_updates_baseline_before_retry() {
-        let directory = Directory::new();
-        let mut store = FixtureStore::open(&directory.0).unwrap();
-        FAILURE.with(|failure| failure.set(Some(Fault::DirectorySync)));
-        assert_eq!(
-            store.update(|doc| doc.set("x".to_owned(), Value::Integer(1))),
-            Ok(CommitOutcome::DirectorySyncUnavailable)
-        );
-        assert_eq!(store.preferences().get("x"), Some(&Value::Integer(1)));
-        // Next operation observes committed state, not a replay of old state.
-        assert_eq!(
-            store.update(|doc| {
-                assert_eq!(doc.get("x"), Some(&Value::Integer(1)));
-                doc.set("x".to_owned(), Value::Integer(2))
-            }),
-            Ok(CommitOutcome::Synced)
-        );
-        drop(store);
-        assert_eq!(
-            FixtureStore::open(&directory.0)
-                .unwrap()
-                .preferences()
-                .get("x"),
-            Some(&Value::Integer(2))
-        );
-        assert!(matches!(
-            DirectoryLock::open(&directory.0.join("absent")),
-            Err(Error::Io)
-        ));
-    }
-
-    #[test]
-    fn encoder_entry_field_bounds_and_private_validation_fail_closed() {
-        let mut entries = BTreeMap::new();
-        for index in 0..=MAX_ENTRIES {
-            entries.insert(index.to_string(), Value::Boolean(false));
-        }
-        assert_eq!(encode_entries(&entries), Err(Error::LimitExceeded));
-        let strings =
-            PreferenceSet::from_strings((0..MAX_SET_STRINGS).map(|i| i.to_string())).unwrap();
-        entries.clear();
-        for index in 0..17 {
-            entries.insert(index.to_string(), Value::StringSet(strings.clone()));
-        }
-        assert_eq!(encode_entries(&entries), Err(Error::LimitExceeded));
-        let mut out = vec![0; MAX_BYTES];
-        assert_eq!(delimited(&mut out, 42, b""), Err(Error::LimitExceeded));
-        assert_eq!(Cursor::new(&[]).take(usize::MAX), Err(Error::Truncated));
-        let mut cursor = Cursor::new(&[1]);
-        cursor.take(1).unwrap();
-        assert_eq!(cursor.take(usize::MAX), Err(Error::InvalidWire));
-    }
-
-    #[test]
-    fn temporary_collision_retries_but_never_removes_existing_file() {
-        let directory = Directory::new();
-        let sequence = 42;
-        let stale = directory.0.join(format!(
-            ".preferences-{}-{sequence}.tmp",
-            std::process::id()
-        ));
-        fs::write(&stale, b"synthetic stale temp").unwrap();
-        let lock = DirectoryLock::open(&directory.0).unwrap();
-        let temporary = Temporary::create_from(&lock, sequence).unwrap();
-        assert!(
-            temporary
-                .name()
-                .ne(stale.file_name().unwrap().to_str().unwrap())
-        );
-        drop(temporary);
-        assert_eq!(fs::read(&stale).unwrap(), b"synthetic stale temp");
-        // Private-directory deterministic candidates; safe with parallel tests.
-        let start = sequence + 2;
-        for sequence in start..start + 32 {
-            fs::write(
-                directory.0.join(format!(
-                    ".preferences-{}-{sequence}.tmp",
-                    std::process::id()
-                )),
-                [],
-            )
-            .unwrap();
-        }
-        assert!(matches!(
-            Temporary::create_from(&lock, start),
-            Err(Error::Io)
-        ));
-        assert_eq!(fs::read_dir(&directory.0).unwrap().count(), 34);
-    }
-
-    #[test]
-    fn filesystem_missing_directory_data_permissions_and_read_error() {
-        let directory = Directory::new();
-        assert!(matches!(
-            FixtureStore::open(&directory.0.join("absent")),
-            Err(Error::Io)
-        ));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            let path = directory.0.join(DATA_FILE);
-            fs::write(&path, []).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
-            assert_eq!(
-                DirectoryLock::open(&directory.0).unwrap().read(),
-                Err(Error::Io)
-            );
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-            let mut store = FixtureStore::open(&directory.0).unwrap();
-            store
-                .update(|doc| doc.set("x".to_owned(), Value::Boolean(false)))
-                .unwrap();
-            assert_eq!(
-                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
-            assert_eq!(
-                fs::metadata(directory.0.join(LOCK_FILE))
-                    .unwrap()
-                    .permissions()
-                    .mode()
-                    & 0o777,
-                0o600
-            );
-        }
-    }
+    out
 }

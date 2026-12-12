@@ -1,5 +1,11 @@
 # Preferences F1: validated subset, synthetic host runtime
 
+> **Retired 2026-12-12 (C3 slice 1).** This lane bound the strict-subset codec
+> and fixture runtime that `ehviewer-preferences` replaced with DataStore
+> 1.2.1's own semantics; `verify.sh` no longer applies and is not run. The
+> `goldens/` inputs stay: [`../datastore-serializer`](../datastore-serializer/README.md)
+> reads them and is the current evidence. The text below is historical.
+
 ## Scope / approval gates
 
 Implemented codec + synchronous synthetic fixture runtime. **Not full settings migration, complete Jetpack corrupt-input equivalence, Android persistent execution, UI cutover, coroutine flow, or device durability.** No JVM dependency in APK. No production data/paths/credentials/network accessed. Original Kotlin/JVM/codec sources unchanged. Approved filesystem integration adds only pinned existing rustix1.1.5 fs/std to private native Cargo inputs; dependency identity reconciliation documented in `../preference-lock`. Parent registers the standalone module in `lib.rs`; diagnostic application does not call storage or discover application paths.

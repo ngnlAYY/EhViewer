@@ -942,9 +942,6 @@ version = "0.1.0"
 [[package]]
 name = "ehviewer-preferences"
 version = "0.1.0"
-dependencies = [
- "rustix 1.1.5",
-]
 
 [[package]]
 name = "ehviewer-signin"

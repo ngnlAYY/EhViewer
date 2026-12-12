@@ -36,7 +36,7 @@ native/
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | domain | IME session transport, secure-text policy | — |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | domain data | Room schema descriptors | — |
 | [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room database copies | database (rusqlite, `eh_domain`) |
-| [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | storage adapter | DataStore codec, host runtime, directory lock, JVM UTF-8 | — (rustix) |
+| [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | storage adapter | DataStore 1.2.1 codec, single-process file store, JVM UTF-8 | — |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | platform adapter | Android SDK IME bridge implementing `ImeProbe` | ui, text-input |
 
 ## Dependency direction
@@ -90,7 +90,6 @@ Current baseline exceptions:
 
 | File | Production lines | Limit | Exit condition |
 | --- | --- | --- | --- |
-| `crates/ehviewer-preferences/src/datastore/preferences.rs` | 680 | 600 | Split codec and runtime after rebinding the codec byte-region proof |
 | `crates/ehviewer-signin/src/layout/mod.rs` | 821 | 500 | Split by section when the product SignIn renderer lands |
 
 ## Lints
@@ -104,6 +103,7 @@ narrowest item scope; crate-wide allows are not used.
 Lanes under `native/parity/` bind sources by path and hash. Std-only lanes
 (secure-text, jvm-utf8, database-schema) compile owner sources with rustc through
 a harness rlib that carries the real crate name and is passed with `--extern`, so
-the crate's integration tests compile unchanged. The preference-lock lane builds
-a private Cargo harness with `[lib] name = "ehviewer_preferences"`. Moving a
-bound source requires rebinding its lane in the same commit.
+the crate's integration tests compile unchanged. The datastore-serializer lane
+runs a JVM oracle whose corpus the preferences tests replay. Moving a bound
+source requires rebinding its lane in the same commit; the retired preferences
+and preference-lock lanes are historical.

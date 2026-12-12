@@ -1,33 +1,33 @@
 # ehviewer-preferences
 
-DataStore Preferences 1.2.1 compatible storage, verified only on synthetic host
-fixtures. No application path discovery and no product consumer.
+DataStore Preferences 1.2.1, as the application ships it: the file format as
+`PreferencesSerializer` reads and writes it, and one file as `DataStoreImpl`
+uses `FileStorage` in a single process. No application path discovery; the
+application does not call it yet (C3 slice 2).
 
 ## Modules
 
 | Public path | Source | Role |
 | --- | --- | --- |
-| `preferences` | `src/datastore/preferences.rs` | Codec and synchronous host file runtime |
-| `preference_lock` | `src/datastore/preference_lock.rs` | Linux/Android directory lock and temporary file ownership (rustix) |
-| `jvm_utf8` | `src/codec/jvm_utf8.rs` | Bounded pinned-JVM UTF-8 replacement decoder |
-
-`lib.rs` re-exports the three modules at the crate root, so in-crate paths such
-as `crate::preferences` stay valid. The codec region of `preferences.rs` is
-hash-bound by the preference-lock baseline: do not reformat or move it.
+| `preferences` | `src/datastore/preferences.rs` | Ordered preferences, protobuf-lite stream decoding, insertion-order encoding, `MutablePreferences.equals` |
+| `store` | `src/datastore/store.rs` | `PreferencesFile`: cached read, write-if-changed through `<file>.tmp`, `SharedPreferencesMigration` merge |
+| `jvm_utf8` | `src/codec/jvm_utf8.rs` | Bounded pinned-JVM UTF-8 replacement decoder for string values and set members |
 
 ## Dependencies
 
-`rustix` `=1.1.5` (fs, std) on Linux and Android only.
+None outside `std`.
 
 ## Evidence and gates
 
-- `native/parity/preferences/`, `native/parity/preference-lock/`
-  (`verify.py`, which also runs the preferences owner gate) and
-  `native/parity/jvm-utf8/`. Each enforces an independent ≥95% owner gate.
-- Tests create scratch roots `fixtures/` and `kernel-fixtures/` in this crate
-  directory (ignored by git); they never open production data.
-- `src/datastore/preferences.rs` is a recorded layout-baseline exception (680
-  production lines). Splitting it requires rebinding the codec byte-region proof.
+- [`native/parity/datastore-serializer`](../../parity/datastore-serializer/README.md):
+  183 cases from the pinned serializer, replayed by `tests/preferences.rs`.
+- `tests/store.rs` exercises the store on a real filesystem in per-test
+  directories under the system temporary directory, including a failed scratch
+  write and a failed rename.
+- [`native/parity/jvm-utf8`](../../parity/jvm-utf8/README.md) for the decoder.
+- `preferences.rs` and `store.rs` are owners in `scripts/check_native_coverage.py`
+  (≥95% lines and functions each).
 
-Android locking, malformed-value parity, settings migration/UI and device
-durability remain pending.
+Kept bound: a string value or set member that is not UTF-8 and is longer than
+one MiB before or after replacement is `LimitExceeded`; the JVM writes only
+UTF-8, so its own files never contain one.

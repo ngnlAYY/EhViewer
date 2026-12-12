@@ -1,14 +1,11 @@
 [package]
 name = "ehviewer-preferences"
-description = "DataStore Preferences format, synthetic file runtime, locks and JVM UTF-8 decoder"
+description = "DataStore Preferences 1.2.1 format, single-process file store and JVM UTF-8 decoder"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-
-[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
-rustix.workspace = true
 
 [lints]
 workspace = true

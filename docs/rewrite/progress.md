@@ -303,6 +303,75 @@ import host smoke with its CI step. `eh_domain::backup_import` and
 `plan_quick_search_import` stay: `ehviewer-storage`'s import calls them,
 and their Rust tests keep the goldens.
 
+C3 slice 1: `ehviewer-preferences` now reads and writes DataStore files as the
+shipped DataStore 1.2.1 does, so slice 2 can move `Settings` and the
+`Remembered` store onto it without changing a byte. The previous codec
+accepted a strict subset (entries sorted on write, strict UTF-8 values,
+unknown fields kept and the document made read-only), and its file runtime
+added a lock file and a directory sync that DataStore does not have. Both are
+replaced; the behavior was read from the pinned AARs with `javap` and checked
+against a JVM oracle:
+- `preferences` follows `PreferencesSerializer` over protobuf-lite's stream
+  parser. Entries keep their key's first position and the last value. Keys
+  must be UTF-8; string values and set members are decoded with the JVM's
+  replacement rules. Unknown fields are dropped, and an entry without a value
+  is "Value not set.". The parser's tolerances are kept: a stray end-group tag
+  ends the top-level message, a map entry or nested message may stop at the
+  end of input before its limit, and unknown groups nest up to 99 deep where a
+  message keeps them and 100 where a map entry skips them. Writing keeps
+  insertion order. Equality is `MutablePreferences.equals` (all NaNs equal,
+  ±0 different, sets unordered, byte arrays by content); it decides whether
+  an update writes.
+- `store::PreferencesFile` is `DataStoreImpl` over `FileStorage` in one
+  process. A missing file reads as empty, and an equal update writes nothing.
+  Otherwise `<file>.tmp` is written, synced and renamed, with no lock file
+  and no directory sync. `DataStoreImpl.writeData` caches the new value
+  after the scratch file is synced and before the rename. So a failure before
+  the rename leaves the cache stale and the next access rereads the file, and
+  a failed rename keeps the new value cached; Rust does the same.
+  `migrate_shared_preferences` is `SharedPreferencesMigration.migrate` for
+  all keys.
+- `preference_lock`, its tests and the direct `rustix` dependency are
+  removed. The lock keeps `rustix` 1.1.5 through other packages; only the
+  edge went, and the shared-lock check passes. The `preferences` and
+  `preference-lock` lanes bound the old bytes and are retired; their READMEs
+  say so.
+- New lane `native/parity/datastore-serializer`: `SerializerOracle.java`
+  runs the pinned serializer classes and `verify.py` compares its 183 cases
+  with the committed corpus, with every artifact and `classes.jar` pinned by
+  SHA-256. A tampered corpus fails it.
+
+Evidence:
+- `tests/preferences.rs` replays all 183 cases: read result, entries,
+  re-encoding, edits, equality and written bytes.
+- `tests/store.rs` runs 8 tests on a real filesystem, including the failed
+  scratch write and the failed rename.
+- Owners `preferences.rs` (359/359 lines, 52/52 functions) and `store.rs`
+  (92/93, 12/12) are added to the native coverage gate. The uncovered line is
+  the error kind for a path without a parent directory (the root), which never
+  gets past the read.
+- The secure-text lane rebinds the changed `Cargo.toml` and `Cargo.lock`
+  and passes.
+- The full native sweep from `native/README.md` passes, including strict
+  Clippy for the host and the three Android targets, with one exception: the
+  room-migrations lane, which has failed since C2 slice 2 removed the `EhDB`
+  Room registration it counts. The next commit repairs it.
+
+Failed attempt: the first decoder required a nested message to reach its limit.
+The oracle accepts one that ends at the end of input, so the check was removed
+and three cases now pin that behavior.
+
+Known differences and notes for slice 2:
+- A string that is not UTF-8 and is longer than one MiB is `LimitExceeded`.
+  The JVM writes only UTF-8, so its own files never contain one.
+- protobuf writes a lone surrogate in a key, value or set member as `?`. The
+  oracle wrote `6b3f` for `"k\uD800"`, so slice 2 must hand Rust the same
+  bytes.
+
+Not done: the application does not call the crate yet, so there was no device
+run.
+Not run: CI.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
