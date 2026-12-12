@@ -20,10 +20,11 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   empty file is created), merged DAO call by DAO call in the original order,
   then closed and deleted. Labels, downloads and quick searches go through the
   live core's planners (`eh_domain::backup_import`, `plan_quick_search_import`)
-  exactly as `DownloadManager` and `resolveQuickSearchImport` call them; the
+  exactly as `DownloadManager` and `resolveQuickSearchImport` called them
+  before C2 slice 2; the
   existing labels and download gids are read from the current rows the
-  manager's lists mirror. It returns the labels and downloads it added (for a
-  future download manager's lists) with the outcome. Steps finished before a
+  manager's lists mirror. It returns the labels and downloads it added
+  (`DownloadManager.adoptImported` appends them to its lists) with the outcome. Steps finished before a
   failure stay, like the original's separate transactions.
 - `downloads`: `downloads` (`DownloadsDao.list`), `download_infos`
   (`DownloadsDao.joinList`), `count_by_label`/`count_by_artist` (one emission of

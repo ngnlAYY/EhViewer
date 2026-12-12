@@ -294,6 +294,14 @@ Not exercised on the device: reading progress (the reader did not advance
 past the first page in guest mode) and downloads (the download location is
 on shared storage).
 Not run: a release build and CI.
+After C2 slice 2 nothing called the Kotlin import planners, so the following
+are removed: `BackupImportBridge`, `planDownloadImport`,
+`planDownloadLabelImport` and `QuickSearchImportBridge` with their unit and
+device tests; the JNI exports `nativePlanBackupImportV1` and
+`nativePlanQuickSearchImportV1` with their manifest lines; and the backup
+import host smoke with its CI step. `eh_domain::backup_import` and
+`plan_quick_search_import` stay: `ehviewer-storage`'s import calls them,
+and their Rust tests keep the goldens.
 
 ## Earlier direction (2026-10-29)
 

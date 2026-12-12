@@ -201,15 +201,6 @@ jobs:
             com.hippo.ehviewer.bridge.files.StorageRulesBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data
 
-      - name: Backup Import Host JNI Smoke Test
-        working-directory: ./app/src/main/rust
-        run: |
-          javac -d target/jni-probe \
-            ../../../../scripts/fixtures/BackupImportJniSmoke.java
-          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
-            com.hippo.ehviewer.bridge.download.BackupImportBridgeKt \
-            target/jni-probe/libehviewer-host.so crates/domain/test_data
-
       - name: Download Metadata Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |
