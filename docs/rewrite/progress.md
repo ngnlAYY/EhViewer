@@ -1805,6 +1805,23 @@ the snackbar. The guest button asked whether to sign in and signed out.
   screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
   run: CI and a device run.
 
+C5 slice 14 baselines: the reader (`ReaderScreen.kt`), recorded before its
+steps move.
+- `ReaderScreenScreenshotTest`, four baselines
+  (`app/src/test/screenshots/reader/`): a new user's first pages with the
+  navigation overlay, the pages without it, a tap that hides the overlay and
+  shows the bars, and a missing archive's failure (compact). One test without
+  a capture: the overlay also shows when it is set to show on every start,
+  and that leaves the new-user flag alone; a new user's flag is cleared. The
+  pages are three generated images that a `PageLoader` decodes from memory,
+  so no test reads the site, the database or an archive. The host library
+  has no archive reader (its JNI functions are Android-only), so the
+  password dialog gets its baselines after the move, with fakes, and a
+  gallery's source (already planned in Rust) is not rendered.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (149 classes, 777 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
