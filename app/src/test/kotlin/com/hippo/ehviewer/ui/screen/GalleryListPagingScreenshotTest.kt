@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.HOST_RUST_SDK
 import com.hippo.ehviewer.HostAppContext
@@ -173,6 +175,36 @@ class GalleryListPagingScreenshotTest {
 
   @Test
   @Config(qualifiers = COMPACT)
+  fun aPullAtTheStartReloadsTheListFromTheStart() {
+    showHome()
+    host.awaitUntil { site.requests.size == OLDEST + 1 }
+    site.requests.clear()
+    pull()
+    host.awaitUntil { site.requests.isNotEmpty() }
+    val first = site.requests.first().url
+    assertEquals(listOf(null, null), listOf(first.parameters["next"], first.parameters["prev"]))
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun aPullRetriesAFailedPageBefore() {
+    showHome()
+    host.awaitUntil { site.requests.size == OLDEST + 1 }
+    unreachable = 2
+    site.requests.clear()
+    host.expandFab()
+    host.tapFab(3)
+    host.awaitUntil { site.requests.size == 2 }
+    assertEquals(listOf("1", gid(3, 1)), site.requests.map { it.url.parameters["prev"] })
+    unreachable = null
+    site.requests.clear()
+    pull()
+    host.awaitUntil { site.requests.isNotEmpty() }
+    assertEquals(gid(3, 1), site.requests.first().url.parameters["prev"])
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
   fun aToplistLoadsThePagesAfterIt() {
     showToplist()
     val pages = site.requests.map { it.url.parameters["p"] }
@@ -220,6 +252,14 @@ class GalleryListPagingScreenshotTest {
     composeRule
       .onAllNodes(hasScrollToIndexAction() and hasAnyDescendant(hasText(FIRST_GALLERY)))
       .onLast()
+
+  /** Pulls the list down from its start. */
+  private fun pull() {
+    list().performScrollToIndex(0)
+    host.awaitIdle()
+    list().performTouchInput { swipeDown() }
+    host.awaitIdle()
+  }
 
   /** Waits for the first page and the failed next one, then scrolls to the retry button below. */
   private fun awaitRetry() {

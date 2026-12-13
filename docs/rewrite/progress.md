@@ -2300,6 +2300,32 @@ failed batch showed its error and the steps went on.
   `:app:testDefaultDebugUnitTest --rerun :app:spotlessCheck -q`; it took
   158 s and rewrote every report.
 
+C5 slice 21 baselines: the favourites' paging (`FavoritesViewModel.kt`)
+and the shared list's pull (`ui/main/GalleryList.kt`), recorded before
+their steps move.
+- `FavoritesPagingScreenshotTest`, three baselines
+  (`app/src/test/screenshots/favorites/`): a cloud category's next pages,
+  a next page that fails to load, and the end of the local favourites'
+  pages. Five tests without a capture: a gallery that two pages list shows
+  once; a failed page loads again on retry; last page loads the pages
+  before it; a pull at the list's start reloads the category from the
+  start; a pull while a page before the list failed loads that page again.
+- `GalleryListPagingScreenshotTest` gains the same two pulls on the home
+  list (9 tests; its two baselines are unchanged).
+- Test tools: the category's pages link to each other as the site's do,
+  and the oldest page repeats the newest page's first gallery. Forty-five
+  more local favourites are stored one at a time, so each is newer than
+  the one before, and removed after each test.
+- Failed attempt: the first pull-retry tests made the page before the list
+  unreachable before the list first loaded, so the first load stopped at
+  that page and the tests timed out. They now break it only after the
+  first load.
+- Checks: recording three times gave the same images and verifying passed,
+  as did the favourites' query and selection tests; full unit tests (170
+  classes, 995 tests, 0 failures), run twice, the second time with
+  `--rerun` right after the test task; `spotlessCheck` and every bound
+  lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
