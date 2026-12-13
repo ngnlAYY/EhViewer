@@ -38,6 +38,7 @@ mod plan;
 mod preferences;
 mod preview_paging;
 mod preview_tokens;
+mod progress_screen;
 mod reader_navigation;
 mod reader_policy;
 mod search_history;

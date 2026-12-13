@@ -4,4 +4,5 @@
 //!
 //! [ADR 0009]: ../../../../../../docs/rewrite/adr/0009-compose-rendering-rust-core.md
 
+pub mod progress;
 pub mod sign_in;

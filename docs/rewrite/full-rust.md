@@ -58,6 +58,10 @@ inventory](ui-parity.md) governs every screen.
   that need Android, reporting how each ended. Field text stays in Compose
   (presentation-local, ADR 0009); only facts such as "empty" cross. Tests
   supply Rust's answers from a wire table through a `CompositionLocal`.
+- `eh_domain::screen::progress` runs the progress screen (C5 slice 2): the
+  link checks, the token request, its failure text and the click that asks
+  again. A screen whose original work started in a `LaunchedEffect` sends
+  `launched` from one, so Rust decides what that effect did.
 
 ## Ordered slices (ADR 0009)
 

@@ -13,10 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -25,14 +22,13 @@ import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.big.SadAndroid
+import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.withUIContext
-import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.navigate
 
 @Destination<RootGraph>
@@ -45,34 +41,32 @@ fun AnimatedVisibilityScope.ProgressScreen(
 ) =
   Screen(navigator) {
     val wrong = stringResource(id = R.string.error_something_wrong_happened)
-    var error by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(error) {
-      if (error.isEmpty()) {
-        if (gid == -1L || token == "invalid" || page == -1) {
-          error = wrong
-        } else {
-          runSuspendCatching {
-            EhEngine.getGalleryToken(gid, token, page)
-          }
-            .onSuccess {
-              withUIContext {
-                navigator.popBackStack()
-                navigate(gid asDstPageTo page with it)
-              }
+    val model = rememberProgressScreenModel(gid, token, page)
+    val requestToken = LocalGalleryTokenRequest.current
+    val controller =
+      remember(model) {
+        ProgressController(
+          model = model,
+          launch = { launch(block = it) },
+          requestToken = { requestToken(gid, token, page) },
+          describe = { it.displayString() },
+          openGallery = {
+            withUIContext {
+              navigator.popBackStack()
+              navigate(gid asDstPageTo page with it)
             }
-            .onFailure {
-              error = it.displayString()
-            }
-        }
+          },
+        )
       }
-    }
+    LaunchedEffect(model) { controller.launched(wrong) }
     Box(
       modifier = Modifier.fillMaxSize().testTag(PROGRESS_SCREEN_TEST_TAG),
       contentAlignment = Alignment.Center,
     ) {
-      if (error.isNotBlank()) {
+      val error = model.view.error
+      if (error != null) {
         Column(
-          modifier = Modifier.clickable { error = "" },
+          modifier = Modifier.clickable { controller.retry(wrong) },
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {

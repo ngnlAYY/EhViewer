@@ -1049,6 +1049,50 @@ before its state moves.
   which a host test cannot answer, so the spinner and a request's failure have
   no baseline from the unchanged screen.
 
+C5 slice 2: the progress screen's state runs in Rust. `ProgressScreen.kt`
+kept a saved `error` string and a `LaunchedEffect` that checked the link and
+asked `EhEngine` for the token; now it renders the view Rust returns and runs
+Rust's effects.
+- Contract: `eh_domain::screen::progress` (V1, module `progressScreen`),
+  the slice 1 pattern. The state holds the link, the error text and whether
+  it shows, whether the screen's effect started, and the running job.
+  `launched` stands for the original's effect starting: the screen sends it
+  once from a `LaunchedEffect` each time it enters the composition, and
+  `restore` clears it with the job. `retry` is the click on the error.
+  Kotlin sends each text with whether `isBlank` holds for it, so the original's
+  split (an empty error runs the check, a blank one shows the spinner) stays
+  Kotlin's definition of blank: a request failing with blank text keeps the
+  spinner, and with empty text asks again only after recreation. The text an
+  invalid link shows comes with each `launched` and `retry`, as the original
+  read it from the current composition.
+- Android: `ProgressScreenModel` keeps the bytes (`rememberSaveable`,
+  `restore` on recreation). `ProgressController` runs the request in the
+  screen's composition scope, where the effect ran, describes a failure with
+  `displayString` and opens the gallery with the token it got. It reports
+  how each request ended, cancellation included.
+  `LocalGalleryTokenRequest` lets tests replace `EhEngine.getGalleryToken`.
+- Evidence: `screen::progress` tests (11) and
+  `crates/domain/test_data/progress_screen_wire.tsv` (26 cases).
+  `check_screen_coverage.py` now gates both owners: progress 112/112 lines,
+  11/11 functions. Host JNI smoke (new CI step): 26 cases, a malformed and an
+  oversized (256 KiB + 1) request. The symbol list matches.
+- Unchanged pixels and interactions: the five baselines recorded before the
+  move pass unchanged. Four baselines were recorded after the move with a fake
+  request, which the original could not use: the spinner, a failure, a click
+  on it that asks again, and the failure on the expanded window. They gate
+  later changes, not this one. `ProgressControllerTest` (8) covers each
+  outcome, blank and empty failures, cancellation and recreation;
+  `ProgressScreenBridgeTest` (4) the encoding, rejections and contract checks.
+- Checks: full unit tests (110 classes, 509 tests, 0 failures),
+  `spotlessCheck`, Rust fmt, clippy (core and Android), rustdoc, the native
+  workspace check, every bound lane, the androidTest compile and the arm64 APK,
+  whose `libehviewer.so` exports `nativeProgressScreenV1`.
+- Not run: CI, and `GalleryNavigationAppLinkDeviceTest` (which renders this
+  screen's page −1 error through the real library), which needs a device run.
+- First attempt: the reducer let a second `launched` in the same composition
+  ask again after an empty failure; the original's effect does not rerun when
+  its key stays empty. The state now records that the effect started.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
