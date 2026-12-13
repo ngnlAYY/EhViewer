@@ -88,22 +88,18 @@ import com.ehviewer.core.database.model.Filter
 import com.ehviewer.core.database.model.FilterMode
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.GalleryComment
+import com.ehviewer.core.model.GalleryCommentList
 import com.ehviewer.core.ui.util.animateFloatMergePredictiveBackAsState
 import com.ehviewer.core.ui.util.snackBarPadding
 import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.isAtLeastP
-import com.ehviewer.core.util.launch
-import com.ehviewer.core.util.launchIO
+import com.ehviewer.core.util.withIOContext
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.bridge.gallery.CommentAction
 import com.hippo.ehviewer.bridge.gallery.CommentVoteMessage
-import com.hippo.ehviewer.bridge.gallery.NOT_COMMENT_ANCHOR
-import com.hippo.ehviewer.bridge.gallery.commentActions
-import com.hippo.ehviewer.bridge.gallery.commentAnchorIndex
 import com.hippo.ehviewer.bridge.gallery.commentLinks
 import com.hippo.ehviewer.bridge.gallery.commentVote
-import com.hippo.ehviewer.bridge.gallery.commentVoteMessage
 import com.hippo.ehviewer.bridge.gallery.commentVoteStatusRows
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhFilter.remember
@@ -117,7 +113,7 @@ import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.openBrowser
 import com.hippo.ehviewer.ui.tools.addBBCodeTextContextMenuItems
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
-import com.hippo.ehviewer.ui.tools.awaitSelectAction
+import com.hippo.ehviewer.ui.tools.awaitSelectItem
 import com.hippo.ehviewer.ui.tools.normalizeSpan
 import com.hippo.ehviewer.ui.tools.showNoButton
 import com.hippo.ehviewer.ui.tools.toBBCode
@@ -129,7 +125,7 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
-import moe.tarsin.coroutines.runSuspendCatching
+import kotlinx.coroutines.CoroutineScope
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
 
@@ -193,8 +189,6 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
   Screen(navigator) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var commenting by rememberSaveable { mutableStateOf(false) }
-    val animationProgress by
-      animateFloatMergePredictiveBackAsState(enable = commenting) { commenting = false }
     val animateItems by Settings.animateItems.collectAsState()
 
     val galleryDetail = remember { detailCache[gid]!! }
@@ -206,6 +200,8 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
       galleryDetail.comments = comments
     }
     var refreshing by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val lazyListState = rememberLazyListState()
     val density = LocalDensity.current
 
     suspend fun refreshComment(showAll: Boolean) {
@@ -227,41 +223,14 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
     val commentSuccess = stringResource(R.string.comment_successfully)
     val editCommentFail = stringResource(R.string.edit_comment_failed)
     val commentFail = stringResource(R.string.comment_failed)
+    val filterAdded = stringResource(R.string.filter_added)
+    val voteUpSucceed = stringResource(R.string.vote_up_successfully)
+    val cancelVoteUpSucceed = stringResource(R.string.cancel_vote_up_successfully)
+    val voteDownSucceed = stringResource(R.string.vote_down_successfully)
+    val cancelVoteDownSucceed = stringResource(R.string.cancel_vote_down_successfully)
+    val voteFailed = stringResource(R.string.vote_failed)
 
     val focusManager = LocalFocusManager.current
-
-    suspend fun sendComment() {
-      commenting = false
-      withUIContext { focusManager.clearFocus() }
-      val url = EhUrl.getGalleryDetailUrl(galleryDetail.gid, galleryDetail.token)
-      userComment
-        .runSuspendCatching {
-          val bbcode = annotatedString.normalizeSpan().toBBCode()
-          EhEngine.commentGallery(url, bbcode, commentId)
-        }
-        .onSuccess {
-          val msg = if (commentId != -1L) editCommentSuccess else commentSuccess
-          userComment = TextFieldValue()
-          commentId = -1L
-          comments = it
-          snackbar(msg)
-        }
-        .onFailure {
-          val text = if (commentId != -1L) editCommentFail else commentFail
-          snackbar(text + "\n" + it.displayString())
-        }
-    }
-
-    val filterAdded = stringResource(R.string.filter_added)
-    suspend fun showFilterCommenter(comment: GalleryComment) {
-      val commenter = comment.user ?: return
-      awaitConfirmationOrCancel {
-        Text(text = stringResource(R.string.filter_the_commenter, commenter))
-      }
-      Filter(FilterMode.COMMENTER, commenter).remember()
-      comments = comments.copy(comments = comments.comments.filterNot { it.user == commenter })
-      snackbar(filterAdded)
-    }
 
     suspend fun showCommentVoteStatus(status: String) {
       val data = commentVoteStatusRows(status)
@@ -281,7 +250,161 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
         }
       }
     }
+
+    // Rust orders each step (`eh_domain::screen::gallery_comments`); these run them.
+    val scope = contextOf<CoroutineScope>()
+    val controller = remember {
+      GalleryCommentsController(
+        steps =
+          object : GalleryCommentsSteps {
+            override fun editing() = commentId != -1L
+
+            override fun clearDraft() {
+              userComment = TextFieldValue()
+              commentId = -1L
+            }
+
+            override fun openComposer() {
+              commenting = true
+            }
+
+            override fun closeComposer() {
+              commenting = false
+            }
+
+            override suspend fun clearFocus() = withUIContext { focusManager.clearFocus() }
+
+            override suspend fun postComment() = withIOContext {
+              val url = EhUrl.getGalleryDetailUrl(galleryDetail.gid, galleryDetail.token)
+              val bbcode = userComment.annotatedString.normalizeSpan().toBBCode()
+              EhEngine.commentGallery(url, bbcode, commentId)
+            }
+
+            override fun showComments(list: GalleryCommentList) {
+              comments = list
+            }
+
+            override suspend fun say(message: CommentsMessage, error: Throwable?) {
+              val text =
+                when (message) {
+                  CommentsMessage.POSTED -> commentSuccess
+                  CommentsMessage.EDITED -> editCommentSuccess
+                  CommentsMessage.POST_FAILED -> commentFail
+                  CommentsMessage.EDIT_FAILED -> editCommentFail
+                  CommentsMessage.FILTER_ADDED -> filterAdded
+                  CommentsMessage.VOTE_FAILED -> voteFailed
+                }
+              snackbar(if (error == null) text else text + "\n" + error.displayString())
+            }
+
+            override suspend fun sayVoted(message: CommentVoteMessage) {
+              snackbar(
+                when (message) {
+                  CommentVoteMessage.VOTED_UP -> voteUpSucceed
+                  CommentVoteMessage.CANCELLED_UP -> cancelVoteUpSucceed
+                  CommentVoteMessage.VOTED_DOWN -> voteDownSucceed
+                  CommentVoteMessage.CANCELLED_DOWN -> cancelVoteDownSucceed
+                }
+              )
+            }
+
+            override suspend fun pickAction(actions: List<CommentAction>): CommentAction {
+              val labels = actions.map { action ->
+                when (action) {
+                  CommentAction.COPY -> copyComment
+                  CommentAction.BLOCK -> blockCommenter
+                  CommentAction.EDIT -> editComment
+                  CommentAction.VOTE_UP -> voteUp
+                  CommentAction.CANCEL_VOTE_UP -> cancelVoteUp
+                  CommentAction.VOTE_DOWN -> voteDown
+                  CommentAction.CANCEL_VOTE_DOWN -> cancelVoteDown
+                  CommentAction.VOTE_STATUS -> checkVoteStatus
+                }
+              }
+              return actions[awaitSelectItem(labels)]
+            }
+
+            override fun copyText(comment: GalleryComment) =
+              addTextToClipboard(comment.comment.parseAsHtml())
+
+            override suspend fun confirmBlock(commenter: String) {
+              awaitConfirmationOrCancel {
+                Text(text = stringResource(R.string.filter_the_commenter, commenter))
+              }
+            }
+
+            override fun rememberFilter(commenter: String) {
+              Filter(FilterMode.COMMENTER, commenter).remember()
+            }
+
+            override fun hideCommenter(commenter: String) {
+              comments =
+                comments.copy(comments = comments.comments.filterNot { it.user == commenter })
+            }
+
+            override fun loadDraft(comment: GalleryComment) {
+              userComment = TextFieldValue(AnnotatedString.fromHtml(comment.comment))
+              commentId = comment.id
+            }
+
+            override suspend fun castVote(comment: GalleryComment, up: Boolean) =
+              with(galleryDetail) {
+                EhEngine.voteComment(apiUid, apiKey, gid, token, comment.id, commentVote(up)).vote
+              }
+
+            override suspend fun reloadAll() = withIOContext { refreshComment(true) }
+
+            override suspend fun showVoteStatus(comment: GalleryComment) =
+              showCommentVoteStatus(comment.voteState!!)
+
+            override fun showLoadingMore() {
+              refreshing = true
+            }
+
+            override fun hideLoadingMore() {
+              refreshing = false
+            }
+
+            override fun showRefreshing() {
+              isRefreshing = true
+            }
+
+            override fun hideRefreshing() {
+              isRefreshing = false
+            }
+
+            override fun listUploads(author: String?) =
+              navigate(
+                ListUrlBuilder(
+                    mode = ListUrlBuilder.MODE_UPLOADER,
+                    keyword = author,
+                  )
+                  .asDst()
+              )
+
+            override fun shownIds() =
+              LongArray(comments.comments.size) { index -> comments.comments[index].id }
+
+            override suspend fun scrollTo(index: Int) = lazyListState.animateScrollToItem(index)
+
+            override fun openInReader(url: String) = jumpToReaderByPage(url, galleryDetail)
+
+            override fun openInApp(url: String) = navWithUrl(url)
+
+            override fun openInBrowser(url: String) = openBrowser(url)
+          },
+        scope = scope,
+      )
+    }
+    val animationProgress by
+      animateFloatMergePredictiveBackAsState(enable = commenting) {
+        controller.composerDismissed()
+      }
     val hasSignedIn by Settings.hasSignedIn.collectAsState()
+    val look =
+      remember(hasSignedIn, commenting, comments.hasMore) {
+        planCommentsLook(hasSignedIn, commenting, comments.hasMore)
+      }
     Scaffold(
       modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
       topBar = {
@@ -292,15 +415,9 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
         )
       },
       floatingActionButton = {
-        if (hasSignedIn && !commenting) {
+        if (look.offerReply) {
           FloatingActionButton(
-            onClick = {
-              if (commentId != -1L) {
-                commentId = -1L
-                userComment = TextFieldValue()
-              }
-              commenting = true
-            },
+            onClick = { controller.replyTapped() },
             modifier = Modifier.snackBarPadding(),
           ) {
             Icon(imageVector = Icons.AutoMirrored.Default.Reply, contentDescription = null)
@@ -310,19 +427,10 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
     ) { paddingValues ->
       val keylineMargin = dimensionResource(id = com.hippo.ehviewer.R.dimen.keyline_margin)
       var editTextMeasured by remember { mutableStateOf(MinimumContentPaddingEditText) }
-      var isRefreshing by remember { mutableStateOf(false) }
       val refreshState = rememberPullToRefreshState()
       PullToRefreshBox(
         isRefreshing = isRefreshing,
-        onRefresh = {
-          isRefreshing = true
-          launchIO {
-            runSuspendCatching {
-              refreshComment(true)
-            }
-            isRefreshing = false
-          }
-        },
+        onRefresh = { controller.pulled() },
         modifier = Modifier.imePadding().padding(top = paddingValues.calculateTopPadding()),
         state = refreshState,
         indicator = {
@@ -334,22 +442,12 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
         },
       ) {
         val additionalPadding =
-          if (commenting) {
-            editTextMeasured
-          } else {
-            if (!comments.hasMore) {
-              MinimumContentPaddingEditText
-            } else {
-              0.dp
-            }
+          when (look.padding) {
+            CommentsPadding.COMPOSER -> editTextMeasured
+            CommentsPadding.MINIMUM -> MinimumContentPaddingEditText
+            CommentsPadding.NONE -> 0.dp
           }
-        val voteUpSucceed = stringResource(R.string.vote_up_successfully)
-        val cancelVoteUpSucceed = stringResource(R.string.cancel_vote_up_successfully)
-        val voteDownSucceed = stringResource(R.string.vote_down_successfully)
-        val cancelVoteDownSucceed = stringResource(R.string.cancel_vote_down_successfully)
-        val voteFailed = stringResource(R.string.vote_failed)
         val layoutDirection = LocalLayoutDirection.current
-        val lazyListState = rememberLazyListState()
         LazyColumn(
           modifier = Modifier.fillMaxSize().padding(horizontal = keylineMargin),
           state = lazyListState,
@@ -365,78 +463,12 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
             items = comments.comments,
             key = { it.id },
           ) { item ->
-            suspend fun voteComment(comment: GalleryComment, isUp: Boolean) {
-              galleryDetail
-                .runSuspendCatching {
-                  EhEngine.voteComment(apiUid, apiKey, gid, token, comment.id, commentVote(isUp))
-                    .also {
-                      refreshComment(true)
-                    }
-                }
-                .onSuccess { result ->
-                  snackbar(
-                    when (commentVoteMessage(isUp, result.vote)) {
-                      CommentVoteMessage.VOTED_UP -> voteUpSucceed
-                      CommentVoteMessage.CANCELLED_UP -> cancelVoteUpSucceed
-                      CommentVoteMessage.VOTED_DOWN -> voteDownSucceed
-                      CommentVoteMessage.CANCELLED_DOWN -> cancelVoteDownSucceed
-                    }
-                  )
-                }
-                .onFailure {
-                  snackbar(voteFailed)
-                }
-            }
-
-            suspend fun doCommentAction(comment: GalleryComment) =
-              awaitSelectAction {
-                commentActions(comment).forEach { action ->
-                  when (action) {
-                    CommentAction.COPY ->
-                      onSelect(copyComment) {
-                        addTextToClipboard(comment.comment.parseAsHtml())
-                      }
-                    CommentAction.BLOCK -> onSelect(blockCommenter) { showFilterCommenter(comment) }
-                    CommentAction.EDIT ->
-                      onSelect(editComment) {
-                        userComment = TextFieldValue(AnnotatedString.fromHtml(comment.comment))
-                        commentId = comment.id
-                        commenting = true
-                      }
-                    CommentAction.VOTE_UP -> onSelect(voteUp) { voteComment(comment, true) }
-                    CommentAction.CANCEL_VOTE_UP ->
-                      onSelect(cancelVoteUp) { voteComment(comment, true) }
-                    CommentAction.VOTE_DOWN -> onSelect(voteDown) { voteComment(comment, false) }
-                    CommentAction.CANCEL_VOTE_DOWN ->
-                      onSelect(cancelVoteDown) { voteComment(comment, false) }
-                    CommentAction.VOTE_STATUS ->
-                      onSelect(checkVoteStatus) { showCommentVoteStatus(comment.voteState!!) }
-                  }
-                }
-              }()
-
             GalleryCommentCard(
               modifier = Modifier.thenIf(animateItems) { animateItem() },
               comment = item,
-              onUserClick = {
-                navigate(
-                  ListUrlBuilder(
-                      mode = ListUrlBuilder.MODE_UPLOADER,
-                      keyword = item.user,
-                    )
-                    .asDst()
-                )
-              },
-              onCardClick = { launch { doCommentAction(item) } },
-              onUrlClick = {
-                val ids = LongArray(comments.comments.size) { index -> comments.comments[index].id }
-                val index = commentAnchorIndex(it, ids)
-                if (index == NOT_COMMENT_ANCHOR) {
-                  if (!jumpToReaderByPage(it, galleryDetail)) if (!navWithUrl(it)) openBrowser(it)
-                } else if (index >= 0) {
-                  launch { lazyListState.animateScrollToItem(index) }
-                }
-              },
+              onUserClick = { controller.authorTapped(item) },
+              onCardClick = { controller.commentTapped(item) },
+              onUrlClick = { controller.linkTapped(it) },
               processComment = { c, ig -> processComment(c, ig) },
             )
           }
@@ -455,13 +487,7 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
                     CircularWavyProgressIndicator()
                   } else {
                     TextButton(
-                      onClick = {
-                        launchIO {
-                          refreshing = true
-                          runSuspendCatching { refreshComment(true) }
-                          refreshing = false
-                        }
-                      },
+                      onClick = { controller.moreTapped() },
                       shapes = ButtonDefaults.shapes(),
                       modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -521,7 +547,7 @@ fun AnimatedVisibilityScope.GalleryCommentsScreen(gid: Long, navigator: Destinat
               cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             )
             IconButton(
-              onClick = { launchIO { sendComment() } },
+              onClick = { controller.sendTapped() },
               shapes = IconButtonDefaults.shapes(),
               modifier = Modifier.align(Alignment.CenterVertically).padding(16.dp),
             ) {

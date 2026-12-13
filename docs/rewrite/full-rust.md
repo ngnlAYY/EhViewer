@@ -152,6 +152,14 @@ inventory](ui-parity.md) governs every screen.
   slice 21): when a pull is offered, and whether a pull reloads the list or
   loads again what failed. Only two flags reach Rust; Android keeps the
   load states and the list.
+- `eh_domain::screen::gallery_comments` runs the gallery comments (C5
+  slice 22): the reply button and the room below the comments, replying,
+  editing and posting with their messages, a comment's actions (copy, block
+  with its filter, edit, vote then reload, vote details), the more button,
+  the pull, an author's uploads and where a tapped link goes. Only flags
+  reach Rust; Android keeps the comments, the draft, the gallery, the
+  dialogs and the site's requests. `eh_domain::gallery_actions` still lists
+  a comment's actions, finds an anchor and words a vote's result.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -183,7 +191,8 @@ of steps each screen runs. Each screen gets baselines first, then its state.
 - Large screens, split: `GalleryListScreen` (quick searches moved in
   slice 16, the list query in slice 17 and paging in slice 18),
   `FavoritesScreen` (query moved in slice 19, selection and batch in slice
-  20, paging and the shared list's pull in slice 21), `GalleryCommentsScreen`,
+  20, paging and the shared list's pull in slice 21), `GalleryCommentsScreen`
+  (moved in slice 22),
   `CommonOperations` (download, favourite, remove and label actions shared
   by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
   then rating, archive and torrents, favourites, tag actions, previews),

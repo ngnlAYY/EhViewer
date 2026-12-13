@@ -27,6 +27,7 @@ mod favorites_screen;
 mod file_rules;
 mod filter_screen;
 mod gallery_actions;
+mod gallery_comments_screen;
 mod gallery_enrichment;
 mod gallery_filter;
 mod gallery_list;

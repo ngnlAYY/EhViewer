@@ -2415,6 +2415,60 @@ recorded before their steps move.
   second time with `--rerun` right after the test task; `spotlessCheck`
   and every bound lane.
 
+C5 slice 22: the gallery comments run in Rust. `GalleryCommentsScreen.kt`
+showed the reply button while signed in and not writing, and below the
+comments left room for the open composer, or the composer's smallest height
+once every comment showed. The reply button emptied a draft that edited a
+comment before it opened the composer, and back closed it. Sending closed
+the composer, cleared the focus and posted the draft; a post that went
+through emptied the draft, showed the comments the site sent back and said
+it was posted or edited, and a failed one kept the draft and said why. A
+tapped comment offered its actions: copy; block, for a comment with an
+author, once confirmed, which stored the filter, hid their comments and
+said so; edit, which loaded the comment into the draft and opened the
+composer; a vote, which voted, reloaded every comment and then said what
+the vote did, or that it failed when either step failed; the vote details.
+The more button and a pull reloaded every comment behind their indicators,
+a failed load changing nothing. An author's name listed their uploads. A
+tapped anchor scrolled to its comment, or did nothing when that comment was
+not listed; any other link opened the reader for this gallery's pages,
+else the app's screen for it, else the browser.
+- Contracts: `eh_domain::screen::gallery_comments` (V1, module
+  `galleryCommentsScreen`, new), stateless; a request may hold 1 KiB and
+  carries only flags: signed in, writing, more to load, editing, failed,
+  named, anchor and found. `eh_domain::gallery_actions` still lists a
+  comment's actions, finds an anchor's comment and words a vote's result.
+- Android: `GalleryCommentsController` runs the effects through
+  `GalleryCommentsSteps`; each tap starts its steps at once in the
+  screen's scope. A post, a vote and the reload after it report whether they
+  failed, and Rust plans what follows. `planCommentsLook` gives the reply
+  button and the room below the comments. Android keeps the comments, the
+  draft, the gallery, the dialogs, the clipboard, the filter store and the
+  site's requests; the post and the reloads run on the IO dispatcher, as the
+  original's post, more button and pull did.
+- Tests: Rust (9; a wire table of 35 cases; coverage 63/63 lines, 4/4
+  functions), `GalleryCommentsScreenBridgeTest` (7) and
+  `GalleryCommentsControllerTest` (17). The slice 22 baselines pass
+  unchanged through the host library. A negative check (in Rust, a vote
+  saying what it did without reloading and a reply keeping an edit's draft;
+  in the controller, an anchor to a missing comment opening the link; on
+  screen, blocking a commenter keeping only their comments) failed 3 Rust
+  tests, 1 controller test and 5 screenshot tests. Adds the JNI transport
+  and symbol, a host JNI smoke step and a coverage owner for
+  `gallery_comments`.
+- Failed attempt: core clippy rejected a Rust test helper that took a
+  request by value (`needless_pass_by_value`); it takes a reference now.
+- Still rendering only: how a comment shows its score and its last edit,
+  and the links it marks (`commentLinks`, already Rust's).
+- `GalleryCommentsScreen` has no steps left to move.
+- Checks: full unit tests (175 classes, 1060 tests, 0 failures), run
+  twice, the second time with `--rerun` right after the test task;
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the
+  twenty-three screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI, a release build, the other two ABIs and a device
+  run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
