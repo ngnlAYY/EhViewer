@@ -931,6 +931,27 @@ Evidence:
 Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
+Device run of C4 slices 4 to 7 (2026-12-13, with the operator's approval for
+this run):
+- Setup: the arm64 debug APK built for slice 7 (the code at `513fed269`) was
+  installed over `moe.tarsin.ehviewer.debug` on the 22127RK46C (Android 15,
+  API 35). It used whichever engine the debug app's setting selects; the
+  setting was not read.
+- Cold start: `MainActivity` started (`am start -W`: 1376 ms).
+- Network: the front gallery list loaded from e-hentai.org with thumbnails.
+  The first gallery's detail page loaded with its information, translated tags
+  and comments (screenshots checked). These went through the Rust exchange
+  plans, `EhRequestDefaults` and the `response` decision.
+- Logs: the app's logcat (pid 23619) shows three `EhRequest` requests. It has
+  no app exception, Rust failure, `NotLoggedInException` or
+  `InsufficientGpException`. Its error lines come from system components
+  (Zygote, FramePredict, ContentCatcher, LB). The crash buffer is empty.
+  Cookie values were neither read nor shown. The debug app was left running.
+- Not exercised: sign-in and its follow-up requests, the `WebView` sign-in
+  page, an avatar failure, a login bounce, the original-image, torrent,
+  archive and favorites requests, and any failed response that reaches the
+  session policy.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
