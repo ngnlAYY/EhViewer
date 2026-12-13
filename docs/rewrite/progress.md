@@ -1406,6 +1406,28 @@ list's hint.
   smoke tests and an `arm64-v8a` APK that exports the new symbol. Not run: CI
   and a device run.
 
+C5 slice 8 baselines: the search bar (`SearchBarScreen.kt`), which the
+history, favourites, downloads and gallery list screens embed, recorded before
+its state moves.
+- `SearchBarScreenScreenshotTest` renders the unchanged search bar around a
+  plain list with the real search database through the host library; each
+  test clears the searches it recorded. The tag index is a fake behind the
+  real `TagTranslationIndex`, set into `EhTagDatabase` by reflection (the
+  app downloads its data), so the tag lookups and their keywords are checked
+  too.
+- Nine baselines (`app/src/test/screenshots/search_bar/`): recent searches
+  (compact and expanded), a prefix with its searches and tags, a tag picked
+  in a local search (completes the last word) and in an online one (completes
+  what follows the last tag), a suggestion the embedding screen provides, a
+  picked search, and the delete confirmation and the list after it.
+- Three tests without a capture: an online search without a tag looks the
+  whole text up and a picked tag replaces it; a picked namespace leaves no
+  space; a search applies the normalized text and records it, and blank text
+  applies but records nothing.
+- Checks: recording twice gave the same images and verifying passed; full
+  unit tests (128 classes, 600 tests, 0 failures), `spotlessCheck` and every
+  bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
