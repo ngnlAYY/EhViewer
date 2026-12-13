@@ -2326,6 +2326,59 @@ their steps move.
   `--rerun` right after the test task; `spotlessCheck` and every bound
   lane.
 
+C5 slice 21: the favourites' paging and the shared list's pull run in
+Rust. `FavoritesViewModel.kt` paged the local favourites twenty at a time
+from the device: all of them, or those matching a keyword that was not
+blank. A cloud category paged by the site's links as the gallery lists do
+(a load before a page moved the query before its first gallery, a load
+after it past its last, a first load with a key started before it),
+dropped a gallery an earlier page of the same load had listed, and each
+page it loaded remembered the categories' names and counts and their
+total. `ui/main/GalleryList.kt`, which the gallery lists and the
+favourites share, offered a pull only once the list's reload had settled;
+a pull at the list's start asked the screen to reload, anywhere else it
+loaded again what had failed, and the indicator showed until neither a
+reload nor a load before the list ran.
+- Contracts: `eh_domain::screen::list_pull` (V1, module `listPull`, new),
+  stateless; a request may hold 1 KiB and carries only whether the reload
+  has settled or whether the list is at its start.
+  `eh_domain::screen::favorites` gains how a category pages, which local
+  favourites load and what a loaded cloud page does. Each cloud load moves
+  the query through `eh_domain::screen::list_paging` (by links), as the
+  gallery lists' loads have since slice 18.
+- Android: `FavoritesViewModel` builds the pager Rust picks and keeps the
+  paging configs, the database's sources, the site request and the
+  settings writes. `GalleryList` runs the pull's effects through
+  `PullSteps` with `pullList`, which starts them at once, as the original
+  set the indicator at once.
+- Tests: Rust (list pull 5, favourites 13; wire tables of 6 and 42 cases;
+  coverage 21/21 lines, 2/2 functions and 81/81 lines, 6/6 functions),
+  `ListPullBridgeTest` (5), `ListPullTest` (3), `FavoritesScreenBridgeTest`
+  (8) and `FavoritesControllerTest` (19). The slice 21 baselines, the
+  gallery list's paging, query and screen baselines and the favourites'
+  query and selection baselines pass unchanged through the host library.
+  A negative check (in Rust, a pull at the start retrying and a cloud
+  category keeping repeated galleries; in the view model, a load after a
+  page moving before it and a local search loading every favourite) failed
+  5 Rust tests and 10 screenshot tests (7 favourites paging, 2 gallery list
+  pulls, 1 favourites query). Adds the JNI transport and symbol, a host JNI
+  smoke step and a coverage owner for `list_pull`.
+- Failed attempt: the first `ListPullTest` checked the indicator right
+  after the loads settled, but `Dispatchers.Unconfined` queues the resumed
+  steps until the test's own frame ends. `pullList` now returns its job
+  and the test joins it.
+- Formatting: `GalleryList.kt` and `FavoritesViewModel.kt` still had the
+  original's four-space style. Touching them made `spotlessCheck` format
+  each whole file (the ratchet), so most of their diff is indentation.
+- `FavoritesScreen` has no steps left to move.
+- Checks: full unit tests (172 classes, 1006 tests, 0 failures), run
+  twice, the second time with `--rerun` right after the test task;
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the
+  twenty-two screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI, a release build, the other two ABIs and a
+  device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -141,11 +141,17 @@ inventory](ui-parity.md) governs every screen.
   go to, refresh, a pulled list and last page. Only the category and flags
   reach Rust; Android keeps the names, counts, query, favourites and list.
   Since slice 20 it also runs the selection's buttons, download, delete and
-  move; `eh_domain::favorite_batch` still plans each batch.
+  move; `eh_domain::favorite_batch` still plans each batch. Since slice 21
+  it also decides how a category pages, which local favourites load and
+  what a loaded cloud page does; cloud loads move through `list_paging`.
 - `eh_domain::screen::list_selection` selects a list's items (C5 slice 20):
   a tap, a long press, select all, the main action button and how a list
   shows while selecting. Only three flags reach Rust; Android keeps the
   items and the selection.
+- `eh_domain::screen::list_pull` runs the shared gallery list's pull (C5
+  slice 21): when a pull is offered, and whether a pull reloads the list or
+  loads again what failed. Only two flags reach Rust; Android keeps the
+  load states and the list.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -177,7 +183,7 @@ of steps each screen runs. Each screen gets baselines first, then its state.
 - Large screens, split: `GalleryListScreen` (quick searches moved in
   slice 16, the list query in slice 17 and paging in slice 18),
   `FavoritesScreen` (query moved in slice 19, selection and batch in slice
-  20; paging through `list_paging`, the shared list's pull), `GalleryCommentsScreen`,
+  20, paging and the shared list's pull in slice 21), `GalleryCommentsScreen`,
   `CommonOperations` (download, favourite, remove and label actions shared
   by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
   then rating, archive and torrents, favourites, tag actions, previews),

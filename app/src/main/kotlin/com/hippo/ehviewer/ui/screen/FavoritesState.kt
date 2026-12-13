@@ -113,6 +113,72 @@ internal fun planFavoritesFabs(category: Int, call: FavoritesCall = nativeFavori
   planFavorites(FavoritesRequest(action = FavoritesAction.FAB_SHOWN, category = category), call)
     .map { checkNotNull(FABS[it]) { "Unexpected favourites button $it" } }
 
+/**
+ * How the favourites page: the local ones from the device, a cloud category by the site's links.
+ */
+internal enum class FavoritesPaging {
+  LOCAL,
+  CLOUD,
+}
+
+/** How the favourites [paging], and whether a gallery an earlier page listed is dropped. */
+internal class FavoritesPager(val paging: FavoritesPaging, val dropRepeated: Boolean)
+
+/** How a list in [category] pages. Rust decides (`eh_domain::screen::favorites`). */
+internal fun planFavoritesPager(
+  category: Int,
+  call: FavoritesCall = nativeFavorites,
+): FavoritesPager {
+  val request = FavoritesRequest(action = FavoritesAction.PAGER_SHOWN, category = category)
+  val effects = planFavorites(request, call)
+  val local = FavoritesEffect.PAGE_LOCAL in effects
+  require(local != (FavoritesEffect.PAGE_CLOUD in effects)) { "Expected one kind of paging" }
+  return FavoritesPager(
+    paging = if (local) FavoritesPaging.LOCAL else FavoritesPaging.CLOUD,
+    dropRepeated = FavoritesEffect.DROP_REPEATED_GALLERIES in effects,
+  )
+}
+
+/** Which local favourites load. */
+internal enum class LocalFavorites {
+  ALL,
+  MATCHES,
+}
+
+/** Which local favourites load for a query with [keyword]. Rust decides; a blank one is none. */
+internal fun planLocalFavorites(keyword: String?, call: FavoritesCall = nativeFavorites) =
+  planFavorites(
+      FavoritesRequest(
+        action = FavoritesAction.LOCAL_SOURCE_CREATED,
+        keyed = !keyword.isNullOrBlank(),
+      ),
+      call,
+    )
+    .map {
+      when (it) {
+        FavoritesEffect.LOAD_ALL_LOCAL -> LocalFavorites.ALL
+        FavoritesEffect.LOAD_LOCAL_MATCHES -> LocalFavorites.MATCHES
+        else -> error("Unexpected local favourites $it")
+      }
+    }
+    .single()
+
+/**
+ * What a loaded cloud page does besides showing, as Rust plans it; [rememberCategories] keeps them.
+ */
+internal fun cloudPageLoaded(
+  rememberCategories: () -> Unit,
+  call: FavoritesCall = nativeFavorites,
+) {
+  for (effect in
+    planFavorites(FavoritesRequest(action = FavoritesAction.CLOUD_PAGE_LOADED), call)) {
+    when (effect) {
+      FavoritesEffect.REMEMBER_CATEGORIES -> rememberCategories()
+      else -> error("$effect is not a step")
+    }
+  }
+}
+
 /** The action buttons while galleries are selected, in the order they show. Rust picks them. */
 internal fun planFavoritesSelectionFabs(call: FavoritesCall = nativeFavorites) =
   planFavorites(FavoritesRequest(action = FavoritesAction.SELECTION_FAB_SHOWN), call).map {

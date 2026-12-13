@@ -352,6 +352,25 @@ class FavoritesControllerTest {
     }
 
   @Test
+  fun theLocalFavoritesPageFromTheDeviceAndACategoryByItsLinks() {
+    val local = planFavoritesPager(FAV_CAT_LOCAL, call)
+    assertEquals(FavoritesPaging.LOCAL to false, local.paging to local.dropRepeated)
+    for (category in listOf(FAV_CAT_ALL, 2)) {
+      val cloud = planFavoritesPager(category, call)
+      assertEquals(FavoritesPaging.CLOUD to true, cloud.paging to cloud.dropRepeated)
+    }
+    assertEquals(LocalFavorites.ALL, planLocalFavorites(null, call))
+    assertEquals(LocalFavorites.ALL, planLocalFavorites(" ", call))
+    assertEquals(LocalFavorites.MATCHES, planLocalFavorites("sample", call))
+  }
+
+  @Test
+  fun aLoadedCloudPageRemembersTheCategories() {
+    cloudPageLoaded(rememberCategories = { steps += "remember categories" }, call)
+    assertEquals(listOf("remember categories"), steps)
+  }
+
+  @Test
   fun anOutOfRangeCategoryIsRefused() {
     assertFailsWith<RustFailureException> {
       planFavoritesFabs(10, call)

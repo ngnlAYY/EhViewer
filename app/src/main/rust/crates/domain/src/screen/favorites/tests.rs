@@ -3,17 +3,18 @@ use crate::contracts::RustError;
 use std::fmt::Write as _;
 
 use FavoritesAction::{
-    CategoryPicked, DateChosen, DeleteConfirmed, DeletePlanned, DeleteTapped, DestinationPicked,
-    DownloadTapped, FabShown, GoToTapped, LastPageTapped, ListPulled, MovePlanned, MoveTapped,
-    QueryShown, RefreshTapped, SearchApplied, SearchBarToggled, SelectionFabShown, SheetShown,
-    ShuffleTapped,
+    CategoryPicked, CloudPageLoaded, DateChosen, DeleteConfirmed, DeletePlanned, DeleteTapped,
+    DestinationPicked, DownloadTapped, FabShown, GoToTapped, LastPageTapped, ListPulled,
+    LocalSourceCreated, MovePlanned, MoveTapped, PagerShown, QueryShown, RefreshTapped,
+    SearchApplied, SearchBarToggled, SelectionFabShown, SheetShown, ShuffleTapped,
 };
 use FavoritesEffect::{
-    ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, HideFab, JumpToOldest,
-    KeepPlaceOnRefresh, ListCategories, ListCloud, ListLocal, LoadCategory, NameCategory,
-    NameCloud, NameLocal, OfferDelete, OfferDownload, OfferGoTo, OfferLastPage, OfferMove,
-    OfferRefresh, OfferSelectAll, OfferShuffle, OpenRandomLocal, PickDate, PickDestination,
-    PlanDelete, PlanMove, RefreshList, RememberCategory, ResetPosition, RunBatch, SearchCategory,
+    ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, DropRepeatedGalleries, HideFab,
+    JumpToOldest, KeepPlaceOnRefresh, ListCategories, ListCloud, ListLocal, LoadAllLocal,
+    LoadCategory, LoadLocalMatches, NameCategory, NameCloud, NameLocal, OfferDelete, OfferDownload,
+    OfferGoTo, OfferLastPage, OfferMove, OfferRefresh, OfferSelectAll, OfferShuffle,
+    OpenRandomLocal, PageCloud, PageLocal, PickDate, PickDestination, PlanDelete, PlanMove,
+    RefreshList, RememberCategories, RememberCategory, ResetPosition, RunBatch, SearchCategory,
     SearchLocally, SeekDate, ShowFab, ShowSearchBar, TakeSelection, TitleName, TitleNameKeyword,
 };
 
@@ -238,6 +239,26 @@ fn a_move_lists_the_cloud_only_when_signed_in_and_runs_unless_it_changes_nothing
 }
 
 #[test]
+fn the_local_favourites_page_from_the_device_and_a_cloud_category_by_its_links() {
+    assert_eq!(effects(&in_category(PagerShown, LOCAL)), vec![PageLocal]);
+    for category in [ALL, 0, 9] {
+        assert_eq!(
+            effects(&in_category(PagerShown, category)),
+            vec![PageCloud, DropRepeatedGalleries]
+        );
+    }
+    assert_eq!(effects(&request(LocalSourceCreated)), vec![LoadAllLocal]);
+    assert_eq!(
+        effects(&FavoritesRequest {
+            keyed: true,
+            ..request(LocalSourceCreated)
+        }),
+        vec![LoadLocalMatches]
+    );
+    assert_eq!(effects(&request(CloudPageLoaded)), vec![RememberCategories]);
+}
+
+#[test]
 fn a_request_carries_only_the_facts_its_step_reads() {
     assert!(rejected(&FavoritesRequest {
         version: 2,
@@ -263,6 +284,13 @@ fn a_request_carries_only_the_facts_its_step_reads() {
     assert!(rejected(&refreshing(DeleteConfirmed)));
     assert!(rejected(&signed_in(DestinationPicked)));
     assert!(rejected(&in_category(DeleteTapped, LOCAL)));
+    assert!(rejected(&request(PagerShown)));
+    assert!(rejected(&in_category(PagerShown, 10)));
+    assert!(rejected(&in_category(LocalSourceCreated, LOCAL)));
+    assert!(rejected(&FavoritesRequest {
+        keyed: true,
+        ..request(CloudPageLoaded)
+    }));
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -318,6 +346,18 @@ fn wire_cases() -> Vec<(&'static str, FavoritesRequest)> {
         ("destinationPicked", request(DestinationPicked)),
         ("movePlanned", refreshing(MovePlanned)),
         ("moveChangesNothing", request(MovePlanned)),
+        ("pagerLocal", in_category(PagerShown, LOCAL)),
+        ("pagerCloud", in_category(PagerShown, ALL)),
+        ("pagerCategory", in_category(PagerShown, 2)),
+        ("localAll", request(LocalSourceCreated)),
+        (
+            "localMatches",
+            FavoritesRequest {
+                keyed: true,
+                ..request(LocalSourceCreated)
+            },
+        ),
+        ("cloudPageLoaded", request(CloudPageLoaded)),
         (
             "badVersion",
             FavoritesRequest {
@@ -328,6 +368,7 @@ fn wire_cases() -> Vec<(&'static str, FavoritesRequest)> {
         ("badCategory", in_category(FabShown, 10)),
         ("badFact", in_category(RefreshTapped, ALL)),
         ("badRefresh", refreshing(DeleteConfirmed)),
+        ("badPager", request(PagerShown)),
     ]
 }
 

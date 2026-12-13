@@ -8,13 +8,16 @@ import com.hippo.ehviewer.bridge.screen.FavoritesEffect.CLEAR_SELECTION
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.CLOSE_SHEET
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.CONFIRM_DELETE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.DOWNLOAD_SELECTION
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.DROP_REPEATED_GALLERIES
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.HIDE_FAB
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.JUMP_TO_OLDEST
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.KEEP_PLACE_ON_REFRESH
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LIST_CATEGORIES
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LIST_CLOUD
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LIST_LOCAL
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LOAD_ALL_LOCAL
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LOAD_CATEGORY
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LOAD_LOCAL_MATCHES
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.NAME_CATEGORY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.NAME_CLOUD
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.NAME_LOCAL
@@ -27,11 +30,14 @@ import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_REFRESH
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_SELECT_ALL
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_SHUFFLE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OPEN_RANDOM_LOCAL
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PAGE_CLOUD
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PAGE_LOCAL
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PICK_DATE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PICK_DESTINATION
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PLAN_DELETE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PLAN_MOVE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.REFRESH_LIST
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.REMEMBER_CATEGORIES
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.REMEMBER_CATEGORY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.RESET_POSITION
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.RUN_BATCH
@@ -61,7 +67,7 @@ class FavoritesScreenBridgeTest {
 
   @Test
   fun kotlinEncodesEveryTableRequestAsRustDoes() {
-    assertEquals(35, wire.names.size)
+    assertEquals(42, wire.names.size)
     for (name in wire.names) {
       assertEquals(wire.request(name), rustCbor.encodeToByteArray(decoded(name)).hex(), name)
     }
@@ -142,8 +148,18 @@ class FavoritesScreenBridgeTest {
   }
 
   @Test
+  fun theLocalFavoritesPageFromTheDeviceAndACategoryByItsLinks() {
+    assertEquals(listOf(PAGE_LOCAL), effects("pagerLocal"))
+    assertEquals(listOf(PAGE_CLOUD, DROP_REPEATED_GALLERIES), effects("pagerCloud"))
+    assertEquals(listOf(PAGE_CLOUD, DROP_REPEATED_GALLERIES), effects("pagerCategory"))
+    assertEquals(listOf(LOAD_ALL_LOCAL), effects("localAll"))
+    assertEquals(listOf(LOAD_LOCAL_MATCHES), effects("localMatches"))
+    assertEquals(listOf(REMEMBER_CATEGORIES), effects("cloudPageLoaded"))
+  }
+
+  @Test
   fun rustRejectionsBecomeFailures() {
-    for (name in listOf("badVersion", "badCategory", "badFact", "badRefresh")) {
+    for (name in listOf("badVersion", "badCategory", "badFact", "badRefresh", "badPager")) {
       assertFailsWith<RustFailureException>(name) { effects(name) }
     }
   }

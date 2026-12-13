@@ -74,6 +74,15 @@ internal enum class FavoritesAction {
 
   /** The move's batch was planned. */
   @SerialName("movePlanned") MOVE_PLANNED,
+
+  /** The list's pages are set up for a category. */
+  @SerialName("pagerShown") PAGER_SHOWN,
+
+  /** The local favourites' pages load again. */
+  @SerialName("localSourceCreated") LOCAL_SOURCE_CREATED,
+
+  /** A cloud page loaded. */
+  @SerialName("cloudPageLoaded") CLOUD_PAGE_LOADED,
 }
 
 /** V1 request: each action carries only the facts its step reads. */
@@ -207,6 +216,24 @@ internal enum class FavoritesEffect {
 
   /** Run the planned batch on the taken galleries; a failure shows and the steps go on. */
   @SerialName("runBatch") RUN_BATCH,
+
+  /** Page the local favourites from the device, twenty at a time. */
+  @SerialName("pageLocal") PAGE_LOCAL,
+
+  /** Page the cloud favourites by the site's links. */
+  @SerialName("pageCloud") PAGE_CLOUD,
+
+  /** Drop a gallery an earlier page of the same load listed. */
+  @SerialName("dropRepeatedGalleries") DROP_REPEATED_GALLERIES,
+
+  /** Load every local favourite. */
+  @SerialName("loadAllLocal") LOAD_ALL_LOCAL,
+
+  /** Load the local favourites that match the keyword. */
+  @SerialName("loadLocalMatches") LOAD_LOCAL_MATCHES,
+
+  /** Remember the loaded categories' names and counts, and their total as the cloud's count. */
+  @SerialName("rememberCategories") REMEMBER_CATEGORIES,
 }
 
 /** V1 answer: the effects to run in order. */

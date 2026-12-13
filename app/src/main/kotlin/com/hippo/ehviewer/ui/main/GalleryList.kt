@@ -56,7 +56,6 @@ import com.ehviewer.core.ui.component.FastScrollLazyVerticalGrid
 import com.ehviewer.core.ui.component.FastScrollLazyVerticalStaggeredGrid
 import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.big.SadAndroid
-import com.ehviewer.core.util.launch
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.exception.NoHitsFoundException
 import com.hippo.ehviewer.coil.PrefetchAround
@@ -71,176 +70,205 @@ import kotlinx.coroutines.flow.first
 @Composable
 context(_: CoroutineScope, _: Context)
 fun GalleryList(
-    modifier: Modifier = Modifier,
-    data: LazyPagingItems<BaseGalleryInfo>,
-    contentModifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues.Zero,
-    listMode: Int,
-    detailListState: LazyGridState = rememberLazyGridState(),
-    detailItemContent: @Composable (LazyGridItemScope.(BaseGalleryInfo) -> Unit),
-    thumbListState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
-    thumbItemContent: @Composable (LazyStaggeredGridItemScope.(BaseGalleryInfo) -> Unit),
-    searchBarOffsetY: () -> Int,
-    scrollToTopOnRefresh: Boolean = true,
-    onRefresh: () -> Unit,
-    onLoading: () -> Unit,
+  modifier: Modifier = Modifier,
+  data: LazyPagingItems<BaseGalleryInfo>,
+  contentModifier: Modifier = Modifier,
+  contentPadding: PaddingValues = PaddingValues.Zero,
+  listMode: Int,
+  detailListState: LazyGridState = rememberLazyGridState(),
+  detailItemContent: @Composable (LazyGridItemScope.(BaseGalleryInfo) -> Unit),
+  thumbListState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+  thumbItemContent: @Composable (LazyStaggeredGridItemScope.(BaseGalleryInfo) -> Unit),
+  searchBarOffsetY: () -> Int,
+  scrollToTopOnRefresh: Boolean = true,
+  onRefresh: () -> Unit,
+  onLoading: () -> Unit,
 ) {
-    val marginH = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h)
-    val marginV = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)
+  val marginH = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h)
+  val marginV = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)
 
-    var isRefreshing by remember { mutableStateOf(false) }
-    val refreshState = rememberPullToRefreshState()
-    Box(
-        modifier = modifier.pullToRefresh(
-            isRefreshing = isRefreshing,
-            state = refreshState,
-            enabled = data.loadState.refresh is LoadState.NotLoading,
-        ) {
-            isRefreshing = true
-            launch {
-                if (data.loadState.prepend.endOfPaginationReached) {
-                    onRefresh()
-                } else {
-                    data.retry()
-                }
-                snapshotFlow { data.loadState }.drop(1).first { state ->
+  var isRefreshing by remember { mutableStateOf(false) }
+  val refreshState = rememberPullToRefreshState()
+  val settled = data.loadState.refresh is LoadState.NotLoading
+  val pullOffered = remember(settled) { planPullOffered(settled) }
+  val scope = contextOf<CoroutineScope>()
+  Box(
+    modifier =
+      modifier.pullToRefresh(
+        isRefreshing = isRefreshing,
+        state = refreshState,
+        enabled = pullOffered,
+      ) {
+        pullList(
+          scope,
+          atStart = data.loadState.prepend.endOfPaginationReached,
+          steps =
+            object : PullSteps {
+              override fun showRefreshing() {
+                isRefreshing = true
+              }
+
+              override fun reload() = onRefresh()
+
+              override fun retryFailed() = data.retry()
+
+              override suspend fun awaitLoads() {
+                snapshotFlow { data.loadState }
+                  .drop(1)
+                  .first { state ->
                     state.prepend !is LoadState.Loading && state.refresh !is LoadState.Loading
-                }
+                  }
+              }
+
+              override fun hideRefreshing() {
                 isRefreshing = false
-            }
-        },
-    ) {
-        val showLoadStateIndicator = when (val state = data.loadState.append) {
-            LoadState.Loading -> true
-            is LoadState.Error -> state.error !is NoHitsFoundException
-            is LoadState.NotLoading -> false
-        }
-        if (listMode == 0) {
-            val columnWidth by collectDetailSizeAsState()
-            FastScrollLazyVerticalGrid(
-                columns = GridCells.Adaptive(columnWidth),
-                modifier = contentModifier.fillMaxSize(),
-                state = detailListState,
-                contentPadding = contentPadding + PaddingValues(marginH, marginV),
-                verticalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
-            ) {
-                items(
-                    count = data.itemCount,
-                    key = data.itemKey(key = { item -> item.gid }),
-                    contentType = data.itemContentType(),
-                ) { index ->
-                    val info = data[index]
-                    if (info != null) {
-                        detailItemContent(info)
-                        PrefetchAround(data, index, 5) { imageRequest(it) }
-                    }
-                }
-                if (showLoadStateIndicator) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        LoadStateIndicator(state = data.loadState.append) {
-                            data.retry()
-                        }
-                    }
-                }
-            }
-        } else {
-            val gridInterval = dimensionResource(com.hippo.ehviewer.R.dimen.gallery_grid_interval)
-            val thumbColumns by Settings.thumbColumns.collectAsState()
-            FastScrollLazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(thumbColumns),
-                modifier = contentModifier.fillMaxSize(),
-                state = thumbListState,
-                contentPadding = contentPadding + PaddingValues(marginH, marginV),
-                verticalItemSpacing = gridInterval,
-                horizontalArrangement = Arrangement.spacedBy(gridInterval),
-            ) {
-                items(
-                    count = data.itemCount,
-                    key = data.itemKey(key = { item -> item.gid }),
-                    contentType = data.itemContentType(),
-                ) { index ->
-                    val info = data[index]
-                    if (info != null) {
-                        thumbItemContent(info)
-                        PrefetchAround(data, index, 10) { imageRequest(it) }
-                    }
-                }
-                if (showLoadStateIndicator) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        LoadStateIndicator(state = data.loadState.append) {
-                            data.retry()
-                        }
-                    }
-                }
-            }
-        }
-
-        when (val state = data.loadState.refresh) {
-            is LoadState.Loading -> if (!isRefreshing && scrollToTopOnRefresh) {
-                LaunchedEffect(Unit) {
-                    onLoading()
-                }
-                LaunchedEffect(Unit) {
-                    if (listMode == 0) {
-                        detailListState.scrollToItem(0)
-                    } else {
-                        thumbListState.scrollToItem(0)
-                    }
-                }
-                Surface {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularWavyProgressIndicator()
-                    }
-                }
-            }
-            is LoadState.Error -> {
-                Surface {
-                    ErrorTip(
-                        modifier = Modifier.widthIn(max = 228.dp).clip(ShapeDefaults.Small).clickable { data.retry() },
-                        text = state.error.displayString(),
-                    )
-                }
-            }
-            is LoadState.NotLoading -> if (data.itemCount == 0) {
-                // Only for local favorites as empty gallery lists from network are treated as error
-                ErrorTip(modifier = Modifier.widthIn(max = 228.dp), text = stringResource(id = R.string.gallery_list_empty_hit))
-            }
-        }
-
-        PullToRefreshDefaults.LoadingIndicator(
-            state = refreshState,
-            isRefreshing = isRefreshing,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = contentPadding.calculateTopPadding())
-                .offset { IntOffset(0, searchBarOffsetY()) },
+              }
+            },
         )
+      }
+  ) {
+    val showLoadStateIndicator =
+      when (val state = data.loadState.append) {
+        LoadState.Loading -> true
+        is LoadState.Error -> state.error !is NoHitsFoundException
+        is LoadState.NotLoading -> false
+      }
+    if (listMode == 0) {
+      val columnWidth by collectDetailSizeAsState()
+      FastScrollLazyVerticalGrid(
+        columns = GridCells.Adaptive(columnWidth),
+        modifier = contentModifier.fillMaxSize(),
+        state = detailListState,
+        contentPadding = contentPadding + PaddingValues(marginH, marginV),
+        verticalArrangement =
+          Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
+        horizontalArrangement =
+          Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
+      ) {
+        items(
+          count = data.itemCount,
+          key = data.itemKey(key = { item -> item.gid }),
+          contentType = data.itemContentType(),
+        ) { index ->
+          val info = data[index]
+          if (info != null) {
+            detailItemContent(info)
+            PrefetchAround(data, index, 5) { imageRequest(it) }
+          }
+        }
+        if (showLoadStateIndicator) {
+          item(span = { GridItemSpan(maxLineSpan) }) {
+            LoadStateIndicator(state = data.loadState.append) {
+              data.retry()
+            }
+          }
+        }
+      }
+    } else {
+      val gridInterval = dimensionResource(com.hippo.ehviewer.R.dimen.gallery_grid_interval)
+      val thumbColumns by Settings.thumbColumns.collectAsState()
+      FastScrollLazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(thumbColumns),
+        modifier = contentModifier.fillMaxSize(),
+        state = thumbListState,
+        contentPadding = contentPadding + PaddingValues(marginH, marginV),
+        verticalItemSpacing = gridInterval,
+        horizontalArrangement = Arrangement.spacedBy(gridInterval),
+      ) {
+        items(
+          count = data.itemCount,
+          key = data.itemKey(key = { item -> item.gid }),
+          contentType = data.itemContentType(),
+        ) { index ->
+          val info = data[index]
+          if (info != null) {
+            thumbItemContent(info)
+            PrefetchAround(data, index, 10) { imageRequest(it) }
+          }
+        }
+        if (showLoadStateIndicator) {
+          item(span = StaggeredGridItemSpan.FullLine) {
+            LoadStateIndicator(state = data.loadState.append) {
+              data.retry()
+            }
+          }
+        }
+      }
     }
+
+    when (val state = data.loadState.refresh) {
+      is LoadState.Loading ->
+        if (!isRefreshing && scrollToTopOnRefresh) {
+          LaunchedEffect(Unit) {
+            onLoading()
+          }
+          LaunchedEffect(Unit) {
+            if (listMode == 0) {
+              detailListState.scrollToItem(0)
+            } else {
+              thumbListState.scrollToItem(0)
+            }
+          }
+          Surface {
+            Box(
+              modifier = Modifier.fillMaxSize(),
+              contentAlignment = Alignment.Center,
+            ) {
+              CircularWavyProgressIndicator()
+            }
+          }
+        }
+      is LoadState.Error -> {
+        Surface {
+          ErrorTip(
+            modifier =
+              Modifier.widthIn(max = 228.dp).clip(ShapeDefaults.Small).clickable { data.retry() },
+            text = state.error.displayString(),
+          )
+        }
+      }
+      is LoadState.NotLoading ->
+        if (data.itemCount == 0) {
+          // Only for local favorites as empty gallery lists from network are treated as error
+          ErrorTip(
+            modifier = Modifier.widthIn(max = 228.dp),
+            text = stringResource(id = R.string.gallery_list_empty_hit),
+          )
+        }
+    }
+
+    PullToRefreshDefaults.LoadingIndicator(
+      state = refreshState,
+      isRefreshing = isRefreshing,
+      modifier =
+        Modifier.align(Alignment.TopCenter)
+          .padding(top = contentPadding.calculateTopPadding())
+          .offset { IntOffset(0, searchBarOffsetY()) },
+    )
+  }
 }
 
 @Composable
 fun ErrorTip(modifier: Modifier = Modifier, text: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
+  Box(
+    modifier = Modifier.fillMaxSize(),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      modifier = modifier,
+      horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            modifier = modifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = EhIcons.Big.Default.SadAndroid,
-                contentDescription = null,
-                modifier = Modifier.padding(16.dp).size(120.dp),
-                tint = MaterialTheme.colorScheme.tertiary,
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-            )
-        }
+      Icon(
+        imageVector = EhIcons.Big.Default.SadAndroid,
+        contentDescription = null,
+        modifier = Modifier.padding(16.dp).size(120.dp),
+        tint = MaterialTheme.colorScheme.tertiary,
+      )
+      Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        textAlign = TextAlign.Center,
+      )
     }
+  }
 }

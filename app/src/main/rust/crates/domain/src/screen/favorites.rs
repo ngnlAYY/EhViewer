@@ -27,6 +27,13 @@
 //! the batch from the list's category to the picked one and, unless the
 //! batch changes nothing, runs it and reloads the list.
 //!
+//! The local favourites page twenty at a time from the device: all of them,
+//! or those matching a keyword that is not blank. A cloud category pages by
+//! the site's links (`screen::list_paging`) and drops a gallery an earlier
+//! page listed, as the site lists one twice when the favourites move while
+//! they are paged; each page it loads remembers the categories' names and
+//! counts.
+//!
 //! Nothing is kept between steps: each request carries the facts its step
 //! reads. The names, the query, the favourites and the list stay on
 //! Android.
@@ -99,6 +106,13 @@ pub enum FavoritesAction {
     /// The move's batch was planned; `refresh` says whether it reloads the
     /// list, which it does unless it changes nothing.
     MovePlanned,
+    /// The list's pages are set up for `category`.
+    PagerShown,
+    /// The local favourites' pages load again; `keyed` says whether the
+    /// query has a keyword that is not blank.
+    LocalSourceCreated,
+    /// A cloud page loaded.
+    CloudPageLoaded,
 }
 
 /// A V1 request.
@@ -113,10 +127,11 @@ pub struct FavoritesRequest {
     pub version: u8,
     /// What happened.
     pub action: FavoritesAction,
-    /// `queryShown`, `fabShown`: the list's category.
+    /// `queryShown`, `fabShown`, `pagerShown`: the list's category.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<i32>,
-    /// `queryShown`: whether the query has a keyword that is not blank.
+    /// `queryShown`, `localSourceCreated`: whether the query has a keyword
+    /// that is not blank.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keyed: bool,
     /// `sheetShown`, `moveTapped`: whether the user is signed in.
@@ -216,6 +231,19 @@ pub enum FavoritesEffect {
     /// Run the planned batch on the taken galleries; a failure shows and
     /// the steps go on.
     RunBatch,
+    /// Page the local favourites from the device, twenty at a time.
+    PageLocal,
+    /// Page the cloud favourites by the site's links.
+    PageCloud,
+    /// Drop a gallery an earlier page of the same load listed.
+    DropRepeatedGalleries,
+    /// Load every local favourite.
+    LoadAllLocal,
+    /// Load the local favourites that match the keyword.
+    LoadLocalMatches,
+    /// Remember the loaded categories' names and counts, and their total as
+    /// the cloud's count.
+    RememberCategories,
 }
 
 /// A V1 answer.
@@ -242,14 +270,15 @@ pub fn build_envelope(request: &FavoritesRequest) -> ApiEnvelope<FavoritesPlan> 
 /// Whether `request` carries only the facts its action reads.
 fn carries_only_its_facts(request: &FavoritesRequest) -> bool {
     use FavoritesAction::{
-        DeletePlanned, FabShown, MovePlanned, MoveTapped, QueryShown, SearchBarToggled, SheetShown,
+        DeletePlanned, FabShown, LocalSourceCreated, MovePlanned, MoveTapped, PagerShown,
+        QueryShown, SearchBarToggled, SheetShown,
     };
     let action = request.action;
-    let category_read = matches!(action, QueryShown | FabShown);
+    let category_read = matches!(action, QueryShown | FabShown | PagerShown);
     request.category.map_or(!category_read, |category| {
         category_read
             && (category == LOCAL || category == ALL || CLOUD_CATEGORIES.contains(&category))
-    }) && (action == QueryShown || !request.keyed)
+    }) && (matches!(action, QueryShown | LocalSourceCreated) || !request.keyed)
         && (matches!(action, SheetShown | MoveTapped) || !request.signed_in)
         && (action == SearchBarToggled || !request.expanded)
         && (matches!(action, DeletePlanned | MovePlanned) || !request.refresh)
@@ -258,11 +287,12 @@ fn carries_only_its_facts(request: &FavoritesRequest) -> bool {
 fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
     use FavoritesAction as Action;
     use FavoritesEffect::{
-        ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, HideFab, JumpToOldest,
-        ListCategories, ListCloud, ListLocal, LoadCategory, OfferDelete, OfferDownload, OfferMove,
-        OfferSelectAll, OpenRandomLocal, PickDate, PickDestination, PlanDelete, PlanMove,
-        RefreshList, RememberCategory, ResetPosition, RunBatch, SearchCategory, SeekDate, ShowFab,
-        TakeSelection,
+        ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, DropRepeatedGalleries,
+        HideFab, JumpToOldest, ListCategories, ListCloud, ListLocal, LoadAllLocal, LoadCategory,
+        LoadLocalMatches, OfferDelete, OfferDownload, OfferMove, OfferSelectAll, OpenRandomLocal,
+        PageCloud, PageLocal, PickDate, PickDestination, PlanDelete, PlanMove, RefreshList,
+        RememberCategories, RememberCategory, ResetPosition, RunBatch, SearchCategory, SeekDate,
+        ShowFab, TakeSelection,
     };
     if request.version != API_VERSION || !carries_only_its_facts(request) {
         return None;
@@ -304,6 +334,11 @@ fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
         Action::DestinationPicked => vec![TakeSelection, PlanMove],
         // A move that changes nothing runs nothing.
         Action::MovePlanned => Vec::new(),
+        Action::PagerShown if request.category? == LOCAL => vec![PageLocal],
+        Action::PagerShown => vec![PageCloud, DropRepeatedGalleries],
+        Action::LocalSourceCreated if request.keyed => vec![LoadLocalMatches],
+        Action::LocalSourceCreated => vec![LoadAllLocal],
+        Action::CloudPageLoaded => vec![RememberCategories],
     };
     Some(FavoritesPlan { effects })
 }

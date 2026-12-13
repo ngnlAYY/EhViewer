@@ -29,57 +29,85 @@ import kotlinx.coroutines.sync.withLock
 import moe.tarsin.coroutines.runSuspendCatching
 
 class FavoritesViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
-    private val mutex = Mutex()
+  private val mutex = Mutex()
 
-    val urlBuilder by savedStateHandle.saved(MutableStateSerializer()) {
-        mutableStateOf(FavListUrlBuilder(favCat = Settings.recentFavCat))
+  val urlBuilder by
+    savedStateHandle.saved(MutableStateSerializer()) {
+      mutableStateOf(FavListUrlBuilder(favCat = Settings.recentFavCat))
     }
 
-    val localFavCount = EhDB.localFavCount
+  val localFavCount = EhDB.localFavCount
 
-    val data = snapshotFlow { urlBuilder.value.isLocal }.flatMapLatest { isLocalFav ->
-        if (isLocalFav) {
-            Pager(PagingConfig(20, jumpThreshold = 40)) {
-                val keywordNow = urlBuilder.value.keyword.orEmpty()
-                if (keywordNow.isBlank()) {
-                    EhDB.localFavLazyList
-                } else {
-                    EhDB.searchLocalFav(keywordNow)
-                }
-            }.flow.map { data -> data.map<_, BaseGalleryInfo> { it } }
-        } else {
-            Pager(PagingConfig(DEFAULT_PAGE_SIZE, prefetchDistance = 20)) {
-                object : PagingSource<String, BaseGalleryInfo>() {
-                    override fun getRefreshKey(state: PagingState<String, BaseGalleryInfo>): String? = null
-                    override suspend fun load(params: LoadParams<String>) = withIOContext {
-                        val url = mutex.withLock {
-                            with(urlBuilder.value) {
-                                when (params) {
-                                    is LoadParams.Prepend -> setIndex(params.key, isNext = false)
-                                    is LoadParams.Append -> setIndex(params.key, isNext = true)
-                                    is LoadParams.Refresh -> params.key?.let { setIndex(it, false) }
-                                }
-                                build()
-                            }
+  // Rust decides how the list pages (`eh_domain::screen::favorites`) and where each cloud load
+  // moves the query (`eh_domain::screen::list_paging`).
+  val data = snapshotFlow {
+    urlBuilder.value.isLocal
+  }
+    .flatMapLatest {
+      val pager = planFavoritesPager(urlBuilder.value.favCat)
+      when (pager.paging) {
+        FavoritesPaging.LOCAL ->
+          Pager(PagingConfig(20, jumpThreshold = 40)) {
+              val keyword = urlBuilder.value.keyword
+              when (planLocalFavorites(keyword)) {
+                LocalFavorites.ALL -> EhDB.localFavLazyList
+                LocalFavorites.MATCHES -> EhDB.searchLocalFav(keyword.orEmpty())
+              }
+            }
+            .flow
+            .map { data -> data.map<_, BaseGalleryInfo> { it } }
+        FavoritesPaging.CLOUD ->
+          Pager(PagingConfig(DEFAULT_PAGE_SIZE, prefetchDistance = 20)) {
+              object : PagingSource<String, BaseGalleryInfo>() {
+                override fun getRefreshKey(state: PagingState<String, BaseGalleryInfo>): String? =
+                  null
+
+                override suspend fun load(params: LoadParams<String>) = withIOContext {
+                  val url = mutex.withLock {
+                    with(urlBuilder.value) {
+                      val links =
+                        moveForLoad(params.load, params.key, numbered = false, pageSteps())
+                      check(links == PageLinks.LINKED) { "Favourites pages are linked" }
+                      build()
+                    }
+                  }
+                  runSuspendCatching {
+                    EhEngine.getFavorites(url)
+                  }
+                    .foldToLoadResult { result ->
+                      cloudPageLoaded(
+                        rememberCategories = {
+                          Settings.favCat = result.catArray.toTypedArray()
+                          Settings.favCount = result.countArray.toIntArray()
+                          Settings.favCloudCount = result.countArray.sum()
                         }
-                        runSuspendCatching {
-                            EhEngine.getFavorites(url)
-                        }.foldToLoadResult { result ->
-                            Settings.favCat = result.catArray.toTypedArray()
-                            Settings.favCount = result.countArray.toIntArray()
-                            Settings.favCloudCount = result.countArray.sum()
-                            LoadResult.Page(result.galleryInfoList, result.prev, result.next)
-                        }
+                      )
+                      LoadResult.Page(result.galleryInfoList, result.prev, result.next)
                     }
                 }
-            }.flow.map { data ->
-                // https://github.com/FooIbar/EhViewer/issues/1190
-                // Workaround for duplicate items when sorting by favorited time
-                val gidSet = MutableLongSet(DEFAULT_PAGE_SIZE)
-                data.filter { gidSet.add(it.gid) }
+              }
             }
-        }
-    }.cachedIn(viewModelScope)
+            .flow
+            .map { data ->
+              if (!pager.dropRepeated) return@map data
+              // https://github.com/FooIbar/EhViewer/issues/1190
+              // Workaround for duplicate items when sorting by favorited time
+              val gidSet = MutableLongSet(DEFAULT_PAGE_SIZE)
+              data.filter { gidSet.add(it.gid) }
+            }
+      }
+    }
+    .cachedIn(viewModelScope)
 }
+
+/** The page steps of the favourites' query, which the site pages only by its links. */
+private fun FavListUrlBuilder.pageSteps() =
+  object : ListPageSteps {
+    override fun goToPage(page: Int) = error("Favourites pages are not numbered")
+
+    override fun indexBefore(key: String) = setIndex(key, isNext = false)
+
+    override fun indexAfter(key: String) = setIndex(key, isNext = true)
+  }
 
 private const val DEFAULT_PAGE_SIZE = 50
