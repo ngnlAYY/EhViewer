@@ -830,6 +830,63 @@ Evidence:
 Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
+C4 slice 6: Rust makes the sign-in flow's decisions around the session
+lifecycle. `eh_domain::session::sign_in` answers four kinds:
+- `followUp`: the requests that follow a sign-in. They are the profile,
+  `news.php` (for the `star` cookie), `uconfig.php` on e-hentai with a cookie
+  flush, and `uconfig.php` on exhentai with a flush. The exhentai request is
+  the probe: whether it succeeds picks the site, so its failure is not logged.
+- `authentication`: the profile's display name wins over the name the password
+  response gave; a successful probe selects exhentai, otherwise e-hentai.
+- `webViewPage`: once the page stopped loading and no completion is in flight,
+  a Cloudflare clearance turns "Desktop site" off and the identity cookies
+  complete the sign-in.
+- `avatarFailure`: only an HTTP 404 for the avatar refreshes the profile.
+
+Android side:
+- `postLogin` runs the planned steps at once through `followUpSignIn` and
+  commits Rust's answer. As before, a failed step does not fail the sign-in.
+- `SessionAuthentication.effectiveUsername` is gone; the controller stores the
+  name Rust chose.
+- `WebViewSignInScreen` passes the page state and the cookie store's findings.
+  It now reads the cookie store on every loading change, not only on finished
+  pages. `AvatarIcon` passes the failed response's status.
+- `eh_ffi` adds `nativeSignInFlowV1` (64 KiB request, 1 MiB response).
+- `SignInScreen`'s form checks stay in Kotlin for C5, where the screen's state
+  moves to `native/crates/ehviewer-signin`'s state machine. The SignIn
+  baseline (`SUPPORTED_KOTLIN`), `material-source.json` and the secure-text
+  binding bind that file by hash and line, so it will be rebound once, with
+  review. A first version of this slice moved the checks, found those
+  bindings, and was reverted.
+
+Evidence:
+- Rust: 7 `session::sign_in` tests. `crates/domain/test_data/sign_in_flow_wire.tsv`
+  holds 14 requests and Rust's envelopes. `check_http_coverage.py` adds the
+  owner (60/60 lines, 5/5 functions); the other three owners stay at 100%.
+  `cargo test -p eh_domain -p eh_net --lib` passes (252 and 237).
+- Host JNI smoke test (new, with a CI step): all 14 lines match the real
+  library, and malformed and oversized requests throw. The engine decision and
+  exchange smoke tests still pass, and the symbol list matches.
+- Kotlin: `SignInFlowBridgeTest` (5) and `SignInFlowParityTest` (4). The parity
+  test checks the following against the old Kotlin (copied from `446803a43`):
+  - the planned requests and flushes;
+  - `followUpSignIn`: steps run at once, profile and probe failures commit
+    what the old flow committed, and cancellation propagates;
+  - every page state in the table;
+  - the avatar check, with coil's `HttpException`.
+  `SessionControllerTest` now passes the chosen name. `WireTable` reads
+  `domain` tables too.
+- Full `:app:testDefaultDebugUnitTest` (103 classes, 462 tests, 0 failures),
+  `spotlessCheck`, the androidTest compile and the arm64 debug APK pass. The
+  APK exports `nativeSignInFlowV1`.
+- Clippy (Rust core, `aarch64-linux-android`), rustdoc and rustfmt pass. So do
+  the bound source lanes: SignIn baseline, artwork, shared lock, Room delegate
+  and migrations, parity unit tests, naming and the secure-text binding's unit
+  tests (24). `check_source.py`, which needs the Gradle cache, was not run;
+  none of its inputs changed.
+Not run: CI, a device run (it needs permission), the three-ABI APK and the
+release build.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -264,6 +264,15 @@ jobs:
             com.hippo.ehviewer.bridge.http.EngineDecisionBridgeKt \
             target/jni-probe/libehviewer-host.so crates/net/test_data/engine_decision_wire.tsv
 
+      - name: Sign-in Flow Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/SignInFlowJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.auth.SignInFlowBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/sign_in_flow_wire.tsv
+
       - name: Preferences Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

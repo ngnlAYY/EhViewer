@@ -48,7 +48,7 @@ class SessionControllerTest {
       controller.finishSignIn(attempt) {
         store.hasAuthCookies = true
         SessionAuthentication(
-          username = "identity",
+          username = "profile",
           profile = SessionProfile("profile", "avatar"),
           site = SessionGallerySite.EX_HENTAI,
         )

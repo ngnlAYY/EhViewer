@@ -42,6 +42,10 @@ inventory](ui-parity.md) governs every screen.
   login bounce, the original image's `Location`, the torrent key's prefix,
   the archive list's funds, favorites categories and their pacing (C4
   slice 5).
+- `eh_domain::session::sign_in` plans the requests after a sign-in and makes
+  its decisions: the committed name and site, a `WebView` sign-in page's
+  completion, and the avatar's profile refresh (C4 slice 6). The sign-in
+  form's checks move with the screen's state in C5.
 
 ## Ordered slices (ADR 0009)
 

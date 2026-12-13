@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate the C4 HTTP decision owners independently at 95%."""
+"""Gate the C4 HTTP and session decision owners independently at 95%."""
 if __package__:
     from .check_p3_coverage import main
 else:
@@ -10,6 +10,7 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
+    ("eh_domain", "session::sign_in", "crates/domain/src/session/sign_in.rs"),
     ("eh_net", "engine_decision", "crates/net/src/engine_decision.rs"),
     ("eh_net", "exchange", "crates/net/src/exchange.rs"),
     ("eh_net", "http_defaults", "crates/net/src/http_defaults.rs"),

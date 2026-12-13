@@ -49,6 +49,7 @@ import com.ehviewer.core.ui.component.RollingNumberPlaceholder
 import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.launchIO
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.bridge.auth.avatarFailureRefreshesProfile
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.parser.HomeParser
 import com.hippo.ehviewer.client.session.sessionController
@@ -198,7 +199,7 @@ fun AvatarIcon() {
             contentDescription = null,
             onError = { (_, r) ->
               val e = r.throwable
-              if (e is HttpException && e.response.code == 404) {
+              if (avatarFailureRefreshesProfile((e as? HttpException)?.response?.code)) {
                 launchIO { refreshAccountInfo() }
               }
             },

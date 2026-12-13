@@ -6,6 +6,7 @@
 //! precedence and returns one decision for Android to apply.
 
 pub mod lifecycle;
+pub mod sign_in;
 
 use serde::{Deserialize, Serialize};
 

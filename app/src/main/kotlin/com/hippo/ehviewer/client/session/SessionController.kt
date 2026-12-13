@@ -21,16 +21,17 @@ import kotlinx.coroutines.withContext
 /** Account presentation data loaded by Android during an authentication handoff. */
 internal data class SessionProfile(val displayName: String, val avatar: String?)
 
-/** Sanitized result of Android-owned authentication follow-up requests. */
+/**
+ * Sanitized result of the authentication follow-up requests.
+ *
+ * @property username The account name to store, as Rust chose it from the profile and the password
+ *   response.
+ */
 internal data class SessionAuthentication(
   val username: String?,
   val profile: SessionProfile?,
   val site: SessionGallerySite,
-) {
-  /** Prefers the profile display name over the identity parsed from a password response. */
-  val effectiveUsername: String?
-    get() = profile?.displayName ?: username
-}
+)
 
 /** Mutable Android state required to snapshot and commit one lifecycle transition. */
 internal interface SessionStore {
@@ -107,7 +108,7 @@ internal class SessionController(
       advanceGeneration()
       transition(
         SessionLifecycleCommand.signInSucceeded(
-          authentication.effectiveUsername,
+          authentication.username,
           authentication.site,
         ),
         authentication,

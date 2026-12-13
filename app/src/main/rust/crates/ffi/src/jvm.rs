@@ -41,6 +41,7 @@ mod preview_tokens;
 mod reader_navigation;
 mod reader_policy;
 mod search_history;
+mod sign_in_flow;
 mod spider_info;
 mod storage_rules;
 mod tag_translation;

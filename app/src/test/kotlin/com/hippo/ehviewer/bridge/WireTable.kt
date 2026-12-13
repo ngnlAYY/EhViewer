@@ -4,14 +4,14 @@ import java.io.File
 import java.nio.ByteBuffer
 
 /**
- * A `crates/net/test_data/<name>.tsv` table: the requests the Kotlin tests send, by name, with the
- * Rust envelope for each. The Rust tests rebuild every line from the Rust code.
+ * A `crates/<crate>/test_data/<name>.tsv` table: the requests the Kotlin tests send, by name, with
+ * the Rust envelope for each. The Rust tests rebuild every line from the Rust code.
  */
-internal class WireTable(name: String) {
+internal class WireTable(name: String, crate: String = "net") {
   private class Case(val name: String, val request: String, val response: String)
 
   private val cases =
-    File("src/main/rust/crates/net/test_data/$name.tsv")
+    File("src/main/rust/crates/$crate/test_data/$name.tsv")
       .readLines()
       .filter { it.isNotEmpty() }
       .map { line -> line.split('\t').let { Case(it[0], it[1], it[2]) } }

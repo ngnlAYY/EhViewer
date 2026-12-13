@@ -14,6 +14,7 @@ import com.ehviewer.core.util.logcat
 import com.google.accompanist.web.WebView
 import com.google.accompanist.web.rememberWebViewState
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.bridge.auth.decideWebViewSignInPage
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.session.SessionAttempt
@@ -42,28 +43,33 @@ fun AnimatedVisibilityScope.WebViewSignInScreen(navigator: DestinationsNavigator
       }
       snapshotFlow { !state.isLoading }
         .collect { hasFinished ->
-          if (hasFinished && !completionInFlight) {
-            if (EhCookieStore.isCloudflareBypassed()) {
-              Settings.desktopSite.value = false
-            }
-            if (EhCookieStore.hasSignedIn()) {
-              completionInFlight = true
-              try {
-                EhCookieStore.flush()
-                if (postLogin(activeAttempt)) {
-                  state.webView?.destroy()
-                } else {
-                  // A newer logout/login owns the session; this WebView must not retry.
-                  state.webView?.destroy()
-                  navigator.popBackStack()
-                }
-              } catch (error: CancellationException) {
-                throw error
-              } catch (error: Exception) {
-                stopAfter(error)
-              } catch (error: LinkageError) {
-                stopAfter(error)
+          val page =
+            decideWebViewSignInPage(
+              finished = hasFinished,
+              completionInFlight = completionInFlight,
+              cloudflareBypassed = EhCookieStore.isCloudflareBypassed(),
+              signedIn = EhCookieStore.hasSignedIn(),
+            )
+          if (page.disableDesktopSite) {
+            Settings.desktopSite.value = false
+          }
+          if (page.complete) {
+            completionInFlight = true
+            try {
+              EhCookieStore.flush()
+              if (postLogin(activeAttempt)) {
+                state.webView?.destroy()
+              } else {
+                // A newer logout/login owns the session; this WebView must not retry.
+                state.webView?.destroy()
+                navigator.popBackStack()
               }
+            } catch (error: CancellationException) {
+              throw error
+            } catch (error: Exception) {
+              stopAfter(error)
+            } catch (error: LinkageError) {
+              stopAfter(error)
             }
           }
         }
