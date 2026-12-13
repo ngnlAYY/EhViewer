@@ -2143,6 +2143,31 @@ site gave. The query moved and its address was built under one lock.
   new symbol. Not run: CI, a release build, the other two ABIs and a device
   run.
 
+C5 slice 19 baselines: the favourites' query (`FavoritesScreen.kt`),
+recorded before its steps move.
+- `FavoritesQueryScreenshotTest`, ten baselines
+  (`app/src/test/screenshots/favorites/`): the local favourites, empty and
+  with two galleries; the cloud favourites and one cloud category; a
+  searched cloud list; the category sheet signed in (compact and expanded)
+  and signed out; and the action buttons of the local and the cloud lists.
+  Nine tests without a capture check what each step loads or remembers: the
+  cloud list keeps the category names and counts it loads; a category
+  picked in the sheet loads and is remembered, and local favourites show
+  without a request; a cloud search keeps the category; a local search
+  finds the local favourites; shuffle opens a local favourite; refresh,
+  last page and a chosen date load their addresses.
+- Test tools: local favourites are stored in the host build's database and
+  removed after each test; the cloud favourites page is the sample list
+  page under a category panel. `ListScreenHost` can wait for other text
+  than the sample's first gallery and opens a side sheet from an unlabelled
+  button next to the avatar.
+- Observation: a chosen date also sends `next=2`, as the catalog's seek
+  transition always has.
+- Checks: recording three times gave the same images and verifying passed,
+  as did the gallery list tests on the shared host; full unit tests (164
+  classes, 933 tests, 0 failures, also with `--rerun`), `spotlessCheck`
+  and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -65,8 +65,8 @@ internal class ListScreenHost(
 ) {
   private val screenshots = ScreenshotHost(rule, directory)
 
-  /** Shows [screen] and waits until its list has loaded. */
-  fun show(screen: @Composable AnimatedVisibilityScope.() -> Unit) {
+  /** Shows [screen] and waits until its list has loaded, which shows [until]. */
+  fun show(until: String = FIRST_GALLERY, screen: @Composable AnimatedVisibilityScope.() -> Unit) {
     // On a device the download manager starts off the main thread, and it checks that it does.
     thread { DownloadManager.hashCode() }.join()
     screenshots.show(LocalNavDrawerState provides DrawerState(DrawerValue.Closed)) {
@@ -81,7 +81,7 @@ internal class ListScreenHost(
         }
       }
     }
-    awaitText(FIRST_GALLERY)
+    awaitText(until)
   }
 
   fun capture(name: String) = screenshots.capture(name)
@@ -89,6 +89,28 @@ internal class ListScreenHost(
   /** Opens the side sheet from the search bar's bookmark button. */
   fun openSheet() {
     rule.onNodeWithContentDescription(string(R.string.quick_search)).performClick()
+    rule.mainClock.advanceTimeBy(SHEET_MILLIS)
+    awaitIdle()
+  }
+
+  /**
+   * Opens the side sheet from the search bar's button next to the avatar, for a screen whose button
+   * has no label.
+   */
+  fun openSheetNextToAvatar() {
+    val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+    val maxWidth = FAB_MAX_WIDTH_DP * rule.density.density
+    val buttons =
+      rule
+        .onAllNodes(
+          SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasClickAction()
+        )
+        .fetchSemanticsNodes()
+        .filter { it.boundsInRoot.bottom < root.height / 4 && it.boundsInRoot.width < maxWidth }
+        .sortedBy { it.boundsInRoot.left }
+    // The avatar is the last button.
+    val button = buttons[buttons.size - 2]
+    rule.onNode(SemanticsMatcher("node ${button.id}") { it.id == button.id }).performClick()
     rule.mainClock.advanceTimeBy(SHEET_MILLIS)
     awaitIdle()
   }
