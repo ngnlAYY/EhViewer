@@ -44,6 +44,8 @@ import com.hippo.ehviewer.ui.theme.CustomMotionScheme
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.LocalGlobalDialogState
 import java.time.Duration
+import me.zhanghai.compose.preference.ProvidePreferenceTheme
+import me.zhanghai.compose.preference.preferenceTheme
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.robolectric.Robolectric
@@ -123,41 +125,48 @@ internal class ScreenshotHost(
           CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground
           ) {
-            ProvideVectorPainterCache {
-              val dialogState = remember { DialogState() }
-              CompositionLocalProvider(LocalGlobalDialogState provides dialogState) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                  val density = LocalDensity.current
-                  var snackbarFabPadding by remember { mutableStateOf(0.dp) }
-                  val snackbarState = remember { SnackbarHostState() }
-                  CompositionLocalProvider(
-                    LocalSnackBarHostState provides snackbarState,
-                    LocalSnackBarFabPadding provides
-                      animateDpAsState(snackbarFabPadding, label = "SnackbarFabPadding"),
-                    LocalWindowSizeClass provides currentWindowAdaptiveInfoV2().windowSizeClass,
-                  ) {
-                    focusManager = LocalFocusManager.current
-                    Scaffold(
-                      snackbarHost = {
-                        SnackbarHost(
-                          hostState = snackbarState,
-                          modifier =
-                            Modifier.onGloballyPositioned {
-                              with(density) { snackbarFabPadding = it.size.height.toDp() }
-                            },
-                        )
-                      }
+            val preferenceTheme =
+              preferenceTheme(
+                iconColor = MaterialTheme.colorScheme.primary,
+                titleTextStyle = MaterialTheme.typography.titleMedium,
+              )
+            ProvidePreferenceTheme(preferenceTheme) {
+              ProvideVectorPainterCache {
+                val dialogState = remember { DialogState() }
+                CompositionLocalProvider(LocalGlobalDialogState provides dialogState) {
+                  Box(modifier = Modifier.fillMaxSize()) {
+                    val density = LocalDensity.current
+                    var snackbarFabPadding by remember { mutableStateOf(0.dp) }
+                    val snackbarState = remember { SnackbarHostState() }
+                    CompositionLocalProvider(
+                      LocalSnackBarHostState provides snackbarState,
+                      LocalSnackBarFabPadding provides
+                        animateDpAsState(snackbarFabPadding, label = "SnackbarFabPadding"),
+                      LocalWindowSizeClass provides currentWindowAdaptiveInfoV2().windowSizeClass,
                     ) {
-                      SharedTransitionLayout {
-                        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                          CompositionLocalProvider(*locals) {
-                            AnimatedVisibility(visible = true) { screen() }
+                      focusManager = LocalFocusManager.current
+                      Scaffold(
+                        snackbarHost = {
+                          SnackbarHost(
+                            hostState = snackbarState,
+                            modifier =
+                              Modifier.onGloballyPositioned {
+                                with(density) { snackbarFabPadding = it.size.height.toDp() }
+                              },
+                          )
+                        }
+                      ) {
+                        SharedTransitionLayout {
+                          CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                            CompositionLocalProvider(*locals) {
+                              AnimatedVisibility(visible = true) { screen() }
+                            }
                           }
                         }
                       }
                     }
+                    dialogState.Place()
                   }
-                  dialogState.Place()
                 }
               }
             }

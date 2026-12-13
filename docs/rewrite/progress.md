@@ -1485,6 +1485,37 @@ and the text they were loaded for, and decides each step.
   check, the symbol list, the eight screen smoke tests and an `arm64-v8a` APK
   that exports the new symbol. Not run: CI and a device run.
 
+C5 slice 9 baselines: the privacy and EH settings screens (`PrivacyScreen.kt`,
+`EhScreen.kt`), recorded before their state moves.
+- `ScreenshotHost` now gives the screen the preference theme `setMD3Content`
+  provides, which the preference rows need; the earlier baselines did not
+  change.
+- `PrivacyScreenScreenshotTest`, six baselines
+  (`app/src/test/screenshots/privacy/`): the lock off, on without a delay and
+  with five minutes (compact and expanded), the clear-history confirmation,
+  and the snackbar after it with the history checked empty. A test without a
+  capture checks that a dismissed confirmation keeps the history.
+- `EhScreenScreenshotTest`, ten baselines (`app/src/test/screenshots/eh/`):
+  signed out, signed in (compact, expanded, and the end of the list with the
+  news time row), the sign-out dialog with and without the ExHentai cookie,
+  the screen after a confirmed sign-out (with the preferences and cookies
+  checked), the default favourites picker signed in and out, the screen after
+  picking a slot, and the news time picker. Tests without a capture: clearing
+  the ExHentai cookie keeps the session, picking local favourites stores -1,
+  and confirming the picker drops the stored time's seconds.
+- Setup: the made-up identity cookies go through `EhCookieStore`, which keeps
+  the `CookieManager` it was created with while Robolectric makes one per
+  test; Robolectric also keeps a cleared cookie with an empty value, where a
+  device drops it. The news switch and time schedule the daily check, so the
+  test initializes WorkManager. Each test puts back the preferences it or a
+  sign-out writes and removes the cookies.
+- Failed attempts: cookies set on `CookieManager.getInstance()` did not reach
+  the store; a cleanup function that shared its name with a property called
+  itself; a history order checked across one millisecond was flaky.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (132 classes, 632 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
