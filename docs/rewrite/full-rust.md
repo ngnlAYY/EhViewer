@@ -74,6 +74,38 @@ inventory](ui-parity.md) governs every screen.
   store's facts, and how the completion ends. The page decision left
   `signInFlow` for it.
 
+### Remaining C5 screens (inventory, 2026-12-13)
+
+Most single decisions already run in Rust; what is left is mostly the order
+of steps each screen runs. Each screen gets baselines first, then its state.
+
+- Nothing to move (render-only or preference bindings, which C3 already
+  backs): `SettingsScreen`, `LicenseScreen`, `MyTagsScreen`, the
+  `main/` list, card, tag, preview, comment and torrent views,
+  `SearchFilter`, the reader setting sheets and viewers, `MainNav`,
+  `GalleryHolder` and the dialog host. Each gets this note in its slice of
+  the docs, not a reducer. `UConfigScreen` only applies the page's form and
+  shows a tip; it moves with the settings group below.
+- Small flows, one screen per slice, in this order: `FilterScreen` (add
+  with its empty and duplicate errors, toggle, delete; the same "add a
+  filter" step runs from comments and gallery detail), `HistoryScreen`
+  (keyword, clear all, swipe delete), `SearchBarScreen` (suggestions, apply,
+  delete a keyword), `PrivacyScreen` and `EhScreen` (clear search
+  history; sign out with its identity-cookie dialog; favourite slot and news
+  time pickers), `AboutScreen` with the update flow `MainActivity` shares,
+  `AdvancedScreen` (database export and import, logcat, the favourites
+  backup loop), `DownloadScreen` (the download location chooser),
+  `AvatarIcon` (image limits), `ReaderScreen` (gallery source, archive
+  password, first-run overlay) and `PageActions` (share, copy, save).
+- Large screens, split: `GalleryListScreen` (quick searches, the list
+  query, paging), `FavoritesScreen` (query, batch), `GalleryCommentsScreen`,
+  `CommonOperations` (download, favourite, remove and label actions shared
+  by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
+  then rating, archive and torrents, favourites, tag actions, previews),
+  `DownloadsScreen` (labels, filter and grouping, selection, global
+  actions) and `MainActivity` (startup checks, intent routing, clipboard,
+  app-link tip; C8).
+
 ## Ordered slices (ADR 0009)
 
 | Slice | Moves to Rust | Stays in Kotlin | Existing anchors | Completion evidence |
