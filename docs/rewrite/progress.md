@@ -1740,6 +1740,19 @@ directory.
   screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
   run: CI and a device run.
 
+C5 slice 13 baselines: the account button of the gallery list's and
+favourites' bars (`AvatarIcon.kt`), recorded before the image limits move.
+- `AvatarIconScreenshotTest`, three baselines
+  (`app/src/test/screenshots/avatar/`): the guest button, its dialog, and
+  the signed-in button without an avatar (compact), at the end of a
+  bar-wide row. An avatar would load from the site, a signed-in click loads
+  the image limits from the site, and the guest dialog's button signs out,
+  which no host test may do, so those steps get their baselines after the
+  move, with fakes.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (146 classes, 746 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
