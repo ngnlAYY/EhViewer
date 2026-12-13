@@ -2,22 +2,14 @@ package com.hippo.ehviewer.ui.screen
 
 import android.app.Application
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -25,7 +17,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import com.ehviewer.core.i18n.R
-import com.ehviewer.core.ui.component.FAB_ANIMATE_TIME
 import com.hippo.ehviewer.HOST_RUST_SDK
 import com.hippo.ehviewer.HostAppContext
 import com.hippo.ehviewer.Settings
@@ -58,12 +49,6 @@ private const val SCREENSHOTS = "src/test/screenshots/gallery_list"
 
 /** What the list keeps in the data store while it shows: the search's category and options. */
 private val REMEMBERED = arrayOf("SearchCategory", "AdvancedSearchOption")
-
-/** Longer than the action buttons' expand and collapse animations. */
-private const val FAB_MILLIS = FAB_ANIMATE_TIME * 3L
-
-/** Wider than any action button; the list's rows span the screen. */
-private const val FAB_MAX_WIDTH_DP = 100
 
 /**
  * A list page from the site: page 0 is the sample page; later toplist pages shift its gallery ids,
@@ -273,7 +258,7 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactFab() {
     showHome()
-    expandFab()
+    host.expandFab()
     host.capture("compact_fab")
   }
 
@@ -281,7 +266,7 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactToplistFab() {
     showToplist()
-    expandFab()
+    host.expandFab()
     host.capture("compact_toplist_fab")
   }
 
@@ -289,7 +274,7 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactWhatsHotFab() {
     host.show { WhatshotScreen(navigator) }
-    expandFab()
+    host.expandFab()
     host.capture("compact_whats_hot_fab")
   }
 
@@ -297,9 +282,9 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun shuffleLoadsTheListFromARandomPlace() {
     showHome()
-    expandFab()
+    host.expandFab()
     site.requests.clear()
-    tapFab(0)
+    host.tapFab(0)
     awaitRequest()
     val range = site.requests.single().url.parameters["range"]
     assertTrue(range == null || range.toInt() in 1 until 100, site.requests.toString())
@@ -309,9 +294,9 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun refreshLoadsTheListFromTheStart() {
     showHome()
-    expandFab()
+    host.expandFab()
     site.requests.clear()
-    tapFab(1)
+    host.tapFab(1)
     awaitRequest()
     assertEquals(ListUrlBuilder().build(), site.requests.single().url.toString())
   }
@@ -333,9 +318,9 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun lastPageLoadsTheOldestGalleries() {
     showHome()
-    expandFab()
+    host.expandFab()
     site.requests.clear()
-    tapFab(3)
+    host.tapFab(3)
     awaitRequest()
     assertEquals("1", site.requests.first().url.parameters["prev"], site.requests.toString())
   }
@@ -344,9 +329,9 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun theToplistsLastPageLoadsItsLastPage() {
     showToplist()
-    expandFab()
+    host.expandFab()
     site.requests.clear()
-    tapFab(2)
+    host.tapFab(2)
     awaitRequest()
     assertEquals(
       (TOPLIST_PAGES - 1).toString(),
@@ -359,8 +344,8 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactGoToPage() {
     showToplist()
-    expandFab()
-    tapFab(1)
+    host.expandFab()
+    host.tapFab(1)
     host.awaitText(host.string(R.string.go_to))
     host.capture("compact_go_to_page")
   }
@@ -369,10 +354,10 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactGoToPageInvalid() {
     showToplist()
-    expandFab()
-    tapFab(1)
+    host.expandFab()
+    host.tapFab(1)
     host.awaitText(host.string(R.string.go_to))
-    confirm()
+    host.confirm()
     host.awaitText(host.string(R.string.error_invalid_number))
     host.capture("compact_go_to_page_invalid")
   }
@@ -381,11 +366,11 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactGoToPageOutOfRange() {
     showToplist()
-    expandFab()
-    tapFab(1)
+    host.expandFab()
+    host.tapFab(1)
     host.awaitText(host.string(R.string.go_to))
-    dialogField().performTextInput("${TOPLIST_PAGES + 1}")
-    confirm()
+    host.dialogField().performTextInput("${TOPLIST_PAGES + 1}")
+    host.confirm()
     host.awaitText(host.string(R.string.error_out_of_range))
     host.capture("compact_go_to_page_out_of_range")
   }
@@ -394,12 +379,12 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun aChosenToplistPageLoads() {
     showToplist()
-    expandFab()
-    tapFab(1)
+    host.expandFab()
+    host.tapFab(1)
     host.awaitText(host.string(R.string.go_to))
     site.requests.clear()
-    dialogField().performTextInput(" 5 ")
-    confirm()
+    host.dialogField().performTextInput(" 5 ")
+    host.confirm()
     awaitRequest()
     assertEquals("4", site.requests.first().url.parameters["p"], site.requests.toString())
   }
@@ -408,14 +393,14 @@ class GalleryListQueryScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun aChosenDateSeeksTheList() {
     showHome()
-    expandFab()
-    tapFab(2)
+    host.expandFab()
+    host.tapFab(2)
     host.awaitIdle()
     composeRule.onNodeWithContentDescription("Switch to text input mode").performClick()
     host.awaitIdle()
     site.requests.clear()
-    dialogField().performTextInput("01022020")
-    confirm()
+    host.dialogField().performTextInput("01022020")
+    host.confirm()
     awaitRequest()
     assertEquals(
       "2020-01-02",
@@ -437,43 +422,6 @@ class GalleryListQueryScreenshotTest {
     host.awaitIdle()
     field.performTextReplacement(text)
     field.performImeAction()
-    host.awaitIdle()
-  }
-
-  /** The action buttons: the small ones top to bottom, in the order the screen adds them. */
-  private fun fabs(): List<SemanticsNode> {
-    val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-    val maxWidth = FAB_MAX_WIDTH_DP * composeRule.density.density
-    return composeRule
-      .onAllNodes(
-        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasClickAction()
-      )
-      .fetchSemanticsNodes()
-      .filter { it.boundsInRoot.top > root.height / 2 && it.boundsInRoot.width < maxWidth }
-      .sortedBy { it.boundsInRoot.top }
-  }
-
-  private fun expandFab() {
-    val main = fabs().maxBy { it.boundsInRoot.width }
-    composeRule.onNode(SemanticsMatcher("node ${main.id}") { it.id == main.id }).performClick()
-    composeRule.mainClock.advanceTimeBy(FAB_MILLIS)
-    host.awaitIdle()
-  }
-
-  /** Taps the [index]th small action button, counted from the top. */
-  private fun tapFab(index: Int) {
-    val buttons = fabs()
-    val main = buttons.maxBy { it.boundsInRoot.width }
-    val button = (buttons - main)[index]
-    composeRule.onNode(SemanticsMatcher("node ${button.id}") { it.id == button.id }).performClick()
-    host.awaitIdle()
-  }
-
-  /** The dialog's text field; the search bar has another. */
-  private fun dialogField() = composeRule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
-
-  private fun confirm() {
-    composeRule.onNodeWithText(host.string(android.R.string.ok)).performClick()
     host.awaitIdle()
   }
 

@@ -10,13 +10,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.navigation.NavOptions
 import androidx.navigation.Navigator
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.ui.component.FAB_ANIMATE_TIME
 import com.ehviewer.core.ui.component.LocalSideSheetState
 import com.ehviewer.core.ui.component.MutableSideSheet
 import com.hippo.ehviewer.download.DownloadManager
@@ -34,6 +45,12 @@ private const val WAIT_MILLIS = 5_000L
 
 /** Longer than the side sheet's open and close animations. */
 internal const val SHEET_MILLIS = 1_000L
+
+/** Longer than the action buttons' expand and collapse animations. */
+private const val FAB_MILLIS = FAB_ANIMATE_TIME * 3L
+
+/** Wider than any action button; the list's rows span the screen. */
+private const val FAB_MAX_WIDTH_DP = 100
 
 /** The sample page's first gallery: once it shows, the list has loaded. */
 internal const val FIRST_GALLERY = "Sample gallery one"
@@ -99,6 +116,45 @@ internal class ListScreenHost(
   }
 
   fun string(id: Int, vararg args: Any): String = rule.activity.getString(id, *args)
+
+  /** The action buttons: the small ones top to bottom, in the order the screen adds them. */
+  private fun fabs(): List<SemanticsNode> {
+    val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+    val maxWidth = FAB_MAX_WIDTH_DP * rule.density.density
+    return rule
+      .onAllNodes(
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasClickAction()
+      )
+      .fetchSemanticsNodes()
+      .filter { it.boundsInRoot.top > root.height / 2 && it.boundsInRoot.width < maxWidth }
+      .sortedBy { it.boundsInRoot.top }
+  }
+
+  /** Taps the main action button, which shows the small ones. */
+  fun expandFab() {
+    val main = fabs().maxBy { it.boundsInRoot.width }
+    rule.onNode(SemanticsMatcher("node ${main.id}") { it.id == main.id }).performClick()
+    rule.mainClock.advanceTimeBy(FAB_MILLIS)
+    awaitIdle()
+  }
+
+  /** Taps the [index]th small action button, counted from the top. */
+  fun tapFab(index: Int) {
+    val buttons = fabs()
+    val main = buttons.maxBy { it.boundsInRoot.width }
+    val button = (buttons - main)[index]
+    rule.onNode(SemanticsMatcher("node ${button.id}") { it.id == button.id }).performClick()
+    awaitIdle()
+  }
+
+  /** The dialog's text field; the search bar has another. */
+  fun dialogField() = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+
+  /** Confirms the dialog. */
+  fun confirm() {
+    rule.onNodeWithText(string(android.R.string.ok)).performClick()
+    awaitIdle()
+  }
 }
 
 /** A navigator that keeps the route of every screen it is asked to open, in order. */

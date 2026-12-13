@@ -2082,6 +2082,27 @@ galleries.
   host library it passed (855 cases). Not run: CI, a release build, the
   other two ABIs and a device run.
 
+C5 slice 18 baselines: the gallery list's paging
+(`GalleryListViewModel.kt`), recorded before it moves.
+- `GalleryListPagingScreenshotTest`, two baselines
+  (`app/src/test/screenshots/gallery_list/`): the home list scrolled to the
+  end after it loaded every page, and a next page that failed with its retry
+  button. Five tests without a capture check the addresses each load uses:
+  the home list loads each next page after the last gallery of the one
+  before; a failed page loads the same address again on retry; the last page
+  loads the oldest galleries and then each page before them by its first
+  gallery; a toplist loads the pages after the first by number; a chosen
+  toplist page loads, then the pages on both sides of it once each; and the
+  toplist's last page loads only the pages before it.
+- Test tools: the home list's sample pages link to the pages before and
+  after them as the site's do, from the newest to the fourth; toplist pages
+  shift the gallery ids as before. The action button and dialog helpers
+  moved from the query tests into `ListScreenHost`.
+- Checks: recording three times gave the same images and verifying passed,
+  as did the query and quick search tests on the shared helpers; full unit
+  tests (161 classes, 903 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
