@@ -153,7 +153,10 @@ internal class ListScreenHost(
   }
 
   /** Taps the main action button, which shows the small ones. */
-  fun expandFab() {
+  fun expandFab() = tapMainFab()
+
+  /** Taps the main action button: it shows the small ones, or closes them when they show. */
+  fun tapMainFab() {
     val main = fabs().maxBy { it.boundsInRoot.width }
     rule.onNode(SemanticsMatcher("node ${main.id}") { it.id == main.id }).performClick()
     rule.mainClock.advanceTimeBy(FAB_MILLIS)
@@ -171,6 +174,12 @@ internal class ListScreenHost(
 
   /** The dialog's text field; the search bar has another. */
   fun dialogField() = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+
+  /** Cancels the dialog. */
+  fun cancel() {
+    rule.onNodeWithText(string(android.R.string.cancel)).performClick()
+    awaitIdle()
+  }
 
   /** Confirms the dialog. */
   fun confirm() {

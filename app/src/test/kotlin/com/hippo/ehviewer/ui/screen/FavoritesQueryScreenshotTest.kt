@@ -13,13 +13,10 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ehviewer.core.i18n.R
-import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.HOST_RUST_SDK
 import com.hippo.ehviewer.HostAppContext
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.bridge.storage.SearchHistory
-import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.data.FavListUrlBuilder.Companion.FAV_CAT_ALL
 import com.hippo.ehviewer.client.data.FavListUrlBuilder.Companion.FAV_CAT_LOCAL
 import com.hippo.ehviewer.ui.COMPACT
@@ -32,8 +29,6 @@ import io.ktor.client.request.HttpRequestData
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -44,60 +39,15 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val SCREENSHOTS = "src/test/screenshots/favorites"
 
-/** The site's ten favourite categories and how many galleries each holds. */
-private val CATEGORIES = listOf("Read later", "Series") + (2..9).map { "Shelf $it" }
-private val COUNTS = intArrayOf(4, 0, 12, 3, 0, 0, 7, 0, 1, 2)
-
-/** A favourites page: the category panel the site shows above the sample list page. */
-private fun favoritesPage(): String {
-  val panel = buildString {
-    CATEGORIES.forEachIndexed { index, name ->
-      append("<div class=\"fp\"><i></i><b>${COUNTS[index]}</b><i></i><i></i><i></i>")
-      append("<span>$name</span></div>")
-    }
-    // The site's last row is not a category.
-    append("<div class=\"fp\">Favorites</div>")
-  }
-  return FakeSite.page("gallery_list.html").replace("<body>", "<body>$panel")
-}
-
-/** The local favourites the tests store; the newest shows first. */
-private val LOCAL =
-  listOf(
-    BaseGalleryInfo(
-      gid = 2001,
-      token = "dddddddddd",
-      thumbKey = "dd/dd/dddddddddd-2001-250-350-jpg_250.jpg",
-      title = "First local favourite",
-      category = EhUtils.DOUJINSHI,
-      posted = "2026-10-01 09:00",
-      uploader = "uploader one",
-      rating = 4.0f,
-      pages = 30,
-      simpleLanguage = "EN",
-    ),
-    BaseGalleryInfo(
-      gid = 2002,
-      token = "eeeeeeeeee",
-      thumbKey = "ee/ee/eeeeeeeeee-2002-250-350-jpg_250.jpg",
-      title = "Second local favourite",
-      category = EhUtils.MANGA,
-      posted = "2026-10-02 10:30",
-      uploader = "uploader two",
-      rating = 3.5f,
-      pages = 120,
-    ),
-  )
-
 /**
  * Screenshot and interaction gate for [FavouritesScreen]'s query (ADR 0009: render-only refactors
  * keep pixels and interactions): titles, the category sheet, the search and the action buttons,
  * rendered by [ListScreenHost].
  *
- * The baselines were recorded before these steps move to Rust. Local favourites live in the host
+ * The baselines were recorded before these steps moved to Rust. Local favourites live in the host
  * build's `eh.db`; cloud favourites load from [FakeSite]'s favourites page, and each test checks
- * the address a step loads. The favourites, the search history and the settings the screen reads
- * and writes are put back after each test.
+ * the address a step loads. [KeepFavorites] puts back the favourites, the search history and the
+ * settings the screen reads and writes.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -115,48 +65,13 @@ class FavoritesQueryScreenshotTest {
       .around(RegisterHostActivity())
       .around(FakeImageLoader())
       .around(FixedTimeZone())
+      .around(KeepFavorites())
       .around(site)
       .around(composeRule)
 
   private val host = ListScreenHost(composeRule, SCREENSHOTS)
 
   private val navigator = RecordingNavigator()
-
-  private var signedIn = false
-  private var recentCategory = FAV_CAT_LOCAL
-  private var categories = emptyArray<String>()
-  private var counts = IntArray(0)
-  private var cloudCount = 0
-
-  @Before
-  fun prepare() {
-    signedIn = Settings.hasSignedIn.value
-    recentCategory = Settings.recentFavCat
-    categories = Settings.favCat
-    counts = Settings.favCount
-    cloudCount = Settings.favCloudCount
-    Settings.favCat = CATEGORIES.toTypedArray()
-    Settings.favCount = COUNTS
-    Settings.favCloudCount = COUNTS.sum()
-    runBlocking {
-      SearchHistory.clear()
-      // Stored oldest first; the list shows the newest first.
-      LOCAL.reversed().forEach { EhDB.putLocalFavorites(it) }
-    }
-  }
-
-  @After
-  fun restore() {
-    runBlocking {
-      EhDB.removeLocalFavorites(LOCAL)
-      SearchHistory.clear()
-    }
-    Settings.hasSignedIn.value = signedIn
-    Settings.recentFavCat = recentCategory
-    Settings.favCat = categories
-    Settings.favCount = counts
-    Settings.favCloudCount = cloudCount
-  }
 
   @Test
   @Config(qualifiers = COMPACT)
@@ -168,7 +83,7 @@ class FavoritesQueryScreenshotTest {
   @Test
   @Config(qualifiers = COMPACT)
   fun compactLocalEmpty() {
-    runBlocking { EhDB.removeLocalFavorites(LOCAL) }
+    runBlocking { EhDB.removeLocalFavorites(LOCAL_FAVORITES) }
     showLocal(until = host.string(R.string.gallery_list_empty_hit))
     host.capture("compact_local_empty")
   }
@@ -196,9 +111,9 @@ class FavoritesQueryScreenshotTest {
     Settings.favCount = IntArray(10)
     Settings.favCloudCount = 0
     showCloud(FAV_CAT_ALL)
-    assertContentEquals(CATEGORIES.toTypedArray(), Settings.favCat)
-    assertContentEquals(COUNTS, Settings.favCount)
-    assertEquals(COUNTS.sum(), Settings.favCloudCount)
+    assertContentEquals(FAVORITE_CATEGORIES.toTypedArray(), Settings.favCat)
+    assertContentEquals(FAVORITE_COUNTS, Settings.favCount)
+    assertEquals(FAVORITE_COUNTS.sum(), Settings.favCloudCount)
   }
 
   @Test
@@ -231,7 +146,7 @@ class FavoritesQueryScreenshotTest {
     showCloud(FAV_CAT_ALL)
     host.openSheetNextToAvatar()
     site.requests.clear()
-    composeRule.onNode(hasText(CATEGORIES[2]) and hasClickAction()).performClick()
+    composeRule.onNode(hasText(FAVORITE_CATEGORIES[2]) and hasClickAction()).performClick()
     host.awaitUntil { favorites().isNotEmpty() }
     composeRule.mainClock.advanceTimeBy(SHEET_MILLIS)
     host.awaitIdle()
@@ -248,7 +163,7 @@ class FavoritesQueryScreenshotTest {
     composeRule
       .onNode(hasText(host.string(R.string.local_favorites)) and hasClickAction())
       .performClick()
-    host.awaitText(LOCAL.first().title!!)
+    host.awaitText(LOCAL_FAVORITES.first().title!!)
     assertEquals(emptyList(), favorites())
     assertEquals(FAV_CAT_LOCAL, Settings.recentFavCat)
   }
@@ -285,9 +200,12 @@ class FavoritesQueryScreenshotTest {
     showLocal()
     search("Second")
     host.awaitUntil {
-      composeRule.onAllNodesWithText(LOCAL.first().title!!).fetchSemanticsNodes().isEmpty()
+      composeRule
+        .onAllNodesWithText(LOCAL_FAVORITES.first().title!!)
+        .fetchSemanticsNodes()
+        .isEmpty()
     }
-    host.awaitText(LOCAL.last().title!!)
+    host.awaitText(LOCAL_FAVORITES.last().title!!)
     assertEquals(emptyList(), favorites())
   }
 
@@ -363,7 +281,7 @@ class FavoritesQueryScreenshotTest {
     )
   }
 
-  private fun showLocal(until: String = LOCAL.first().title!!) {
+  private fun showLocal(until: String = LOCAL_FAVORITES.first().title!!) {
     Settings.hasSignedIn.value = false
     Settings.recentFavCat = FAV_CAT_LOCAL
     host.show(until) { FavouritesScreen(navigator) }

@@ -2212,6 +2212,34 @@ last page the oldest favourites.
   new symbol. Not run: CI, a release build, the other two ABIs and a device
   run.
 
+C5 slice 20 baselines: the favourites' selection and batch actions
+(`FavoritesScreen.kt`), recorded before their steps move.
+- `FavoritesSelectionScreenshotTest`, seven baselines
+  (`app/src/test/screenshots/favorites/`): one and all local favourites
+  selected, the delete confirmation, the move dialog signed out (local
+  favourites only) and signed in (the ten categories too), and the list after
+  the main action button or the search bar closed the selection. Eleven tests
+  without a capture check each step: a tap while selecting toggles a gallery
+  and otherwise opens it; select all takes the loaded galleries; deleting
+  local favourites removes them without a request, and deleting cloud ones
+  sends their removal and reloads; moving local favourites to a category adds
+  them on the site, then removes them, and a failed add keeps them; moving
+  cloud favourites to local saves them, and between categories sends the move
+  and reloads; moving to the same category sends nothing; download starts the
+  download service once.
+- Test tools: `FavoritesFixture.kt` holds the categories, the favourites page
+  and the local favourites both favourites tests share, and `KeepFavorites`
+  stores and removes them and puts back the settings and the search history.
+  `ListScreenHost` taps the main action button and cancels a dialog.
+- Observations: delete and move take the selection before they ask, so a
+  cancelled delete or a move to the same category leaves nothing selected; a
+  dismissed move dialog keeps it. Download's tip goes through `MainActivity`,
+  which the test does not host, so the test checks the started service.
+- Checks: recording three times gave the same images and verifying passed, as
+  did the favourites' query and the gallery list tests on the shared host;
+  full unit tests (167 classes, 965 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
