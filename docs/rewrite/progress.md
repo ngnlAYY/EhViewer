@@ -952,6 +952,35 @@ this run):
   archive and favorites requests, and any failed response that reaches the
   session policy.
 
+C5 screenshot gate (2026-12-13): the operator chose Roborazzi over device
+screenshots for the "unchanged screenshots/interactions" gate ADR 0009 asks the
+first screen slice to select.
+- Tooling: Roborazzi 1.81.0 on Robolectric 4.18.1, SDK 36 with native graphics.
+  `gradle.properties` sets `roborazzi.test.verify=true`, so every
+  `:app:testDefaultDebugUnitTest` run compares each capture with its committed
+  baseline, and any changed pixel fails (`changeThreshold = 0`).
+- `SignInScreenScreenshotTest` renders the unchanged `SignInScreen`
+  destination. It cannot run under `MainActivity`, which needs the native
+  library, so the harness gives it what `setMD3Content` and `MainActivity`
+  provide: the dialog state, snackbar host, window size class and shared
+  transition scope. `EhTheme` reads `Settings` through the native library, so
+  the harness builds the same `MaterialTheme` with the Android 12+ wallpaper
+  colors. A constructed, never-created `MainActivity` is the `LocalContext`
+  that `Screen` looks for.
+- Ten baselines (`app/src/test/screenshots/signin/`) were recorded from the
+  code at `a08b9a9f8`, before any C5 change. Compact (411×891 dp): initial,
+  each error, the sticky errors (username cleared after the password error),
+  password hidden, visible, and hidden again. Expanded (960×600 dp): initial,
+  sticky errors, password visible. Focus is cleared before each capture, and
+  the clock passes the secure field's reveal of the last typed character.
+- Checks: recording twice gave byte-identical images; swapping one baseline
+  for another failed verification; the restored set passed.
+- Limits: the sign-in request, its spinner and failure dialog, and guest mode
+  need the session controller and the native library, so these baselines do
+  not cover them. The theme stands in for `EhTheme`. Images are rendered by
+  Robolectric, not a device. CI has not run the gate, so whether another
+  machine renders the same pixels is not yet known.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

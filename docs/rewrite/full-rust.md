@@ -66,7 +66,12 @@ inventory](ui-parity.md) governs every screen.
 | Later | Optional Rust renderer over the same contracts | — | `native/` spike | new toolkit decision |
 
 C1 continues the storage slices already committed. Dependencies (HTTP client,
-runtime, screenshot tooling) are still selected at their slice.
+runtime) are still selected at their slice. The screenshot and interaction
+tooling was selected at the start of C5: Roborazzi 1.81.0 on Robolectric 4.18.1
+(SDK 36, native graphics) renders a screen on the host, drives it through
+Compose's test APIs, and compares every pixel with baselines recorded from the
+unchanged screen under `app/src/test/screenshots/`. `gradle.properties` turns
+verification on, so every `:app:testDefaultDebugUnitTest` run is the gate.
 
 ## Original F0–F8 plan (ADR 0008, re-sequenced by ADR 0009)
 

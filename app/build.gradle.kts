@@ -12,6 +12,7 @@ plugins {
   alias(libs.plugins.aboutlibraries)
   alias(libs.plugins.aboutlibrariesAndroid)
   alias(libs.plugins.baselineprofile)
+  alias(libs.plugins.roborazzi)
 }
 
 val supportedAbis = setOf("arm64-v8a", "x86_64", "armeabi-v7a")
@@ -131,6 +132,11 @@ android {
 
   compileOptions {
     isCoreLibraryDesugaringEnabled = true
+  }
+
+  // Robolectric renders screens on the host for the Roborazzi screenshot gate (ADR 0009).
+  testOptions {
+    unitTests.isIncludeAndroidResources = true
   }
 
   packaging {
@@ -276,6 +282,11 @@ dependencies {
 
   implementation(libs.bundles.kotlinx.serialization)
   testImplementation(kotlin("test-junit"))
+  testImplementation(platform(libs.compose.bom))
+  testImplementation(libs.androidx.test.core)
+  testImplementation(libs.compose.ui.test.junit4)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.roborazzi)
   androidTestImplementation(platform(libs.compose.bom))
   androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.junit)
