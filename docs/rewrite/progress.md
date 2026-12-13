@@ -1675,6 +1675,28 @@ next page, and said there was nothing to back up after an empty page.
   screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
   run: CI and a device run.
 
+C5 slice 12 baselines: the download settings screen (`DownloadScreen.kt`),
+recorded before its state moves.
+- `DownloadScreenScreenshotTest`, seven baselines
+  (`app/src/test/screenshots/download/`): the screen, the preferences
+  changed, the concurrency menu, the warning that the default download
+  directory is not empty, and the snackbar when no picker exists (compact),
+  and the start and end of the list (expanded). The location picker is a
+  registry that answers at once or finds no picker; the default directory
+  is Robolectric's external storage, which only the tests that need it
+  mount, and the test fails unless it is in the temporary directory. Its
+  path is random, so six tests check without a capture: a reset goes back
+  to it, at the default the warning only cancels, picking a new location
+  opens the picker, an empty default directory is removed and the picker
+  opens, a picked tree that is not a directory is rejected, and a dismissed
+  picker keeps the location. The media scan switch is left alone, as
+  changing it writes or removes a `.nomedia` file in the download location.
+  A picked tree that works needs a documents provider, which the host lacks,
+  so it gets its baseline after the move, with fakes.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (143 classes, 725 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
