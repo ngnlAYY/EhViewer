@@ -779,6 +779,57 @@ Evidence:
 Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
+C4 slice 5: Rust makes the decisions `EhEngine` still made around its
+exchanges. `eh_net::engine_decision` answers six kinds:
+- `response`: a response whose final URL starts with `bounce_login.php` is
+  `notLoggedIn`; any other is `parse`;
+- `originalImage`: no `Location` is `missingLocation` (Kotlin reads the body
+  and classifies it with `InsufficientGpException` as the cause, as before);
+  a `Location` on the login bounce is `insufficientGp`; any other is
+  returned;
+- `torrentKey`: a member id means `fetch` with the `<id>x` prefix; no member
+  id means `skip` and a null key;
+- `archiveList`: only exhentai reads the GP funds;
+- `favoriteCategory`: -1 and 0 to 9 are valid; anything else is invalid with
+  the old `Invalid dstCat: <n>` message;
+- `favoritePacing`: favorites added one by one start 1000 ms apart
+  (FooIbar/EhViewer#1190).
+
+Kotlin passes the facts Ktor gives it: `Url.segments.firstOrNull()` of the
+final URL or of the `Location`. A `Location` that does not parse still throws
+before Rust is asked, as before.
+
+Android side:
+- `EngineDecisionBridge.kt` has one helper per kind. Each refuses an outcome
+  its call site cannot act on.
+- `EhEngine` calls them from `fetchUsingAsByteBuffer`, `getOriginalImageUrl`,
+  `getTorrentKey`, `getArchiveList`, both `modifyFavorites` and
+  `addFavorites`. The `Url.isLogin` extension is gone.
+- `eh_ffi` adds `nativeEngineDecisionV1` (64 KiB request, 1 MiB response).
+
+Evidence:
+- Rust: 8 `engine_decision` tests, including the case-sensitive bounce
+  segment and the category bounds. `crates/net/test_data/engine_decision_wire.tsv`
+  holds 14 requests and Rust's envelopes. `check_http_coverage.py` adds the
+  owner (45/45 lines, 3/3 functions); `exchange` and `http_defaults` stay at
+  100%. `cargo test -p eh_net` passes (237).
+- Host JNI smoke test (new, with a CI step): all 14 lines match the real
+  library, and malformed and oversized requests throw. The exchange and HTTP
+  defaults smoke tests still pass, and the symbol list matches.
+- Kotlin: `EngineDecisionBridgeTest` (5: request encoding, decisions, each
+  helper, envelope checks, refused outcomes) and `EngineDecisionParityTest`
+  (3). The parity test runs the old Kotlin checks (copied from `1f4de8e36`)
+  and the Rust helpers on the same inputs, with segments that Ktor's `Url`
+  computes from real URLs.
+- Full `:app:testDefaultDebugUnitTest` (101 classes, 453 tests, 0 failures),
+  `spotlessCheck`, the androidTest compile and the arm64 debug APK pass. The
+  APK's `libehviewer.so` exports the three `bridge.http` symbols.
+- Clippy (Rust core, `aarch64-linux-android`), rustdoc, rustfmt and the bound
+  source lanes (SignIn baseline, artwork, shared lock, Room delegate and
+  migrations, parity unit tests, naming) pass.
+Not run: CI, a device run (it needs permission), the three-ABI APK and the
+release build.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

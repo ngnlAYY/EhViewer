@@ -59,9 +59,16 @@ import com.hippo.ehviewer.bridge.gallery.planGalleryArchiveRequest
 import com.hippo.ehviewer.bridge.gallery.planGalleryMetadataPolicy
 import com.hippo.ehviewer.bridge.gallery.planGalleryRequest
 import com.hippo.ehviewer.bridge.gallery.toRequestWaves
+import com.hippo.ehviewer.bridge.http.EngineOutcome
 import com.hippo.ehviewer.bridge.http.ExchangeKind
 import com.hippo.ehviewer.bridge.http.ExchangeRequest
+import com.hippo.ehviewer.bridge.http.archiveListNeedsFunds
+import com.hippo.ehviewer.bridge.http.decideOriginalImage
+import com.hippo.ehviewer.bridge.http.decideResponse
+import com.hippo.ehviewer.bridge.http.favoriteAddIntervalMillis
+import com.hippo.ehviewer.bridge.http.favoriteCategoryError
 import com.hippo.ehviewer.bridge.http.planExchange
+import com.hippo.ehviewer.bridge.http.torrentKeyPrefix
 import com.hippo.ehviewer.bridge.toLegacyError
 import com.hippo.ehviewer.bridge.toRustError
 import com.hippo.ehviewer.client.data.fillInfo
@@ -124,9 +131,6 @@ import moe.tarsin.coroutines.runSuspendCatching
 import okio.buffer
 import okio.sink
 import splitties.init.appCtx
-
-private val Url.isLogin
-  get() = segments.firstOrNull() == "bounce_login.php"
 
 private fun Either<String, ByteBuffer>.saveParseError(e: Throwable) {
   val dir = AppConfig.externalParseErrorDir ?: return
@@ -256,7 +260,9 @@ private val httpContentPool = DirectByteBufferPool(8, 0x80000)
 private suspend inline fun <T> HttpStatement.fetchUsingAsByteBuffer(
   crossinline block: suspend ByteBuffer.() -> T
 ) = executeSafely { response ->
-  if (response.request.url.isLogin) throw NotLoggedInException()
+  if (decideResponse(response.request.url.segments.firstOrNull()) == EngineOutcome.NOT_LOGGED_IN) {
+    throw NotLoggedInException()
+  }
   httpContentPool.useInstance { buffer ->
     response.bodyAsChannel().readToBuffer(buffer)
     buffer.flip()
@@ -305,14 +311,15 @@ object EhEngine {
     referer: String?,
   ) =
     exchange(ExchangeKind.ORIGINAL_IMAGE, url = url, referer = referer).executeSafely { response ->
-      val location =
-        response.headers["Location"]
-          ?: run {
-            val body = response.bodyAsUtf8Text()
-            rethrowExactly(response, body.left(), InsufficientGpException())
-          }
-      if (Url(location).isLogin) throw InsufficientGpException()
-      location
+      val location = response.headers["Location"]
+      when (decideOriginalImage(location, location?.let { Url(it).segments.firstOrNull() })) {
+        EngineOutcome.MISSING_LOCATION -> {
+          val body = response.bodyAsUtf8Text()
+          rethrowExactly(response, body.left(), InsufficientGpException())
+        }
+        EngineOutcome.INSUFFICIENT_GP -> throw InsufficientGpException()
+        else -> checkNotNull(location)
+      }
     }
 
   suspend fun getPTokenListFromMpv(
@@ -332,9 +339,9 @@ object EhEngine {
   }
 
   suspend fun getTorrentKey() =
-    EhCookieStore.getUserId()?.let { id ->
+    torrentKeyPrefix(EhCookieStore.getUserId())?.let { prefix ->
       val key = exchange(ExchangeKind.HOME).fetchUsingAsByteBuffer(HomeParser::parseTorrentKey)
-      "${id}x$key"
+      "$prefix$key"
     }
 
   suspend fun getArchiveList(
@@ -347,7 +354,7 @@ object EhEngine {
         GalleryArchiveRequest(1, site, GalleryArchiveRequestKind.LIST, gid, token)
       )
     val url = plan.url
-    val funds = if (EhUtils.isExHentai) getFunds() else null
+    val funds = if (archiveListNeedsFunds(site)) getFunds() else null
     return ehRequest(url, plan.referer)
       .fetchUsingAsByteBuffer(ArchiveParser::parse.partially2(funds))
   }
@@ -464,7 +471,7 @@ object EhEngine {
     dstCat: Int = -1,
     note: String = "",
   ) {
-    if (dstCat != -1 && dstCat !in 0..9) throw EhException("Invalid dstCat: $dstCat")
+    favoriteCategoryError(dstCat)?.let { throw EhException(it) }
     val selectedPlan =
       planFavoriteMutation(
         FavoriteMutationRequest(
@@ -544,7 +551,7 @@ object EhEngine {
     srcCat: Int,
     dstCat: Int,
   ): FavParserResult {
-    if (dstCat != -1 && dstCat !in 0..9) throw EhException("Invalid dstCat: $dstCat")
+    favoriteCategoryError(dstCat)?.let { throw EhException(it) }
     val selectedPlan =
       planFavoriteMutation(
         FavoriteMutationRequest(
@@ -743,13 +750,14 @@ object EhEngine {
     galleryList: List<Pair<Long, String>>,
     dstCat: Int,
   ) {
+    val interval = favoriteAddIntervalMillis()
     galleryList.forEach { (gid, token) ->
       // https://github.com/FooIbar/EhViewer/issues/1190
       // Workaround for duplicate items when sorting by favorited time
       val timeTaken = measureTimeMillis {
         modifyFavorites(gid, token, dstCat)
       }
-      delay(1000 - timeTaken)
+      delay(interval - timeTaken)
     }
   }
 }

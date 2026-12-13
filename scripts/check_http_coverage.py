@@ -10,6 +10,7 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
+    ("eh_net", "engine_decision", "crates/net/src/engine_decision.rs"),
     ("eh_net", "exchange", "crates/net/src/exchange.rs"),
     ("eh_net", "http_defaults", "crates/net/src/http_defaults.rs"),
 )

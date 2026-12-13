@@ -17,6 +17,7 @@ mod download_files;
 mod download_metadata;
 mod download_startup;
 mod eh_database;
+mod engine_decision;
 mod exchange;
 mod file_rules;
 mod gallery_actions;

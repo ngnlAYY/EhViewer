@@ -38,6 +38,10 @@ inventory](ui-parity.md) governs every screen.
 - `eh_net::exchange` plans every request `EhEngine` sent outside the gallery
   API, including sign-in with Kotlin-filled credentials; `exchangeRequest`
   executes the plans (C4 slice 4).
+- `eh_net::engine_decision` makes `EhEngine`'s remaining decisions: the
+  login bounce, the original image's `Location`, the torrent key's prefix,
+  the archive list's funds, favorites categories and their pacing (C4
+  slice 5).
 
 ## Ordered slices (ADR 0009)
 
