@@ -24,6 +24,8 @@ inventory](ui-parity.md) governs every screen.
   as DataStore 1.2.1 does (C3 slice 1). `Settings` and the `Remembered` store
   use it through `eh_ffi`; Kotlin keeps `DataStoreImpl`'s locks, state and
   data flow and the `SharedPreferences` side of the migration (C3 slice 2).
+  The app's only backup, `eh.db` export and import, round-trips through
+  `ehviewer-storage` (C3 slice 3); no backup holds settings.
 - The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
   the portable policies migrated under ADR 0007.
 

@@ -519,6 +519,33 @@ Process slip: the commit that split out `wire.rs` first picked up this slice's
 staged deletion of `DataStorePreferences.android.kt`. It was amended before
 anything was pushed, so the deletion lands in the slice 2 commit that needs it.
 
+C3 slice 3: the backup half of C3. The original app has no settings backup.
+Advanced's export and import, and About's backup before an update, copy
+`eh.db` only, through `EhDB.exportDB` and `importDB`. Those run in Rust
+(`EhDbOp.EXPORT` and `IMPORT`) since C2 slice 2, and neither DataStore file is
+in any backup. The missing evidence was a round trip, so `tests/import.rs` now
+does one:
+- It exports a populated version-25 database with `backup::export` and imports
+  the file into an empty database.
+- Every table except the full-text index matches row for row. The test pins
+  the nine table names and their row counts, so the comparison cannot pass
+  on empty tables.
+- In downloads, only the waiting and downloading entries change: they become
+  none, as the original importer resets them.
+- `Imported` lists the six downloads, oldest first, and both labels.
+
+Evidence: `cargo test -p ehviewer-storage` passes (5 import tests), and so do
+Clippy with `-D warnings` on the crate's targets, rustfmt and the source-layout
+check.
+Not run: the full native sweep (only a test file and docs change), CI, and
+export or import on a device.
+
+C3's completion evidence is now in place: byte-compatible preference files (slices
+1 and 2, with the device run above) and backup round trips (this slice). Two
+parts were not exercised on a device: the one-time `SharedPreferences`
+migration, and export and import. The Android `SharedPreferences` read for that
+migration stays in Kotlin, as an adapter.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

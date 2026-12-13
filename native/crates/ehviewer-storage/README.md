@@ -313,8 +313,9 @@ a path;
 `tests/framework_open.rs` checks the page size and auto-vacuum of new and
 existing files and the `android_metadata` rules (kept, rewritten, blob and
 number values, an unwritable view);
-`tests/import.rs` merges current and older backups and an empty file, and
-covers the refused scratch path and store, a failed copy, a backup Room cannot
+`tests/import.rs` merges current and older backups and an empty file,
+imports an exported file back into an empty database (every table equal; only
+waiting and downloading entries become none), and covers the refused scratch path and store, a failed copy, a backup Room cannot
 open, a planner refusal and a failing download write keeping earlier steps;
 `src/backup/tests.rs` covers deleting the scratch copy;
 `src/validation/tests.rs` covers Room's affinity, default, FTS option and index

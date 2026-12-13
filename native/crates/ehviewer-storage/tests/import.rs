@@ -383,3 +383,92 @@ fn failures_keep_earlier_steps_and_delete_the_copy() {
     assert!(query::<i64>(&live, "SELECT GID FROM HISTORY").is_empty());
     assert_eq!(sidecars(&scratch), [false; 4]);
 }
+
+/// Every row of every table but the full-text index and downloads, sorted, as
+/// debug text.
+fn rows(path: &Path) -> Vec<(String, Vec<String>)> {
+    let tables = query::<String>(
+        path,
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'
+             AND name NOT LIKE '%fts%' AND name NOT IN
+                 ('room_master_table', 'android_metadata', 'sqlite_sequence', 'DOWNLOADS')
+             ORDER BY name",
+    );
+    tables
+        .into_iter()
+        .map(|table| {
+            let name = table[0].clone();
+            let mut rows: Vec<String> =
+                query::<rusqlite::types::Value>(path, &format!("SELECT * FROM {name}"))
+                    .into_iter()
+                    .map(|row| format!("{row:?}"))
+                    .collect();
+            rows.sort();
+            (name, rows)
+        })
+        .collect()
+}
+
+#[test]
+fn an_exported_backup_imports_back_into_an_empty_database() {
+    let directory = directory();
+    let source = backup(
+        &directory,
+        &format!(
+            "{GALLERY} (6, 't6', 'six', 0, 0, -2), (7, 't7', 'seven', 0, 0, -2);
+             INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL)
+                 VALUES (4, 0, 0, 30, NULL), (6, 3, 0, 40, 'new'), (7, 4, 0, 50, NULL);"
+        ),
+    );
+    let mut writer = open(&source);
+    let mut exported = Vec::new();
+    backup::export(&mut writer, &mut exported).unwrap();
+    drop(writer);
+    let file = directory.join("exported.db");
+    fs::write(&file, &exported).unwrap();
+
+    let live = copy(&directory, "eh.db", Database::Eh, 25, "");
+    let scratch = directory.join("tmp.db");
+    let mut writer = open(&live);
+    let (imported, outcome) = import(&mut writer, &file, &scratch);
+    outcome.unwrap();
+    drop(writer);
+
+    let expected = rows(&source);
+    let sizes: Vec<_> = expected
+        .iter()
+        .map(|(name, rows)| (name.as_str(), rows.len()))
+        .collect();
+    assert_eq!(
+        sizes,
+        [
+            ("DOWNLOAD_ARTISTS", 2),
+            ("DOWNLOAD_DIRNAME", 1),
+            ("DOWNLOAD_LABELS", 2),
+            ("FILTER", 2),
+            ("GALLERIES", 6),
+            ("HISTORY", 1),
+            ("LOCAL_FAVORITES", 1),
+            ("PROGRESS", 1),
+            ("QUICK_SEARCH", 2),
+        ]
+    );
+    assert_eq!(rows(&live), expected);
+    // Waiting and downloading entries come back as none; nothing else changes.
+    assert_eq!(
+        query::<rusqlite::types::Value>(&live, "SELECT * FROM DOWNLOADS ORDER BY GID"),
+        query::<rusqlite::types::Value>(
+            &source,
+            "SELECT GID, CASE WHEN STATE IN (1, 2) THEN 0 ELSE STATE END, LEGACY, TIME, LABEL
+                 FROM DOWNLOADS ORDER BY GID"
+        )
+    );
+    let added: Vec<_> = imported
+        .downloads
+        .iter()
+        .map(|info| (info.gallery.gid, info.download.state))
+        .collect();
+    assert_eq!(added, [(1, 4), (2, 0), (3, 0), (4, 0), (6, 3), (7, 4)]);
+    assert_eq!(imported.labels.len(), 2);
+    assert_eq!(sidecars(&scratch), [false; 4]);
+}
