@@ -1996,6 +1996,38 @@ way the sheet closed. A drag saved the new order when it changed.
   new symbol. Not run: CI, a release build, the other two ABIs and a device
   run.
 
+C5 slice 17 baselines: the gallery list's query (`GalleryListScreen.kt`),
+recorded before its steps move.
+- `GalleryListQueryScreenshotTest`, sixteen baselines
+  (`app/src/test/screenshots/gallery_list/`): the titles of a toplist, What's
+  hot, the subscriptions, an uploader, a tag and a category; the toplist
+  sheet (compact and expanded) and a picked toplist; a searched home list;
+  the action buttons on the home list, a toplist and What's hot; and the
+  toplist's go-to dialog with its invalid number and out of range errors.
+  Eleven tests without a capture check the address each step loads: a
+  search from a category keeps the category, a search in the subscriptions
+  stays there, a search from a toplist or What's hot opens another list,
+  shuffle loads from a random place, refresh and a pulled list load from
+  the start, last page loads the oldest galleries and a toplist's last
+  page, and a chosen toplist page or date loads there.
+- Test tools: `ListScreenHost` shows a list screen in the side sheet
+  `MainActivity` gives it; the quick search tests now use it too.
+  `RecordingNavigator` keeps the routes. `KeepRemembered` puts back the
+  search category and options the list writes to the data store as it
+  leaves. Toplist pages after the first shift the sample page's gallery ids,
+  as the list loads pages ahead.
+- Failed attempt: `KeepRemembered` first waited for every job in the data
+  store's scope, including its reader, which never ends, so the run hung
+  until it was stopped. It now waits only for the writes started during the
+  test, with a time limit.
+- Observation: the go-to hint shows the last page the list loaded ahead
+  (page 7 of 200 here), not the page on screen, because loading a toplist
+  page moves the shared query. The original does the same.
+- Checks: recording three times gave the same images and verifying passed,
+  as did the quick search tests on the shared host; full unit tests (158
+  classes, 879 tests, 0 failures, also with `--rerun`), `spotlessCheck`
+  and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

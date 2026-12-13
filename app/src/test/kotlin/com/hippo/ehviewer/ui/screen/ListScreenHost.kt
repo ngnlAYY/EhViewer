@@ -1,0 +1,119 @@
+package com.hippo.ehviewer.ui.screen
+
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState2
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.navigation.NavOptions
+import androidx.navigation.Navigator
+import com.ehviewer.core.i18n.R
+import com.ehviewer.core.ui.component.LocalSideSheetState
+import com.ehviewer.core.ui.component.MutableSideSheet
+import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.ui.LocalDrawerHandle
+import com.hippo.ehviewer.ui.LocalNavDrawerState
+import com.hippo.ehviewer.ui.ScreenshotHost
+import com.ramcosta.composedestinations.navigation.DestinationsNavOptionsBuilder
+import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
+import com.ramcosta.composedestinations.spec.Direction
+import kotlin.concurrent.thread
+
+/** How long a test waits for the list or the database. */
+private const val WAIT_MILLIS = 5_000L
+
+/** Longer than the side sheet's open and close animations. */
+internal const val SHEET_MILLIS = 1_000L
+
+/** The sample page's first gallery: once it shows, the list has loaded. */
+internal const val FIRST_GALLERY = "Sample gallery one"
+
+/**
+ * Renders a gallery list screen with [ScreenshotHost] inside the side sheet, drawer handle and
+ * navigation drawer `MainActivity` gives it, and waits for what the screen loads and runs.
+ */
+internal class ListScreenHost(
+  private val rule: AndroidComposeTestRule<*, ComponentActivity>,
+  directory: String,
+) {
+  private val screenshots = ScreenshotHost(rule, directory)
+
+  /** Shows [screen] and waits until its list has loaded. */
+  fun show(screen: @Composable AnimatedVisibilityScope.() -> Unit) {
+    // On a device the download manager starts off the main thread, and it checks that it does.
+    thread { DownloadManager.hashCode() }.join()
+    screenshots.show(LocalNavDrawerState provides DrawerState(DrawerValue.Closed)) {
+      val sheet = rememberDrawerState2(DrawerValue.Closed)
+      val handle = remember { mutableStateListOf<Long>() }
+      CompositionLocalProvider(
+        LocalSideSheetState provides sheet,
+        LocalDrawerHandle provides handle,
+      ) {
+        MutableSideSheet(drawerState = sheet, modifier = Modifier, enabled = handle.isNotEmpty()) {
+          screen()
+        }
+      }
+    }
+    awaitText(FIRST_GALLERY)
+  }
+
+  fun capture(name: String) = screenshots.capture(name)
+
+  /** Opens the side sheet from the search bar's bookmark button. */
+  fun openSheet() {
+    rule.onNodeWithContentDescription(string(R.string.quick_search)).performClick()
+    rule.mainClock.advanceTimeBy(SHEET_MILLIS)
+    awaitIdle()
+  }
+
+  /** Runs the main looper until the screen's work that hops from the IO dispatcher has landed. */
+  fun awaitIdle() {
+    repeat(20) {
+      rule.waitForIdle()
+      Thread.sleep(10)
+    }
+  }
+
+  fun awaitText(text: String) = awaitUntil {
+    rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+  }
+
+  fun awaitUntil(condition: () -> Boolean) {
+    val end = System.currentTimeMillis() + WAIT_MILLIS
+    while (!condition()) {
+      check(System.currentTimeMillis() < end) { "Timed out" }
+      rule.waitForIdle()
+      Thread.sleep(10)
+    }
+    awaitIdle()
+  }
+
+  fun string(id: Int, vararg args: Any): String = rule.activity.getString(id, *args)
+}
+
+/** A navigator that keeps the route of every screen it is asked to open, in order. */
+internal class RecordingNavigator : DestinationsNavigator by EmptyDestinationsNavigator {
+  val routes = mutableListOf<String>()
+
+  override fun navigate(direction: Direction, builder: DestinationsNavOptionsBuilder.() -> Unit) {
+    routes += direction.route
+  }
+
+  override fun navigate(
+    direction: Direction,
+    navOptions: NavOptions?,
+    navigatorExtras: Navigator.Extras?,
+  ) {
+    routes += direction.route
+  }
+}
