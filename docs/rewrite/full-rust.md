@@ -115,6 +115,11 @@ inventory](ui-parity.md) governs every screen.
   password's blank and wrong rejections and dismissal. Only whether the
   password is blank and whether the archive accepted it reach Rust; Android
   keeps the archive, the dialog and the settings.
+- `eh_domain::screen::page_actions` runs a reader page's actions (C5 slice
+  15): share, copy, save to the pictures directory and save to a picked
+  document, step by step, with each failure's message. Only flags reach
+  Rust; Android keeps the image, the media store, the chooser, the clipboard
+  and the picker.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -141,7 +146,8 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   `AdvancedScreen` (moved in slice 11: database export and import,
   logcat, the favourites backup loop), `DownloadScreen` (moved in slice 12: the download location chooser),
   `AvatarIcon` (moved in slice 13: the image limits and the guest sign-in), `ReaderScreen` (moved in slice 14: archive
-  password, first-run overlay; the gallery source was already Rust's) and `PageActions` (share, copy, save).
+  password, first-run overlay; the gallery source was already Rust's) and `PageActions`
+  (moved in slice 15: share, copy, save, save to a document).
 - Large screens, split: `GalleryListScreen` (quick searches, the list
   query, paging), `FavoritesScreen` (query, batch), `GalleryCommentsScreen`,
   `CommonOperations` (download, favourite, remove and label actions shared

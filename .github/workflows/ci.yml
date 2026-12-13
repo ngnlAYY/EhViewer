@@ -408,6 +408,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.ReaderScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/reader_screen_wire.tsv
 
+      - name: Page Actions Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/PageActionsScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.PageActionsBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/page_actions_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

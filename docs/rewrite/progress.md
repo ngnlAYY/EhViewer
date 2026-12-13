@@ -1877,6 +1877,44 @@ before their steps move.
   full unit tests (152 classes, 802 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 15: the page actions' steps run in Rust. `PageActions.kt` shared a
+page through the chooser, with the gallery's address when it had one, copied
+it to the clipboard (saying so only before Android 13), saved it to the
+pictures directory and saved it to a picked document. From Android 10 a saved
+page was a pending media store item that was then published; before, the
+save asked for storage access and prepared the directory first. A step that
+did not happen said the page could not be saved, or that no app could open
+it.
+- Contract: `eh_domain::screen::page_actions` (V1, module `pageActions`),
+  stateless; a request may hold 1 KiB. Each request is a tap or what the
+  last step reported, as flags only; the image, its name and its path stay
+  on Android. A failed write removes the added image and, as the original
+  did, says both that it cannot save and that it saved.
+- Android: `PageActionsController` runs the effects in order. A step that
+  reports what happened is planned next and the rest of its plan is
+  dropped, as a failed step ended the original's. `AppPageActionSources`
+  keeps the original's calls: the temporary copy, the chooser, the
+  clipboard, the permission request, the media store, the legacy pictures
+  directory and the document picker. A failure picking or writing a
+  document is logged and reported as no app, as before; a cancellation is
+  not caught.
+- Tests: Rust (8; a wire table of 35 cases; coverage 70/70 lines, 4/4
+  functions), `PageActionsBridgeTest` (6) and `PageActionsControllerTest`
+  (10). The three baselines and five tests without a capture recorded
+  before the move pass unchanged, through the host library. A negative
+  check (a failed write's "saved" dropped in Rust, the pending flag ignored
+  in the controller, the copy always announced on screen) failed the
+  expected Rust, controller and screenshot tests. Adds the JNI transport
+  and symbol, a host JNI smoke step and a coverage owner.
+- Failed attempt: strict Clippy rejected the plan's repeated "cannot save"
+  arms and the wire cases' length. The arms became one and the cases three
+  lists; the wire table is unchanged.
+- Checks: full unit tests (154 classes, 818 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list,
+  the sixteen screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

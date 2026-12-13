@@ -12,6 +12,7 @@ pub mod filter;
 pub mod history;
 pub mod image_limits;
 pub mod image_search;
+pub mod page_actions;
 pub mod privacy;
 pub mod progress;
 pub mod reader;

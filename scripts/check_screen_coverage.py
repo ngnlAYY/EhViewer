@@ -18,6 +18,7 @@ OWNERS = (
     ("eh_domain", "screen::history", "crates/domain/src/screen/history.rs"),
     ("eh_domain", "screen::image_limits", "crates/domain/src/screen/image_limits.rs"),
     ("eh_domain", "screen::image_search", "crates/domain/src/screen/image_search.rs"),
+    ("eh_domain", "screen::page_actions", "crates/domain/src/screen/page_actions.rs"),
     ("eh_domain", "screen::privacy", "crates/domain/src/screen/privacy.rs"),
     ("eh_domain", "screen::progress", "crates/domain/src/screen/progress.rs"),
     ("eh_domain", "screen::reader", "crates/domain/src/screen/reader.rs"),

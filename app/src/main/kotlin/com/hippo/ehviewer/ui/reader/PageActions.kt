@@ -30,131 +30,144 @@ import com.hippo.ehviewer.util.displayPath
 import com.hippo.ehviewer.util.requestPermission
 import java.io.File
 import kotlin.time.Clock
-import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.snackbar
 import moe.tarsin.string
 import splitties.systemservices.clipboardManager
 
 context(loader: PageLoader, ctx: Context)
 private fun provideImage(index: Int): Uri? {
-    val dir = AppConfig.externalTempDir ?: return null
-    val name = loader.getImageFilename(index) ?: return null
-    val file = (dir / name).takeIf { loader.save(index, it) } ?: return null
-    return FileProvider.getUriForFile(ctx, "$APPLICATION_ID.fileprovider", file.toFile())
+  val dir = AppConfig.externalTempDir ?: return null
+  val name = loader.getImageFilename(index) ?: return null
+  val file = (dir / name).takeIf { loader.save(index, it) } ?: return null
+  return FileProvider.getUriForFile(ctx, "$APPLICATION_ID.fileprovider", file.toFile())
 }
 
-context(_: SnackbarHostState, ctx: Context, _: PageLoader)
-suspend fun shareImage(page: Page, info: GalleryInfo? = null) {
-    val error = string(R.string.error_cant_save_image)
-    val share = string(R.string.share_image)
-    val noActivity = string(R.string.error_cant_find_activity)
-    val uri = provideImage(page.index)
-    if (uri == null) {
-        snackbar(error)
-        return
-    }
-    val intent = Intent(Intent.ACTION_SEND).apply {
+private fun mimeTypeOf(filename: String?) =
+  MimeTypeMap.getSingleton().getMimeTypeFromExtension(FileUtils.getExtensionFromFilename(filename))
+    ?: "image/jpeg"
+
+/** The pictures directory before Android 10. */
+private val legacyPicturesDirectory
+  get() =
+    File(
+      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+      AppConfig.APP_DIRNAME,
+    )
+
+/** A page's actions on Android, moved unchanged from the original's functions. */
+private class AppPageActionSources(
+  private val ctx: Context,
+  private val loader: PageLoader,
+  private val page: Page,
+  private val info: GalleryInfo?,
+) : PageActionSources<Uri> {
+  override fun provideImage() = with(loader) { with(ctx) { provideImage(page.index) } }
+
+  override fun share(image: Uri, galleryUrl: Boolean): Boolean {
+    val intent =
+      Intent(Intent.ACTION_SEND).apply {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        putExtra(Intent.EXTRA_STREAM, uri)
-        info?.apply { putExtra(Intent.EXTRA_TEXT, EhUrl.getGalleryDetailUrl(gid, token)) }
-        val extension = FileUtils.getExtensionFromFilename(uri.path)
-        val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "image/jpeg"
-        setDataAndType(uri, mimeType)
-    }
-    try {
-        ctx.startActivity(Intent.createChooser(intent, share))
+        putExtra(Intent.EXTRA_STREAM, image)
+        if (galleryUrl) {
+          info?.apply { putExtra(Intent.EXTRA_TEXT, EhUrl.getGalleryDetailUrl(gid, token)) }
+        }
+        setDataAndType(image, mimeTypeOf(image.path))
+      }
+    return try {
+      ctx.startActivity(Intent.createChooser(intent, ctx.getString(R.string.share_image)))
+      true
     } catch (_: ActivityNotFoundException) {
-        snackbar(noActivity)
+      false
     }
-}
+  }
 
-context(_: SnackbarHostState, ctx: Context, _: PageLoader)
-suspend fun copy(page: Page) {
-    val error = string(R.string.error_cant_save_image)
-    val copied = string(R.string.copied_to_clipboard)
-    val uri = provideImage(page.index)
-    if (uri == null) {
-        snackbar(error)
-        return
+  override fun copy(image: Uri) {
+    clipboardManager.setPrimaryClip(ClipData.newUri(ctx.contentResolver, "ehviewer", image))
+  }
+
+  override suspend fun requestStoragePermission() =
+    with(ctx) { requestPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+
+  override fun filename() = loader.getImageFilename(page.index)
+
+  override fun preparePicturesDirectory() = FileUtils.ensureDirectory(legacyPicturesDirectory)
+
+  override fun insert(filename: String, pending: Boolean): Uri? {
+    val values = ContentValues()
+    values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+    values.put(MediaStore.MediaColumns.DATE_ADDED, Clock.System.now().epochSeconds)
+    values.put(MediaStore.MediaColumns.MIME_TYPE, mimeTypeOf(filename))
+    if (pending) {
+      values.put(MediaStore.MediaColumns.RELATIVE_PATH, SCOPED_PICTURES)
+      values.put(MediaStore.MediaColumns.IS_PENDING, 1)
+    } else {
+      values.put(MediaStore.MediaColumns.DATA, picturesPath(filename, scoped = false))
     }
-    val clipData = ClipData.newUri(ctx.contentResolver, "ehviewer", uri)
-    clipboardManager.setPrimaryClip(clipData)
-    if (!isAtLeastT) {
-        snackbar(copied)
+    return ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+  }
+
+  override fun write(target: Uri) = loader.save(page.index, target.toOkioPath())
+
+  override fun delete(image: Uri) {
+    try {
+      ctx.contentResolver.delete(image, null, null)
+    } catch (e: Exception) {
+      logcat("SavePage", e)
     }
+  }
+
+  override fun publish(image: Uri) {
+    val contentValues = ContentValues()
+    contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+    ctx.contentResolver.update(image, contentValues, null, null)
+  }
+
+  override suspend fun pickDocument(filename: String) =
+    with(ctx) {
+      awaitActivityResult(ActivityResultContracts.CreateDocument(mimeTypeOf(filename)), filename)
+    }
+
+  override fun picturesPath(filename: String, scoped: Boolean): String {
+    val directory = if (scoped) SCOPED_PICTURES else legacyPicturesDirectory.toString()
+    return directory + File.separator + filename
+  }
+
+  override fun documentPath(document: Uri) = document.displayPath
+
+  private companion object {
+    val SCOPED_PICTURES = Environment.DIRECTORY_PICTURES + File.separator + AppConfig.APP_DIRNAME
+  }
 }
 
 context(_: SnackbarHostState, ctx: Context, loader: PageLoader)
-suspend fun save(page: Page) {
-    val granted = isAtLeastQ || requestPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-    val cannotSave = string(R.string.error_cant_save_image)
-    if (granted) {
-        val filename = loader.getImageFilename(page.index)
-        if (filename == null) {
-            snackbar(cannotSave)
-            return
+private fun pageActions(page: Page, info: GalleryInfo? = null) =
+  PageActionsController(
+    sources = AppPageActionSources(ctx, loader, page, info),
+    show = { message ->
+      snackbar(
+        when (message) {
+          PageMessage.CannotSave -> string(R.string.error_cant_save_image)
+          PageMessage.NoActivity -> string(R.string.error_cant_find_activity)
+          PageMessage.Copied -> string(R.string.copied_to_clipboard)
+          PageMessage.PermissionDenied -> string(R.string.permission_denied)
+          is PageMessage.Saved -> string(R.string.image_saved, message.path)
         }
-        val extension = FileUtils.getExtensionFromFilename(filename)
-        val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "image/jpeg"
-        val values = ContentValues()
-        val realPath: String
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-        values.put(MediaStore.MediaColumns.DATE_ADDED, Clock.System.now().epochSeconds)
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-        if (isAtLeastQ) {
-            realPath = Environment.DIRECTORY_PICTURES + File.separator + AppConfig.APP_DIRNAME
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, realPath)
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1)
-        } else {
-            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-            val path = File(dir, AppConfig.APP_DIRNAME)
-            realPath = path.toString()
-            if (!FileUtils.ensureDirectory(path)) {
-                snackbar(cannotSave)
-                return
-            }
-            values.put(MediaStore.MediaColumns.DATA, realPath + File.separator + filename)
-        }
-        val imageUri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        if (imageUri != null) {
-            if (!loader.save(page.index, imageUri.toOkioPath())) {
-                try {
-                    ctx.contentResolver.delete(imageUri, null, null)
-                } catch (e: Exception) {
-                    logcat("SavePage", e)
-                }
-                snackbar(cannotSave)
-            } else if (isAtLeastQ) {
-                val contentValues = ContentValues()
-                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                ctx.contentResolver.update(imageUri, contentValues, null, null)
-            }
-            snackbar(string(R.string.image_saved, realPath + File.separator + filename))
-        } else {
-            snackbar(cannotSave)
-        }
-    } else {
-        snackbar(string(R.string.permission_denied))
-    }
-}
+      )
+    },
+    scoped = isAtLeastQ,
+    announceCopy = !isAtLeastT,
+    logFailure = { it.logcat(it) },
+  )
+
+context(_: SnackbarHostState, ctx: Context, _: PageLoader)
+suspend fun shareImage(page: Page, info: GalleryInfo? = null) =
+  pageActions(page, info).share(gallery = info != null)
+
+context(_: SnackbarHostState, ctx: Context, _: PageLoader)
+suspend fun copy(page: Page) = pageActions(page).copy()
+
+context(_: SnackbarHostState, ctx: Context, loader: PageLoader)
+suspend fun save(page: Page) = pageActions(page).save()
 
 context(_: SnackbarHostState, _: Context, loader: PageLoader)
-suspend fun saveTo(page: Page) {
-    val filename = loader.getImageFilename(page.index)
-    if (filename == null) {
-        snackbar(string(R.string.error_cant_save_image))
-        return
-    }
-    val extension = FileUtils.getExtensionFromFilename(filename)
-    val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "image/jpeg"
-    page.runSuspendCatching {
-        val uri = awaitActivityResult(ActivityResultContracts.CreateDocument(mimeType), filename)
-        if (uri != null) {
-            loader.save(index, uri.toOkioPath())
-            snackbar(string(R.string.image_saved, uri.displayPath))
-        }
-    }.onFailure {
-        it.logcat(it)
-        snackbar(string(R.string.error_cant_find_activity))
-    }
-}
+suspend fun saveTo(page: Page) = pageActions(page).saveTo()
