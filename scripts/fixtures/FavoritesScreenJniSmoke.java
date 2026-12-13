@@ -33,7 +33,7 @@ class FavoritesScreenBridgeKt {
             }
             cases++;
         }
-        if (cases != 23) throw new AssertionError("Expected 23 wire cases, read " + cases);
+        if (cases != 35) throw new AssertionError("Expected 35 wire cases, read " + cases);
         failure(new byte[] {(byte) 0xff});
         failure(new byte[1024 + 1]);
         System.out.println("Favourites screen host JNI: " + cases + " wire cases, malformed and oversized requests");

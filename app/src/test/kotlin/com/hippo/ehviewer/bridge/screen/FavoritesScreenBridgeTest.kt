@@ -6,6 +6,8 @@ import com.hippo.ehviewer.bridge.WireTable.Companion.hex
 import com.hippo.ehviewer.bridge.rustCbor
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.CLEAR_SELECTION
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.CLOSE_SHEET
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.CONFIRM_DELETE
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.DOWNLOAD_SELECTION
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.HIDE_FAB
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.JUMP_TO_OLDEST
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.KEEP_PLACE_ON_REFRESH
@@ -16,20 +18,29 @@ import com.hippo.ehviewer.bridge.screen.FavoritesEffect.LOAD_CATEGORY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.NAME_CATEGORY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.NAME_CLOUD
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.NAME_LOCAL
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_DELETE
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_DOWNLOAD
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_GO_TO
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_LAST_PAGE
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_MOVE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_REFRESH
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_SELECT_ALL
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OFFER_SHUFFLE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.OPEN_RANDOM_LOCAL
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PICK_DATE
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PICK_DESTINATION
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PLAN_DELETE
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.PLAN_MOVE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.REFRESH_LIST
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.REMEMBER_CATEGORY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.RESET_POSITION
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.RUN_BATCH
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.SEARCH_CATEGORY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.SEARCH_LOCALLY
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.SEEK_DATE
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.SHOW_FAB
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.SHOW_SEARCH_BAR
+import com.hippo.ehviewer.bridge.screen.FavoritesEffect.TAKE_SELECTION
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.TITLE_NAME
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect.TITLE_NAME_KEYWORD
 import kotlin.test.Test
@@ -50,7 +61,7 @@ class FavoritesScreenBridgeTest {
 
   @Test
   fun kotlinEncodesEveryTableRequestAsRustDoes() {
-    assertEquals(23, wire.names.size)
+    assertEquals(35, wire.names.size)
     for (name in wire.names) {
       assertEquals(wire.request(name), rustCbor.encodeToByteArray(decoded(name)).hex(), name)
     }
@@ -58,6 +69,8 @@ class FavoritesScreenBridgeTest {
     assertEquals(wire.request("shownCategoryKeyword"), rustCbor.encodeToByteArray(shown).hex())
     val sheet = FavoritesRequest(action = FavoritesAction.SHEET_SHOWN, signedIn = true)
     assertEquals(wire.request("sheetSignedIn"), rustCbor.encodeToByteArray(sheet).hex())
+    val planned = FavoritesRequest(action = FavoritesAction.MOVE_PLANNED, refresh = true)
+    assertEquals(wire.request("movePlanned"), rustCbor.encodeToByteArray(planned).hex())
   }
 
   @Test
@@ -111,8 +124,26 @@ class FavoritesScreenBridgeTest {
   }
 
   @Test
+  fun theSelectionIsTakenThenDownloadedDeletedOrMoved() {
+    assertEquals(
+      listOf(OFFER_SELECT_ALL, OFFER_DOWNLOAD, OFFER_DELETE, OFFER_MOVE),
+      effects("selectionFab"),
+    )
+    assertEquals(listOf(TAKE_SELECTION, DOWNLOAD_SELECTION), effects("download"))
+    assertEquals(listOf(TAKE_SELECTION, CONFIRM_DELETE), effects("delete"))
+    assertEquals(listOf(PLAN_DELETE), effects("deleteConfirmed"))
+    assertEquals(listOf(RUN_BATCH, REFRESH_LIST), effects("deletePlanned"))
+    assertEquals(listOf(RUN_BATCH), effects("deletePlannedQuiet"))
+    assertEquals(listOf(LIST_LOCAL, PICK_DESTINATION), effects("moveSignedOut"))
+    assertEquals(listOf(LIST_LOCAL, LIST_CATEGORIES, PICK_DESTINATION), effects("moveSignedIn"))
+    assertEquals(listOf(TAKE_SELECTION, PLAN_MOVE), effects("destinationPicked"))
+    assertEquals(listOf(RUN_BATCH, REFRESH_LIST), effects("movePlanned"))
+    assertEquals(emptyList(), effects("moveChangesNothing"))
+  }
+
+  @Test
   fun rustRejectionsBecomeFailures() {
-    for (name in listOf("badVersion", "badCategory", "badFact")) {
+    for (name in listOf("badVersion", "badCategory", "badFact", "badRefresh")) {
       assertFailsWith<RustFailureException>(name) { effects(name) }
     }
   }

@@ -3,15 +3,18 @@ use crate::contracts::RustError;
 use std::fmt::Write as _;
 
 use FavoritesAction::{
-    CategoryPicked, DateChosen, FabShown, GoToTapped, LastPageTapped, ListPulled, QueryShown,
-    RefreshTapped, SearchApplied, SearchBarToggled, SheetShown, ShuffleTapped,
+    CategoryPicked, DateChosen, DeleteConfirmed, DeletePlanned, DeleteTapped, DestinationPicked,
+    DownloadTapped, FabShown, GoToTapped, LastPageTapped, ListPulled, MovePlanned, MoveTapped,
+    QueryShown, RefreshTapped, SearchApplied, SearchBarToggled, SelectionFabShown, SheetShown,
+    ShuffleTapped,
 };
 use FavoritesEffect::{
-    ClearSelection, CloseSheet, HideFab, JumpToOldest, KeepPlaceOnRefresh, ListCategories,
-    ListCloud, ListLocal, LoadCategory, NameCategory, NameCloud, NameLocal, OfferGoTo,
-    OfferLastPage, OfferRefresh, OfferShuffle, OpenRandomLocal, PickDate, RefreshList,
-    RememberCategory, ResetPosition, SearchCategory, SearchLocally, SeekDate, ShowFab,
-    ShowSearchBar, TitleName, TitleNameKeyword,
+    ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, HideFab, JumpToOldest,
+    KeepPlaceOnRefresh, ListCategories, ListCloud, ListLocal, LoadCategory, NameCategory,
+    NameCloud, NameLocal, OfferDelete, OfferDownload, OfferGoTo, OfferLastPage, OfferMove,
+    OfferRefresh, OfferSelectAll, OfferShuffle, OpenRandomLocal, PickDate, PickDestination,
+    PlanDelete, PlanMove, RefreshList, RememberCategory, ResetPosition, RunBatch, SearchCategory,
+    SearchLocally, SeekDate, ShowFab, ShowSearchBar, TakeSelection, TitleName, TitleNameKeyword,
 };
 
 const LOCAL: i32 = -2;
@@ -25,6 +28,21 @@ const fn request(action: FavoritesAction) -> FavoritesRequest {
         keyed: false,
         signed_in: false,
         expanded: false,
+        refresh: false,
+    }
+}
+
+const fn signed_in(action: FavoritesAction) -> FavoritesRequest {
+    FavoritesRequest {
+        signed_in: true,
+        ..request(action)
+    }
+}
+
+const fn refreshing(action: FavoritesAction) -> FavoritesRequest {
+    FavoritesRequest {
+        refresh: true,
+        ..request(action)
     }
 }
 
@@ -173,6 +191,53 @@ fn the_action_buttons_move_the_list() {
 }
 
 #[test]
+fn a_selection_offers_select_all_download_delete_and_move() {
+    assert_eq!(
+        effects(&request(SelectionFabShown)),
+        vec![OfferSelectAll, OfferDownload, OfferDelete, OfferMove]
+    );
+    assert_eq!(
+        effects(&request(DownloadTapped)),
+        vec![TakeSelection, DownloadSelection]
+    );
+}
+
+#[test]
+fn a_delete_takes_the_selection_before_it_asks() {
+    assert_eq!(
+        effects(&request(DeleteTapped)),
+        vec![TakeSelection, ConfirmDelete]
+    );
+    assert_eq!(effects(&request(DeleteConfirmed)), vec![PlanDelete]);
+    assert_eq!(
+        effects(&refreshing(DeletePlanned)),
+        vec![RunBatch, RefreshList]
+    );
+    assert_eq!(effects(&request(DeletePlanned)), vec![RunBatch]);
+}
+
+#[test]
+fn a_move_lists_the_cloud_only_when_signed_in_and_runs_unless_it_changes_nothing() {
+    assert_eq!(
+        effects(&request(MoveTapped)),
+        vec![ListLocal, PickDestination]
+    );
+    assert_eq!(
+        effects(&signed_in(MoveTapped)),
+        vec![ListLocal, ListCategories, PickDestination]
+    );
+    assert_eq!(
+        effects(&request(DestinationPicked)),
+        vec![TakeSelection, PlanMove]
+    );
+    assert_eq!(
+        effects(&refreshing(MovePlanned)),
+        vec![RunBatch, RefreshList]
+    );
+    assert_eq!(effects(&request(MovePlanned)), Vec::new());
+}
+
+#[test]
 fn a_request_carries_only_the_facts_its_step_reads() {
     assert!(rejected(&FavoritesRequest {
         version: 2,
@@ -195,6 +260,9 @@ fn a_request_carries_only_the_facts_its_step_reads() {
         expanded: true,
         ..in_category(FabShown, ALL)
     }));
+    assert!(rejected(&refreshing(DeleteConfirmed)));
+    assert!(rejected(&signed_in(DestinationPicked)));
+    assert!(rejected(&in_category(DeleteTapped, LOCAL)));
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -239,6 +307,17 @@ fn wire_cases() -> Vec<(&'static str, FavoritesRequest)> {
         ("refresh", request(RefreshTapped)),
         ("pulled", request(ListPulled)),
         ("lastPage", request(LastPageTapped)),
+        ("selectionFab", request(SelectionFabShown)),
+        ("download", request(DownloadTapped)),
+        ("delete", request(DeleteTapped)),
+        ("deleteConfirmed", request(DeleteConfirmed)),
+        ("deletePlanned", refreshing(DeletePlanned)),
+        ("deletePlannedQuiet", request(DeletePlanned)),
+        ("moveSignedOut", request(MoveTapped)),
+        ("moveSignedIn", signed_in(MoveTapped)),
+        ("destinationPicked", request(DestinationPicked)),
+        ("movePlanned", refreshing(MovePlanned)),
+        ("moveChangesNothing", request(MovePlanned)),
         (
             "badVersion",
             FavoritesRequest {
@@ -248,6 +327,7 @@ fn wire_cases() -> Vec<(&'static str, FavoritesRequest)> {
         ),
         ("badCategory", in_category(FabShown, 10)),
         ("badFact", in_category(RefreshTapped, ALL)),
+        ("badRefresh", refreshing(DeleteConfirmed)),
     ]
 }
 

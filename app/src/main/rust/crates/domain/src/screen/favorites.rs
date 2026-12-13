@@ -16,6 +16,17 @@
 //! and a pulled list load from the start; last page loads the oldest
 //! favourites.
 //!
+//! While galleries are selected (`screen::list_selection`) the action
+//! buttons are select all, download, delete and move. Download takes the
+//! selection and downloads it. Delete takes the selection before it asks to
+//! confirm, so a cancelled delete leaves nothing selected; once confirmed the
+//! batch for the list's category is planned (`eh_domain::favorite_batch`)
+//! and runs, and the list reloads when the plan says so. Move asks where to:
+//! the local favourites and, when signed in, the ten cloud categories; a
+//! dismissed dialog keeps the selection. Then it takes the selection, plans
+//! the batch from the list's category to the picked one and, unless the
+//! batch changes nothing, runs it and reloads the list.
+//!
 //! Nothing is kept between steps: each request carries the facts its step
 //! reads. The names, the query, the favourites and the list stay on
 //! Android.
@@ -70,11 +81,33 @@ pub enum FavoritesAction {
     ListPulled,
     /// The last-page button.
     LastPageTapped,
+    /// The action buttons are built while galleries are selected.
+    SelectionFabShown,
+    /// The download button.
+    DownloadTapped,
+    /// The delete button.
+    DeleteTapped,
+    /// The delete was confirmed.
+    DeleteConfirmed,
+    /// The delete's batch was planned; `refresh` says whether it reloads
+    /// the list.
+    DeletePlanned,
+    /// The move button; `signedIn` says whether the user is.
+    MoveTapped,
+    /// A destination was picked.
+    DestinationPicked,
+    /// The move's batch was planned; `refresh` says whether it reloads the
+    /// list, which it does unless it changes nothing.
+    MovePlanned,
 }
 
 /// A V1 request.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Each flag is a fact only some actions carry."
+)]
 pub struct FavoritesRequest {
     /// Protocol version.
     pub version: u8,
@@ -86,12 +119,15 @@ pub struct FavoritesRequest {
     /// `queryShown`: whether the query has a keyword that is not blank.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keyed: bool,
-    /// `sheetShown`: whether the user is signed in.
+    /// `sheetShown`, `moveTapped`: whether the user is signed in.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub signed_in: bool,
     /// `searchBarToggled`: whether the search bar opened.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub expanded: bool,
+    /// `deletePlanned`, `movePlanned`: whether the batch reloads the list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refresh: bool,
 }
 
 /// What Android runs, in order.
@@ -114,11 +150,11 @@ pub enum FavoritesEffect {
     SearchLocally,
     /// Keep the list's place when it reloads.
     KeepPlaceOnRefresh,
-    /// Sheet row: the local favourites.
+    /// Sheet or move row: the local favourites.
     ListLocal,
     /// Sheet row: every cloud favourite.
     ListCloud,
-    /// Sheet rows: the ten cloud categories.
+    /// Sheet or move rows: the ten cloud categories.
     ListCategories,
     /// Load the picked category in place of the list's query.
     LoadCategory,
@@ -154,6 +190,32 @@ pub enum FavoritesEffect {
     ResetPosition,
     /// Load the list's oldest favourites.
     JumpToOldest,
+    /// Offer the select-all button.
+    OfferSelectAll,
+    /// Offer the download button.
+    OfferDownload,
+    /// Offer the delete button.
+    OfferDelete,
+    /// Offer the move button.
+    OfferMove,
+    /// Take the selected galleries, leaving none selected.
+    TakeSelection,
+    /// Download the taken galleries.
+    DownloadSelection,
+    /// Ask to delete the taken galleries; report `deleteConfirmed` once
+    /// confirmed.
+    ConfirmDelete,
+    /// Plan the delete's batch for the list's category; report
+    /// `deletePlanned`.
+    PlanDelete,
+    /// Ask which of the listed rows to move to; report `destinationPicked`.
+    PickDestination,
+    /// Plan the move's batch from the list's category to the picked one;
+    /// report `movePlanned`.
+    PlanMove,
+    /// Run the planned batch on the taken galleries; a failure shows and
+    /// the steps go on.
+    RunBatch,
 }
 
 /// A V1 answer.
@@ -179,23 +241,28 @@ pub fn build_envelope(request: &FavoritesRequest) -> ApiEnvelope<FavoritesPlan> 
 
 /// Whether `request` carries only the facts its action reads.
 fn carries_only_its_facts(request: &FavoritesRequest) -> bool {
-    use FavoritesAction::{FabShown, QueryShown, SearchBarToggled, SheetShown};
+    use FavoritesAction::{
+        DeletePlanned, FabShown, MovePlanned, MoveTapped, QueryShown, SearchBarToggled, SheetShown,
+    };
     let action = request.action;
     let category_read = matches!(action, QueryShown | FabShown);
     request.category.map_or(!category_read, |category| {
         category_read
             && (category == LOCAL || category == ALL || CLOUD_CATEGORIES.contains(&category))
     }) && (action == QueryShown || !request.keyed)
-        && (action == SheetShown || !request.signed_in)
+        && (matches!(action, SheetShown | MoveTapped) || !request.signed_in)
         && (action == SearchBarToggled || !request.expanded)
+        && (matches!(action, DeletePlanned | MovePlanned) || !request.refresh)
 }
 
 fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
     use FavoritesAction as Action;
     use FavoritesEffect::{
-        ClearSelection, CloseSheet, HideFab, JumpToOldest, ListCategories, ListCloud, ListLocal,
-        LoadCategory, OpenRandomLocal, PickDate, RefreshList, RememberCategory, ResetPosition,
-        SearchCategory, SeekDate, ShowFab,
+        ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, HideFab, JumpToOldest,
+        ListCategories, ListCloud, ListLocal, LoadCategory, OfferDelete, OfferDownload, OfferMove,
+        OfferSelectAll, OpenRandomLocal, PickDate, PickDestination, PlanDelete, PlanMove,
+        RefreshList, RememberCategory, ResetPosition, RunBatch, SearchCategory, SeekDate, ShowFab,
+        TakeSelection,
     };
     if request.version != API_VERSION || !carries_only_its_facts(request) {
         return None;
@@ -222,6 +289,21 @@ fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
         Action::DateChosen => vec![SeekDate, RefreshList],
         Action::RefreshTapped | Action::ListPulled => vec![ResetPosition, RefreshList],
         Action::LastPageTapped => vec![JumpToOldest, RefreshList],
+        Action::SelectionFabShown => vec![OfferSelectAll, OfferDownload, OfferDelete, OfferMove],
+        Action::DownloadTapped => vec![TakeSelection, DownloadSelection],
+        Action::DeleteTapped => vec![TakeSelection, ConfirmDelete],
+        Action::DeleteConfirmed => vec![PlanDelete],
+        Action::DeletePlanned | Action::MovePlanned if request.refresh => {
+            vec![RunBatch, RefreshList]
+        }
+        Action::DeletePlanned => vec![RunBatch],
+        Action::MoveTapped if request.signed_in => {
+            vec![ListLocal, ListCategories, PickDestination]
+        }
+        Action::MoveTapped => vec![ListLocal, PickDestination],
+        Action::DestinationPicked => vec![TakeSelection, PlanMove],
+        // A move that changes nothing runs nothing.
+        Action::MovePlanned => Vec::new(),
     };
     Some(FavoritesPlan { effects })
 }

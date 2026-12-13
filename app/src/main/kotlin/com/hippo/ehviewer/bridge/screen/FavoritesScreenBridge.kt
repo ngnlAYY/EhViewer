@@ -50,6 +50,30 @@ internal enum class FavoritesAction {
 
   /** The last-page button. */
   @SerialName("lastPageTapped") LAST_PAGE_TAPPED,
+
+  /** The action buttons are built while galleries are selected. */
+  @SerialName("selectionFabShown") SELECTION_FAB_SHOWN,
+
+  /** The download button. */
+  @SerialName("downloadTapped") DOWNLOAD_TAPPED,
+
+  /** The delete button. */
+  @SerialName("deleteTapped") DELETE_TAPPED,
+
+  /** The delete was confirmed. */
+  @SerialName("deleteConfirmed") DELETE_CONFIRMED,
+
+  /** The delete's batch was planned. */
+  @SerialName("deletePlanned") DELETE_PLANNED,
+
+  /** The move button. */
+  @SerialName("moveTapped") MOVE_TAPPED,
+
+  /** A destination was picked. */
+  @SerialName("destinationPicked") DESTINATION_PICKED,
+
+  /** The move's batch was planned. */
+  @SerialName("movePlanned") MOVE_PLANNED,
 }
 
 /** V1 request: each action carries only the facts its step reads. */
@@ -61,6 +85,7 @@ internal class FavoritesRequest(
   val keyed: Boolean = false,
   val signedIn: Boolean = false,
   val expanded: Boolean = false,
+  val refresh: Boolean = false,
 )
 
 /** What Android runs, in order. */
@@ -90,13 +115,13 @@ internal enum class FavoritesEffect {
   /** Keep the list's place when it reloads. */
   @SerialName("keepPlaceOnRefresh") KEEP_PLACE_ON_REFRESH,
 
-  /** Sheet row: the local favourites. */
+  /** Sheet or move row: the local favourites. */
   @SerialName("listLocal") LIST_LOCAL,
 
   /** Sheet row: every cloud favourite. */
   @SerialName("listCloud") LIST_CLOUD,
 
-  /** Sheet rows: the ten cloud categories. */
+  /** Sheet or move rows: the ten cloud categories. */
   @SerialName("listCategories") LIST_CATEGORIES,
 
   /** Load the picked category in place of the list's query. */
@@ -149,6 +174,39 @@ internal enum class FavoritesEffect {
 
   /** Load the list's oldest favourites. */
   @SerialName("jumpToOldest") JUMP_TO_OLDEST,
+
+  /** Offer the select-all button. */
+  @SerialName("offerSelectAll") OFFER_SELECT_ALL,
+
+  /** Offer the download button. */
+  @SerialName("offerDownload") OFFER_DOWNLOAD,
+
+  /** Offer the delete button. */
+  @SerialName("offerDelete") OFFER_DELETE,
+
+  /** Offer the move button. */
+  @SerialName("offerMove") OFFER_MOVE,
+
+  /** Take the selected galleries, leaving none selected. */
+  @SerialName("takeSelection") TAKE_SELECTION,
+
+  /** Download the taken galleries. */
+  @SerialName("downloadSelection") DOWNLOAD_SELECTION,
+
+  /** Ask to delete the taken galleries; report deleteConfirmed once confirmed. */
+  @SerialName("confirmDelete") CONFIRM_DELETE,
+
+  /** Plan the delete's batch for the list's category; report deletePlanned. */
+  @SerialName("planDelete") PLAN_DELETE,
+
+  /** Ask which of the listed rows to move to; report destinationPicked. */
+  @SerialName("pickDestination") PICK_DESTINATION,
+
+  /** Plan the move's batch from the list's category to the picked one; report movePlanned. */
+  @SerialName("planMove") PLAN_MOVE,
+
+  /** Run the planned batch on the taken galleries; a failure shows and the steps go on. */
+  @SerialName("runBatch") RUN_BATCH,
 }
 
 /** V1 answer: the effects to run in order. */

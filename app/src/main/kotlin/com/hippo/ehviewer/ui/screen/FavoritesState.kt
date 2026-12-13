@@ -1,5 +1,9 @@
 package com.hippo.ehviewer.ui.screen
 
+import com.ehviewer.core.model.BaseGalleryInfo
+import com.hippo.ehviewer.bridge.gallery.FavoriteBatchPlan
+import com.hippo.ehviewer.bridge.gallery.planFavoriteBatch
+import com.hippo.ehviewer.bridge.gallery.selectedBulkFavoriteDestination
 import com.hippo.ehviewer.bridge.screen.FavoritesAction
 import com.hippo.ehviewer.bridge.screen.FavoritesCall
 import com.hippo.ehviewer.bridge.screen.FavoritesEffect
@@ -25,6 +29,10 @@ internal enum class FavoritesFab {
   GO_TO,
   REFRESH,
   LAST_PAGE,
+  SELECT_ALL,
+  DOWNLOAD,
+  DELETE,
+  MOVE,
 }
 
 /**
@@ -53,9 +61,13 @@ private val FABS =
     FavoritesEffect.OFFER_GO_TO to FavoritesFab.GO_TO,
     FavoritesEffect.OFFER_REFRESH to FavoritesFab.REFRESH,
     FavoritesEffect.OFFER_LAST_PAGE to FavoritesFab.LAST_PAGE,
+    FavoritesEffect.OFFER_SELECT_ALL to FavoritesFab.SELECT_ALL,
+    FavoritesEffect.OFFER_DOWNLOAD to FavoritesFab.DOWNLOAD,
+    FavoritesEffect.OFFER_DELETE to FavoritesFab.DELETE,
+    FavoritesEffect.OFFER_MOVE to FavoritesFab.MOVE,
   )
 
-/** The cloud categories the sheet lists after every cloud favourite. */
+/** The cloud categories the sheet lists after every cloud favourite, and the move dialog lists. */
 private val CLOUD_CATEGORIES = 0..9
 
 /**
@@ -101,9 +113,15 @@ internal fun planFavoritesFabs(category: Int, call: FavoritesCall = nativeFavori
   planFavorites(FavoritesRequest(action = FavoritesAction.FAB_SHOWN, category = category), call)
     .map { checkNotNull(FABS[it]) { "Unexpected favourites button $it" } }
 
+/** The action buttons while galleries are selected, in the order they show. Rust picks them. */
+internal fun planFavoritesSelectionFabs(call: FavoritesCall = nativeFavorites) =
+  planFavorites(FavoritesRequest(action = FavoritesAction.SELECTION_FAB_SHOWN), call).map {
+    checkNotNull(FABS[it]) { "Unexpected favourites button $it" }
+  }
+
 /**
- * What the favourites' query needs Android for. Each method runs one effect Rust returned; none
- * decides anything.
+ * What the favourites' query and batch actions need Android for. Each method runs one effect Rust
+ * returned; none decides anything.
  */
 internal interface FavoritesSteps {
   /** Loads [category] in place of the list's query. */
@@ -141,19 +159,50 @@ internal interface FavoritesSteps {
 
   /** Makes the list load its oldest favourites. */
   fun jumpToOldest()
+
+  /** Takes the selected galleries, leaving none selected. */
+  fun takeSelection(): List<BaseGalleryInfo>
+
+  /** Downloads [galleries]; a failure shows. */
+  suspend fun download(galleries: List<BaseGalleryInfo>)
+
+  /** Asks to delete [count] favourites; returns once confirmed. */
+  suspend fun confirmDelete(count: Int)
+
+  /** The category the list shows. */
+  fun shownCategory(): Int
+
+  /** Asks which of [categories] to move to; returns the picked row. */
+  suspend fun pickDestination(categories: List<Int>): Int
+
+  /**
+   * Runs [plan] on [galleries] from [source], to [destination] when it moves them; a failure shows.
+   */
+  suspend fun runBatch(
+    plan: FavoriteBatchPlan,
+    galleries: List<BaseGalleryInfo>,
+    source: Int,
+    destination: Int?,
+  )
 }
 
 /**
- * Runs the favourites' query steps, which Rust orders (`eh_domain::screen::favorites`): each action
- * is planned, its effects run in order on [steps], and an effect that reports what happened has
- * that report planned next. Taps without a coroutine start in [scope], the screen's, and run at
- * once until they first wait, as the original's handlers did; the action buttons' taps already run
- * in one.
+ * Runs the favourites' query and batch steps, which Rust orders (`eh_domain::screen::favorites`):
+ * each action is planned, its effects run in order on [steps], and an effect that reports what
+ * happened has that report planned next. Taps without a coroutine start in [scope], the screen's,
+ * and run at once until they first wait, as the original's handlers did; the action buttons' taps
+ * already run in one. A batch is planned by [batch] (`eh_domain::favorite_batch`) and a picked row
+ * becomes a category by [destinationAt].
  */
 internal class FavoritesController(
   private val steps: FavoritesSteps,
   private val scope: CoroutineScope,
   private val call: FavoritesCall = nativeFavorites,
+  private val batch: (source: Int, destination: Int?) -> FavoriteBatchPlan =
+    { source, destination ->
+      planFavoriteBatch(source, destination)
+    },
+  private val destinationAt: (index: Int, rows: Int) -> Int = ::selectedBulkFavoriteDestination,
 ) {
   /** What an action's effects act on. */
   private class Target(
@@ -162,6 +211,11 @@ internal class FavoritesController(
     val closeSheet: () -> Unit = {},
   ) {
     var date: String? = null
+    var galleries: List<BaseGalleryInfo> = emptyList()
+    val destinations = mutableListOf<Int>()
+    var destination: Int? = null
+    var source = 0
+    var plan: FavoriteBatchPlan? = null
   }
 
   /** [category] was picked in the side sheet, which [closeSheet] closes. */
@@ -193,6 +247,16 @@ internal class FavoritesController(
 
   /** The last-page button. */
   suspend fun lastPageTapped() = run(FavoritesRequest(action = FavoritesAction.LAST_PAGE_TAPPED))
+
+  /** The download button. */
+  suspend fun downloadTapped() = run(FavoritesRequest(action = FavoritesAction.DOWNLOAD_TAPPED))
+
+  /** The delete button. */
+  suspend fun deleteTapped() = run(FavoritesRequest(action = FavoritesAction.DELETE_TAPPED))
+
+  /** The move button, for a user [signedIn] or not. */
+  suspend fun moveTapped(signedIn: Boolean) =
+    run(FavoritesRequest(action = FavoritesAction.MOVE_TAPPED, signedIn = signedIn))
 
   private fun start(request: FavoritesRequest, target: Target = Target()) {
     scope.launch(start = CoroutineStart.UNDISPATCHED) { run(request, target) }
@@ -229,8 +293,38 @@ internal class FavoritesController(
       FavoritesEffect.SEEK_DATE -> steps.seekDate(checkNotNull(target.date))
       FavoritesEffect.RESET_POSITION -> steps.resetPosition()
       FavoritesEffect.JUMP_TO_OLDEST -> steps.jumpToOldest()
+      FavoritesEffect.TAKE_SELECTION -> target.galleries = steps.takeSelection()
+      FavoritesEffect.DOWNLOAD_SELECTION -> steps.download(target.galleries)
+      FavoritesEffect.CONFIRM_DELETE -> {
+        steps.confirmDelete(target.galleries.size)
+        return FavoritesRequest(action = FavoritesAction.DELETE_CONFIRMED)
+      }
+      FavoritesEffect.PLAN_DELETE -> return planned(FavoritesAction.DELETE_PLANNED, target)
+      FavoritesEffect.LIST_LOCAL -> target.destinations += FAV_CAT_LOCAL
+      FavoritesEffect.LIST_CATEGORIES -> target.destinations += CLOUD_CATEGORIES
+      FavoritesEffect.PICK_DESTINATION -> {
+        val index = steps.pickDestination(target.destinations.toList())
+        target.destination = destinationAt(index, target.destinations.size)
+        return FavoritesRequest(action = FavoritesAction.DESTINATION_PICKED)
+      }
+      FavoritesEffect.PLAN_MOVE -> return planned(FavoritesAction.MOVE_PLANNED, target)
+      FavoritesEffect.RUN_BATCH ->
+        steps.runBatch(
+          checkNotNull(target.plan),
+          target.galleries,
+          target.source,
+          target.destination,
+        )
       else -> error("$effect is not a step")
     }
     return null
+  }
+
+  /** Plans the batch from the list's category to the picked one, if any; reports it as [action]. */
+  private fun planned(action: FavoritesAction, target: Target): FavoritesRequest {
+    target.source = steps.shownCategory()
+    val plan = batch(target.source, target.destination)
+    target.plan = plan
+    return FavoritesRequest(action = action, refresh = plan.refresh)
   }
 }

@@ -1,12 +1,16 @@
 package com.hippo.ehviewer.ui.screen
 
+import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.bridge.RustFailureException
+import com.hippo.ehviewer.bridge.gallery.FavoriteBatchAction
+import com.hippo.ehviewer.bridge.gallery.FavoriteBatchPlan
 import com.hippo.ehviewer.bridge.screen.FavoritesScreenWire
 import com.hippo.ehviewer.client.data.FavListUrlBuilder.Companion.FAV_CAT_ALL
 import com.hippo.ehviewer.client.data.FavListUrlBuilder.Companion.FAV_CAT_LOCAL
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -14,6 +18,20 @@ import kotlinx.coroutines.runBlocking
 /** [FavoritesController] and the plans against Rust's recorded answers. */
 class FavoritesControllerTest {
   private val steps = mutableListOf<String>()
+
+  private val selected = listOf(BaseGalleryInfo(gid = 2001), BaseGalleryInfo(gid = 2002))
+
+  /** The category the list shows. */
+  private var shown = 2
+
+  /** The row the move dialog picks; null dismisses it. */
+  private var picked: Int? = 0
+
+  /** Whether the delete dialog is confirmed. */
+  private var confirms = true
+
+  /** The batch the next plan returns. */
+  private var nextPlan = FavoriteBatchPlan(FavoriteBatchAction.DELETE_CLOUD, refresh = true)
 
   private val recorder =
     object : FavoritesSteps {
@@ -65,11 +83,57 @@ class FavoritesControllerTest {
       override fun jumpToOldest() {
         steps += "oldest"
       }
+
+      override fun takeSelection(): List<BaseGalleryInfo> {
+        steps += "take"
+        return selected
+      }
+
+      override suspend fun download(galleries: List<BaseGalleryInfo>) {
+        steps += "download ${galleries.map { it.gid }}"
+      }
+
+      override suspend fun confirmDelete(count: Int) {
+        steps += "confirm $count"
+        if (!confirms) throw CancellationException("Dismissed")
+      }
+
+      override fun shownCategory(): Int {
+        steps += "category"
+        return shown
+      }
+
+      override suspend fun pickDestination(categories: List<Int>): Int {
+        steps += "pick $categories"
+        return picked ?: throw CancellationException("Dismissed")
+      }
+
+      override suspend fun runBatch(
+        plan: FavoriteBatchPlan,
+        galleries: List<BaseGalleryInfo>,
+        source: Int,
+        destination: Int?,
+      ) {
+        steps += "run ${plan.action} ${galleries.map { it.gid }} $source $destination"
+      }
     }
 
   private val call = FavoritesScreenWire::nativeCall
 
-  private fun controller(scope: CoroutineScope) = FavoritesController(recorder, scope, call)
+  private fun controller(scope: CoroutineScope) =
+    FavoritesController(
+      recorder,
+      scope,
+      call,
+      batch = { source, destination ->
+        steps += "plan $source $destination"
+        nextPlan
+      },
+      destinationAt = { index, rows ->
+        steps += "row $index of $rows"
+        if (index == 0) FAV_CAT_LOCAL else index - 1
+      },
+    )
 
   @Test
   fun eachCategoryHasItsHeading() {
@@ -163,6 +227,128 @@ class FavoritesControllerTest {
         ),
         steps,
       )
+    }
+
+  @Test
+  fun aSelectionOffersSelectAllDownloadDeleteAndMove() {
+    assertEquals(
+      listOf(
+        FavoritesFab.SELECT_ALL,
+        FavoritesFab.DOWNLOAD,
+        FavoritesFab.DELETE,
+        FavoritesFab.MOVE,
+      ),
+      planFavoritesSelectionFabs(call),
+    )
+  }
+
+  @Test
+  fun downloadTakesTheSelection() =
+    runBlocking(Dispatchers.Unconfined) {
+      controller(this).downloadTapped()
+      assertEquals(listOf("take", "download [2001, 2002]"), steps)
+    }
+
+  @Test
+  fun aDeleteTakesTheSelectionBeforeItAsksThenRunsAndReloads() =
+    runBlocking(Dispatchers.Unconfined) {
+      controller(this).deleteTapped()
+      assertEquals(
+        listOf(
+          "take",
+          "confirm 2",
+          "category",
+          "plan 2 null",
+          "run DELETE_CLOUD [2001, 2002] 2 null",
+          "refresh",
+        ),
+        steps,
+      )
+    }
+
+  @Test
+  fun aDeleteReloadsOnlyWhenItsPlanSays() =
+    runBlocking(Dispatchers.Unconfined) {
+      nextPlan = FavoriteBatchPlan(FavoriteBatchAction.NONE, refresh = false)
+      controller(this).deleteTapped()
+      assertEquals(
+        listOf("take", "confirm 2", "category", "plan 2 null", "run NONE [2001, 2002] 2 null"),
+        steps,
+      )
+    }
+
+  @Test
+  fun aCancelledDeleteHasAlreadyTakenTheSelection() =
+    runBlocking(Dispatchers.Unconfined) {
+      confirms = false
+      assertFailsWith<CancellationException> { controller(this).deleteTapped() }
+      assertEquals(listOf("take", "confirm 2"), steps)
+    }
+
+  @Test
+  fun aMoveSignedOutOffersOnlyTheLocalFavorites() =
+    runBlocking(Dispatchers.Unconfined) {
+      nextPlan = FavoriteBatchPlan(FavoriteBatchAction.SAVE_LOCAL, refresh = true)
+      controller(this).moveTapped(signedIn = false)
+      assertEquals(
+        listOf(
+          "pick [-2]",
+          "row 0 of 1",
+          "take",
+          "category",
+          "plan 2 -2",
+          "run SAVE_LOCAL [2001, 2002] 2 -2",
+          "refresh",
+        ),
+        steps,
+      )
+    }
+
+  @Test
+  fun aMoveSignedInOffersTheCategoriesToo() =
+    runBlocking(Dispatchers.Unconfined) {
+      shown = FAV_CAT_LOCAL
+      picked = 3
+      nextPlan = FavoriteBatchPlan(FavoriteBatchAction.UPLOAD_THEN_REMOVE_LOCAL, refresh = true)
+      controller(this).moveTapped(signedIn = true)
+      assertEquals(
+        listOf(
+          "pick ${listOf(FAV_CAT_LOCAL) + (0..9)}",
+          "row 3 of 11",
+          "take",
+          "category",
+          "plan -2 2",
+          "run UPLOAD_THEN_REMOVE_LOCAL [2001, 2002] -2 2",
+          "refresh",
+        ),
+        steps,
+      )
+    }
+
+  @Test
+  fun aMoveThatChangesNothingRunsNothing() =
+    runBlocking(Dispatchers.Unconfined) {
+      picked = 3
+      nextPlan = FavoriteBatchPlan(FavoriteBatchAction.NONE, refresh = false)
+      controller(this).moveTapped(signedIn = true)
+      assertEquals(
+        listOf(
+          "pick ${listOf(FAV_CAT_LOCAL) + (0..9)}",
+          "row 3 of 11",
+          "take",
+          "category",
+          "plan 2 2",
+        ),
+        steps,
+      )
+    }
+
+  @Test
+  fun aDismissedMoveKeepsTheSelection() =
+    runBlocking(Dispatchers.Unconfined) {
+      picked = null
+      assertFailsWith<CancellationException> { controller(this).moveTapped(signedIn = false) }
+      assertEquals(listOf("pick [-2]"), steps)
     }
 
   @Test

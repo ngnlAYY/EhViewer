@@ -37,7 +37,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +61,6 @@ import com.ehviewer.core.ui.component.ProvideSideSheetContent
 import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.filled.GoTo
 import com.ehviewer.core.ui.util.asyncState
-import com.ehviewer.core.ui.util.takeAndClear
 import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.mapToLongArray
@@ -70,9 +68,8 @@ import com.ehviewer.core.util.onEachLatest
 import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.bridge.gallery.FavoriteBatchPlan
 import com.hippo.ehviewer.bridge.gallery.executeFavoriteBatch
-import com.hippo.ehviewer.bridge.gallery.planFavoriteBatch
-import com.hippo.ehviewer.bridge.gallery.selectedBulkFavoriteDestination
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
 import com.hippo.ehviewer.collectAsState
@@ -136,8 +133,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(
     val searchBarHint = stringResource(R.string.search_bar_hint, favCatName)
     val data = viewModel.data.collectAsLazyPagingItems()
 
-    val checkedInfoMap = remember { mutableStateMapOf<Long, BaseGalleryInfo>() }
-    val selectMode = checkedInfoMap.isNotEmpty()
+    val selection = remember { ListSelection(key = BaseGalleryInfo::gid) }
+    val look = remember(selection.selecting) { planSelectionLook(selection.selecting) }
 
     val scope = contextOf<CoroutineScope>()
     val favorites = remember {
@@ -162,7 +159,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(
               fabHidden = true
             }
 
-            override fun clearSelection() = checkedInfoMap.clear()
+            override fun clearSelection() = selection.clear()
 
             override fun searchCategory(keyword: String) {
               urlBuilder = FavListUrlBuilder(urlBuilder.favCat, keyword)
@@ -184,6 +181,63 @@ fun AnimatedVisibilityScope.FavouritesScreen(
 
             override fun jumpToOldest() {
               urlBuilder = urlBuilder.lastPage()
+            }
+
+            override fun takeSelection() = selection.take()
+
+            override suspend fun download(galleries: List<BaseGalleryInfo>) {
+              runSwallowingWithUI { startDownload(false, *galleries.toTypedArray()) }
+            }
+
+            override suspend fun confirmDelete(count: Int) {
+              awaitConfirmationOrCancel(title = R.string.delete_favorites_dialog_title) {
+                Text(text = stringResource(R.string.delete_favorites_dialog_message, count))
+              }
+            }
+
+            override fun shownCategory() = urlBuilder.favCat
+
+            override suspend fun pickDestination(categories: List<Int>) =
+              awaitSelectItem(
+                categories.map { category ->
+                  if (category == FavListUrlBuilder.FAV_CAT_LOCAL) {
+                    localFavName
+                  } else {
+                    Settings.favCat[category]
+                  }
+                },
+                R.string.move_favorites_dialog_title,
+              )
+
+            override suspend fun runBatch(
+              plan: FavoriteBatchPlan,
+              galleries: List<BaseGalleryInfo>,
+              source: Int,
+              destination: Int?,
+            ) {
+              val gids = galleries.mapToLongArray(BaseGalleryInfo::gid)
+              runSwallowingWithUI {
+                executeFavoriteBatch(
+                  plan,
+                  removeLocal = { EhDB.removeLocalFavorites(galleries) },
+                  removeCloud = {
+                    check(destination == null) { "Unexpected cloud deletion intent" }
+                    EhEngine.modifyFavorites(gids, source, -1)
+                  },
+                  upload = {
+                    val to = checkNotNull(destination) { "Unexpected upload intent" }
+                    EhEngine.addFavorites(galleries.map { it.gid to it.token }, to)
+                  },
+                  saveLocal = {
+                    checkNotNull(destination) { "Unexpected save intent" }
+                    EhDB.putLocalFavorites(galleries)
+                  },
+                  moveCloud = {
+                    val to = checkNotNull(destination) { "Unexpected move intent" }
+                    EhEngine.modifyFavorites(gids, source, to)
+                  },
+                )
+              }
             }
           },
         scope = scope,
@@ -237,7 +291,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(
       }
     }
 
-    DrawerHandle(!selectMode && !searchBarExpanded)
+    DrawerHandle(!look.lockDrawer && !searchBarExpanded)
 
     SearchBarScreen(
       onApplySearch = { favorites.searchApplied(it) },
@@ -291,26 +345,14 @@ fun AnimatedVisibilityScope.FavouritesScreen(
         contentPadding = contentPadding,
         listMode = listMode,
         detailItemContent = { info ->
-          val checked = info.gid in checkedInfoMap
+          val checked = info in selection
           CheckableItem(
             checked = checked,
             modifier = Modifier.thenIf(animateItems) { animateItem() },
           ) { interactionSource ->
             GalleryInfoListItem(
-              onClick = {
-                if (selectMode) {
-                  if (checked) {
-                    checkedInfoMap.remove(info.gid)
-                  } else {
-                    checkedInfoMap[info.gid] = info
-                  }
-                } else {
-                  navigate(info.asDst())
-                }
-              },
-              onLongClick = {
-                checkedInfoMap[info.gid] = info
-              },
+              onClick = { selection.tapped(info) { navigate(info.asDst()) } },
+              onLongClick = { selection.longPressed(info) },
               info = info,
               showPages = showPages,
               showProgress = showProgress,
@@ -321,26 +363,14 @@ fun AnimatedVisibilityScope.FavouritesScreen(
           }
         },
         thumbItemContent = { info ->
-          val checked = info.gid in checkedInfoMap
+          val checked = info in selection
           CheckableItem(
             checked = checked,
             modifier = Modifier.thenIf(animateItems) { animateItem() },
           ) { interactionSource ->
             GalleryInfoGridItem(
-              onClick = {
-                if (selectMode) {
-                  if (checked) {
-                    checkedInfoMap.remove(info.gid)
-                  } else {
-                    checkedInfoMap[info.gid] = info
-                  }
-                } else {
-                  navigate(info.asDst())
-                }
-              },
-              onLongClick = {
-                checkedInfoMap[info.gid] = info
-              },
+              onClick = { selection.tapped(info) { navigate(info.asDst()) } },
+              onLongClick = { selection.longPressed(info) },
               info = info,
               showPages = showPages,
               showProgress = showProgress,
@@ -367,90 +397,28 @@ fun AnimatedVisibilityScope.FavouritesScreen(
       )
 
     val fabs = remember(urlBuilder.favCat) { planFavoritesFabs(urlBuilder.favCat) }
+    val selectionFabs = remember { planFavoritesSelectionFabs() }
     FabLayout(
-      hidden = hideFab && !selectMode,
-      expanded = fabExpanded || selectMode,
-      onExpandChanged = {
-        fabExpanded = it
-        checkedInfoMap.clear()
-      },
-      autoCancel = !selectMode,
+      hidden = hideFab && !look.pinMenu,
+      expanded = fabExpanded || look.pinMenu,
+      onExpandChanged = { expanded -> selection.menuToggled(expanded) { fabExpanded = it } },
+      autoCancel = !look.pinMenu,
     ) {
-      if (!selectMode) {
-        fabs.forEach { fab ->
-          when (fab) {
-            FavoritesFab.SHUFFLE -> onClick(Icons.Default.Shuffle) { favorites.shuffleTapped() }
-            FavoritesFab.GO_TO -> onClick(EhIcons.Default.GoTo) { favorites.goToTapped() }
-            FavoritesFab.REFRESH -> onClick(Icons.Default.Refresh) { favorites.refreshTapped() }
-            FavoritesFab.LAST_PAGE ->
-              onClick(Icons.AutoMirrored.Default.LastPage) { favorites.lastPageTapped() }
-          }
-        }
-      } else {
-        onClick(Icons.Default.DoneAll, autoClose = false) {
-          val info = data.itemSnapshotList.items.associateBy { it.gid }
-          checkedInfoMap.putAll(info)
-        }
-        onClick(Icons.Default.Download) {
-          val info = checkedInfoMap.takeAndClear()
-          runSwallowingWithUI {
-            startDownload(false, *info.toTypedArray())
-          }
-        }
-        onClick(Icons.Default.Delete) {
-          val info = checkedInfoMap.takeAndClear()
-          awaitConfirmationOrCancel(title = R.string.delete_favorites_dialog_title) {
-            Text(text = stringResource(R.string.delete_favorites_dialog_message, info.size))
-          }
-          val srcCat = urlBuilder.favCat
-          val plan = planFavoriteBatch(srcCat)
-          runSwallowingWithUI {
-            executeFavoriteBatch(
-              plan,
-              removeLocal = { EhDB.removeLocalFavorites(info) },
-              removeCloud = {
-                EhEngine.modifyFavorites(info.mapToLongArray(BaseGalleryInfo::gid), srcCat, -1)
-              },
-              upload = { error("Unexpected upload intent") },
-              saveLocal = { error("Unexpected save intent") },
-              moveCloud = { error("Unexpected move intent") },
-            )
-          }
-          if (plan.refresh) data.refresh()
-        }
-        onClick(Icons.AutoMirrored.Default.DriveFileMove) {
-          // First is local favorite, the other 10 is cloud favorite
-          val items = buildList {
-            add(localFavName)
-            if (hasSignedIn) {
-              addAll(Settings.favCat)
+      (if (look.selectionActions) selectionFabs else fabs).forEach { fab ->
+        when (fab) {
+          FavoritesFab.SHUFFLE -> onClick(Icons.Default.Shuffle) { favorites.shuffleTapped() }
+          FavoritesFab.GO_TO -> onClick(EhIcons.Default.GoTo) { favorites.goToTapped() }
+          FavoritesFab.REFRESH -> onClick(Icons.Default.Refresh) { favorites.refreshTapped() }
+          FavoritesFab.LAST_PAGE ->
+            onClick(Icons.AutoMirrored.Default.LastPage) { favorites.lastPageTapped() }
+          FavoritesFab.SELECT_ALL ->
+            onClick(Icons.Default.DoneAll, autoClose = false) {
+              selection.selectAllTapped(data.itemSnapshotList.items)
             }
-          }
-          val index = awaitSelectItem(items, R.string.move_favorites_dialog_title)
-          val srcCat = urlBuilder.favCat
-          val dstCat = selectedBulkFavoriteDestination(index, items.size)
-          val info = checkedInfoMap.takeAndClear()
-          val plan = planFavoriteBatch(srcCat, dstCat)
-          if (plan.refresh) {
-            runSwallowingWithUI {
-              executeFavoriteBatch(
-                plan,
-                removeLocal = { EhDB.removeLocalFavorites(info) },
-                removeCloud = { error("Unexpected cloud deletion intent") },
-                upload = { EhEngine.addFavorites(info.map { it.gid to it.token }, dstCat) },
-                saveLocal = { EhDB.putLocalFavorites(info) },
-                moveCloud = {
-                  EhEngine.modifyFavorites(
-                    info.mapToLongArray(BaseGalleryInfo::gid),
-                    srcCat,
-                    dstCat,
-                  )
-                },
-              )
-            }
-            // Refresh after ordinary failures too: cloud requests may have partially succeeded.
-            data.refresh()
-          }
+          FavoritesFab.DOWNLOAD -> onClick(Icons.Default.Download) { favorites.downloadTapped() }
+          FavoritesFab.DELETE -> onClick(Icons.Default.Delete) { favorites.deleteTapped() }
+          FavoritesFab.MOVE ->
+            onClick(Icons.AutoMirrored.Default.DriveFileMove) { favorites.moveTapped(hasSignedIn) }
         }
       }
     }

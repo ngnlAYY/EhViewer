@@ -444,6 +444,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.ListPagingBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/list_paging_wire.tsv
 
+      - name: List Selection Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/ListSelectionScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.ListSelectionBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/list_selection_wire.tsv
+
       - name: Favourites Screen Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

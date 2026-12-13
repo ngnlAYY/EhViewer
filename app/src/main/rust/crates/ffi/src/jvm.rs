@@ -44,6 +44,7 @@ mod image_limits;
 mod image_search_screen;
 mod label_rules;
 mod list_paging;
+mod list_selection;
 mod page_actions;
 mod parser;
 mod plan;

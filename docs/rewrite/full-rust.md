@@ -140,6 +140,12 @@ inventory](ui-parity.md) governs every screen.
   picked category, a search, the search bar, the action buttons, shuffle,
   go to, refresh, a pulled list and last page. Only the category and flags
   reach Rust; Android keeps the names, counts, query, favourites and list.
+  Since slice 20 it also runs the selection's buttons, download, delete and
+  move; `eh_domain::favorite_batch` still plans each batch.
+- `eh_domain::screen::list_selection` selects a list's items (C5 slice 20):
+  a tap, a long press, select all, the main action button and how a list
+  shows while selecting. Only three flags reach Rust; Android keeps the
+  items and the selection.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -170,13 +176,13 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   (moved in slice 15: share, copy, save, save to a document).
 - Large screens, split: `GalleryListScreen` (quick searches moved in
   slice 16, the list query in slice 17 and paging in slice 18),
-  `FavoritesScreen` (query moved in slice 19; selection and batch, paging
-  through `list_paging`, the shared list's pull), `GalleryCommentsScreen`,
+  `FavoritesScreen` (query moved in slice 19, selection and batch in slice
+  20; paging through `list_paging`, the shared list's pull), `GalleryCommentsScreen`,
   `CommonOperations` (download, favourite, remove and label actions shared
   by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
   then rating, archive and torrents, favourites, tag actions, previews),
-  `DownloadsScreen` (labels, filter and grouping, selection, global
-  actions) and `MainActivity` (startup checks, intent routing, clipboard,
+  `DownloadsScreen` (labels, filter and grouping, selection through
+  `list_selection`, global actions) and `MainActivity` (startup checks, intent routing, clipboard,
   app-link tip; C8).
 
 ## Ordered slices (ADR 0009)

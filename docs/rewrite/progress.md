@@ -2240,6 +2240,66 @@ C5 slice 20 baselines: the favourites' selection and batch actions
   full unit tests (167 classes, 965 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 20: the favourites' selection and batch actions run in Rust.
+`FavoritesScreen.kt` selected a gallery on a long press; while any was
+selected a tap selected or deselected the gallery, otherwise it opened it.
+The main action button opened or closed its menu and cleared the
+selection. While galleries were selected the action button showed with its
+menu open, a tap elsewhere did not close it, the drawer could not be
+swiped open, and the buttons were select all (the loaded galleries),
+download, delete and move. Download took the selection and downloaded it.
+Delete took the selection, asked to confirm, planned the batch for the
+list's category, ran it and reloaded the list when the plan said so. Move
+asked where to (the local favourites and, when signed in, the ten
+categories), took the selection, planned the batch to the picked category
+and, unless the batch changed nothing, ran it and reloaded the list. A
+failed batch showed its error and the steps went on.
+- Contracts: `eh_domain::screen::list_selection` (V1, module
+  `listSelection`, new), stateless; a request may hold 1 KiB. A tap, a
+  long press, select all, the main action button and how the list shows
+  carry only whether the list is selecting, whether the tapped item is and
+  whether the menu opened. `DownloadsScreen.kt` selects the same way and
+  can share it. `eh_domain::screen::favorites` gains the selection's
+  buttons, download, delete and move, and the reports of a confirmed
+  delete, a picked destination and a planned batch (whether it reloads the
+  list). The batch itself is still planned by `eh_domain::favorite_batch`
+  (`planFavoriteBatch`), and a picked row still becomes a category through
+  `selectedBulkFavoriteDestination`.
+- Android: `ListSelection` keeps the selected galleries by id and runs
+  each selection effect; `planSelectionLook` gives how the list shows.
+  `FavoritesController` runs the new effects through `FavoritesSteps`,
+  which keeps the original's calls (taking the selection, the download,
+  the confirmation and move dialogs, and the batch's database and site
+  calls). The original gave the delete and the move each its own set of
+  batch calls; they share one set now, and its guards still refuse the
+  intents each button never plans, with the original's messages.
+- Tests: Rust (list selection 6, favourites 12; wire tables of 12 and 35
+  cases; coverage 28/28 lines, 3/3 functions and 76/76 lines, 6/6
+  functions), `ListSelectionBridgeTest` (6), `ListSelectionTest` (4),
+  `FavoritesScreenBridgeTest` (7) and `FavoritesControllerTest` (17). The
+  slice 20 and slice 19 baselines and their checks pass unchanged through
+  the host library. A negative check (in Rust, a tap on a selected gallery
+  selecting it again and a move that changes nothing still running; in
+  `ListSelection`, a deselect doing nothing; in the controller, the move
+  planned as a delete; on screen, the local favourites named as the cloud
+  in the move dialog) failed 4 Rust tests, 1 selection test, 3 controller
+  tests and 8 screenshot tests. Adds the JNI transport and symbol, a host
+  JNI smoke step and a coverage owner for `list_selection`.
+- Not moved here: the favourites' paging and the shared list's pull, which
+  come next; `DownloadsScreen`'s selection moves with that screen.
+- Checks: full unit tests (169 classes, 985 tests, 0 failures), run twice,
+  the second time with `--rerun` right after the test task; `spotlessCheck`,
+  every bound lane, core and Android clippy, rustdoc, the native workspace
+  check, the format check, the symbol list, the twenty-one screen smoke
+  tests and an `arm64-v8a` APK that exports the new symbol. Not run: CI, a
+  release build, the other two ABIs and a device run.
+- Observation: Gradle applies `--rerun` to the task named just before it.
+  Earlier slices ran `:app:testDefaultDebugUnitTest :app:spotlessCheck -q
+  --rerun`, which reran only `spotlessCheck`, so their second unit test run
+  reused the first run's results. From this slice the second run is
+  `:app:testDefaultDebugUnitTest --rerun :app:spotlessCheck -q`; it took
+  158 s and rewrote every report.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
