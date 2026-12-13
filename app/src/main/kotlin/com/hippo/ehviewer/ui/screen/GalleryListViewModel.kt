@@ -38,44 +38,45 @@ class GalleryListViewModel(lub: ListUrlBuilder, savedStateHandle: SavedStateHand
 
           override suspend fun load(params: LoadParams<String>) = withIOContext {
             val urlBuilder = urlBuilder.value
-            if (urlBuilder.mode == MODE_TOPLIST) {
-              // TODO: Since we know total pages, let pager support jump
-              val key: Int
-              val url = mutex.withLock {
+            // TODO: Since we know total pages, let pager support jump
+            var page = 0
+            val (links, url) =
+              mutex.withLock {
                 with(urlBuilder) {
-                  params.key?.let { page = it.toInt() }
-                  key = page
-                  build()
+                  val links =
+                    moveForLoad(params.load, params.key, mode == MODE_TOPLIST, pageSteps())
+                  if (links == PageLinks.NUMBERED) page = this.page
+                  links to build()
                 }
               }
-              val (prev, next) = CatalogNumbers.neighbors(key)
-              runSuspendCatching {
-                EhEngine.getGalleryList(url)
-              }
-                .foldToLoadResult { result ->
+            val neighbors =
+              if (links == PageLinks.NUMBERED) CatalogNumbers.neighbors(page) else null
+            runSuspendCatching {
+              EhEngine.getGalleryList(url)
+            }
+              .foldToLoadResult { result ->
+                if (neighbors == null) {
+                  LoadResult.Page(result.galleryInfoList, result.prev, result.next)
+                } else {
+                  val (prev, next) = neighbors
                   LoadResult.Page(result.galleryInfoList, prev?.toString(), next?.toString())
                 }
-            } else {
-              val url = mutex.withLock {
-                with(urlBuilder) {
-                  when (params) {
-                    is LoadParams.Prepend -> setIndex(params.key, isNext = false)
-                    is LoadParams.Append -> setIndex(params.key, isNext = true)
-                    is LoadParams.Refresh -> params.key?.let { setIndex(it, false) }
-                  }
-                  build()
-                }
               }
-              runSuspendCatching {
-                EhEngine.getGalleryList(url)
-              }
-                .foldToLoadResult { result ->
-                  LoadResult.Page(result.galleryInfoList, result.prev, result.next)
-                }
-            }
           }
         }
       }
       .flow
       .cachedIn(viewModelScope)
 }
+
+/** The page steps of a list's query. */
+private fun ListUrlBuilder.pageSteps() =
+  object : ListPageSteps {
+    override fun goToPage(page: Int) {
+      this@pageSteps.page = page
+    }
+
+    override fun indexBefore(key: String) = setIndex(key, isNext = false)
+
+    override fun indexAfter(key: String) = setIndex(key, isNext = true)
+  }

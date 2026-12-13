@@ -13,6 +13,7 @@ pub mod gallery_list;
 pub mod history;
 pub mod image_limits;
 pub mod image_search;
+pub mod list_paging;
 pub mod page_actions;
 pub mod privacy;
 pub mod progress;

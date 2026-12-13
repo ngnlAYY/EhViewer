@@ -2103,6 +2103,46 @@ C5 slice 18 baselines: the gallery list's paging
   tests (161 classes, 903 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 18: the gallery list's paging runs in Rust.
+`GalleryListViewModel.kt`'s page source paged a toplist by number: a load
+with a key set the query's page to it, the first load kept the query's
+page, and the loaded page's keys were the numbers around it
+(`CatalogNumbers.neighbors`). Any other list followed the site's links: a
+load before a page set the query to the galleries before its key, a load
+after to the galleries after it, a reload with a key started before it and
+the first load used the query as it was; the loaded page kept the links the
+site gave. The query moved and its address was built under one lock.
+- Contract: `eh_domain::screen::list_paging` (V1, module `listPaging`),
+  stateless; a request may hold 1 KiB. Each request is the kind of load
+  (refresh, prepend or append), whether it has a key and whether the list is
+  paged by number. A load before or after a page without a key is refused,
+  as the paging library always gives one. The key, the query and the
+  galleries stay on Android.
+- Android: `moveForLoad` (`ListPaging.kt`) runs the effects through
+  `ListPageSteps` and says whether the loaded page links by number or by
+  the site's links; the view model's steps keep the original's calls
+  (`page`, `setIndex`) under the same lock, and the neighbours still come
+  from `CatalogNumbers`. The favourites' cloud list pages the same way and
+  can reuse it when that screen moves.
+- Tests: Rust (8; a wire table of 12 cases; coverage 19/19 lines, 2/2
+  functions), `ListPagingBridgeTest` (5) and `ListPagingTest` (6). The two
+  baselines and five tests without a capture recorded in the slice 18
+  baselines, the query tests and the quick search tests pass unchanged
+  through the host library. A negative check (a load after a page moved
+  before it in Rust, a toplist sent one page further in `moveForLoad`, a
+  page's links swapped in the view model) failed the expected Rust, paging
+  and screenshot tests. Adds the JNI transport and symbol, a host JNI smoke
+  step and a coverage owner.
+- Not moved: the shared list's pull (`ui/main/GalleryList.kt`: reload when
+  nothing is before the first page, otherwise retry) serves the favourites
+  too and moves with them.
+- Checks: full unit tests (163 classes, 914 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list,
+  the nineteen screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI, a release build, the other two ABIs and a device
+  run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
