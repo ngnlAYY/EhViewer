@@ -1280,6 +1280,26 @@ what each page meant (`signInFlow`'s `webViewPage`) and ran the steps in a
   the five screen calls). Not run: CI and a device run, so the real sign-in
   page, Cloudflare and the follow-up requests are unverified here.
 
+C5 slice 6 baselines: the filter screen (`FilterScreen.kt`), recorded before
+its state moves.
+- `FilterScreenScreenshotTest` renders the unchanged screen with the real
+  `EhFilter` and `EhDB` through the host library. Each test stores the
+  filters it shows and removes every stored filter afterwards, as the sandbox
+  and its `eh.db` outlive a test.
+- Eight baselines (`app/src/test/screenshots/filter/`): the empty list, a list
+  with a disabled filter (compact and expanded), the help dialog, the add dialog,
+  its empty-text and existing-text errors, and the delete confirmation.
+- The add dialog over the empty list shows the top of the empty-state icon,
+  dimmed by the scrim; that is the screen, not Robolectric.
+- Limits: the type menu, the toggle and the add or delete themselves have no
+  baseline; the state slice checks them in Rust and in a controller test.
+- First attempt: the delete confirmation clicked a node by its index, but rows
+  come before the top bar in the tree, so it toggled the second filter and the
+  baseline showed no dialog. The test now clicks the delete button inside the
+  row with the filter's text.
+- Checks: verifying again passed; full unit tests (122 classes, 554 tests, 0
+  failures), `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
