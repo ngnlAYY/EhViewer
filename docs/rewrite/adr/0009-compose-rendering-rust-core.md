@@ -8,7 +8,8 @@ review recorded below, and added: "先使用 Compose 只负责渲染，节省开
 later). This amends the UI sequencing of [ADR 0008](0008-full-rust-application.md)
 and narrows the Kotlin ownership list of [ADR 0007](0007-single-rust-core-selection.md).
 It is not permission for production cutover, live-data migration, network
-credentials or installing/publishing APKs.
+credentials or installing/publishing APKs. [ADR 0011](0011-rust-decides-http.md)
+amends the transport part of §2: Rust decides HTTP, and Android executes each exchange.
 
 ## Context
 

@@ -12,6 +12,12 @@ cutover through `eh_ffi`, settings, HTTP/session and screen-by-screen state.
 Constraint found during review: Room uses `AndroidSQLiteDriver` while
 `ehviewer-storage` bundles SQLite, so a database file must never be opened by
 both in one process; each database moves in one atomic slice.
+On 2026-12-13, at the start of C4, the operator chose that Rust decides HTTP and
+Android executes each exchange on the engine the setting selects
+([ADR 0011](adr/0011-rust-decides-http.md)). The other options were a Rust
+transport, or a Rust transport over a bundled Cronet. The reasons were to keep
+the Cronet stack that WebView's Cloudflare clearance is obtained with, and to
+keep the original "Enable Cronet" setting.
 
 ## Earlier direction (2026-12-11)
 
