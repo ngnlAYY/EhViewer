@@ -481,7 +481,28 @@ Known differences:
   (`AppPreferences` holds one store per file), and the collector
   notifications, which are empty for the single-process coordinator.
 
-Not done: a device run over existing DataStore files, which needs permission.
+Device run, with the operator's permission. It used the debug package only,
+installed over its data, on a physical arm64 phone:
+- Before the install, the debug package had two files. The settings file held 14
+  entries in 457 bytes; `Remembered` held two `byte[]` entries in 55 bytes.
+  `ehviewer-preferences` and the pinned 1.2.1 `PreferencesSerializer` on the
+  host JVM decode both files to the same keys, types, order and value hashes.
+  Both re-encode them byte for byte.
+- After the install and launch, the files are unchanged (same hash and mtime).
+  The app shows the stored values that differ from the defaults:
+  `show_tag_translations` is on (default off), and no sign-in screen appears
+  (`need_sign_in` is false).
+- Turning on `show_reading_progress` in the EH settings appends one entry. The
+  new file is the old bytes followed by
+  `0a1b0a15` "show_reading_progress" `12020801`. Both decoders agree on it,
+  and both re-encode it unchanged. `Remembered` is untouched.
+- After a force-stop and relaunch, the switch reads back as on. Turning it off
+  rewrites the same 486 bytes, and only the last byte changes, `01` to `00`.
+  No scratch file remains. Logcat shows no crash, and the process did not
+  restart.
+- Not exercised on the device: the `SharedPreferences` migration (the debug
+  package has no legacy XML), a write to `Remembered`, and failure paths.
+
 Not run: CI, a release build.
 `./gradlew spotlessCheck` fails on four files this slice does not touch
 (`DatabaseMigrations.kt`, `MainActivity.kt`, `PrivacyScreen.kt`,
@@ -493,6 +514,10 @@ and trailing commas only; no string literal changes. `./gradlew
 spotlessCheck` passes. The room-migrations lane binds `DatabaseMigrations.kt`
 by SHA-256, so it is rebound with `export.py --write`. Only that hash
 changed, and `--check` re-extracts all 21 KSP auto-migrations unchanged.
+
+Process slip: the commit that split out `wire.rs` first picked up this slice's
+staged deletion of `DataStorePreferences.android.kt`. It was amended before
+anything was pushed, so the deletion lands in the slice 2 commit that needs it.
 
 ## Earlier direction (2026-10-29)
 
