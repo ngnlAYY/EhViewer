@@ -1516,6 +1516,49 @@ C5 slice 9 baselines: the privacy and EH settings screens (`PrivacyScreen.kt`,
   full unit tests (132 classes, 632 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 9: the privacy and EH settings screens' steps run in Rust.
+`PrivacyScreen.kt` asked before clearing the search history, then cleared it
+and showed a snackbar. `EhScreen.kt` asked before signing out, with a button
+that clears the ExHentai cookie when it is set; named the stored default
+favourites slot, listed the picker's rows and stored the picked one; and
+picked and stored the news time. Neither screen keeps anything between taps,
+so Rust plans each step from the facts it is sent.
+- Contracts: `eh_domain::screen::privacy` (V1, module `privacyScreen`) and
+  `eh_domain::screen::eh_settings` (V1, module `ehScreen`), both stateless;
+  a request may hold 1 KiB. Privacy: a tap asks, and a confirmation clears
+  the history and then shows the snackbar. EH: the account row asks to sign
+  out and offers clearing the cookie only when it is set (only that fact
+  crosses; the cookies stay in Android). The favourites summary names local
+  favourites (-1), a cloud slot (0 to 9) or the warning. The picker lists
+  "disabled", local favourites and, signed in, the ten slots, with the stored
+  slot's row checked, and stores the picked row minus two. The news time
+  picker starts at the stored hour and minute and stores the picked time
+  without seconds. Out-of-range rows and times are rejected.
+- Android: `PrivacyController` and `EhSettingsController` run the effects:
+  the dialogs through the dialog host as before, `SearchHistory`,
+  `sessionController`, `EhCookieStore` and `Settings`. The stored slot and
+  sign-in state are read when the row is clicked; the original read them as
+  its job started, in the same frame. The sign-out dialog's content (the
+  cookies and the copy button) is unchanged and stays in Compose. The lock,
+  its delay summary and the other rows stay preference bindings that
+  `Settings` backs; the favourites summary moved because it shares the slot
+  encoding with the picker.
+- Tests: Rust (privacy 3, EH 6; wire tables of 3 and 16 cases; coverage 12/12
+  and 95/95 lines, 1/1 and 5/5 functions), `PrivacyScreenBridgeTest` (4),
+  `EhScreenBridgeTest` (9), `PrivacyControllerTest` (3) and
+  `EhSettingsControllerTest` (9). The baselines and the tests without a
+  capture, recorded before the move, pass unchanged. A negative check (no
+  snackbar after a clear, nine cloud slots, one second added to the stored
+  time) failed the three expected tests. Adds the two JNI transports and
+  symbols, two host JNI smoke steps and two coverage owners.
+- Failed attempts: clippy's `doc_markdown` rejected the bare name ExHentai in
+  the EH module's docs; it is now in backticks, as elsewhere.
+- Checks: full unit tests (136 classes, 657 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list, the
+  ten screen smoke tests and an `arm64-v8a` APK that exports both new
+  symbols. Not run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

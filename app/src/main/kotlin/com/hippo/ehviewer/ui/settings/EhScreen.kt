@@ -21,7 +21,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.dimensionResource
@@ -33,6 +34,7 @@ import com.ehviewer.core.util.isAtLeastT
 import com.ehviewer.core.util.launch
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
+import com.hippo.ehviewer.bridge.screen.FavSlotSummaryKind
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.client.session.sessionController
@@ -49,7 +51,6 @@ import com.hippo.ehviewer.util.copyTextToClipboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import kotlinx.datetime.LocalTime
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
 
@@ -60,6 +61,73 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) =
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     fun launchSnackBar(content: String) = launch { snackbar(content) }
     val hasSignedIn by Settings.hasSignedIn.collectAsState()
+    val disabled by rememberUpdatedState(stringResource(id = R.string.disabled_nav))
+    val localFav by rememberUpdatedState(stringResource(id = R.string.local_favorites))
+    val pickerTitle by
+      rememberUpdatedState(stringResource(id = R.string.settings_eh_request_news_timepicker))
+    val call = LocalEhScreenCall.current
+    val controller =
+      remember(call) {
+        EhSettingsController(
+          call = call,
+          launch = { launch(block = it) },
+          identityCookies = { EhCookieStore.getIdentityCookies() },
+          confirmSignOut = { cookies, offerClearIgneous, onClearIgneous ->
+            awaitConfirmationOrCancel(
+              confirmText = R.string.settings_eh_sign_out,
+              dismissText = R.string.settings_eh_clear_igneous,
+              showCancelButton = offerClearIgneous,
+              onCancelButtonClick = onClearIgneous,
+              secure = true,
+            ) {
+              Column {
+                val warning = stringResource(id = R.string.settings_eh_identity_cookies_signed)
+                val copiedToClipboard = stringResource(id = R.string.copied_to_clipboard)
+                val state =
+                  rememberTextFieldState(cookies.joinToString("\n") { (k, v) -> "$k: $v" })
+                Text(text = AnnotatedString.fromHtml(warning))
+                Spacer(
+                  modifier =
+                    Modifier.size(dimensionResource(id = com.hippo.ehviewer.R.dimen.keyline_margin))
+                )
+                OutlinedTextField(
+                  state = state,
+                  readOnly = true,
+                  trailingIcon = {
+                    IconButton(
+                      onClick = {
+                        copyTextToClipboard(state.text, true)
+                        // Avoid double notify user since system have done that on Tiramisu above
+                        if (!isAtLeastT) launchSnackBar(copiedToClipboard)
+                      },
+                      shapes = IconButtonDefaults.shapes(),
+                    ) {
+                      Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null)
+                    }
+                  },
+                )
+              }
+            }
+          },
+          signOut = { sessionController.signOut() },
+          clearIgneous = { EhCookieStore.clearIgneous() },
+          pickFavSlot = { favorites, selected ->
+            awaitSelectItem(
+              items =
+                buildList {
+                  add(disabled)
+                  add(localFav)
+                  addAll(Settings.favCat.take(favorites))
+                },
+              title = R.string.default_favorites_collection,
+              selected = selected,
+            )
+          },
+          storeFavSlot = { Settings.defaultFavSlot.value = it },
+          pickNewsTime = { hour, minute -> awaitSelectTime(pickerTitle, hour, minute) },
+          storeNewsTime = { Settings.requestNewsTime = it },
+        )
+      }
     Scaffold(
       topBar = {
         TopAppBar(
@@ -69,7 +137,6 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) =
         )
       }
     ) { paddingValues ->
-      val copiedToClipboard = stringResource(id = R.string.copied_to_clipboard)
       Column(
         modifier =
           Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -82,46 +149,7 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) =
             title = stringResource(id = R.string.account_name),
             summary = displayName,
           ) {
-            launch {
-              val cookies = EhCookieStore.getIdentityCookies()
-              awaitConfirmationOrCancel(
-                confirmText = R.string.settings_eh_sign_out,
-                dismissText = R.string.settings_eh_clear_igneous,
-                showCancelButton = cookies.last().second != null,
-                onCancelButtonClick = { EhCookieStore.clearIgneous() },
-                secure = true,
-              ) {
-                Column {
-                  val warning = stringResource(id = R.string.settings_eh_identity_cookies_signed)
-                  val state =
-                    rememberTextFieldState(cookies.joinToString("\n") { (k, v) -> "$k: $v" })
-                  Text(text = AnnotatedString.fromHtml(warning))
-                  Spacer(
-                    modifier =
-                      Modifier.size(
-                        dimensionResource(id = com.hippo.ehviewer.R.dimen.keyline_margin)
-                      )
-                  )
-                  OutlinedTextField(
-                    state = state,
-                    readOnly = true,
-                    trailingIcon = {
-                      IconButton(
-                        onClick = {
-                          copyTextToClipboard(state.text, true)
-                          // Avoid double notify user since system have done that on Tiramisu above
-                          if (!isAtLeastT) launchSnackBar(copiedToClipboard)
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                      ) {
-                        Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null)
-                      }
-                    },
-                  )
-                }
-              }
-              sessionController.signOut()
-            }
+            controller.accountTapped()
           }
           val gallerySite = Settings.gallerySite.asMutableState()
           SimpleMenuPreferenceInt(
@@ -143,34 +171,20 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) =
             navigate(MyTagsScreenDestination)
           }
         }
-        var defaultFavSlot by Settings.defaultFavSlot.asMutableState()
-        val disabled = stringResource(id = R.string.disabled_nav)
-        val localFav = stringResource(id = R.string.local_favorites)
+        val defaultFavSlot by Settings.defaultFavSlot.collectAsState()
+        val favSlot =
+          remember(controller, defaultFavSlot) { controller.favSlotSummary(defaultFavSlot) }
         val summary =
-          when (defaultFavSlot) {
-            -1 -> localFav
-            in 0..9 -> Settings.favCat[defaultFavSlot]
-            else -> stringResource(id = R.string.default_favorites_warning)
+          when (favSlot.kind) {
+            FavSlotSummaryKind.LOCAL -> localFav
+            FavSlotSummaryKind.SLOT -> Settings.favCat[favSlot.slot!!]
+            FavSlotSummaryKind.WARNING -> stringResource(id = R.string.default_favorites_warning)
           }
         Preference(
           title = stringResource(id = R.string.default_favorites_collection),
           summary = summary,
         ) {
-          launch {
-            val items = buildList {
-              add(disabled)
-              add(localFav)
-              if (hasSignedIn) {
-                addAll(Settings.favCat)
-              }
-            }
-            defaultFavSlot =
-              awaitSelectItem(
-                items = items,
-                title = R.string.default_favorites_collection,
-                selected = defaultFavSlot + 2,
-              ) - 2
-          }
+          controller.favSlotTapped(defaultFavSlot, hasSignedIn)
         }
         SimpleMenuPreferenceInt(
           title = stringResource(id = R.string.dark_theme),
@@ -285,14 +299,7 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) =
             state = reqNews,
           )
           AnimatedVisibility(visible = reqNews.value) {
-            val pickerTitle = stringResource(id = R.string.settings_eh_request_news_timepicker)
-            Preference(title = pickerTitle) {
-              launch {
-                val time = LocalTime.fromSecondOfDay(Settings.requestNewsTime)
-                val (hour, minute) = awaitSelectTime(pickerTitle, time.hour, time.minute)
-                Settings.requestNewsTime = LocalTime(hour, minute).toSecondOfDay()
-              }
-            }
+            Preference(title = pickerTitle) { controller.newsTimeTapped(Settings.requestNewsTime) }
           }
           SwitchPreference(
             title = stringResource(id = R.string.settings_eh_hide_hv_events),

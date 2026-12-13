@@ -9,6 +9,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -74,19 +77,29 @@ fun AnimatedVisibilityScope.PrivacyScreen(navigator: DestinationsNavigator) =
           summary = stringResource(id = R.string.settings_privacy_secure_summary),
           state = Settings.enabledSecurity.asMutableState(),
         )
-        val searchHistoryCleared = stringResource(id = R.string.search_history_cleared)
+        val searchHistoryCleared by
+          rememberUpdatedState(stringResource(id = R.string.search_history_cleared))
+        val call = LocalPrivacyScreenCall.current
+        val controller =
+          remember(call) {
+            PrivacyController(
+              call = call,
+              launch = { launch(block = it) },
+              confirmClear = {
+                awaitConfirmationOrCancel(
+                  confirmText = R.string.clear_all,
+                  title = R.string.clear_search_history_confirm,
+                )
+              },
+              clearHistory = { SearchHistory.clear() },
+              showCleared = { launchSnackbar(searchHistoryCleared) },
+            )
+          }
         Preference(
           title = stringResource(id = R.string.clear_search_history),
           summary = stringResource(id = R.string.clear_search_history_summary),
         ) {
-          launch {
-            awaitConfirmationOrCancel(
-              confirmText = R.string.clear_all,
-              title = R.string.clear_search_history_confirm,
-            )
-            SearchHistory.clear()
-            launchSnackbar(searchHistoryCleared)
-          }
+          controller.clearTapped()
         }
       }
     }

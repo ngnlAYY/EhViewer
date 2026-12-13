@@ -87,6 +87,11 @@ inventory](ui-parity.md) governs every screen.
   (C5 slice 8): the merged suggestions and the text they belong to, a tapped
   tag's completion, and the search, record and delete steps. Android keeps
   the field, the stores and the embedding screen's suggestion objects.
+- `eh_domain::screen::privacy` and `eh_domain::screen::eh_settings` run the
+  privacy and EH settings screens (C5 slice 9): the clear-history steps, the
+  sign-out dialog's choice, the default favourites summary and picker, and the
+  news time picker. Both keep nothing between taps; Android keeps the
+  cookies, which cross only as whether the ExHentai one is set.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -105,9 +110,9 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   same "add a filter" step runs from comments and gallery detail, which move
   with those screens), `HistoryScreen`
   (moved in slice 7: keyword, clear all, swipe delete), `SearchBarScreen` (moved in slice 8:
-  suggestions, apply, delete a keyword), `PrivacyScreen` and `EhScreen` (clear search
-  history; sign out with its identity-cookie dialog; favourite slot and news
-  time pickers), `AboutScreen` with the update flow `MainActivity` shares,
+  suggestions, apply, delete a keyword), `PrivacyScreen` and `EhScreen` (moved in slice 9: clear
+  search history; sign out with its identity-cookie dialog; favourite slot and
+  news time pickers), `AboutScreen` with the update flow `MainActivity` shares,
   `AdvancedScreen` (database export and import, logcat, the favourites
   backup loop), `DownloadScreen` (the download location chooser),
   `AvatarIcon` (image limits), `ReaderScreen` (gallery source, archive
