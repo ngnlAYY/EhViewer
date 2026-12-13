@@ -1559,6 +1559,25 @@ so Rust plans each step from the facts it is sent.
   ten screen smoke tests and an `arm64-v8a` APK that exports both new
   symbols. Not run: CI and a device run.
 
+C5 slice 10 baselines: the about screen (`AboutScreen.kt`) and the new
+version dialog it shares with the startup check (`showNewVersion`), recorded
+before their state moves.
+- `AboutScreen` now reads the repository, version and commit it shows from
+  `LocalAboutBuildInfo`, which defaults to `BuildConfig` and `AppConfig`;
+  each commit changes those facts, so the tests provide fixed ones. The
+  pixels do not change. Editing the file brought it under ktfmt (spotless
+  ratchets from `origin/main`), which reformatted it.
+- `AboutScreenScreenshotTest`, five baselines
+  (`app/src/test/screenshots/about/`): the screen with two sets of update
+  preferences (compact), the start and the end of the list (expanded), and
+  the new version dialog for a made-up release. A test without a capture
+  checks that cancelling closes the dialog. The original checks GitHub for
+  updates, which no host test may reach, so the check's own steps get their
+  baselines after the move, with a fake.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (137 classes, 663 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
