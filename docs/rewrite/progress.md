@@ -1428,6 +1428,63 @@ its state moves.
   unit tests (128 classes, 600 tests, 0 failures), `spotlessCheck` and every
   bound lane.
 
+C5 slice 8: the search bar's state runs in Rust. `SearchBarScreen.kt` merged
+its suggestions in a `remember`ed list, completed a tapped tag's word, and
+normalized, recorded and applied a search; the history, favourites,
+downloads and gallery list screens embed it. Now Rust keeps the suggestions
+and the text they were loaded for, and decides each step.
+- Contract: `eh_domain::screen::search_bar` (V1, module `searchBarScreen`),
+  in `remember` as the original's list was. Each text the expanded bar
+  reports asks for a load: the embedding screen's suggestions, up to 128
+  recorded searches that start with it, and tags for its last word (after
+  the last space in a local search, after the last tag's `"` or `$` in an
+  online one, trimmed as Kotlin trims). The loaded rows show in that order,
+  at most 50 tags; a load for an older text is dropped, as the original
+  cancelled it. A tapped tag completes the word (its name in a local search,
+  the wrapped tag in an online one, a namespace without a space), a tapped
+  search replaces the text and a provided suggestion runs its own click,
+  named by index. A search collapses the bar, records the normalized text
+  unless empty and applies it, through the existing search rules. A delete
+  asks, deletes and reloads. A request may hold 4 MiB.
+- Android: `SearchBarController` loads through `SearchBarSources`
+  (`SearchHistory` and `EhTagDatabase`), keeps the embedding screen's
+  suggestion objects once Rust shows their load, records and deletes in the
+  original's IO scope and shows the confirmation through the dialog host as
+  before. The model's sends take turns, as loads run on the screen's thread
+  and deletions on IO. The field, the drawer and image search buttons, and
+  the row keys stay in Compose; `SearchBarScreen`'s parameters did not
+  change, so the embedding screens did not either.
+- Tests: Rust (10; a wire table of 19 cases; coverage 173/173 lines, 20/20
+  functions), `SearchBarScreenBridgeTest` (4)
+  and `SearchBarControllerTest` (7). The nine search bar baselines and the
+  three tests without a capture, recorded before the move, pass unchanged, as
+  do the history screen's. A negative check (a local tag's completion
+  without its space) failed as expected. Adds the JNI transport and symbol,
+  a host JNI smoke step and a coverage owner.
+- Test isolation, fixed on its own in `743a7934e`: the first full run after
+  the move failed 8 of the history screen's 9 tests. Gradle had run the search
+  bar tests first, as they had failed in the negative check; in its usual
+  order the history tests run first and passed. The old `SearchBarScreen.kt`
+  failed the same way, so the cause is older than this slice. Robolectric
+  clears the main looper between tests; it dropped a message
+  `AndroidUiDispatcher` posted while the compose rule closed a screen, the
+  dispatcher never ran a task again in that sandbox, and
+  `GlobalSnapshotManager`'s apply notifications stopped, so the history
+  list's loaded pages never reached recomposition. `RegisterHostActivity`
+  now runs the looper on after each compose test. The slice 7 note about a
+  confirmation left open probably had the same cause (not checked).
+- Failed attempts: clearing the focus and letting the screen settle at the end
+  of each test that typed fixed search bar → history but not filter →
+  history, and was reverted. A first probe that found the dispatcher healthy
+  ran without `@GraphicsMode(NATIVE)`, in another sandbox, so its result was
+  wrong.
+- Checks: full unit tests (130 classes, 611 tests, 0 failures, also with
+  `--rerun`), the order suites search bar → history, filter → history and
+  sign-in → filter → search bar → history, `spotlessCheck`, every bound lane,
+  core and Android clippy, rustdoc, the native workspace check, the format
+  check, the symbol list, the eight screen smoke tests and an `arm64-v8a` APK
+  that exports the new symbol. Not run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

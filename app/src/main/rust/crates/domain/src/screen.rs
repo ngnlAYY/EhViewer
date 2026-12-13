@@ -8,6 +8,7 @@ pub mod filter;
 pub mod history;
 pub mod image_search;
 pub mod progress;
+pub mod search_bar;
 pub mod security;
 pub mod sign_in;
 pub mod web_view_sign_in;

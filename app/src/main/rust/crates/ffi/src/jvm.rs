@@ -44,6 +44,7 @@ mod preview_tokens;
 mod progress_screen;
 mod reader_navigation;
 mod reader_policy;
+mod search_bar_screen;
 mod search_history;
 mod security_screen;
 mod sign_in_flow;

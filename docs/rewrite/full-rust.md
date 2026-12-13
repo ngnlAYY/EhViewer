@@ -83,6 +83,10 @@ inventory](ui-parity.md) governs every screen.
   hint, and the clear and swipe-delete steps. Android keeps the list, the
   dialog and `EhDB`. The list's pager, which outlives a recreated screen, now
   reads the current keyword; the original's kept the first one.
+- `eh_domain::screen::search_bar` runs the search bar the list screens embed
+  (C5 slice 8): the merged suggestions and the text they belong to, a tapped
+  tag's completion, and the search, record and delete steps. Android keeps
+  the field, the stores and the embedding screen's suggestion objects.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -100,8 +104,8 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   in slice 6: add with its empty and duplicate errors, toggle, delete; the
   same "add a filter" step runs from comments and gallery detail, which move
   with those screens), `HistoryScreen`
-  (moved in slice 7: keyword, clear all, swipe delete), `SearchBarScreen` (suggestions, apply,
-  delete a keyword), `PrivacyScreen` and `EhScreen` (clear search
+  (moved in slice 7: keyword, clear all, swipe delete), `SearchBarScreen` (moved in slice 8:
+  suggestions, apply, delete a keyword), `PrivacyScreen` and `EhScreen` (clear search
   history; sign out with its identity-cookie dialog; favourite slot and news
   time pickers), `AboutScreen` with the update flow `MainActivity` shares,
   `AdvancedScreen` (database export and import, logcat, the favourites

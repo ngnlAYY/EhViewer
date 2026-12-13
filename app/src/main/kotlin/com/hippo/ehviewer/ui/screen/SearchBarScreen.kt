@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -51,10 +51,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +72,6 @@ import com.ehviewer.core.ui.util.thenIf
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.bridge.SearchRuleRequest
 import com.hippo.ehviewer.bridge.resolveSearchRule
-import com.hippo.ehviewer.bridge.storage.SearchHistory
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.LocalNavDrawerState
@@ -84,10 +82,7 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.rememberCompositionActiveState
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import moe.tarsin.navigate
 
@@ -122,96 +117,42 @@ fun SearchBarScreen(
   floatingActionButton: @Composable () -> Unit = {},
   content: @Composable (PaddingValues) -> Unit,
 ) {
-  var mSuggestionList by remember { mutableStateOf(emptyList<Suggestion>()) }
+  val model = rememberSearchBarModel(localSearch)
   val scope = rememberCoroutineScope { Dispatchers.IO }
   val context = LocalContext.current
   val animateItems by Settings.animateItems.collectAsState()
-
-  class TagSuggestion(
-    override val hint: String?,
-    override val keyword: String,
-  ) : Suggestion() {
-    override fun onClick() {
-      val query = searchFieldState.text.toString()
-      val (index, keyword) =
-        if (localSearch) {
-          query.lastIndexOf(' ') to "${keyword.substringAfter(':')} "
-        } else {
-          query.lastIndexOfAny(TagTerminators) to
-            if (keyword.endsWith(':')) keyword else "${wrapTagKeyword(keyword)} "
-        }
-      val keywords =
-        if (index == -1) {
-          keyword
-        } else {
-          "${query.substring(0, index + 1).trimEnd()} $keyword"
-        }
-      searchFieldState.setTextAndPlaceCursorAtEnd(keywords)
-    }
-  }
-
-  class KeywordSuggestion(override val keyword: String) : Suggestion() {
-    override val canDelete = true
-
-    override fun onClick() {
-      searchFieldState.setTextAndPlaceCursorAtEnd(keyword)
-    }
-  }
-
-  fun mergedSuggestionFlow(): Flow<Suggestion> =
-    with(context) {
-      flow {
-        val query = searchFieldState.text.toString()
-        suggestionProvider?.run { providerSuggestions(query).forEach { emit(it) } }
-        SearchHistory.suggestions(query, 128).forEach { emit(KeywordSuggestion(it)) }
-        val index =
-          if (localSearch) query.lastIndexOf(' ') else query.lastIndexOfAny(TagTerminators)
-        val keyword = query.substring(index + 1).trimStart()
-        if (keyword.isNotEmpty()) {
-          EhTagDatabase.suggestion(keyword, Settings.showTagTranslations.value).take(50).forEach {
-            emit(TagSuggestion(it.hint, it.tag))
+  val currentProvider by rememberUpdatedState(suggestionProvider)
+  val currentApply by rememberUpdatedState(onApplySearch)
+  val currentExpandedChange by rememberUpdatedState(onExpandedChange)
+  val currentField by rememberUpdatedState(searchFieldState)
+  val dialogState = contextOf<DialogState>()
+  val controller = remember {
+    SearchBarController(
+      model = model,
+      sources = AppSearchBarSources(context),
+      io = scope,
+      provider = { currentProvider },
+      setText = { currentField.setTextAndPlaceCursorAtEnd(it) },
+      collapse = { currentExpandedChange(false) },
+      apply = { currentApply(it) },
+      confirmDelete = { keyword ->
+        with(dialogState) {
+          awaitConfirmationOrCancel(confirmText = R.string.delete) {
+            Text(text = stringResource(id = R.string.delete_search_history, keyword))
           }
         }
-      }
-    }
-
-  suspend fun updateSuggestions() {
-    mSuggestionList = mergedSuggestionFlow().toList()
+      },
+    )
   }
 
   if (expanded) {
     LaunchedEffect(Unit) {
-      snapshotFlow { searchFieldState.text }
-        .collectLatest {
-          updateSuggestions()
-        }
+      snapshotFlow { searchFieldState.text }.collectLatest { controller.textChanged(it.toString()) }
     }
   }
 
   fun hideSearchView() {
     onExpandedChange(false)
-  }
-
-  fun onApplySearch() {
-    // May have invalid whitespaces if pasted from clipboard, replace them with spaces
-    val query =
-      resolveSearchRule(SearchRuleRequest.normalizeQuery(searchFieldState.text.toString()))
-    if (query.isNotEmpty()) {
-      scope.launch {
-        SearchHistory.record(query)
-      }
-    }
-    onApplySearch(query)
-  }
-
-  fun deleteKeyword(keyword: String) {
-    scope.launch {
-      awaitConfirmationOrCancel(confirmText = R.string.delete) {
-        Text(text = stringResource(id = R.string.delete_search_history, keyword))
-      }
-      SearchHistory.delete(keyword)
-      updateSuggestions()
-    }
   }
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -242,10 +183,7 @@ fun SearchBarScreen(
       inputField = {
         InputField(
           state = searchFieldState,
-          onSearch = {
-            hideSearchView()
-            onApplySearch()
-          },
+          onSearch = { controller.searchSubmitted(searchFieldState.text.toString()) },
           expanded = expanded,
           onExpandedChange = onExpandedChange,
           modifier =
@@ -311,7 +249,10 @@ fun SearchBarScreen(
       ) {
         // Workaround for prepending before the first item
         item {}
-        items(mSuggestionList, key = { it.keyword.hashCode() * 31 + it.canDelete.hashCode() }) {
+        itemsIndexed(
+          model.view.rows,
+          key = { _, it -> it.keyword.hashCode() * 31 + it.canDelete.hashCode() },
+        ) { row, it ->
           ListItem(
             headlineContent = { Text(text = it.keyword) },
             supportingContent = it.hint.ifNotNullThen { Text(text = it.hint!!) },
@@ -325,7 +266,7 @@ fun SearchBarScreen(
             trailingContent =
               it.canDelete.ifTrueThen {
                 IconButton(
-                  onClick = { deleteKeyword(it.keyword) },
+                  onClick = { controller.deleteTapped(row) },
                   shapes = IconButtonDefaults.shapes(),
                 ) {
                   Icon(
@@ -335,7 +276,11 @@ fun SearchBarScreen(
                 }
               },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable { it.onClick() }.thenIf(animateItems) { animateItem() },
+            modifier =
+              Modifier.clickable {
+                  controller.suggestionTapped(row, searchFieldState.text.toString())
+                }
+                .thenIf(animateItems) { animateItem() },
           )
         }
       }
