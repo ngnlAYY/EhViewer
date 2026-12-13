@@ -4,19 +4,23 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.ehviewer.core.database.model.Filter
 import com.ehviewer.core.database.model.FilterMode
+import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.HOST_RUST_SDK
 import com.hippo.ehviewer.HostAppContext
 import com.hippo.ehviewer.client.EhFilter
@@ -27,6 +31,7 @@ import com.hippo.ehviewer.ui.EXPANDED
 import com.hippo.ehviewer.ui.RegisterHostActivity
 import com.hippo.ehviewer.ui.ScreenshotHost
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
+import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -40,13 +45,17 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val SCREENSHOTS = "src/test/screenshots/filter"
 
+/** How long a test waits for the store's thread. */
+private const val WAIT_MILLIS = 5_000L
+
 /**
  * Screenshot gate for [FilterScreen] (ADR 0009: render-only refactors keep pixels and
  * interactions), rendered by [ScreenshotHost].
  *
  * The baselines were recorded before the screen's state moved to Rust. The filters live in the host
  * build's `eh.db` through `EhFilter`; each test adds the filters it shows and removes them
- * afterwards, as the sandbox outlives a test.
+ * afterwards, as the sandbox outlives a test. The tests without a capture check what the store
+ * holds after an interaction.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -62,6 +71,8 @@ class FilterScreenScreenshotTest {
   private val added = mutableListOf<Filter>()
 
   private fun add(mode: FilterMode, text: String, enable: Boolean = true) = runBlocking {
+    // Load the store's list first: a filter stored while it loads can appear in it twice.
+    EhFilter.filters.await()
     val filter = Filter(mode, text, enable)
     val done = CompletableDeferred<Boolean>()
     filter.remember { done.complete(it) }
@@ -176,5 +187,58 @@ class FilterScreenScreenshotTest {
     showFilters()
     deleteButton("sample title").performClick()
     host.capture("compact_delete_confirmation")
+  }
+
+  private fun storedFilters() = runBlocking {
+    EhDB.getAllFilter()
+  }
+    .map { it.mode to it.text to it.enable }
+
+  private fun waitForText(text: String, shown: Boolean) =
+    composeRule.waitUntil(WAIT_MILLIS) {
+      composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() == shown
+    }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun addingStoresTheFilterAndListsIt() {
+    showFilters()
+    lastClickable().performClick()
+    composeRule.onNode(hasSetTextAction()).performTextInput("new title")
+    composeRule.onNodeWithText("Add").performClick()
+    waitForText("Add blocker", shown = false)
+    waitForText("new title", shown = true)
+    assertEquals(true, (FilterMode.TITLE to "new title" to true) in storedFilters())
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun aRowTapStoresTheFlippedFilter() {
+    showFilters()
+    val row = composeRule.onNode(hasText("another title") and hasClickAction())
+    row.performClick()
+    composeRule.waitUntil(WAIT_MILLIS) {
+      row
+        .onChildren()
+        .filter(
+          SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On)
+        )
+        .fetchSemanticsNodes()
+        .isNotEmpty()
+    }
+    assertEquals(true, (FilterMode.TITLE to "another title" to true) in storedFilters())
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun aConfirmedDeletionRemovesTheFilter() {
+    showFilters()
+    deleteButton("sample title").performClick()
+    composeRule.onNodeWithText("Delete").performClick()
+    waitForText("sample title", shown = false)
+    assertEquals(
+      listOf("another title", "uploader", "female:example", "commenter"),
+      storedFilters().map { it.first.second },
+    )
   }
 }

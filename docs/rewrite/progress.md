@@ -1300,6 +1300,48 @@ its state moves.
 - Checks: verifying again passed; full unit tests (122 classes, 554 tests, 0
   failures), `spotlessCheck` and every bound lane.
 
+C5 slice 6: the filter screen's state runs in Rust. `FilterScreen.kt` grouped
+the store's filters by mode in `remember`, kept the add dialog's error in the
+dialog and ran each store step from a tap. Now Rust keeps the filters, the
+dialog's error and the add in flight, and decides every step.
+- Contract: `eh_domain::screen::filter` (V1, module `filterScreen`), the
+  slice 4 pattern: the bytes stay in `remember`. `launched` loads the store;
+  `filtersLoaded` shows the modes that hold a filter, in their order, or the
+  tip. `addTapped` opens the dialog; a blank submission sets its error, any
+  other stores the filter, and the store's answer closes the dialog and
+  appends the filter, or says the store holds that text for that mode. A tap
+  on a row stores the flipped filter; the delete button asks, then deletes.
+  A request may hold 4 MiB, as the state carries every filter.
+- Two cases the original did not survive: a second submission while one is
+  stored (after which it could resume its dialog twice) is ignored; a filter
+  stored before the list loaded (which it appended to a list not yet there)
+  joins the list when it loads, once.
+- Android: `FilterController` runs the store through `FilterStore`
+  (`EhFilter`, whose steps go on if the screen leaves), keeps the store's
+  filter objects by id, shows the add dialog through the dialog host as
+  before and closes it when Rust says; a dismissal it did not cause is
+  reported. The help dialog, which keeps nothing, stays in Compose.
+- Tests: Rust (11; a wire table of 24 cases; coverage 162/162 lines, 15/15
+  functions), `FilterScreenBridgeTest` (4) and `FilterControllerTest` (9,
+  including the original grouping against Rust's). The eight baselines
+  recorded before the move pass unchanged with the real store through the
+  host library, and three new tests without a capture check what `eh.db`
+  holds after adding, switching and a confirmed deletion. A negative check
+  (the empty-text error showing the duplicate message) failed as expected.
+  Adds the JNI transport and symbol, a host JNI smoke step and a coverage
+  owner.
+- Found while testing: `EhFilter` loads its list and stores filters on one
+  thread, but the load suspends, so a filter stored while the first load
+  runs can appear in the list twice; the original screen then crashed on a
+  duplicate key, and Rust refuses the list. The app loads the list long
+  before (the gallery list filters with it); the screenshot test now loads it
+  before storing. Not fixed here; a follow-up.
+- Checks: full unit tests (124 classes, 570 tests, 0 failures),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the six screen
+  smoke tests and an `arm64-v8a` APK that exports the new symbol. Not run: CI
+  and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

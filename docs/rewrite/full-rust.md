@@ -73,6 +73,11 @@ inventory](ui-parity.md) governs every screen.
   (C5 slice 5): the attempt, what each finished page means for the cookie
   store's facts, and how the completion ends. The page decision left
   `signInFlow` for it.
+- `eh_domain::screen::filter` runs the filter screen (C5 slice 6): the
+  loaded filters by mode, the add dialog's errors and the add in flight, and
+  the order of the store's steps when adding, switching and deleting.
+  Android keeps the store (`EhFilter`) and shows the dialogs; the help
+  dialog, which keeps nothing, stays in Compose.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -86,9 +91,10 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   `GalleryHolder` and the dialog host. Each gets this note in its slice of
   the docs, not a reducer. `UConfigScreen` only applies the page's form and
   shows a tip; it moves with the settings group below.
-- Small flows, one screen per slice, in this order: `FilterScreen` (add
-  with its empty and duplicate errors, toggle, delete; the same "add a
-  filter" step runs from comments and gallery detail), `HistoryScreen`
+- Small flows, one screen per slice, in this order: `FilterScreen` (moved
+  in slice 6: add with its empty and duplicate errors, toggle, delete; the
+  same "add a filter" step runs from comments and gallery detail, which move
+  with those screens), `HistoryScreen`
   (keyword, clear all, swipe delete), `SearchBarScreen` (suggestions, apply,
   delete a keyword), `PrivacyScreen` and `EhScreen` (clear search
   history; sign out with its identity-cookie dialog; favourite slot and news

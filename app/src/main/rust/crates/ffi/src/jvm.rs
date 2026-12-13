@@ -20,6 +20,7 @@ mod eh_database;
 mod engine_decision;
 mod exchange;
 mod file_rules;
+mod filter_screen;
 mod gallery_actions;
 mod gallery_enrichment;
 mod gallery_filter;
