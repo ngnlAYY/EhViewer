@@ -26,6 +26,10 @@ name = "ehviewer-preferences"
 version = "0.1.0"
 
 [[package]]
+name = "ehviewer-signin"
+version = "0.1.0"
+
+[[package]]
 name = "ehviewer-storage"
 version = "0.1.0"
 dependencies = ["ehviewer-database", "rusqlite"]

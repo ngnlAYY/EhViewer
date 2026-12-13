@@ -14,7 +14,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-ROOTS = ("ehviewer-storage", "ehviewer-database", "ehviewer-preferences")
+ROOTS = ("ehviewer-storage", "ehviewer-database", "ehviewer-preferences", "ehviewer-signin")
 APP_LOCK = "app/src/main/rust/Cargo.lock"
 NATIVE_LOCK = "native/Cargo.lock"
 

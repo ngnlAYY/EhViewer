@@ -1,0 +1,7 @@
+//! Screen state (C5, [ADR 0009]): Rust owns each screen's state machine;
+//! Compose renders the snapshot it returns, reports intents and runs the
+//! effects that need Android.
+//!
+//! [ADR 0009]: ../../../../../../docs/rewrite/adr/0009-compose-rendering-rust-core.md
+
+pub mod sign_in;

@@ -229,11 +229,12 @@
         "it.displayString() (runtime exception display; not fixed translation)",
         "stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))"
       ],
-      "message_source": "\"\"\"\n                                ${it.displayString()}\n                                ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}\n                                \"\"\"\n                      .trimIndent()",
+      "message_source": "\"\"\"\n                            ${it.displayString()}\n                            ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}\n                            \"\"\"\n                    .trimIndent()",
       "post_login_false": "isProgressIndicatorVisible = false",
       "showCancelButton": false,
       "title_resource": "sign_in_failed"
     },
+    "implementation": "Since C5 slice 1, SignInScreen.kt renders a Rust view and runs Rust effects; these transitions run in native/crates/ehviewer-signin/src/state through eh_domain::screen::sign_in. Code quoted here is the original source at expected_original_head.",
     "initial_state": {
       "isProgressIndicatorVisible": false,
       "password": "",
@@ -260,7 +261,7 @@
     },
     "source": {
       "anchor": "fun signIn()",
-      "line": 97,
+      "line": 121,
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
     },
     "username": {
@@ -333,7 +334,7 @@
       },
       "source": {
         "anchor": "!windowSizeClass.isExpanded ->",
-        "line": 207,
+        "line": 186,
         "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
       },
       "spacer_height_resource": "keyline_margin",
@@ -396,7 +397,7 @@
       "secondary_text_decoration": "Underline",
       "source": {
         "anchor": "signinscreen_landscape_caption_frame_width",
-        "line": 312,
+        "line": 291,
         "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
       },
       "warning_added_top_padding_dp": [
@@ -409,26 +410,40 @@
       {
         "dp": 16.0,
         "source": {
-          "line": 158,
+          "line": 132,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 16.0,
         "source": {
-          "line": 177,
+          "line": 151,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 24.0,
         "source": {
-          "line": 229,
+          "line": 208,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 12.0,
+        "source": {
+          "line": 217,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 4.0,
+        "source": {
+          "line": 231,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 4.0,
         "source": {
           "line": 238,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
@@ -437,40 +452,61 @@
       {
         "dp": 4.0,
         "source": {
-          "line": 252,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 4.0,
-        "source": {
-          "line": 259,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 4.0,
-        "source": {
-          "line": 265,
+          "line": 244,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 8.0,
         "source": {
-          "line": 266,
+          "line": 245,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 360.0,
         "source": {
-          "line": 330,
+          "line": 309,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 360.0,
+        "source": {
+          "line": 314,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 8.0,
+        "source": {
+          "line": 323,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 4.0,
+        "source": {
+          "line": 328,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 128.0,
+        "source": {
+          "line": 328,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 4.0,
+        "source": {
+          "line": 335,
+          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
+        }
+      },
+      {
+        "dp": 128.0,
         "source": {
           "line": 335,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
@@ -479,70 +515,35 @@
       {
         "dp": 8.0,
         "source": {
-          "line": 344,
+          "line": 340,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 4.0,
         "source": {
-          "line": 349,
+          "line": 345,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 128.0,
         "source": {
-          "line": 349,
+          "line": 345,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 4.0,
         "source": {
-          "line": 356,
+          "line": 359,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       },
       {
         "dp": 128.0,
         "source": {
-          "line": 356,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 8.0,
-        "source": {
-          "line": 361,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 4.0,
-        "source": {
-          "line": 366,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 128.0,
-        "source": {
-          "line": 366,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 4.0,
-        "source": {
-          "line": 380,
-          "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
-        }
-      },
-      {
-        "dp": 128.0,
-        "source": {
-          "line": 380,
+          "line": 359,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         }
       }
@@ -558,7 +559,7 @@
         ],
         "source": {
           "anchor": "fun UsernameAndPasswordTextField()",
-          "line": 152,
+          "line": 126,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
         },
         "width_operator": "Modifier.width (preferred width subject to parent constraints)",
@@ -741,8 +742,8 @@
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt",
-      "sha256": "c295b63ed934e8b12c11314e757bad7eda42f96716f2a2965abe4199fbe7e689",
-      "size_bytes": 16411
+      "sha256": "d7835b59c386216e9a41c45834ea46cee3be38bd0f5c5aa03176c6394f703e2e",
+      "size_bytes": 15699
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/theme/Theme.kt",
@@ -901,8 +902,8 @@
     },
     {
       "path": "gradle/libs.versions.toml",
-      "sha256": "76d4b3b2bcb6ab48b0bfb679213b747cbc26377b64ec82f0929ed7356e81d180",
-      "size_bytes": 9430
+      "sha256": "a39902e815ec73cad9bd73948c1cf626476c1ad31bd0817d0b48f05406b4cfbe",
+      "size_bytes": 9734
     }
   ],
   "strings": {

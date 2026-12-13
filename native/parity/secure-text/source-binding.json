@@ -5,11 +5,11 @@
   "inputs": [
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt",
-      "sha256": "c295b63ed934e8b12c11314e757bad7eda42f96716f2a2965abe4199fbe7e689"
+      "sha256": "d7835b59c386216e9a41c45834ea46cee3be38bd0f5c5aa03176c6394f703e2e"
     },
     {
       "path": "native/parity/fixtures/signin/material-source.json",
-      "sha256": "9f1a8f491827140189c7026e37f1fa910a40535048f2dbf2546801194b6e70f9"
+      "sha256": "0f0ab3d5930db63929c3555faed19495636cf13164281fb7cc6ca59ee936bf3f"
     },
     {
       "path": "native/parity/fixtures/signin/resolved-dependencies.json",
@@ -21,7 +21,7 @@
     },
     {
       "path": "native/Cargo.lock",
-      "sha256": "9d7f1e7b5f7cd5217062c6fe0099690cdc1afa2c0d8747bb0667956d8e3bdda7"
+      "sha256": "f6f009e8f459c668261c2647c01a5c4310acb32fec20ad268038ab639cf3334e"
     }
   ],
   "artifacts": [

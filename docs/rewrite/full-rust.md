@@ -45,10 +45,19 @@ inventory](ui-parity.md) governs every screen.
 - `eh_domain::session::sign_in` plans the requests after a sign-in and makes
   its decisions: the committed name and site, a `WebView` sign-in page's
   completion, and the avatar's profile refresh (C4 slice 6). The sign-in
-  form's checks move with the screen's state in C5.
+  form's checks moved with the screen's state in C5 slice 1.
 - `eh_domain::session` classifies failed responses from raw facts (host,
   `cf-mitigated`, status), and Kotlin no longer re-derives its decisions or
   the lifecycle plans (C4 slice 7).
+- `eh_domain::screen::sign_in` runs the sign-in screen's state through the
+  original reducer, `ehviewer-signin::state` (C5 slice 1). This is the
+  pattern for C5 screens: each answer is opaque state bytes, a view and
+  ordered effects. Compose keeps the bytes with `rememberSaveable` and sends
+  them back with the next action; a recreated screen sends `restore`, so Rust
+  decides what survives. Kotlin renders the view and runs only the effects
+  that need Android, reporting how each ended. Field text stays in Compose
+  (presentation-local, ADR 0009); only facts such as "empty" cross. Tests
+  supply Rust's answers from a wire table through a `CompositionLocal`.
 
 ## Ordered slices (ADR 0009)
 

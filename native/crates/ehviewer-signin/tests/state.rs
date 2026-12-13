@@ -1,8 +1,8 @@
 //! Deterministic regressions against `SignInScreen.kt`, plus Rust callback correlation guards.
 
 use ehviewer_signin::state::{
-    FieldEmptiness, JobId, LoginAction, LoginEffect, LoginState, LoginView, PasswordIcon,
-    SignInOutcome,
+    FieldEmptiness, JobId, JobPhase, LoginAction, LoginEffect, LoginParts, LoginState, LoginView,
+    PasswordIcon, SignInOutcome,
 };
 
 fn fields(username_empty: bool, password_empty: bool) -> FieldEmptiness {
@@ -454,4 +454,109 @@ fn rust_execution_actions_effects_and_state_debug_never_include_caller_credentia
     assert!(!debug.contains(caller_username.as_str()));
     assert!(!debug.contains(caller_password.as_str()));
     // Public data types have only enums, booleans, and opaque local IDs, no String/&str payloads.
+}
+
+fn rebuilt(state: &LoginState) -> LoginState {
+    LoginState::from_parts(state.parts()).expect("parts of a real state")
+}
+
+#[test]
+fn parts_rebuild_every_phase_and_keep_counting() {
+    let state = seed_errors(true, true);
+    assert_eq!(
+        state.parts(),
+        LoginParts {
+            show_username_error: true,
+            show_password_error: true,
+            password_hidden: true,
+            progress_indicator_visible: false,
+            job: None,
+            last_job_id: 0,
+        }
+    );
+    let mut copy = rebuilt(&state);
+    assert_eq!(copy.view(), state.view());
+
+    let mut state = LoginState::new();
+    let job = submit(&mut state, fields(false, false));
+    assert_eq!(state.parts().job, Some((JobPhase::Password, job)));
+    let mut copy_running = rebuilt(&state);
+    assert_eq!(
+        complete(&mut copy_running, job, SignInOutcome::Failed).len(),
+        3
+    );
+    assert_eq!(
+        copy_running.parts().job,
+        Some((JobPhase::FailureDialog, job))
+    );
+    let mut copy_dialog = rebuilt(&copy_running);
+    assert!(
+        copy_dialog
+            .apply(LoginAction::FailureDialogCompleted { job })
+            .is_empty()
+    );
+    assert_eq!(copy_dialog.parts().job, None);
+    assert_eq!(copy_dialog.parts().last_job_id, 1);
+
+    let guest_job = guest(&mut copy);
+    assert_eq!(copy.parts().job, Some((JobPhase::Guest, guest_job)));
+    let mut copy_guest = rebuilt(&copy);
+    assert!(
+        copy_guest
+            .apply(LoginAction::GuestCompleted { job: guest_job })
+            .is_empty()
+    );
+    assert!(!copy_guest.view().busy);
+    let next = submit(&mut copy_guest, fields(false, false));
+    assert_eq!(next.get(), guest_job.get() + 1);
+}
+
+#[test]
+fn parts_without_an_issued_job_are_rejected() {
+    let parts = |job, last_job_id| LoginParts {
+        show_username_error: false,
+        show_password_error: false,
+        password_hidden: true,
+        progress_indicator_visible: false,
+        job,
+        last_job_id,
+    };
+    for phase in [JobPhase::Password, JobPhase::FailureDialog, JobPhase::Guest] {
+        assert!(LoginState::from_parts(parts(Some((phase, JobId::new(0))), 3)).is_none());
+        assert!(LoginState::from_parts(parts(Some((phase, JobId::new(4))), 3)).is_none());
+        let state =
+            LoginState::from_parts(parts(Some((phase, JobId::new(3))), 3)).expect("issued job");
+        assert!(state.view().busy);
+    }
+    assert!(LoginState::from_parts(parts(None, 0)).is_some());
+}
+
+#[test]
+fn a_recreated_screen_keeps_its_flags_but_not_its_job() {
+    let mut state = seed_errors(false, true);
+    let job = submit(&mut state, fields(false, false));
+    assert!(
+        state
+            .apply(LoginAction::TogglePasswordVisibility)
+            .is_empty()
+    );
+    let mut restored = state.restored();
+    let view = restored.view();
+    assert!(view.progress_indicator_visible);
+    assert!(!view.busy);
+    assert!(!view.show_password_error);
+    assert!(!view.password_hidden);
+    assert_eq!(restored.parts().last_job_id, job.get());
+    assert!(complete(&mut restored, job, SignInOutcome::Obsolete).is_empty());
+    assert!(restored.view().progress_indicator_visible);
+    let next = submit(&mut restored, fields(false, false));
+    assert_ne!(next, job);
+    assert_eq!(JobId::new(next.get()), next);
+
+    let mut dialog = LoginState::new();
+    let failed = submit(&mut dialog, fields(false, false));
+    complete(&mut dialog, failed, SignInOutcome::Failed);
+    let restored = dialog.restored();
+    assert_eq!(restored.parts().job, None);
+    assert!(!restored.view().progress_indicator_visible);
 }

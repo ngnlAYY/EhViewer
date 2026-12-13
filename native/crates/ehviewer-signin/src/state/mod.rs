@@ -28,6 +28,21 @@ pub struct FieldEmptiness {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JobId(u64);
 
+impl JobId {
+    /// Identity a host reported back from an effect. Only one matching the running job, in its
+    /// current phase, changes state; any other number is ignored like a late callback.
+    #[must_use]
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    /// Number a host carries from an effect to its completion action.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
 /// Outcome of the host's password request plus canonical `postLogin` handoff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInOutcome {
@@ -147,6 +162,41 @@ enum ActiveJob {
     Guest(JobId),
 }
 
+/// Phase of the job a [`LoginState`] is running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobPhase {
+    /// Password sign-in request in flight.
+    Password,
+    /// Sign-in failed; its dialog is still awaited.
+    FailureDialog,
+    /// Guest request in flight.
+    Guest,
+}
+
+/// Everything one [`LoginState`] holds, for hosts that keep the state between actions.
+///
+/// Field text never occurs here. Hosts store these values unchanged and rebuild the state with
+/// [`LoginState::from_parts`]; they must not edit them to decide anything themselves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Mirror the original independent rememberSaveable flags one to one."
+)]
+pub struct LoginParts {
+    /// Original username error flag.
+    pub show_username_error: bool,
+    /// Original password error flag.
+    pub show_password_error: bool,
+    /// Original password visibility flag.
+    pub password_hidden: bool,
+    /// Original progress indicator flag.
+    pub progress_indicator_visible: bool,
+    /// Running job and its phase, if any.
+    pub job: Option<(JobPhase, JobId)>,
+    /// Last issued job identity; zero before the first job.
+    pub last_job_id: u64,
+}
+
 /// One screen's transient interaction state; no session lifecycle or credential ownership.
 #[derive(Debug)]
 #[allow(
@@ -198,6 +248,61 @@ impl LoginState {
             } else {
                 PasswordIcon::VisibilityOff
             },
+        }
+    }
+
+    /// All state, for hosts that keep it between actions.
+    #[must_use]
+    pub const fn parts(&self) -> LoginParts {
+        LoginParts {
+            show_username_error: self.show_username_error,
+            show_password_error: self.show_password_error,
+            password_hidden: self.password_hidden,
+            progress_indicator_visible: self.progress_indicator_visible,
+            job: match self.active_job {
+                Some(ActiveJob::Password(job)) => Some((JobPhase::Password, job)),
+                Some(ActiveJob::FailureDialog(job)) => Some((JobPhase::FailureDialog, job)),
+                Some(ActiveJob::Guest(job)) => Some((JobPhase::Guest, job)),
+                None => None,
+            },
+            last_job_id: self.last_job_id,
+        }
+    }
+
+    /// Rebuilds the state [`Self::parts`] gave. Returns `None` for parts no state can have: a
+    /// running job whose identity is zero or was never issued.
+    #[must_use]
+    pub const fn from_parts(parts: LoginParts) -> Option<Self> {
+        let active_job = match parts.job {
+            Some((_, job)) if job.0 == 0 || job.0 > parts.last_job_id => return None,
+            Some((JobPhase::Password, job)) => Some(ActiveJob::Password(job)),
+            Some((JobPhase::FailureDialog, job)) => Some(ActiveJob::FailureDialog(job)),
+            Some((JobPhase::Guest, job)) => Some(ActiveJob::Guest(job)),
+            None => None,
+        };
+        Some(Self {
+            show_username_error: parts.show_username_error,
+            show_password_error: parts.show_password_error,
+            password_hidden: parts.password_hidden,
+            progress_indicator_visible: parts.progress_indicator_visible,
+            active_job,
+            last_job_id: parts.last_job_id,
+        })
+    }
+
+    /// The state of a screen Android recreated. The original saves its flags with
+    /// `rememberSaveable` but keeps its job in `remember`, so the flags survive and the job does
+    /// not: a recreated screen is never busy, and a spinner shown when it was recreated stays.
+    /// Identities keep counting, so a callback from the old screen can never match a new job.
+    #[must_use]
+    pub const fn restored(&self) -> Self {
+        Self {
+            show_username_error: self.show_username_error,
+            show_password_error: self.show_password_error,
+            password_hidden: self.password_hidden,
+            progress_indicator_visible: self.progress_indicator_visible,
+            active_job: None,
+            last_job_id: self.last_job_id,
         }
     }
 

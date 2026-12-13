@@ -16,7 +16,8 @@
 //! normalization, [`settings`] owns portable repair rules, [`reader`] plans page
 //! scheduling and deterministic image-fetch transitions, and [`session`] plans
 //! sanitized lifecycle transitions and classifies response failures without
-//! receiving cookie values, credentials, or bodies. Android
+//! receiving cookie values, credentials, or bodies. [`screen`] owns screen state
+//! machines whose snapshots Compose renders. Android
 //! retains services, persistence, notifications, network workers, credentials,
 //! image objects, and file handles. Domain failures
 //! describe business outcomes only; an FFI adapter remains responsible for
@@ -67,6 +68,7 @@ pub mod quick_search;
 pub mod reader;
 pub mod reader_navigation;
 pub mod reader_policy;
+pub mod screen;
 pub mod search;
 pub mod session;
 pub mod settings;

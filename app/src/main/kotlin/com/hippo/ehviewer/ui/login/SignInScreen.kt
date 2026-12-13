@@ -37,11 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -64,7 +60,7 @@ import com.ehviewer.core.ui.util.ifTrueThen
 import com.ehviewer.core.ui.util.isExpanded
 import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.launchIO
-import com.ehviewer.core.util.withUIContext
+import com.hippo.ehviewer.bridge.screen.SignInPasswordIcon
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.session.sessionController
@@ -76,8 +72,6 @@ import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import moe.tarsin.navigate
 
 @Destination<RootGraph>(start = true)
@@ -86,67 +80,47 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
   Screen(navigator) {
     val windowSizeClass = LocalWindowSizeClass.current
     val focusManager = LocalFocusManager.current
-    var isProgressIndicatorVisible by rememberSaveable { mutableStateOf(false) }
-    var showUsernameError by rememberSaveable { mutableStateOf(false) }
-    var showPasswordError by rememberSaveable { mutableStateOf(false) }
+    val model = rememberSignInScreenModel()
+    val view = model.view
     val username = rememberTextFieldState()
     val password = rememberTextFieldState()
-    var passwordHidden by rememberSaveable { mutableStateOf(true) }
-    var signInJob by remember { mutableStateOf<Job?>(null) }
-
-    fun signIn() {
-      if (signInJob?.isActive == true) return
-      if (username.text.isEmpty()) {
-        showUsernameError = true
-        return
-      } else {
-        showUsernameError = false
+    val controller =
+      remember(model) {
+        SignInController(
+          model = model,
+          launch = { launchIO(it) },
+          clearFocus = focusManager::clearFocus,
+          signInWithPassword = {
+            val attempt = sessionController.beginSignIn()
+            val signedInUsername =
+              EhEngine.signIn(username.text.toString(), password.text.toString())
+            postLogin(attempt, signedInUsername)
+          },
+          enterGuestMode = { sessionController.enterGuest() },
+          awaitFailureDialog = {
+            awaitConfirmationOrCancel(
+              confirmText = R.string.get_it,
+              title = R.string.sign_in_failed,
+              showCancelButton = false,
+              text = {
+                Text(
+                  """
+                            ${it.displayString()}
+                            ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}
+                            """
+                    .trimIndent()
+                )
+              },
+            )
+          },
+          browseRegistration = { openBrowser(EhUrl.URL_REGISTER) },
+          navigateToWebView = { navigate(WebViewSignInScreenDestination) },
+        )
       }
-      if (password.text.isEmpty()) {
-        showPasswordError = true
-        return
-      } else {
-        showPasswordError = false
-      }
-      focusManager.clearFocus()
-      isProgressIndicatorVisible = true
 
-      signInJob = launchIO {
-        runCatching {
-          val attempt = sessionController.beginSignIn()
-          val signedInUsername = EhEngine.signIn(username.text.toString(), password.text.toString())
-          if (!postLogin(attempt, signedInUsername)) {
-            withUIContext { isProgressIndicatorVisible = false }
-          }
-        }
-          .onFailure {
-            if (it is CancellationException) throw it
-            withUIContext {
-              focusManager.clearFocus()
-              isProgressIndicatorVisible = false
-              awaitConfirmationOrCancel(
-                confirmText = R.string.get_it,
-                title = R.string.sign_in_failed,
-                showCancelButton = false,
-                text = {
-                  Text(
-                    """
-                                ${it.displayString()}
-                                ${stringResource(R.string.sign_in_failed_tip, stringResource(R.string.sign_in_via_webview))}
-                                """
-                      .trimIndent()
-                  )
-                },
-              )
-            }
-          }
-      }
-    }
+    fun signIn() = controller.submit(username.text.isEmpty(), password.text.isEmpty())
 
-    fun enterGuest() {
-      if (signInJob?.isActive == true) return
-      signInJob = launchIO { sessionController.enterGuest() }
-    }
+    fun enterGuest() = controller.enterGuest()
 
     @Composable
     fun UsernameAndPasswordTextField() {
@@ -155,50 +129,55 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
         modifier =
           Modifier.width(dimensionResource(id = com.hippo.ehviewer.R.dimen.single_max_width))
             .semantics { contentType = ContentType.Username }
-            .thenIf(!showUsernameError) { padding(bottom = 16.dp) },
+            .thenIf(!view.showUsernameError) { padding(bottom = 16.dp) },
         label = { Text(stringResource(R.string.username)) },
         supportingText =
-          showUsernameError.ifTrueThen {
+          view.showUsernameError.ifTrueThen {
             Text(stringResource(R.string.error_username_cannot_empty))
           },
         trailingIcon =
-          showUsernameError.ifTrueThen {
+          view.showUsernameError.ifTrueThen {
             Icon(imageVector = Icons.Filled.Info, contentDescription = null)
           },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         lineLimits = TextFieldLineLimits.SingleLine,
-        isError = showUsernameError,
+        isError = view.showUsernameError,
       )
       OutlinedSecureTextField(
         state = password,
         modifier =
           Modifier.width(dimensionResource(id = com.hippo.ehviewer.R.dimen.single_max_width))
             .semantics { contentType = ContentType.Password }
-            .thenIf(!showPasswordError) { padding(bottom = 16.dp) },
+            .thenIf(!view.showPasswordError) { padding(bottom = 16.dp) },
         label = { Text(stringResource(R.string.password)) },
         supportingText =
-          showPasswordError.ifTrueThen {
+          view.showPasswordError.ifTrueThen {
             Text(stringResource(R.string.error_password_cannot_empty))
           },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         onKeyboardAction = { signIn() },
         trailingIcon = {
-          if (showPasswordError) {
+          if (view.passwordIcon == SignInPasswordIcon.ERROR_INFO) {
             Icon(imageVector = Icons.Filled.Info, contentDescription = null)
           } else {
             IconButton(
-              onClick = { passwordHidden = !passwordHidden },
+              onClick = controller::togglePasswordVisibility,
               shapes = IconButtonDefaults.shapes(),
             ) {
               val visibilityIcon =
-                if (passwordHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
+                if (view.passwordIcon == SignInPasswordIcon.VISIBILITY) {
+                  Icons.Filled.Visibility
+                } else {
+                  Icons.Filled.VisibilityOff
+                }
               Icon(imageVector = visibilityIcon, contentDescription = null)
             }
           }
         },
-        isError = showPasswordError,
+        isError = view.showPasswordError,
         textObfuscationMode =
-          if (passwordHidden) TextObfuscationMode.RevealLastTyped else TextObfuscationMode.Visible,
+          if (view.passwordHidden) TextObfuscationMode.RevealLastTyped
+          else TextObfuscationMode.Visible,
       )
     }
 
@@ -247,7 +226,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
                 Modifier.padding(top = dimensionResource(com.hippo.ehviewer.R.dimen.keyline_margin))
             ) {
               FilledTonalButton(
-                onClick = { openBrowser(EhUrl.URL_REGISTER) },
+                onClick = controller::openRegistration,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
               ) {
@@ -266,7 +245,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               TextButton(
-                onClick = { navigate(WebViewSignInScreenDestination) },
+                onClick = controller::openWebView,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f),
               ) {
@@ -351,7 +330,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
                   Text(text = stringResource(id = R.string.sign_in))
                 }
                 FilledTonalButton(
-                  onClick = { openBrowser(EhUrl.URL_REGISTER) },
+                  onClick = controller::openRegistration,
                   shapes = ButtonDefaults.shapes(),
                   modifier = Modifier.padding(horizontal = 4.dp).width(128.dp),
                 ) {
@@ -361,7 +340,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
               Spacer(modifier = Modifier.height(8.dp))
               Row(horizontalArrangement = Arrangement.Center) {
                 TextButton(
-                  onClick = { navigate(WebViewSignInScreenDestination) },
+                  onClick = controller::openWebView,
                   shapes = ButtonDefaults.shapes(),
                   modifier = Modifier.padding(horizontal = 4.dp).width(128.dp),
                 ) {
@@ -393,7 +372,7 @@ fun AnimatedVisibilityScope.SignInScreen(navigator: DestinationsNavigator) =
           }
         }
       }
-      if (isProgressIndicatorVisible) {
+      if (view.progressIndicatorVisible) {
         CircularWavyProgressIndicator()
       }
     }

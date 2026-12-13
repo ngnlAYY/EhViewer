@@ -103,16 +103,24 @@ class SignInBaselineTest(unittest.TestCase):
         self.assertIn("password state untouched", steps[1]["on_empty"])
         self.assertEqual(steps[2]["condition"], "password.text.isEmpty()")
         self.assertIn("No trim", self.baseline["interactions"]["validation_note"])
+        # Since C5 slice 1 the screen sends untrimmed emptiness; Rust's reducer checks it.
         source = (self.repo / exporter.SIGNIN).read_text()
-        start = source.index("fun signIn()")
-        self.assertLess(
-            source.index("username.text.isEmpty()", start),
-            source.index("password.text.isEmpty()", start),
+        self.assertIn(
+            "fun signIn() = controller.submit(username.text.isEmpty(), password.text.isEmpty())",
+            source,
         )
-        self.assertLess(
-            source.index("password.text.isEmpty()", start),
-            source.index("isProgressIndicatorVisible = true", start),
-        )
+        reducer = (
+            SOURCE_REPO / "native/crates/ehviewer-signin/src/state/mod.rs"
+        ).read_text()
+        start = reducer.index("fn submit(")
+        order = [
+            "if self.active_job.is_some()",
+            "if fields.username_empty",
+            "if fields.password_empty",
+            "self.progress_indicator_visible = true",
+        ]
+        positions = [reducer.index(needle, start) for needle in order]
+        self.assertEqual(positions, sorted(positions))
 
     def test_sign_in_screen_compact_expanded_component_and_button_order(self):
         layout = self.baseline["layout"]
@@ -371,8 +379,8 @@ class SignInBaselineTest(unittest.TestCase):
     def test_sign_in_screen_unknown_validation_order_fails_closed(self):
         self.replace_source(
             exporter.SIGNIN,
-            "if (username.text.isEmpty())",
-            "if (password.text.isEmpty())",
+            "controller.submit(username.text.isEmpty(), password.text.isEmpty())",
+            "controller.submit(password.text.isEmpty(), username.text.isEmpty())",
         )
         with self.assertRaisesRegex(
             exporter.BaselineError, "Unsupported Kotlin source drift: .*SignInScreen.kt"

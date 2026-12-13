@@ -24,6 +24,12 @@ source fixtures; Rust tests read expected masks/original-span instructions.
 These fixtures do not execute Compose/JVM/Android. They prove predicates for
 **supplied post-transformation metadata**, not IME-generated change lists.
 
+C5 slice 1 rebound three inputs after review: `SignInScreen.kt` now renders
+state from Rust, and still sets RevealLastTyped hidden and Visible shown modes, the
+Password keyboard and `onKeyboardAction` sign-in; `material-source.json` moved its
+SignIn line ranges; `native/Cargo.lock` records `eh_domain`'s new path dependency
+on `ehviewer-signin`. Class and AAR identities are unchanged.
+
 ## Frozen facts and discovery anchors
 
 | Fact | Frozen evidence |

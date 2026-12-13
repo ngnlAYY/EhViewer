@@ -889,6 +889,7 @@ dependencies = [
 name = "eh_domain"
 version = "0.1.0"
 dependencies = [
+ "ehviewer-signin",
  "quick-xml 0.38.4",
  "regex-lite",
  "serde",

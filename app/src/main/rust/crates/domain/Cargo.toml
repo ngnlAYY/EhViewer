@@ -8,6 +8,8 @@ description = "Pure domain contracts and rules for the EhViewer Rust-first core"
 publish = false
 
 [dependencies]
+# The original sign-in screen's reducer (native/ workspace, reused by path; ADR 0010).
+ehviewer-signin = { path = "../../../../../../native/crates/ehviewer-signin" }
 quick-xml = "0.38"
 regex-lite = "0.1"
 serde = { version = "1.0", features = ["derive"] }

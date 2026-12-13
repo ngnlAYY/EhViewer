@@ -320,32 +320,32 @@
     },
     {
       "contract": "Fields; error Info replaces password visibility; fields stay enabled during request",
-      "coordinate": "repo@cd07574903bdf83e79f28975359c34ef98908ad6",
+      "coordinate": "repo working tree (rebound in C5 slice 1; contract reviewed)",
       "lines": [
-        154,
-        206
+        128,
+        185
       ],
-      "source_sha256": "c295b63ed934e8b12c11314e757bad7eda42f96716f2a2965abe4199fbe7e689",
+      "source_sha256": "d7835b59c386216e9a41c45834ea46cee3be38bd0f5c5aa03176c6394f703e2e",
       "source_file": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
     },
     {
       "contract": "Compact layout; weighted buttons; underline links",
-      "coordinate": "repo@cd07574903bdf83e79f28975359c34ef98908ad6",
+      "coordinate": "repo working tree (rebound in C5 slice 1; contract reviewed)",
       "lines": [
-        208,
-        294
+        187,
+        273
       ],
-      "source_sha256": "c295b63ed934e8b12c11314e757bad7eda42f96716f2a2965abe4199fbe7e689",
+      "source_sha256": "d7835b59c386216e9a41c45834ea46cee3be38bd0f5c5aa03176c6394f703e2e",
       "source_file": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
     },
     {
       "contract": "Expanded layout;128dp buttons; centered spinner overlay",
-      "coordinate": "repo@cd07574903bdf83e79f28975359c34ef98908ad6",
+      "coordinate": "repo working tree (rebound in C5 slice 1; contract reviewed)",
       "lines": [
-        295,
-        400
+        274,
+        379
       ],
-      "source_sha256": "c295b63ed934e8b12c11314e757bad7eda42f96716f2a2965abe4199fbe7e689",
+      "source_sha256": "d7835b59c386216e9a41c45834ea46cee3be38bd0f5c5aa03176c6394f703e2e",
       "source_file": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt"
     },
     {

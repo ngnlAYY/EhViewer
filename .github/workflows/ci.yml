@@ -273,6 +273,15 @@ jobs:
             com.hippo.ehviewer.bridge.auth.SignInFlowBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/sign_in_flow_wire.tsv
 
+      - name: Sign-in Screen Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/SignInScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.SignInScreenBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/sign_in_screen_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |
@@ -426,6 +435,11 @@ jobs:
         env:
           CARGO_BUILD_JOBS: 2
         run: python3 -B scripts/check_http_coverage.py
+
+      - name: Screen State Owner Coverage
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: python3 -B scripts/check_screen_coverage.py
 
       - name: Follow-up Coverage Mask Tests
         run: python3 -m unittest scripts.tests.test_coverage_masks -v

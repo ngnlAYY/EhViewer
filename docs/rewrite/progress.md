@@ -981,6 +981,60 @@ first screen slice to select.
   Robolectric, not a device. CI has not run the gate, so whether another
   machine renders the same pixels is not yet known.
 
+C5 slice 1: the sign-in screen's state runs in Rust. `SignInScreen.kt` kept
+four flags, its job and the form's checks; now it renders the view Rust
+returns and runs Rust's effects.
+- Reducer: `ehviewer-signin::state` (the original screen's reducer, unchanged
+  in behavior) gains `LoginState::parts`, `from_parts` (which rejects a
+  running job whose identity is zero or was never issued) and `restored`,
+  plus `JobId::new`/`get`. A recreated screen keeps its flags and drops its
+  job, as the original's `rememberSaveable` flags and `remember`ed job did.
+- Contract: `eh_domain::screen::sign_in` (V1, module `signInScreen`). Each
+  answer is the next state as opaque CBOR bytes, the view and the ordered
+  effects. Requests carry only the fields their action reads. Field text
+  never crosses; a submission says whether each field is empty, untrimmed.
+  Edits are not sent: the reducer ignores them, so errors stay until the next
+  submission, as before.
+- Android: `SignInScreenModel` keeps the bytes and saves them with
+  `rememberSaveable`. Its `Saver` sends `restore` on recreation.
+  `SignInController` runs the effects: clear focus; the sign-in job (begin a
+  session attempt, `EhEngine.signIn` with the fields' text, `postLogin`);
+  guest mode; the failure dialog with the error it kept; the browser; and
+  navigation. It reports how each job ended, cancellation included.
+- Evidence: `screen::sign_in` tests (11) and
+  `crates/domain/test_data/sign_in_screen_wire.tsv` (23 cases: the action
+  sequences the Kotlin tests send, and two rejections).
+  `check_screen_coverage.py` (new, CI step): 126/126 lines, 11/11
+  functions. Reducer coverage: `state/mod.rs` 100% lines and functions,
+  `layout/mod.rs` 99.78% and 100%. Host JNI smoke (new CI step): 23 cases, a
+  malformed and an oversized request. The symbol list matches.
+- Unchanged pixels and interactions: the ten baselines from the screenshot
+  gate pass unchanged with the new code, which now reaches Rust's answers
+  through the wire table (any action the table lacks would fail).
+  `SignInControllerTest` (9) covers what the images cannot: accepted,
+  obsolete, failed and cancelled sign-ins, a second submission or guest mode
+  while busy, busy through the failure dialog, guest mode, the links and
+  recreation. `SignInScreenBridgeTest` (4) checks that Kotlin encodes every
+  table request as Rust does, the rejections and the effect shapes.
+- Evidence rebound after review: `SUPPORTED_KOTLIN` and the regenerated
+  `baseline.json`. In `baseline.json`, only line numbers, the dialog text's
+  indentation (the same text after `trimIndent`) and the source hashes
+  changed, and an `implementation` note was added. The parity tests now read
+  the check order from the reducer and the untrimmed emptiness from the
+  Kotlin call. `material-source.json` line ranges moved: fields 128–185,
+  compact 187–273, expanded and spinner 274–379; their contracts still hold.
+  The secure-text binding now pins the new `SignInScreen.kt`,
+  `material-source.json` and `native/Cargo.lock` (`eh_domain` depends on
+  `ehviewer-signin`); `check_source.py` passes. The `ui-parity.md` anchor
+  moved. The shared-lock check adds `ehviewer-signin` as a root.
+- Failed gate: `c3fabb275` (the screenshot gate) left the SignIn baseline
+  lane failing. `baseline.json` pins the hash of `gradle/libs.versions.toml`,
+  which that commit changed, and the lane was not run before committing.
+  This commit regenerates the baseline.
+- First attempt: a bridge test sent `restore` for a fresh state, which the
+  wire table does not answer; the test now leaves recreation to the
+  controller test.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

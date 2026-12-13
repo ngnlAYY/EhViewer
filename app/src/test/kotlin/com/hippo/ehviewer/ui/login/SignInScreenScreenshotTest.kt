@@ -36,6 +36,7 @@ import com.ehviewer.core.ui.util.LocalWindowSizeClass
 import com.ehviewer.core.ui.util.ProvideVectorPainterCache
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.hippo.ehviewer.bridge.screen.SignInScreenWire
 import com.hippo.ehviewer.ui.LocalSharedTransitionScope
 import com.hippo.ehviewer.ui.LocalSnackBarHostState
 import com.hippo.ehviewer.ui.MainActivity
@@ -61,13 +62,14 @@ private const val SCREENSHOTS = "src/test/screenshots/signin"
 
 /**
  * Screenshot and interaction gate for [SignInScreen] (ADR 0009: render-only refactors keep pixels
- * and interactions).
+ * and interactions). The baselines were recorded before the screen's state moved to Rust.
  *
- * The screen runs unchanged inside the providers `setMD3Content` and `MainActivity` give it.
- * `EhTheme` reads `Settings` through the native library, so the harness builds the same
- * `MaterialTheme` with the wallpaper colors Android 12+ uses. `Screen` needs a `MainActivity`; a
- * constructed, never-created one serves as `LocalContext`. Focus is cleared before each capture so
- * a blinking cursor cannot make images differ.
+ * The screen runs inside the providers `setMD3Content` and `MainActivity` give it. `EhTheme` reads
+ * `Settings` through the native library, so the harness builds the same `MaterialTheme` with the
+ * wallpaper colors Android 12+ uses. `Screen` needs a `MainActivity`; a constructed, never-created
+ * one serves as `LocalContext`. Rust's answers come from `sign_in_screen_wire.tsv`, so every action
+ * the screen sends must be one the Rust tests answered. Focus is cleared before each capture so a
+ * blinking cursor cannot make images differ.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -195,8 +197,12 @@ class SignInScreenScreenshotTest {
                     Scaffold {
                       SharedTransitionLayout {
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                          AnimatedVisibility(visible = true) {
-                            SignInScreen(EmptyDestinationsNavigator)
+                          CompositionLocalProvider(
+                            LocalSignInScreenCall provides SignInScreenWire::nativeCall
+                          ) {
+                            AnimatedVisibility(visible = true) {
+                              SignInScreen(EmptyDestinationsNavigator)
+                            }
                           }
                         }
                       }

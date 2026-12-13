@@ -45,7 +45,7 @@ LABELS = (
     "get_it",
 )
 SUPPORTED_KOTLIN = {
-    SIGNIN: "c295b63ed934e8b12c11314e757bad7eda42f96716f2a2965abe4199fbe7e689",
+    SIGNIN: "d7835b59c386216e9a41c45834ea46cee3be38bd0f5c5aa03176c6394f703e2e",
     WINDOW: "836482fba054507f85248def6415ef8f0960d09b223001fac76bee8d493b5bee",
     THEME: "5a51d2ecc055b1bf556e7bbed3aff9f4f6d4f3b630d967c6192314bc5d5f5e2b",
     UI_THEME: "0e06ce3b3af4a60b16048b4d87b181519ad8817e92ab6c2667bafc1feab331aa",
@@ -434,6 +434,7 @@ def interaction_facts(sources):
         raise BaselineError("Cannot extract canonical URL_REGISTER literal")
     return {
         "source": sources.ref(SIGNIN, "fun signIn()"),
+        "implementation": "Since C5 slice 1, SignInScreen.kt renders a Rust view and runs Rust effects; these transitions run in native/crates/ehviewer-signin/src/state through eh_domain::screen::sign_in. Code quoted here is the original source at expected_original_head.",
         "initial_state": {
             "isProgressIndicatorVisible": False,
             "showUsernameError": False,
