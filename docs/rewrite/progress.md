@@ -2379,6 +2379,42 @@ reload nor a load before the list ran.
   new symbol. Not run: CI, a release build, the other two ABIs and a
   device run.
 
+C5 slice 22 baselines: the gallery comments (`GalleryCommentsScreen.kt`),
+recorded before their steps move.
+- `GalleryCommentsScreenshotTest`, seven baselines
+  (`app/src/test/screenshots/gallery_comments/`): the comments, a
+  comment's menu, the reply box, a comment being edited, the block
+  confirmation, the vote details, and every comment once the older ones
+  load. Twenty-three tests without a capture: no reply button when signed
+  out; the author's menu offers an edit and a voted comment's offers to
+  withdraw the vote; a reply posts the comment, empties the box and shows
+  the list the site sends back; an edit posts the changed comment with its
+  id; a failed edit keeps its draft until the reply button empties it, and
+  the next post is a new comment; a failed reply keeps its draft; blocking
+  a commenter stores the filter and hides their comments, and a cancelled
+  block keeps them; a vote up votes, then reloads every comment, then says
+  so; withdrawing and voting down say so; a failed vote and a vote whose
+  reload fails both say the vote failed; copying copies the text; a failed
+  load offers the older comments again; a pull reloads every comment; an
+  author's name opens their uploads; an anchor scrolls to its comment and
+  one to a missing comment does nothing; a gallery link opens the gallery,
+  a link to this gallery's page opens the reader and any other link opens
+  the browser.
+- Test tools: `app/src/test/site/gallery_detail.html` is a gallery page
+  whose comments each test builds; the app's engine parses it into the
+  detail the screen reads. Votes go to the fake API, which answers as the
+  site does, and a post adds the comment to the page. The filters a test
+  stores are removed and the sign-in is put back.
+- Failed attempts: the first anchor test found the last comment already on
+  screen; three longer comments now push it below. The first failed-edit
+  test waited for the reply's message while the failure's still showed,
+  and a snackbar waits for the one before it; the test now lets the first
+  one go.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (173 classes, 1036 tests, 0 failures), run twice, the
+  second time with `--rerun` right after the test task; `spotlessCheck`
+  and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
