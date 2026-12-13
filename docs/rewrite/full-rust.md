@@ -62,6 +62,9 @@ inventory](ui-parity.md) governs every screen.
   link checks, the token request, its failure text and the click that asks
   again. A screen whose original work started in a `LaunchedEffect` sends
   `launched` from one, so Rust decides what that effect did.
+- `eh_domain::screen::image_search` runs the image search screen (C5 slice
+  3): the picked image, which survives recreation, and the search button's
+  choice between the snackbar and a search with the image.
 
 ## Ordered slices (ADR 0009)
 

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import com.hippo.ehviewer.bridge.screen.ImageSearchScreenWire
 import com.hippo.ehviewer.ui.COMPACT
 import com.hippo.ehviewer.ui.EXPANDED
 import com.hippo.ehviewer.ui.RegisterHostActivity
@@ -29,7 +30,9 @@ private const val SCREENSHOTS = "src/test/screenshots/imagesearch"
  *
  * The baselines were recorded before the screen's state moved to Rust: the empty screen, and the
  * search button without an image, which shows a snackbar and lifts the button above it. Picking an
- * image needs the system photo picker, which no host test can answer.
+ * image needs the system photo picker, which no host test can answer. Rust's answers come from
+ * `image_search_screen_wire.tsv`, so every action the screen sends must be one the Rust tests
+ * answered.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -71,7 +74,10 @@ class ImageSearchScreenScreenshotTest {
     host.capture("expanded_search_without_image")
   }
 
-  private fun showScreen() = host.show { ImageSearchScreen(EmptyDestinationsNavigator) }
+  private fun showScreen() =
+    host.show(LocalImageSearchScreenCall provides ImageSearchScreenWire::nativeCall) {
+      ImageSearchScreen(EmptyDestinationsNavigator)
+    }
 
   /** The floating search button, the only button without text. */
   private fun searchButton() =

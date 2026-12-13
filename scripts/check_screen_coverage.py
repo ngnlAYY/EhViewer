@@ -10,6 +10,7 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
+    ("eh_domain", "screen::image_search", "crates/domain/src/screen/image_search.rs"),
     ("eh_domain", "screen::progress", "crates/domain/src/screen/progress.rs"),
     ("eh_domain", "screen::sign_in", "crates/domain/src/screen/sign_in.rs"),
 )

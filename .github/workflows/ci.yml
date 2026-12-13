@@ -282,6 +282,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.SignInScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/sign_in_screen_wire.tsv
 
+      - name: Image Search Screen Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/ImageSearchScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.ImageSearchScreenBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/image_search_screen_wire.tsv
+
       - name: Progress Screen Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

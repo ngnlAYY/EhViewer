@@ -1105,6 +1105,38 @@ recorded before its state moves.
 - Limits: picking an image needs the system photo picker, and the search hashes
   the picked file, so neither has a baseline.
 
+C5 slice 3: the image search screen's state runs in Rust.
+`ImageSearchScreen.kt` kept the picked image's `Uri` with
+`rememberSaveable` and chose, on the search button, between the snackbar and
+a search; now it renders the view Rust returns and runs Rust's effects.
+- Contract: `eh_domain::screen::image_search` (V1, module
+  `imageSearchScreen`), the slice 1 pattern. The state is the image's `Uri`
+  text. `selectImage` asks for the picker, and `imagePicked` keeps what it
+  returned, so a picker closed without a choice clears the image, as the
+  original assigned the picker's result. `search` answers with the snackbar
+  or a search with the image. `restore` keeps the image.
+- Android: `ImageSearchScreenModel` keeps the bytes; `ImageSearchController`
+  runs the picker in the screen's scope, shows the snackbar and searches with
+  the image's hash, each launched as the original launched it. The view's
+  text becomes a `Uri` again with `toUri`.
+- Evidence: `screen::image_search` tests (5) and
+  `crates/domain/test_data/image_search_screen_wire.tsv` (11 cases).
+  Coverage: 31/31 lines, 3/3 functions. Host JNI smoke (new CI step): 11
+  cases, a malformed and an oversized (64 KiB + 1) request.
+- Unchanged pixels and interactions: the four baselines recorded before the
+  move pass unchanged. `ImageSearchControllerTest` (3) covers picking,
+  a closed picker, the search and recreation; `ImageSearchScreenBridgeTest`
+  (4) the encoding, rejections and effect shapes.
+- Checks: full unit tests (113 classes, 520 tests, 0 failures),
+  `spotlessCheck`, Rust fmt, clippy (core and Android), rustdoc, the native
+  workspace check, every bound lane, the androidTest compile and the arm64 APK
+  (its `libehviewer.so` exports the three screen calls). Not run: CI and a
+  device run.
+- First attempts: the controller test sent a selection after recreation that
+  the wire table lacked, so the table's chain gained that step; and
+  `CompletableDeferred(null)` made a deferred with no parent rather than one
+  completed with `null`.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

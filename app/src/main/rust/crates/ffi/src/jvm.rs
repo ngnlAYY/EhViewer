@@ -32,6 +32,7 @@ mod hardware_buffer;
 mod hash;
 mod health;
 mod http_defaults;
+mod image_search_screen;
 mod label_rules;
 mod parser;
 mod plan;
