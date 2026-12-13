@@ -90,6 +90,7 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import moe.tarsin.coroutines.runSwallowingWithUI
 import moe.tarsin.navigate
@@ -116,29 +117,77 @@ fun AnimatedVisibilityScope.FavouritesScreen(
 
     // Derived State
     val keyword = urlBuilder.keyword
+    val heading = remember(urlBuilder) { planFavoritesHeading(urlBuilder.favCat, keyword) }
     val favCatName =
       remember(urlBuilder) {
-        when (val favCat = urlBuilder.favCat) {
-          in 0..9 -> Settings.favCat[favCat]
-          FavListUrlBuilder.FAV_CAT_LOCAL -> localFavName.also { searchBarOffsetY = 0 }
-          else -> cloudFavName
-        }
+        when (heading.name) {
+          FavoritesName.CATEGORY -> Settings.favCat[urlBuilder.favCat]
+          FavoritesName.LOCAL -> localFavName
+          FavoritesName.CLOUD -> cloudFavName
+        }.also { if (heading.showSearchBar) searchBarOffsetY = 0 }
       }
     val title =
-      if (keyword.isNullOrBlank()) {
-        stringResource(R.string.favorites_title, favCatName)
+      if (heading.withKeyword) {
+        stringResource(R.string.favorites_title_2, favCatName, keyword.orEmpty())
       } else {
-        stringResource(R.string.favorites_title_2, favCatName, keyword)
+        stringResource(R.string.favorites_title, favCatName)
       }
     val density = LocalDensity.current
     val searchBarHint = stringResource(R.string.search_bar_hint, favCatName)
     val data = viewModel.data.collectAsLazyPagingItems()
 
-    fun refresh(
-      newUrlBuilder: FavListUrlBuilder = urlBuilder.copy(jumpTo = null, prev = null, next = null)
-    ) {
-      urlBuilder = newUrlBuilder
-      data.refresh()
+    val checkedInfoMap = remember { mutableStateMapOf<Long, BaseGalleryInfo>() }
+    val selectMode = checkedInfoMap.isNotEmpty()
+
+    val scope = contextOf<CoroutineScope>()
+    val favorites = remember {
+      FavoritesController(
+        steps =
+          object : FavoritesSteps {
+            override fun loadCategory(category: Int) {
+              urlBuilder = FavListUrlBuilder(category)
+            }
+
+            override fun refreshList() = data.refresh()
+
+            override fun rememberCategory(category: Int) {
+              Settings.recentFavCat = category
+            }
+
+            override fun showFab() {
+              fabHidden = false
+            }
+
+            override fun hideFab() {
+              fabHidden = true
+            }
+
+            override fun clearSelection() = checkedInfoMap.clear()
+
+            override fun searchCategory(keyword: String) {
+              urlBuilder = FavListUrlBuilder(urlBuilder.favCat, keyword)
+            }
+
+            override suspend fun openRandomLocal() {
+              EhDB.randomLocalFav()?.let { info -> withUIContext { navigate(info.asDst()) } }
+            }
+
+            override suspend fun pickDate() = awaitSelectDate()
+
+            override fun seekDate(date: String) {
+              urlBuilder = urlBuilder.seek(date)
+            }
+
+            override fun resetPosition() {
+              urlBuilder = urlBuilder.copy(jumpTo = null, prev = null, next = null)
+            }
+
+            override fun jumpToOldest() {
+              urlBuilder = urlBuilder.lastPage()
+            }
+          },
+        scope = scope,
+      )
     }
 
     ProvideSideSheetContent { sheetState ->
@@ -154,24 +203,25 @@ fun AnimatedVisibilityScope.FavouritesScreen(
           scope.invalidate()
         }
       }
-      val localFav = stringResource(id = R.string.local_favorites) to localFavCount
-      val faves =
-        if (hasSignedIn) {
-          arrayOf(
-            localFav,
-            stringResource(id = R.string.cloud_favorites) to Settings.favCloudCount,
-            *Settings.favCat.zip(Settings.favCount.toTypedArray()).toTypedArray(),
-          )
-        } else {
-          arrayOf(localFav)
-        }
+      val rows = remember(hasSignedIn) { planFavoritesSheet(hasSignedIn) }
+      val names = Settings.favCat
+      val counts = Settings.favCount
+      val faves = rows.map { category ->
+        category to
+          when (category) {
+            FavListUrlBuilder.FAV_CAT_LOCAL -> localFavName to localFavCount
+            FavListUrlBuilder.FAV_CAT_ALL -> cloudFavName to Settings.favCloudCount
+            else -> names[category] to counts[category]
+          }
+      }
       Column(
         modifier =
           Modifier.verticalScroll(rememberScrollState())
             .padding(horizontal = 4.dp)
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
       ) {
-        faves.forEachIndexed { index, (name, count) ->
+        faves.forEach { (category, row) ->
+          val (name, count) = row
           ListItem(
             headlineContent = { Text(text = name) },
             trailingContent = {
@@ -179,33 +229,26 @@ fun AnimatedVisibilityScope.FavouritesScreen(
             },
             modifier =
               Modifier.clip(CardDefaults.shape).clickable {
-                val newCat = index - 2
-                refresh(FavListUrlBuilder(newCat))
-                Settings.recentFavCat = newCat
-                fabHidden = false
-                launch { sheetState.close() }
+                favorites.categoryPicked(category) { launch { sheetState.close() } }
               },
-            colors = listItemOnDrawerColor(urlBuilder.favCat == index - 2),
+            colors = listItemOnDrawerColor(urlBuilder.favCat == category),
           )
         }
       }
     }
 
-    val checkedInfoMap = remember { mutableStateMapOf<Long, BaseGalleryInfo>() }
-    val selectMode = checkedInfoMap.isNotEmpty()
     DrawerHandle(!selectMode && !searchBarExpanded)
 
     SearchBarScreen(
-      onApplySearch = { refresh(FavListUrlBuilder(urlBuilder.favCat, it)) },
+      onApplySearch = { favorites.searchApplied(it) },
       expanded = searchBarExpanded,
       onExpandedChange = {
         searchBarExpanded = it
-        fabHidden = it
-        if (it) checkedInfoMap.clear()
+        favorites.searchBarToggled(it)
       },
       title = title,
       searchFieldHint = searchBarHint,
-      localSearch = urlBuilder.isLocal,
+      localSearch = heading.searchLocally,
       searchBarOffsetY = { searchBarOffsetY },
       trailingIcon = {
         val sheetState = LocalSideSheetState.current
@@ -307,8 +350,8 @@ fun AnimatedVisibilityScope.FavouritesScreen(
           }
         },
         searchBarOffsetY = { searchBarOffsetY },
-        scrollToTopOnRefresh = urlBuilder.favCat != FavListUrlBuilder.FAV_CAT_LOCAL,
-        onRefresh = { refresh() },
+        scrollToTopOnRefresh = !heading.keepPlaceOnRefresh,
+        onRefresh = { favorites.listPulled() },
         onLoading = { searchBarOffsetY = 0 },
       )
     }
@@ -323,6 +366,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(
         },
       )
 
+    val fabs = remember(urlBuilder.favCat) { planFavoritesFabs(urlBuilder.favCat) }
     FabLayout(
       hidden = hideFab && !selectMode,
       expanded = fabExpanded || selectMode,
@@ -333,22 +377,14 @@ fun AnimatedVisibilityScope.FavouritesScreen(
       autoCancel = !selectMode,
     ) {
       if (!selectMode) {
-        if (urlBuilder.isLocal) {
-          onClick(Icons.Default.Shuffle) {
-            EhDB.randomLocalFav()?.let { info ->
-              withUIContext { navigate(info.asDst()) }
-            }
+        fabs.forEach { fab ->
+          when (fab) {
+            FavoritesFab.SHUFFLE -> onClick(Icons.Default.Shuffle) { favorites.shuffleTapped() }
+            FavoritesFab.GO_TO -> onClick(EhIcons.Default.GoTo) { favorites.goToTapped() }
+            FavoritesFab.REFRESH -> onClick(Icons.Default.Refresh) { favorites.refreshTapped() }
+            FavoritesFab.LAST_PAGE ->
+              onClick(Icons.AutoMirrored.Default.LastPage) { favorites.lastPageTapped() }
           }
-        }
-        onClick(EhIcons.Default.GoTo) {
-          val date = awaitSelectDate()
-          refresh(urlBuilder.seek(date))
-        }
-        onClick(Icons.Default.Refresh) {
-          refresh()
-        }
-        onClick(Icons.AutoMirrored.Default.LastPage) {
-          refresh(urlBuilder.lastPage())
         }
       } else {
         onClick(Icons.Default.DoneAll, autoClose = false) {

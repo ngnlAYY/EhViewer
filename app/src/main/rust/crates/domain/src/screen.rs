@@ -8,6 +8,7 @@ pub mod about;
 pub mod advanced;
 pub mod download;
 pub mod eh_settings;
+pub mod favorites;
 pub mod filter;
 pub mod gallery_list;
 pub mod history;

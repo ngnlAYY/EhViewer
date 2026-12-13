@@ -135,6 +135,11 @@ inventory](ui-parity.md) governs every screen.
   toplist by number, any other list by the site's links before or after a
   key. Only the kind of load and two flags reach Rust; Android keeps the
   key, the query, the paging library and the galleries.
+- `eh_domain::screen::favorites` runs the favourites' query (C5 slice 19):
+  the heading for a category and keyword, the category sheet's rows, a
+  picked category, a search, the search bar, the action buttons, shuffle,
+  go to, refresh, a pulled list and last page. Only the category and flags
+  reach Rust; Android keeps the names, counts, query, favourites and list.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -165,8 +170,8 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   (moved in slice 15: share, copy, save, save to a document).
 - Large screens, split: `GalleryListScreen` (quick searches moved in
   slice 16, the list query in slice 17 and paging in slice 18),
-  `FavoritesScreen` (query, batch, paging through `list_paging`, the
-  shared list's pull), `GalleryCommentsScreen`,
+  `FavoritesScreen` (query moved in slice 19; selection and batch, paging
+  through `list_paging`, the shared list's pull), `GalleryCommentsScreen`,
   `CommonOperations` (download, favourite, remove and label actions shared
   by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
   then rating, archive and torrents, favourites, tag actions, previews),

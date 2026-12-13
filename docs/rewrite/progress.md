@@ -2168,6 +2168,50 @@ recorded before its steps move.
   classes, 933 tests, 0 failures, also with `--rerun`), `spotlessCheck`
   and every bound lane.
 
+C5 slice 19: the favourites' query runs in Rust.
+`FavoritesScreen.kt` named the list after its category: a cloud category
+by the name the site gave it, the local favourites (which also brought the
+search bar back) or all cloud favourites; a keyword that was not blank
+joined the name in the title. The local favourites searched on the device
+and kept their place when they reloaded. The category sheet listed the
+local favourites and, when signed in, all cloud favourites and the ten
+categories, each picking its own category: the list loaded it, it was
+remembered, the action button showed again and the sheet closed. A search
+loaded the category with its keyword. Opening the search bar hid the
+action button and cleared the selection; closing it showed the button.
+The action buttons were shuffle on the local favourites, then go to,
+refresh and last page: shuffle opened a random local favourite, go to
+loaded from a picked date, refresh and a pulled list from the start, and
+last page the oldest favourites.
+- Contract: `eh_domain::screen::favorites` (V1, module `favoritesScreen`),
+  stateless; a request may hold 1 KiB. Each request is a step with only the
+  facts it reads: the category (local, all, or one of ten), whether the
+  keyword is not blank, whether the user is signed in and whether the
+  search bar opened. The names, counts, query, favourites and list stay on
+  Android.
+- Android: `FavoritesController` runs the effects in order through
+  `FavoritesSteps`, which keeps the original's calls (the query builder,
+  `Settings.recentFavCat`, the action button, the selection, the random
+  local favourite, the date dialog). The heading, the sheet's rows and the
+  action buttons are planned once per query or sign-in and worded on
+  screen; the sheet still reads the names and counts each time it shows.
+- Tests: Rust (9; a wire table of 23 cases; coverage 63/63 lines, 6/6
+  functions), `FavoritesScreenBridgeTest` (6) and `FavoritesControllerTest`
+  (8). The ten baselines and nine tests without a capture recorded in the
+  slice 19 baselines pass unchanged through the host library. A negative
+  check (shuffle offered on the cloud list in Rust, a picked category not
+  remembered in the controller, a category named as the cloud on screen)
+  failed the expected Rust, controller and screenshot tests. Adds the JNI
+  transport and symbol, a host JNI smoke step and a coverage owner.
+- Not moved here: selection and batch actions (download, delete, move),
+  and the favourites' paging, which come next.
+- Checks: full unit tests (166 classes, 947 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list,
+  the twenty screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI, a release build, the other two ABIs and a device
+  run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

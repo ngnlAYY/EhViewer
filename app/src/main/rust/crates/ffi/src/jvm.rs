@@ -23,6 +23,7 @@ mod eh_database;
 mod eh_screen;
 mod engine_decision;
 mod exchange;
+mod favorites_screen;
 mod file_rules;
 mod filter_screen;
 mod gallery_actions;
