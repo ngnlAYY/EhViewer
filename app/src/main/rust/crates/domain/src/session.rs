@@ -18,6 +18,11 @@ pub const SESSION_POLICY_API_VERSION: u8 = 1;
 /// Stable module identifier used by the session-policy response envelope.
 pub const SESSION_POLICY_MODULE: &str = "sessionPolicy";
 
+/// The restricted gallery host, whose empty responses get the Sad Panda message.
+const EXHENTAI_HOST: &str = "exhentai.org";
+/// The `cf-mitigated` value Cloudflare sends with a challenge page.
+const CLOUDFLARE_CHALLENGE: &str = "challenge";
+
 /// Gallery host category needed for the legacy empty-response message policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,20 +47,23 @@ pub enum SessionFailureSource {
     Other,
 }
 
-/// Sanitized response facts needed to classify one failed request.
+/// Response facts needed to classify one failed request; no URL path, query,
+/// header besides `cf-mitigated`, or body crosses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionFailureSnapshot {
-    /// Host category derived by Android without exposing the URL or query.
-    pub site: GallerySite,
-    /// Whether the response carries the exact `cf-mitigated: challenge` marker.
-    pub cloudflare_challenge: bool,
+    /// The request URL's host.
+    pub host: String,
+    /// The response's `cf-mitigated` header, when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cf_mitigated: Option<String>,
     /// Whether the already-buffered response body contains no bytes or characters.
     pub empty_body: bool,
     /// Versioned or decoded legacy business error, without a response body.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub domain_error: Option<RustError>,
-    /// Whether the HTTP status is in the successful range.
-    pub http_status_success: bool,
+    /// The HTTP status code.
+    pub http_status: u16,
     /// Category of the original Android parser/transport exception.
     pub source: SessionFailureSource,
 }
@@ -111,17 +119,21 @@ pub struct SessionFailurePlan {
 /// business errors, parser-specific handling, then the original exception.
 #[must_use]
 pub fn classify_session_failure(snapshot: &SessionFailureSnapshot) -> SessionFailurePlan {
-    let decision = if snapshot.cloudflare_challenge {
+    let decision = if snapshot.cf_mitigated.as_deref() == Some(CLOUDFLARE_CHALLENGE) {
         SessionFailureDecision::CloudflareChallenge
     } else if snapshot.empty_body {
         SessionFailureDecision::EmptyBodyIpBanned {
-            site: snapshot.site,
+            site: if snapshot.host == EXHENTAI_HOST {
+                GallerySite::ExHentai
+            } else {
+                GallerySite::Public
+            },
         }
     } else if let Some(error @ RustError::GalleryUnavailable(_)) = snapshot.domain_error.as_ref() {
         SessionFailureDecision::Domain {
             error: error.clone(),
         }
-    } else if !snapshot.http_status_success {
+    } else if !(200..=299).contains(&snapshot.http_status) {
         SessionFailureDecision::HttpStatus
     } else if let Some(error) = snapshot.domain_error.clone() {
         SessionFailureDecision::Domain { error }
@@ -157,23 +169,34 @@ mod tests {
     #[test]
     fn challenge_and_empty_body_win_before_every_other_failure() {
         let mut snapshot = failure_snapshot();
-        snapshot.cloudflare_challenge = true;
+        snapshot.cf_mitigated = Some("challenge".to_owned());
         snapshot.empty_body = true;
-        snapshot.http_status_success = false;
+        snapshot.http_status = 503;
         snapshot.domain_error = Some(RustError::GalleryUnavailable("removed".to_owned()));
         assert_eq!(
             classify_session_failure(&snapshot).decision,
             SessionFailureDecision::CloudflareChallenge
         );
 
-        snapshot.cloudflare_challenge = false;
-        assert_eq!(
-            classify_session_failure(&snapshot).decision,
-            SessionFailureDecision::EmptyBodyIpBanned {
-                site: GallerySite::Public,
-            }
-        );
-        snapshot.site = GallerySite::ExHentai;
+        for other in [None, Some("managed"), Some("Challenge"), Some("")] {
+            snapshot.cf_mitigated = other.map(str::to_owned);
+            assert_eq!(
+                classify_session_failure(&snapshot).decision,
+                SessionFailureDecision::EmptyBodyIpBanned {
+                    site: GallerySite::Public,
+                }
+            );
+        }
+        for host in ["forums.e-hentai.org", "api.e-hentai.org", "EXHENTAI.ORG"] {
+            snapshot.host = host.to_owned();
+            assert_eq!(
+                classify_session_failure(&snapshot).decision,
+                SessionFailureDecision::EmptyBodyIpBanned {
+                    site: GallerySite::Public,
+                }
+            );
+        }
+        snapshot.host = "exhentai.org".to_owned();
         assert_eq!(
             classify_session_failure(&snapshot).decision,
             SessionFailureDecision::EmptyBodyIpBanned {
@@ -185,7 +208,7 @@ mod tests {
     #[test]
     fn gallery_unavailable_wins_before_http_status_but_other_errors_do_not() {
         let mut snapshot = failure_snapshot();
-        snapshot.http_status_success = false;
+        snapshot.http_status = 404;
         snapshot.domain_error = Some(RustError::GalleryUnavailable("removed".to_owned()));
         assert_eq!(
             classify_session_failure(&snapshot).decision,
@@ -195,10 +218,22 @@ mod tests {
         );
 
         snapshot.domain_error = Some(RustError::NeedLogin);
-        assert_eq!(
-            classify_session_failure(&snapshot).decision,
-            SessionFailureDecision::HttpStatus
-        );
+        for status in [100, 199, 300, 302, 404, 503] {
+            snapshot.http_status = status;
+            assert_eq!(
+                classify_session_failure(&snapshot).decision,
+                SessionFailureDecision::HttpStatus
+            );
+        }
+        for status in [200, 204, 299] {
+            snapshot.http_status = status;
+            assert_eq!(
+                classify_session_failure(&snapshot).decision,
+                SessionFailureDecision::Domain {
+                    error: RustError::NeedLogin,
+                }
+            );
+        }
     }
 
     #[test]
@@ -255,11 +290,11 @@ mod tests {
         let request = SessionFailureRequest {
             version: SESSION_POLICY_API_VERSION,
             snapshot: SessionFailureSnapshot {
-                site: GallerySite::ExHentai,
-                cloudflare_challenge: false,
+                host: "exhentai.org".to_owned(),
+                cf_mitigated: None,
                 empty_body: false,
                 domain_error: Some(RustError::NeedLogin),
-                http_status_success: true,
+                http_status: 200,
                 source: SessionFailureSource::Parse {
                     non_html_text: false,
                 },
@@ -270,11 +305,10 @@ mod tests {
             json!({
                 "version": 1,
                 "snapshot": {
-                    "site": "exHentai",
-                    "cloudflareChallenge": false,
+                    "host": "exhentai.org",
                     "emptyBody": false,
                     "domainError": {"kind": "needLogin"},
-                    "httpStatusSuccess": true,
+                    "httpStatus": 200,
                     "source": {"kind": "parse", "nonHtmlText": false},
                 },
             })
@@ -309,13 +343,101 @@ mod tests {
 
     fn failure_snapshot() -> SessionFailureSnapshot {
         SessionFailureSnapshot {
-            site: GallerySite::Public,
-            cloudflare_challenge: false,
+            host: "e-hentai.org".to_owned(),
+            cf_mitigated: None,
             empty_body: false,
             domain_error: None,
-            http_status_success: true,
+            http_status: 200,
             source: SessionFailureSource::Other,
         }
+    }
+
+    /// The requests the Kotlin tests send, by name. The Kotlin fake native call
+    /// answers each with this table's response, so both sides encode alike.
+    fn wire_cases() -> Vec<(&'static str, SessionFailureSnapshot)> {
+        let case = |host: &str, cf: Option<&str>, empty_body, domain_error, http_status, source| {
+            SessionFailureSnapshot {
+                host: host.to_owned(),
+                cf_mitigated: cf.map(str::to_owned),
+                empty_body,
+                domain_error,
+                http_status,
+                source,
+            }
+        };
+        let other = SessionFailureSource::Other;
+        let parse = |non_html_text| SessionFailureSource::Parse { non_html_text };
+        let e = "e-hentai.org";
+        vec![
+            (
+                "challenge",
+                case(e, Some("challenge"), true, None, 403, other),
+            ),
+            ("managed", case(e, Some("managed"), false, None, 200, other)),
+            ("emptyPublic", case(e, None, true, None, 200, other)),
+            (
+                "emptyForums",
+                case("forums.e-hentai.org", None, true, None, 200, other),
+            ),
+            (
+                "emptyEx",
+                case("exhentai.org", None, true, None, 200, other),
+            ),
+            (
+                "unavailable",
+                case(
+                    e,
+                    None,
+                    false,
+                    Some(RustError::GalleryUnavailable("removed".to_owned())),
+                    404,
+                    other,
+                ),
+            ),
+            (
+                "statusBeforeDomain",
+                case(e, None, false, Some(RustError::NeedLogin), 503, other),
+            ),
+            ("redirect", case(e, None, false, None, 302, other)),
+            (
+                "domain",
+                case(e, None, false, Some(RustError::NoHits), 200, other),
+            ),
+            ("nonHtml", case(e, None, false, None, 200, parse(true))),
+            ("parse", case(e, None, false, None, 299, parse(false))),
+            ("rethrow", case(e, None, false, None, 200, other)),
+        ]
+    }
+
+    #[test]
+    fn the_wire_table_is_the_rust_answer_to_each_kotlin_request() {
+        let mut table = String::new();
+        for (name, snapshot) in wire_cases() {
+            let request = SessionFailureRequest {
+                version: SESSION_POLICY_API_VERSION,
+                snapshot,
+            };
+            let request_cbor = serde_cbor::to_vec(&request).expect("encodes");
+            assert_eq!(
+                serde_cbor::from_slice::<SessionFailureRequest>(&request_cbor).expect("decodes"),
+                request
+            );
+            let envelope = ApiEnvelope::ok(
+                SESSION_POLICY_API_VERSION,
+                SESSION_POLICY_MODULE,
+                classify_session_failure(&request.snapshot),
+            );
+            let response = serde_cbor::to_vec(&envelope).expect("encodes");
+            let _ = writeln!(table, "{name}\t{}\t{}", hex(&request_cbor), hex(&response));
+        }
+        let committed = include_str!("../test_data/session_policy_wire.tsv");
+        if table != committed {
+            eprintln!("{table}");
+        }
+        assert!(
+            table == committed,
+            "the wire table differs; the expected one is above"
+        );
     }
 
     fn hex(bytes: &[u8]) -> String {
@@ -327,10 +449,10 @@ mod tests {
     }
 
     const REQUEST_GOLDEN_CBOR_HEX: &str = concat!(
-        "a26776657273696f6e0168736e617073686f74a6647369746568657848656e74616973636c6f",
-        "7564666c6172654368616c6c656e6765f469656d707479426f6479f46b646f6d61696e457272",
-        "6f72a1646b696e64696e6565644c6f67696e716874747053746174757353756363657373f566",
-        "736f75726365a2646b696e646570617273656b6e6f6e48746d6c54657874f4",
+        "a26776657273696f6e0168736e617073686f74a564686f73746c657868656e7461692e6f7267",
+        "69656d707479426f6479f46b646f6d61696e4572726f72a1646b696e64696e6565644c6f6769",
+        "6e6a6874747053746174757318c866736f75726365a2646b696e646570617273656b6e6f6e48",
+        "746d6c54657874f4",
     );
     const RESPONSE_GOLDEN_CBOR_HEX: &str = concat!(
         "a46776657273696f6e01666d6f64756c656d73657373696f6e506f6c696379677061796c6f",

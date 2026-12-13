@@ -10,6 +10,8 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
+    ("eh_domain", "session", "crates/domain/src/session.rs"),
+    ("eh_domain", "session::lifecycle", "crates/domain/src/session/lifecycle.rs"),
     ("eh_domain", "session::sign_in", "crates/domain/src/session/sign_in.rs"),
     ("eh_net", "engine_decision", "crates/net/src/engine_decision.rs"),
     ("eh_net", "exchange", "crates/net/src/exchange.rs"),

@@ -273,6 +273,19 @@ jobs:
             com.hippo.ehviewer.bridge.auth.SignInFlowBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/sign_in_flow_wire.tsv
 
+      - name: Session Policy and Lifecycle Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/SessionPolicyJniSmoke.java \
+            ../../../../scripts/fixtures/SessionLifecycleJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.auth.SessionPolicyBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/session_policy_wire.tsv
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.auth.SessionLifecycleBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/session_lifecycle_wire.tsv
+
       - name: Preferences Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

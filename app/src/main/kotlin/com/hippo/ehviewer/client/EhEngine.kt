@@ -161,35 +161,25 @@ private fun buildSessionFailureSnapshot(
   body: Either<String, ByteBuffer>,
   error: Throwable,
 ): SessionFailureSnapshot {
-  val cloudflareChallenge = response.headers["cf-mitigated"] == "challenge"
-  val emptyBody = body.fold(String::isEmpty) { !it.hasRemaining() }
   val parserFailure = error is ParseException || error is SerializationException
+  // Rust's precedence puts a Cloudflare challenge and an empty body before any domain error.
   val domainError =
-    if (cloudflareChallenge || emptyBody) {
-      null
-    } else {
-      (error as? RustFailureException)?.failure
-        ?: body
-          .getOrNull()
-          ?.runCatching {
-            val array = moveToByteArray()
-            rewind()
-            Cbor.decodeFromByteArray<EhError>(array)
-          }
-          ?.getOrNull()
-          ?.toRustError()
-    }
+    (error as? RustFailureException)?.failure
+      ?: body
+        .getOrNull()
+        ?.runCatching {
+          val array = moveToByteArray()
+          rewind()
+          Cbor.decodeFromByteArray<EhError>(array)
+        }
+        ?.getOrNull()
+        ?.toRustError()
   return SessionFailureSnapshot(
-    site =
-      if (response.request.url.host == EhUrl.DOMAIN_EX) {
-        SessionGallerySite.EX_HENTAI
-      } else {
-        SessionGallerySite.PUBLIC
-      },
-    cloudflareChallenge = cloudflareChallenge,
-    emptyBody = emptyBody,
+    host = response.request.url.host,
+    cfMitigated = response.headers["cf-mitigated"],
+    emptyBody = body.fold(String::isEmpty) { !it.hasRemaining() },
     domainError = domainError,
-    httpStatusSuccess = response.status.value in 200..299,
+    httpStatus = response.status.value,
     source =
       if (parserFailure) {
         SessionFailureSource.parse(nonHtmlText = body.leftOrNull()?.contains('<') == false)

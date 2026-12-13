@@ -4,6 +4,7 @@ import com.hippo.ehviewer.bridge.ApiEnvelope
 import com.hippo.ehviewer.bridge.RustError
 import com.hippo.ehviewer.bridge.RustErrorKind
 import com.hippo.ehviewer.bridge.RustFailureException
+import com.hippo.ehviewer.bridge.WireTable.Companion.hex
 import com.hippo.ehviewer.bridge.decodeHex
 import com.hippo.ehviewer.bridge.rustCbor
 import kotlin.test.Test
@@ -20,18 +21,18 @@ class SessionLifecycleBridgeTest {
   fun encodesTheRustGeneratedRequestGoldenFixture() {
     val encoded = rustCbor.encodeToByteArray(goldenRequest())
 
-    assertEquals(V1_REQUEST_GOLDEN_CBOR_HEX, encoded.toHex())
+    assertEquals(V1_REQUEST_GOLDEN_CBOR_HEX, encoded.hex())
     assertEquals(goldenRequest(), rustCbor.decodeFromByteArray(encoded))
   }
 
   @Test
-  fun decodesAndValidatesTheRustGeneratedResponseGoldenFixture() {
-    val envelope =
-      rustCbor.decodeFromByteArray<ApiEnvelope<SessionLifecyclePlan>>(
-        V1_RESPONSE_GOLDEN_CBOR_HEX.decodeHex()
-      )
-
-    val plan = envelope.toSessionLifecyclePlan(goldenSnapshot(), goldenRequest().command)
+  fun decodesTheRustGeneratedResponseGoldenFixture() {
+    val plan =
+      rustCbor
+        .decodeFromByteArray<ApiEnvelope<SessionLifecyclePlan>>(
+          V1_RESPONSE_GOLDEN_CBOR_HEX.decodeHex()
+        )
+        .toSessionLifecyclePlan()
 
     assertEquals(SessionLifecycleMode.AUTHENTICATED, plan.state.mode)
     assertEquals("canonical", plan.state.username)
@@ -41,150 +42,106 @@ class SessionLifecycleBridgeTest {
   }
 
   @Test
-  fun invokesTheSelectedNativeBoundaryWithOnlySanitizedFacts() {
-    val snapshot = goldenSnapshot()
-    val command = SessionLifecycleCommand.signInSucceeded("canonical", SessionGallerySite.EX_HENTAI)
-    val expected = authenticatedPlan("canonical", SessionGallerySite.EX_HENTAI)
-    val response =
-      rustCbor.encodeToByteArray(
-        ApiEnvelope(version = 1, module = "sessionLifecycle", payload = expected)
+  fun encodesEachRequestAsTheRustTableDoes() {
+    assertEquals(SessionLifecycleWire.table.names, SessionLifecycleWire.requests.keys.toList())
+    SessionLifecycleWire.requests.forEach { (name, request) ->
+      val (snapshot, command) = request
+      assertEquals(
+        SessionLifecycleWire.table.request(name),
+        rustCbor.encodeToByteArray(SessionLifecycleRequest(1, snapshot, command)).hex(),
+        name,
       )
+    }
+  }
+
+  @Test
+  fun decodesTheRustPlans() {
+    val keep = SessionProfileUpdate.keep()
+    assertEquals(
+      SessionLifecyclePlan(
+        SessionLifecycleState(SessionLifecycleMode.AUTHENTICATED, "reader"),
+        SessionGallerySite.EX_HENTAI,
+        clearCookies = false,
+        profileUpdate = keep,
+      ),
+      SessionLifecycleWire.plan("restore110"),
+    )
+    assertEquals(
+      nonAuthenticated(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = true),
+      SessionLifecycleWire.plan("restore101"),
+    )
+    assertEquals(
+      nonAuthenticated(SessionLifecycleMode.GUEST, clearCookies = true),
+      SessionLifecycleWire.plan("restore100"),
+    )
+    assertEquals(
+      SessionProfileUpdate.set("canonical"),
+      SessionLifecycleWire.plan("signIn").profileUpdate,
+    )
+    assertEquals(keep, SessionLifecycleWire.plan("signInUnknown").profileUpdate)
+    val failure =
+      assertFailsWith<RustFailureException> { SessionLifecycleWire.plan("signInWithoutCookies") }
+    assertEquals(RustErrorKind.NEED_LOGIN, failure.failure.kind)
+    assertEquals(
+      nonAuthenticated(SessionLifecycleMode.GUEST, clearCookies = true),
+      SessionLifecycleWire.plan("enterGuest"),
+    )
+    assertEquals(
+      nonAuthenticated(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = true),
+      SessionLifecycleWire.plan("signOut"),
+    )
+  }
+
+  @Test
+  fun invokesTheSelectedNativeBoundaryWithOnlySanitizedFacts() {
+    val request = goldenRequest()
+    val expected =
+      SessionLifecyclePlan(
+        SessionLifecycleState(SessionLifecycleMode.AUTHENTICATED, "canonical"),
+        SessionGallerySite.EX_HENTAI,
+        clearCookies = false,
+        profileUpdate = SessionProfileUpdate.set("canonical"),
+      )
+    val response = rustCbor.encodeToByteArray(successEnvelope(expected))
     var invocationCount = 0
 
     val actual =
-      planSessionLifecycle(snapshot, command) { requestBuffer, requestSize, responseBuffer ->
+      planSessionLifecycle(request.snapshot, request.command) { requestBuffer, size, output ->
         invocationCount++
-        val requestBytes = ByteArray(requestSize)
+        val requestBytes = ByteArray(size)
         requestBuffer.get(requestBytes)
-        assertEquals(
-          SessionLifecycleRequest(version = 1, snapshot = snapshot, command = command),
-          rustCbor.decodeFromByteArray(requestBytes),
-        )
-        responseBuffer.put(response)
+        assertEquals(request, rustCbor.decodeFromByteArray(requestBytes))
+        output.put(response)
         response.size
       }
 
     assertEquals(1, invocationCount)
     assertEquals(expected, actual)
     assertFailsWith<IllegalArgumentException> {
-      planSessionLifecycle(snapshot, command) { _, _, _ -> 0 }
+      planSessionLifecycle(request.snapshot, request.command) { _, _, _ -> 0 }
     }
     assertFailsWith<IllegalArgumentException> {
-      planSessionLifecycle(snapshot, command) { _, _, output -> output.capacity() + 1 }
+      planSessionLifecycle(request.snapshot, request.command) { _, _, output ->
+        output.capacity() + 1
+      }
     }
   }
 
   @Test
-  fun validatesEveryRestoreStateCombination() {
-    assertRestore(
-      goldenSnapshot().copy(signInRequired = true),
-      nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = true),
-    )
-    assertRestore(
-      goldenSnapshot().copy(storedSignedIn = true, signInRequired = false),
-      SessionLifecyclePlan(
-        state = SessionLifecycleState(SessionLifecycleMode.AUTHENTICATED, "reader"),
-        site = SessionGallerySite.EX_HENTAI,
-        clearCookies = false,
-        profileUpdate = SessionProfileUpdate.keep(),
-      ),
-    )
-    assertRestore(
-      goldenSnapshot()
-        .copy(
-          hasAuthCookies = false,
-          storedSignedIn = true,
-          signInRequired = false,
-        ),
-      nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = false),
-    )
-    assertRestore(
-      goldenSnapshot()
-        .copy(
-          hasAuthCookies = true,
-          storedSignedIn = false,
-          signInRequired = false,
-        ),
-      nonAuthenticatedPlan(SessionLifecycleMode.GUEST, clearCookies = true),
-    )
-    assertRestore(
-      goldenSnapshot()
-        .copy(
-          hasAuthCookies = false,
-          storedSignedIn = false,
-          signInRequired = false,
-        ),
-      nonAuthenticatedPlan(SessionLifecycleMode.GUEST, clearCookies = false),
-    )
-  }
-
-  @Test
-  fun validatesSignInGuestAndSignOutPlans() {
-    val snapshot = goldenSnapshot()
-    val unknownIdentity =
-      SessionLifecyclePlan(
-        state = SessionLifecycleState(SessionLifecycleMode.AUTHENTICATED, "reader"),
-        site = SessionGallerySite.PUBLIC,
-        clearCookies = false,
-        profileUpdate = SessionProfileUpdate.keep(),
-      )
-    assertEquals(
-      unknownIdentity,
-      successEnvelope(unknownIdentity)
-        .toSessionLifecyclePlan(
-          snapshot,
-          SessionLifecycleCommand.signInSucceeded(null, SessionGallerySite.PUBLIC),
-        ),
-    )
-
-    val guest = nonAuthenticatedPlan(SessionLifecycleMode.GUEST, clearCookies = true)
-    assertEquals(
-      guest,
-      successEnvelope(guest).toSessionLifecyclePlan(snapshot, SessionLifecycleCommand.enterGuest()),
-    )
-    val signedOut = nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = true)
-    assertEquals(
-      signedOut,
-      successEnvelope(signedOut)
-        .toSessionLifecyclePlan(snapshot, SessionLifecycleCommand.signOut()),
-    )
-  }
-
-  @Test
-  fun rejectsTypedFailureUnsupportedEnvelopeAndForgedPlan() {
-    val snapshot = goldenSnapshot()
-    val command = SessionLifecycleCommand.restore()
-    val expected = nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, true)
-
+  fun rejectsTypedFailuresAndUnsupportedEnvelopes() {
+    val plan = nonAuthenticated(SessionLifecycleMode.SIGN_IN_REQUIRED, true)
     val failure = RustError(RustErrorKind.NEED_LOGIN)
     val error =
       assertFailsWith<RustFailureException> {
-        ApiEnvelope<SessionLifecyclePlan>(
-            version = 1,
-            module = "sessionLifecycle",
-            error = failure,
-          )
-          .toSessionLifecyclePlan(snapshot, command)
+        ApiEnvelope<SessionLifecyclePlan>(version = 1, module = "sessionLifecycle", error = failure)
+          .toSessionLifecyclePlan()
       }
     assertEquals(failure, error.failure)
     assertFailsWith<IllegalArgumentException> {
-      ApiEnvelope(version = 2, module = "sessionLifecycle", payload = expected)
-        .toSessionLifecyclePlan(snapshot, command)
+      ApiEnvelope(version = 2, module = "sessionLifecycle", payload = plan).toSessionLifecyclePlan()
     }
     assertFailsWith<IllegalArgumentException> {
-      ApiEnvelope(version = 1, module = "sessionPolicy", payload = expected)
-        .toSessionLifecyclePlan(snapshot, command)
-    }
-    assertFailsWith<IllegalArgumentException> {
-      successEnvelope(nonAuthenticatedPlan(SessionLifecycleMode.GUEST, true))
-        .toSessionLifecyclePlan(snapshot, command)
-    }
-    assertFailsWith<IllegalArgumentException> {
-      successEnvelope(authenticatedPlan("reader", SessionGallerySite.PUBLIC))
-        .toSessionLifecyclePlan(
-          snapshot.copy(hasAuthCookies = false),
-          SessionLifecycleCommand.signInSucceeded("reader", SessionGallerySite.PUBLIC),
-        )
+      ApiEnvelope(version = 1, module = "sessionPolicy", payload = plan).toSessionLifecyclePlan()
     }
   }
 
@@ -216,45 +173,21 @@ class SessionLifecycleBridgeTest {
     assertTrue(SessionLifecycleCommand.restore().site == null)
   }
 
-  private fun assertRestore(
-    snapshot: SessionLifecycleSnapshot,
-    plan: SessionLifecyclePlan,
-  ) {
-    assertEquals(
-      plan,
-      successEnvelope(plan).toSessionLifecyclePlan(snapshot, SessionLifecycleCommand.restore()),
-    )
-  }
-
   private fun goldenRequest() =
     SessionLifecycleRequest(
       version = 1,
-      snapshot = goldenSnapshot(),
-      command =
-        SessionLifecycleCommand.signInSucceeded(
-          "canonical",
-          SessionGallerySite.EX_HENTAI,
+      snapshot =
+        SessionLifecycleSnapshot(
+          hasAuthCookies = true,
+          storedSignedIn = false,
+          signInRequired = true,
+          username = "reader",
+          site = SessionGallerySite.EX_HENTAI,
         ),
+      command = SessionLifecycleCommand.signInSucceeded("canonical", SessionGallerySite.EX_HENTAI),
     )
 
-  private fun goldenSnapshot() =
-    SessionLifecycleSnapshot(
-      hasAuthCookies = true,
-      storedSignedIn = false,
-      signInRequired = true,
-      username = "reader",
-      site = SessionGallerySite.EX_HENTAI,
-    )
-
-  private fun authenticatedPlan(username: String, site: SessionGallerySite) =
-    SessionLifecyclePlan(
-      state = SessionLifecycleState(SessionLifecycleMode.AUTHENTICATED, username),
-      site = site,
-      clearCookies = false,
-      profileUpdate = SessionProfileUpdate.set(username),
-    )
-
-  private fun nonAuthenticatedPlan(mode: SessionLifecycleMode, clearCookies: Boolean) =
+  private fun nonAuthenticated(mode: SessionLifecycleMode, clearCookies: Boolean) =
     SessionLifecyclePlan(
       state = SessionLifecycleState(mode),
       site = SessionGallerySite.PUBLIC,
@@ -264,9 +197,6 @@ class SessionLifecycleBridgeTest {
 
   private fun successEnvelope(plan: SessionLifecyclePlan) =
     ApiEnvelope(version = 1, module = "sessionLifecycle", payload = plan)
-
-  private fun ByteArray.toHex() =
-    joinToString(separator = "") { it.toUByte().toString(16).padStart(2, '0') }
 
   private companion object {
     const val V1_REQUEST_GOLDEN_CBOR_HEX =

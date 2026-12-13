@@ -157,7 +157,7 @@ internal data class SessionLifecyclePlan(
   }
 }
 
-/** Encodes sanitized session facts, invokes Rust, and validates the exact returned transition. */
+/** Encodes sanitized session facts, invokes Rust, and validates the transition's envelope. */
 internal fun planSessionLifecycle(
   snapshot: SessionLifecycleSnapshot,
   command: SessionLifecycleCommand,
@@ -172,78 +172,21 @@ internal fun planSessionLifecycle(
       operation = "Session Lifecycle",
       nativeCall = nativeCall,
     )
-    .toSessionLifecyclePlan(snapshot, command)
+    .toSessionLifecyclePlan()
 }
 
-/** Rejects unsupported envelopes, typed failures, and forged transition plans. */
-internal fun ApiEnvelope<SessionLifecyclePlan>.toSessionLifecyclePlan(
-  snapshot: SessionLifecycleSnapshot,
-  command: SessionLifecycleCommand,
-): SessionLifecyclePlan {
+/**
+ * Rejects unsupported envelopes and typed failures. Rust's plan is the transition; its shape is
+ * checked on decode.
+ */
+internal fun ApiEnvelope<SessionLifecyclePlan>.toSessionLifecyclePlan(): SessionLifecyclePlan {
   require(version == SESSION_LIFECYCLE_API_VERSION) {
     "Unsupported Session Lifecycle API version: $version"
   }
   require(module == SESSION_LIFECYCLE_MODULE) { "Unexpected Rust module: $module" }
   error?.let { throw RustFailureException(it) }
   return checkNotNull(payload) { "Rust Session Lifecycle response has no payload" }
-    .also { plan ->
-      require(plan == expectedPlan(snapshot, command)) {
-        "Rust Session Lifecycle plan does not match the sanitized session facts"
-      }
-    }
 }
-
-private fun expectedPlan(
-  snapshot: SessionLifecycleSnapshot,
-  command: SessionLifecycleCommand,
-): SessionLifecyclePlan =
-  when (command.kind) {
-    SessionLifecycleCommandKind.RESTORE ->
-      when {
-        snapshot.signInRequired ->
-          nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, snapshot.hasAuthCookies)
-        snapshot.storedSignedIn && snapshot.hasAuthCookies ->
-          authenticatedPlan(snapshot.username, snapshot.site, SessionProfileUpdate.keep())
-        snapshot.storedSignedIn ->
-          nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = false)
-        else -> nonAuthenticatedPlan(SessionLifecycleMode.GUEST, snapshot.hasAuthCookies)
-      }
-    SessionLifecycleCommandKind.SIGN_IN_SUCCEEDED -> {
-      require(snapshot.hasAuthCookies) {
-        "A successful Session Lifecycle plan requires both identity cookies"
-      }
-      val username = command.username
-      authenticatedPlan(
-        username ?: snapshot.username,
-        requireNotNull(command.site),
-        username?.let(SessionProfileUpdate::set) ?: SessionProfileUpdate.keep(),
-      )
-    }
-    SessionLifecycleCommandKind.ENTER_GUEST ->
-      nonAuthenticatedPlan(SessionLifecycleMode.GUEST, clearCookies = true)
-    SessionLifecycleCommandKind.SIGN_OUT ->
-      nonAuthenticatedPlan(SessionLifecycleMode.SIGN_IN_REQUIRED, clearCookies = true)
-  }
-
-private fun authenticatedPlan(
-  username: String?,
-  site: SessionGallerySite,
-  profileUpdate: SessionProfileUpdate,
-) =
-  SessionLifecyclePlan(
-    state = SessionLifecycleState(SessionLifecycleMode.AUTHENTICATED, username),
-    site = site,
-    clearCookies = false,
-    profileUpdate = profileUpdate,
-  )
-
-private fun nonAuthenticatedPlan(mode: SessionLifecycleMode, clearCookies: Boolean) =
-  SessionLifecyclePlan(
-    state = SessionLifecycleState(mode),
-    site = SessionGallerySite.PUBLIC,
-    clearCookies = clearCookies,
-    profileUpdate = SessionProfileUpdate.clear(),
-  )
 
 /** Invokes the V1 `eh_domain::session::lifecycle` planner using separate direct buffers. */
 private external fun nativePlanSessionLifecycleV1(

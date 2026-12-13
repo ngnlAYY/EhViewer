@@ -887,6 +887,50 @@ Evidence:
 Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
+C4 slice 7: the session policies run only in Rust. Kotlin used to rebuild
+every Rust session decision and reject one that differed:
+- `SessionPolicyBridge.expectedDecision` copied the failed-response
+  precedence;
+- `SessionLifecycleBridge.expectedPlan` copied the restore, sign-in, guest and
+  sign-out transitions.
+
+Both copies are gone. The bridges now check only the envelope and the tagged
+unions' shapes.
+
+The failed-response snapshot now carries raw facts, and Rust classifies them:
+- the request host (exhentai.org selects the Sad Panda message);
+- the `cf-mitigated` header (`challenge` is a Cloudflare challenge);
+- the HTTP status (200 to 299 is a success).
+
+`EhEngine` no longer skips decoding a domain error when it sees a challenge or
+an empty body: Rust's precedence puts both first. Lifecycle requests now omit
+an unknown user name, as Kotlin always did; the golden fixtures are unchanged.
+
+Evidence:
+- Rust: `session` tests cover the derived facts: the exact `challenge` value,
+  exact hosts, and statuses 100 to 503.
+  `crates/domain/test_data/session_policy_wire.tsv` (12 cases) and
+  `session_lifecycle_wire.tsv` (15 cases: every restore combination, sign-in
+  with and without a name or cookies, guest, sign-out) hold Rust's answers.
+  `check_http_coverage.py` adds both owners (229/230 and 309/310 lines, 12/12
+  and 16/16 functions). `cargo test -p eh_domain -p eh_net --lib` passes (254
+  and 237).
+- Host JNI smoke tests (new, one CI step): every line of both tables matches
+  the real library through the direct-buffer calls, and a malformed request
+  throws. The symbol list matches.
+- Kotlin: `SessionPolicyBridgeTest` and `SessionLifecycleBridgeTest` (7 each)
+  check the golden fixtures, the table encodings, Rust's decisions and the
+  envelope rules. `SessionPolicyParityTest` (2) runs the removed Kotlin
+  derivation and decisions (copied from `ac86414c1`) against Rust's answers.
+  The controller tests' planner, now `CanonicalSessionPlan.kt`, is that
+  removed Kotlin plan, so the parity test also holds the test double to Rust.
+- Full `:app:testDefaultDebugUnitTest` (104 classes, 465 tests, 0 failures),
+  `spotlessCheck`, the androidTest compile and the arm64 debug APK pass.
+- Clippy (Rust core, `aarch64-linux-android`), rustdoc, rustfmt and the bound
+  source lanes pass.
+Not run: CI, a device run (it needs permission), the three-ABI APK and the
+release build.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

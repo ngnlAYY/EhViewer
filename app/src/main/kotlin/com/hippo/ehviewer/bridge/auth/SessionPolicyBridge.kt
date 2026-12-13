@@ -2,7 +2,6 @@ package com.hippo.ehviewer.bridge.auth
 
 import com.hippo.ehviewer.bridge.ApiEnvelope
 import com.hippo.ehviewer.bridge.RustError
-import com.hippo.ehviewer.bridge.RustErrorKind
 import com.hippo.ehviewer.bridge.RustFailureException
 import com.hippo.ehviewer.bridge.invokeRustCbor
 import com.hippo.ehviewer.bridge.rustCbor
@@ -11,7 +10,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToByteArray
 
-/** Sanitized host category used only by the empty-response IP-ban policy. */
+/** Gallery host category; the empty-response IP-ban decision names it. */
 @Serializable
 internal enum class SessionGallerySite {
   @SerialName("public") PUBLIC,
@@ -54,14 +53,21 @@ private constructor(
   }
 }
 
-/** Sanitized response facts sent to `eh_domain::session`. */
+/**
+ * Response facts sent to `eh_domain::session`, which classifies them. No URL path, query, other
+ * header or body crosses.
+ *
+ * @property host The request URL's host.
+ * @property cfMitigated The response's `cf-mitigated` header.
+ * @property httpStatus The HTTP status code.
+ */
 @Serializable
 internal data class SessionFailureSnapshot(
-  val site: SessionGallerySite,
-  val cloudflareChallenge: Boolean,
+  val host: String,
+  val cfMitigated: String? = null,
   val emptyBody: Boolean,
   val domainError: RustError? = null,
-  val httpStatusSuccess: Boolean,
+  val httpStatus: Int,
   val source: SessionFailureSource,
 )
 
@@ -107,7 +113,7 @@ internal data class SessionFailureDecision(
 /** Deterministic V1 failure decision returned by Rust. */
 @Serializable internal data class SessionFailurePlan(val decision: SessionFailureDecision)
 
-/** Encodes sanitized response facts, invokes Rust, and validates the exact decision. */
+/** Encodes the response facts, invokes Rust, and validates the decision's envelope. */
 internal fun classifySessionFailure(
   snapshot: SessionFailureSnapshot,
   nativeCall: (ByteBuffer, Int, ByteBuffer) -> Int = ::nativeClassifySessionFailureV1,
@@ -119,52 +125,20 @@ internal fun classifySessionFailure(
       operation = "Session Policy",
       nativeCall = nativeCall,
     )
-    .toSessionFailurePlan(snapshot)
+    .toSessionFailurePlan()
 }
 
-/** Rejects unsupported envelopes or a decision inconsistent with the sanitized request. */
-internal fun ApiEnvelope<SessionFailurePlan>.toSessionFailurePlan(
-  snapshot: SessionFailureSnapshot
-): SessionFailurePlan {
+/**
+ * Rejects unsupported envelopes and typed failures; the decision's own shape is checked on decode.
+ */
+internal fun ApiEnvelope<SessionFailurePlan>.toSessionFailurePlan(): SessionFailurePlan {
   require(version == SESSION_POLICY_API_VERSION) {
     "Unsupported Session Policy API version: $version"
   }
   require(module == SESSION_POLICY_MODULE) { "Unexpected Rust module: $module" }
   error?.let { throw RustFailureException(it) }
   return checkNotNull(payload) { "Rust Session Policy response has no payload" }
-    .also { plan ->
-      require(plan.decision == expectedDecision(snapshot)) {
-        "Rust Session Policy decision does not match the sanitized response facts"
-      }
-    }
 }
-
-private fun expectedDecision(snapshot: SessionFailureSnapshot): SessionFailureDecision =
-  when {
-    snapshot.cloudflareChallenge ->
-      SessionFailureDecision(SessionFailureDecisionKind.CLOUDFLARE_CHALLENGE)
-    snapshot.emptyBody ->
-      SessionFailureDecision(
-        kind = SessionFailureDecisionKind.EMPTY_BODY_IP_BANNED,
-        site = snapshot.site,
-      )
-    snapshot.domainError?.kind == RustErrorKind.GALLERY_UNAVAILABLE ->
-      SessionFailureDecision(
-        kind = SessionFailureDecisionKind.DOMAIN,
-        error = snapshot.domainError,
-      )
-    !snapshot.httpStatusSuccess -> SessionFailureDecision(SessionFailureDecisionKind.HTTP_STATUS)
-    snapshot.domainError != null ->
-      SessionFailureDecision(
-        kind = SessionFailureDecisionKind.DOMAIN,
-        error = snapshot.domainError,
-      )
-    snapshot.source.kind == SessionFailureSourceKind.PARSE && snapshot.source.nonHtmlText == true ->
-      SessionFailureDecision(SessionFailureDecisionKind.NON_HTML_TEXT_IP_BANNED)
-    snapshot.source.kind == SessionFailureSourceKind.PARSE ->
-      SessionFailureDecision(SessionFailureDecisionKind.PARSE_FAILURE)
-    else -> SessionFailureDecision(SessionFailureDecisionKind.RETHROW)
-  }
 
 /** Invokes the V1 `eh_domain::session` policy using separate direct buffers. */
 private external fun nativeClassifySessionFailureV1(

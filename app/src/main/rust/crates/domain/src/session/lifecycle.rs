@@ -49,6 +49,7 @@ pub struct SessionLifecycleSnapshot {
     /// Persisted `Settings.needSignIn` value, which has safety precedence on restore.
     pub sign_in_required: bool,
     /// Last known display name; no cookie value or credential is accepted here.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
     /// Last selected gallery-site category.
     pub site: GallerySite,
@@ -63,6 +64,7 @@ pub enum SessionLifecycleCommand {
     /// Complete a successful Android-owned password or `WebView` authentication.
     SignInSucceeded {
         /// Canonical server/profile username when available.
+        #[serde(skip_serializing_if = "Option::is_none")]
         username: Option<String>,
         /// Site selected after Android's restricted-site probe.
         site: GallerySite,
@@ -364,6 +366,121 @@ mod tests {
                 .expect("response should decode from CBOR")
                 .payload,
             Some(plan)
+        );
+    }
+
+    /// The requests the Kotlin tests send, by name. The Kotlin fake native call
+    /// answers each with this table's response, so both sides encode alike.
+    fn wire_cases() -> Vec<(String, SessionLifecycleSnapshot, SessionLifecycleCommand)> {
+        let mut cases = Vec::new();
+        for has_auth_cookies in [false, true] {
+            for stored_signed_in in [false, true] {
+                for sign_in_required in [false, true] {
+                    let name = format!(
+                        "restore{}{}{}",
+                        u8::from(has_auth_cookies),
+                        u8::from(stored_signed_in),
+                        u8::from(sign_in_required)
+                    );
+                    cases.push((
+                        name,
+                        snapshot(has_auth_cookies, stored_signed_in, sign_in_required),
+                        SessionLifecycleCommand::Restore,
+                    ));
+                }
+            }
+        }
+        let anonymous = SessionLifecycleSnapshot {
+            username: None,
+            site: GallerySite::Public,
+            ..snapshot(false, false, false)
+        };
+        cases.extend([
+            (
+                "restoreAnonymous".to_owned(),
+                anonymous.clone(),
+                SessionLifecycleCommand::Restore,
+            ),
+            (
+                "signIn".to_owned(),
+                snapshot(true, false, true),
+                SessionLifecycleCommand::SignInSucceeded {
+                    username: Some("canonical".to_owned()),
+                    site: GallerySite::ExHentai,
+                },
+            ),
+            (
+                "signInUnknown".to_owned(),
+                snapshot(true, false, true),
+                SessionLifecycleCommand::SignInSucceeded {
+                    username: None,
+                    site: GallerySite::Public,
+                },
+            ),
+            (
+                "signInWithoutCookies".to_owned(),
+                snapshot(false, false, true),
+                SessionLifecycleCommand::SignInSucceeded {
+                    username: Some("reader".to_owned()),
+                    site: GallerySite::Public,
+                },
+            ),
+            (
+                "enterGuest".to_owned(),
+                snapshot(true, true, false),
+                SessionLifecycleCommand::EnterGuest,
+            ),
+            (
+                "signOut".to_owned(),
+                snapshot(true, true, false),
+                SessionLifecycleCommand::SignOut,
+            ),
+            (
+                "signOutAnonymous".to_owned(),
+                anonymous,
+                SessionLifecycleCommand::SignOut,
+            ),
+        ]);
+        cases
+    }
+
+    #[test]
+    fn the_wire_table_is_the_rust_answer_to_each_kotlin_request() {
+        let mut table = String::new();
+        for (name, snapshot, command) in wire_cases() {
+            let request = SessionLifecycleRequest {
+                version: SESSION_LIFECYCLE_API_VERSION,
+                snapshot,
+                command,
+            };
+            let request_cbor = serde_cbor::to_vec(&request).expect("encodes");
+            assert_eq!(
+                serde_cbor::from_slice::<SessionLifecycleRequest>(&request_cbor).expect("decodes"),
+                request
+            );
+            // As the transport answers: a plan, or the typed failure.
+            let envelope = match plan_session_lifecycle(&request.snapshot, request.command) {
+                Ok(plan) => ApiEnvelope::ok(
+                    SESSION_LIFECYCLE_API_VERSION,
+                    SESSION_LIFECYCLE_MODULE,
+                    plan,
+                ),
+                Err(error) => ApiEnvelope::err(
+                    SESSION_LIFECYCLE_API_VERSION,
+                    SESSION_LIFECYCLE_MODULE,
+                    error,
+                ),
+            };
+            let response = serde_cbor::to_vec(&envelope).expect("encodes");
+            let _ = writeln!(table, "{name}\t{}\t{}", hex(&request_cbor), hex(&response));
+        }
+        let committed = include_str!("../../test_data/session_lifecycle_wire.tsv");
+        if table != committed {
+            eprintln!("{table}");
+        }
+        assert!(
+            table == committed,
+            "the wire table differs; the expected one is above"
         );
     }
 

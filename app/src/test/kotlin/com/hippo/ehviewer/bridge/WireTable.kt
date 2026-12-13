@@ -28,6 +28,13 @@ internal class WireTable(name: String, crate: String = "net") {
     return case.response.decodeHex()
   }
 
+  /** [nativeCall] for the bridges that write their answer into a direct response buffer. */
+  fun bufferCall(request: ByteBuffer, size: Int, response: ByteBuffer): Int {
+    val bytes = nativeCall(request, size)
+    response.put(bytes)
+    return bytes.size
+  }
+
   companion object {
     fun ByteArray.hex() =
       joinToString(separator = "") { it.toUByte().toString(16).padStart(2, '0') }

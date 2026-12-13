@@ -46,6 +46,9 @@ inventory](ui-parity.md) governs every screen.
   its decisions: the committed name and site, a `WebView` sign-in page's
   completion, and the avatar's profile refresh (C4 slice 6). The sign-in
   form's checks move with the screen's state in C5.
+- `eh_domain::session` classifies failed responses from raw facts (host,
+  `cf-mitigated`, status), and Kotlin no longer re-derives its decisions or
+  the lifecycle plans (C4 slice 7).
 
 ## Ordered slices (ADR 0009)
 
