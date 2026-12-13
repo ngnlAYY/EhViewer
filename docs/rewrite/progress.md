@@ -1617,6 +1617,20 @@ it is sent.
   screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
   run: CI and a device run.
 
+C5 slice 11 baselines: the advanced settings screen (`AdvancedScreen.kt`),
+recorded before its state moves.
+- `AdvancedScreenScreenshotTest`, six baselines
+  (`app/src/test/screenshots/advanced/`): signed out, the end of the list
+  signed in with the favourites backup row, the preferences changed, the
+  language menu (compact), and the start and end of the list signed in
+  (expanded). The host has no Cronet, so its switch does not show. The log
+  dump, the export and the import wait for a document the system picker
+  returns, and the favourites backup pages through the site, which no host
+  test may reach, so their steps get baselines after the move, with fakes.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (140 classes, 687 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
