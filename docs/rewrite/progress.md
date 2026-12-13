@@ -1342,6 +1342,31 @@ dialog's error and the add in flight, and decides every step.
   smoke tests and an `arm64-v8a` APK that exports the new symbol. Not run: CI
   and a device run.
 
+C5 slice 7 baselines: the history screen (`HistoryScreen.kt`), recorded
+before its state moves.
+- `HistoryScreenScreenshotTest` renders the unchanged screen with the real
+  `eh.db` history and its paging through the host library. Each test stores
+  the galleries it shows, a few milliseconds apart as the store times visits
+  in milliseconds, and clears the history and the recorded searches
+  afterwards.
+- `FakeImageLoader` (new, shared by later list screens) answers every Coil
+  request with the same gray cover, so thumbnails render without the network.
+  The thumbnails read the downloads, which the app loads off the main thread
+  at start; the test loads them the same way first.
+- Eight baselines (`app/src/test/screenshots/history/`): empty, three
+  galleries (compact and expanded), the clear-all confirmation and the list
+  once cleared, a search that matches one gallery and one that matches none,
+  and the list after a swipe deleted a gallery. The cleared and swiped tests
+  also check what the history holds.
+- A confirmation left open when a test ended kept the next test's list from
+  ever showing (the cause is not established; Robolectric may keep the
+  dialog's window). Each test closes the dialogs it opens.
+- Limits: the search bar's suggestions (its own slice), opening a gallery and
+  the long-press actions have no baseline here.
+- Checks: recording twice gave the same images and verifying passed; full
+  unit tests (125 classes, 578 tests, 0 failures), `spotlessCheck` and every
+  bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
