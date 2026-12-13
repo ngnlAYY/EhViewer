@@ -1,6 +1,7 @@
 //! JVM direct-buffer transport and exported V1 adapters.
 
 mod about_screen;
+mod advanced_screen;
 mod archive;
 mod bbcode;
 #[cfg(all(feature = "android", target_os = "android"))]

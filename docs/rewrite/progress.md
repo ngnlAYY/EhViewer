@@ -1631,6 +1631,50 @@ recorded before its state moves.
   full unit tests (140 classes, 687 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 11: the advanced screen's steps run in Rust. `AdvancedScreen.kt`
+dumped the logs, exported the database or imported one once the system
+picker returned a document, ran nothing without one, and said whether the
+step worked. Its favourites backup loaded the cloud favourites page by
+page, stored each page as local favourites, showed how many it had stored
+of the total the first page counted, waited the download delay before each
+next page, and said there was nothing to back up after an empty page.
+- Contract: `eh_domain::screen::advanced` (V1, module `advancedScreen`); a
+  request may hold 4 KiB. The pickers and their steps keep nothing between
+  taps. The backup keeps its total and count in an opaque state that each
+  page's answer gives; the first page that counts any galleries sets the
+  total (sums wrap as Kotlin's `Int` did), an empty page shows "nothing"
+  and then success as the original did, and a negative count is rejected.
+- Android: `AdvancedController` runs the effects through `AdvancedSources`
+  (the log zip, `EhDB`'s export and import, the cloud favourites through
+  `EhEngine` and `EhDB.putLocalFavorites`, and the download delay, moved
+  unchanged) and shows each message as the same snackbar. The pickers' rows
+  still show the progress dialog until their step ends, and their failures
+  are still caught as the original's `runCatching` did; a cancelled backup
+  still ends quietly. The language menu, the Cronet switch, "open by default"
+  and the preference rows stay as they were. Two changes nobody sees: a
+  failed log dump is now logged before its snackbar shows, not after, and
+  the failures are logged under the tag `AdvancedScreen` instead of the
+  running coroutine's class name.
+- Tests: Rust (7; a wire table of 18 cases; coverage 97/97 lines, 9/9
+  functions), `AdvancedScreenBridgeTest` (6) and `AdvancedControllerTest`
+  (9). The six baselines recorded before the move pass unchanged. Seven
+  baselines recorded after it, with a registry that answers each picker at
+  once and fake sources: the log dump and its failure, the export, the
+  import's failure, the backup's progress, "nothing to back up" and the
+  backup's failure. Three tests without a capture: a dismissed picker runs
+  nothing, an import says it worked, and a backup stores every page and
+  waits before the next. The tests also check what each picker is launched
+  with. A negative check (no success after an empty page in Rust, no delay
+  in the controller, the progress count without its parentheses on screen)
+  failed the expected Rust, controller and screenshot tests. Adds the JNI
+  transport and symbol, a host JNI smoke step and a coverage owner.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (142 classes, 712 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the twelve
+  screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
+  run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -27,24 +27,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
-import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.util.isAtLeastO
 import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.BuildConfig
-import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
-import com.hippo.ehviewer.client.EhEngine
-import com.hippo.ehviewer.client.data.FavListUrlBuilder
+import com.hippo.ehviewer.bridge.screen.AdvancedScreenEffect
+import com.hippo.ehviewer.bridge.screen.AdvancedScreenEffectKind
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ktor.isCronetAvailable
+import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.showRestartDialog
-import com.hippo.ehviewer.util.AppConfig
-import com.hippo.ehviewer.util.CrashHandler
 import com.hippo.ehviewer.util.ReadableTime
 import com.hippo.ehviewer.util.displayPath
 import com.hippo.ehviewer.util.getAppLanguage
@@ -53,50 +50,10 @@ import com.hippo.ehviewer.util.setAppLanguage
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import me.zhanghai.compose.preference.DropdownListPreference
-import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.snackbar
 import moe.tarsin.string
-
-context(ctx: Context)
-private fun dumplog(uri: Uri): Unit =
-  with(ctx) {
-    grantUriPermission(BuildConfig.APPLICATION_ID, uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-    contentResolver.openOutputStream(uri)?.use { outputStream ->
-      val files = ArrayList<File>()
-      AppConfig.externalParseErrorDir?.listFiles()?.let { files.addAll(it) }
-      AppConfig.externalCrashDir?.listFiles()?.let { files.addAll(it) }
-      ZipOutputStream(outputStream).use { zipOs ->
-        files.forEach { file ->
-          if (!file.isFile) return@forEach
-          val entry = ZipEntry(file.name)
-          zipOs.putNextEntry(entry)
-          file.inputStream().use { it.copyTo(zipOs) }
-        }
-        val logcatEntry = ZipEntry("logcat-" + ReadableTime.getFilenamableTime() + ".txt")
-        zipOs.putNextEntry(logcatEntry)
-        CrashHandler.collectInfo(zipOs.writer())
-        Runtime.getRuntime().exec("logcat -d").inputStream.use { it.copyTo(zipOs) }
-      }
-    }
-  }
-
-context(ctx: Context)
-private suspend fun exportDatabase(uri: Uri) {
-  ctx.grantUriPermission(BuildConfig.APPLICATION_ID, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  EhDB.exportDB(uri.toOkioPath())
-}
-
-context(ctx: Context)
-private suspend fun importDatabase(uri: Uri) {
-  ctx.grantUriPermission(BuildConfig.APPLICATION_ID, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  EhDB.importDB(uri.toOkioPath())
-}
 
 @Destination<RootGraph>
 @Composable
@@ -104,6 +61,18 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) =
   Screen(navigator) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     fun launchSnackbar(message: String) = launch { snackbar(message) }
+    val call = LocalAdvancedScreenCall.current
+    val sourcesFor = LocalAdvancedSources.current
+    val activity = contextOf<MainActivity>()
+    val controller =
+      remember(call, sourcesFor) {
+        AdvancedController(
+          call = call,
+          sources = sourcesFor(activity),
+          show = { effect, document -> launchSnackbar(message(effect, document)) },
+          logFailure = { logcat("AdvancedScreen", it) },
+        )
+      }
     Scaffold(
       topBar = {
         TopAppBar(
@@ -129,23 +98,13 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) =
           summary = stringResource(id = R.string.settings_advanced_save_crash_log_summary),
           state = Settings.saveCrashLog.asMutableState(),
         )
-        val dumpLogError = stringResource(id = R.string.settings_advanced_dump_logcat_failed)
         LauncherPreference(
           title = stringResource(id = R.string.settings_advanced_dump_logcat),
           summary = stringResource(id = R.string.settings_advanced_dump_logcat_summary),
           contract = ActivityResultContracts.CreateDocument("application/zip"),
           key = "log-" + ReadableTime.getFilenamableTime() + ".zip",
         ) { uri ->
-          uri?.run {
-            runCatching {
-              dumplog(uri)
-              launchSnackbar(string(R.string.settings_advanced_dump_logcat_to, uri.displayPath))
-            }
-              .onFailure {
-                launchSnackbar(dumpLogError)
-                logcat(it)
-              }
-          }
+          controller.logPicked(uri)
         }
         SimpleMenuPreferenceInt(
           title = stringResource(id = R.string.settings_advanced_read_cache_size),
@@ -201,86 +160,29 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) =
           summary = stringResource(id = R.string.desktop_site_summary),
           state = Settings.desktopSite.asMutableState(),
         )
-        val exportFailed = stringResource(id = R.string.settings_advanced_export_data_failed)
         LauncherPreference(
           title = stringResource(id = R.string.settings_advanced_export_data),
           summary = stringResource(id = R.string.settings_advanced_export_data_summary),
           contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
           key = ReadableTime.getFilenamableTime() + ".db",
         ) { uri ->
-          uri?.let {
-            runCatching {
-              exportDatabase(uri)
-              launchSnackbar(string(R.string.settings_advanced_export_data_to, uri.displayPath))
-            }
-              .onFailure {
-                logcat(it)
-                launchSnackbar(exportFailed)
-              }
-          }
+          controller.exportPicked(uri)
         }
-        val importFailed = stringResource(id = R.string.cant_read_the_file)
-        val importSucceed = stringResource(id = R.string.settings_advanced_import_data_successfully)
         LauncherPreference(
           title = stringResource(id = R.string.settings_advanced_import_data),
           summary = stringResource(id = R.string.settings_advanced_import_data_summary),
           contract = ActivityResultContracts.GetContent(),
           key = "application/octet-stream",
         ) { uri ->
-          uri?.let {
-            runCatching {
-              importDatabase(uri)
-              launchSnackbar(importSucceed)
-            }
-              .onFailure {
-                logcat(it)
-                launchSnackbar(importFailed)
-              }
-          }
+          controller.importPicked(uri)
         }
         val hasSignedIn by Settings.hasSignedIn.collectAsState()
         if (hasSignedIn) {
-          val backupNothing =
-            stringResource(id = R.string.settings_advanced_backup_favorite_nothing)
-          val backupFailed = stringResource(id = R.string.settings_advanced_backup_favorite_failed)
-          val backupSucceed =
-            stringResource(id = R.string.settings_advanced_backup_favorite_success)
           Preference(
             title = stringResource(id = R.string.settings_advanced_backup_favorite),
             summary = stringResource(id = R.string.settings_advanced_backup_favorite_summary),
           ) {
-            val favListUrlBuilder = FavListUrlBuilder()
-            var favTotal = 0
-            var favIndex = 0
-            tailrec suspend fun doBackup() {
-              val result = EhEngine.getFavorites(favListUrlBuilder.build())
-              if (result.galleryInfoList.isEmpty()) {
-                launchSnackbar(backupNothing)
-              } else {
-                if (favTotal == 0) favTotal = result.countArray.sum()
-                favIndex += result.galleryInfoList.size
-                val status = "($favIndex/$favTotal)"
-                EhDB.putLocalFavorites(result.galleryInfoList)
-                launchSnackbar(string(R.string.settings_advanced_backup_favorite_start, status))
-                if (result.next != null) {
-                  delay(Settings.downloadDelay.value.toLong())
-                  favListUrlBuilder.setIndex(result.next, true)
-                  doBackup()
-                }
-              }
-            }
-            launch {
-              runSuspendCatching {
-                doBackup()
-              }
-                .onSuccess {
-                  launchSnackbar(backupSucceed)
-                }
-                .onFailure {
-                  logcat(it)
-                  launchSnackbar(backupFailed)
-                }
-            }
+            launch { controller.backupTapped() }
           }
         }
         Preference(title = stringResource(id = R.string.open_by_default)) {
@@ -288,6 +190,35 @@ fun AnimatedVisibilityScope.AdvancedScreen(navigator: DestinationsNavigator) =
         }
       }
     }
+  }
+
+/** The text of a message [effect]; the log dump's and the export's name their [document]. */
+context(_: Context)
+private fun message(effect: AdvancedScreenEffect, document: Uri?) =
+  when (effect.kind) {
+    AdvancedScreenEffectKind.SHOW_LOG_DUMPED ->
+      string(R.string.settings_advanced_dump_logcat_to, checkNotNull(document).displayPath)
+    AdvancedScreenEffectKind.SHOW_LOG_DUMP_FAILED ->
+      string(R.string.settings_advanced_dump_logcat_failed)
+    AdvancedScreenEffectKind.SHOW_EXPORTED ->
+      string(R.string.settings_advanced_export_data_to, checkNotNull(document).displayPath)
+    AdvancedScreenEffectKind.SHOW_EXPORT_FAILED ->
+      string(R.string.settings_advanced_export_data_failed)
+    AdvancedScreenEffectKind.SHOW_IMPORTED ->
+      string(R.string.settings_advanced_import_data_successfully)
+    AdvancedScreenEffectKind.SHOW_IMPORT_FAILED -> string(R.string.cant_read_the_file)
+    AdvancedScreenEffectKind.SHOW_BACKUP_PROGRESS ->
+      string(
+        R.string.settings_advanced_backup_favorite_start,
+        "(${effect.received}/${effect.total})",
+      )
+    AdvancedScreenEffectKind.SHOW_BACKUP_NOTHING ->
+      string(R.string.settings_advanced_backup_favorite_nothing)
+    AdvancedScreenEffectKind.SHOW_BACKUP_SUCCEEDED ->
+      string(R.string.settings_advanced_backup_favorite_success)
+    AdvancedScreenEffectKind.SHOW_BACKUP_FAILED ->
+      string(R.string.settings_advanced_backup_favorite_failed)
+    else -> error("Not a message: ${effect.kind}")
   }
 
 context(ctx: Context)
