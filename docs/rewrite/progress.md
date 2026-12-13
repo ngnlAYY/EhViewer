@@ -1152,6 +1152,17 @@ library.
   tests of one sandbox: `Settings` and Rust's cache outlive a test, so each
   test writes what it reads.
 
+C5 slice 4 baselines: the app lock (`SecurityScreen.kt`), recorded before
+its state moves.
+- `SecurityScreenScreenshotTest` renders the unchanged lock over a stand-in for
+  the screen it hides, with the `zIndex` `MainActivity` gives it, reading
+  `Settings` through the host library. Three baselines
+  (`app/src/test/screenshots/security/`): enabled, a new lock covers the screen
+  (compact and expanded); disabled, the screen shows.
+- Checks: verifying again passed.
+- Limits: unlocking needs the system's biometric prompt, and relocking needs
+  the activity paused and resumed past the delay, so neither has a baseline.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
