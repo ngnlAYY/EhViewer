@@ -28,6 +28,7 @@ mod filter_screen;
 mod gallery_actions;
 mod gallery_enrichment;
 mod gallery_filter;
+mod gallery_list;
 mod gallery_network_policy;
 mod gallery_request;
 mod gallery_title;

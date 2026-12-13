@@ -9,6 +9,7 @@ pub mod advanced;
 pub mod download;
 pub mod eh_settings;
 pub mod filter;
+pub mod gallery_list;
 pub mod history;
 pub mod image_limits;
 pub mod image_search;

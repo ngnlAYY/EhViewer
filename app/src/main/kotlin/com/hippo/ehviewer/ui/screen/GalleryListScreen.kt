@@ -66,8 +66,6 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
-import arrow.core.raise.ensure
-import arrow.core.raise.ensureNotNull
 import com.ehviewer.core.database.model.QuickSearch
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.component.FAB_ANIMATE_TIME
@@ -103,9 +101,7 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_NORMAL
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_SUBSCRIPTION
-import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_TAG
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_TOPLIST
-import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_UPLOADER
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_WHATS_HOT
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
@@ -186,22 +182,6 @@ fun AnimatedVisibilityScope.GalleryListScreen(
 
     DrawerHandle(!searchBarExpanded)
 
-    LaunchedEffect(urlBuilder) {
-      if (urlBuilder.category != EhUtils.NONE) category = urlBuilder.category
-      val keyword =
-        urlBuilder.keyword
-          ?.let { keyword ->
-            when (urlBuilder.mode) {
-              MODE_UPLOADER -> "uploader:\"$keyword\""
-              MODE_TAG -> wrapTagKeyword(keyword)
-              MODE_TOPLIST -> ""
-              else -> keyword
-            }
-          }
-          .orEmpty()
-      searchFieldState.setTextAndPlaceCursorAtEnd(keyword)
-    }
-
     val density = LocalDensity.current
     val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
     val listState = rememberLazyGridState()
@@ -230,6 +210,103 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         gridState.firstVisibleItemIndex
       }
 
+    val gotoTitle = stringResource(R.string.go_to)
+    val invalidNum = stringResource(R.string.error_invalid_number)
+    val outOfRange = stringResource(R.string.error_out_of_range)
+    val scope = contextOf<CoroutineScope>()
+    val listQuery = remember {
+      GalleryListController(
+        steps =
+          object : ListQuerySteps<ListUrlBuilder> {
+            override fun rememberCategory(value: Int) {
+              category = value
+            }
+
+            override fun showKeyword(keyword: String) =
+              searchFieldState.setTextAndPlaceCursorAtEnd(keyword)
+
+            override fun showUploaderKeyword(keyword: String) =
+              searchFieldState.setTextAndPlaceCursorAtEnd("uploader:\"$keyword\"")
+
+            override fun showTagKeyword(keyword: String) =
+              searchFieldState.setTextAndPlaceCursorAtEnd(wrapTagKeyword(keyword))
+
+            override fun clearSearchField() = searchFieldState.setTextAndPlaceCursorAtEnd("")
+
+            override fun rememberToplist(keyword: String) {
+              Settings.recentToplist = keyword
+            }
+
+            override fun loadToplist(keyword: String) {
+              urlBuilder = ListUrlBuilder(MODE_TOPLIST, keyword = keyword)
+            }
+
+            override fun refreshList() = data.refresh()
+
+            override fun showFab() {
+              fabHidden = false
+            }
+
+            override fun newQuery(text: String, subscription: Boolean): ListUrlBuilder {
+              val builder = ListUrlBuilder()
+              builder.mode = if (subscription) MODE_SUBSCRIPTION else MODE_NORMAL
+              builder.keyword = text
+              builder.category = category
+              builder.language = languageFilter
+              builder.advanceSearch = advancedSearchOption.advanceSearch
+              builder.minRating = advancedSearchOption.minRating
+              builder.pageFrom = advancedSearchOption.fromPage
+              builder.pageTo = advancedSearchOption.toPage
+              return builder
+            }
+
+            override fun replaceQuery(query: ListUrlBuilder) {
+              urlBuilder = query
+            }
+
+            override suspend fun awaitSearchBarClosed() = delay(SEARCH_BAR_CLOSE_MILLIS)
+
+            override suspend fun openList(query: ListUrlBuilder) = withUIContext {
+              navigate(query.asDst())
+            }
+
+            override fun shuffleRange() = urlBuilder.setRange(Random.nextInt(100))
+
+            override fun resetRange() = urlBuilder.setRange(0)
+
+            override suspend fun askToplistPage(check: suspend (input: String) -> PageRejection?) {
+              val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
+              awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { input ->
+                when (check(input)) {
+                  PageRejection.INVALID_NUMBER -> raise(invalidNum)
+                  PageRejection.OUT_OF_RANGE -> raise(outOfRange)
+                  null -> Unit
+                }
+              }
+            }
+
+            override suspend fun pickDate() = awaitSelectDate()
+
+            override fun goToToplistPage(page: Int) {
+              urlBuilder.page = page
+            }
+
+            override fun seekDate(date: String) = urlBuilder.setSeek(date)
+
+            override fun jumpToLastToplistPage() {
+              urlBuilder.page = TOPLIST_PAGES
+            }
+
+            override fun jumpToOldest() = urlBuilder.setIndex("1", false)
+          },
+        scope = scope,
+      )
+    }
+
+    LaunchedEffect(urlBuilder) {
+      listQuery.queryShown(urlBuilder.mode, urlBuilder.keyword, urlBuilder.category)
+    }
+
     if (isTopList) {
       ProvideSideSheetContent { sheetState ->
         TopAppBar(
@@ -241,11 +318,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
           ListItem(
             modifier =
               Modifier.padding(horizontal = 4.dp).clip(CardDefaults.shape).clickable {
-                Settings.recentToplist = keyword
-                urlBuilder = ListUrlBuilder(MODE_TOPLIST, keyword = keyword)
-                data.refresh()
-                fabHidden = false
-                launch { sheetState.close() }
+                listQuery.toplistPicked(keyword) { launch { sheetState.close() } }
               },
             headlineContent = {
               Text(text = name)
@@ -551,32 +624,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
       override val destination = ProgressScreenDestination(gid, pToken, page)
     }
 
-    fun onApplySearch(query: String) = launchIO {
-      val builder = ListUrlBuilder()
-      val oldMode = urlBuilder.mode
-      // If it's MODE_SUBSCRIPTION, keep it
-      val newMode = if (oldMode == MODE_SUBSCRIPTION) MODE_SUBSCRIPTION else MODE_NORMAL
-      builder.mode = newMode
-      builder.keyword = query
-      builder.category = category
-      builder.language = languageFilter
-      builder.advanceSearch = advancedSearchOption.advanceSearch
-      builder.minRating = advancedSearchOption.minRating
-      builder.pageFrom = advancedSearchOption.fromPage
-      builder.pageTo = advancedSearchOption.toPage
-      when (oldMode) {
-        MODE_TOPLIST,
-        MODE_WHATS_HOT -> {
-          // Wait for search view to hide
-          delay(300)
-          withUIContext { navigate(builder.asDst()) }
-        }
-        else -> {
-          urlBuilder = builder
-          data.refresh()
-        }
-      }
-    }
+    fun onApplySearch(query: String) = launchIO { listQuery.searchApplied(query, urlBuilder.mode) }
 
     SearchBarScreen(
       onApplySearch = ::onApplySearch,
@@ -674,17 +722,10 @@ fun AnimatedVisibilityScope.GalleryListScreen(
           )
         },
         searchBarOffsetY = { searchBarOffsetY },
-        onRefresh = {
-          urlBuilder.setRange(0)
-          data.refresh()
-        },
+        onRefresh = { listQuery.listPulled() },
         onLoading = { searchBarOffsetY = 0 },
       )
     }
-
-    val gotoTitle = stringResource(R.string.go_to)
-    val invalidNum = stringResource(R.string.error_invalid_number)
-    val outOfRange = stringResource(R.string.error_out_of_range)
 
     val hideFab by
       asyncState(
@@ -696,45 +737,22 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         },
       )
 
+    val fabs = remember(urlBuilder.mode) { planListFabs(urlBuilder.mode) }
     FabLayout(
       hidden = hideFab,
       expanded = fabExpanded,
       onExpandChanged = { fabExpanded = it },
       autoCancel = true,
     ) {
-      if (urlBuilder.mode in arrayOf(MODE_NORMAL, MODE_UPLOADER, MODE_TAG)) {
-        onClick(Icons.Default.Shuffle) {
-          urlBuilder.setRange(Random.nextInt(100))
-          data.refresh()
-        }
-      }
-      onClick(Icons.Default.Refresh) {
-        urlBuilder.setRange(0)
-        data.refresh()
-      }
-      if (urlBuilder.mode != MODE_WHATS_HOT) {
-        onClick(EhIcons.Default.GoTo) {
-          if (isTopList) {
-            val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
-            val text =
-              awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { oriText ->
-                val goto = ensureNotNull(oriText.trim().toIntOrNull()) { invalidNum }
-                ensure(CatalogNumbers.validToplistPage(goto)) { outOfRange }
-              }
-            urlBuilder.page = text.trim().toInt()
-          } else {
-            val date = awaitSelectDate()
-            urlBuilder.setSeek(date)
-          }
-          data.refresh()
-        }
-        onClick(Icons.AutoMirrored.Default.LastPage) {
-          if (isTopList) {
-            urlBuilder.page = TOPLIST_PAGES
-          } else {
-            urlBuilder.setIndex("1", false)
-          }
-          data.refresh()
+      fabs.forEach { fab ->
+        when (fab) {
+          ListFab.SHUFFLE -> onClick(Icons.Default.Shuffle) { listQuery.shuffleTapped() }
+          ListFab.REFRESH -> onClick(Icons.Default.Refresh) { listQuery.refreshTapped() }
+          ListFab.GO_TO -> onClick(EhIcons.Default.GoTo) { listQuery.goToTapped(urlBuilder.mode) }
+          ListFab.LAST_PAGE ->
+            onClick(Icons.AutoMirrored.Default.LastPage) {
+              listQuery.lastPageTapped(urlBuilder.mode)
+            }
         }
       }
     }
@@ -742,6 +760,9 @@ fun AnimatedVisibilityScope.GalleryListScreen(
 
 val TOPLIST_PAGES
   get() = CatalogNumbers.toplistPages
+
+/** How long the search bar takes to close; a search that opens another list waits for it. */
+private const val SEARCH_BAR_CLOSE_MILLIS = 300L
 
 @Composable
 @Stable
@@ -753,40 +774,29 @@ private fun getSuitableTitleForUrlBuilder(
   val keyword = urlBuilder.keyword
   val category = urlBuilder.category
   val mode = urlBuilder.mode
-  return if (mode == MODE_WHATS_HOT) {
-    stringResource(R.string.whats_hot)
-  } else if (!keyword.isNullOrEmpty()) {
-    when (mode) {
-      MODE_TOPLIST -> {
-        when (keyword) {
-          "11" -> stringResource(R.string.toplist_alltime)
-          "12" -> stringResource(R.string.toplist_pastyear)
-          "13" -> stringResource(R.string.toplist_pastmonth)
-          "15" -> stringResource(R.string.toplist_yesterday)
-          else -> null
-        }
-      }
-      MODE_TAG -> {
-        val canTranslate =
-          Settings.showTagTranslations.value &&
-            EhTagDatabase.translatable &&
-            EhTagDatabase.initialized
-        wrapTagKeyword(keyword, canTranslate)
-      }
-      MODE_UPLOADER -> "uploader:\"$keyword\""
-      else -> keyword
+  val title =
+    remember(mode, keyword, category, urlBuilder.advanceSearch, appName) {
+      planListTitle(mode, keyword, category, urlBuilder.advanceSearch, appName)
     }
-  } else if (category == EhUtils.NONE && urlBuilder.advanceSearch == -1) {
-    val appNameStr = stringResource(R.string.app_name)
-    val homepageStr = stringResource(R.string.homepage)
-    when (mode) {
-      MODE_NORMAL -> if (appName) appNameStr else homepageStr
-      MODE_SUBSCRIPTION -> stringResource(R.string.subscription)
-      else -> null
+  return when (title) {
+    ListTitle.WHATS_HOT -> stringResource(R.string.whats_hot)
+    ListTitle.ALL_TIME -> stringResource(R.string.toplist_alltime)
+    ListTitle.PAST_YEAR -> stringResource(R.string.toplist_pastyear)
+    ListTitle.PAST_MONTH -> stringResource(R.string.toplist_pastmonth)
+    ListTitle.YESTERDAY -> stringResource(R.string.toplist_yesterday)
+    ListTitle.TAG -> {
+      val canTranslate =
+        Settings.showTagTranslations.value &&
+          EhTagDatabase.translatable &&
+          EhTagDatabase.initialized
+      wrapTagKeyword(checkNotNull(keyword), canTranslate)
     }
-  } else if (category.countOneBits() == 1) {
-    EhUtils.getCategory(category)
-  } else {
-    null
+    ListTitle.UPLOADER -> "uploader:\"$keyword\""
+    ListTitle.KEYWORD -> keyword
+    ListTitle.APP_NAME -> stringResource(R.string.app_name)
+    ListTitle.HOMEPAGE -> stringResource(R.string.homepage)
+    ListTitle.SUBSCRIPTION -> stringResource(R.string.subscription)
+    ListTitle.CATEGORY -> EhUtils.getCategory(category)
+    ListTitle.NONE -> null
   }
 }

@@ -129,6 +129,15 @@ pub fn build_envelope(request: &Request) -> ApiEnvelope<Navigation> {
     ApiEnvelope::ok(1, "catalogState", state)
 }
 
+/// How many pages a toplist has.
+pub const TOPLIST_PAGES: i32 = 200;
+
+/// Whether `page`, counted from one, is one of a toplist's pages.
+#[must_use]
+pub const fn valid_toplist_page(page: i32) -> bool {
+    page >= 1 && page <= TOPLIST_PAGES
+}
+
 /// Numeric search controls and toplist bounds. Operation codes are fixed by V1.
 /// Returns one scalar except op 7 (presence/value pairs for previous/next).
 ///
@@ -156,19 +165,19 @@ pub fn numbers(operation: i32, left: i32, right: i32) -> Result<Vec<i32>, &'stat
                 2 * i32::from(left > (right / 2).min(right.wrapping_sub(20)))
             }
         }
-        6 => i32::from((1..=200).contains(&left)),
+        6 => i32::from(valid_toplist_page(left)),
         7 => {
             let previous = left.wrapping_sub(1);
             let next = left.wrapping_add(1);
             return Ok(vec![
                 i32::from(previous > 0),
                 previous,
-                i32::from(next <= 200),
+                i32::from(next <= TOPLIST_PAGES),
                 next,
             ]);
         }
         8 => left.wrapping_add(1),
-        9 => 200,
+        9 => TOPLIST_PAGES,
         10 => i32::from(crate::quick_search::creation_allowed(left)),
         _ => return Err("Unknown catalog numeric operation"),
     };

@@ -2028,6 +2028,60 @@ recorded before its steps move.
   classes, 879 tests, 0 failures, also with `--rerun`), `spotlessCheck`
   and every bound lane.
 
+C5 slice 17: the gallery list's query runs in Rust.
+When the list's query changed, `GalleryListScreen.kt` remembered its
+category (unless none was set) and put its keyword in the search field: an
+uploader's quoted after `uploader:`, a tag's wrapped, any other as it is,
+and an empty field for a toplist or no keyword. The title came from the
+query in a fixed order: What's hot; a toplist's period (all time, past year,
+past month, yesterday) or none; a tag, an uploader or a keyword; the app
+name or "Homepage" on a plain home list, the subscriptions, otherwise a
+single category or none. A picked toplist was remembered, loaded and the
+sheet closed. A search kept the category, language and advanced options;
+it stayed in the subscriptions there, opened another list from a toplist or
+What's hot once the search bar had closed, and otherwise replaced the
+query and refreshed. The action buttons were shuffle (home, uploader and
+tag lists), refresh, go to and last page (not on What's hot). Shuffle loaded
+from a random place, refresh and a pulled list from the start. Go to asked
+a toplist for a page (rejecting a bad number or one outside 1 to 200) and
+other lists for a date; last page loaded a toplist's page 200 or the oldest
+galleries.
+- Contract: `eh_domain::screen::gallery_list` (V1, module `galleryList`),
+  stateless; a request may hold 16 KiB, as a toplist's keyword comes from an
+  address. Each request is a step with only the facts it reads: the list
+  mode, whether the keyword is empty, the toplist keyword for a toplist's
+  title, the category, the advanced search flags, whether the home list
+  takes the app name, and the entered or chosen page. The query, the search
+  field, the dialogs and the list stay on Android. The toplist page range
+  moved into `catalog_state::valid_toplist_page`, which the catalog's
+  numbers now use as well.
+- Android: `GalleryListController` runs the effects in order through
+  `ListQuerySteps`, which keeps the original's calls (the search field,
+  `Settings.recentToplist`, the query builder, the navigator, the range,
+  the page and date dialogs). The title and the action buttons are planned
+  once per query and worded on screen; tag translation stays on screen.
+- Tests: Rust (11; a wire table of 42 cases; coverage 117/117 lines, 8/8
+  functions; the catalog state follow-up 91/91 lines, 11/11 functions),
+  `GalleryListBridgeTest` (7) and `GalleryListControllerTest` (10). The
+  sixteen baselines and eleven tests without a capture recorded in the
+  slice 17 baselines, and the quick search tests, pass unchanged through
+  the host library. A negative check (two toplist titles swapped in Rust, a
+  picked toplist not remembered in the controller, an uploader left
+  unquoted on screen) failed the expected Rust, controller and screenshot
+  tests. Adds the JNI transport and symbol, a host JNI smoke step and a
+  coverage owner.
+- Failed attempts: the Rust test builders were `const fn`, which a request
+  holding a `String` cannot be; they are plain functions. The first wire
+  table capture lost rows because the long test output was cut in the
+  middle; it was taken again from a file.
+- Checks: full unit tests (160 classes, 896 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list,
+  the eighteen screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. `CatalogStateJniSmoke` is not in CI; run by hand against the
+  host library it passed (855 cases). Not run: CI, a release build, the
+  other two ABIs and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
