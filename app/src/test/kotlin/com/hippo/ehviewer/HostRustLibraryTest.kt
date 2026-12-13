@@ -8,14 +8,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Robolectric tests reach Rust as the app does: `Settings` reads and writes its DataStore file
  * through the host build of the library. Each test writes what it reads, because `Settings` and
- * Rust's cache outlive a test in the same sandbox.
+ * Rust's cache outlive a test in the same sandbox, which every test that reaches Rust shares.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [HOST_RUST_SDK], application = Application::class)
 class HostRustLibraryTest {
   @get:Rule internal val appContext = HostAppContext()
 

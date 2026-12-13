@@ -1163,6 +1163,22 @@ its state moves.
 - Limits: unlocking needs the system's biometric prompt, and relocking needs
   the activity paused and resumed past the delay, so neither has a baseline.
 
+C5 test infrastructure fix: tests that reach Rust share one Robolectric
+sandbox.
+- Failure: `508f86c5e` ran only `SecurityScreenScreenshotTest` before it was
+  committed. With the full suite, `HostRustLibraryTest` failed with
+  `UnsatisfiedLinkError` (the library was already loaded in another class
+  loader). The JVM lets one class loader load a native library, and
+  Robolectric gives each configuration, here legacy and native graphics, its
+  own sandbox and class loader.
+- Fix: `HostRustLibraryTest` runs on SDK 36 with native graphics, as the
+  screenshot gates do, so every test that reaches Rust shares one sandbox.
+  `HostAppContext` fails a test in another configuration with a message that
+  says why; `HostRustSandboxTest` (2) checks that it refuses legacy graphics
+  and SDK 35.
+- Checks: full unit tests (116 classes, 527 tests, 0 failures),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
