@@ -14,8 +14,9 @@ internal const val HOST_RUST_SDK = 36
 
 /**
  * Gives a Robolectric test the application context the app's objects read (`appCtx`), which App
- * Startup sets on a device. With it, `Settings` reaches Rust through the host build of the library
- * that `linkHostRustLibrary` puts on `java.library.path`.
+ * Startup sets on a device, and loads the host build of the library that `linkHostRustLibrary` puts
+ * on `java.library.path`, as `EhApplication` loads it on a device. With both, `Settings`, the
+ * cookie store and the session reach Rust.
  *
  * The JVM lets only one class loader load the library, and Robolectric gives each configuration a
  * sandbox with its own class loader. So every test that reaches Rust runs on SDK [HOST_RUST_SDK]
@@ -24,6 +25,7 @@ internal const val HOST_RUST_SDK = 36
 internal class HostAppContext : TestWatcher() {
   override fun starting(description: Description) {
     checkHostRustSandbox(description.displayName)
+    System.loadLibrary("ehviewer")
     ApplicationProvider.getApplicationContext<Application>().injectAsAppCtx()
   }
 }

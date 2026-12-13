@@ -1221,6 +1221,25 @@ and decides; the composable reports what happened and runs Rust's effects.
 - First attempt: the bridge test expected an envelope with neither payload nor
   error to fail the contract check, but the envelope decoder refuses it first.
 
+C5 slice 5 baselines: the `WebView` sign-in screen (`WebViewSignInScreen.kt`),
+recorded before its state moves.
+- `HostAppContext` also loads the host library, as `EhApplication` does on a
+  device: the session reads the cookie store through Rust before anything
+  reads `Settings`, which loaded it until now.
+- `WebViewSignInScreenScreenshotTest` renders the unchanged screen with the
+  real session controller through the host library, and a `WebView` version
+  set on Robolectric's `WebView`, which has none. Two baselines
+  (`app/src/test/screenshots/webviewsignin/`, compact and expanded) once the
+  sign-in attempt began.
+- Robolectric's `WebView` draws nothing, so the baselines show only the
+  surface. Each test also checks what the pixels cannot: the `WebView` is in
+  the view tree, it loaded the sign-in URL, JavaScript is on, and its
+  `User-Agent` is the mobile one Rust plans for that version.
+- Limits: the sign-in page, its loading states and the completion need a real
+  `WebView` and the site, so they have no baseline.
+- Checks: verifying again passed; full unit tests (119 classes, 538 tests, 0
+  failures), `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
