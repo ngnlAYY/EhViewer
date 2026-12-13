@@ -2,6 +2,7 @@ package com.hippo.ehviewer.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -42,6 +43,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.hippo.ehviewer.ui.theme.CustomMotionScheme
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.LocalGlobalDialogState
+import java.time.Duration
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.robolectric.Robolectric
@@ -63,12 +65,27 @@ internal val EXACT =
  */
 private const val SETTLE_MILLIS = 2_000L
 
-/** `createAndroidComposeRule` launches [ComponentActivity], which the app manifest lacks. */
+/** How long [RegisterHostActivity] runs the main looper on after the compose rule closed. */
+private val DRAIN: Duration = Duration.ofMillis(100)
+
+/**
+ * `createAndroidComposeRule` launches [ComponentActivity], which the app manifest lacks.
+ *
+ * Once the compose rule has closed the activity, this runs what is left on the main looper.
+ * Robolectric clears that looper between tests; when it dropped the message `AndroidUiDispatcher`
+ * posts for work the closing screen dispatched, the dispatcher waited for it forever, so no global
+ * snapshot write reached recomposition again in the sandbox and a later test class's paging list
+ * never left loading.
+ */
 internal class RegisterHostActivity : TestWatcher() {
   override fun starting(description: Description) {
     val app = ApplicationProvider.getApplicationContext<Application>()
     shadowOf(app.packageManager)
       .addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
+  }
+
+  override fun finished(description: Description) {
+    shadowOf(Looper.getMainLooper()).idleFor(DRAIN)
   }
 }
 
