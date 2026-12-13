@@ -88,6 +88,10 @@ tooling was selected at the start of C5: Roborazzi 1.81.0 on Robolectric 4.18.1
 Compose's test APIs, and compares every pixel with baselines recorded from the
 unchanged screen under `app/src/test/screenshots/`. `gradle.properties` turns
 verification on, so every `:app:testDefaultDebugUnitTest` run is the gate.
+Robolectric tests reach Rust as the app does: `linkHostRustLibrary` builds the
+library for the host JVM and puts it on the unit tests' `java.library.path`,
+and `HostAppContext` gives them the `appCtx` App Startup sets on a device, so a
+screen that reads `Settings` renders against the real preference files.
 
 ## Original F0–F8 plan (ADR 0008, re-sequenced by ADR 0009)
 

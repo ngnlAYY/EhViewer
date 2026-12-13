@@ -319,6 +319,35 @@ ksp {
   arg("compose-destinations.codeGenPackageName", "com.hippo.ehviewer.ui")
 }
 
+// The Rust library built for the host JVM, so Robolectric tests reach Rust where the app does
+// (Settings, ADR 0009). Cargo decides what to rebuild, so the task always runs; the linked library
+// is an input of the unit tests.
+val hostRustLibrary = layout.buildDirectory.file("host-rust/libehviewer.so")
+val linkHostRustLibrary by
+  tasks.registering(Exec::class) {
+    description = "Builds and links the Rust library for the host JVM."
+    val rustDir = file("src/main/rust")
+    val library = hostRustLibrary.get().asFile
+    workingDir = rustDir
+    outputs.file(library)
+    outputs.upToDateWhen { false }
+    commandLine(
+      "sh",
+      "-c",
+      "cargo build --package ehviewer_rust --features jvm && " +
+        "mkdir -p \"\$1\" && cc -shared -o \"\$2\" -Wl,--whole-archive " +
+        "target/debug/libehviewer_rust.a -Wl,--no-whole-archive -ldl -lpthread -lm",
+      "link-host-rust",
+      library.parentFile.absolutePath,
+      library.absolutePath,
+    )
+  }
+
+tasks.withType<Test>().configureEach {
+  inputs.files(linkHostRustLibrary).withPropertyName("hostRustLibrary")
+  systemProperty("java.library.path", hostRustLibrary.get().asFile.parentFile.absolutePath)
+}
+
 aboutLibraries {
   collect {
     includePlatform = false

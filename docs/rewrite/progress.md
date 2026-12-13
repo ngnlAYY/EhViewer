@@ -1137,6 +1137,21 @@ a search; now it renders the view Rust returns and runs Rust's effects.
   `CompletableDeferred(null)` made a deferred with no parent rather than one
   completed with `null`.
 
+C5 test infrastructure: Robolectric tests load the host build of the Rust
+library.
+- `app/build.gradle.kts`: `linkHostRustLibrary` runs `cargo build --package
+  ehviewer_rust --features jvm` and links `build/host-rust/libehviewer.so`, as
+  the host JNI smoke steps do. Every unit test task depends on it, takes the
+  library as an input, and has it on `java.library.path`. Cargo decides what to
+  rebuild, so the task always runs.
+- `HostAppContext` (a test rule) gives a test the `appCtx` that App Startup
+  sets on a device. With both, `Settings` reads and writes its DataStore file
+  through Rust in a host test. Most C5 screens read `Settings` while
+  composing, so this unblocks their screenshot gates.
+- `HostRustLibraryTest` (2) writes and reads a preference through Rust in two
+  tests of one sandbox: `Settings` and Rust's cache outlive a test, so each
+  test writes what it reads.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
