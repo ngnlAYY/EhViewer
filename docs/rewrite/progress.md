@@ -1697,6 +1697,49 @@ recorded before its state moves.
   full unit tests (143 classes, 725 tests, 0 failures, also with
   `--rerun`), `spotlessCheck` and every bound lane.
 
+C5 slice 12: the download location's steps run in Rust. `DownloadScreen.kt`
+removed the default download directory when the location row was tapped
+if it was empty; when it held files, a warning offered a new location, or a
+reset to the default directory if the location was elsewhere. Otherwise the
+system picker opened; without one, Android before 10 asked for storage
+access and used the app directory, and anything else said the location was
+unavailable. A picked tree became the location once it proved a writable
+directory.
+- Contract: `eh_domain::screen::download` (V1, module `downloadScreen`),
+  stateless; a request may hold 1 KiB. Each request carries the facts its
+  step reads: whether the default directory was kept, whether the location
+  is that directory, whether Android is older than 10, whether access was
+  granted, whether the picker returned a tree, and whether a directory
+  became the location.
+- Android: `DownloadLocationController` runs the effects through
+  `DownloadLocationSources` (the default directory, the document
+  permissions, storage access, and the tree and app directory checks, moved
+  unchanged) and the warning dialog. The warning's reset still runs as its
+  button is clicked, before the warning closes, and still goes back to the
+  default directory the tap found. The other rows stay preference bindings
+  that `Settings` backs. Failures are now logged under the tag
+  `DownloadScreen` instead of the running coroutine's class name.
+- Tests: Rust (8; a wire table of 20 cases; coverage 44/44 lines, 5/5
+  functions), `DownloadScreenBridgeTest` (6) and
+  `DownloadLocationControllerTest` (9). The seven baselines and six tests
+  without a capture recorded before the move pass unchanged, with the app's
+  sources. One baseline recorded after it, with fake sources: a picked tree
+  becomes the location. Two tests without a capture: Android before 10
+  without a picker uses the app directory once allowed, and says the
+  location is unavailable without access. A negative check (no permission
+  release on reset in Rust, the reset offered at the default in the
+  controller, the warning's buttons swapped on screen) failed the expected
+  Rust, controller and screenshot tests. Adds the JNI transport and symbol,
+  a host JNI smoke step and a coverage owner.
+- Failed attempt: the first format check failed because the new `mod` line
+  in `jvm.rs` was not in rustfmt's order; `rustfmt` fixed it.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (145 classes, 743 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the thirteen
+  screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
+  run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

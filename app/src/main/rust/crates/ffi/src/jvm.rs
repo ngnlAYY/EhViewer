@@ -17,6 +17,7 @@ mod database_file;
 mod display_rules;
 mod download_files;
 mod download_metadata;
+mod download_screen;
 mod download_startup;
 mod eh_database;
 mod eh_screen;

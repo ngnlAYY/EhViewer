@@ -101,6 +101,11 @@ inventory](ui-parity.md) governs every screen.
   11): the log dump, the database export and import once a document is
   picked, and the favourites backup's pages, count and messages. Android
   keeps the pickers, the files, `EhDB`, the site requests and the delay.
+- `eh_domain::screen::download` runs the download location's steps (C5
+  slice 12): removing an empty default directory, the not-empty warning and
+  its reset, the picker, the app directory fallback before Android 10, and
+  the unavailable snackbar. Android keeps the files, the document
+  permissions and the picker.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -125,7 +130,7 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   (moved in slice 10: check, offer, backup, download and install; the startup
   check moves with `MainActivity`),
   `AdvancedScreen` (moved in slice 11: database export and import,
-  logcat, the favourites backup loop), `DownloadScreen` (the download location chooser),
+  logcat, the favourites backup loop), `DownloadScreen` (moved in slice 12: the download location chooser),
   `AvatarIcon` (image limits), `ReaderScreen` (gallery source, archive
   password, first-run overlay) and `PageActions` (share, copy, save).
 - Large screens, split: `GalleryListScreen` (quick searches, the list

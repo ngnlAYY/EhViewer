@@ -6,6 +6,7 @@
 
 pub mod about;
 pub mod advanced;
+pub mod download;
 pub mod eh_settings;
 pub mod filter;
 pub mod history;

@@ -33,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import okio.Path
 import okio.Path.Companion.toOkioPath
 import okio.Path.Companion.toPath
 import org.junit.After
@@ -52,13 +53,16 @@ private const val SCREENSHOTS = "src/test/screenshots/download"
  * Screenshot gate for [DownloadScreen] (ADR 0009: render-only refactors keep pixels and
  * interactions), rendered by [ScreenshotHost].
  *
- * The baselines were recorded before the screen's state moved to Rust. `Settings` is the host
- * build's: each test writes the download location and the preferences the screen shows, and they
- * are put back afterwards; the media scan switch is left alone, as changing it writes or removes a
- * `.nomedia` file in the download location. The location picker is a registry that answers at once,
- * or finds no picker. The default download directory is Robolectric's external storage, a temporary
- * directory, which only the tests that need it mount and fill. The default directory's path is
- * random, so the screens that show it are checked without a capture.
+ * The baselines with the app's sources were recorded before the screen's state moved to Rust. A
+ * picked tree that works needs a documents provider, and the app directory fallback needs Android
+ * before 10, which the host lacks, so those steps were recorded after the move, with fake sources.
+ * `Settings` is the host build's: each test writes the download location and the preferences the
+ * screen shows, and they are put back afterwards; the media scan switch is left alone, as changing
+ * it writes or removes a `.nomedia` file in the download location. The location picker is a
+ * registry that answers at once, or finds no picker. The default download directory is
+ * Robolectric's external storage, a temporary directory, which only the tests that need it mount
+ * and fill. The default directory's path is random, so the screens that show it are checked without
+ * a capture.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -99,6 +103,40 @@ class DownloadScreenScreenshotTest {
   private val launched = CopyOnWriteArrayList<String>()
   private var picked: Uri? = null
   private var pickerMissing = false
+
+  /** The steps the fake sources ran; the row's job runs them on another thread. */
+  private val steps = CopyOnWriteArrayList<String>()
+  private var legacy = false
+  private var granted = false
+
+  private val fakeSources =
+    object : DownloadLocationSources<Uri> {
+      override val legacyStorage
+        get() = legacy
+
+      override fun defaultDirectory(): Path? = null
+
+      override fun removeIfEmpty(directory: Path) = error("No default directory")
+
+      override fun releasePermissions() {
+        steps += "release"
+      }
+
+      override suspend fun requestStoragePermission(): Boolean {
+        steps += "ask"
+        return granted
+      }
+
+      override suspend fun treeDirectory(tree: Uri): Path {
+        steps += "tree ${tree.lastPathSegment}"
+        return PICKED_LOCATION.toPath()
+      }
+
+      override suspend fun appDirectory(): Path {
+        steps += "app"
+        return APP_LOCATION.toPath()
+      }
+    }
 
   /** The files a test put in the default download directory. */
   private val created = mutableListOf<File>()
@@ -205,6 +243,16 @@ class DownloadScreenScreenshotTest {
     runBlocking { write(prefs) }
     useLocation(location)
     host.show(LocalActivityResultRegistryOwner provides registryOwner) {
+      DownloadScreen(EmptyDestinationsNavigator)
+    }
+  }
+
+  private fun showWithFakes() {
+    useLocation(FIXED_LOCATION)
+    host.show(
+      LocalActivityResultRegistryOwner provides registryOwner,
+      LocalDownloadLocationSources provides { fakeSources },
+    ) {
       DownloadScreen(EmptyDestinationsNavigator)
     }
   }
@@ -366,9 +414,52 @@ class DownloadScreenScreenshotTest {
     assertTrue(composeRule.onAllNodesWithText(FIXED_LOCATION).fetchSemanticsNodes().isNotEmpty())
   }
 
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactTreeUsed() {
+    picked = PICKED_TREE
+    showWithFakes()
+    tapLocation()
+    awaitText(PICKED_LOCATION)
+    host.capture("compact_tree_used")
+    assertEquals(listOf("tree primary:Comics"), steps.toList())
+    assertEquals(PICKED_LOCATION.toPath(), downloadLocation)
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun oldAndroidWithoutAPickerUsesTheAppDirectoryOnceAllowed() {
+    pickerMissing = true
+    legacy = true
+    granted = true
+    showWithFakes()
+    tapLocation()
+    awaitText(APP_LOCATION)
+    assertEquals(listOf("ask", "app"), steps.toList())
+    composeRule
+      .onNodeWithText(text(R.string.settings_download_cant_get_download_location))
+      .assertDoesNotExist()
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun oldAndroidWithoutStorageAccessIsUnavailable() {
+    pickerMissing = true
+    legacy = true
+    showWithFakes()
+    tapLocation()
+    awaitText(text(R.string.settings_download_cant_get_download_location))
+    assertEquals(listOf("ask"), steps.toList())
+    assertEquals(FIXED_LOCATION.toPath(), downloadLocation)
+  }
+
   private companion object {
     const val TIMEOUT = 5_000L
     const val FIXED_LOCATION = "/storage/emulated/0/EhViewer"
+    const val PICKED_LOCATION = "/storage/emulated/0/Comics"
+    const val APP_LOCATION = "/storage/emulated/0/Download/EhViewer"
+    val PICKED_TREE: Uri =
+      Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AComics")
     val TREE: Uri =
       Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AEhViewer")
   }
