@@ -334,6 +334,32 @@ fn metadata_body(request: &GalleryRequest) -> String {
         ("namespace", json!(1)),
     ])
 }
+/// The navigation URL `EhUrl` builds for `kind` with `index` 0, for the
+/// exchanges `crate::exchange` plans.
+pub(crate) fn gallery_url(site: GallerySite, kind: RequestKind, gid: i64, token: &str) -> String {
+    let request = GalleryRequest {
+        version: API_VERSION,
+        site,
+        kind,
+        gid,
+        token: token.to_owned(),
+        index: 0,
+        all_comments: false,
+        nl: None,
+        url: None,
+        comment: None,
+        comment_id: None,
+        rating: 0.0,
+        show_key: None,
+        previous_token: None,
+        identities: Vec::new(),
+        vote: 0,
+        tags: String::new(),
+        key: None,
+        wiki_tag_utf16: None,
+    };
+    navigation_url(&request, &format!("https://{}", site.host()))
+}
 fn navigation_url(request: &GalleryRequest, origin: &str) -> String {
     match request.kind {
         RequestKind::DetailUrl => detail_url(

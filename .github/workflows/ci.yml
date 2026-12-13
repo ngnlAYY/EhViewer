@@ -246,6 +246,15 @@ jobs:
             com.hippo.ehviewer.bridge.http.HttpDefaultsBridgeKt \
             target/jni-probe/libehviewer-host.so crates/net/test_data/http_defaults_wire.tsv
 
+      - name: Exchange Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/ExchangeJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.http.ExchangeBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/net/test_data/exchange_wire.tsv
+
       - name: Preferences Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

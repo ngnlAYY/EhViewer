@@ -1,5 +1,3 @@
-@file:OptIn(InternalAPI::class)
-
 package com.hippo.ehviewer.ktor
 
 import com.hippo.ehviewer.bridge.http.HttpDefaultsBridgeTest.Companion.DESKTOP
@@ -9,10 +7,6 @@ import com.hippo.ehviewer.bridge.http.HttpDefaultsWire
 import com.hippo.ehviewer.bridge.http.planTimeouts
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.HttpClientEngineBase
-import io.ktor.client.engine.HttpClientEngineCapability
-import io.ktor.client.engine.HttpClientEngineConfig
-import io.ktor.client.engine.callContext
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.HttpTimeoutConfig
@@ -20,23 +14,15 @@ import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
-import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpProtocolVersion
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.parametersOf
 import io.ktor.http.userAgent
 import io.ktor.util.appendIfNameAbsent
-import io.ktor.util.date.GMTDate
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.InternalAPI
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
@@ -47,25 +33,6 @@ import kotlinx.coroutines.runBlocking
  * reaches the engine: every header in order and the timeouts.
  */
 class RequestDefaultsParityTest {
-  private class CaptureEngine : HttpClientEngineBase("capture") {
-    override val config = HttpClientEngineConfig()
-    override val supportedCapabilities: Set<HttpClientEngineCapability<*>> =
-      setOf(HttpTimeoutCapability)
-    val requests = mutableListOf<HttpRequestData>()
-
-    override suspend fun execute(data: HttpRequestData): HttpResponseData {
-      requests += data
-      return HttpResponseData(
-        HttpStatusCode.OK,
-        GMTDate(),
-        Headers.Empty,
-        HttpProtocolVersion.HTTP_1_1,
-        ByteReadChannel.Empty,
-        callContext(),
-      )
-    }
-  }
-
   /** What `configureCommon` installed before C4 slice 3, apart from the cookie plugin. */
   private fun HttpClientConfig<*>.legacy(desktopSite: Boolean) {
     val webViewVersion = WEB_VIEW.substringBefore('.')

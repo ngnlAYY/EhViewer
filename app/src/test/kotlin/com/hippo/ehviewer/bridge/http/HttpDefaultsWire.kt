@@ -1,36 +1,15 @@
 package com.hippo.ehviewer.bridge.http
 
-import com.hippo.ehviewer.bridge.decodeHex
-import java.io.File
-import java.nio.ByteBuffer
+import com.hippo.ehviewer.bridge.WireTable
 
-/**
- * `crates/net/test_data/http_defaults_wire.tsv`: the requests the Kotlin tests send, by name, with
- * the Rust envelope for each. The Rust tests check every line against `eh_net::http_defaults`.
- */
+/** `crates/net/test_data/http_defaults_wire.tsv`, checked by the `eh_net::http_defaults` tests. */
 internal object HttpDefaultsWire {
-  private class Case(val name: String, val request: String, val response: String)
-
-  private val cases =
-    File("src/main/rust/crates/net/test_data/http_defaults_wire.tsv")
-      .readLines()
-      .filter { it.isNotEmpty() }
-      .map { line -> line.split('\t').let { Case(it[0], it[1], it[2]) } }
+  private val table = WireTable("http_defaults_wire")
 
   val names: List<String>
-    get() = cases.map { it.name }
+    get() = table.names
 
-  fun request(name: String): String = cases.single { it.name == name }.request
+  fun request(name: String): String = table.request(name)
 
-  private fun ByteArray.hex() =
-    joinToString(separator = "") { it.toUByte().toString(16).padStart(2, '0') }
-
-  /** Rust's envelope for exactly these request bytes; a request the table lacks fails. */
-  fun nativeCall(buffer: ByteBuffer, size: Int): ByteArray {
-    val hex = ByteArray(size).also { buffer.get(it) }.hex()
-    val case = checkNotNull(cases.firstOrNull { it.request == hex }) { "No Rust answer for $hex" }
-    return case.response.decodeHex()
-  }
-
-  val plan: (HttpDefaultsRequest) -> HttpDefaultsPlan = { planHttpDefaults(it, ::nativeCall) }
+  val plan: (HttpDefaultsRequest) -> HttpDefaultsPlan = { planHttpDefaults(it, table::nativeCall) }
 }

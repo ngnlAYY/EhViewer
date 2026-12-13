@@ -213,7 +213,7 @@
         "call": "openBrowser(EhUrl.URL_REGISTER)",
         "source": {
           "anchor": "const val URL_REGISTER",
-          "line": 43,
+          "line": 42,
           "path": "app/src/main/kotlin/com/hippo/ehviewer/client/EhUrl.kt"
         },
         "url": "https://forums.e-hentai.org/index.php?act=Reg&CODE=00"
@@ -731,8 +731,8 @@
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/client/EhUrl.kt",
-      "sha256": "6414e5a6b198479bf7573fc47cc10fd9baeda674aeda69ca6070a00e8b7357b8",
-      "size_bytes": 5787
+      "sha256": "b3edd3e55063851013a1bcd23db94aab8ed48a87b67031ad48a1c5f14fe89481",
+      "size_bytes": 4791
     },
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/Theme.kt",

@@ -35,6 +35,9 @@ inventory](ui-parity.md) governs every screen.
 - `eh_net::http_defaults` plans the client's request headers (`Accept`,
   `Accept-Language`, `User-Agent`), `WebView`'s `User-Agent` and the
   timeouts; `EhRequestDefaults` applies them (C4 slice 3).
+- `eh_net::exchange` plans every request `EhEngine` sent outside the gallery
+  API, including sign-in with Kotlin-filled credentials; `exchangeRequest`
+  executes the plans (C4 slice 4).
 
 ## Ordered slices (ADR 0009)
 

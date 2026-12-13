@@ -352,3 +352,28 @@ fn cbor_contract_and_uri_alphabets_are_stable() {
     assert_eq!(encode(":@!$&'()*+,;=-._~", true), ":@!$&'()*+,;=-._~");
     assert_eq!(encode("中文", false), "%E4%B8%AD%E6%96%87");
 }
+
+#[test]
+fn gallery_urls_are_the_navigation_urls_at_index_zero() {
+    for (site, origin) in [
+        (GallerySite::Public, "https://e-hentai.org"),
+        (GallerySite::ExHentai, "https://exhentai.org"),
+    ] {
+        assert_eq!(
+            gallery_url(site, RequestKind::DetailUrl, 12, "a b"),
+            format!("{origin}/g/12/a%20b")
+        );
+        assert_eq!(
+            gallery_url(site, RequestKind::MpvUrl, 12, "abc"),
+            format!("{origin}/mpv/12/abc")
+        );
+        assert_eq!(
+            gallery_url(site, RequestKind::TorrentUrl, 12, "a b"),
+            format!("{origin}/gallerytorrents.php?gid=12&t=a+b")
+        );
+        assert_eq!(
+            gallery_url(site, RequestKind::AddFavoritesUrl, 12, "abc"),
+            format!("{origin}/gallerypopups.php?gid=12&t=abc&act=addfav")
+        );
+    }
+}

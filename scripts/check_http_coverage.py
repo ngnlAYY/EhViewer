@@ -9,7 +9,10 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from scripts.check_p3_coverage import main
 
-OWNERS = (("eh_net", "http_defaults", "crates/net/src/http_defaults.rs"),)
+OWNERS = (
+    ("eh_net", "exchange", "crates/net/src/exchange.rs"),
+    ("eh_net", "http_defaults", "crates/net/src/http_defaults.rs"),
+)
 
 if __name__ == "__main__":
     main(OWNERS, "http")

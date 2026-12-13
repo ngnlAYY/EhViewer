@@ -725,6 +725,60 @@ this run):
   the "Desktop site" setting, a speed-tracked download and `Set-Cookie`
   handling beyond what this list load received.
 
+C4 slice 4: Rust plans the requests `EhEngine` still built itself.
+`eh_net::exchange` plans 18 kinds, one per request: the method, URL,
+`Referer`, `Origin`, form fields, whether to follow redirects, and how many
+attempts to make. The kinds are:
+- reads of a given URL: the list, detail, preview, favorites and reader pages,
+  and the profile page;
+- the multi-page viewer, the torrent and favorite-note popups, and the home,
+  funds, news, forums and `uconfig.php` pages;
+- sign-in and the quota reset;
+- the original-image request, which does not follow redirects;
+- the page read after a comment, at the response's `Location` or else the
+  gallery URL.
+
+The settings page plans two attempts on exhentai and one on e-hentai, as the
+old retry did. The sign-in form marks the user name and password fields, and
+Kotlin fills them, so credentials never reach Rust (the gallery API's
+`apikey` already works this way). URLs that `EhUrl` got from
+`gallery::request` come from the same code through `gallery_url`, which has
+its own test.
+
+Android side:
+- `exchangeRequest` prepares a plan on the client that follows redirects or the
+  one that does not, and `applyExchangePlan` sets what `ehRequest` set.
+- `EhEngine` calls it for those 18 requests. The gallery API requests were
+  already Rust plans, and parsing and failure handling are unchanged.
+- `eh_ffi` adds `nativeExchangeV1` (1 MiB request, 4 MiB response).
+- `EhUrl` loses the members only those requests used.
+- The response decisions (the `bounce_login.php` check, the original image's
+  `Location` outcome) and the torrent key's signed-in check stay in Kotlin
+  for the next slice. So do `SpiderDen`, `EhTagDatabase` and `AppUpdater`'s
+  requests, which belong to C6 to C8.
+
+Evidence:
+- Rust: 9 `exchange` tests and one `gallery_url` test.
+  `crates/net/test_data/exchange_wire.tsv` holds 22 requests and Rust's
+  envelopes. `check_http_coverage.py` adds the owner (94/94 lines, 7/7
+  functions), and `gallery::request` stays at 288/288 and 23/23 under
+  `check_p1_coverage.py`. `cargo test -p eh_net` passes (229).
+- Host JNI smoke test (new, with a CI step): all 22 lines match the real
+  library, and malformed and oversized requests throw. The symbol list
+  matches.
+- Kotlin: `ExchangeBridgeTest` (request encoding, plans, credential filling,
+  envelope checks) and `ExchangeParityTest`, 6 tests. The parity test builds
+  each of the 22 requests as `EhEngine` did before (copied from `eb7dba8ee`)
+  and from the Rust plan, through an engine that captures them. It compares
+  the method, URL, every header in order, the form and the redirect choice.
+  The capture engine and the wire table reader are now shared test helpers.
+- Full `:app:testDefaultDebugUnitTest` (445 tests), `spotlessCheck`, the
+  androidTest compile and the arm64 debug APK pass.
+- Clippy (Rust core, `eh_ffi` with `jvm`, `aarch64-linux-android`), rustdoc,
+  rustfmt and the bound source lanes pass.
+Not run: CI, a device run (it needs permission), the three-ABI APK and the
+release build.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

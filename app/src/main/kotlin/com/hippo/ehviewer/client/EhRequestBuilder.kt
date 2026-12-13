@@ -18,11 +18,15 @@ package com.hippo.ehviewer.client
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhApplication.Companion.ktorClient
 import com.hippo.ehviewer.EhApplication.Companion.noRedirectKtorClient
+import com.hippo.ehviewer.bridge.http.ExchangeMethod
+import com.hippo.ehviewer.bridge.http.ExchangePlan
+import com.hippo.ehviewer.bridge.http.value
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
+import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.HttpStatement
 import io.ktor.http.ContentType
@@ -70,6 +74,36 @@ suspend inline fun noRedirectEhRequest(
       apply(builder)
     }
     .also { logcat("EhRequest") { "Prepared no-redirect request" } }
+
+/**
+ * Prepares the request `eh_net::exchange` planned, on the client that follows redirects or on the
+ * one that does not. The sign-in credentials fill the form fields marked for them.
+ */
+internal suspend fun exchangeRequest(
+  plan: ExchangePlan,
+  username: String? = null,
+  password: String? = null,
+) =
+  (if (plan.followRedirects) ktorClient else noRedirectKtorClient)
+    .prepareRequest { applyExchangePlan(plan, username, password) }
+    .also {
+      logcat("EhRequest") {
+        if (plan.followRedirects) "Prepared request" else "Prepared no-redirect request"
+      }
+    }
+
+/** The URL, `Referer`, `Origin` and form of [plan], as `ehRequest` set them. */
+internal fun HttpRequestBuilder.applyExchangePlan(
+  plan: ExchangePlan,
+  username: String? = null,
+  password: String? = null,
+) {
+  url(plan.url)
+  applyEhConfig(plan.referer, plan.origin)
+  if (plan.method == ExchangeMethod.POST) {
+    formBody { plan.form.forEach { append(it.name, it.value(username, password)) } }
+  }
+}
 
 suspend inline fun <T> HttpStatement.executeSafely(
   crossinline block: suspend (response: HttpResponse) -> T

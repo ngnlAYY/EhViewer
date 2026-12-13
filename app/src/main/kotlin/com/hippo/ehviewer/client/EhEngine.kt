@@ -50,6 +50,7 @@ import com.hippo.ehviewer.bridge.gallery.GalleryRequestKind
 import com.hippo.ehviewer.bridge.gallery.GalleryUrlSite
 import com.hippo.ehviewer.bridge.gallery.applyGalleryRequestPlan
 import com.hippo.ehviewer.bridge.gallery.applyLocalFavoriteOverlay
+import com.hippo.ehviewer.bridge.gallery.galleryRequestSite
 import com.hippo.ehviewer.bridge.gallery.inferGalleryLanguage
 import com.hippo.ehviewer.bridge.gallery.needsGalleryMetadata
 import com.hippo.ehviewer.bridge.gallery.planFavoriteMutation
@@ -58,6 +59,9 @@ import com.hippo.ehviewer.bridge.gallery.planGalleryArchiveRequest
 import com.hippo.ehviewer.bridge.gallery.planGalleryMetadataPolicy
 import com.hippo.ehviewer.bridge.gallery.planGalleryRequest
 import com.hippo.ehviewer.bridge.gallery.toRequestWaves
+import com.hippo.ehviewer.bridge.http.ExchangeKind
+import com.hippo.ehviewer.bridge.http.ExchangeRequest
+import com.hippo.ehviewer.bridge.http.planExchange
 import com.hippo.ehviewer.bridge.toLegacyError
 import com.hippo.ehviewer.bridge.toRustError
 import com.hippo.ehviewer.client.data.fillInfo
@@ -267,12 +271,40 @@ private suspend inline fun <T> HttpStatement.fetchUsingAsByteBuffer(
   }
 }
 
+/** Plans one exchange for the gallery site setting and prepares it. */
+private suspend fun exchange(
+  kind: ExchangeKind,
+  url: String? = null,
+  gid: Long = 0,
+  token: String = "",
+  referer: String? = null,
+  location: String? = null,
+  site: GalleryUrlSite = EhUrl.requestSite,
+  username: String? = null,
+  password: String? = null,
+) =
+  exchangeRequest(
+    planExchange(
+      ExchangeRequest(
+        kind = kind,
+        site = site,
+        url = url,
+        referer = referer,
+        location = location,
+        gid = gid,
+        token = token,
+      )
+    ),
+    username,
+    password,
+  )
+
 object EhEngine {
   suspend fun getOriginalImageUrl(
     url: String,
     referer: String?,
   ) =
-    noRedirectEhRequest(url, referer).executeSafely { response ->
+    exchange(ExchangeKind.ORIGINAL_IMAGE, url = url, referer = referer).executeSafely { response ->
       val location =
         response.headers["Location"]
           ?: run {
@@ -287,7 +319,7 @@ object EhEngine {
     gid: Long,
     token: String,
   ): List<String> {
-    val request = ehRequest(EhUrl.getGalleryMultiPageViewerUrl(gid, token), EhUrl.referer)
+    val request = exchange(ExchangeKind.MULTI_PAGE_VIEWER, gid = gid, token = token)
     return request.fetchUsingAsByteBuffer(GalleryMultiPageViewerPTokenParser::parseV1)
   }
 
@@ -295,14 +327,13 @@ object EhEngine {
     gid: Long,
     token: String,
   ): TorrentResult {
-    val url = EhUrl.getTorrentUrl(gid, token)
-    val referer = EhUrl.getGalleryDetailUrl(gid, token)
-    return ehRequest(url, referer).fetchUsingAsByteBuffer(TorrentParser::parse)
+    return exchange(ExchangeKind.TORRENT_LIST, gid = gid, token = token)
+      .fetchUsingAsByteBuffer(TorrentParser::parse)
   }
 
   suspend fun getTorrentKey() =
     EhCookieStore.getUserId()?.let { id ->
-      val key = ehRequest(EhUrl.URL_HOME).fetchUsingAsByteBuffer(HomeParser::parseTorrentKey)
+      val key = exchange(ExchangeKind.HOME).fetchUsingAsByteBuffer(HomeParser::parseTorrentKey)
       "${id}x$key"
     }
 
@@ -323,38 +354,36 @@ object EhEngine {
 
   suspend fun getImageLimits() =
     parZip(
-      { ehRequest(EhUrl.URL_HOME).fetchUsingAsByteBuffer(HomeParser::parse) },
+      { exchange(ExchangeKind.HOME).fetchUsingAsByteBuffer(HomeParser::parse) },
       { getFunds() },
       { limits, funds -> HomeParser.Result(limits, funds) },
     )
 
   private suspend fun getFunds() =
-    ehRequest(EhUrl.URL_FUNDS).fetchUsingAsByteBuffer(HomeParser::parseFunds)
+    exchange(ExchangeKind.FUNDS).fetchUsingAsByteBuffer(HomeParser::parseFunds)
 
   suspend fun getNews(parse: Boolean) =
-    ehRequest(EhUrl.URL_NEWS, EhUrl.REFERER_E).fetchUsingAsByteBuffer {
+    exchange(ExchangeKind.NEWS).fetchUsingAsByteBuffer {
       if (parse) EventPaneParser.parse(this) else null
     }
 
   suspend fun getProfile(): ProfileParser.Result {
-    val url = ehRequest(EhUrl.URL_FORUMS).fetchUsingAsByteBuffer(ProfileParser::parseProfileUrl)
-    return ehRequest(url, EhUrl.URL_FORUMS).fetchUsingAsByteBuffer(ProfileParser::parse)
+    val url = exchange(ExchangeKind.FORUMS).fetchUsingAsByteBuffer(ProfileParser::parseProfileUrl)
+    return exchange(ExchangeKind.PROFILE, url = url).fetchUsingAsByteBuffer(ProfileParser::parse)
   }
 
   suspend fun getUConfig(gallerySite: Int) {
-    val url = EhUrl.getUConfigUrl(gallerySite)
-    runSuspendCatching {
-      ehRequest(url).fetchUsingAsByteBuffer(UserConfigParser::parse)
-    }
-      .onFailure { throwable ->
-        // It may get redirected when accessing ex for the first time
-        if (url == EhUrl.URL_UCONFIG_EX) {
-          logcat(throwable)
-          ehRequest(url).fetchUsingAsByteBuffer(UserConfigParser::parse)
-        } else {
-          throw throwable
-        }
+    val site = galleryRequestSite(gallerySite)
+    val plan = planExchange(ExchangeRequest(kind = ExchangeKind.USER_CONFIG, site = site))
+    // Every attempt but the last logs its failure: exhentai may redirect on the first visit.
+    repeat(plan.attempts - 1) {
+      val attempt = runSuspendCatching {
+        exchangeRequest(plan).fetchUsingAsByteBuffer(UserConfigParser::parse)
       }
+      if (attempt.isSuccess) return
+      attempt.onFailure { logcat(it) }
+    }
+    exchangeRequest(plan).fetchUsingAsByteBuffer(UserConfigParser::parse)
   }
 
   suspend fun getGalleryPage(
@@ -362,58 +391,48 @@ object EhEngine {
     gid: Long,
     token: String,
   ): GalleryPageParser.Result {
-    val referer = EhUrl.getGalleryDetailUrl(gid, token)
-    val request = ehRequest(url, referer)
+    val request = exchange(ExchangeKind.GALLERY_PAGE, url = url, gid = gid, token = token)
     return request.fetchUsingAsByteBuffer(GalleryPageParser::parseV1)
   }
 
   suspend fun getGalleryList(url: String) =
-    ehRequest(url, EhUrl.referer)
+    exchange(ExchangeKind.GALLERY_LIST, url = url)
       .fetchUsingAsByteBuffer(GalleryListParser::parse)
       .apply { galleryInfoList.fillInfo(url, true) }
       .takeUnless { it.galleryInfoList.isEmpty() } ?: GalleryListParser.emptyResult
 
   suspend fun getGalleryDetail(url: String) =
-    ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryDetailParser::parse).run {
-      event?.let {
-        Settings.lastDawnDays = today
-        showEventNotification(it)
+    exchange(ExchangeKind.GALLERY_DETAIL, url = url)
+      .fetchUsingAsByteBuffer(GalleryDetailParser::parse)
+      .run {
+        event?.let {
+          Settings.lastDawnDays = today
+          showEventNotification(it)
+        }
+        detail.apply {
+          // Fill info for database
+          fillInfo()
+          filterComments()
+        }
       }
-      detail.apply {
-        // Fill info for database
-        fillInfo()
-        filterComments()
-      }
-    }
 
   suspend fun getPreviewList(url: String) =
-    ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(GalleryDetailParser::parsePreviews)
+    exchange(ExchangeKind.PREVIEWS, url = url)
+      .fetchUsingAsByteBuffer(GalleryDetailParser::parsePreviews)
 
   suspend fun getFavorites(url: String) =
-    ehRequest(url, EhUrl.referer).fetchUsingAsByteBuffer(FavoritesParser::parse).apply {
-      galleryInfoList.fillInfo(url)
-    }
+    exchange(ExchangeKind.FAVORITES, url = url)
+      .fetchUsingAsByteBuffer(FavoritesParser::parse)
+      .apply {
+        galleryInfoList.fillInfo(url)
+      }
 
   suspend fun signIn(
     username: String,
     password: String,
-  ): String {
-    val referer = "https://forums.e-hentai.org/index.php?act=Login&CODE=00"
-    val url = EhUrl.API_SIGN_IN
-    val origin = "https://forums.e-hentai.org"
-    val request =
-      ehRequest(url, referer, origin) {
-        formBody {
-          append("referer", referer)
-          append("b", "")
-          append("bt", "")
-          append("UserName", username)
-          append("PassWord", password)
-          append("CookieDate", "1")
-        }
-      }
-    return request.fetchUsingAsByteBuffer(SignInParser::parseV1)
-  }
+  ): String =
+    exchange(ExchangeKind.SIGN_IN, username = username, password = password)
+      .fetchUsingAsByteBuffer(SignInParser::parseV1)
 
   suspend fun commentGallery(
     url: String,
@@ -434,8 +453,8 @@ object EhEngine {
     return ehRequest(plan.url, plan.referer, plan.origin) { applyGalleryRequestPlan(plan) }
       .executeSafely { response ->
         // Ktor does not follow POST redirects. Android retains this transport effect.
-        val location = response.headers["Location"] ?: url
-        ehRequest(location, url).fetchUsingAsByteBuffer(GalleryDetailParser::parseComments)
+        exchange(ExchangeKind.COMMENT_RESULT, url = url, location = response.headers["Location"])
+          .fetchUsingAsByteBuffer(GalleryDetailParser::parseComments)
       }
   }
 
@@ -467,7 +486,7 @@ object EhEngine {
     gid: Long,
     token: String,
   ) =
-    ehRequest(EhUrl.getAddFavorites(gid, token), EhUrl.getGalleryDetailUrl(gid, token))
+    exchange(ExchangeKind.FAVORITE_NOTE, gid = gid, token = token)
       .fetchUsingAsByteBuffer(FavoritesParser::parseNote)
 
   suspend fun downloadArchive(
@@ -518,12 +537,7 @@ object EhEngine {
   }
 
   suspend fun resetImageLimits() =
-    ehRequest(EhUrl.URL_HOME) {
-        formBody {
-          append("reset_imagelimit", "Reset Quota")
-        }
-      }
-      .fetchUsingAsByteBuffer(HomeParser::parseResetLimits)
+    exchange(ExchangeKind.RESET_IMAGE_LIMITS).fetchUsingAsByteBuffer(HomeParser::parseResetLimits)
 
   suspend fun modifyFavorites(
     gidArray: LongArray,

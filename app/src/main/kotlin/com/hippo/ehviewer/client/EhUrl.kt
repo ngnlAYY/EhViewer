@@ -38,17 +38,10 @@ object EhUrl {
   const val HOST_E = "https://$DOMAIN_E/"
   const val URL_UCONFIG_E = HOST_E + "uconfig.php"
   const val URL_MY_TAGS_E = HOST_E + "mytags"
-  const val API_SIGN_IN = "https://forums.e-hentai.org/index.php?act=Login&CODE=01"
   const val URL_SIGN_IN = "https://forums.e-hentai.org/index.php?act=Login"
   const val URL_REGISTER = "https://forums.e-hentai.org/index.php?act=Reg&CODE=00"
-  const val URL_FORUMS = "https://forums.e-hentai.org/"
-  const val URL_FUNDS = HOST_E + "exchange.php?t=gp"
-  const val URL_HOME = HOST_E + "home.php"
-  const val URL_NEWS = HOST_E + "news.php"
   const val REFERER_EX = "https://$DOMAIN_EX"
-  const val ORIGIN_EX = REFERER_EX
   const val REFERER_E = "https://$DOMAIN_E"
-  const val ORIGIN_E = REFERER_E
 
   val domain: String
     get() =
@@ -64,14 +57,6 @@ object EhUrl {
         SITE_E -> REFERER_E
         SITE_EX -> REFERER_EX
         else -> REFERER_E
-      }
-
-  val origin: String
-    get() =
-      when (Settings.gallerySite.value) {
-        SITE_E -> ORIGIN_E
-        SITE_EX -> ORIGIN_EX
-        else -> ORIGIN_E
       }
 
   fun getUConfigUrl(gallerySite: Int = Settings.gallerySite.value) =
@@ -111,15 +96,6 @@ object EhUrl {
       )
       .url
 
-  fun getGalleryMultiPageViewerUrl(
-    gid: Long,
-    token: String,
-  ) =
-    planGalleryRequest(
-        GalleryRequest(1, requestSite, GalleryRequestKind.MPV_URL, gid = gid, token = token)
-      )
-      .url
-
   fun getPageUrl(
     gid: Long,
     index: Int,
@@ -135,21 +111,6 @@ object EhUrl {
           index = index,
           token = pToken,
           nl = nl,
-        )
-      )
-      .url
-
-  fun getAddFavorites(
-    gid: Long,
-    token: String,
-  ) =
-    planGalleryRequest(
-        GalleryRequest(
-          1,
-          requestSite,
-          GalleryRequestKind.ADD_FAVORITES_URL,
-          gid = gid,
-          token = token,
         )
       )
       .url
