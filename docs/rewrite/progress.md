@@ -1179,6 +1179,48 @@ sandbox.
 - Checks: full unit tests (116 classes, 527 tests, 0 failures),
   `spotlessCheck` and every bound lane.
 
+C5 slice 4: the app lock's state runs in Rust. `SecurityScreen.kt` kept
+three values in `remember`: whether the lock is closed, whether an
+authentication runs and when the app was last left open. Now Rust keeps them
+and decides; the composable reports what happened and runs Rust's effects.
+- Contract: `eh_domain::screen::security` (V1, module `securityScreen`), the
+  slice 1 pattern without `restore`: the bytes stay in `remember`, as the
+  original's values did, so a recreated activity starts a new lock. `start`
+  closes the lock when the preference is enabled and notes the time.
+  `resumed` closes it when the preference is enabled and longer than the
+  delay has passed since the app was left; `paused` notes that time only
+  while the lock is open. `windowFocused` starts one authentication at a
+  time; `authenticationFinished` opens the lock or reports the error. Rust
+  reads no clock: Kotlin sends `System.nanoTime`, the clock of the original's
+  `TimeSource.Monotonic`, and Rust compares the elapsed time with the delay
+  exactly, as `Duration` does. A focus report that arrives after the lock
+  opened starts nothing; the original only collected focus while locked.
+- Android: `SecurityScreenModel` keeps the bytes; `SecurityController` sends
+  the lifecycle, focus and authentication facts and runs the system prompt and
+  `onError`. Each composition builds its controller with that composition's
+  title, launcher and `onError`, the values the original's closures captured.
+- Evidence: `screen::security` tests (9) and
+  `crates/domain/test_data/security_screen_wire.tsv` (17 cases). Coverage:
+  61/61 lines, 5/5 functions. Host JNI smoke (new CI step): 17 cases, a
+  malformed and an oversized (1 KiB + 1) request.
+- Unchanged pixels and interactions: the three baselines recorded before the
+  move pass unchanged. Two new screenshot tests pause and resume the activity
+  through Rust and the host library, and compare against those baselines: a
+  lock enabled while the app is away closes when it returns after the delay
+  (`compact_locked`) and stays open when it returns sooner
+  (`compact_disabled`). Making the first wait shorter than the delay failed
+  it, as expected. `SecurityControllerTest` (3) covers authentications,
+  failures, the delay and the preference; `SecurityScreenBridgeTest` (4) the
+  encoding, rejections and contract checks.
+- Checks: full unit tests (118 classes, 536 tests, 0 failures),
+  `spotlessCheck`, Rust fmt, clippy (core and Android), rustdoc, the native
+  workspace check, the four screen smoke tests, every bound lane, the
+  androidTest compile and the arm64 APK (its `libehviewer.so` exports the
+  four screen calls). Not run: CI and a device run, so the system prompt and
+  a real pause past the delay are unverified on Android.
+- First attempt: the bridge test expected an envelope with neither payload nor
+  error to fail the contract check, but the envelope decoder refuses it first.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

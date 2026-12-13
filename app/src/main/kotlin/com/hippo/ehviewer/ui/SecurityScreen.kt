@@ -30,9 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -41,57 +39,55 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.collectAsState
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.TimeSource
 
 context(ctx: Context)
 fun isAuthenticationSupported(): Boolean {
-    val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or DEVICE_CREDENTIAL
-    return BiometricManager.from(ctx).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+  val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+  return BiometricManager.from(ctx).canAuthenticate(authenticators) ==
+    BiometricManager.BIOMETRIC_SUCCESS
 }
 
+/**
+ * The app lock, which covers the app until the user authenticates. Rust owns its state
+ * (`eh_domain::screen::security`); this function reports the lifecycle, the window's focus and the
+ * authentication's result, and runs the authentication and the error report Rust asks for.
+ */
 @Composable
 fun SecurityScreen(onError: () -> Unit, modifier: Modifier) {
-    val security by Settings.security.collectAsState()
-    var locked by remember { mutableStateOf(security) }
-    var isAuthenticating by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.settings_privacy_require_unlock)
-    val launcher = rememberAuthenticationLauncher { result ->
-        isAuthenticating = false
-        when (result) {
-            is AuthenticationResult.Success -> locked = false
-            else -> onError()
-        }
-    }
+  val security by Settings.security.collectAsState()
+  val securityDelay by Settings.securityDelay.collectAsState()
+  val call = LocalSecurityScreenCall.current
+  val model = remember { SecurityScreenModel.start(call, security, System.nanoTime()) }
+  val title = stringResource(R.string.settings_privacy_require_unlock)
+  // Each composition's controller runs with that composition's title, launcher and onError, the
+  // values the original's closures captured.
+  lateinit var controller: SecurityController
+  val launcher = rememberAuthenticationLauncher { result ->
+    controller.authenticationFinished(result is AuthenticationResult.Success)
+  }
+  controller =
+    SecurityController(
+      model = model,
+      now = System::nanoTime,
+      launchAuthentication = {
+        launcher.launch(biometricRequest(title, Biometric.Fallback.DeviceCredential) {})
+      },
+      reportError = onError,
+    )
 
-    @Synchronized
-    fun startAuthentication() {
-        if (isAuthenticating) return
-        isAuthenticating = true
-        val request = biometricRequest(title, Biometric.Fallback.DeviceCredential) {}
-        launcher.launch(request)
-    }
+  LifecycleResumeEffect(Unit) {
+    controller.resumed(security, securityDelay)
+    onPauseOrDispose { controller.paused() }
+  }
 
-    val securityDelay by Settings.securityDelay.collectAsState { it.minutes }
-    var leaveTime by remember { mutableStateOf(TimeSource.Monotonic.markNow()) }
-    LifecycleResumeEffect(Unit) {
-        if (security && leaveTime.elapsedNow() > securityDelay) {
-            locked = true
-        }
-        onPauseOrDispose {
-            if (!locked) {
-                leaveTime = TimeSource.Monotonic.markNow()
-            }
+  if (model.view.locked) {
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(windowInfo) {
+      snapshotFlow { windowInfo.isWindowFocused }
+        .collect {
+          if (it) controller.windowFocused()
         }
     }
-
-    if (locked) {
-        val windowInfo = LocalWindowInfo.current
-        LaunchedEffect(windowInfo) {
-            snapshotFlow { windowInfo.isWindowFocused }.collect {
-                if (it) startAuthentication()
-            }
-        }
-        Surface(modifier = modifier.fillMaxSize()) {}
-    }
+    Surface(modifier = modifier.fillMaxSize()) {}
+  }
 }

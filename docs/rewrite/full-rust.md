@@ -65,6 +65,10 @@ inventory](ui-parity.md) governs every screen.
 - `eh_domain::screen::image_search` runs the image search screen (C5 slice
   3): the picked image, which survives recreation, and the search button's
   choice between the snackbar and a search with the image.
+- `eh_domain::screen::security` runs the app lock (C5 slice 4): when it
+  closes, one authentication at a time and its result. Its state lives in
+  `remember`, as the original's did, and Android sends its monotonic time
+  with each action that needs it.
 
 ## Ordered slices (ADR 0009)
 
