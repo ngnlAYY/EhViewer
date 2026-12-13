@@ -6,25 +6,34 @@ import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.ehviewer.core.ui.util.LocalSnackBarFabPadding
 import com.ehviewer.core.ui.util.LocalWindowSizeClass
 import com.ehviewer.core.ui.util.ProvideVectorPainterCache
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -67,9 +76,10 @@ internal class RegisterHostActivity : TestWatcher() {
  * 0009: render-only refactors keep pixels and interactions).
  *
  * `EhTheme` reads `Settings` through the native library, so the host builds the same
- * `MaterialTheme` with the wallpaper colors Android 12+ uses. `Screen` needs a `MainActivity`; a
- * constructed, never-created one serves as `LocalContext`. [locals] replace the library calls the
- * screen's state goes through with wire tables.
+ * `MaterialTheme` with the wallpaper colors Android 12+ uses. The snackbar host and the padding it
+ * gives floating buttons are `MainActivity`'s. `Screen` needs a `MainActivity`; a constructed,
+ * never-created one serves as `LocalContext`. [locals] replace the library calls the screen's state
+ * goes through with wire tables.
  */
 internal class ScreenshotHost(
   private val rule: AndroidComposeTestRule<*, *>,
@@ -95,12 +105,27 @@ internal class ScreenshotHost(
               val dialogState = remember { DialogState() }
               CompositionLocalProvider(LocalGlobalDialogState provides dialogState) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                  val density = LocalDensity.current
+                  var snackbarFabPadding by remember { mutableStateOf(0.dp) }
+                  val snackbarState = remember { SnackbarHostState() }
                   CompositionLocalProvider(
-                    LocalSnackBarHostState provides remember { SnackbarHostState() },
+                    LocalSnackBarHostState provides snackbarState,
+                    LocalSnackBarFabPadding provides
+                      animateDpAsState(snackbarFabPadding, label = "SnackbarFabPadding"),
                     LocalWindowSizeClass provides currentWindowAdaptiveInfoV2().windowSizeClass,
                   ) {
                     focusManager = LocalFocusManager.current
-                    Scaffold {
+                    Scaffold(
+                      snackbarHost = {
+                        SnackbarHost(
+                          hostState = snackbarState,
+                          modifier =
+                            Modifier.onGloballyPositioned {
+                              with(density) { snackbarFabPadding = it.size.height.toDp() }
+                            },
+                        )
+                      }
+                    ) {
                       SharedTransitionLayout {
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                           CompositionLocalProvider(*locals) {

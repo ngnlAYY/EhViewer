@@ -1093,6 +1093,18 @@ Rust's effects.
   ask again after an empty failure; the original's effect does not rerun when
   its key stays empty. The state now records that the effect started.
 
+C5 slice 3 baselines: the image search screen (`ImageSearchScreen.kt`),
+recorded before its state moves.
+- `ScreenshotHost` gained `MainActivity`'s snackbar host and the padding it
+  gives floating buttons (`LocalSnackBarFabPadding`), which the screen's
+  search button needs. The SignIn and progress baselines pass unchanged.
+- Four baselines (`app/src/test/screenshots/imagesearch/`): the empty screen
+  and the search button without an image (a snackbar, with the button lifted
+  above it), compact and expanded.
+- Checks: verifying again passed.
+- Limits: picking an image needs the system photo picker, and the search hashes
+  the picked file, so neither has a baseline.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
