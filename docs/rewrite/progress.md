@@ -2469,6 +2469,39 @@ else the app's screen for it, else the browser.
   new symbol. Not run: CI, a release build, the other two ABIs and a device
   run.
 
+C5 slice 23 baselines: the gallery actions every list shares
+(`CommonOperations.kt`), recorded before their steps move.
+- `CommonOperationsScreenshotTest`, seven baselines
+  (`app/src/test/screenshots/common_operations/`): the long-press menu of
+  a plain gallery and of a downloaded favourite, the label chooser, the
+  favourite chooser for a new favourite and for a cloud favourite whose
+  note the site sent, the removal confirmation and the label picker.
+  Twenty-two tests without a capture: reading records the visit and opens
+  the reader; a download without labels starts at once; a default label
+  starts without asking; a missing default label asks, and a pick without
+  the box forgets the default; a remembered pick becomes the default;
+  existing downloads resume and new ones start, existing ones alone resume
+  without asking and a forced download skips the labels; a removal keeps
+  the file choice, a checked box is remembered and a cancelled removal
+  keeps the download; several downloads are removed at once; a signed-out
+  add saves a local favourite and removing a local favourite forgets it; a
+  default category adds without asking, and a refused add changes nothing;
+  a picked category sends the note, and picking local saves it locally;
+  the chooser's remove row removes a cloud favourite; a move changes the
+  label, a move to the default clears it and several downloads move at
+  once.
+- Test tools: the menu opens from the history screen; the steps only the
+  detail and downloads screens start run from a bare host that calls them
+  with its dialogs and activity. Downloads and labels are stored in the
+  host build's database and handed to the download manager, the service
+  starts are Robolectric's, and the fake site answers the favourite popup.
+  Each test removes the history, favourites, downloads and labels it
+  stored and puts back the settings the steps write.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (176 classes, 1089 tests, 0 failures), run twice, the
+  second time with `--rerun` right after the test task; `spotlessCheck`
+  and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
