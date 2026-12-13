@@ -390,6 +390,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.DownloadScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/download_screen_wire.tsv
 
+      - name: Image Limits Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/ImageLimitsScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.ImageLimitsBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/image_limits_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

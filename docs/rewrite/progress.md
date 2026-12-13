@@ -1753,6 +1753,58 @@ favourites' bars (`AvatarIcon.kt`), recorded before the image limits move.
   full unit tests (146 classes, 746 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 13: the account button's image limits run in Rust. `AvatarIcon.kt`
+refreshed the image limits all account buttons share when the signed-in
+button was clicked and showed them in a dialog until it was dismissed: a
+spinner while nothing was shown, the failure's text, or a meter for a
+positive maximum, the restricted, unrestricted or counted summary, the funds,
+and a reset button when the reset cost anything. A refresh dropped a shown
+failure before loading, so loaded limits stayed, dimmed, until the new ones
+arrived. The reset dropped the limits, paid and refreshed; a failure went to
+the snackbar. The guest button asked whether to sign in and signed out.
+- Contract: `eh_domain::screen::image_limits` (V1, module `imageLimits`),
+  stateless; a request may hold 1 KiB. A refresh says whether the shown answer
+  is a failure; loaded limits carry the limits and funds the home and funds
+  pages gave, and Rust answers what the dialog renders.
+- Android: `ImageLimits` keeps the shared flows (conflated refreshes, the
+  shown answer) and runs the refresh's effects; `AvatarController` runs the
+  clicks' and the reset's effects through `AccountSources` (`EhEngine` and
+  the session, moved unchanged) and the dialogs. The dialog renders the view
+  Rust returns, with the same composables. Each load is still a new answer,
+  so the dialog stops dimming even when the numbers did not change: the view
+  has no value equality, where `HomeParser.Result` carried a random id. The
+  public `Result` type alias, read only by `AvatarIcon.kt`, is gone.
+- Tests: Rust (7; a wire table of 10 cases; coverage 36/36 lines, 3/3
+  functions), `ImageLimitsBridgeTest` (7) and `AvatarControllerTest` (10).
+  The three baselines recorded before the move pass unchanged, now with
+  fake sources. Six baselines recorded after it, with fake sources that hold
+  a load open: loading, counted with a reset, restricted, unrestricted,
+  failed, and earlier limits dimmed while reloading. Three tests without a
+  capture: the guest dialog's button signs out, the reset pays and reloads,
+  and a failed reset reaches the snackbar. A negative check (a failure kept
+  on refresh in Rust, the clear ignored in `ImageLimits`, the meter
+  inverted on screen) failed the expected Rust, controller and screenshot
+  tests. Adds the JNI transport and symbol, a host JNI smoke step and a
+  coverage owner.
+- Observed, not changed: when the limits replace the spinner, the reset
+  button renders with square corners, and stays square 12 seconds later;
+  when the dialog opens on limits already shown, it is round. The composables
+  are the original's, so this looks like Material's animated button shape
+  measured mid-change; the `compact_limits_counted` baseline keeps it. A
+  device run should confirm the original does the same.
+- Failed attempts: the first smoke fixture name (`ImageLimitsJniSmoke`) did
+  not match the CI smoke pattern, so it became `ImageLimitsScreenJniSmoke`; a
+  callable reference to the context-parameter `confirmSignIn` did not
+  compile, so a lambda calls it; the first failed-load capture dimmed the
+  failure because the fake failed before the dialog opened, so the load is
+  now held open and fails after the spinner shows.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (148 classes, 772 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the fourteen
+  screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
+  run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -37,10 +37,6 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import arrow.core.Either
-import arrow.core.Either.Companion.catch
-import arrow.core.Option
-import arrow.core.none
-import arrow.core.some
 import coil3.compose.AsyncImage
 import coil3.network.HttpException
 import com.ehviewer.core.i18n.R
@@ -50,9 +46,7 @@ import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.launchIO
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.bridge.auth.avatarFailureRefreshesProfile
-import com.hippo.ehviewer.client.EhEngine
-import com.hippo.ehviewer.client.parser.HomeParser
-import com.hippo.ehviewer.client.session.sessionController
+import com.hippo.ehviewer.bridge.screen.LimitsSummary
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.login.refreshAccountInfo
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -60,133 +54,34 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.util.displayString
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.stateIn
-import moe.tarsin.coroutines.runSwallowingWithUI
-
-private val limitScope = CoroutineScope(Dispatchers.IO)
-private val refreshEvent = MutableSharedFlow<Unit>()
-private val invalidateEvent = MutableSharedFlow<Unit>()
-
-typealias Result = Option<Either<String, HomeParser.Result>>
-
-private val limitFlow: StateFlow<Result> =
-  refreshEvent
-    .conflate()
-    .onEach {
-      // If cached value is error, drop it when refresh
-      val isError = limitFlow.value.isSome { it.isLeft() }
-      if (isError) invalidateEvent.emit(Unit)
-    }
-    .map { catch { EhEngine.getImageLimits() }.mapLeft { e -> e.displayString() }.some() }
-    .let { src -> merge(src, invalidateEvent.map { none() }) }
-    .stateIn(limitScope, SharingStarted.Eagerly, none())
+import moe.tarsin.snackbar
 
 @Composable
 context(_: CoroutineScope, _: DialogState, _: SnackbarHostState, _: DestinationsNavigator)
 fun AvatarIcon() {
   val hasSignedIn by Settings.hasSignedIn.collectAsState()
   if (hasSignedIn) {
-    val placeholder = stringResource(id = R.string.please_wait)
-    val result by limitFlow.collectAsState()
+    val limits = LocalImageLimits.current
+    val result by limits.answer.collectAsState()
+    val controller =
+      remember(limits) {
+        AvatarController(
+          limits = limits,
+          showLimits = { reset ->
+            awaitConfirmationOrCancel(
+              title = R.string.image_limits,
+              showConfirmButton = false,
+              showCancelButton = false,
+            ) {
+              LimitsContent(result, reset)
+            }
+          },
+          confirmSignIn = { confirmSignIn() },
+          showFailure = { e -> launch { snackbar(e.displayString()) } },
+        )
+      }
     IconButton(
-      onClick = {
-        launch {
-          refreshEvent.emit(Unit)
-          awaitConfirmationOrCancel(
-            title = R.string.image_limits,
-            showConfirmButton = false,
-            showCancelButton = false,
-          ) {
-            val animatedAlpha by
-              animateFloatAsState(if (remember { result } == result) 0.5f else 1f)
-            result.onNone {
-              Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                CircularWavyProgressIndicator()
-                Spacer(
-                  modifier =
-                    Modifier.size(dimensionResource(id = com.hippo.ehviewer.R.dimen.keyline_margin))
-                )
-                Text(text = placeholder)
-              }
-            }
-            result.onSome { current ->
-              Box(modifier = Modifier.graphicsLayer { alpha = animatedAlpha }) {
-                when (current) {
-                  is Either.Left -> Text(text = current.value)
-                  is Either.Right ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                      val (limits, funds) = current.value
-                      if (limits.maximum > 0) {
-                        val value by animateFloatAsState(limits.current.toFloat() / limits.maximum)
-                        LinearWavyProgressIndicator(
-                          progress = { value },
-                          modifier = Modifier.height(12.dp).fillMaxWidth(),
-                        )
-                      }
-                      when (limits.maximum) {
-                        -1 -> Text(text = stringResource(id = R.string.image_limits_restricted))
-                        0 -> Text(text = stringResource(id = R.string.image_limits_normal))
-                        else ->
-                          Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = stringResource(id = R.string.image_limits_summary))
-                            RollingNumber(number = limits.current)
-                            Text(text = " / ")
-                            RollingNumberPlaceholder(number = limits.maximum)
-                          }
-                      }
-                      Text(text = stringResource(id = R.string.current_funds))
-                      Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                      ) {
-                        FundsItem(
-                          type = "GP",
-                          amount = funds.gp,
-                        )
-                        FundsItem(
-                          type = "C",
-                          amount = funds.credit,
-                        )
-                      }
-                      if (limits.resetCost > 0) {
-                        Button(
-                          onClick = {
-                            launchIO {
-                              runSwallowingWithUI {
-                                invalidateEvent.emit(Unit)
-                                EhEngine.resetImageLimits()
-                                refreshEvent.emit(Unit)
-                              }
-                            }
-                          },
-                          shapes = ButtonDefaults.shapes(),
-                          modifier = Modifier.align(Alignment.CenterHorizontally),
-                        ) {
-                          Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = stringResource(id = R.string.reset),
-                          )
-                          Text(text = stringResource(id = R.string.reset_cost, limits.resetCost))
-                        }
-                      }
-                    }
-                }
-              }
-            }
-          }
-        }
-      },
+      onClick = { launch { controller.tapped() } },
       shapes = IconButtonDefaults.shapes(),
     ) {
       val avatar by Settings.avatar.collectAsState()
@@ -210,22 +105,104 @@ fun AvatarIcon() {
       }
     }
   } else {
+    val limits = LocalImageLimits.current
+    val controller =
+      remember(limits) {
+        AvatarController(
+          limits = limits,
+          showLimits = { error("A guest has no limits") },
+          confirmSignIn = { confirmSignIn() },
+          showFailure = { e -> launch { snackbar(e.displayString()) } },
+        )
+      }
     IconButton(
-      onClick = {
-        launch {
-          awaitConfirmationOrCancel(
-            confirmText = R.string.sign_in,
-            showCancelButton = false,
-            text = {
-              Text(text = stringResource(id = R.string.settings_eh_identity_cookies_guest))
-            },
-          )
-          sessionController.signOut()
-        }
-      },
+      onClick = { launch { controller.guestTapped() } },
       shapes = IconButtonDefaults.shapes(),
     ) {
       Icon(imageVector = Icons.Default.NoAccounts, contentDescription = null)
+    }
+  }
+}
+
+context(_: DialogState)
+private suspend fun confirmSignIn() =
+  awaitConfirmationOrCancel(
+    confirmText = R.string.sign_in,
+    showCancelButton = false,
+    text = { Text(text = stringResource(id = R.string.settings_eh_identity_cookies_guest)) },
+  )
+
+@Composable
+context(_: CoroutineScope)
+private fun LimitsContent(result: LimitsAnswer, reset: suspend () -> Unit) {
+  val animatedAlpha by animateFloatAsState(if (remember { result } == result) 0.5f else 1f)
+  result.onNone {
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      CircularWavyProgressIndicator()
+      Spacer(
+        modifier = Modifier.size(dimensionResource(id = com.hippo.ehviewer.R.dimen.keyline_margin))
+      )
+      Text(text = stringResource(id = R.string.please_wait))
+    }
+  }
+  result.onSome { current ->
+    Box(modifier = Modifier.graphicsLayer { alpha = animatedAlpha }) {
+      when (current) {
+        is Either.Left -> Text(text = current.value)
+        is Either.Right ->
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val limits = current.value
+            if (limits.meter) {
+              val value by animateFloatAsState(limits.current.toFloat() / limits.maximum)
+              LinearWavyProgressIndicator(
+                progress = { value },
+                modifier = Modifier.height(12.dp).fillMaxWidth(),
+              )
+            }
+            when (limits.summary) {
+              LimitsSummary.RESTRICTED ->
+                Text(text = stringResource(id = R.string.image_limits_restricted))
+              LimitsSummary.NORMAL -> Text(text = stringResource(id = R.string.image_limits_normal))
+              LimitsSummary.COUNT ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Text(text = stringResource(id = R.string.image_limits_summary))
+                  RollingNumber(number = limits.current)
+                  Text(text = " / ")
+                  RollingNumberPlaceholder(number = limits.maximum)
+                }
+            }
+            Text(text = stringResource(id = R.string.current_funds))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceAround,
+            ) {
+              FundsItem(
+                type = "GP",
+                amount = limits.gp,
+              )
+              FundsItem(
+                type = "C",
+                amount = limits.credit,
+              )
+            }
+            limits.resetCost?.let { cost ->
+              Button(
+                onClick = { launchIO { reset() } },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.RestartAlt,
+                  contentDescription = stringResource(id = R.string.reset),
+                )
+                Text(text = stringResource(id = R.string.reset_cost, cost))
+              }
+            }
+          }
+      }
     }
   }
 }

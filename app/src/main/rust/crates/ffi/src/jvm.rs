@@ -38,6 +38,7 @@ mod hash;
 mod health;
 mod history_screen;
 mod http_defaults;
+mod image_limits;
 mod image_search_screen;
 mod label_rules;
 mod parser;

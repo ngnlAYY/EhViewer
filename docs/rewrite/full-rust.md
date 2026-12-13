@@ -106,6 +106,10 @@ inventory](ui-parity.md) governs every screen.
   its reset, the picker, the app directory fallback before Android 10, and
   the unavailable snackbar. Android keeps the files, the document
   permissions and the picker.
+- `eh_domain::screen::image_limits` runs the account button's steps (C5
+  slice 13): the refresh that drops only a failure, the dialog, the reset,
+  and the guest's sign-in, and reads loaded limits into what the dialog
+  renders. Android keeps the shared flows, the site requests and the session.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -131,7 +135,7 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   check moves with `MainActivity`),
   `AdvancedScreen` (moved in slice 11: database export and import,
   logcat, the favourites backup loop), `DownloadScreen` (moved in slice 12: the download location chooser),
-  `AvatarIcon` (image limits), `ReaderScreen` (gallery source, archive
+  `AvatarIcon` (moved in slice 13: the image limits and the guest sign-in), `ReaderScreen` (gallery source, archive
   password, first-run overlay) and `PageActions` (share, copy, save).
 - Large screens, split: `GalleryListScreen` (quick searches, the list
   query, paging), `FavoritesScreen` (query, batch), `GalleryCommentsScreen`,
