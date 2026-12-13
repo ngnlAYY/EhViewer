@@ -20,6 +20,7 @@ pub mod cookie;
 pub mod gallery;
 pub mod home;
 mod html;
+pub mod http_defaults;
 pub mod news;
 pub mod reader;
 pub mod tag_translation;

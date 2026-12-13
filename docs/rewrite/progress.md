@@ -655,6 +655,59 @@ Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build. Left for a separate cleanup: `core/data` still declares the
 Ktor and OkHttp dependencies it no longer uses.
 
+C4 slice 3: the client's request defaults are Rust decisions.
+`eh_net::http_defaults` replaces what `ktor/Common.kt` set with Ktor's
+`DefaultRequest`, a `UserAgent` plugin and `HttpTimeout`:
+- Header edits for each request, in order: Chrome's `Accept` unless the
+  request has one, `Accept-Language`, and the Chrome `User-Agent` for the
+  `WebView` major version (desktop when "Desktop site" is on). A request's own
+  `Accept-Language` stays first and the name moves to the end, as
+  `DefaultRequest`'s KTOR-6946 step did; `User-Agent` is set in place, as
+  `userAgent()` did. No request sets these headers today.
+- The `User-Agent` `WebView` sends (always the mobile one).
+- Timeouts: 10 s for the exchange and none for connect or socket; a
+  speed-tracked transfer has none.
+
+Android side:
+- `EhRequestDefaults` applies the edits in the request pipeline's `Before`
+  phase, where `DefaultRequest` ran, and replaces both plugins. Kotlin passes
+  the `WebView` `versionName`, the setting, whether `Accept` is present and
+  the request's `Accept-Language` values.
+- `configureCommon` installs `HttpTimeout` with the planned client timeouts,
+  and `SpeedTracker` gets the transfer's through `transferTimeout()`.
+- `eh_ffi` adds `nativeHttpDefaultsV1` (64 KiB request, 1 MiB response).
+- Redirects stay per call site: `getOriginalImageUrl` uses the
+  no-redirect client. That choice moves with the `EhEngine` flows.
+
+Evidence:
+- Rust: 8 tests. `crates/net/test_data/http_defaults_wire.tsv` holds nine
+  requests and Rust's envelope for each. The Rust test rebuilds the table, the
+  Kotlin fake native call answers only requests whose bytes are in it, and the
+  host JNI smoke test (new, with a CI step) checks every line against the real
+  library. `scripts/check_http_coverage.py` (new, with a CI step) gates the
+  owner at 79/79 lines and 7/7 functions. `cargo test -p eh_net` passes (219).
+- Kotlin: `HttpDefaultsBridgeTest` (request encoding, plans, envelope checks)
+  and `RequestDefaultsParityTest`, 8 tests in all. The parity test sends the
+  same requests through the old plugin setup (copied from `d6efee3a7`) and
+  through `EhRequestDefaults` with the Rust plans, into an engine that
+  captures them. It compares every header in order and the timeouts, for:
+  - a plain request and a desktop one;
+  - requests with their own `Accept`, `Accept-Language` or `User-Agent`,
+    including empty values;
+  - a form post and a speed-tracked transfer.
+- Full `:app:testDefaultDebugUnitTest` (439 tests), `spotlessCheck`, the
+  androidTest compile and the arm64 debug APK (it carries the symbol) pass.
+- Clippy (Rust core, `eh_ffi` with `jvm`, `aarch64-linux-android`), rustdoc,
+  rustfmt and the JVM V1 symbol list pass. So do the lanes that bind source
+  hashes (SignIn baseline, artwork, shared lock, Room delegate and migrations,
+  parity unit tests).
+Not covered: a request that sets `Accept-Language` under a spelling other
+than `Accept-Language` would get the canonical spelling where
+`DefaultRequest` kept the request's. Header names are case-insensitive and no
+request sets it.
+Not run: CI, a device run (it needs permission), the three-ABI APK and the
+release build.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -32,6 +32,9 @@ inventory](ui-parity.md) governs every screen.
   checked against the pinned jars). Its `store` module makes the app's cookie
   decisions; Kotlin's `EhCookies` plugin and `EhCookieStore` only run the
   `CookieManager` calls (C4 slice 2).
+- `eh_net::http_defaults` plans the client's request headers (`Accept`,
+  `Accept-Language`, `User-Agent`), `WebView`'s `User-Agent` and the
+  timeouts; `EhRequestDefaults` applies them (C4 slice 3).
 
 ## Ordered slices (ADR 0009)
 

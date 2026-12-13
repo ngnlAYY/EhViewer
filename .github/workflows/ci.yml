@@ -237,6 +237,15 @@ jobs:
             com.hippo.ehviewer.bridge.auth.CookieStoreBridgeKt \
             target/jni-probe/libehviewer-host.so
 
+      - name: HTTP Defaults Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/HttpDefaultsJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.http.HttpDefaultsBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/net/test_data/http_defaults_wire.tsv
+
       - name: Preferences Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |
@@ -372,6 +381,11 @@ jobs:
         env:
           CARGO_BUILD_JOBS: 2
         run: python3 -B scripts/check_cookie_coverage.py
+
+      - name: HTTP Decision Owner Coverage
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: python3 -B scripts/check_http_coverage.py
 
       - name: Follow-up Coverage Mask Tests
         run: python3 -m unittest scripts.tests.test_coverage_masks -v

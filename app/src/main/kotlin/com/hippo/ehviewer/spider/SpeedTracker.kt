@@ -8,12 +8,11 @@ import com.hippo.ehviewer.bridge.reader.ReaderPolicyKind
 import com.hippo.ehviewer.bridge.reader.ReaderPolicyRequest
 import com.hippo.ehviewer.bridge.reader.planReaderPolicy
 import com.hippo.ehviewer.client.executeSafely
-import com.hippo.ehviewer.ktor.reset
+import com.hippo.ehviewer.ktor.transferTimeout
 import com.hippo.ehviewer.util.LowSpeedException
 import com.hippo.ehviewer.util.ensureSuccess
 import io.ktor.client.plugins.ConnectTimeoutException
 import io.ktor.client.plugins.onDownload
-import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.HttpStatement
@@ -71,7 +70,7 @@ suspend inline fun <R> timeoutBySpeed(
         l(total, done, bytesRead)
         prev = done
       }
-      timeout { reset() }
+      transferTimeout()
     }
       .executeSafely { resp ->
         watchdog.cancel()

@@ -29,6 +29,7 @@ mod gif;
 mod hardware_buffer;
 mod hash;
 mod health;
+mod http_defaults;
 mod label_rules;
 mod parser;
 mod plan;
