@@ -1578,6 +1578,45 @@ before their state moves.
   full unit tests (137 classes, 663 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 10: the about screen's update steps run in Rust, with the new
+version dialog the startup check shares. `AboutScreen.kt` checked GitHub
+whatever the interval, offered a found release or said the app was up to
+date, and showed any failure; `showNewVersion` asked, backed the database
+up when the preference said so, downloaded the package and installed it.
+Neither keeps anything between steps, so Rust plans each step from the fact
+it is sent.
+- Contract: `eh_domain::screen::about` (V1, module `aboutScreen`),
+  stateless; a request may hold 1 KiB. The row checks with `force`; a
+  found release is offered and otherwise the app is up to date; an accepted
+  release is backed up only when asked, then downloaded and installed; a
+  failed step shows the failure. The check itself stays `update_policy`'s.
+- Android: `UpdateController` runs the effects through `UpdateSources`
+  (`AppUpdater`, `EhDB` and the installer, as before) and the dialog host.
+  The row's job still shows the progress dialog until the steps end, and a
+  dismissed dialog still ends them quietly. `showNewVersion` keeps its
+  signature for `MainActivity`, whose startup check moves with it in C8; an
+  offer's failures still reach its caller. The other rows stay preference
+  bindings that `Settings` backs.
+- Tests: Rust (6; a wire table of 8 cases; coverage 31/31 lines, 3/3
+  functions), `AboutScreenBridgeTest` (5) and `UpdateControllerTest` (7).
+  The five baselines and the test without a capture, recorded before the
+  move, pass unchanged. Four baselines recorded after it, with fake sources
+  (the original reaches GitHub): the progress dialog while checking, the
+  up-to-date and failure snackbars, and the dialog the check opens, in which
+  Robolectric draws the row's progress dialog over the new version dialog
+  (the order on a device is not checked). Two tests without a capture: an
+  accepted release with the backup preference backs up, downloads and
+  installs, in that order, and a failed download shows its failure. A
+  negative check (the failure instead of "up to date", the backup
+  preference inverted) failed the three expected tests. Adds the JNI
+  transport and symbol, a host JNI smoke step and a coverage owner.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (139 classes, 681 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the eleven
+  screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
+  run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

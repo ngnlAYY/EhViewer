@@ -363,6 +363,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.EhScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/eh_screen_wire.tsv
 
+      - name: About Screen Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/AboutScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.AboutScreenBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/about_screen_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

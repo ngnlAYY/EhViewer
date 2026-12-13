@@ -92,6 +92,11 @@ inventory](ui-parity.md) governs every screen.
   sign-out dialog's choice, the default favourites summary and picker, and the
   news time picker. Both keep nothing between taps; Android keeps the
   cookies, which cross only as whether the ExHentai one is set.
+- `eh_domain::screen::about` runs the about screen's update steps and the
+  new version dialog the startup check shares (C5 slice 10): the forced
+  check, the offer, the optional backup, the download and install, and the
+  failure snackbar. Android keeps the updater, the database export and the
+  installer.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -112,7 +117,9 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   (moved in slice 7: keyword, clear all, swipe delete), `SearchBarScreen` (moved in slice 8:
   suggestions, apply, delete a keyword), `PrivacyScreen` and `EhScreen` (moved in slice 9: clear
   search history; sign out with its identity-cookie dialog; favourite slot and
-  news time pickers), `AboutScreen` with the update flow `MainActivity` shares,
+  news time pickers), `AboutScreen` with the update flow `MainActivity` shares
+  (moved in slice 10: check, offer, backup, download and install; the startup
+  check moves with `MainActivity`),
   `AdvancedScreen` (database export and import, logcat, the favourites
   backup loop), `DownloadScreen` (the download location chooser),
   `AvatarIcon` (image limits), `ReaderScreen` (gallery source, archive

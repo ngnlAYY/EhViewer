@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -19,6 +20,10 @@ import com.hippo.ehviewer.ui.ScreenshotHost
 import com.hippo.ehviewer.ui.tools.LocalGlobalDialogState
 import com.hippo.ehviewer.updater.Release
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.assertEquals
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -37,11 +42,13 @@ private const val SCREENSHOTS = "src/test/screenshots/about"
  * ([showNewVersion]) (ADR 0009: render-only refactors keep pixels and interactions), rendered by
  * [ScreenshotHost].
  *
- * The baselines were recorded before the screen's state moved to Rust. The build facts come from a
- * fixed [AboutBuildInfo], as each commit changes the real ones. The original checks for updates on
- * GitHub, which no host test may reach, so the dialog renders from [showNewVersion] with a made-up
- * release and is only dismissed. The update preferences are written before and put back after each
- * test.
+ * The baselines without a check were recorded before the screen's state moved to Rust. The build
+ * facts come from a fixed [AboutBuildInfo], as each commit changes the real ones. The original
+ * checks for updates on GitHub, which no host test may reach, so the dialog renders from
+ * [showNewVersion] with a made-up release and is only dismissed. The check's own steps were
+ * recorded after the move, with fake sources: the progress dialog while checking, the up-to-date
+ * and failure snackbars, and the dialog the check opens. The update preferences are written before
+ * and put back after each test.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,6 +63,30 @@ class AboutScreenScreenshotTest {
   private val host = ScreenshotHost(composeRule, SCREENSHOTS)
 
   private var saved = Triple(false, false, 0)
+
+  /** The steps the fake sources ran; the row's job runs them on an IO thread. */
+  private val steps = CopyOnWriteArrayList<String>()
+  private var check: suspend () -> Release? = { null }
+  private var failing: String? = null
+
+  private val sources =
+    object : UpdateSources {
+      override suspend fun check(force: Boolean): Release? {
+        step("check $force")
+        return check()
+      }
+
+      override suspend fun backup() = step("backup")
+
+      override suspend fun download(release: Release) = step("download ${release.version}")
+
+      override suspend fun install() = step("install")
+    }
+
+  private fun step(name: String) {
+    steps += name
+    if (name.substringBefore(' ') == failing) throw IOException(FAILURE)
+  }
 
   @Before
   fun saveSettings() {
@@ -82,7 +113,22 @@ class AboutScreenScreenshotTest {
     intervalDays: Int = 7,
   ) {
     runBlocking { writeSettings(backup, ciChannel, intervalDays) }
-    host.show(LocalAboutBuildInfo provides BUILD_INFO) { AboutScreen(EmptyDestinationsNavigator) }
+    host.show(LocalAboutBuildInfo provides BUILD_INFO, LocalUpdateSources provides { sources }) {
+      AboutScreen(EmptyDestinationsNavigator)
+    }
+  }
+
+  private fun tapCheck() =
+    composeRule.onNodeWithText(text(R.string.settings_about_check_for_updates)).performClick()
+
+  private fun awaitText(text: String) =
+    composeRule.waitUntil(TIMEOUT) {
+      composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+  private fun awaitSteps(vararg expected: String) {
+    composeRule.waitUntil(TIMEOUT) { steps.size >= expected.size }
+    assertEquals(expected.toList(), steps.toList())
   }
 
   private fun showNewVersionDialog() {
@@ -140,7 +186,72 @@ class AboutScreenScreenshotTest {
     composeRule.onNodeWithText(text(R.string.new_version_available)).assertDoesNotExist()
   }
 
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactChecking() {
+    check = { CompletableDeferred<Release?>().await() }
+    showScreen()
+    tapCheck()
+    awaitSteps("check true")
+    host.capture("compact_checking")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactLatest() {
+    showScreen()
+    tapCheck()
+    awaitText(text(R.string.already_latest_version))
+    host.capture("compact_latest")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactCheckFailed() {
+    failing = "check"
+    showScreen()
+    tapCheck()
+    awaitText(composeRule.activity.getString(R.string.update_failed, FAILURE))
+    host.capture("compact_check_failed")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactCheckFound() {
+    check = { RELEASE }
+    showScreen()
+    tapCheck()
+    awaitText(text(R.string.new_version_available))
+    host.capture("compact_check_found")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun anAcceptedReleaseIsBackedUpWhenAskedThenDownloadedAndInstalled() {
+    check = { RELEASE }
+    showScreen(backup = true)
+    tapCheck()
+    awaitText(text(R.string.new_version_available))
+    composeRule.onNodeWithText(text(R.string.download)).performClick()
+    awaitSteps("check true", "backup", "download 1.15.0", "install")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun aFailedDownloadShowsItsFailure() {
+    check = { RELEASE }
+    failing = "download"
+    showScreen()
+    tapCheck()
+    awaitText(text(R.string.new_version_available))
+    composeRule.onNodeWithText(text(R.string.download)).performClick()
+    awaitText(composeRule.activity.getString(R.string.update_failed, FAILURE))
+    assertEquals(listOf("check true", "download 1.15.0"), steps.toList())
+  }
+
   private companion object {
+    const val TIMEOUT = 5_000L
+    const val FAILURE = "Network unreachable"
     val BUILD_INFO =
       AboutBuildInfo(
         repoName = "example/EhViewer",

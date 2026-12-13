@@ -15,6 +15,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -22,30 +23,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
-import com.ehviewer.core.files.delete
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.util.launch
-import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.BuildConfig
-import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
-import com.hippo.ehviewer.download.downloadLocation
+import com.hippo.ehviewer.bridge.screen.AboutScreenCall
+import com.hippo.ehviewer.bridge.screen.nativeAboutScreen
+import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.LicenseScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
-import com.hippo.ehviewer.updater.AppUpdater
 import com.hippo.ehviewer.updater.Release
 import com.hippo.ehviewer.util.AppConfig
-import com.hippo.ehviewer.util.ReadableTime
 import com.hippo.ehviewer.util.displayString
-import com.hippo.ehviewer.util.installPackage
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
 import moe.tarsin.string
@@ -85,6 +81,18 @@ fun AnimatedVisibilityScope.AboutScreen(navigator: DestinationsNavigator) =
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     fun launchSnackbar(message: String) = launch { snackbar(message) }
     val buildInfo = LocalAboutBuildInfo.current
+    val call = LocalAboutScreenCall.current
+    val sourcesFor = LocalUpdateSources.current
+    val activity = contextOf<MainActivity>()
+    val controller =
+      remember(call, sourcesFor) {
+        updateController(
+          call = call,
+          sources = sourcesFor(activity),
+          showLatest = { launchSnackbar(string(R.string.already_latest_version)) },
+          showFailed = { launchSnackbar(string(R.string.update_failed, it.displayString())) },
+        )
+      }
     Scaffold(
       topBar = {
         TopAppBar(
@@ -138,20 +146,15 @@ fun AnimatedVisibilityScope.AboutScreen(navigator: DestinationsNavigator) =
           state = Settings.updateIntervalDays.asMutableState(),
         )
         WorkPreference(title = stringResource(id = R.string.settings_about_check_for_updates)) {
-          runSuspendCatching {
-            AppUpdater.checkForUpdate(true)?.let { showNewVersion(it) }
-              ?: launchSnackbar(string(R.string.already_latest_version))
-          }
-            .onFailure {
-              launchSnackbar(string(R.string.update_failed, it.displayString()))
-            }
+          controller.checkTapped()
         }
       }
     }
   }
 
-context(_: Context, _: DialogState)
-suspend fun showNewVersion(release: Release) {
+/** Shows [release] and asks whether to download it; throws a cancellation if not. */
+context(_: DialogState)
+private suspend fun confirmNewVersion(release: Release) =
   awaitConfirmationOrCancel(
     confirmText = R.string.download,
     title = R.string.new_version_available,
@@ -165,12 +168,31 @@ suspend fun showNewVersion(release: Release) {
       Text(text = release.changelog)
     }
   }
-  if (Settings.backupBeforeUpdate.value) {
-    val time = ReadableTime.getFilenamableTime()
-    EhDB.exportDB(downloadLocation / "$time.db")
-  }
-  // TODO: Download in the background and show progress in notification
-  val path = AppConfig.tempDir / "update.apk"
-  AppUpdater.downloadUpdate(release.downloadLink, path.apply { delete() })
-  withUIContext { installPackage(path.toFile()) }
-}
+
+/** The update steps the about screen and the startup check run, through [sources]. */
+context(_: DialogState)
+private fun updateController(
+  call: AboutScreenCall,
+  sources: UpdateSources,
+  showLatest: () -> Unit,
+  showFailed: (Throwable) -> Unit,
+) =
+  UpdateController(
+    call = call,
+    sources = sources,
+    confirmUpdate = { confirmNewVersion(it) },
+    backupEnabled = { Settings.backupBeforeUpdate.value },
+    showLatest = showLatest,
+    showFailed = showFailed,
+  )
+
+/** Offers [release], which the startup check found; its failures reach the caller. */
+context(context: Context, _: DialogState)
+suspend fun showNewVersion(release: Release) =
+  updateController(
+      call = nativeAboutScreen,
+      sources = AppUpdateSources(context),
+      showLatest = { error("An offer shows no check result") },
+      showFailed = { throw it },
+    )
+    .offer(release)
