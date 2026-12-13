@@ -1915,6 +1915,37 @@ it.
   the sixteen screen smoke tests and an `arm64-v8a` APK that exports the
   new symbol. Not run: CI and a device run.
 
+C5 slice 16 baselines: the gallery list's quick searches
+(`GalleryListScreen.kt`), recorded before their steps move.
+- `GalleryListScreenScreenshotTest`, fourteen baselines
+  (`app/src/test/screenshots/gallery_list/`): the home list, the empty quick
+  search sheet, its help, the add dialog, an empty name, an added quick
+  search, a duplicate query, a duplicate name, three saved quick searches
+  (compact and expanded), the delete confirmation, a cancelled delete, an
+  opened quick search, and an image search, which cannot be one (compact
+  unless named). Three tests without a capture: a confirmed delete removes
+  the quick search and renumbers the rest, What's hot opens a quick search
+  as another list instead of reloading, and dragging a quick search saves
+  the new order.
+- New test tools. `FakeSite` puts a fake site behind the app's two HTTP
+  clients for one test, so the list loads through the real exchange plan
+  and the Rust parser from a sample page (`app/src/test/site/`, four
+  made-up galleries) and no test reaches the network. The clients are lazy
+  properties of `EhApplication`; the rule swaps the value each holds and
+  puts it back. `FixedTimeZone` shows dates in UTC. The download manager is
+  started off the main thread first, as at startup, because it checks that.
+  The host renders the side sheet and drawer handle `MainActivity` gives
+  the screen.
+- Observation: a quick search that saves progress is named after where the
+  list resumes, one past the first gallery's id (`Homepage@3000002`);
+  adding the same query from the same place again is a duplicate.
+- Not covered yet: the toplist sheet, the search, the go-to actions and the
+  paging. They get baselines with their slices; the sample page has no
+  previous or next link, so the list loads one page.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (155 classes, 835 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
