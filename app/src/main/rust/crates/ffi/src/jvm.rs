@@ -49,6 +49,7 @@ mod preview_paging;
 mod preview_tokens;
 mod privacy_screen;
 mod progress_screen;
+mod quick_searches;
 mod reader_navigation;
 mod reader_policy;
 mod reader_screen;

@@ -1946,6 +1946,56 @@ C5 slice 16 baselines: the gallery list's quick searches
   full unit tests (155 classes, 835 tests, 0 failures, also with
   `--rerun`), `spotlessCheck` and every bound lane.
 
+C5 slice 16: the gallery list's quick searches run in Rust.
+`GalleryListScreen.kt`'s quick search sheet loaded the saved quick searches
+when it opened and showed its help. Adding one was refused for an image
+search; otherwise a quick search with the same query and the same progress
+was named as a duplicate, or a name was asked for (with whether to save the
+progress), rejected when empty or taken, inserted, appended to the sheet and
+the progress choice remembered. A swiped quick search asked first; deleting
+it renumbered the rest and removed it from the sheet, and a cancel put the
+row back. A tapped quick search opened another list from What's hot, or
+replaced the list's query, refreshed it and showed the action button; either
+way the sheet closed. A drag saved the new order when it changed.
+- Contract: `eh_domain::screen::quick_searches` (V1, module
+  `quickSearches`), stateless; a request may hold 1 KiB. Each request is a
+  tap, a swipe, a drag or what the last step found: the list mode and flags
+  only. The quick searches, the names and the database stay on Android; the
+  image search check reuses `quick_search::creation_allowed`.
+- Android: `QuickSearchesController` runs the effects in order through a
+  `QuickSearchSheet` that keeps the original's calls (the duplicate lookup,
+  the name dialog and its checks, the database, the list's query, the
+  navigator and the sheet). The screen keeps one controller across
+  compositions, so a swipe's confirmation is not restarted.
+- Tests: Rust (8; a wire table of 19 cases; coverage 43/43 lines, 4/4
+  functions), `QuickSearchesBridgeTest` (7) and `QuickSearchesControllerTest`
+  (10). The fourteen baselines and three tests without a capture recorded
+  before the move pass unchanged, through the host library. A negative
+  check (insert and append swapped in Rust, the wrong row renumbered in the
+  controller, the sheet left open on screen) failed the expected Rust,
+  controller and screenshot tests. Adds the JNI transport and symbol, a
+  host JNI smoke step and a coverage owner.
+- Failed attempts: a controller made in every composition gave the swipe's
+  callback a new identity each time, so its confirmation restarted until
+  the test timed out; the screen now remembers the controller and reads the
+  latest name through `rememberUpdatedState`. A controller test used a list
+  mode the wire table does not hold and got no Rust answer; it uses one the
+  table holds.
+- Test fix: the first full run failed six reader and page action baselines
+  with gray pages. `FakeImageLoader` set Coil's shared loader and never put
+  it back, so a reader class that ran after the history or gallery list
+  class in the same sandbox drew gray covers; the class order follows the
+  order Gradle finds the compiled tests in, which changed with this slice's
+  new classes. A suite running the history class before the reader class
+  failed the same way; the rule now resets the loader after each test and
+  that suite passes.
+- Checks: full unit tests (157 classes, 852 tests, 0 failures, also with
+  `--rerun`), `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list,
+  the seventeen screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI, a release build, the other two ABIs and a device
+  run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

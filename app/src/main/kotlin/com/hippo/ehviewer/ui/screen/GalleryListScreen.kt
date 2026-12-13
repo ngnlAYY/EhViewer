@@ -90,6 +90,7 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
 import com.hippo.ehviewer.bridge.gallery.CatalogNumbers
+import com.hippo.ehviewer.bridge.gallery.QuickSearchEditPlan
 import com.hippo.ehviewer.bridge.gallery.QuickSearchNameError
 import com.hippo.ehviewer.bridge.gallery.checkQuickSearchCreation
 import com.hippo.ehviewer.bridge.gallery.createQuickSearchName
@@ -132,6 +133,7 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.spec.Direction
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
@@ -255,17 +257,29 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     } else {
       ProvideSideSheetContent { sheetState ->
         val quickSearchList = remember { mutableStateListOf<QuickSearch>() }
-        LaunchedEffect(Unit) {
-          val list = EhDB.getAllQuickSearch()
-          quickSearchList.addAll(list)
-        }
-        TopAppBar(
-          title = { Text(text = stringResource(id = R.string.quick_search)) },
-          colors = topBarOnDrawerColor(),
-          actions = {
-            IconButton(
-              onClick = {
-                launch {
+        val invalidImageQuickSearch = stringResource(R.string.image_search_not_quick_search)
+        val nameEmpty = stringResource(R.string.name_is_empty)
+        val dupName = stringResource(R.string.duplicate_name)
+        val dialogState by rememberUpdatedState(contextOf<DialogState>())
+        val currentQuickSearchName by rememberUpdatedState(quickSearchName)
+        // Remembered, so the swipe's dismiss callback stays the same one, as the original's did;
+        // a new one would restart its effect and ask again.
+        val scope = contextOf<CoroutineScope>()
+        val quickSearches = remember {
+          QuickSearchesController(
+            sheet =
+              object : QuickSearchSheet<QuickSearch> {
+                /** Where the list resumes, from the duplicate check. */
+                var next = 0L
+                var named: QuickSearchEditPlan? = null
+                var added: QuickSearch? = null
+
+                override suspend fun load() {
+                  val list = EhDB.getAllQuickSearch()
+                  quickSearchList.addAll(list)
+                }
+
+                override suspend fun showReadme() {
                   awaitConfirmationOrCancel(
                     title = R.string.quick_search,
                     showCancelButton = false,
@@ -273,7 +287,138 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                     Text(text = stringResource(id = R.string.add_quick_search_tip))
                   }
                 }
+
+                override suspend fun showImageSearchRefused() {
+                  snackbar(invalidImageQuickSearch)
+                }
+
+                override fun findDuplicate(): String? {
+                  // itemCount == 0 is treated as error, so no need to check here
+                  val firstItem = data.itemSnapshotList.items[getFirstVisibleItemIndex()]
+                  val saved = quickSearchList.toList()
+                  val check =
+                    checkQuickSearchCreation(
+                      urlBuilder.quickSearchSnapshot(),
+                      saved,
+                      firstItem.gid,
+                    )
+                  next = checkNotNull(check.next)
+                  return check.duplicate?.let { index -> saved[index].name }
+                }
+
+                override suspend fun showDuplicate(name: String) {
+                  snackbar(string(R.string.duplicate_quick_search, name))
+                }
+
+                override suspend fun askName(
+                  check: suspend (input: String, withProgress: Boolean) -> QuickSearchNameError?
+                ) {
+                  awaitInputTextWithCheckBox(
+                    initial = currentQuickSearchName ?: urlBuilder.keyword.orEmpty(),
+                    title = R.string.add_quick_search_dialog_title,
+                    hint = R.string.quick_search,
+                    checked = saveProgress,
+                    checkBoxText = R.string.save_progress,
+                  ) { input, checked ->
+                    when (check(input, checked)) {
+                      QuickSearchNameError.EMPTY -> raise(nameEmpty)
+                      QuickSearchNameError.DUPLICATE -> raise(dupName)
+                      null -> Unit
+                    }
+                  }
+                }
+
+                override fun name(input: String, withProgress: Boolean): QuickSearchNameError? {
+                  val plan =
+                    createQuickSearchName(
+                      input,
+                      withProgress,
+                      next,
+                      quickSearchList.map { it.name },
+                    )
+                  named = plan
+                  return plan.error
+                }
+
+                override suspend fun insert() {
+                  val plan = checkNotNull(named)
+                  val quickSearch = urlBuilder.toQuickSearch(plan.createdName())
+                  quickSearch.position = checkNotNull(plan.position)
+                  // Insert to DB first to update the id
+                  EhDB.insertQuickSearch(quickSearch)
+                  added = quickSearch
+                }
+
+                override fun append() {
+                  quickSearchList.add(checkNotNull(added))
+                }
+
+                override fun rememberSaveProgress(withProgress: Boolean) {
+                  saveProgress = withProgress
+                }
+
+                override suspend fun confirmDelete(item: QuickSearch) =
+                  dialogState
+                    .runCatching {
+                      awaitConfirmationOrCancel(confirmText = R.string.delete) {
+                        Text(text = stringResource(R.string.delete_quick_search, item.name))
+                      }
+                    }
+                    .isSuccess
+
+                override suspend fun delete(item: QuickSearch) = EhDB.deleteQuickSearch(item)
+
+                override fun renumber(index: Int) =
+                  with(quickSearchList) {
+                    val plan =
+                      planListOrder(
+                        ListOrderAction.DELETE,
+                        size,
+                        index,
+                        positions = map { it.position },
+                      )
+                    plan.indices.forEachIndexed { offset, slot ->
+                      get(slot).position = plan.positions[offset]
+                    }
+                  }
+
+                override fun remove(index: Int) {
+                  quickSearchList.removeAt(index)
+                }
+
+                override fun openList(item: QuickSearch) {
+                  val builder = ListUrlBuilder(item).apply { language = languageFilter }
+                  navigate(builder.asDst())
+                }
+
+                override fun replaceList(item: QuickSearch) {
+                  urlBuilder = ListUrlBuilder(item).apply { language = languageFilter }
+                }
+
+                override fun refreshList() = data.refresh()
+
+                override fun showFab() {
+                  fabHidden = false
+                }
+
+                override fun closeSheet() {
+                  launch { sheetState.close() }
+                }
+
+                override fun saveOrder(rows: List<QuickSearch>) {
+                  launchIO { EhDB.updateQuickSearch(rows) }
+                }
               },
+            scope = scope,
+          )
+        }
+        LaunchedEffect(Unit) { quickSearches.sheetShown() }
+        TopAppBar(
+          title = { Text(text = stringResource(id = R.string.quick_search)) },
+          colors = topBarOnDrawerColor(),
+          actions = {
+            IconButton(
+              onClick = { quickSearches.readmeTapped() },
               shapes = IconButtonDefaults.shapes(),
             ) {
               Icon(
@@ -281,53 +426,8 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                 contentDescription = stringResource(id = R.string.readme),
               )
             }
-            val invalidImageQuickSearch = stringResource(R.string.image_search_not_quick_search)
-            val nameEmpty = stringResource(R.string.name_is_empty)
-            val dupName = stringResource(R.string.duplicate_name)
             IconButton(
-              onClick = {
-                launch {
-                  if (!CatalogNumbers.quickSearchAllowed(urlBuilder.mode)) {
-                    snackbar(invalidImageQuickSearch)
-                  } else {
-                    // itemCount == 0 is treated as error, so no need to check here
-                    val firstItem = data.itemSnapshotList.items[getFirstVisibleItemIndex()]
-                    val saved = quickSearchList.toList()
-                    val check =
-                      checkQuickSearchCreation(
-                        urlBuilder.quickSearchSnapshot(),
-                        saved,
-                        firstItem.gid,
-                      )
-                    val next = checkNotNull(check.next)
-                    check.duplicate?.let { index ->
-                      snackbar(string(R.string.duplicate_quick_search, saved[index].name))
-                      return@launch
-                    }
-                    awaitInputTextWithCheckBox(
-                      initial = quickSearchName ?: urlBuilder.keyword.orEmpty(),
-                      title = R.string.add_quick_search_dialog_title,
-                      hint = R.string.quick_search,
-                      checked = saveProgress,
-                      checkBoxText = R.string.save_progress,
-                    ) { input, checked ->
-                      val plan =
-                        createQuickSearchName(input, checked, next, quickSearchList.map { it.name })
-                      when (plan.error) {
-                        QuickSearchNameError.EMPTY -> raise(nameEmpty)
-                        QuickSearchNameError.DUPLICATE -> raise(dupName)
-                        null -> Unit
-                      }
-                      val quickSearch = urlBuilder.toQuickSearch(plan.createdName())
-                      quickSearch.position = checkNotNull(plan.position)
-                      // Insert to DB first to update the id
-                      EhDB.insertQuickSearch(quickSearch)
-                      quickSearchList.add(quickSearch)
-                      saveProgress = checked
-                    }
-                  }
-                }
-              },
+              onClick = { quickSearches.addTapped(urlBuilder.mode) },
               shapes = IconButtonDefaults.shapes(),
               enabled = data.loadState.isIdle,
             ) {
@@ -340,7 +440,6 @@ fun AnimatedVisibilityScope.GalleryListScreen(
           windowInsets = WindowInsets(),
         )
         Box(modifier = Modifier.fillMaxSize()) {
-          val dialogState by rememberUpdatedState(contextOf<DialogState>())
           val quickSearchListState = rememberLazyListState()
           val hapticFeedback = rememberHapticFeedback()
           val reorderableLazyListState =
@@ -371,33 +470,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                   state = dismissState,
                   backgroundContent = {},
                   enableDismissFromStartToEnd = false,
-                  onDismiss = {
-                    dialogState
-                      .runCatching {
-                        awaitConfirmationOrCancel(confirmText = R.string.delete) {
-                          Text(text = stringResource(R.string.delete_quick_search, item.name))
-                        }
-                      }
-                      .onSuccess {
-                        EhDB.deleteQuickSearch(item)
-                        with(quickSearchList) {
-                          val plan =
-                            planListOrder(
-                              ListOrderAction.DELETE,
-                              size,
-                              index,
-                              positions = map { it.position },
-                            )
-                          plan.indices.forEachIndexed { offset, slot ->
-                            get(slot).position = plan.positions[offset]
-                          }
-                          removeAt(index)
-                        }
-                      }
-                      .onFailure {
-                        dismissState.reset()
-                      }
-                  },
+                  onDismiss = { quickSearches.deleteSwiped(item, { index }, dismissState::reset) },
                 ) {
                   val elevation by
                     animateDpAsState(
@@ -411,21 +484,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                   ListItem(
                     modifier =
                       Modifier.clip(CardDefaults.shape).clickable {
-                        if (urlBuilder.mode == MODE_WHATS_HOT) {
-                          val builder =
-                            ListUrlBuilder(item).apply {
-                              language = languageFilter
-                            }
-                          navigate(builder.asDst())
-                        } else {
-                          urlBuilder =
-                            ListUrlBuilder(item).apply {
-                              language = languageFilter
-                            }
-                          data.refresh()
-                          fabHidden = false
-                        }
-                        launch { sheetState.close() }
+                        quickSearches.quickSearchTapped(item, urlBuilder.mode)
                       },
                     shadowElevation = elevation,
                     headlineContent = {
@@ -448,8 +507,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                                   ->
                                   row.position = position
                                 }
-                              if (toUpdate.isNotEmpty())
-                                launchIO { EhDB.updateQuickSearch(toUpdate) }
+                              quickSearches.dragStopped(toUpdate)
                               fromIndex = -1
                             },
                           ),

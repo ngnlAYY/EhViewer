@@ -20,7 +20,9 @@ private const val THUMB_HEIGHT = 350
 
 /**
  * Replaces Coil's loader with one that answers every request with the same gray cover, so screens
- * that show thumbnails render without the network and always the same pixels.
+ * that show thumbnails render without the network and always the same pixels. The loader is reset
+ * after each test: the sandbox outlives a test class, and a later class (the reader's pages) must
+ * get the application's own loader, not gray covers.
  */
 internal class FakeImageLoader : TestWatcher() {
   @OptIn(DelicateCoilApi::class)
@@ -33,6 +35,11 @@ internal class FakeImageLoader : TestWatcher() {
         .diskCache(null)
         .build()
     }
+  }
+
+  @OptIn(DelicateCoilApi::class)
+  override fun finished(description: Description) {
+    SingletonImageLoader.reset()
   }
 
   private fun cover(): FetchResult {

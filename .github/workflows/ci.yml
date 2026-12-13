@@ -417,6 +417,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.PageActionsBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/page_actions_wire.tsv
 
+      - name: Quick Searches Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/QuickSearchesScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.QuickSearchesBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/quick_searches_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

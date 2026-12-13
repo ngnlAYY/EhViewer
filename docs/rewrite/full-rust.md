@@ -120,6 +120,11 @@ inventory](ui-parity.md) governs every screen.
   document, step by step, with each failure's message. Only flags reach
   Rust; Android keeps the image, the media store, the chooser, the clipboard
   and the picker.
+- `eh_domain::screen::quick_searches` runs the gallery list's quick search
+  sheet (C5 slice 16): add with its image search, duplicate and name
+  checks, swipe delete with its confirmation, open from a tap and save a
+  dragged order. Only the list mode and flags reach Rust; Android keeps the
+  quick searches, the dialogs, the database and the list.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -148,8 +153,8 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   `AvatarIcon` (moved in slice 13: the image limits and the guest sign-in), `ReaderScreen` (moved in slice 14: archive
   password, first-run overlay; the gallery source was already Rust's) and `PageActions`
   (moved in slice 15: share, copy, save, save to a document).
-- Large screens, split: `GalleryListScreen` (quick searches, the list
-  query, paging), `FavoritesScreen` (query, batch), `GalleryCommentsScreen`,
+- Large screens, split: `GalleryListScreen` (quick searches moved in
+  slice 16; the list query, paging), `FavoritesScreen` (query, batch), `GalleryCommentsScreen`,
   `CommonOperations` (download, favourite, remove and label actions shared
   by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
   then rating, archive and torrents, favourites, tag actions, previews),
