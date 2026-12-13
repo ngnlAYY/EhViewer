@@ -1,12 +1,12 @@
 package com.ehviewer.core.network
 
-import io.ktor.http.Cookie
-import io.ktor.http.Url
-
+/** WebView's cookie jar, by `Cookie` strings and `Set-Cookie` headers. */
 interface CookieManager {
-  fun getCookies(url: Url): Map<String, String>?
+  /** The `Cookie` string for [url], or `null` when there is none. */
+  fun getCookie(url: String): String?
 
-  fun setCookie(url: Url, cookie: Cookie)
+  /** Stores one `Set-Cookie` [header] for [url]. */
+  fun setCookie(url: String, header: String)
 
   suspend fun removeAllCookies()
 

@@ -1,6 +1,5 @@
 package com.hippo.ehviewer.client.session
 
-import com.ehviewer.core.network.EhCookieStore
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.bridge.auth.SessionGallerySite
 import com.hippo.ehviewer.bridge.auth.SessionLifecycleCommand
@@ -9,6 +8,7 @@ import com.hippo.ehviewer.bridge.auth.SessionLifecyclePlan
 import com.hippo.ehviewer.bridge.auth.SessionLifecycleSnapshot
 import com.hippo.ehviewer.bridge.auth.SessionProfileUpdateKind
 import com.hippo.ehviewer.bridge.auth.planSessionLifecycle
+import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhUrl
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex

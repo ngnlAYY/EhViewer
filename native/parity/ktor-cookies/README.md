@@ -61,5 +61,6 @@ committed cases byte for byte. `--update` rewrites them after a deliberate
 change. Recorded run: OpenJDK 25.0.5.1.
 
 Not covered: Android itself (the differences above were read from the ART and
-ICU sources, not run on a device), WebView's `CookieManager`, and the
-`HttpCookies` storage policy, which C4 slice 2 moves.
+ICU sources, not run on a device), WebView's `CookieManager`, and the storage
+policy in `cookie/store.rs`, which ports the app's `EhCookieStore` and is
+covered by its own tests.

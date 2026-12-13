@@ -1,8 +1,8 @@
 package com.hippo.ehviewer.ui.login
 
-import com.ehviewer.core.network.EhCookieStore
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.bridge.auth.SessionGallerySite
+import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.session.SessionAttempt

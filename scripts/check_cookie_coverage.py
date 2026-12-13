@@ -16,6 +16,7 @@ OWNERS = (
     ("eh_net", "cookie::codec", "crates/net/src/cookie/codec.rs"),
     ("eh_net", "cookie::date", "crates/net/src/cookie/date.rs"),
     ("eh_net", "cookie::server", "crates/net/src/cookie/server.rs"),
+    ("eh_net", "cookie::store", "crates/net/src/cookie/store.rs"),
 )
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ mod catalog_state;
 mod comic_info;
 mod comic_info_policy;
 mod comment_display;
+mod cookie_store;
 mod database_file;
 mod display_rules;
 mod download_files;

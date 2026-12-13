@@ -606,6 +606,55 @@ Evidence:
 Not run: CI, Clippy for the other two Android targets, the app build and any
 device run. Nothing calls the codec yet.
 
+C4 slice 2: the application's cookie policy runs in Rust.
+`eh_net::cookie::store` makes the decisions `EhCookieStore` and Ktor's
+`HttpCookies` made, over `CookieManager` strings:
+- Request: the `Cookie` header (the stored cookies, URI-encoded, plus `nw=1`
+  for e-hentai.org), or none, which removes the header.
+- Response: every `Set-Cookie` header is split and parsed first, then each
+  cookie except `__utmp` is rendered for `CookieManager.setCookie`. A parse
+  failure writes nothing. A rendering failure keeps the writes before it.
+  Either way, Kotlin then throws the exception class and message Ktor threw.
+- Capture: a `Cookie` header a request already carries is stored as `RAW`
+  cookies. No request sets one today; it is ported so the plugin is complete.
+- Site reads (signed in, member id, pass hash, `igneous`, `hath_perks` up to
+  its first `-`, `cf_clearance`) and the header that clears `igneous`.
+
+Android side:
+- `EhCookieStore` moved from `core/data` into the app, next to the bridges,
+  and now only makes the `CookieManager` calls.
+- `EhCookies` replaces `HttpCookies` in the same three pipeline phases
+  (request `State`, send `State`, receive `State`).
+- `CookieManager` takes and returns strings, with no Ktor types.
+- `eh_ffi` adds `nativeCookieStoreV1`: CBOR in, a CBOR envelope out as a
+  byte array, with a 1 MiB request and 16 MiB response budget.
+
+Spotless reformatted `Common.kt` and `UConfigScreen.kt` to two-space
+indentation because they were touched. The SignIn baseline binds
+`Settings.kt`, whose import line changed, so it was rebound: only that hash
+changed, and its 30 tests pass.
+
+Evidence:
+- Rust: 9 store tests cover the cases above, the envelope, invalid requests and
+  the CBOR goldens that Kotlin and the JNI smoke test share. `cargo test -p
+  eh_net` passes (211 tests). `check_cookie_coverage.py` adds the owner
+  `store.rs` (108/108 lines, 18/18 functions); all seven owners are at 100%.
+- Host JNI smoke test (new, with a CI step): the real library returns the
+  golden plans for a response with a rendering failure and for site reads, and
+  throws for malformed and oversized requests. The JVM V1 symbol list matches
+  the built library.
+- Kotlin: `CookieStoreBridgeTest` (goldens, exception mapping, envelope
+  checks) and `CookieStoreTest` (`CookieManager` calls and their order, writes
+  before the throw), 8 tests. The full `:app:testDefaultDebugUnitTest` passes
+  (431 tests), and so does `spotlessCheck`. The androidTest Kotlin compiles, and
+  the arm64 debug APK builds and carries the new symbol.
+- Clippy passes for the Rust core (all targets and features), `eh_ffi` with
+  `jvm`, and `aarch64-linux-android` with all features. Rustdoc with
+  `-D warnings` and rustfmt pass.
+Not run: CI, a device run (it needs permission), the three-ABI APK and the
+release build. Left for a separate cleanup: `core/data` still declares the
+Ktor and OkHttp dependencies it no longer uses.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

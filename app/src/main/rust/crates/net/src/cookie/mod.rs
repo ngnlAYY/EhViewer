@@ -17,10 +17,13 @@ pub mod codec;
 mod corpus;
 pub mod date;
 pub mod server;
+pub mod store;
 #[cfg(test)]
 mod tests;
 
 use std::fmt;
+
+use serde::{Deserialize, Serialize};
 
 /// `io.ktor.http.CookieEncoding`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -118,7 +121,8 @@ impl Cookie {
 }
 
 /// The JVM exception class Ktor throws.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum CookieErrorKind {
     /// `java.lang.IllegalArgumentException`.
     IllegalArgument,
@@ -144,7 +148,7 @@ impl CookieErrorKind {
 }
 
 /// An exception Ktor throws, by class and message.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CookieError {
     /// The exception class.
     pub kind: CookieErrorKind,

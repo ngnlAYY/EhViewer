@@ -228,6 +228,15 @@ jobs:
             com.hippo.ehviewer.bridge.storage.EhDatabaseBridgeKt \
             target/jni-probe/libehviewer-host.so
 
+      - name: Cookie Store Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/CookieStoreJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.auth.CookieStoreBridgeKt \
+            target/jni-probe/libehviewer-host.so
+
       - name: Preferences Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

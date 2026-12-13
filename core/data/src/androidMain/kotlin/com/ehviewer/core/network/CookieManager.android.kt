@@ -1,9 +1,5 @@
 package com.ehviewer.core.network
 
-import io.ktor.http.Cookie
-import io.ktor.http.Url
-import io.ktor.http.parseClientCookiesHeader
-import io.ktor.http.renderSetCookieHeader
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -13,11 +9,9 @@ import kotlinx.coroutines.withContext
 class AndroidCookieManager : CookieManager {
   private val manager = android.webkit.CookieManager.getInstance()
 
-  override fun getCookies(url: Url) =
-    manager.getCookie(url.toString())?.let { parseClientCookiesHeader(it) }
+  override fun getCookie(url: String): String? = manager.getCookie(url)
 
-  override fun setCookie(url: Url, cookie: Cookie) =
-    manager.setCookie(url.toString(), renderSetCookieHeader(cookie))
+  override fun setCookie(url: String, header: String) = manager.setCookie(url, header)
 
   override suspend fun removeAllCookies() =
     withContext(NonCancellable) {
