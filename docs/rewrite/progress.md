@@ -1857,6 +1857,26 @@ reader.
   screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
   run: CI and a device run.
 
+C5 slice 15 baselines: the page actions (`PageActions.kt`), recorded
+before their steps move.
+- `PageActionsScreenshotTest`, three baselines
+  (`app/src/test/screenshots/page_actions/`): the sheet a long press on a
+  reader page opens, a share whose page cannot be saved, and a page saved to
+  the pictures directory (compact). Five tests without a capture: a share
+  opens the chooser with the page's file, a copy puts it on the clipboard
+  without a snackbar on Android 13 and later, a failed save says it cannot
+  save and then that it saved (the original's order, kept), a page saved to
+  a picked document says where, and a dismissed picker saves nothing.
+- The reader's pages moved into a shared `MemoryPageLoader`; the reader's
+  baselines pass unchanged with it. The chooser, clipboard, media store and
+  document picker are Robolectric's. `FileProvider` keeps each authority's
+  roots for the process while every test has another external cache, so
+  the test drops them first; the actions hop from the IO dispatcher to the
+  main thread, so the test idles the main looper while it waits.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (152 classes, 802 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

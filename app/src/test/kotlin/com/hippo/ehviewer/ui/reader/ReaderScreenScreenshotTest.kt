@@ -1,9 +1,6 @@
 package com.hippo.ehviewer.ui.reader
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.click
@@ -23,15 +20,12 @@ import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.gallery.PageLoader
 import com.hippo.ehviewer.gallery.PageStatus
 import com.hippo.ehviewer.gallery.status
-import com.hippo.ehviewer.image.byteBufferSource
 import com.hippo.ehviewer.ui.COMPACT
 import com.hippo.ehviewer.ui.RegisterHostActivity
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.ScreenshotHost
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,7 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import okio.Path
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -100,39 +93,7 @@ class ReaderScreenScreenshotTest {
     it[Settings.showNavigationOverlayOnStart] = onStart
   }
 
-  private fun png(color: Int): ByteArray {
-    val bitmap = Bitmap.createBitmap(PAGE_WIDTH, PAGE_HEIGHT, Bitmap.Config.ARGB_8888)
-    Canvas(bitmap).drawColor(color)
-    return ByteArrayOutputStream()
-      .also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-      .toByteArray()
-  }
-
-  private val loader by lazy {
-    object : PageLoader(scope, null, 0, PAGES.size) {
-      override val title = "Reader"
-
-      override fun getImageExtension(index: Int) = "png"
-
-      override fun save(index: Int, file: Path) = false
-
-      override fun openSource(index: Int) =
-        png(PAGES[index]).let { bytes ->
-          byteBufferSource(
-            ByteBuffer.allocateDirect(bytes.size).apply {
-              put(bytes)
-              flip()
-            }
-          ) {}
-        }
-
-      override fun prefetchPages(pages: List<Int>, bounds: IntRange) = Unit
-
-      override fun onRequest(index: Int, force: Boolean, orgImg: Boolean) {
-        notifySourceReady(index)
-      }
-    }
-  }
+  private val loader by lazy { MemoryPageLoader(scope) }
 
   private fun text(id: Int) = composeRule.activity.getString(id)
 
@@ -283,10 +244,6 @@ class ReaderScreenScreenshotTest {
   private companion object {
     const val SECRET = "secret"
     const val TIMEOUT = 5_000L
-    const val PAGE_WIDTH = 300
-    const val PAGE_HEIGHT = 400
     const val MISSING = "/nonexistent/reader.cbz"
-    val PAGES =
-      listOf(Color.rgb(0xC6, 0x28, 0x28), Color.rgb(0x2E, 0x7D, 0x32), Color.rgb(0x15, 0x65, 0xC0))
   }
 }
