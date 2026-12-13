@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -79,7 +80,8 @@ internal class RegisterHostActivity : TestWatcher() {
  * `MaterialTheme` with the wallpaper colors Android 12+ uses. The snackbar host and the padding it
  * gives floating buttons are `MainActivity`'s. `Screen` needs a `MainActivity`; a constructed,
  * never-created one serves as `LocalContext`. [locals] replace the library calls the screen's state
- * goes through with wire tables.
+ * goes through with wire tables. With [restoration], the screen renders through it, so a test can
+ * recreate it from its saved state.
  */
 internal class ScreenshotHost(
   private val rule: AndroidComposeTestRule<*, *>,
@@ -89,10 +91,13 @@ internal class ScreenshotHost(
 
   fun show(
     vararg locals: ProvidedValue<*>,
+    restoration: StateRestorationTester? = null,
     screen: @Composable AnimatedVisibilityScope.() -> Unit,
   ) {
     val host = Robolectric.buildActivity(MainActivity::class.java).get()
-    rule.setContent {
+    val setContent: (@Composable () -> Unit) -> Unit =
+      restoration?.let { it::setContent } ?: rule::setContent
+    setContent {
       CompositionLocalProvider(LocalContext provides host) {
         MaterialTheme(
           colorScheme = dynamicLightColorScheme(host),

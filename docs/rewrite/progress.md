@@ -1367,6 +1367,45 @@ before its state moves.
   unit tests (125 classes, 578 tests, 0 failures), `spotlessCheck` and every
   bound lane.
 
+C5 slice 7: the history screen's state runs in Rust. `HistoryScreen.kt` kept
+the applied keyword with `rememberSaveable`, refreshed the list after each
+search, cleared the history after a confirmation and deleted a swiped
+gallery. Now Rust keeps the keyword, decides each step and chooses the empty
+list's hint.
+- Contract: `eh_domain::screen::history` (V1, module `historyScreen`), the
+  slice 3 pattern: the bytes are saved with the instance state and a
+  recreated screen sends `restore`. `searchApplied` keeps its keyword, which
+  may be empty, and refreshes the list, the same keyword included. The view
+  holds the keyword the list searches the history for (absent for the whole
+  history; blanks count, as the original only tested for emptiness) and the
+  empty hint. `clearTapped` asks, `clearConfirmed` clears and
+  `galleryDismissed` deletes the swiped gallery. A request may hold 1 MiB.
+- Fixed: the list's pager lives in the screen's view model, and the
+  original's pager read the first composition's keyword, so after a
+  recreation (a rotation, say) a search listed the previous keyword's
+  matches. The pager now reads the current screen's model through
+  `rememberUpdatedStateInVM`. `aRecreatedScreenSearchesWithItsNewKeyword`
+  recreates the screen with `StateRestorationTester`; with the pager reading
+  the first model, as before, it fails (checked).
+- Android: `HistoryController` runs the effects in the screen's scope: the
+  list's refresh, the confirmation through the dialog host as before, and
+  `EhDB`'s clear and delete; the swipe waits for the deletion as it did. The
+  search bar's expansion and offset and the empty hint's 200 ms delay are
+  presentation and stay in Compose. Opening a gallery, its long-press
+  actions and the favourite names on the rows stay as they were; they move
+  with the gallery list's shared operations.
+- Tests: Rust (6; a wire table of 9 cases; coverage 33/33 lines, 2/2
+  functions), `HistoryScreenBridgeTest` (4) and `HistoryControllerTest` (5).
+  The eight baselines recorded before the move pass unchanged with the real
+  history through the host library; `ScreenshotHost` can now render through
+  a `StateRestorationTester`. Adds the JNI transport and symbol, a host JNI
+  smoke step and a coverage owner.
+- Checks: full unit tests (127 classes, 588 tests, 0 failures),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the seven screen
+  smoke tests and an `arm64-v8a` APK that exports the new symbol. Not run: CI
+  and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

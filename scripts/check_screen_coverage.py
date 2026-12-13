@@ -11,6 +11,7 @@ else:
 
 OWNERS = (
     ("eh_domain", "screen::filter", "crates/domain/src/screen/filter.rs"),
+    ("eh_domain", "screen::history", "crates/domain/src/screen/history.rs"),
     ("eh_domain", "screen::image_search", "crates/domain/src/screen/image_search.rs"),
     ("eh_domain", "screen::progress", "crates/domain/src/screen/progress.rs"),
     ("eh_domain", "screen::security", "crates/domain/src/screen/security.rs"),

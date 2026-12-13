@@ -32,6 +32,7 @@ mod gif;
 mod hardware_buffer;
 mod hash;
 mod health;
+mod history_screen;
 mod http_defaults;
 mod image_search_screen;
 mod label_rules;

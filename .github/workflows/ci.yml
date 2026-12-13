@@ -327,6 +327,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.FilterScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/filter_screen_wire.tsv
 
+      - name: History Screen Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/HistoryScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.HistoryScreenBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/history_screen_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

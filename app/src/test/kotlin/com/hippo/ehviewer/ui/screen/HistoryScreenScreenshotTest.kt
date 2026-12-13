@@ -8,15 +8,18 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.paging.PagingSource
@@ -98,10 +101,11 @@ class HistoryScreenScreenshotTest {
     }
   }
 
-  private fun showScreen() {
+  private fun showScreen(restoration: StateRestorationTester? = null) {
     host.show(
       LocalNavDrawerState provides DrawerState(DrawerValue.Closed),
       LocalDrawerHandle provides mutableStateListOf(),
+      restoration = restoration,
     ) {
       HistoryScreen(EmptyDestinationsNavigator)
     }
@@ -113,7 +117,7 @@ class HistoryScreenScreenshotTest {
     }
 
   /** Three galleries, read oldest first, so the newest shows on top. */
-  private fun showHistory() {
+  private fun showHistory(restoration: StateRestorationTester? = null) {
     runBlocking {
       for (gallery in GALLERIES) {
         EhDB.putHistoryInfo(gallery)
@@ -121,9 +125,14 @@ class HistoryScreenScreenshotTest {
         delay(VISIT_GAP_MILLIS)
       }
     }
-    showScreen()
+    showScreen(restoration)
     waitForText(GALLERIES.first().title!!)
   }
+
+  private fun waitForNoText(text: String) =
+    composeRule.waitUntil(WAIT_MILLIS) {
+      composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
+    }
 
   @Test
   @Config(qualifiers = COMPACT)
@@ -156,6 +165,15 @@ class HistoryScreenScreenshotTest {
     val field = composeRule.onNode(hasSetTextAction())
     field.performClick()
     field.performTextInput(keyword)
+    field.performImeAction()
+    composeRule.waitForIdle()
+  }
+
+  /** Replaces the search field's text, which the bar keeps after a search, and applies it. */
+  private fun searchInstead(keyword: String) {
+    val field = composeRule.onNode(hasSetTextAction())
+    field.performClick()
+    field.performTextReplacement(keyword)
     field.performImeAction()
     composeRule.waitForIdle()
   }
@@ -225,6 +243,26 @@ class HistoryScreenScreenshotTest {
     }
     assertEquals(listOf(1003L, 1002L), storedHistory())
     host.capture("compact_swipe_deleted")
+  }
+
+  /**
+   * The list's pager outlives a recreated screen. The original's pager kept reading the first
+   * screen's keyword, so a search after recreation listed the old keyword's matches; it now reads
+   * the current screen's state.
+   */
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun aRecreatedScreenSearchesWithItsNewKeyword() {
+    val restoration = StateRestorationTester(composeRule)
+    showHistory(restoration)
+    search("Third")
+    waitForNoText("First sample gallery")
+    restoration.emulateSavedInstanceStateRestore()
+    waitForText("Third sample gallery")
+    composeRule.onAllNodesWithText("First sample gallery").assertCountEquals(0)
+    searchInstead("First")
+    waitForNoText("Third sample gallery")
+    waitForText("First sample gallery")
   }
 
   private companion object {

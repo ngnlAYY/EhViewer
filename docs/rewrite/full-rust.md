@@ -78,6 +78,11 @@ inventory](ui-parity.md) governs every screen.
   the order of the store's steps when adding, switching and deleting.
   Android keeps the store (`EhFilter`) and shows the dialogs; the help
   dialog, which keeps nothing, stays in Compose.
+- `eh_domain::screen::history` runs the history screen (C5 slice 7): the
+  applied keyword, which survives recreation, the list it pages and its empty
+  hint, and the clear and swipe-delete steps. Android keeps the list, the
+  dialog and `EhDB`. The list's pager, which outlives a recreated screen, now
+  reads the current keyword; the original's kept the first one.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -95,7 +100,7 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   in slice 6: add with its empty and duplicate errors, toggle, delete; the
   same "add a filter" step runs from comments and gallery detail, which move
   with those screens), `HistoryScreen`
-  (keyword, clear all, swipe delete), `SearchBarScreen` (suggestions, apply,
+  (moved in slice 7: keyword, clear all, swipe delete), `SearchBarScreen` (suggestions, apply,
   delete a keyword), `PrivacyScreen` and `EhScreen` (clear search
   history; sign out with its identity-cookie dialog; favourite slot and news
   time pickers), `AboutScreen` with the update flow `MainActivity` shares,

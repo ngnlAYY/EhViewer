@@ -5,6 +5,7 @@
 //! [ADR 0009]: ../../../../../../docs/rewrite/adr/0009-compose-rendering-rust-core.md
 
 pub mod filter;
+pub mod history;
 pub mod image_search;
 pub mod progress;
 pub mod security;
