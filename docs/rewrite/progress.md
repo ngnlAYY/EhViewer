@@ -1035,6 +1035,20 @@ returns and runs Rust's effects.
   wire table does not answer; the test now leaves recreation to the
   controller test.
 
+C5 slice 2 baselines: the progress screen (`ProgressScreen.kt`), recorded
+before its state moves.
+- `ProgressScreenScreenshotTest` renders the unchanged destination. Five
+  baselines (`app/src/test/screenshots/progress/`): each argument check that
+  fails (gid −1, token `invalid`, page −1), a click on the error (which checks
+  again and shows the same error), and the gid check on the expanded window.
+- The SignIn harness moved to `ScreenshotHost`, shared by both gates. The ten
+  SignIn baselines pass unchanged with it.
+- Checks: verifying twice passed; swapping a baseline for another failed
+  verification; the restored set passed.
+- Limits: with valid arguments the original asks `EhEngine` for the token,
+  which a host test cannot answer, so the spinner and a request's failure have
+  no baseline from the unchanged screen.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
