@@ -708,6 +708,23 @@ request sets it.
 Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
+Device run of C4 slices 2 and 3 (2026-12-13, with the operator's approval for
+this run):
+- Setup: the arm64 debug APK from `23710ff53` was installed over
+  `moe.tarsin.ehviewer.debug` on a 22127RK46C (Android 15, API 35, WebView
+  156.0.8078.47). It used whichever engine the debug app's setting selects; the
+  setting was not read.
+- Cold start: `MainActivity` started (`am start -W`: 1410 ms).
+- Network: the front gallery list loaded from e-hentai.org, thumbnails included
+  (screenshot checked). Each request went through `EhCookies`,
+  `EhRequestDefaults` and the planned `HttpTimeout`.
+- Logs: the app's logcat shows two `EhRequest` requests and no exception or
+  Rust failure; the crash buffer is empty. Cookie values were neither read nor
+  shown.
+- Not exercised: sign-in, the WebView `User-Agent` (no WebView was opened),
+  the "Desktop site" setting, a speed-tracked download and `Set-Cookie`
+  handling beyond what this list load received.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
