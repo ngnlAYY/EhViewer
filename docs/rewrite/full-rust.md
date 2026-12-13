@@ -28,6 +28,8 @@ inventory](ui-parity.md) governs every screen.
   `ehviewer-storage` (C3 slice 3); no backup holds settings.
 - The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
   the portable policies migrated under ADR 0007.
+- `eh_net::cookie` parses and renders cookies as Ktor 3.5.0 does (C4 slice 1,
+  checked against the pinned jars); nothing uses it yet.
 
 ## Ordered slices (ADR 0009)
 

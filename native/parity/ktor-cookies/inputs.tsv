@@ -1,0 +1,314 @@
+# op\tinput, escaped as README.md describes; verify.py regenerates the cases from these.
+encode	
+encode	abc
+encode	a b
+encode	a+b
+encode	100%
+encode	a=b;c
+encode	\u00E9
+encode	\u65E5\u672C
+encode	\uD83D\uDE00
+encode	-._~
+encode	!*'()
+encode	\t\n
+encode	ipb_pass_hash=0123abcdef
+encode	\u0000\u007F\u0080
+decode	
+decode	abc
+decode	a+b
+decode	a%20b
+decode	%41%42
+decode	%e2%82%ac
+decode	%E2%82
+decode	%C0%AF
+decode	%ED%A0%80
+decode	%F0%9F%98%80
+decode	%F0%9F%98
+decode	%FF
+decode	%4
+decode	%
+decode	a%
+decode	%zz
+decode	%4g
+decode	%\uD83D\uDE00x
+decode	%a\uD83D\uDE00
+decode	a%2
+decode	+%2B+
+decode	%%41
+decode	x%41y%42z
+decode	%E2%82%ACabc%E2%82
+decode	\u00E9%C3%A9
+decode	%F4%90%80%80
+decode	%E0%80%80
+decode	%ED%BF%BF
+decode	%ED%A0
+decode	%ED%9F%BF
+decode	%F0%80%80%80
+decode	%C2
+decode	%E1%80
+decode	%41%ED%A0%80%41
+decval:RAW	"abc"
+decval:RAW	 "abc" 
+decval:RAW	"
+decval:RAW	""
+decval:RAW	"a
+decval:RAW	a"
+decval:RAW	\u00A0"x"\u00A0
+decval:RAW	\u001C"x"
+decval:RAW	\u0085"x"
+decval:RAW	plain
+decval:RAW	\t"tab"\t
+decval:DQUOTES	"a b"
+decval:DQUOTES	a b
+decval:URI_ENCODING	a%20b+c
+decval:URI_ENCODING	%zz
+decval:URI_ENCODING	%E6%97%A5
+decval:BASE64_ENCODING	
+decval:BASE64_ENCODING	Q
+decval:BASE64_ENCODING	QQ
+decval:BASE64_ENCODING	QQ==
+decval:BASE64_ENCODING	QQ=
+decval:BASE64_ENCODING	QR==
+decval:BASE64_ENCODING	QUJD
+decval:BASE64_ENCODING	QUJDRA==
+decval:BASE64_ENCODING	QUJDRA
+decval:BASE64_ENCODING	QUJDRA=
+decval:BASE64_ENCODING	QUJD=
+decval:BASE64_ENCODING	QUJDRA==QQ==
+decval:BASE64_ENCODING	QU!D
+decval:BASE64_ENCODING	QUJ\u20AC
+decval:BASE64_ENCODING	QUJ\uD83D\uDE00
+decval:BASE64_ENCODING	8J+YgA==
+decval:BASE64_ENCODING	/w==
+decval:BASE64_ENCODING	QUJDRA==\n
+decval:BASE64_ENCODING	Q===
+decval:BASE64_ENCODING	QQ=A
+decval:BASE64_ENCODING	QUI=
+decval:BASE64_ENCODING	QUJ=
+decval:BASE64_ENCODING	QUJDREVG
+decval:BASE64_ENCODING	QUJDREVGRw==
+decval:BASE64_ENCODING	QQ==Q
+decval:BASE64_ENCODING	====
+decval:BASE64_ENCODING	Q=
+decval:BASE64_ENCODING	QUJDR
+decval:BASE64_ENCODING	\u00FFAAA
+encval:RAW	a b
+encval:RAW	
+encval:DQUOTES	a b
+encval:DQUOTES	ab
+encval:DQUOTES	a"b
+encval:DQUOTES	a;b
+encval:DQUOTES	a,b
+encval:DQUOTES	a\u00A0b
+encval:DQUOTES	a\u0001b
+encval:DQUOTES	
+encval:DQUOTES	a\u0085b
+encval:URI_ENCODING	a b=\u00E9
+encval:URI_ENCODING	
+encval:BASE64_ENCODING	
+encval:BASE64_ENCODING	a
+encval:BASE64_ENCODING	ab
+encval:BASE64_ENCODING	abc
+encval:BASE64_ENCODING	\u65E5\u672C
+encval:BASE64_ENCODING	abcd
+date	Sun, 06 Nov 1994 08:49:37 GMT
+date	Sunday, 06-Nov-94 08:49:37 GMT
+date	Sun Nov  6 08:49:37 1994
+date	Mon, 13 Dec 2027 00:00:00 GMT
+date	Thu, 01 Jan 1970 00:00:00 GMT
+date	Fri, 31 Dec 9999 23:59:59 GMT
+date	Sat, 29 Feb 2025 12:00:00 GMT
+date	Fri, 31 Apr 2026 00:00:00 GMT
+date	Tue, 29 Feb 2000 00:00:00 GMT
+date	Thu, 29 Feb 1900 00:00:00 GMT
+date	1 jan 70 0:0:0
+date	01-JAN-69 00:00:00
+date	Jan 1 2030 1:2:3
+date	06 Nov 1994 08:49:60 GMT
+date	Sun, 06 Nov 1994 08:49:60 GMT
+date	Sun, 06 Nov 1994 24:00:00 GMT
+date	Mon, 06 Nov 1600 08:49:37 GMT
+date	Sun, 06 Nov 1500 08:49:37 GMT
+date	Sun, 06 Nov 1994 08:49:37 GMT \u65E5
+date	Sun, 32 Nov 1994 08:49:37 GMT
+date	Sun, 00 Nov 1994 08:49:37 GMT
+date	Sun, 06 Nov 1994 -1:49:37 GMT
+date	Sun, 06 Nov 1994 08:49:37 GMT+1
+date	garbage
+date	
+date	Sun, 06 Nov 1994
+date	08:49:37
+date	Sun, 06 Nov 94 08:49:37 GMT
+date	Sun, 06 Nov 0094 08:49:37 GMT
+date	Sun, 06 Nov 20251 08:49:37 GMT
+date	S\u00FCn, 06 Nov 1994 08:49:37 GMT
+date	Sun,\u00A006 Nov 1994 08:49:37 GMT
+date	Thu, 01 Jan 1970 00:00:00 UTC
+date	Sun, 06-Nov-1994 08-49-37 GMT
+date	Sun Nov 6 08:49:37 99999
+date	Sun Nov 6 08:49:37 +2025
+date	Fri, 15 Oct 1582 00:00:00 GMT
+date	 \t Sun, 06 Nov 1994 08:49:37 GMT \u3000
+date	Sun, 06 NOV 1994 08:49:37 GMT
+date	Sun, 06 Nov 1994 08:49 GMT
+date	Sun, 06 Nov 1994 8:9:7 GMT
+date	Sun, 06 Nov 1994 123:49:37 GMT
+date	Sun, 6 Nov 1994 08:49:37 GMT
+date	Sun, 06 Nov 1994 08:49:37 GMTX
+date	Sun, 06 Nov 1994 08:49:37
+date	Sun, 06 Nov 1600 08:49:99 GMT
+date	Sun, +6 Nov 1600 08:49:37 GMT
+date	Sun Nov  6 08:49:37 1600
+date	Sun Nov +6 08:49:37 1600
+date	Sun Nov 6 08:49:37 1600
+date	Sun Nov 6 1600 08:49:37 GMT
+date	Sunday, 06-Nov-1600 08:49:37 GMT
+date	Sun, 06-Nov-1600 08:49:37 GMT
+date	Sun, 06-Nov-1600 08-49-37 GMT
+date	Sun 06-Nov-1600 08:49:37 GMT
+date	Sun 06 Nov 1600 08:49:37 GMT
+date	Sun 06-Nov-1600 08-49-37 GMT
+date	Sun,06-Nov-1600 08:49:37 GMT
+date	Sun, 06 Nov 1600 08:49:37 gmt
+date	Sun, 06 nov 1600 08:49:37 GMT
+date	Sun, 06 Nov 1600 08:49:37 GMT extra
+date	Sun Nov 6 08:49:37 2147483647
+date	Sun Nov 6 08:49:37 -1600
+date	Thu, 04 Oct 1582 00:00:00 GMT
+date	Thu, 14 Oct 1582 00:00:00 GMT
+date	Fri, 05 Oct 1582 00:00:00 GMT
+date	Thu, 29 Feb 1500 00:00:00 GMT
+date	Mon, 00 Jan 1000 00:00:00 GMT
+date	Mon, 01 Mar 0004 00:00:60 GMT
+date	Sun, 31 Dec 1582 23:59:99 GMT
+date	Sun Nov 6 08:49:37 0
+date	Sun Nov 6 08:49:37 -1
+date	Sun Nov 6 08:49:60 99999999
+date	Sun Nov 6 08:49:60 292278994
+date	Sun Nov 6 08:49:60 292278995
+date	Sun Nov 6 08:49:60 2147483647
+date	Sun Nov 6 23:59:60 2147483647
+date	Sun Nov 6 08:49:60 -2147483648
+date	Sun Nov 6 08:49:60 -292269054
+date	Sun Nov 6 08:49:60 -292269055
+date	,Sun, 06 Nov 1994 08:49:37 GMT
+date	ab 06 Nov 1994 08:49:37
+client	ipb_member_id=123; ipb_pass_hash=abc; igneous=def
+client	a=1;b=2
+client	 a = 1 ; b= 2
+client	a="q v"; b
+client	a=b=c
+client	$Version=1; a=b
+client	a=%41
+client	a=x y
+client	a={b}
+client	a{b=c
+client	=x; a=b
+client	;;a=1;;
+client	a=1; a=2; b=3
+client	a="unterminated; b=2
+client	a="x"y; c=d
+client	
+client	   
+client	a=\u00E9
+client	a=\u65E5\u672C
+client	a=\uD83D\uDE00
+client	cf_clearance=abc.def-123_456; sk=xyz
+client	x=1\tb=2
+client	a=b,c=d
+client	a="
+client	a=""
+client	\u00A0a=1
+client	a\u00A0=1
+client	a=1\nb=2
+client	a=1;\nb=2
+client	a = "x" ; b
+client	a=b;\u2003c=d
+client	a\u2003=b
+client	a=\u0085b
+client	\u000Ba=b
+client	a=b;\u0085c=d
+split	a=b
+split	a=b, c=d
+split	a=b; Expires=Wed, 21 Oct 2015 07:28:00 GMT, c=d; Path=/
+split	,a=b
+split	a=b,
+split	a=b,,c=d
+split	a=b, c
+split	a, b=c
+split	a=b; x, y=z
+split	a=b;c,d=e;f
+split	Expires=Wed, 21 Oct 2015 07:28:00 GMT
+split	a=1,b=2,c=3
+split	a=x,y; b=2
+split	a=b,c;d=e
+split	
+split	,
+split	a=\u00E9,b=\u65E5
+split	a=b; Expires=Wed, 21 Oct 2015 07:28:00 GMT
+split	a=b, c=d, e=f; Expires=Wed, 21 Oct 2015 07:28:00 GMT
+setcookie	ipb_member_id=1234567; expires=Sun, 13-Dec-2027 00:26:07 GMT; Max-Age=31536000; path=/; domain=.e-hentai.org
+setcookie	ipb_pass_hash=0123456789abcdef0123456789abcdef; expires=Sun, 13-Dec-2027 00:26:07 GMT; Max-Age=31536000; path=/; domain=.e-hentai.org
+setcookie	igneous=mystery; expires=Fri, 13-Dec-2030 00:00:00 GMT; Max-Age=126144000; path=/; domain=.exhentai.org
+setcookie	__cf_bm=abc.def-ghi; path=/; expires=Sat, 13-Dec-25 01:00:00 GMT; domain=.e-hentai.org; HttpOnly; Secure; SameSite=None
+setcookie	cf_clearance=x.y-z; Path=/; Expires=Sat, 12 Dec 2026 00:00:00 GMT; Domain=.e-hentai.org; HttpOnly; Secure; SameSite=None; Partitioned
+setcookie	sk=abc; expires=Thu, 01-Jan-1970 00:00:01 GMT; Max-Age=0; path=/; domain=.e-hentai.org
+setcookie	nw=1; path=/
+setcookie	__utmp=xyz; path=/
+setcookie	a=b, c=d; Path=/x
+setcookie	a=b; Max-Age=-5
+setcookie	a=b; Max-Age=99999999999
+setcookie	a=b; Max-Age=abc
+setcookie	a=b; Max-Age=
+setcookie	a=b; Max-Age=+12
+setcookie	a=b; Max-Age=\u0661\u0662\u0663
+setcookie	a=b; Max-Age=\uFF11\uFF12
+setcookie	a=b; max-age=1; MAX-AGE=2
+setcookie	a=b; Max-Age=9223372036854775808
+setcookie	a=b; Max-Age=-9223372036854775808
+setcookie	a=b; Max-Age=-
+setcookie	a=b; Max-Age=1 2
+setcookie	a=b; Max-Age=\u07C5
+setcookie	a=b; Max-Age=\uD835\uDFD0
+setcookie	$x-enc=URI_ENCODING; a=%41%20b
+setcookie	a=%zz; $x-enc=URI_ENCODING
+setcookie	a=b; $x-enc=NOPE
+setcookie	a=QUJD; $x-enc=BASE64_ENCODING
+setcookie	a=QQ=; $x-enc=BASE64_ENCODING
+setcookie	a="x y"; $x-enc=DQUOTES
+setcookie	a=b; $X-ENC=RAW
+setcookie	a=x"y; $x-enc=DQUOTES
+setcookie	a=b c; $x-enc=DQUOTES
+setcookie	$only=1
+setcookie	
+setcookie	;
+setcookie	a
+setcookie	a; Secure
+setcookie	a="quoted value"; Path=/
+setcookie	a= spaced ; Path = /p ; Domain= x.org
+setcookie	a=b; Doma\u0130n=evil.org
+setcookie	a=b; Exp\u0130res=Sun, 06 Nov 1994 08:49:37 GMT
+setcookie	a=b; Path=/a; path=/b
+setcookie	a=b; Expires=Sun, 06 Nov 1994 08:49:37 GMT \u65E5
+setcookie	a=b; Expires=garbage
+setcookie	a=b; Expires=Sun, 06 Nov 1500 08:49:37 GMT
+setcookie	bad name=x
+setcookie	a"b=c
+setcookie	a=b; ext"x=1
+setcookie	a=b; x="y"
+setcookie	a=b; Version=1; Comment=hi
+setcookie	a=b;Secure;HttpOnly;Partitioned
+setcookie	a=\u65E5\u672C; Path=/
+setcookie	a=b, c="d,e"
+setcookie	a\u0001=b
+setcookie	a=b; Domain=
+setcookie	a=b; Secure=yes; HttpOnly=no
+setcookie	Path=/; a=b
+setcookie	a=b; a=c
+setcookie	a=b; \u212Aey=v
+setcookie	a=b; Expires=Sun, 06 Nov 1994 08:49:37 GMT, c=d; Expires=Mon, 07 Nov 1994 08:49:37 GMT
+setcookie	a=b; Max-Age=x, c=d
+setcookie	a=b; \u00A0Path=/
+setcookie	a=b;\u3000Secure
+setcookie	a=b; Expires=Thu, 04 Oct 1582 00:00:00 GMT
+digits	

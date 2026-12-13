@@ -118,6 +118,7 @@ python3 -B scripts/check_native_coverage.py native/build/coverage/coverage.json 
 python3 -B native/vendor/winit/tests/android_input_handler.py -v
 bash native/parity/secure-text/check_host.sh --coverage
 python3 -I native/parity/datastore-serializer/verify.py
+python3 -I native/parity/ktor-cookies/verify.py
 bash native/parity/database-schema/verify.sh
 python3 -B native/parity/icu-like/verify.py
 python3 -I native/parity/room-paging/verify.py

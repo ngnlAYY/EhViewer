@@ -16,6 +16,7 @@ macro_rules! regex {
 
 pub mod auth;
 pub mod cache_keys;
+pub mod cookie;
 pub mod gallery;
 pub mod home;
 mod html;

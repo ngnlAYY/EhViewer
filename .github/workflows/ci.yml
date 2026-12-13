@@ -359,6 +359,11 @@ jobs:
           CARGO_BUILD_JOBS: 2
         run: python3 scripts/check_updater_coverage.py
 
+      - name: Cookie Codec Owner Coverage
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: python3 -B scripts/check_cookie_coverage.py
+
       - name: Follow-up Coverage Mask Tests
         run: python3 -m unittest scripts.tests.test_coverage_masks -v
 

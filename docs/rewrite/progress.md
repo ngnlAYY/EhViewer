@@ -552,6 +552,60 @@ parts were not exercised on a device: the one-time `SharedPreferences`
 migration, and export and import. The Android `SharedPreferences` read for that
 migration stays in Kotlin, as an adapter.
 
+C4 slice 1: `eh_net::cookie` parses and renders cookies as Ktor 3.5.0 does,
+so slice 2 can move `EhCookieStore`'s policy to Rust without changing a
+cookie. For each request the application's `HttpCookies` plugin parses the
+`CookieManager` string and renders the `Cookie` header; for each response it
+splits and parses every `Set-Cookie` header and renders each cookie again for
+`CookieManager`. Ported from the pinned sources jars:
+- `client`: `parseClientCookiesHeader`, `renderCookieHeader` and the
+  plugin's joined header.
+- `server`: `splitSetCookieHeader`, `parseServerSetCookieHeader` (its
+  exceptions in Ktor's order, `Max-Age` through `Long.parseLong` and
+  clamped) and `renderSetCookieHeader`.
+- `codec`: the percent codec (UTF-16 indexes in messages), the four value
+  encodings, and Kotlin's `isWhitespace` and `trim`; `base64`: Kotlin
+  2.4.0's `Base64.Default` with its messages.
+- `date`: `fromCookieToGmtDate` (the RFC 6265 parser, then the 11 HTTP
+  formats) and `toHttpDate` over `GregorianCalendar`'s lenient fields,
+  including Julian dates before 15 October 1582 and the wrap of the `long`
+  millisecond count.
+- Errors carry the JVM exception class and message for Kotlin to rethrow.
+
+The oracle runs on the host JDK, and two Android libraries differ from it. The
+port follows Android, as read from primary sources: ART's UTF-8 decoder
+(`java_lang_StringFactory.cc`) emits one U+FFFD per maximal subpart, as
+`from_utf8_lossy` does, where JDK 25 emits one per encoded surrogate; and
+Android's regex is ICU, whose `\s` is Unicode `White_Space` where the JDK's
+is ASCII (the pattern spells the set out, because regex-lite's `\s` is
+ASCII). Two more differences are deliberate: a `URLDecodeException` message
+that cuts a surrogate pair holds U+FFFD, and a date with a character above
+U+00FF returns no date where Ktor's RFC 6265 lexer never returns. The replay
+lists all 15 such cases and checks that each still differs from the oracle.
+
+Finding for C3: `ehviewer-preferences` decodes preference strings with the
+JDK's rule for encoded surrogates (its `jvm_utf8` lane is a JDK proof), but on
+the device protobuf-lite's `new String(bytes, UTF_8)` runs ART's decoder.
+Only an `ED A0`..`ED BF` sequence followed by a continuation byte decodes
+differently. Not changed here; it is open for a later slice.
+
+New lane `native/parity/ktor-cookies`: `Oracle.java` over `inputs.tsv` with
+seven jars pinned by SHA-256; `verify.py` compares its 313 cases with
+`crates/net/test_data/ktor_cookies.tsv` byte for byte.
+
+Evidence:
+- `verify.py`: 313 cases match (OpenJDK 25.0.5.1).
+- Each module's tests replay the operations it owns; `cargo test -p eh_net`
+  passes (202 tests, 10 of them cookie tests).
+- `scripts/check_cookie_coverage.py` (new, and a CI step): six owners, each
+  with only its own tests: `mod.rs` 49/49 lines, `base64.rs` 119/119,
+  `client.rs` 32/32, `codec.rs` 114/114, `date.rs` 232/232 and
+  `server.rs` 184/184, all functions.
+- Clippy with `-D warnings` on `eh_net`'s targets (host and
+  `aarch64-linux-android`) and rustfmt pass.
+Not run: CI, Clippy for the other two Android targets, the app build and any
+device run. Nothing calls the codec yet.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
