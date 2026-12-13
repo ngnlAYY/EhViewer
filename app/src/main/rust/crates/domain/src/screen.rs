@@ -8,3 +8,4 @@ pub mod image_search;
 pub mod progress;
 pub mod security;
 pub mod sign_in;
+pub mod web_view_sign_in;

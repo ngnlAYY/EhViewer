@@ -69,6 +69,10 @@ inventory](ui-parity.md) governs every screen.
   closes, one authentication at a time and its result. Its state lives in
   `remember`, as the original's did, and Android sends its monotonic time
   with each action that needs it.
+- `eh_domain::screen::web_view_sign_in` runs the `WebView` sign-in screen
+  (C5 slice 5): the attempt, what each finished page means for the cookie
+  store's facts, and how the completion ends. The page decision left
+  `signInFlow` for it.
 
 ## Ordered slices (ADR 0009)
 

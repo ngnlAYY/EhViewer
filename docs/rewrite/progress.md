@@ -1240,6 +1240,46 @@ recorded before its state moves.
 - Checks: verifying again passed; full unit tests (119 classes, 538 tests, 0
   failures), `spotlessCheck` and every bound lane.
 
+C5 slice 5: the `WebView` sign-in screen's state runs in Rust.
+`WebViewSignInScreen.kt` kept the session attempt (whose presence showed the
+`WebView`) and whether a completion was in flight in `remember`, asked Rust
+what each page meant (`signInFlow`'s `webViewPage`) and ran the steps in a
+`LaunchedEffect`. Now Rust keeps the phase and decides every step.
+- Contract: `eh_domain::screen::web_view_sign_in` (V1, module
+  `webViewSignInScreen`), the slice 4 pattern: the bytes stay in `remember`.
+  `launched` begins the attempt, `attemptBegun` shows the `WebView` and
+  watches the pages, a finished `pageChanged` turns "Desktop site" off on a
+  Cloudflare clearance and completes the sign-in on the identity cookies,
+  once. `signInFinished` destroys the `WebView` and, unless the sign-in
+  committed, leaves the screen. An action in a phase that does not expect it
+  changes nothing.
+- The page decision moved here, so `signInFlow` lost `webViewPage` and its
+  four request and two plan fields on both sides; its wire table keeps its
+  other eight cases, with the same request bytes, and its smoke test counts
+  eight. The legacy parity check of the page decision moved to
+  `WebViewSignInControllerTest`, including a page during a completion.
+- Android: `WebViewSignInController` keeps the attempt's token, sends each
+  loading state with the cookie store's facts, waits for the completion
+  inside the watch as the original did, logs a failure before reporting it,
+  and reports a cancelled completion. `LocalWebViewSignInSession` lets tests
+  replace the session controller and the follow-up.
+- Evidence: `screen::web_view_sign_in` tests (6) and
+  `crates/domain/test_data/web_view_sign_in_screen_wire.tsv` (17 cases).
+  Coverage: 51/51 lines, 3/3 functions. Host JNI smoke (new CI step): 17
+  cases, a malformed and an oversized (1 KiB + 1) request.
+- Unchanged pixels and interactions: the two baselines recorded before the
+  move, with their `WebView` checks, pass unchanged with the real session.
+  `WebViewSignInControllerTest` (5) covers a committed, superseded, failed
+  and cancelled completion and the parity check;
+  `WebViewSignInScreenBridgeTest` (4) the encoding, rejections and contract
+  checks.
+- Checks: full unit tests (121 classes, 546 tests, 0 failures),
+  `spotlessCheck`, Rust fmt, clippy (core and Android), rustdoc, the native
+  workspace check, the screen and sign-in flow smoke tests, every bound lane,
+  the androidTest compile and the arm64 APK (its `libehviewer.so` exports
+  the five screen calls). Not run: CI and a device run, so the real sign-in
+  page, Cloudflare and the follow-up requests are unverified here.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -33,7 +33,7 @@ class SignInFlowBridgeKt {
             }
             cases++;
         }
-        if (cases != 14) throw new AssertionError("Expected 14 wire cases, read " + cases);
+        if (cases != 8) throw new AssertionError("Expected 8 wire cases, read " + cases);
         failure(new byte[] {(byte) 0xff});
         failure(new byte[64 * 1024 + 1]);
         System.out.println("Sign-in flow host JNI: " + cases + " wire cases, malformed and oversized requests");

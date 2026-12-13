@@ -54,6 +54,7 @@ mod thumbnail_flow;
 mod transfer_speed;
 mod update_package;
 mod updater;
+mod web_view_sign_in_screen;
 mod webp;
 
 use std::fs::File;

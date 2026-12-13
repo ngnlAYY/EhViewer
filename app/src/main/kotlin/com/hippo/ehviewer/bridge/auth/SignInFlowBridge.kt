@@ -17,7 +17,6 @@ import kotlinx.serialization.encodeToByteArray
 internal enum class SignInFlowKind {
   @SerialName("followUp") FOLLOW_UP,
   @SerialName("authentication") AUTHENTICATION,
-  @SerialName("webViewPage") WEB_VIEW_PAGE,
   @SerialName("avatarFailure") AVATAR_FAILURE,
 }
 
@@ -52,10 +51,6 @@ internal data class SignInFlowRequest(
   val username: String? = null,
   val profileName: String? = null,
   val probeSucceeded: Boolean = false,
-  val finished: Boolean = false,
-  val completionInFlight: Boolean = false,
-  val cloudflareBypassed: Boolean = false,
-  val signedIn: Boolean = false,
   val httpStatus: Int? = null,
 )
 
@@ -66,8 +61,6 @@ internal data class SignInFlowPlan(
   val steps: List<SignInFollowUpStep> = emptyList(),
   val username: String? = null,
   val site: SessionGallerySite? = null,
-  val disableDesktopSite: Boolean = false,
-  val complete: Boolean = false,
   val refreshProfile: Boolean = false,
 )
 
@@ -129,31 +122,6 @@ internal fun decideSignInCommit(
       nativeCall,
     )
   return SignInCommit(plan.username, requireNotNull(plan.site) { "Missing sign-in site" })
-}
-
-/** What a `WebView` sign-in page that changed its loading state means. */
-internal data class WebViewSignInPage(val disableDesktopSite: Boolean, val complete: Boolean)
-
-/** Decides from the page state and what the cookie store holds. */
-internal fun decideWebViewSignInPage(
-  finished: Boolean,
-  completionInFlight: Boolean,
-  cloudflareBypassed: Boolean,
-  signedIn: Boolean,
-  nativeCall: (ByteBuffer, Int) -> ByteArray = ::nativeSignInFlowV1,
-): WebViewSignInPage {
-  val plan =
-    planSignInFlow(
-      SignInFlowRequest(
-        kind = SignInFlowKind.WEB_VIEW_PAGE,
-        finished = finished,
-        completionInFlight = completionInFlight,
-        cloudflareBypassed = cloudflareBypassed,
-        signedIn = signedIn,
-      ),
-      nativeCall,
-    )
-  return WebViewSignInPage(plan.disableDesktopSite, plan.complete)
 }
 
 /**

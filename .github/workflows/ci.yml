@@ -309,6 +309,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.SecurityScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/security_screen_wire.tsv
 
+      - name: WebView Sign-In Screen Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/WebViewSignInScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.WebViewSignInScreenBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/web_view_sign_in_screen_wire.tsv
+
       - name: Session Policy and Lifecycle Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |

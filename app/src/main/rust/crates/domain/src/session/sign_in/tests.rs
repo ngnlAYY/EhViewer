@@ -13,10 +13,6 @@ fn request(kind: SignInFlowKind) -> SignInFlowRequest {
         username: None,
         profile_name: None,
         probe_succeeded: false,
-        finished: false,
-        completion_in_flight: false,
-        cloudflare_bypassed: false,
-        signed_in: false,
         http_status: None,
     }
 }
@@ -62,13 +58,8 @@ fn the_follow_up_reads_the_profile_news_and_both_settings_pages() {
     );
     assert_eq!(plan.steps.iter().filter(|step| step.probe).count(), 1);
     assert_eq!(
-        (
-            plan.username,
-            plan.site,
-            plan.complete,
-            plan.refresh_profile
-        ),
-        (None, None, false, false)
+        (plan.username, plan.site, plan.refresh_profile),
+        (None, None, false)
     );
 }
 
@@ -103,30 +94,6 @@ fn the_profile_name_wins_and_the_probe_picks_the_site() {
 }
 
 #[test]
-fn a_finished_page_completes_once_it_has_the_identity_cookies() {
-    let page = |finished, completion_in_flight, cloudflare_bypassed, signed_in| {
-        let plan = plan(&SignInFlowRequest {
-            finished,
-            completion_in_flight,
-            cloudflare_bypassed,
-            signed_in,
-            ..request(SignInFlowKind::WebViewPage)
-        });
-        (plan.disable_desktop_site, plan.complete)
-    };
-    assert_eq!(page(true, false, false, false), (false, false));
-    assert_eq!(page(true, false, true, false), (true, false));
-    assert_eq!(page(true, false, false, true), (false, true));
-    assert_eq!(page(true, false, true, true), (true, true));
-    for (completion_in_flight, finished) in [(false, false), (true, true), (true, false)] {
-        assert_eq!(
-            page(finished, completion_in_flight, true, true),
-            (false, false)
-        );
-    }
-}
-
-#[test]
 fn only_a_missing_avatar_refreshes_the_profile() {
     let failure = |http_status| {
         plan(&SignInFlowRequest {
@@ -157,15 +124,15 @@ fn other_versions_are_refused() {
 #[test]
 fn missing_facts_decode_as_absent() {
     let mut bytes = Vec::new();
-    // {"version": 1, "kind": "webViewPage"}
+    // {"version": 1, "kind": "avatarFailure"}
     bytes.extend_from_slice(&[0xa2, 0x67]);
     bytes.extend_from_slice(b"version");
     bytes.extend_from_slice(&[0x01, 0x64]);
     bytes.extend_from_slice(b"kind");
-    bytes.push(0x6b);
-    bytes.extend_from_slice(b"webViewPage");
+    bytes.push(0x6d);
+    bytes.extend_from_slice(b"avatarFailure");
     let decoded: SignInFlowRequest = serde_cbor::from_slice(&bytes).expect("decodes");
-    assert_eq!(decoded, request(SignInFlowKind::WebViewPage));
+    assert_eq!(decoded, request(SignInFlowKind::AvatarFailure));
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -185,13 +152,6 @@ fn wire_cases() -> Vec<(&'static str, SignInFlowRequest)> {
             probe_succeeded,
             ..request(SignInFlowKind::Authentication)
         };
-    let page = |finished, completion_in_flight, cloudflare_bypassed, signed_in| SignInFlowRequest {
-        finished,
-        completion_in_flight,
-        cloudflare_bypassed,
-        signed_in,
-        ..request(SignInFlowKind::WebViewPage)
-    };
     let avatar = |http_status| SignInFlowRequest {
         http_status,
         ..request(SignInFlowKind::AvatarFailure)
@@ -211,12 +171,6 @@ fn wire_cases() -> Vec<(&'static str, SignInFlowRequest)> {
             authentication(None, Some("profile"), false),
         ),
         ("authenticationNone", authentication(None, None, false)),
-        ("pageLoading", page(false, false, true, true)),
-        ("pageFinished", page(true, false, false, false)),
-        ("pageBypassed", page(true, false, true, false)),
-        ("pageSignedIn", page(true, false, false, true)),
-        ("pageBoth", page(true, false, true, true)),
-        ("pageInFlight", page(true, true, true, true)),
         ("avatarMissing", avatar(Some(404))),
         ("avatarServer", avatar(Some(500))),
         ("avatarOther", avatar(None)),

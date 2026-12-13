@@ -8,7 +8,6 @@ import com.hippo.ehviewer.bridge.auth.SignInFollowUpRequest
 import com.hippo.ehviewer.bridge.auth.SignInFollowUpStep
 import com.hippo.ehviewer.bridge.auth.avatarFailureRefreshesProfile
 import com.hippo.ehviewer.bridge.auth.decideSignInCommit
-import com.hippo.ehviewer.bridge.auth.decideWebViewSignInPage
 import com.hippo.ehviewer.bridge.auth.planSignInFollowUp
 import com.hippo.ehviewer.client.session.SessionAuthentication
 import com.hippo.ehviewer.client.session.SessionProfile
@@ -95,20 +94,6 @@ class SignInFlowParityTest {
       followUpSignIn("identity", steps, ::decide) { throw CancellationException("stop") }
     }
     Unit
-  }
-
-  @Test
-  fun webViewPagesActAsBefore() {
-    for ((finished, inFlight, bypassed, signedIn) in SignInFlowWire.pages) {
-      var legacyDisable = false
-      var legacyComplete = false
-      if (finished && !inFlight) {
-        if (bypassed) legacyDisable = true
-        if (signedIn) legacyComplete = true
-      }
-      val page = decideWebViewSignInPage(finished, inFlight, bypassed, signedIn, call)
-      assertEquals(legacyDisable to legacyComplete, page.disableDesktopSite to page.complete)
-    }
   }
 
   @Test

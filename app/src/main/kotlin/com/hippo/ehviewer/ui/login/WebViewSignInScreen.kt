@@ -4,77 +4,51 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.ehviewer.core.util.logcat
 import com.google.accompanist.web.WebView
 import com.google.accompanist.web.rememberWebViewState
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.bridge.auth.decideWebViewSignInPage
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhUrl
-import com.hippo.ehviewer.client.session.SessionAttempt
-import com.hippo.ehviewer.client.session.sessionController
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.util.setDefaultSettings
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import kotlinx.coroutines.CancellationException
 
+/**
+ * Signs in through the site's own page. Rust owns the screen's state
+ * (`eh_domain::screen::web_view_sign_in`); this function reports the page's loading state with the
+ * cookie store's facts and runs the session steps Rust asks for.
+ */
 @Destination<RootGraph>
 @Composable
 fun AnimatedVisibilityScope.WebViewSignInScreen(navigator: DestinationsNavigator) =
   Screen(navigator) {
     val state = rememberWebViewState(url = EhUrl.URL_SIGN_IN)
-    var attempt by remember { mutableStateOf<SessionAttempt?>(null) }
-    var completionInFlight by remember { mutableStateOf(false) }
+    val model = rememberWebViewSignInScreenModel()
+    val session = LocalWebViewSignInSession.current
     LaunchedEffect(state) {
-      val activeAttempt = sessionController.beginSignIn()
-      attempt = activeAttempt
-      fun stopAfter(error: Throwable) {
-        logcat("WebViewSignIn") { "Session handoff failed: ${error::class.simpleName}" }
-        state.webView?.destroy()
-        navigator.popBackStack()
-      }
-      snapshotFlow { !state.isLoading }
-        .collect { hasFinished ->
-          val page =
-            decideWebViewSignInPage(
-              finished = hasFinished,
-              completionInFlight = completionInFlight,
-              cloudflareBypassed = EhCookieStore.isCloudflareBypassed(),
-              signedIn = EhCookieStore.hasSignedIn(),
-            )
-          if (page.disableDesktopSite) {
-            Settings.desktopSite.value = false
-          }
-          if (page.complete) {
-            completionInFlight = true
-            try {
-              EhCookieStore.flush()
-              if (postLogin(activeAttempt)) {
-                state.webView?.destroy()
-              } else {
-                // A newer logout/login owns the session; this WebView must not retry.
-                state.webView?.destroy()
-                navigator.popBackStack()
-              }
-            } catch (error: CancellationException) {
-              throw error
-            } catch (error: Exception) {
-              stopAfter(error)
-            } catch (error: LinkageError) {
-              stopAfter(error)
-            }
-          }
-        }
+      WebViewSignInController(
+          model = model,
+          session = session,
+          pages = snapshotFlow { !state.isLoading },
+          cookies = {
+            PageCookies(EhCookieStore.isCloudflareBypassed(), EhCookieStore.hasSignedIn())
+          },
+          flushCookies = EhCookieStore::flush,
+          disableDesktopSite = { Settings.desktopSite.value = false },
+          destroyWebView = { state.webView?.destroy() },
+          popBack = { navigator.popBackStack() },
+          logFailure = { error ->
+            logcat("WebViewSignIn") { "Session handoff failed: ${error::class.simpleName}" }
+          },
+        )
+        .launched()
     }
-    if (attempt != null) {
+    if (model.view.showWebView) {
       WebView(
         state = state,
         modifier = Modifier.fillMaxSize(),

@@ -1,12 +1,12 @@
 //! The sign-in flow's decisions around the session lifecycle ([ADR 0011]):
 //! - the requests that follow a sign-in, and which one probes `ExHentai`;
 //! - the account name and gallery site the sign-in commits;
-//! - what a `WebView` sign-in page that stopped loading means;
 //! - when an avatar that fails to load refreshes the profile.
 //!
 //! Credentials and cookies never enter: Android passes what its cookie store
 //! found, and runs the requests. The sign-in form's checks belong to the
-//! sign-in screen's state (C5).
+//! sign-in screen's state, and what a `WebView` sign-in page that stopped
+//! loading means to the `WebView` sign-in screen's state (C5).
 //!
 //! [ADR 0011]: ../../../../../../../docs/rewrite/adr/0011-rust-decides-http.md
 
@@ -34,9 +34,6 @@ pub enum SignInFlowKind {
     /// What the sign-in commits: needs `username`, `profileName` and
     /// `probeSucceeded`.
     Authentication,
-    /// A `WebView` sign-in page changed its loading state: needs `finished`,
-    /// `completionInFlight`, `cloudflareBypassed` and `signedIn`.
-    WebViewPage,
     /// The avatar failed to load: needs `httpStatus` when it was an HTTP
     /// failure.
     AvatarFailure,
@@ -73,7 +70,6 @@ pub struct FollowUpStep {
 /// A V1 request.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(clippy::struct_excessive_bools)]
 pub struct SignInFlowRequest {
     /// Protocol version.
     pub version: u8,
@@ -88,18 +84,6 @@ pub struct SignInFlowRequest {
     /// Whether the probe step succeeded.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub probe_succeeded: bool,
-    /// Whether the page stopped loading.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub finished: bool,
-    /// Whether a completion from an earlier page is still running.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub completion_in_flight: bool,
-    /// Whether the cookie store holds a Cloudflare clearance.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub cloudflare_bypassed: bool,
-    /// Whether the cookie store holds the identity cookies.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub signed_in: bool,
     /// The HTTP status of the failed avatar response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub http_status: Option<i32>,
@@ -108,7 +92,6 @@ pub struct SignInFlowRequest {
 /// A V1 result; each kind fills its own fields.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(clippy::struct_excessive_bools)]
 pub struct SignInFlowPlan {
     /// The operation, echoed.
     pub kind: SignInFlowKind,
@@ -118,10 +101,6 @@ pub struct SignInFlowPlan {
     pub username: Option<String>,
     /// `authentication`: the gallery site to select.
     pub site: Option<GallerySite>,
-    /// `webViewPage`: turn the "Desktop site" setting off.
-    pub disable_desktop_site: bool,
-    /// `webViewPage`: complete the sign-in.
-    pub complete: bool,
     /// `avatarFailure`: refresh the profile.
     pub refresh_profile: bool,
 }
@@ -180,8 +159,6 @@ fn plan(request: &SignInFlowRequest) -> SignInFlowPlan {
         steps: Vec::new(),
         username: None,
         site: None,
-        disable_desktop_site: false,
-        complete: false,
         refresh_profile: false,
     };
     match request.kind {
@@ -197,12 +174,6 @@ fn plan(request: &SignInFlowRequest) -> SignInFlowPlan {
             } else {
                 GallerySite::Public
             });
-        }
-        SignInFlowKind::WebViewPage => {
-            if request.finished && !request.completion_in_flight {
-                plan.disable_desktop_site = request.cloudflare_bypassed;
-                plan.complete = request.signed_in;
-            }
         }
         SignInFlowKind::AvatarFailure => {
             plan.refresh_profile = request.http_status == Some(AVATAR_MISSING_STATUS);

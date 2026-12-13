@@ -84,22 +84,6 @@ class SignInFlowBridgeTest {
       SignInCommit(null, SessionGallerySite.PUBLIC),
       decideSignInCommit(null, null, false, call),
     )
-    assertEquals(
-      WebViewSignInPage(false, false),
-      decideWebViewSignInPage(false, false, true, true, call),
-    )
-    assertEquals(
-      WebViewSignInPage(true, false),
-      decideWebViewSignInPage(true, false, true, false, call),
-    )
-    assertEquals(
-      WebViewSignInPage(false, true),
-      decideWebViewSignInPage(true, false, false, true, call),
-    )
-    assertEquals(
-      WebViewSignInPage(false, false),
-      decideWebViewSignInPage(true, true, true, true, call),
-    )
     assertTrue(avatarFailureRefreshesProfile(404, call))
     assertFalse(avatarFailureRefreshesProfile(500, call))
     assertFalse(avatarFailureRefreshesProfile(null, call))
