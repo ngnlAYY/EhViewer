@@ -1822,6 +1822,41 @@ steps move.
   full unit tests (149 classes, 777 tests, 0 failures, also with `--rerun`),
   `spotlessCheck` and every bound lane.
 
+C5 slice 14: the reader's own steps run in Rust. `ReaderScreen.kt` showed
+the navigation overlay over the first pages for a new user or when it was
+set to show on every start, and forgot that the user was new. An archive
+that needed a password asked for one: a blank password was rejected before
+the archive tried it, a wrong one after, and dismissing the dialog left the
+reader.
+- Contract: `eh_domain::screen::reader` (V1, module `readerScreen`),
+  stateless; a request may hold 1 KiB. The first pages carry the overlay's
+  two settings; an entered password says only whether it is blank, and a
+  tried one whether the archive accepted it, so the password never reaches
+  Rust. Which source a gallery opens was already
+  `eh_domain::reader_navigation`'s.
+- Android: `ReaderController` runs the effects: the overlay's settings
+  through `OverlaySettings` (`Settings`, unchanged), the archive's
+  password check, and leaving through the navigator. The password dialog
+  moved unchanged into `awaitArchivePassword`, which tests can open. The
+  reader's other settings stay preference bindings that `Settings` backs.
+- Tests: Rust (6; a wire table of 11 cases; coverage 32/32 lines, 3/3
+  functions), `ReaderScreenBridgeTest` (5) and `ReaderControllerTest` (7).
+  The four baselines and the test without a capture recorded before the
+  move pass unchanged, through the host library. Three baselines recorded
+  after it, with a fake archive that accepts one password: the dialog,
+  a blank password and a wrong one. Two tests without a capture: an accepted
+  password returns it without leaving, and a dismissed dialog leaves without
+  trying any. A negative check (a new user not forgotten in Rust, the
+  archive's answer ignored in the controller, the overlay inverted on
+  screen) failed the expected Rust, controller and screenshot tests. Adds
+  the JNI transport and symbol, a host JNI smoke step and a coverage owner.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (151 classes, 794 tests, 0 failures, also with `--rerun`),
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the fifteen
+  screen smoke tests and an `arm64-v8a` APK that exports the new symbol. Not
+  run: CI and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

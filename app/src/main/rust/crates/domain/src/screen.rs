@@ -14,6 +14,7 @@ pub mod image_limits;
 pub mod image_search;
 pub mod privacy;
 pub mod progress;
+pub mod reader;
 pub mod search_bar;
 pub mod security;
 pub mod sign_in;

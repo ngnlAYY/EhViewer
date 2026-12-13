@@ -52,7 +52,6 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.colorResource
 import arrow.core.Either
 import arrow.core.Either.Companion.catch
-import arrow.core.raise.ensure
 import arrow.core.right
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
@@ -72,6 +71,7 @@ import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.archiveFile
 import com.hippo.ehviewer.gallery.Page
 import com.hippo.ehviewer.gallery.PageLoader
+import com.hippo.ehviewer.gallery.PasswdInvalidator
 import com.hippo.ehviewer.gallery.useArchivePageLoader
 import com.hippo.ehviewer.gallery.useEhPageLoader
 import com.hippo.ehviewer.ui.MainActivity
@@ -255,10 +255,7 @@ fun ReaderScreen(pageLoader: PageLoader, info: BaseGalleryInfo?) {
         }
     }
     var showNavigationOverlay by remember {
-      val showOnStart =
-        Settings.showNavigationOverlayNewUser.value || Settings.showNavigationOverlayOnStart.value
-      Settings.showNavigationOverlayNewUser.value = false
-      mutableStateOf(showOnStart)
+      mutableStateOf(ReaderController().opened(AppOverlaySettings))
     }
     val onSelectPage = { page: Page ->
       if (Settings.readerLongTapAction.value) {
@@ -426,18 +423,26 @@ suspend fun <T> usePageLoader(args: ReaderScreenArgs, block: suspend (PageLoader
     is ReaderScreenArgs.Archive ->
       useArchivePageLoader(
         args.path.toPath(),
-        passwdProvider = { invalidator ->
-          awaitInputText(
-            title = string(R.string.archive_need_passwd),
-            hint = string(R.string.archive_passwd),
-            onUserDismiss = { nav.popBackStack() },
-          ) { text ->
-            ensure(text.isNotBlank()) { string(R.string.passwd_cannot_be_empty) }
-            ensure(invalidator(text)) { string(R.string.passwd_wrong) }
-          }
-        },
+        passwdProvider = { invalidator -> awaitArchivePassword(invalidator) },
         block = block,
       )
+  }
+
+/**
+ * Asks for an archive's password until the archive accepts one, as Rust's steps say; dismissing the
+ * dialog leaves the reader.
+ */
+context(_: Context, _: DialogState, nav: DestinationsNavigator)
+internal suspend fun awaitArchivePassword(
+  invalidator: PasswdInvalidator,
+  controller: ReaderController = ReaderController(),
+) =
+  awaitInputText(
+    title = string(R.string.archive_need_passwd),
+    hint = string(R.string.archive_passwd),
+    onUserDismiss = { controller.passwordDismissed { nav.popBackStack() } },
+  ) { text ->
+    controller.passwordEntered(text, invalidator)?.let { raise(string(it)) }
   }
 
 @Composable

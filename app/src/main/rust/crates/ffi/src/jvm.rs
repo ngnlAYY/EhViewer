@@ -50,6 +50,7 @@ mod privacy_screen;
 mod progress_screen;
 mod reader_navigation;
 mod reader_policy;
+mod reader_screen;
 mod search_bar_screen;
 mod search_history;
 mod security_screen;

@@ -110,6 +110,11 @@ inventory](ui-parity.md) governs every screen.
   slice 13): the refresh that drops only a failure, the dialog, the reset,
   and the guest's sign-in, and reads loaded limits into what the dialog
   renders. Android keeps the shared flows, the site requests and the session.
+- `eh_domain::screen::reader` runs the reader's own steps (C5 slice 14):
+  the navigation overlay for a new user or on every start, and an archive
+  password's blank and wrong rejections and dismissal. Only whether the
+  password is blank and whether the archive accepted it reach Rust; Android
+  keeps the archive, the dialog and the settings.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -135,8 +140,8 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   check moves with `MainActivity`),
   `AdvancedScreen` (moved in slice 11: database export and import,
   logcat, the favourites backup loop), `DownloadScreen` (moved in slice 12: the download location chooser),
-  `AvatarIcon` (moved in slice 13: the image limits and the guest sign-in), `ReaderScreen` (gallery source, archive
-  password, first-run overlay) and `PageActions` (share, copy, save).
+  `AvatarIcon` (moved in slice 13: the image limits and the guest sign-in), `ReaderScreen` (moved in slice 14: archive
+  password, first-run overlay; the gallery source was already Rust's) and `PageActions` (share, copy, save).
 - Large screens, split: `GalleryListScreen` (quick searches, the list
   query, paging), `FavoritesScreen` (query, batch), `GalleryCommentsScreen`,
   `CommonOperations` (download, favourite, remove and label actions shared
