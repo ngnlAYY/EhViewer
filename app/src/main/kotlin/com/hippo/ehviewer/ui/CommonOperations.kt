@@ -43,7 +43,6 @@ import com.ehviewer.core.files.write
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.GalleryInfo
-import com.ehviewer.core.model.GalleryInfo.Companion.NOT_FAVORITED
 import com.ehviewer.core.ui.component.LabeledCheckbox
 import com.ehviewer.core.util.isAtLeastT
 import com.ehviewer.core.util.mapToLongArray
@@ -52,11 +51,7 @@ import com.ehviewer.core.util.toLocalDateTime
 import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.bridge.download.downloadEntryChoice
-import com.hippo.ehviewer.bridge.download.favoriteEntryChoice
-import com.hippo.ehviewer.bridge.download.partitionDownloadEntries
 import com.hippo.ehviewer.bridge.download.selectedDownloadLabel
-import com.hippo.ehviewer.bridge.download.selectedFavoriteSlot
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.download.DownloadManager
@@ -87,8 +82,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.todayIn
-import moe.tarsin.coroutines.runSuspendCatching
-import moe.tarsin.string
 import moe.tarsin.tip
 import okio.Path
 import splitties.init.appCtx
@@ -121,126 +114,18 @@ suspend fun keepNoMediaFileStatus(
 fun getFavoriteIcon(favorited: Boolean) =
   if (favorited) Icons.Default.Favorite else Icons.Default.FavoriteBorder
 
-context(_: DialogState, _: MainActivity)
-suspend fun startDownload(forceDefault: Boolean, vararg galleryInfos: BaseGalleryInfo) {
-  if (isAtLeastT) {
-    requestPermission(Manifest.permission.POST_NOTIFICATIONS)
-  }
-  val (existing, added) =
-    partitionDownloadEntries(
-      BooleanArray(galleryInfos.size) { DownloadManager.containDownloadInfo(galleryInfos[it].gid) }
-    )
-  val toStart = existing.map { galleryInfos[it] }
-  val toAdd = added.map { galleryInfos[it] }
-  if (toStart.isNotEmpty()) {
-    val list = toStart.mapToLongArray(GalleryInfo::gid)
-    DownloadService.startRangeDownload(list)
-  }
-  if (toAdd.isEmpty()) {
-    return tip(R.string.added_to_download_list)
-  }
-  val hasDefault = !forceDefault && Settings.hasDefaultDownloadLabel
-  val defaultLabel = if (hasDefault) Settings.defaultDownloadLabel else null
-  val choice =
-    downloadEntryChoice(
-      forceDefault,
-      hasDefault,
-      defaultLabel == null,
-      defaultLabel != null && DownloadManager.containLabel(defaultLabel),
-      DownloadManager.labelList.isEmpty(),
-    )
-  val label = defaultLabel.takeIf { choice.useDefault }
-  if (choice.direct) {
-    // Got default label
-    for (gi in toAdd) {
-      DownloadService.startDownload(gi, label)
-    }
-    // Notify
-    tip(R.string.added_to_download_list)
-  } else {
-    // Let use chose label
-    val list = DownloadManager.labelList
-    val items = buildList {
-      add(string(R.string.default_download_label_name))
-      list.forEach {
-        add(it.label)
-      }
-    }
-    val (selected, checked) =
-      awaitSelectItemWithCheckBox(
-        items,
-        title = R.string.download,
-        checkBoxText = R.string.remember_download_label,
-      )
-    val label1 = selectedDownloadLabel(items, selected)?.takeIf { DownloadManager.containLabel(it) }
-    // Start download
-    for (gi in toAdd) {
-      DownloadService.startDownload(gi, label1)
-    }
-    // Save settings
-    if (checked) {
-      Settings.hasDefaultDownloadLabel = true
-      Settings.defaultDownloadLabel = label1
-    } else {
-      Settings.hasDefaultDownloadLabel = false
-    }
-    tip(R.string.added_to_download_list)
-  }
-}
+context(dialogs: DialogState, activity: MainActivity)
+suspend fun startDownload(forceDefault: Boolean, vararg galleryInfos: BaseGalleryInfo) =
+  operations(activity).download(forceDefault, galleryInfos.asList())
 
-context(_: DialogState)
-suspend fun modifyFavorites(galleryInfo: GalleryInfo): Boolean {
-  val localFavorited = EhDB.containLocalFavorites(galleryInfo.gid)
-  val signedIn = Settings.hasSignedIn.value
-  val choice =
-    favoriteEntryChoice(
-      signedIn,
-      galleryInfo.favoriteSlot,
-      if (signedIn) Settings.defaultFavSlot.value else -2,
-      galleryInfo.favoriteNote == null,
-    )
-  if (choice.chooser) {
-    val localFav = getFavoriteIcon(localFavorited) to appCtx.getString(R.string.local_favorites)
-    val cloudFav =
-      Settings.favCat.mapIndexed { index, name ->
-        getFavoriteIcon(galleryInfo.favoriteSlot == index) to name
-      }
-    val items = buildList {
-      if (choice.removeRow) {
-        val remove = Icons.Default.HeartBroken to appCtx.getString(R.string.remove_from_favourites)
-        add(remove)
-      }
-      add(localFav)
-      addAll(cloudFav)
-    }
-    if (choice.fetchNote) {
-      galleryInfo.favoriteNote = bgWork {
-        EhEngine.getFavoriteNote(galleryInfo.gid, galleryInfo.token)
-      }
-    }
-    val (slot, note) =
-      awaitSelectItemWithIconAndTextField(
-        items,
-        title = R.string.add_favorites_dialog_title,
-        hint = R.string.favorite_note,
-        initialNote = galleryInfo.favoriteNote.orEmpty(),
-        maxChar = MAX_FAVNOTE_CHAR,
-      )
-    return doModifyFavorites(
-      galleryInfo,
-      selectedFavoriteSlot(choice.removeRow, slot),
-      localFavorited,
-      note,
-    )
-  }
-  return doModifyFavorites(galleryInfo, choice.slot, localFavorited)
-}
+context(dialogs: DialogState)
+suspend fun modifyFavorites(galleryInfo: GalleryInfo): Boolean = operations().favourite(galleryInfo)
 
 private suspend fun doModifyFavorites(
   galleryInfo: GalleryInfo,
-  slot: Int = NOT_FAVORITED,
-  localFavorited: Boolean = true,
-  note: String = "",
+  slot: Int,
+  localFavorited: Boolean,
+  note: String,
 ) =
   with(galleryInfo) {
     val request =
@@ -272,12 +157,6 @@ private suspend fun doModifyFavorites(
     plan.added
   }
 
-suspend fun removeFromFavorites(galleryInfo: GalleryInfo) =
-  doModifyFavorites(
-    galleryInfo = galleryInfo,
-    localFavorited = EhDB.containLocalFavorites(galleryInfo.gid),
-  )
-
 context(_: DestinationsNavigator)
 fun navToReader(info: BaseGalleryInfo, page: Int = -1) =
   navToReader(ReaderScreenArgs.Gallery(info, page))
@@ -289,151 +168,255 @@ context(nav: DestinationsNavigator)
 private fun navToReader(args: ReaderScreenArgs) =
   nav.navigate(ReaderScreenDestination(args)) { launchSingleTop = true }
 
-context(_: DialogState, _: MainActivity, _: DestinationsNavigator)
-suspend fun doGalleryInfoAction(info: BaseGalleryInfo) {
-  val downloaded = DownloadManager.getDownloadState(info.gid) != DownloadInfo.STATE_INVALID
-  val favorited = info.favoriteSlot != NOT_FAVORITED
-  val items = buildList {
-    add(Icons.AutoMirrored.Default.MenuBook to R.string.read)
-    val download =
-      if (downloaded) {
-        Icons.Default.Delete to R.string.delete_downloads
-      } else {
-        Icons.Default.Download to R.string.download
-      }
-    add(download)
-    val favorite =
-      if (favorited) {
-        Icons.Default.HeartBroken to R.string.remove_from_favourites
-      } else {
-        Icons.Default.Favorite to R.string.add_to_favourites
-      }
-    add(favorite)
-    if (downloaded) {
-      add(Icons.AutoMirrored.Default.DriveFileMove to R.string.download_move_dialog_title)
-    }
-  }
-  val selected = awaitSelectItemWithIcon(items, EhUtils.getSuitableTitle(info))
-  when (selected) {
-    0 -> {
-      EhDB.putHistoryInfo(info)
-      navToReader(info)
-    }
-    1 ->
-      if (downloaded) {
-        confirmRemoveDownload(info)
-      } else {
-        startDownload(false, info)
-      }
-    2 ->
-      if (favorited) {
-        runSuspendCatching {
-          removeFromFavorites(info)
-          tip(R.string.remove_from_favorite_success)
-        }
-          .onFailure {
-            tip(R.string.remove_from_favorite_failure)
-          }
-      } else {
-        runSuspendCatching {
-          modifyFavorites(info)
-          tip(R.string.add_to_favorite_success)
-        }
-          .onFailure {
-            tip(R.string.add_to_favorite_failure)
-          }
-      }
-    3 -> showMoveDownloadLabel(info)
-  }
-}
+context(dialogs: DialogState, activity: MainActivity, navigator: DestinationsNavigator)
+suspend fun doGalleryInfoAction(info: BaseGalleryInfo) =
+  operations(activity, navigator).galleryAction(info)
 
 private const val MAX_FAVNOTE_CHAR = 200
 
-context(_: DialogState)
-private suspend fun confirmRemoveDownload(text: String): Boolean {
-  val checked =
-    awaitResult(
-      initial = Settings.removeImageFiles,
-      title = R.string.download_remove_dialog_title,
-    ) {
-      Column {
-        Text(
-          text = text,
-          style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        LabeledCheckbox(
-          modifier = Modifier.fillMaxWidth(),
-          checked = expectedValue,
-          onCheckedChange = { expectedValue = it },
-          label = stringResource(id = R.string.download_remove_dialog_check_text),
-          indication = null,
+context(dialogs: DialogState)
+suspend fun confirmRemoveDownload(info: GalleryInfo) = operations().remove(info)
+
+context(dialogs: DialogState)
+suspend fun confirmRemoveDownloadRange(list: Collection<DownloadInfo>) =
+  operations().removeAll(list)
+
+context(dialogs: DialogState)
+suspend fun showMoveDownloadLabel(info: GalleryInfo) = operations().move(info)
+
+context(dialogs: DialogState)
+suspend fun showMoveDownloadLabelList(list: Collection<DownloadInfo>): String? =
+  operations().moveAll(list)
+
+/** The shared gallery actions with this screen's dialogs, and its activity and navigator if any. */
+context(dialogs: DialogState)
+private fun operations(activity: MainActivity? = null, navigator: DestinationsNavigator? = null) =
+  CommonOperations(PlatformOperations(dialogs, activity, navigator))
+
+/** The menu's row for each action. */
+private val GalleryAction.row
+  get() =
+    when (this) {
+      GalleryAction.READ -> Icons.AutoMirrored.Default.MenuBook to R.string.read
+      GalleryAction.DOWNLOAD -> Icons.Default.Download to R.string.download
+      GalleryAction.DELETE -> Icons.Default.Delete to R.string.delete_downloads
+      GalleryAction.FAVOURITE -> Icons.Default.Favorite to R.string.add_to_favourites
+      GalleryAction.UNFAVOURITE -> Icons.Default.HeartBroken to R.string.remove_from_favourites
+      GalleryAction.MOVE ->
+        Icons.AutoMirrored.Default.DriveFileMove to R.string.download_move_dialog_title
+    }
+
+private val OperationsMessage.text
+  get() =
+    when (this) {
+      OperationsMessage.ADDED -> R.string.added_to_download_list
+      OperationsMessage.FAVOURITED -> R.string.add_to_favorite_success
+      OperationsMessage.FAVOURITE_FAILED -> R.string.add_to_favorite_failure
+      OperationsMessage.UNFAVOURITED -> R.string.remove_from_favorite_success
+      OperationsMessage.UNFAVOURITE_FAILED -> R.string.remove_from_favorite_failure
+    }
+
+/** The labels a label dialog lists: the default list's name, then each label. */
+private fun labelMenu() = buildList {
+  add(appCtx.getString(R.string.default_download_label_name))
+  DownloadManager.labelList.forEach { add(it.label) }
+}
+
+/**
+ * The shared gallery actions' steps on Android: [dialogs] shows the dialogs, [activity] says what
+ * happened and starts the download service, and [navigator] opens the reader. A screen without an
+ * activity or a navigator starts no step that needs one.
+ */
+private class PlatformOperations(
+  private val dialogs: DialogState,
+  private val activity: MainActivity?,
+  private val navigator: DestinationsNavigator?,
+) : CommonOperationsSteps {
+  private val main
+    get() = checkNotNull(activity) { "This step needs the activity" }
+
+  override fun isDownloaded(info: GalleryInfo) =
+    DownloadManager.getDownloadState(info.gid) != DownloadInfo.STATE_INVALID
+
+  override suspend fun pickAction(info: BaseGalleryInfo, actions: List<GalleryAction>) =
+    with(dialogs) {
+      actions[awaitSelectItemWithIcon(actions.map { it.row }, EhUtils.getSuitableTitle(info))]
+    }
+
+  override suspend fun recordVisit(info: BaseGalleryInfo) = EhDB.putHistoryInfo(info)
+
+  override fun openReader(info: BaseGalleryInfo) {
+    with(checkNotNull(navigator) { "Reading needs the navigator" }) { navToReader(info) }
+  }
+
+  override fun say(message: OperationsMessage) = with(main) { tip(message.text) }
+
+  override val asksNotifications
+    get() = isAtLeastT
+
+  override suspend fun askNotifications() {
+    with(main) { requestPermission(Manifest.permission.POST_NOTIFICATIONS) }
+  }
+
+  override fun isListed(info: BaseGalleryInfo) = DownloadManager.containDownloadInfo(info.gid)
+
+  override fun resume(infos: List<BaseGalleryInfo>) =
+    with(main) { DownloadService.startRangeDownload(infos.mapToLongArray(GalleryInfo::gid)) }
+
+  override val hasDefaultLabel
+    get() = Settings.hasDefaultDownloadLabel
+
+  override val defaultLabel
+    get() = Settings.defaultDownloadLabel
+
+  override fun hasLabel(label: String) = DownloadManager.containLabel(label)
+
+  override val hasNoLabels
+    get() = DownloadManager.labelList.isEmpty()
+
+  override fun start(info: BaseGalleryInfo, label: String?) =
+    with(main) { DownloadService.startDownload(info, label) }
+
+  override suspend fun askLabel(): Pair<String?, Boolean> {
+    val items = labelMenu()
+    val (selected, checked) =
+      with(dialogs) {
+        awaitSelectItemWithCheckBox(
+          items,
+          title = R.string.download,
+          checkBoxText = R.string.remember_download_label,
         )
       }
-    }
-  Settings.removeImageFiles = checked
-  return checked
-}
-
-context(_: DialogState)
-suspend fun confirmRemoveDownload(info: GalleryInfo) {
-  val text =
-    appCtx.getString(R.string.download_remove_dialog_message, EhUtils.getSuitableTitle(info))
-  val checked = confirmRemoveDownload(text)
-  withIOContext {
-    DownloadManager.deleteDownload(info.gid, checked)
+    return selectedDownloadLabel(items, selected)?.takeIf { DownloadManager.containLabel(it) } to
+      checked
   }
-}
 
-context(_: DialogState)
-suspend fun confirmRemoveDownloadRange(list: Collection<DownloadInfo>) {
-  val text = appCtx.getString(R.string.download_remove_dialog_message_2, list.size)
-  val checked = confirmRemoveDownload(text)
-  withIOContext {
-    // Delete
+  override fun rememberLabel(label: String?) {
+    Settings.hasDefaultDownloadLabel = true
+    Settings.defaultDownloadLabel = label
+  }
+
+  override fun forgetLabel() {
+    Settings.hasDefaultDownloadLabel = false
+  }
+
+  override suspend fun isLocalFavourite(info: GalleryInfo) = EhDB.containLocalFavorites(info.gid)
+
+  override val signedIn
+    get() = Settings.hasSignedIn.value
+
+  override val defaultSlot
+    get() = Settings.defaultFavSlot.value
+
+  override suspend fun fetchNote(info: GalleryInfo) {
+    info.favoriteNote = with(dialogs) { bgWork { EhEngine.getFavoriteNote(info.gid, info.token) } }
+  }
+
+  override suspend fun askSlot(
+    info: GalleryInfo,
+    removeRow: Boolean,
+    localFavourite: Boolean,
+  ): Pair<Int, String> {
+    val localFav = getFavoriteIcon(localFavourite) to appCtx.getString(R.string.local_favorites)
+    val cloudFav =
+      Settings.favCat.mapIndexed { index, name ->
+        getFavoriteIcon(info.favoriteSlot == index) to name
+      }
+    val items = buildList {
+      if (removeRow) {
+        add(Icons.Default.HeartBroken to appCtx.getString(R.string.remove_from_favourites))
+      }
+      add(localFav)
+      addAll(cloudFav)
+    }
+    return with(dialogs) {
+      awaitSelectItemWithIconAndTextField(
+        items,
+        title = R.string.add_favorites_dialog_title,
+        hint = R.string.favorite_note,
+        initialNote = info.favoriteNote.orEmpty(),
+        maxChar = MAX_FAVNOTE_CHAR,
+      )
+    }
+  }
+
+  override suspend fun applyFavourite(
+    info: GalleryInfo,
+    slot: Int,
+    localFavourite: Boolean,
+    note: String,
+  ) = doModifyFavorites(info, slot, localFavourite, note)
+
+  override suspend fun confirmRemove(info: GalleryInfo) =
+    with(dialogs) {
+      awaitRemoveConfirmation(
+        appCtx.getString(R.string.download_remove_dialog_message, EhUtils.getSuitableTitle(info))
+      )
+    }
+
+  override suspend fun confirmRemoveAll(count: Int) =
+    with(dialogs) {
+      awaitRemoveConfirmation(appCtx.getString(R.string.download_remove_dialog_message_2, count))
+    }
+
+  override fun rememberRemoveFiles(remove: Boolean) {
+    Settings.removeImageFiles = remove
+  }
+
+  override suspend fun deleteDownload(info: GalleryInfo, files: Boolean) = withIOContext {
+    DownloadManager.deleteDownload(info.gid, files)
+  }
+
+  override suspend fun deleteRange(list: Collection<DownloadInfo>) = withIOContext {
     DownloadManager.deleteRangeDownload(list.mapToLongArray(DownloadInfo::gid))
-    // Delete image files
-    if (checked) {
-      list.forEach { info ->
-        // Delete file
-        info.downloadDir?.delete()
-        info.tempDownloadDir?.delete()
-        // Remove download path
-        EhDB.removeDownloadDirname(info.gid)
-      }
+  }
+
+  override suspend fun deleteFiles(list: Collection<DownloadInfo>) = withIOContext {
+    list.forEach { info ->
+      info.downloadDir?.delete()
+      info.tempDownloadDir?.delete()
+      // Remove download path
+      EhDB.removeDownloadDirname(info.gid)
     }
   }
+
+  override suspend fun pickLabel(): String? {
+    val labels = labelMenu()
+    val selected = with(dialogs) { awaitSelectItem(labels, R.string.download_move_dialog_title) }
+    return selectedDownloadLabel(labels, selected)
+  }
+
+  override fun downloadOf(info: GalleryInfo) = DownloadManager.getDownloadInfo(info.gid)
+
+  override suspend fun changeLabel(list: Collection<DownloadInfo>, label: String?) =
+    DownloadManager.changeLabel(list, label)
 }
 
+/**
+ * Asks to remove downloads, with [text] and a box to delete their files too that starts as last
+ * time; whether the box was checked.
+ */
 context(_: DialogState)
-suspend fun showMoveDownloadLabel(info: GalleryInfo) {
-  val defaultLabel = appCtx.getString(R.string.default_download_label_name)
-  val labels = buildList {
-    add(defaultLabel)
-    DownloadManager.labelList.forEach {
-      add(it.label)
+private suspend fun awaitRemoveConfirmation(text: String): Boolean =
+  awaitResult(
+    initial = Settings.removeImageFiles,
+    title = R.string.download_remove_dialog_title,
+  ) {
+    Column {
+      Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+      )
+      Spacer(modifier = Modifier.height(16.dp))
+      LabeledCheckbox(
+        modifier = Modifier.fillMaxWidth(),
+        checked = expectedValue,
+        onCheckedChange = { expectedValue = it },
+        label = stringResource(id = R.string.download_remove_dialog_check_text),
+        indication = null,
+      )
     }
   }
-  val selected = awaitSelectItem(labels, R.string.download_move_dialog_title)
-  val downloadInfo = DownloadManager.getDownloadInfo(info.gid) ?: return
-  val label = selectedDownloadLabel(labels, selected)
-  DownloadManager.changeLabel(listOf(downloadInfo), label)
-}
-
-context(_: DialogState)
-suspend fun showMoveDownloadLabelList(list: Collection<DownloadInfo>): String? {
-  val defaultLabel = appCtx.getString(R.string.default_download_label_name)
-  val labels = buildList {
-    add(defaultLabel)
-    DownloadManager.labelList.forEach {
-      add(it.label)
-    }
-  }
-  val selected = awaitSelectItem(labels, R.string.download_move_dialog_title)
-  val label = selectedDownloadLabel(labels, selected)
-  DownloadManager.changeLabel(list, label)
-  return label
-}
 
 context(_: DialogState)
 suspend fun awaitSelectDate(): String {

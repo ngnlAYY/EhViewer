@@ -2502,6 +2502,74 @@ C5 slice 23 baselines: the gallery actions every list shares
   second time with `--rerun` right after the test task; `spotlessCheck`
   and every bound lane.
 
+C5 slice 23: the gallery actions every list shares run in Rust.
+`CommonOperations.kt` offered a long-pressed gallery's actions in this order:
+read; delete the download when downloaded, else download; remove from the
+favourites when a favourite, else add; and move the download when
+downloaded. Reading recorded the visit, then opened the reader. Adding or
+removing a favourite said whether it worked once the change ran; a
+dismissed chooser said nothing. A download asked for the notification
+permission on Android 13 and later whatever the answer, resumed the
+galleries already listed and, with no new gallery, only said they were
+added; new galleries started in a usable default label, or without one when
+forced or when there was no label to pick, else in the label picked from a
+dialog whose box made it the default or forgot the default, then it said
+so. A favourite change asked where to put the gallery only when
+`eh_domain::entry_actions` said to, first loading a cloud favourite's note
+when it was not loaded, then applied the slot and note picked, or else the
+slot decided. A removal asked to confirm with a box to delete the files
+that started as last time, remembered the box, then removed the download
+with its files when checked; several downloads were removed together and
+their files after them. A move asked for a label and moved the downloads,
+leaving a gallery whose download was gone by then.
+- Contracts: `eh_domain::screen::common_operations` (V1, module
+  `commonOperations`, new), stateless; a request may hold 1 KiB and carries
+  only flags: downloaded, favourited, adding, failed, notifications,
+  existing, added, direct, default label, remember, chooser, fetch note,
+  range, remove files and found. `eh_domain::entry_actions` still sorts
+  the galleries and decides the label, the favourite slot and the picked
+  rows.
+- Android: `CommonOperations` runs the effects through
+  `CommonOperationsSteps`; the shared functions keep their signatures and
+  run it with the screen's dialogs, and the activity and navigator when the
+  caller has them. A favourite change and the label, slot and removal
+  dialogs report what they found, and Rust plans what follows. Android keeps
+  the galleries, labels, settings, dialogs, the download service and the
+  site's requests. `removeFromFavorites`, which only the menu used, is now
+  the menu's removal step.
+- Tests: Rust (10; a wire table of 39 cases; coverage 102/102 lines, 7/7
+  functions), `CommonOperationsScreenBridgeTest` (6) and
+  `CommonOperationsControllerTest` (18, with the host library for
+  `entry_actions`). The slice 23 baselines pass unchanged through the host
+  library, as do the favourites' selection tests. A negative check (in
+  Rust, a remembered label forgotten; in the controller, a default label
+  started without it; on screen, the downloaded check inverted) failed 2
+  Rust tests, 1 controller test and 13 screenshot and interaction tests.
+  Adds the JNI transport and symbol, a host JNI smoke step and a coverage
+  owner for `common_operations`.
+- Failed attempts: the rewritten `CommonOperations.kt` first went to a
+  path under the repository that repeated its root, so the compile passed
+  on the old file; it was moved over the real file and the stray directory
+  removed. `bgWork` needs the dialogs as its context; the note load runs
+  with them.
+- Observed in full runs, not caused by this slice: under another
+  project's heavy load, list tests timed out waiting for their first page
+  and a timed-out cloud favourites test left the sign-in on, failing later
+  gallery list and EH settings baselines; `DownloadScreenScreenshotTest`'s
+  `atTheDefaultDirectoryTheWarningOnlyCancels` failed twice in full runs
+  (a reset offered at the default directory) but passed seven times alone
+  and after this slice's tests. Follow-up: find what makes the default
+  directory differ from the location in a full run.
+- `CommonOperations` has no steps left to move; `awaitSelectDate` and
+  `showRestartDialog` are dialogs only.
+- Checks: full unit tests (178 classes, 1113 tests, 0 failures), run twice
+  in a row with `--rerun` right after the test task once the load
+  dropped; `spotlessCheck`, every bound lane, core and Android clippy,
+  rustdoc, the native workspace check, the format check, the symbol list,
+  the twenty-four screen smoke tests and an `arm64-v8a` APK that exports
+  the new symbol. Not run: CI, a release build, the other two ABIs and a
+  device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

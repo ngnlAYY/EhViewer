@@ -160,6 +160,14 @@ inventory](ui-parity.md) governs every screen.
   reach Rust; Android keeps the comments, the draft, the gallery, the
   dialogs and the site's requests. `eh_domain::gallery_actions` still lists
   a comment's actions, finds an anchor and words a vote's result.
+- `eh_domain::screen::common_operations` runs the gallery actions every list
+  shares (C5 slice 23): the long-press menu and the step each action starts,
+  a download (notification permission, resuming listed galleries, the
+  default label or the label dialog and remembering it), a favourite change
+  (the chooser, the note it loads, what it says), a removal (its box and
+  the files) and a move. Only flags reach Rust; Android keeps the galleries,
+  labels, settings, dialogs and the site's requests. `eh_domain::entry_actions`
+  still sorts the galleries and decides the label and the favourite slot.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -193,8 +201,7 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   `FavoritesScreen` (query moved in slice 19, selection and batch in slice
   20, paging and the shared list's pull in slice 21), `GalleryCommentsScreen`
   (moved in slice 22),
-  `CommonOperations` (download, favourite, remove and label actions shared
-  by list, detail and downloads), `GalleryDetailScreen` (load and toolbar,
+  `CommonOperations` (moved in slice 23), `GalleryDetailScreen` (load and toolbar,
   then rating, archive and torrents, favourites, tag actions, previews),
   `DownloadsScreen` (labels, filter and grouping, selection through
   `list_selection`, global actions) and `MainActivity` (startup checks, intent routing, clipboard,
