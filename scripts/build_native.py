@@ -309,6 +309,7 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
             descriptor == namespace + "BootstrapActivity;"
             or descriptor == namespace + "CookieCompletion;"
             or descriptor == namespace + "DownloadService;"
+            or descriptor == namespace + "ImageTarget;"
             or descriptor == namespace + "R;"
             or descriptor == namespace + "R$drawable;"
             or descriptor == namespace + "R$plurals;"

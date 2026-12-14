@@ -1,6 +1,7 @@
 //! Down-sampling of images larger than the screen needs.
 
 use super::Error;
+use crate::picture::Alpha;
 
 /// The largest power of two that keeps both sides at or above `target`: the
 /// factor by which a decoder may shrink an image whose result only has to
@@ -29,13 +30,15 @@ pub(super) fn allocate(width: u32, height: u32) -> Result<Vec<u8>, Error> {
     Ok(buffer)
 }
 
-/// Shrinks an RGBA image by `sample` in each direction, averaging each block
-/// with its alpha as the weight of its color.
+/// Shrinks an RGBA image by `sample` in each direction, averaging each block.
+/// Straight colors are weighted by their alpha; premultiplied colors already
+/// are.
 pub(super) fn downscale(
     rgba: &[u8],
     width: u32,
     height: u32,
     sample: u32,
+    alpha: Alpha,
 ) -> Result<(Vec<u8>, u32, u32), Error> {
     let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
     let mut out = allocate(out_width, out_height)?;
@@ -47,23 +50,33 @@ pub(super) fn downscale(
             for y in (block_y * sample)..((block_y + 1) * sample).min(height) {
                 for x in (block_x * sample)..((block_x + 1) * sample).min(width) {
                     let at = y as usize * stride + x as usize * 4;
-                    let alpha = u64::from(rgba[at + 3]);
+                    let weight = if alpha == Alpha::Straight {
+                        u64::from(rgba[at + 3])
+                    } else {
+                        1
+                    };
                     for channel in 0..3 {
-                        sums[channel] += u64::from(rgba[at + channel]) * alpha;
+                        sums[channel] += u64::from(rgba[at + channel]) * weight;
                     }
-                    sums[3] += alpha;
+                    sums[3] += u64::from(rgba[at + 3]);
                     count += 1;
                 }
             }
-            let alpha = sums[3];
-            if alpha == 0 {
+            if alpha == Alpha::Premultiplied {
+                for sum in &sums {
+                    out.push(u8::try_from((sum + count / 2) / count).unwrap_or(u8::MAX));
+                }
+                continue;
+            }
+            let total = sums[3];
+            if total == 0 {
                 out.extend_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
             for sum in &sums[..3] {
-                out.push(u8::try_from((sum + alpha / 2) / alpha).unwrap_or(u8::MAX));
+                out.push(u8::try_from((sum + total / 2) / total).unwrap_or(u8::MAX));
             }
-            out.push(u8::try_from((alpha + count / 2) / count).unwrap_or(u8::MAX));
+            out.push(u8::try_from((total + count / 2) / count).unwrap_or(u8::MAX));
         }
     }
     Ok((out, out_width, out_height))
@@ -87,7 +100,7 @@ mod tests {
         for (color, alpha) in [(200, 255), (0, 0), (100, 255), (50, 255)] {
             rgba.extend_from_slice(&[color, color, color, alpha]);
         }
-        let (out, width, height) = downscale(&rgba, 2, 2, 2).unwrap();
+        let (out, width, height) = downscale(&rgba, 2, 2, 2, Alpha::Straight).unwrap();
         assert_eq!((width, height), (1, 1));
         assert_eq!(out, [117, 117, 117, 191]);
     }
@@ -95,20 +108,33 @@ mod tests {
     #[test]
     fn a_buffer_that_cannot_be_allocated_is_an_out_of_memory_failure() {
         assert!(matches!(
-            downscale(&[], u32::MAX, u32::MAX, 1),
+            downscale(&[], u32::MAX, u32::MAX, 1, Alpha::Straight),
             Err(Error::OutOfMemory)
         ));
         assert_eq!(allocate(2, 2).unwrap().capacity(), 16);
     }
 
     #[test]
+    fn downscale_averages_premultiplied_colors_as_they_are() {
+        let mut rgba = Vec::new();
+        for (color, alpha) in [(100, 200), (0, 0), (50, 50), (50, 50)] {
+            rgba.extend_from_slice(&[color, color, color, alpha]);
+        }
+        let (out, width, height) = downscale(&rgba, 2, 2, 2, Alpha::Premultiplied).unwrap();
+        assert_eq!((width, height), (1, 1));
+        assert_eq!(out, [50, 50, 50, 75]);
+        let (out, ..) = downscale(&[0; 16], 2, 2, 2, Alpha::Premultiplied).unwrap();
+        assert_eq!(out, [0; 4]);
+    }
+
+    #[test]
     fn downscale_keeps_fully_transparent_blocks_clear_and_rounds_sizes_up() {
         let rgba = vec![9; 3 * 3 * 4];
         let clear = vec![0; 3 * 3 * 4];
-        let (out, width, height) = downscale(&rgba, 3, 3, 2).unwrap();
+        let (out, width, height) = downscale(&rgba, 3, 3, 2, Alpha::Straight).unwrap();
         assert_eq!((width, height, out.len()), (2, 2, 16));
         assert_eq!(&out[..4], [9, 9, 9, 9]);
-        let (out, ..) = downscale(&clear, 3, 3, 2).unwrap();
+        let (out, ..) = downscale(&clear, 3, 3, 2, Alpha::Straight).unwrap();
         assert_eq!(out, vec![0; 16]);
     }
 }

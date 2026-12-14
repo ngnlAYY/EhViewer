@@ -22,6 +22,7 @@ EXEMPT = {
     "apps/ehviewer/src/bootstrap/mod.rs": "starts eframe and the platform event loop",
     "apps/ehviewer/src/main.rs": "desktop process entry point",
     "apps/ehviewer/src/services/android.rs": "the Android platform over JNI, device only",
+    "crates/ehviewer-android/src/images/calls.rs": "android.graphics.ImageDecoder calls, device only",
     "crates/ehviewer-android/src/cookies/completion.rs": "the removeAllCookies callback, device only",
     "crates/ehviewer-android/src/cookies/mod.rs": "WebView CookieManager calls, device only",
     "crates/ehviewer-android/src/environment/mod.rs": "application directories and device facts through JNI, device only",

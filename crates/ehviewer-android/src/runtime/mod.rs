@@ -46,6 +46,17 @@ impl Error {
     }
 }
 
+impl Error {
+    /// The class name of the Java exception behind this error, if any.
+    #[must_use]
+    pub fn exception(&self) -> Option<&str> {
+        match &self.0 {
+            JniError::CaughtJavaException { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+}
+
 impl From<JniError> for Error {
     fn from(error: JniError) -> Self {
         Self(error)

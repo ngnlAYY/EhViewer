@@ -7,6 +7,7 @@
 //!
 //! - `documents` turns a document store into the spider's `Directory` and
 //!   `Downloads` and the download manager's `Location`.
+//! - `images` is the reader's platform decoder for HEIC, HEIF and AVIF.
 //! - `location` chooses and checks the download location.
 //! - `records` keeps the download records in the database.
 //! - `runtime` reaches the JVM and the application `Context`.
@@ -23,6 +24,7 @@ pub mod cookies;
 pub mod documents;
 #[cfg(target_os = "android")]
 pub mod environment;
+pub mod images;
 #[cfg(target_os = "android")]
 mod ime;
 pub mod location;

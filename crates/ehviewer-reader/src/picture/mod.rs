@@ -26,6 +26,12 @@ pub enum Format {
     Bmp,
     /// Windows icon.
     Ico,
+    /// Wireless bitmap, type 0.
+    Wbmp,
+    /// HEIC or HEIF, decoded by the platform.
+    Heic,
+    /// AVIF, decoded by the platform.
+    Avif,
 }
 
 /// How the color channels relate to the alpha channel.

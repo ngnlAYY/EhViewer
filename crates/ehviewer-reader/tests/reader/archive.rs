@@ -66,7 +66,7 @@ fn written(directory: &TempDir, name: &str, data: &[u8]) -> File {
 
 fn config() -> Config {
     let memory = MemoryPolicy::plan(512 << 20, 0);
-    Config::new(memory, Arc::new(StandardDecoder(options())))
+    Config::new(memory, Arc::new(StandardDecoder::new(options())))
 }
 
 fn open(

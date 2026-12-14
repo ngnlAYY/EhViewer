@@ -27,6 +27,18 @@ Android platform adapters. The modules that call the platform are
   `CookieCompletion`, a Java class of the APK, calls back into Rust through
   one registered native method. Cookie text is never logged.
 
+- `images`: `PlatformImages`, the reader's `PlatformDecoder` for HEIC, HEIF
+  (API 28) and AVIF (API 31) over a `BitmapDecoder`: a format above the
+  device's API level is `Error::PlatformRequired`, a platform failure is
+  `Corrupt` or `OutOfMemory`, and the pixels are premultiplied RGBA. On
+  Android `android_images` is the `BitmapDecoder` over
+  `android.graphics.ImageDecoder`: the bytes become a heap `ByteBuffer`,
+  `ImageDecoder.createSource` and `decodeBitmap` run with `ImageTarget`, a
+  Java class of the APK, as the `OnHeaderDecodedListener` (software
+  allocator, immutable, premultiplied, sRGB, the sample size `target_edge`
+  asks for, no setter exists outside the listener), a bitmap that is not
+  `ARGB_8888` is copied to it, `copyPixelsToBuffer` fills the array that
+  becomes the RGBA buffer, and the bitmap is recycled.
 - `documents`: `DocumentStore`, the documents of one platform store
   (children, create, rename, delete, reader, writer), with `FileStore` over
   plain paths. `DocumentDirectory` is the spider's `Directory` over one
@@ -90,17 +102,18 @@ Android platform adapters. The modules that call the platform are
   `START_STICKY`; the system restarts it with a null intent.
 
 The Java classes of the verifier (`org.rustls.platformverifier`),
-`CookieCompletion` and `DownloadService` are in the APK's DEX, and the manifest
-declares the service with its permissions and foreground service type;
-`scripts/build_native.py` checks them. The strings and plurals of the
-notifications are application resources (`download_service.xml` per language).
+`CookieCompletion`, `DownloadService` and `ImageTarget` are in the APK's DEX,
+and the manifest declares the service with its permissions and foreground
+service type; `scripts/build_native.py` checks them. The strings and plurals of
+the notifications are application resources (`download_service.xml` per
+language).
 
 ## Dependencies
 
-`ehviewer-domain`, `ehviewer-download`, `ehviewer-spider`, `ehviewer-storage`,
-`log` and `tokio` (`rt`, `sync`, `time`) on every target; on Android also
-`egui`, `winit` (vendored, `android-game-activity`), `ehviewer-http`,
-`ehviewer-text-input`, `ehviewer-ui`, `jni` 0.22 and
+`ehviewer-domain`, `ehviewer-download`, `ehviewer-reader`, `ehviewer-spider`,
+`ehviewer-storage`, `log` and `tokio` (`rt`, `sync`, `time`) on every target;
+on Android also `egui`, `winit` (vendored, `android-game-activity`),
+`ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `jni` 0.22 and
 `rustls-platform-verifier`.
 
 ## Gates
@@ -110,7 +123,8 @@ compiled for Android but not run on the host. Callback/SDK effect execution and
 device behavior are not covered by host coverage; the cookie rules run in
 `ehviewer-http` against an in-memory manager, and the storage rules run in
 host tests against an in-memory document store, the file system in temporary
-directories and a temporary database, and the service rules run against a
-recording platform and a scripted download service under paused time. The
-`saf` files and the `service` files that call the platform (`builder`,
-`native`, `resources`, `system`) are exempt from the coverage gate.
+directories and a temporary database; the service rules run against a
+recording platform and a scripted download service under paused time, and the
+`images` rules against a fake `BitmapDecoder`. The `saf` files, the `service`
+files that call the platform (`builder`, `native`, `resources`, `system`) and
+`images/calls.rs` are exempt from the coverage gate.

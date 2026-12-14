@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-android"
-description = "Android platform adapter: GameActivity IME bridge, JNI access, TLS trust, WebView cookies and document storage"
+description = "Android platform adapter: GameActivity IME bridge, JNI access, TLS trust, WebView cookies, document storage and the platform image decoder"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 ehviewer-domain.workspace = true
 ehviewer-download.workspace = true
+ehviewer-reader.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 log.workspace = true

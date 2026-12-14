@@ -335,11 +335,9 @@ One entry per commit, newest last.
   `decode::PlatformFormat` with `Error::PlatformRequired`.
 
   Image formats: the reader decodes PNG, JPEG, GIF, WebP (animated included),
-  BMP and ICO. HEIC and HEIF (Android decoders from API 28) and AVIF (from API
-  31) need the Android decoder adapter later; `decode` reports them as
-  `Error::PlatformRequired` from their `ftyp` brands. WBMP, which archives list
-  as an image, needs a decoder too; raw camera files are not image members of
-  an archive and stay `Error::Unsupported`.
+  BMP, ICO and WBMP; HEIC, HEIF and AVIF go to the platform decoder, found from
+  their `ftyp` brands. Raw camera files are not image members of an archive
+  and stay `Error::Unsupported`.
 
   Run twice in the main tree: every gate and lane of the README "Checks", 1731
   tests; coverage 323/323 sources at 95% or more; arm64 APK built, not
@@ -442,3 +440,31 @@ One entry per commit, newest last.
   `ehviewer-data`'s clock does. `Data` and `Library` each read their own
   `PreferencesFile` handle, so a value one writes after the first read is not
   seen by the other until restart.
+- Image formats: WBMP and the Android platform decoder. Roadmap step: native
+  feature parity. `ehviewer-reader` decodes WBMP (type 0, multi-byte sizes, one
+  bit per pixel, opaque black and white, the codec limits, `Format::Wbmp`) and
+  gains the `PlatformDecoder` seam: `PlatformRequest` (format, bytes,
+  `target_edge`) in, `PlatformImage` (RGBA, alpha convention) out, set by
+  `StandardDecoder::with_platform`; without it, or when the platform lacks the
+  format, the error stays `Error::PlatformRequired`. Platform pixels are
+  checked against the limits and shrunk, cropped and placed like any still
+  (`downscale` averages premultiplied pixels as they are). `ehviewer-android`
+  gains `images`: `PlatformImages` (API 28 for HEIC and HEIF, API 31 for AVIF,
+  below that `PlatformRequired`; failures map to `Corrupt` and `OutOfMemory`)
+  over `BitmapDecoder`, whose Android implementation calls
+  `ImageDecoder.createSource(ByteBuffer)` and `decodeBitmap` through JNI with
+  the Java class `ImageTarget` (`OnHeaderDecodedListener`: software allocator,
+  immutable, premultiplied, sRGB, sample size of the target edge; no setter
+  exists outside the listener), converts a non-`ARGB_8888` bitmap, copies the
+  pixels with `copyPixelsToBuffer` and recycles. `build_native.py` allows the
+  class in the DEX. `images/calls.rs` is exempt from the coverage gate as
+  device-only. Run twice in the main tree: every gate and lane of the README
+  "Checks", 1825 tests; coverage 340/340 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: HEIC from API 28 and AVIF from API 31 decode
+  a real file (colors, orientation, alpha, a wide-gamut file converted to
+  sRGB), a device below the API level reports the format as unsupported, a
+  large file is sampled to the target edge and recycled, an undecodable file
+  fails with a message, `ImageTarget` loads through the class loader, and the
+  `ARGB_8888` copy and the premultiplied pixels match the pixels the renderer
+  expects.

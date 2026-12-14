@@ -1295,6 +1295,7 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-download",
  "ehviewer-http",
+ "ehviewer-reader",
  "ehviewer-spider",
  "ehviewer-storage",
  "ehviewer-text-input",

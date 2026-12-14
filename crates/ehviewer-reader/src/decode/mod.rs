@@ -1,6 +1,8 @@
 //! Decoding page images into [`Content`].
 //!
-//! The decoder reads PNG, JPEG, GIF, WebP, BMP and ICO. Images are bounded
+//! The decoder reads PNG, JPEG, GIF, WebP, BMP, ICO and WBMP. HEIC, HEIF and
+//! AVIF go to the [`PlatformDecoder`] the host sets, and fail with
+//! [`Error::PlatformRequired`] without one. Images are bounded
 //! by [`MAX_DIMENSION`], [`MAX_DECODE_BYTES`] and, for animations,
 //! [`MAX_ANIMATION_BYTES`]; larger ones fail with
 //! [`Error::TooLarge`] before any pixel buffer is allocated. A still image
@@ -15,12 +17,14 @@ mod error;
 mod platform;
 mod sampling;
 mod still;
+mod wbmp;
 
 use std::fmt;
+use std::sync::Arc;
 
 use ehviewer_image::gif::{is_gif, rewrite_short_frame_delays};
 pub use error::Error;
-pub use platform::PlatformFormat;
+pub use platform::{PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest};
 
 use crate::picture::{Alpha, Content, Format, Frame, Residency};
 
@@ -103,30 +107,71 @@ pub trait Decoder: fmt::Debug + Send + Sync {
     fn decode(&self, source: Vec<u8>) -> Result<Content, Error>;
 }
 
-/// The decoder of the application: [`decode`] with fixed options.
-#[derive(Clone, Copy, Debug)]
-pub struct StandardDecoder(pub DecodeOptions);
+/// The decoder of the application: [`decode_with`] with fixed options and the
+/// platform decoder of the host, if it has one.
+#[derive(Clone, Debug)]
+pub struct StandardDecoder {
+    options: DecodeOptions,
+    platform: Option<Arc<dyn PlatformDecoder>>,
+}
 
-impl Decoder for StandardDecoder {
-    fn decode(&self, source: Vec<u8>) -> Result<Content, Error> {
-        decode(source, &self.0)
+impl StandardDecoder {
+    /// A decoder with `options` and no platform decoder.
+    #[must_use]
+    pub const fn new(options: DecodeOptions) -> Self {
+        Self {
+            options,
+            platform: None,
+        }
+    }
+
+    /// This decoder with `platform` reading the formats [`PlatformFormat`]
+    /// names.
+    #[must_use]
+    pub fn with_platform(mut self, platform: Arc<dyn PlatformDecoder>) -> Self {
+        self.platform = Some(platform);
+        self
     }
 }
 
-/// Decodes one page image.
+impl Decoder for StandardDecoder {
+    fn decode(&self, source: Vec<u8>) -> Result<Content, Error> {
+        decode_with(source, &self.options, self.platform.as_deref())
+    }
+}
+
+/// Decodes one page image without a platform decoder.
 ///
 /// # Errors
-/// [`Error::PlatformRequired`] for AVIF and HEIC, [`Error::Unsupported`] for other formats,
+/// As [`decode_with`].
+pub fn decode(source: Vec<u8>, options: &DecodeOptions) -> Result<Content, Error> {
+    decode_with(source, options, None)
+}
+
+/// Decodes one page image; `platform` reads HEIC, HEIF and AVIF.
+///
+/// # Errors
+/// [`Error::PlatformRequired`] for AVIF and HEIC without a platform decoder
+/// that reads them, [`Error::Unsupported`] for other formats,
 /// [`Error::TooLarge`] over the limits, [`Error::Corrupt`] for damaged
 /// bytes and [`Error::OutOfMemory`] when a pixel buffer cannot be allocated.
-pub fn decode(mut source: Vec<u8>, options: &DecodeOptions) -> Result<Content, Error> {
+pub fn decode_with(
+    mut source: Vec<u8>,
+    options: &DecodeOptions,
+    platform: Option<&dyn PlatformDecoder>,
+) -> Result<Content, Error> {
     if options.gif_delay_workaround && is_gif(&source) {
         let _rewritten = rewrite_short_frame_delays(&mut source);
     }
     let Some((codec, format)) = still::detect(&source) else {
-        return Err(
-            PlatformFormat::detect(&source).map_or(Error::Unsupported, Error::PlatformRequired)
-        );
+        if let Some(header) = wbmp::header(&source) {
+            let (rgba, width, height) = wbmp::decode_rgba(&source, header)?;
+            return still::finish(Format::Wbmp, Alpha::Straight, rgba, width, height, options);
+        }
+        return match PlatformFormat::detect(&source) {
+            Some(format) => platform::decode(format, &source, platform, options),
+            None => Err(Error::Unsupported),
+        };
     };
     match format {
         Format::WebP if animation::is_animated_webp(&source) => {

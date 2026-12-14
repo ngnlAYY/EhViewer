@@ -28,7 +28,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | --- | --- | --- |
 | [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, storage, preferences, database, net |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service | ui, text-input, http, spider, storage, download |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder | ui, text-input, http, reader, spider, storage, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -54,6 +54,7 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-text-input
       |                 +------------> ehviewer-http
       |                 +------------> ehviewer-download
+      |                 +------------> ehviewer-reader
       +--> ehviewer-ui
       +--> ehviewer-text-input
       +--> ehviewer-http, -engine, -data, -spider, -download, -reader,

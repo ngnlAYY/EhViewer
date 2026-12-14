@@ -1,6 +1,9 @@
-//! Image formats only the platform decoder reads.
+//! Image formats only the platform decoder reads, and the seam to it.
 
 use std::fmt;
+
+use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, still};
+use crate::picture::{Alpha, Content, Format};
 
 /// An image format the Rust decoder does not read and Android decodes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -60,6 +63,86 @@ impl PlatformFormat {
     }
 }
 
+impl From<PlatformFormat> for Format {
+    fn from(format: PlatformFormat) -> Self {
+        match format {
+            PlatformFormat::Heic => Self::Heic,
+            PlatformFormat::Avif => Self::Avif,
+        }
+    }
+}
+
+/// What the platform decoder is asked for.
+#[derive(Clone, Copy, Debug)]
+pub struct PlatformRequest<'a> {
+    /// The format of `source`.
+    pub format: PlatformFormat,
+    /// The bytes of the whole file.
+    pub source: &'a [u8],
+    /// The edge of the box the image has to fill: the decoder shrinks the
+    /// image by the largest power of two that keeps both sides at or above
+    /// it, as [`DecodeOptions::target_edge`] states.
+    pub target_edge: u32,
+}
+
+/// Pixels the platform decoded.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlatformImage {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Four bytes (red, green, blue, alpha) per pixel in row-major order.
+    pub rgba: Vec<u8>,
+    /// The alpha convention of `rgba`.
+    pub alpha: Alpha,
+}
+
+/// A decoder of the formats [`PlatformFormat`] names, set by the host.
+pub trait PlatformDecoder: fmt::Debug + Send + Sync {
+    /// Decodes the image of `request`.
+    ///
+    /// # Errors
+    /// [`Error::PlatformRequired`] when the platform does not read the
+    /// format, [`Error::Corrupt`] for damaged bytes and
+    /// [`Error::OutOfMemory`] when the pixels cannot be allocated.
+    fn decode(&self, request: &PlatformRequest<'_>) -> Result<PlatformImage, Error>;
+}
+
+/// Decodes `source` through `platform`; without one the format stays
+/// [`Error::PlatformRequired`].
+pub(super) fn decode(
+    format: PlatformFormat,
+    source: &[u8],
+    platform: Option<&dyn PlatformDecoder>,
+    options: &DecodeOptions,
+) -> Result<Content, Error> {
+    let platform = platform.ok_or(Error::PlatformRequired(format))?;
+    let PlatformImage {
+        width,
+        height,
+        rgba,
+        alpha,
+    } = platform.decode(&PlatformRequest {
+        format,
+        source,
+        target_edge: options.target_edge,
+    })?;
+    if width > MAX_DIMENSION
+        || height > MAX_DIMENSION
+        || u64::from(width) * u64::from(height) * 4 > MAX_DECODE_BYTES
+    {
+        return Err(Error::TooLarge { width, height });
+    }
+    if width == 0 || height == 0 || rgba.len() as u64 != u64::from(width) * u64::from(height) * 4 {
+        return Err(Error::Corrupt(format!(
+            "the {format} decoder returned {} bytes for {width}x{height} pixels",
+            rgba.len()
+        )));
+    }
+    still::finish(format.into(), alpha, rgba, width, height, options)
+}
+
 impl fmt::Display for PlatformFormat {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
@@ -71,7 +154,8 @@ impl fmt::Display for PlatformFormat {
 
 #[cfg(test)]
 mod tests {
-    use super::PlatformFormat;
+    use super::*;
+    use crate::picture::Residency;
 
     fn file(major: &str, compatible: &[&str]) -> Vec<u8> {
         let size = 16 + 4 * compatible.len();
@@ -123,5 +207,89 @@ mod tests {
         assert_eq!(PlatformFormat::Avif.to_string(), "AVIF");
         assert_eq!(PlatformFormat::Heic.minimum_sdk(), 28);
         assert_eq!(PlatformFormat::Avif.minimum_sdk(), 31);
+    }
+
+    #[derive(Debug)]
+    struct Fake(Result<PlatformImage, &'static str>);
+
+    impl PlatformDecoder for Fake {
+        fn decode(&self, request: &PlatformRequest<'_>) -> Result<PlatformImage, Error> {
+            assert_eq!(request.source, b"bytes");
+            assert_eq!(request.target_edge, 4);
+            self.0.clone().map_err(|message| match message {
+                "memory" => Error::OutOfMemory,
+                _ => Error::PlatformRequired(request.format),
+            })
+        }
+    }
+
+    fn options() -> DecodeOptions {
+        DecodeOptions {
+            target_edge: 4,
+            hardware_threshold: 16,
+            hardware_supported: true,
+            hardware_crop_supported: true,
+            crop_border: false,
+            gif_delay_workaround: false,
+        }
+    }
+
+    fn image(width: u32, height: u32, bytes: usize) -> PlatformImage {
+        PlatformImage {
+            width,
+            height,
+            rgba: vec![7; bytes],
+            alpha: Alpha::Premultiplied,
+        }
+    }
+
+    fn run(platform: Option<&Fake>) -> Result<Content, Error> {
+        decode(
+            PlatformFormat::Avif,
+            b"bytes",
+            platform.map(|fake| fake as &dyn PlatformDecoder),
+            &options(),
+        )
+    }
+
+    #[test]
+    fn without_a_platform_decoder_the_format_is_required() {
+        assert!(matches!(
+            run(None),
+            Err(Error::PlatformRequired(PlatformFormat::Avif))
+        ));
+    }
+
+    #[test]
+    fn the_platform_pixels_become_content() {
+        let content = run(Some(&Fake(Ok(image(2, 3, 24))))).unwrap();
+        assert_eq!(
+            (content.width, content.height, content.format, content.alpha),
+            (2, 3, Format::Avif, Alpha::Premultiplied)
+        );
+        assert_eq!(content.residency, Residency::Hardware);
+        assert_eq!(content.frames[0].rgba, vec![7; 24]);
+        assert_eq!(Format::from(PlatformFormat::Heic), Format::Heic);
+    }
+
+    #[test]
+    fn platform_failures_and_bad_pixels_are_errors() {
+        assert!(matches!(
+            run(Some(&Fake(Err("memory")))),
+            Err(Error::OutOfMemory)
+        ));
+        assert!(matches!(
+            run(Some(&Fake(Err("missing")))),
+            Err(Error::PlatformRequired(PlatformFormat::Avif))
+        ));
+        for bad in [image(2, 3, 23), image(0, 3, 0), image(2, 0, 0)] {
+            assert!(matches!(run(Some(&Fake(Ok(bad)))), Err(Error::Corrupt(_))));
+        }
+        for (width, height) in [(65_536, 1), (30_000, 30_000)] {
+            assert!(matches!(
+                run(Some(&Fake(Ok(image(width, height, 4))))),
+                Err(Error::TooLarge { .. })
+            ));
+        }
     }
 }

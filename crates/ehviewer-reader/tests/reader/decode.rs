@@ -2,8 +2,11 @@
 
 use std::time::Duration;
 
+use std::sync::Arc;
+
 use ehviewer_reader::decode::{
-    DecodeOptions, Decoder, Device, Error, PlatformFormat, StandardDecoder, decode,
+    DecodeOptions, Decoder, Device, Error, PlatformDecoder, PlatformFormat, PlatformImage,
+    PlatformRequest, StandardDecoder, decode,
 };
 use ehviewer_reader::picture::{Alpha, Format, Residency};
 
@@ -256,7 +259,94 @@ fn options_follow_the_device() {
 
 #[test]
 fn the_standard_decoder_applies_its_options() {
-    let decoder = StandardDecoder(options());
+    let decoder = StandardDecoder::new(options());
     let content = decoder.decode(bytes("sample.bmp")).unwrap();
     assert_eq!(content.width, 6);
+}
+
+fn wbmp(width: &[u8], height: &[u8], rows: &[u8]) -> Vec<u8> {
+    [&[0, 0], width, height, rows].concat()
+}
+
+#[test]
+fn a_wbmp_decodes_to_opaque_black_and_white_pixels() {
+    let content = decode(wbmp(&[3], &[2], &[0b1010_0000, 0b0100_0000]), &options()).unwrap();
+    assert_eq!((content.width, content.height), (3, 2));
+    assert_eq!(content.format, Format::Wbmp);
+    assert_eq!(content.alpha, Alpha::Straight);
+    assert_eq!(content.residency, Residency::Hardware);
+    assert_eq!(pixel(&content, 0, 0), [255, 255, 255, 255]);
+    assert_eq!(pixel(&content, 1, 0), [0, 0, 0, 255]);
+    assert_eq!(pixel(&content, 1, 1), [255, 255, 255, 255]);
+    assert_eq!(pixel(&content, 2, 1), [0, 0, 0, 255]);
+}
+
+#[test]
+fn a_wbmp_is_shrunk_like_the_other_stills() {
+    let small = DecodeOptions {
+        target_edge: 8,
+        ..options()
+    };
+    let content = decode(wbmp(&[64], &[64], &[0xff; 512]), &small).unwrap();
+    assert_eq!((content.width, content.height), (8, 8));
+    assert_eq!(pixel(&content, 7, 7), [255, 255, 255, 255]);
+}
+
+#[test]
+fn malformed_and_oversized_wbmp_files_fail() {
+    assert!(matches!(
+        decode(wbmp(&[0], &[4], &[]), &options()),
+        Err(Error::Unsupported)
+    ));
+    assert!(matches!(
+        decode(wbmp(&[8], &[2], &[0xff]), &options()),
+        Err(Error::Corrupt(_))
+    ));
+    assert!(matches!(
+        decode(wbmp(&[0x84, 0x80, 0x00], &[1], &[]), &options()),
+        Err(Error::TooLarge {
+            width: 65_536,
+            height: 1
+        })
+    ));
+}
+
+#[derive(Debug)]
+struct Platform;
+
+impl PlatformDecoder for Platform {
+    fn decode(&self, request: &PlatformRequest<'_>) -> Result<PlatformImage, Error> {
+        assert_eq!(request.target_edge, options().target_edge);
+        if request.format == PlatformFormat::Avif {
+            return Err(Error::PlatformRequired(PlatformFormat::Avif));
+        }
+        Ok(PlatformImage {
+            width: 2,
+            height: 1,
+            rgba: vec![10, 20, 30, 128, 1, 2, 3, 255],
+            alpha: Alpha::Premultiplied,
+        })
+    }
+}
+
+#[test]
+fn the_platform_decoder_reads_the_formats_the_rust_decoder_cannot() {
+    let decoder = StandardDecoder::new(options()).with_platform(Arc::new(Platform));
+    let heic = b"\0\0\0\x18ftypheic\0\0\0\0heicmif1".to_vec();
+    let content = decoder.decode(heic.clone()).unwrap();
+    assert_eq!((content.width, content.height), (2, 1));
+    assert_eq!(
+        (content.format, content.alpha),
+        (Format::Heic, Alpha::Premultiplied)
+    );
+    assert_eq!(content.frames[0].rgba, [10, 20, 30, 128, 1, 2, 3, 255]);
+    let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
+    assert!(matches!(
+        decoder.decode(avif),
+        Err(Error::PlatformRequired(PlatformFormat::Avif))
+    ));
+    assert!(matches!(
+        StandardDecoder::new(options()).decode(heic),
+        Err(Error::PlatformRequired(PlatformFormat::Heic))
+    ));
 }

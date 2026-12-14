@@ -67,7 +67,7 @@ pub(super) fn finish(
 ) -> Result<Content, Error> {
     let sample = sample_size(width, height, options.target_edge);
     if sample > 1 {
-        (rgba, width, height) = downscale(&rgba, width, height, sample)?;
+        (rgba, width, height) = downscale(&rgba, width, height, sample, alpha)?;
     }
     let mut cropped = false;
     if options.crop_border

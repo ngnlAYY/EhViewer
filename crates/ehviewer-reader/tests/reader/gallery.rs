@@ -157,7 +157,7 @@ async fn rig(handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static, threa
 fn loader_config(prefetch: u32) -> Config {
     let mut config = Config::new(
         MemoryPolicy::plan(512 << 20, 0),
-        Arc::new(StandardDecoder(options())),
+        Arc::new(StandardDecoder::new(options())),
     );
     config.prefetch_pages = prefetch;
     config

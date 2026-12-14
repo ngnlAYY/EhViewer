@@ -39,7 +39,7 @@ impl Loaders {
         Self {
             registry,
             memory: MemoryPolicy::plan(app_max_memory, total_memory),
-            decoder: Arc::new(StandardDecoder(options)),
+            decoder: Arc::new(StandardDecoder::new(options)),
             preload_pages: startup.preload_pages,
             japanese_title: startup.japanese_title,
         }
