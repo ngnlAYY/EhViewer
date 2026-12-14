@@ -2628,6 +2628,59 @@ C5 slice 24 baselines: the gallery detail screen's load and toolbar
   and every bound lane. Full runs before the download screen test's fix
   failed only that test.
 
+C5 slice 24 state: the gallery detail screen's load and toolbar run in Rust.
+- The load takes the cached page first, else fetches it, caches it and
+  records it in the history, then shows it; a failed load records the
+  gallery the list gave, when there is one, and shows the error, which
+  retries by clearing itself. A shown page preloads its previews when the
+  setting asks. Share sends the link and remembers it for the clipboard
+  check; add tag asks a guest to sign in, else asks for tags and votes them
+  up together, and a vote caches and shows the tags the site answers or
+  says why it failed; refresh forgets the cached page and shows the listed
+  gallery; clearing the image cache asks first; "open with other app" opens
+  the link; an export needs a finished download, a picked document and the
+  download's directory, and removes the document when it fails. A link to a
+  page offers to read from it.
+- Contracts: `eh_domain::screen::gallery_detail` (V1, module
+  `galleryDetailScreen`, new), stateless; a request may hold 1 KiB and
+  carries only flags: shown, cached, failed, listed, preload, loaded, guest,
+  empty, finished, chosen, dirname, linked and read.
+- Android: `GalleryDetailFlow` runs the effects through
+  `GalleryDetailSteps`; the screen's steps hold the activity, the
+  snackbars, the dialogs, the navigator and the gallery and error states.
+  The tag actions in the detail body vote through the same step. Android
+  keeps the gallery, the cache, the history, the dialogs, the download and
+  the site's requests.
+- What changed besides the owner: the load is an effect keyed on whether a
+  detail and an error show, rather than an effect that enters the
+  composition while neither does; it starts at the same moments. Add tag and
+  clear cache start their coroutine before the page loads too, and Rust
+  answers nothing; the read-from step runs for every gallery, and Rust
+  answers nothing unless a link opened a page. A voted page is cached under
+  its own gallery id, which is the screen's. An export failure logs under
+  the steps class's tag.
+- Tests: Rust (12; a wire table of 37 cases; coverage 65/65 lines, 4/4
+  functions), `GalleryDetailScreenBridgeTest` (7) and
+  `GalleryDetailControllerTest` (17). The slice 24 baselines pass unchanged
+  through the host library. A negative check (in Rust, share without
+  remembering the link; in the controller, the listed gallery's fact
+  inverted; on screen, share doing nothing) failed 2 Rust tests, 1
+  controller test and 4 screenshot and interaction tests. Adds the JNI
+  transport and symbol, a host JNI smoke step and a coverage owner for
+  `gallery_detail`.
+- Failed attempts: the module was first named `galleryDetail`, which the
+  gallery page parser's envelope already uses; it was renamed and the wire
+  table regenerated. `imageRequest` needs a context, so the preload runs
+  with the activity. Clippy rejected a test helper that listed the
+  request's fields out of order.
+- Checks: full unit tests (181 classes, 1166 tests, 0 failures), run
+  twice, the second time with `--rerun` right after the test task;
+  `spotlessCheck`, every bound lane, core and Android clippy, rustdoc, the
+  native workspace check, the format check, the symbol list, the
+  twenty-five screen smoke tests and an `arm64-v8a` APK that exports the
+  new symbol. Not run: CI, a release build, the other two ABIs and a device
+  run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at

@@ -168,6 +168,16 @@ inventory](ui-parity.md) governs every screen.
   the files) and a move. Only flags reach Rust; Android keeps the galleries,
   labels, settings, dialogs and the site's requests. `eh_domain::entry_actions`
   still sorts the galleries and decides the label and the favourite slot.
+- `eh_domain::screen::gallery_detail` runs the gallery detail screen's load and
+  toolbar (C5 slice 24): the load (the cache first, else a fetch, then the
+  history; a failed load records the listed gallery and shows the error),
+  the retry, the previews' preload, share, add tag (sign in first, the tags
+  dialog, the vote), refresh, clearing the image cache, "open with other
+  app", the export (download first, the document, the archive) and the offer
+  a link to a page makes to read from it. Only flags reach Rust; Android
+  keeps the gallery, the cache, the history, the dialogs, the download and
+  the site's requests. The detail body (rating, archive and torrents,
+  favourites, tag actions, previews) moves in the next slices.
 
 ### Remaining C5 screens (inventory, 2026-12-13)
 
@@ -201,8 +211,9 @@ of steps each screen runs. Each screen gets baselines first, then its state.
   `FavoritesScreen` (query moved in slice 19, selection and batch in slice
   20, paging and the shared list's pull in slice 21), `GalleryCommentsScreen`
   (moved in slice 22),
-  `CommonOperations` (moved in slice 23), `GalleryDetailScreen` (load and toolbar,
-  then rating, archive and torrents, favourites, tag actions, previews),
+  `CommonOperations` (moved in slice 23), `GalleryDetailScreen` (load and toolbar
+  moved in slice 24; then rating, archive and torrents, favourites, tag
+  actions, previews),
   `DownloadsScreen` (labels, filter and grouping, selection through
   `list_selection`, global actions) and `MainActivity` (startup checks, intent routing, clipboard,
   app-link tip; C8).

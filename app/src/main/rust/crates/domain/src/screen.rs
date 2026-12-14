@@ -12,6 +12,7 @@ pub mod eh_settings;
 pub mod favorites;
 pub mod filter;
 pub mod gallery_comments;
+pub mod gallery_detail;
 pub mod gallery_list;
 pub mod history;
 pub mod image_limits;

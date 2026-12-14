@@ -480,6 +480,15 @@ jobs:
             com.hippo.ehviewer.bridge.screen.GalleryCommentsScreenBridgeKt \
             target/jni-probe/libehviewer-host.so crates/domain/test_data/gallery_comments_screen_wire.tsv
 
+      - name: Gallery Detail Host JNI Smoke Test
+        working-directory: ./app/src/main/rust
+        run: |
+          javac -d target/jni-probe \
+            ../../../../scripts/fixtures/GalleryDetailScreenJniSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp target/jni-probe \
+            com.hippo.ehviewer.bridge.screen.GalleryDetailScreenBridgeKt \
+            target/jni-probe/libehviewer-host.so crates/domain/test_data/gallery_detail_screen_wire.tsv
+
       - name: Common Operations Host JNI Smoke Test
         working-directory: ./app/src/main/rust
         run: |
