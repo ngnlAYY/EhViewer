@@ -1,4 +1,5 @@
 use super::*;
+use ehviewer_preferences::store::PreferencesFile;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -149,4 +150,22 @@ fn an_unreadable_file_is_a_preferences_error() {
         settings.set_last_dawn_days(1),
         Err(Error::Preferences(_))
     ));
+}
+
+#[test]
+fn settings_over_a_shared_handle_see_what_another_holder_writes() {
+    let shared = SharedPreferences::new(path());
+    let settings = Settings::new(shared.clone());
+    assert_eq!(settings.last_dawn_days().unwrap(), 0);
+
+    shared
+        .change(|preferences| preferences.set("last_dawn_days".to_owned(), Value::Integer(19_700)))
+        .unwrap();
+
+    assert_eq!(settings.last_dawn_days().unwrap(), 19_700);
+    settings.set_last_dawn_days(19_701).unwrap();
+    assert_eq!(
+        shared.read().unwrap().get("last_dawn_days"),
+        Some(&Value::Integer(19_701))
+    );
 }

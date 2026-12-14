@@ -36,9 +36,9 @@ extern "Rust" fn android_main(activity: winit::platform::android::activity::Andr
 
 /// Sends the application's errors to logcat; later calls change nothing.
 pub(crate) fn init_logging() {
-    android_logger::init_once(
+    crate::services::crash::install_log(Box::new(android_logger::AndroidLogger::new(
         android_logger::Config::default()
             .with_tag("EhViewerRust")
-            .with_max_level(log::LevelFilter::Error),
-    );
+            .with_max_level(log::LevelFilter::Trace),
+    )));
 }

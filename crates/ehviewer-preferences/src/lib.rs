@@ -8,4 +8,4 @@ mod codec;
 mod datastore;
 
 pub use codec::jvm_utf8;
-pub use datastore::{preferences, store};
+pub use datastore::{preferences, shared, store};

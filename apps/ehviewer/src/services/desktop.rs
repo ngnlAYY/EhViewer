@@ -3,19 +3,25 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 
+use ehviewer_data::clock::Zone;
 use ehviewer_download::{HostLocation, Location};
-use ehviewer_http::{CookieJar, MemoryJar};
+use ehviewer_http::{CookieJar, MemoryJar, Route};
+use ehviewer_net::cookie::store::site_cookies;
 use ehviewer_reader::decode::Device;
 use ehviewer_storage::writer::{JournalMode, Platform};
+use url::Url;
 
 use super::Error;
 use super::layout::APPLICATION_ID;
 use super::location::Target;
-use super::{Environment, Host};
+use super::zone::SystemZone;
+use super::{Environment, Host, Identity, Package};
 
 /// The Chrome version the `User-Agent` carries on the host.
 const CHROME_VERSION: &str = "140.0.0.0";
@@ -23,6 +29,20 @@ const CHROME_VERSION: &str = "140.0.0.0";
 const PAGE_SIZE: i64 = 4096;
 /// The window the desktop binary opens.
 const SCREEN: (u32, u32) = (480, 800);
+
+/// The account of the in-memory cookie store.
+struct JarIdentity(Arc<MemoryJar>);
+
+impl Identity for JarIdentity {
+    fn has_signed_in(&self) -> bool {
+        let site: Url = "https://e-hentai.org/".parse().expect("a constant URL");
+        site_cookies(self.0.stored(&site).as_deref()).signed_in
+    }
+
+    fn remove_all_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(async { self.0.clear() })
+    }
+}
 
 /// The platform of the desktop binary.
 pub struct Desktop {
@@ -32,7 +52,9 @@ pub struct Desktop {
 
 impl Desktop {
     /// The platform under `root`: `files`, `databases` and `cache` below it,
-    /// downloads in `files/download`. Nothing is created yet.
+    /// downloads in `files/download`, and `shared/files` and `shared/cache` in
+    /// the place of the application's directories on shared storage. Nothing
+    /// is created yet.
     #[must_use]
     pub fn new(root: impl AsRef<Path>) -> Self {
         let root = root.as_ref();
@@ -43,7 +65,10 @@ impl Desktop {
                 files,
                 databases: root.join("databases"),
                 cache: root.join("cache"),
+                external_files: Some(root.join("shared").join("files")),
+                external_cache: Some(root.join("shared").join("cache")),
                 chrome_version: CHROME_VERSION.to_owned(),
+                routes: Vec::new(),
                 database: Platform {
                     journal: JournalMode::WriteAheadLogging,
                     page_size: PAGE_SIZE,
@@ -56,9 +81,28 @@ impl Desktop {
                 },
                 app_max_memory: 0,
                 total_memory: 0,
+                package: Package {
+                    name: APPLICATION_ID.to_owned(),
+                    version_name: env!("CARGO_PKG_VERSION").to_owned(),
+                    version_code: 0,
+                },
+                device_info: format!(
+                    "OS={}\nARCH={}\nFAMILY={}",
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    std::env::consts::FAMILY
+                ),
             },
             jar: Arc::new(MemoryJar::new()),
         }
+    }
+
+    /// The platform with requests to the hosts of `routes` sent to another
+    /// origin.
+    #[must_use]
+    pub fn with_routes(mut self, routes: Vec<Route>) -> Self {
+        self.environment.routes = routes;
+        self
     }
 
     /// The platform in the user's data directory: `$XDG_DATA_HOME`, else
@@ -90,6 +134,14 @@ impl Host for Desktop {
 
     fn cookies(&self) -> Arc<dyn CookieJar> {
         Arc::clone(&self.jar) as Arc<dyn CookieJar>
+    }
+
+    fn identity(&self) -> Arc<dyn Identity> {
+        Arc::new(JarIdentity(Arc::clone(&self.jar)))
+    }
+
+    fn zone(&self) -> Arc<dyn Zone> {
+        Arc::new(SystemZone)
     }
 
     fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>> {

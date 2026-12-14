@@ -1,26 +1,42 @@
 //! The application's services, built once per process and independent of the
 //! UI toolkit.
 //!
-//! [`Services::start`] opens the application's state in a fixed order: the
-//! settings file, the cookie store of the [`Host`], the HTTP transport and the
-//! site engine, the database (created, migrated and validated on open), the
-//! data services, the download library (which restores the list from the
-//! database), the spider registry with its read cache, the download queue and
-//! the reader's loaders. The scratch directory is emptied last. Starting reads
-//! and writes only the files under the host's [`Environment`]; a second start
-//! over the same directories finds the state the first one left.
+//! [`Services::start` ](Services::start) opens the application's state in a fixed
+//! order: the directories and the database file, the settings file with its
+//! repairs, the crash handler and the log switch, the cookie store of the
+//! [`Host`], the HTTP transport and the site engine, the database (created,
+//! migrated and validated on open), the data services in the time zone of the
+//! device, the download library (which restores the list from the database),
+//! the spider registry with its read cache, the download queue, the reader's
+//! loaders with the platform's image decoder, and the thumbnail cache. It then
+//! returns; the rest runs in the background (see [`background`]): the session
+//! is restored, then the tag dictionary is refreshed beside the preparation of
+//! the download list, the cleanup of reports and scratch directories and the
+//! daily event check. Starting reads and writes only the files under the
+//! host's [`Environment`]; a second start over the same directories finds the
+//! state the first one left.
 //!
 //! - `environment`: the [`Environment`] a [`Host`] reports.
 //! - `desktop`: [`Desktop`], the host application's platform.
 //! - `android`: the Android platform (Android builds only).
 //! - `layout`: the paths below the environment's directories.
 //! - `startup`: the settings read while starting.
+//! - `repair`: the repairs of the stored settings.
+//! - `session`: the sign-in state reconciled with the cookies.
+//! - `tags`: the tag translation database and its refresh.
+//! - `cleanup`: the reports, the media marker and the scratch directories.
+//! - `crash`: the crash reports and the log capture.
+//! - `background`: the tasks that run after the services are returned.
+//! - `zone`: the host's time zone.
 //! - `location`: the download location the settings name.
 //! - `daily`: the schedule of the daily event check as data.
 //! - `loaders`: the factory of the reader's page loaders.
 
 #[cfg(target_os = "android")]
 pub mod android;
+pub mod background;
+pub mod cleanup;
+pub mod crash;
 pub mod daily;
 pub mod desktop;
 mod environment;
@@ -28,33 +44,52 @@ mod error;
 pub mod layout;
 pub mod loaders;
 pub mod location;
+pub mod repair;
+pub mod session;
 pub mod startup;
+mod stored;
+pub mod tags;
+#[cfg(test)]
+mod testing;
+pub mod zone;
 
 use std::io;
 use std::sync::Arc;
 
 use ehviewer_data::Data;
-use ehviewer_data::clock::{Clock, UtcClock};
+use ehviewer_data::clock::{Clock, LocalClock, Zone};
 use ehviewer_database::schema::Database;
 use ehviewer_download::{Library, Location, Manager, Pacing, SystemClock};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, CookieJar};
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::shared::SharedPreferences;
+use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{Downloads, Registry};
 use ehviewer_storage::writer::{self, Writer};
+use tokio::runtime::{Builder, Handle, Runtime};
+use tokio::task::JoinHandle;
 
+pub use background::Progress;
 pub use daily::DailyCheck;
 pub use desktop::Desktop;
-pub use environment::Environment;
+pub use environment::{Environment, Package};
 pub use error::Error;
 pub use layout::Layout;
 pub use loaders::Loaders;
 pub use location::Target;
+pub use session::Identity;
 pub use startup::Startup;
+pub use tags::TagDatabase;
+
+/// The most bytes the thumbnail cache holds.
+const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
+const SAVE_CRASH_LOG: &str = "save_crash_log";
 
 /// The platform side of the services: where files live, which cookie store the
-/// transport uses and how a download location is reached.
+/// transport uses, how a download location is reached and which time zone the
+/// device is in.
 pub trait Host {
     /// The directories and device facts.
     fn environment(&self) -> &Environment;
@@ -62,11 +97,32 @@ pub trait Host {
     /// The cookie store of the transport; every call returns the same store.
     fn cookies(&self) -> Arc<dyn CookieJar>;
 
+    /// The account the cookie store holds.
+    fn identity(&self) -> Arc<dyn Identity>;
+
+    /// The time zone of the device.
+    fn zone(&self) -> Arc<dyn Zone>;
+
     /// The download directories of `target`.
     ///
     /// # Errors
     /// Any failure to reach or create the location.
     fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>>;
+
+    /// The decoder of the formats only the platform reads, when the device
+    /// has one.
+    fn platform_decoder(&self) -> Option<Arc<dyn PlatformDecoder>> {
+        None
+    }
+
+    /// Connects the platform to the download manager, such as the foreground
+    /// service that keeps downloads alive; `handle` runs its tasks.
+    ///
+    /// # Errors
+    /// [`Error::Platform`] when the platform refuses.
+    fn attach_downloads(&self, _downloads: &Arc<Manager>, _handle: &Handle) -> Result<(), Error> {
+        Ok(())
+    }
 
     /// Called once the services started, with the settings they read; a
     /// platform that runs background work schedules it here.
@@ -91,6 +147,17 @@ pub struct Services {
     pub daily_check: Option<DailyCheck>,
     /// The files the services opened.
     pub layout: Layout,
+    /// The settings file every part of the application shares.
+    pub settings: SharedPreferences,
+    /// The tag translations.
+    pub tags: Arc<TagDatabase>,
+    /// The cache of thumbnails, limited to 80 MiB.
+    pub thumbs: Arc<DiskCache>,
+    /// The clock in the time zone of the device.
+    pub clock: Arc<dyn Clock>,
+    progress: Arc<Progress>,
+    background: std::sync::Mutex<Option<JoinHandle<()>>>,
+    runtime: Option<Runtime>,
 }
 
 impl Services {
@@ -99,29 +166,53 @@ impl Services {
     /// # Errors
     /// The [`Error`] of the first step that fails: a directory or the database
     /// file that cannot be created, an unreadable settings file or an unusable
-    /// setting, an HTTP transport that cannot be built, a database that cannot
-    /// be opened or migrated, a download location or cache directory that
-    /// cannot be reached, or a download list that cannot be restored.
+    /// setting, a runtime that cannot be built, an HTTP transport that cannot
+    /// be built, a database that cannot be opened or migrated, a download
+    /// location or cache directory that cannot be reached, or a download list
+    /// that cannot be restored.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the start order is one sequence of dependent steps"
+    )]
     pub fn start(host: &dyn Host) -> Result<Self, Error> {
         let environment = host.environment();
         let layout = Layout::of(environment);
         layout.create()?;
 
-        let preferences = PreferencesFile::new(&layout.settings).read()?;
+        let clock: Arc<dyn Clock> = Arc::new(LocalClock::new(host.zone()));
+        crash::install(layout.crash.clone().map(|directory| {
+            crash::Reporter::new(
+                directory,
+                Arc::clone(&clock),
+                environment.package.clone(),
+                environment.device_info.clone(),
+                (environment.app_max_memory, environment.total_memory),
+            )
+        }));
+        let settings = SharedPreferences::new(&layout.settings);
+        repair::initialize(&settings, environment.country())?;
+        let preferences = settings.read()?;
         let startup = Startup::from_preferences(&preferences)?;
+        crash::set_enabled(startup.save_crash_log);
+
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("ehviewer-background")
+            .enable_all()
+            .build()?;
 
         let mut config = Config::new(environment.chrome_version.clone());
         config.desktop_site = startup.desktop_site;
+        config.routes.clone_from(&environment.routes);
         let engine = Engine::new(config, host.cookies())?;
 
-        let clock = Arc::new(UtcClock);
         let data = Arc::new(Data::new(
             engine.clone(),
             open_database(&layout, environment)?,
-            PreferencesFile::new(&layout.settings),
-            Arc::clone(&clock) as Arc<dyn Clock>,
+            settings.clone(),
+            Arc::clone(&clock),
         ));
-        let daily_check = DailyCheck::plan(&startup, clock.now_millis().div_euclid(1000), 0)?;
+        let daily_check = DailyCheck::plan(&startup, &*clock)?;
 
         let target = Target::from_preferences(&preferences, &environment.downloads)?;
         let location = host
@@ -130,7 +221,7 @@ impl Services {
         let library = Library::open(
             open_database(&layout, environment)?,
             location,
-            PreferencesFile::new(&layout.settings),
+            settings.clone(),
             Arc::new(SystemClock),
         )?;
 
@@ -153,21 +244,40 @@ impl Services {
                 .spider_config(site, &ehviewer_spider::Config::new(site)),
         ));
         let downloads = Manager::new(
-            library,
+            Arc::clone(&library),
             Arc::clone(&registry),
             engine.clone(),
             site,
             Pacing::default(),
         )?;
+        host.attach_downloads(&downloads, runtime.handle())?;
         let loaders = Loaders::new(
-            registry.clone(),
+            Arc::clone(&registry),
             &startup,
             environment.device,
-            environment.app_max_memory,
-            environment.total_memory,
+            (environment.app_max_memory, environment.total_memory),
+            host.platform_decoder(),
         );
+        let thumbs = Arc::new(
+            DiskCache::new(&layout.thumb_cache, THUMB_CACHE_BYTES)
+                .map_err(|error| Error::Cache(error.kind()))?,
+        );
+        let tags = Arc::new(TagDatabase::new(
+            layout.tag_translations.clone(),
+            tags::Source::translations(),
+        ));
 
-        layout.clear_temp()?;
+        let progress = Arc::new(Progress::default());
+        let background = runtime.spawn(background::run(background::Job {
+            settings: settings.clone(),
+            identity: host.identity(),
+            engine: engine.clone(),
+            data: Arc::clone(&data),
+            library,
+            tags: Arc::clone(&tags),
+            layout: layout.clone(),
+            progress: Arc::clone(&progress),
+        }));
         host.started(&startup);
         Ok(Self {
             engine,
@@ -178,7 +288,75 @@ impl Services {
             startup,
             daily_check,
             layout,
+            settings,
+            tags,
+            thumbs,
+            clock,
+            progress,
+            background: std::sync::Mutex::new(Some(background)),
+            runtime: Some(runtime),
         })
+    }
+
+    /// The handle of the runtime the services' tasks run on.
+    ///
+    /// # Panics
+    /// Never: the runtime lives until the services are dropped.
+    #[must_use]
+    pub fn handle(&self) -> Handle {
+        self.runtime
+            .as_ref()
+            .expect("the runtime lives as long as the services")
+            .handle()
+            .clone()
+    }
+
+    /// Whether the download list is prepared for the screens.
+    #[must_use]
+    pub fn initialized(&self) -> bool {
+        self.progress.initialized()
+    }
+
+    /// The event notices the daily check found since the last call.
+    #[must_use]
+    pub fn take_event_notices(&self) -> Vec<String> {
+        self.progress.take_notices()
+    }
+
+    /// Blocks until the startup tasks have ended; they end by themselves.
+    ///
+    /// # Panics
+    /// When called from a thread that runs a task of an async runtime.
+    pub fn wait_for_background(&self) {
+        let task = self
+            .background
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let (Some(task), Some(runtime)) = (task, &self.runtime) {
+            let _ = runtime.block_on(task);
+        }
+    }
+
+    /// Stores whether crash reports are written and the log is captured, and
+    /// applies it at once.
+    ///
+    /// # Errors
+    /// [`Error::Settings`] when the settings file cannot be written.
+    pub fn set_save_crash_log(&self, enabled: bool) -> Result<(), Error> {
+        self.settings.change(|preferences| {
+            preferences.set(SAVE_CRASH_LOG.to_owned(), Value::Boolean(enabled));
+        })?;
+        crash::set_enabled(enabled);
+        Ok(())
+    }
+}
+
+impl Drop for Services {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
     }
 }
 

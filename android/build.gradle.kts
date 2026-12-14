@@ -116,6 +116,8 @@ dependencies {
   implementation("androidx.core:core:1.18.0")
   // The daily check runs as a periodic job; the version is the application's.
   implementation("androidx.work:work-runtime:2.11.2")
+  // The version name of the current WebView package, read through WebViewCompat (API 23 and later).
+  implementation("androidx.webkit:webkit:1.15.0")
   // Android's trust manager for TLS, called from Rust through JNI.
   implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }

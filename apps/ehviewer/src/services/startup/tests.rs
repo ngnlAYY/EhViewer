@@ -24,6 +24,8 @@ fn absent_keys_read_as_their_defaults() {
             japanese_title: false,
             request_news: false,
             request_news_time: 0,
+            save_crash_log: true,
+            media_scan: false,
         }
     );
 }
@@ -39,6 +41,8 @@ fn stored_values_replace_the_defaults() {
         ("show_jpn_title", Value::Boolean(true)),
         ("request_news", Value::Boolean(true)),
         ("request_news_time", Value::Integer(7200)),
+        ("save_crash_log", Value::Boolean(false)),
+        ("media_scan", Value::Boolean(true)),
     ]);
     assert_eq!(
         Startup::from_preferences(&stored).unwrap(),
@@ -51,6 +55,8 @@ fn stored_values_replace_the_defaults() {
             japanese_title: true,
             request_news: true,
             request_news_time: 7200,
+            save_crash_log: false,
+            media_scan: true,
         }
     );
 }

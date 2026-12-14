@@ -43,6 +43,16 @@ impl MemoryJar {
     }
 }
 
+impl MemoryJar {
+    /// Removes every cookie.
+    pub fn clear(&self) {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+}
+
 impl CookieJar for MemoryJar {
     fn stored(&self, url: &Url) -> Option<String> {
         let host = url.host_str()?;

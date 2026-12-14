@@ -33,3 +33,23 @@ fn a_directory_that_cannot_be_removed_is_an_error() {
     let location = HostLocation::new(temp.path());
     assert!(location.remove("file").is_err());
 }
+
+#[test]
+fn the_root_holds_files_beside_the_download_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let location = HostLocation::new(temp.path());
+    let root = location.root().unwrap().unwrap();
+    root.write_file(".nomedia", b"").unwrap();
+    assert!(temp.path().join(".nomedia").is_file());
+}
+
+#[test]
+fn a_root_that_is_not_a_directory_is_none() {
+    let temp = tempfile::tempdir().unwrap();
+    assert!(
+        HostLocation::new(temp.path().join("missing"))
+            .root()
+            .unwrap()
+            .is_none()
+    );
+}

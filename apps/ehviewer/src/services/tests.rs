@@ -7,10 +7,20 @@ use ehviewer_preferences::store::PreferencesFile;
 use ehviewer_storage::downloads::{Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 
+use super::testing::{Reply, Server, closed_origin, routes};
 use super::{Desktop, Error, Host, Layout, Services};
 
+/// The desktop platform whose hosts are served by `origin`.
+fn desktop(root: &Path, origin: &str) -> Desktop {
+    Desktop::new(root).with_routes(routes(origin))
+}
+
+/// Services whose hosts are a loopback port nobody listens on, and whose
+/// startup tasks have ended.
 fn start(root: &Path) -> Result<Services, Error> {
-    Services::start(&Desktop::new(root))
+    let services = Services::start(&desktop(root, &closed_origin()))?;
+    services.wait_for_background();
+    Ok(services)
 }
 
 fn layout(root: &Path) -> Layout {
@@ -236,26 +246,189 @@ fn the_info_cache_directory_that_is_a_file_is_a_cache_error() {
 }
 
 #[test]
-fn the_scratch_directory_is_emptied() {
+fn the_scratch_directories_are_emptied_in_the_background() {
     let root = tempfile::tempdir().unwrap();
     let layout = layout(root.path());
-    fs::create_dir_all(&layout.temp).unwrap();
-    fs::write(layout.temp.join("left-over"), b"x").unwrap();
+    let external = layout.external_temp.clone().unwrap();
+    for directory in [&layout.temp, &external] {
+        fs::create_dir_all(directory).unwrap();
+        fs::write(directory.join("left-over"), b"x").unwrap();
+    }
     start(root.path()).unwrap();
-    assert!(layout.temp.is_dir());
-    assert_eq!(fs::read_dir(&layout.temp).unwrap().count(), 0);
+    for directory in [&layout.temp, &external] {
+        assert!(directory.is_dir());
+        assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+    }
 }
 
 #[test]
-fn a_scratch_path_that_is_a_file_is_a_directory_error() {
+fn a_scratch_path_that_is_a_file_does_not_stop_the_start() {
     let root = tempfile::tempdir().unwrap();
     let layout = layout(root.path());
     fs::create_dir_all(layout.temp.parent().unwrap()).unwrap();
     fs::write(&layout.temp, b"file").unwrap();
-    assert!(matches!(
-        start(root.path()).err().unwrap(),
-        Error::Directory(_)
-    ));
+    assert!(start(root.path()).is_ok());
+}
+
+#[test]
+fn the_services_return_before_the_background_tasks_end() {
+    let root = tempfile::tempdir().unwrap();
+    let services = Services::start(&desktop(root.path(), &closed_origin())).unwrap();
+    // Whatever the tasks have done so far, the services are usable.
+    assert!(services.downloads.is_idle());
+    services.wait_for_background();
+    assert!(services.initialized());
+    // A second wait returns at once.
+    services.wait_for_background();
+}
+
+#[test]
+fn the_repairs_run_before_the_settings_are_read() {
+    let root = tempfile::tempdir().unwrap();
+    store(
+        root.path(),
+        &[
+            ("use_rust_core", Value::Boolean(true)),
+            ("pref_default_orientation_type_key", Value::Integer(40)),
+            ("read_cache_size_2", Value::Integer(1000)),
+        ],
+    );
+    let services = start(root.path()).unwrap();
+    let preferences = services.settings.read().unwrap();
+    assert_eq!(preferences.get("use_rust_core"), None);
+    assert_eq!(preferences.get("pref_default_orientation_type_key"), None);
+    assert_eq!(services.startup.read_cache_mib, 1000);
+}
+
+#[test]
+fn the_session_is_restored_in_the_background() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    let preferences = services.settings.read().unwrap();
+    assert_eq!(preferences.get("need_sign_in"), Some(&Value::Boolean(true)));
+    assert_eq!(
+        preferences.get("has_signed_in"),
+        Some(&Value::Boolean(false))
+    );
+}
+
+#[test]
+fn the_crash_directory_and_the_saved_pages_are_trimmed_to_ten() {
+    let root = tempfile::tempdir().unwrap();
+    let crash = layout(root.path()).crash.unwrap();
+    fs::create_dir_all(&crash).unwrap();
+    for index in 0..14 {
+        fs::write(crash.join(format!("crash-{index}.log")), b"x").unwrap();
+    }
+    start(root.path()).unwrap();
+    assert_eq!(fs::read_dir(&crash).unwrap().count(), 10);
+    assert!(layout(root.path()).parse_error.unwrap().is_dir());
+}
+
+#[test]
+fn the_download_directory_is_kept_out_of_media_scans() {
+    let root = tempfile::tempdir().unwrap();
+    start(root.path()).unwrap();
+    let marker = Desktop::new(root.path())
+        .environment()
+        .downloads
+        .join(".nomedia");
+    assert!(marker.is_file());
+}
+
+#[test]
+fn one_settings_file_handle_serves_the_data_the_library_and_the_startup_steps() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    let library = services.downloads.library();
+    assert!(!library.settings().unwrap().japanese_title);
+
+    services
+        .settings
+        .change(|preferences| {
+            preferences.set("show_jpn_title".to_owned(), Value::Boolean(true));
+        })
+        .unwrap();
+    assert!(library.settings().unwrap().japanese_title);
+
+    services.data.settings().set_last_dawn_days(19_000).unwrap();
+    assert_eq!(
+        services.settings.read().unwrap().get("last_dawn_days"),
+        Some(&Value::Integer(19_000))
+    );
+}
+
+#[test]
+fn the_crash_log_setting_is_stored_and_applied() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    assert!(services.startup.save_crash_log);
+    services.set_save_crash_log(false).unwrap();
+    assert_eq!(
+        services.settings.read().unwrap().get("save_crash_log"),
+        Some(&Value::Boolean(false))
+    );
+    services.set_save_crash_log(true).unwrap();
+}
+
+#[test]
+fn the_thumbnail_cache_is_made_beside_the_other_caches() {
+    let root = tempfile::tempdir().unwrap();
+    start(root.path()).unwrap();
+    assert!(layout(root.path()).thumb_cache.is_dir());
+}
+
+#[test]
+fn a_thumbnail_cache_path_that_is_a_file_is_a_cache_error() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(layout.thumb_cache.parent().unwrap()).unwrap();
+    fs::write(&layout.thumb_cache, b"file").unwrap();
+    assert!(matches!(start(root.path()).err().unwrap(), Error::Cache(_)));
+}
+
+#[test]
+fn the_tag_dictionary_is_refreshed_from_the_published_dataset() {
+    let root = tempfile::tempdir().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(|target| {
+        if target.ends_with("/sha") {
+            Reply::ok("one")
+        } else if target.ends_with("/db.text.json") {
+            Reply::ok(r#"{"data":[{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#)
+        } else {
+            Reply::status(404, "")
+        }
+    }));
+    let services = Services::start(&desktop(root.path(), &server.origin())).unwrap();
+    services.wait_for_background();
+    assert_eq!(
+        services.tags.translation("f", "aa").as_deref(),
+        Some("hint")
+    );
+    assert!(services.take_event_notices().is_empty());
+}
+
+#[test]
+fn the_handle_runs_tasks_of_the_services() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    let task = services.handle().spawn(async { 7 });
+    assert_eq!(services.handle().block_on(task).unwrap(), 7);
+}
+
+#[test]
+fn a_daily_check_is_planned_in_local_time() {
+    let root = tempfile::tempdir().unwrap();
+    store(
+        root.path(),
+        &[
+            ("request_news", Value::Boolean(true)),
+            ("request_news_time", Value::Integer(3600)),
+        ],
+    );
+    let check = start(root.path()).unwrap().daily_check.unwrap();
+    assert!(check.initial_delay <= std::time::Duration::from_hours(24));
 }
 
 #[test]

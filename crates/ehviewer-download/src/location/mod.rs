@@ -14,6 +14,13 @@ use ehviewer_spider::storage::HostDirectory;
 
 /// The root that holds one directory per download.
 pub trait Location: Send + Sync {
+    /// The root directory itself, whose files sit beside the download
+    /// directories; `None` while the root is not a directory.
+    ///
+    /// # Errors
+    /// Any failure to look the root up.
+    fn root(&self) -> io::Result<Option<Arc<dyn Directory>>>;
+
     /// The directory called `dirname`. With `create`, a missing directory is
     /// made; otherwise a missing one is `None`.
     ///
@@ -55,6 +62,13 @@ impl HostLocation {
 }
 
 impl Location for HostLocation {
+    fn root(&self) -> io::Result<Option<Arc<dyn Directory>>> {
+        Ok(self
+            .root
+            .is_dir()
+            .then(|| Arc::new(HostDirectory::new(self.root.clone())) as Arc<dyn Directory>))
+    }
+
     fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
         let path = self.path(dirname)?;
         if create {

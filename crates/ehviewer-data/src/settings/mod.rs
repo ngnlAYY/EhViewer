@@ -4,11 +4,9 @@
 //! as the setting's default and a key holding another value type is
 //! [`Error::SettingType`].
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
-
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::{Preferences, Value};
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 
 use crate::error::Error;
 
@@ -24,18 +22,17 @@ const LAST_DAWN_DAYS: &str = "last_dawn_days";
 const FAVORITE_CLOUD_COUNT: &str = "fav_cloud";
 const SITE_EX: i32 = 1;
 
-/// The settings file.
+/// The settings file, shared with every other reader and writer of it.
 pub struct Settings {
-    file: Mutex<PreferencesFile>,
+    file: SharedPreferences,
 }
 
 impl Settings {
-    /// Settings stored in `file`.
+    /// Settings stored in `file`; a handle cloned from the same
+    /// [`SharedPreferences`] sees every write at once.
     #[must_use]
-    pub fn new(file: PreferencesFile) -> Self {
-        Self {
-            file: Mutex::new(file),
-        }
+    pub fn new(file: impl Into<SharedPreferences>) -> Self {
+        Self { file: file.into() }
     }
 
     /// The gallery site requests go to: `exhentai.org` when the stored site
@@ -163,17 +160,13 @@ impl Settings {
         })
     }
 
-    fn file(&self) -> MutexGuard<'_, PreferencesFile> {
-        self.file.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn value<T>(
         &self,
         key: &str,
         default: T,
         pick: impl FnOnce(&Value) -> Option<T>,
     ) -> Result<T, Error> {
-        match self.file().data()?.get(key) {
+        match self.file.read()?.get(key) {
             None => Ok(default),
             Some(value) => pick(value).ok_or_else(|| Error::SettingType(key.to_owned())),
         }
@@ -202,11 +195,7 @@ impl Settings {
 
     /// Reads the file, applies `edit` and writes the result when it differs.
     fn change(&self, edit: impl FnOnce(&mut Preferences)) -> Result<(), Error> {
-        let mut file = self.file();
-        let current = file.read()?;
-        let mut next = current.clone();
-        edit(&mut next);
-        file.update(&current, &next)?;
+        self.file.change(edit)?;
         Ok(())
     }
 }

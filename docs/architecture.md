@@ -93,7 +93,14 @@ the cookie store (the `WebView` jar on Android, an in-memory jar on the host) an
 the download location (a document tree or path on Android, a directory on the
 host). Libraries receive their collaborators by constructor and never reach for
 a global; the services own the database files, the settings file and the caches
-below the host's directories.
+below the host's directories. One settings handle serves `Data`, `Library` and
+the startup steps. `start` returns after the repairs, the database, the
+library and the loaders exist; the session restore, the tag dictionary refresh,
+the download metadata read, the trimming of the report directories, the
+scratch clean-up and the daily event check run in background tasks on the
+services' runtime. The host also supplies the time zone, the platform image
+decoder and the download service attachment, and the crash handler (panic hook
+and log switch) is installed by the services.
 
 ## Source layout rules
 

@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::download_startup::normalize_state;
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_storage::downloads::{self, DownloadInfo};
 use ehviewer_storage::lists::{self, DownloadLabel};
 use ehviewer_storage::writer::Writer;
@@ -49,7 +49,7 @@ pub struct Library {
     database: Mutex<Writer>,
     location: Arc<dyn Location>,
     clock: Arc<dyn Clock>,
-    preferences: Mutex<PreferencesFile>,
+    preferences: SharedPreferences,
     lists: Mutex<Lists>,
     events: Events,
 }
@@ -65,7 +65,7 @@ impl Library {
     pub fn open(
         mut database: Writer,
         location: Arc<dyn Location>,
-        preferences: PreferencesFile,
+        preferences: impl Into<SharedPreferences>,
         clock: Arc<dyn Clock>,
     ) -> Result<Arc<Self>, Error> {
         let mut rows = downloads::download_infos(&database)?;
@@ -85,7 +85,7 @@ impl Library {
             database: Mutex::new(database),
             location,
             clock,
-            preferences: Mutex::new(preferences),
+            preferences: preferences.into(),
             lists: Mutex::new(Lists {
                 items: rows.into_iter().map(Item::from_row).collect(),
                 labels,
@@ -94,13 +94,18 @@ impl Library {
         }))
     }
 
+    /// The download location.
+    #[must_use]
+    pub fn location(&self) -> &Arc<dyn Location> {
+        &self.location
+    }
+
     /// The download settings.
     ///
     /// # Errors
     /// The error of reading the settings file or of a stored value.
     pub fn settings(&self) -> Result<Settings, Error> {
-        let mut file = self.preferences.locked();
-        Settings::from_preferences(file.data()?)
+        Settings::from_preferences(&self.preferences.read()?)
     }
 
     /// A channel of the events from now on; it ends when the receiver is

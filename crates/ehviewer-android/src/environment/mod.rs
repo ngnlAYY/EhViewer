@@ -6,7 +6,23 @@ use jni::errors::Error as JniError;
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
+mod device;
+mod zone;
+
 use crate::runtime::{Error, Runtime};
+
+pub use zone::offset_seconds;
+
+/// The application's package.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Package {
+    /// The application ID.
+    pub name: String,
+    /// The version name; empty when the package has none.
+    pub version_name: String,
+    /// The version code.
+    pub version_code: i32,
+}
 
 /// What the application and the device report about themselves.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,7 +33,16 @@ pub struct Environment {
     pub cache_dir: PathBuf,
     /// The application's directory on shared storage, when it is mounted.
     pub external_files_dir: Option<PathBuf>,
+    /// The application's cache directory on shared storage, when there is one.
+    pub external_cache_dir: Option<PathBuf>,
+    /// The application's package.
+    pub package: Package,
+    /// The public fields of `Build` and `Build.VERSION`, one `NAME=value` line
+    /// each.
+    pub build_fields: String,
     /// The version name of the `WebView` package, such as `131.0.6778.39`.
+    ///
+    /// Read through `WebViewCompat`, which also answers on API 23 to 25.
     pub webview_version: String,
     /// The Android API level.
     pub sdk: u32,
@@ -45,19 +70,28 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
     runtime.with_env(|env, context| {
         let files_dir = absolute_path(env, context, jni_str!("getFilesDir"))?;
         let cache_dir = absolute_path(env, context, jni_str!("getCacheDir"))?;
-        let external = env
+        let external_files_dir = if external_storage_mounted(env)? {
+            let directory = env
+                .call_method(
+                    context,
+                    jni_str!("getExternalFilesDir"),
+                    jni_sig!((kind: JString) -> java.io.File),
+                    &[JValue::Object(&JObject::null())],
+                )?
+                .l()?;
+            optional_path(env, &directory)?
+        } else {
+            None
+        };
+        let external_cache = env
             .call_method(
                 context,
-                jni_str!("getExternalFilesDir"),
-                jni_sig!((kind: JString) -> java.io.File),
-                &[JValue::Object(&JObject::null())],
+                jni_str!("getExternalCacheDir"),
+                jni_sig!(() -> java.io.File),
+                &[],
             )?
             .l()?;
-        let external_files_dir = if external.is_null() {
-            None
-        } else {
-            Some(path_of(env, &external)?)
-        };
+        let external_cache_dir = optional_path(env, &external_cache)?;
         let (screen_width, screen_height) = screen(env, context)?;
         let manager = system_service(env, context, "activity")?;
         let info = env.new_object(
@@ -88,7 +122,10 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
             files_dir,
             cache_dir,
             external_files_dir,
-            webview_version: webview_version(env)?,
+            external_cache_dir,
+            package: device::package(env, context)?,
+            build_fields: device::build_fields(env)?,
+            webview_version: webview_version(env, context)?,
             sdk: sdk(env)?,
             screen_width,
             screen_height,
@@ -144,13 +181,15 @@ fn system_service<'local>(
     .l()
 }
 
-fn webview_version(env: &mut Env<'_>) -> Result<String, JniError> {
+/// The version name of the current `WebView` package, through
+/// `WebViewCompat.getCurrentWebViewPackage`.
+fn webview_version(env: &mut Env<'_>, context: &JObject<'_>) -> Result<String, JniError> {
     let package = env
         .call_static_method(
-            jni_str!("android/webkit/WebView"),
+            jni_str!("androidx/webkit/WebViewCompat"),
             jni_str!("getCurrentWebViewPackage"),
-            jni_sig!(() -> android.content.pm.PackageInfo),
-            &[],
+            jni_sig!((context: android.content.Context) -> android.content.pm.PackageInfo),
+            &[JValue::Object(context)],
         )?
         .l()?;
     if package.is_null() {
@@ -163,6 +202,28 @@ fn webview_version(env: &mut Env<'_>) -> Result<String, JniError> {
         return Err(JniError::NullPtr("WebView version name"));
     }
     text(env, version)
+}
+
+/// Whether shared storage is mounted for reading and writing.
+fn external_storage_mounted(env: &mut Env<'_>) -> Result<bool, JniError> {
+    let state = env
+        .call_static_method(
+            jni_str!("android/os/Environment"),
+            jni_str!("getExternalStorageState"),
+            jni_sig!(() -> JString),
+            &[],
+        )?
+        .l()?;
+    Ok(text(env, state)? == "mounted")
+}
+
+/// The path of `file`, or `None` when it is null.
+fn optional_path(env: &mut Env<'_>, file: &JObject<'_>) -> Result<Option<PathBuf>, JniError> {
+    if file.is_null() {
+        Ok(None)
+    } else {
+        path_of(env, file).map(Some)
+    }
 }
 
 fn sdk(env: &mut Env<'_>) -> Result<u32, JniError> {

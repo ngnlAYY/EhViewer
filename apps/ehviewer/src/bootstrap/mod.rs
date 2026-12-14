@@ -52,6 +52,8 @@ impl eframe::App for Shell {
 /// (including after a failed first invocation), because eframe caches its event
 /// loop/handler. Restart the prototype process to retry.
 pub fn run(options: eframe::NativeOptions) -> eframe::Result {
+    #[cfg(not(target_os = "android"))]
+    crate::services::crash::install_log(Box::new(crate::services::crash::Stderr));
     #[cfg(target_os = "android")]
     let (options, bridge) = {
         use winit::platform::android::EventLoopBuilderExtAndroid as _;

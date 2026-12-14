@@ -1,28 +1,57 @@
 //! The Android platform of the services: the application's directories, the
 //! `WebView` cookie store and the download location the user granted.
 
+use std::future::Future;
 use std::io;
+use std::pin::Pin;
 use std::sync::Arc;
 
-use ehviewer_android::cookies::WebViewCookies;
+use ehviewer_android::cookies::{WebViewCookies, WebViewJar};
 use ehviewer_android::daily;
 use ehviewer_android::environment;
+use ehviewer_android::images::android_images;
 use ehviewer_android::location::{Location, Permissions, Tree};
 use ehviewer_android::runtime::{self, Runtime};
 use ehviewer_android::saf::{self, TreePermissions};
+use ehviewer_data::clock::Zone;
+use ehviewer_download::{Manager, Service};
 use ehviewer_http::CookieJar;
-use ehviewer_reader::decode::Device;
+use ehviewer_reader::decode::{Device, PlatformDecoder};
 use ehviewer_storage::writer::{JournalMode, Platform};
+use tokio::runtime::Handle;
 
-use super::Error;
 use super::location::Target;
-use super::{Environment, Host, Startup};
+use super::{Environment, Error, Host, Identity, Package, Startup};
+
+/// The `WebView` cookie store as the account of the application.
+struct WebViewIdentity(Arc<WebViewJar>);
+
+impl Identity for WebViewIdentity {
+    fn has_signed_in(&self) -> bool {
+        self.0.has_signed_in()
+    }
+
+    fn remove_all_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.0.remove_all_cookies())
+    }
+}
+
+/// The default time zone of the device.
+struct DeviceZone(&'static Runtime);
+
+impl Zone for DeviceZone {
+    fn offset_seconds(&self, epoch_seconds: i64) -> i32 {
+        environment::offset_seconds(self.0, epoch_seconds)
+            .inspect_err(|error| log::error!("time zone: {error}"))
+            .unwrap_or_default()
+    }
+}
 
 /// The platform of the Android application.
 pub struct Android {
     runtime: &'static Runtime,
     environment: Environment,
-    jar: Arc<dyn CookieJar>,
+    jar: Arc<WebViewJar>,
 }
 
 impl Android {
@@ -39,14 +68,18 @@ impl Android {
             .as_ref()
             .unwrap_or(&facts.files_dir)
             .join("download");
+        let device_info = facts.build_fields;
         Ok(Self {
             runtime,
             environment: Environment {
                 databases: facts.files_dir.with_file_name("databases"),
                 files: facts.files_dir,
                 cache: facts.cache_dir,
+                external_files: facts.external_files_dir,
+                external_cache: facts.external_cache_dir,
                 downloads,
                 chrome_version: facts.webview_version,
+                routes: Vec::new(),
                 database: Platform {
                     journal: if facts.low_ram {
                         JournalMode::Truncate
@@ -63,6 +96,12 @@ impl Android {
                 },
                 app_max_memory: facts.max_memory,
                 total_memory: facts.total_memory,
+                package: Package {
+                    name: facts.package.name,
+                    version_name: facts.package.version_name,
+                    version_code: facts.package.version_code,
+                },
+                device_info,
             },
             jar: Arc::new(WebViewCookies::new(runtime).jar()),
         })
@@ -75,7 +114,32 @@ impl Host for Android {
     }
 
     fn cookies(&self) -> Arc<dyn CookieJar> {
-        Arc::clone(&self.jar)
+        Arc::clone(&self.jar) as Arc<dyn CookieJar>
+    }
+
+    fn identity(&self) -> Arc<dyn Identity> {
+        Arc::new(WebViewIdentity(Arc::clone(&self.jar)))
+    }
+
+    fn zone(&self) -> Arc<dyn Zone> {
+        Arc::new(DeviceZone(self.runtime))
+    }
+
+    fn platform_decoder(&self) -> Option<Arc<dyn PlatformDecoder>> {
+        Some(Arc::new(android_images(
+            self.runtime,
+            self.environment.device.sdk,
+        )))
+    }
+
+    fn attach_downloads(&self, downloads: &Arc<Manager>, handle: &Handle) -> Result<(), Error> {
+        ehviewer_android::service::install(
+            self.runtime,
+            Arc::new(Service::new(Arc::clone(downloads))),
+            handle.clone(),
+        )
+        .map(drop)
+        .map_err(|error| Error::Platform(error.kind()))
     }
 
     fn download_location(

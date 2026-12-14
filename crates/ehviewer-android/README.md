@@ -10,9 +10,13 @@ Android platform adapters. The modules that call the platform are
   text hook, driven by `ehviewer_text_input::ime::Session`. Implements
   `ehviewer_ui::diagnostics::ImeProbe` for the diagnostic page only.
 - `environment`: `read` returns the application's files, cache and external
-  files directories and the device's facts: the `WebView` version, API level,
-  display size, heap and RAM sizes, low-RAM flag, file-system block size and
-  default locale.
+  files and cache directories (the external ones only while the storage is
+  mounted), the package (name, version name and code), the `android.os.Build`
+  fields and the device's facts: the `WebView` version (read through
+  androidx.webkit `WebViewCompat.getCurrentWebViewPackage`, which works from
+  API 23), API level, display size, heap and RAM sizes, low-RAM flag,
+  file-system block size and default locale. `offset_seconds` is the offset
+  of the platform default time zone at an instant, daylight saving included.
 - `runtime`: `install` stores the `Runtime` once at startup: the application
   `Context` and its class loader as global references, and the main-thread
   queue of the `AndroidApp`. `install_context` stores it from a `Context`
@@ -78,7 +82,7 @@ Android platform adapters. The modules that call the platform are
   named by the stored name, else `<gid>-<title>` made safe for FAT, and the
   name is stored once the directory exists. Artists go to `DownloadRecords`.
   `DocumentLocation` is the download manager's `Location` under a root
-  directory document: a directory is the child directory of that name, created
+  directory document (its `root` is that document when it is a directory): a directory is the child directory of that name, created
   on request, and removal deletes it with its content.
   `mime_type` picks the type a created file is given from its extension.
 - `location`: `Location` is a plain directory or a granted tree.

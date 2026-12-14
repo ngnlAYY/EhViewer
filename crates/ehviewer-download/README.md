@@ -11,7 +11,9 @@ adapter renders; the crate makes no platform call. Depends on
 
 - `library`: `Library`, the list in memory and in the database: items,
   labels (add, rename, delete, move, change), ordering, filtering, removal,
-  metadata read from the stored files and the start-up restore. It implements
+  metadata read from the stored files, the start-up restore and the
+  `location` it stores in. It reads the settings through a shared
+  `SharedPreferences` handle. It implements
   the spider's `Downloads` trait.
 - `queue`: `Manager` and `Pacing`. Commands: `start_download`,
   `start_range`, `start_all`, `stop_download`, `stop_range`, `stop_all`,
@@ -22,8 +24,8 @@ adapter renders; the crate makes no platform call. Depends on
 - `archive`: `archive`, `post_archive`, `export_as_cbz`, `find_archive`.
 - `settings`, `sort_mode`, `filter_mode`: the download settings read from the
   preferences file and the stored list modes.
-- `location`: `Location`, where download directories live, and
-  `HostLocation` over `std::fs`.
+- `location`: `Location`, where download directories live (`root` is its
+  directory, when it exists), and `HostLocation` over `std::fs`.
 - `notification`: `Notifier` turns events into notification operations
   (title, text, progress, actions, slots) and the summary of ended downloads.
 - `service`: `Service` runs the commands a service receives and answers

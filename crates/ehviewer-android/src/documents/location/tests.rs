@@ -56,3 +56,30 @@ fn a_revoked_store_fails_the_calls() {
     assert!(location.directory("1-title", false).is_err());
     assert!(location.remove("1-title").is_err());
 }
+
+#[test]
+fn the_root_directory_holds_files_beside_the_download_directories() {
+    let (store, location) = location();
+    let root = location.root().unwrap().unwrap();
+    root.write_file(".nomedia", b"").unwrap();
+    location.directory("1-title", true).unwrap();
+    assert!(
+        store
+            .children(ROOT)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.name == ".nomedia")
+    );
+    assert!(root.exists(".nomedia").unwrap());
+}
+
+#[test]
+fn a_root_that_is_not_a_directory_is_none() {
+    let store = Arc::new(MemoryStore::default());
+    assert!(
+        DocumentLocation::new(store, "missing")
+            .root()
+            .unwrap()
+            .is_none()
+    );
+}

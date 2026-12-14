@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_reader::archive::{ArchiveError, ArchiveFile, ArchivePageLoader, Opening};
-use ehviewer_reader::decode::{DecodeOptions, Decoder, Device, StandardDecoder};
+use ehviewer_reader::decode::{DecodeOptions, Decoder, Device, PlatformDecoder, StandardDecoder};
 use ehviewer_reader::eh::{EhPageLoader, OpenError};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
@@ -24,22 +24,29 @@ pub struct Loaders {
 
 impl Loaders {
     /// Loaders over `registry` for `device`: the decoder follows the device and
-    /// the hardware threshold and border setting, the image cache the memory
-    /// of the heap and of the device (non-positive when unknown).
+    /// the hardware threshold and border setting, and hands the formats only
+    /// the platform reads to `platform` when the device has a decoder; the
+    /// image cache follows the memory of the heap and of the device
+    /// (non-positive when unknown).
     #[must_use]
     pub fn new(
         registry: Arc<Registry>,
         startup: &Startup,
         device: Device,
-        app_max_memory: i64,
-        total_memory: i64,
+        memory: (i64, i64),
+        platform: Option<Arc<dyn PlatformDecoder>>,
     ) -> Self {
         let options =
             DecodeOptions::for_device(device, startup.hardware_threshold, startup.crop_borders);
+        let decoder = StandardDecoder::new(options);
+        let decoder = match platform {
+            Some(platform) => decoder.with_platform(platform),
+            None => decoder,
+        };
         Self {
             registry,
-            memory: MemoryPolicy::plan(app_max_memory, total_memory),
-            decoder: Arc::new(StandardDecoder::new(options)),
+            memory: MemoryPolicy::plan(memory.0, memory.1),
+            decoder: Arc::new(decoder),
             preload_pages: startup.preload_pages,
             japanese_title: startup.japanese_title,
         }

@@ -39,6 +39,15 @@ impl<S: DocumentStore> DocumentLocation<S> {
 }
 
 impl<S: DocumentStore + 'static> Location for DocumentLocation<S> {
+    fn root(&self) -> io::Result<Option<Arc<dyn Directory>>> {
+        Ok(self.store.is_directory(&self.root).then(|| {
+            Arc::new(DocumentDirectory::new(
+                Arc::clone(&self.store),
+                self.root.clone(),
+            )) as Arc<dyn Directory>
+        }))
+    }
+
     fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
         let id = match self.find(dirname)? {
             Some(id) => id,

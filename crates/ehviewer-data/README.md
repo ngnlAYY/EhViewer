@@ -3,7 +3,8 @@
 The data services around the site engine: what the application does with an
 engine result before it is shown and after the user acts on it. A `Data` value
 holds an `ehviewer_engine::Engine`, the writer of the current `EhDatabase`
-(`ehviewer-storage`) and the settings file (`ehviewer-preferences`); its API is
+(`ehviewer-storage`) and the settings file (a `SharedPreferences` handle of `ehviewer-preferences`,
+shared with the other parts of the application); its API is
 plain async and sync Rust with typed results and no UI. Depends on
 `ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage` and
 `ehviewer-preferences`, plus `fancy-regex` and `tokio`'s `sync` channel.
@@ -51,7 +52,11 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `settings`: `Settings`, the typed accessors over the preferences file. An
   absent key reads as the setting's default and a value of another type is
   `Error::SettingType`.
-- `clock`: `Clock` (time and local offset) and `UtcClock`.
+- `clock`: `Clock` (time and local offset), `UtcClock`, `Zone` (the offset of a
+  time zone at an instant), `LocalClock` over a `Zone`, `Clock::local_to_epoch`
+  (a local date and time to an instant; a time in a daylight-saving gap moves
+  forward, an overlapping time takes the earlier instant) and `format_file_time`
+  (`yyyy-MM-dd-HH-mm-ss-SSS` in local time).
 - `error`: `Error`.
 
 ## Comment filter expressions

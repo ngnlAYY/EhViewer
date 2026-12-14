@@ -1,9 +1,10 @@
 //! The settings the services read once while they start.
 
-use ehviewer_preferences::preferences::{Preferences, Value};
+use ehviewer_preferences::preferences::Preferences;
 use ehviewer_spider::storage::DEFAULT_READ_CACHE_MIB;
 
 use super::Error;
+use super::stored::{boolean, integer, unsigned};
 
 const READ_CACHE_SIZE: &str = "read_cache_size_2";
 const DESKTOP_SITE: &str = "desktop_site";
@@ -13,6 +14,8 @@ const CROP_BORDERS: &str = "crop_borders";
 const SHOW_JAPANESE_TITLE: &str = "show_jpn_title";
 const REQUEST_NEWS: &str = "request_news";
 const REQUEST_NEWS_TIME: &str = "request_news_time";
+const SAVE_CRASH_LOG: &str = "save_crash_log";
+const MEDIA_SCAN: &str = "media_scan";
 
 /// The startup settings; an absent key reads as its default.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,6 +41,12 @@ pub struct Startup {
     pub request_news: bool,
     /// The local time of day of the daily check, in seconds (default 0).
     pub request_news_time: i32,
+    /// Whether crash reports are written and the log is captured (default
+    /// `true`).
+    pub save_crash_log: bool,
+    /// Whether media scanners may index the download directory (default
+    /// `false`).
+    pub media_scan: bool,
 }
 
 impl Startup {
@@ -56,27 +65,9 @@ impl Startup {
             japanese_title: boolean(preferences, SHOW_JAPANESE_TITLE, false)?,
             request_news: boolean(preferences, REQUEST_NEWS, false)?,
             request_news_time: integer(preferences, REQUEST_NEWS_TIME, 0)?,
+            save_crash_log: boolean(preferences, SAVE_CRASH_LOG, true)?,
+            media_scan: boolean(preferences, MEDIA_SCAN, false)?,
         })
-    }
-}
-
-fn integer(preferences: &Preferences, key: &'static str, default: i32) -> Result<i32, Error> {
-    match preferences.get(key) {
-        None => Ok(default),
-        Some(Value::Integer(value)) => Ok(*value),
-        Some(_) => Err(Error::Setting(key)),
-    }
-}
-
-fn unsigned(preferences: &Preferences, key: &'static str, default: i32) -> Result<u32, Error> {
-    u32::try_from(integer(preferences, key, default)?).map_err(|_| Error::Setting(key))
-}
-
-fn boolean(preferences: &Preferences, key: &'static str, default: bool) -> Result<bool, Error> {
-    match preferences.get(key) {
-        None => Ok(default),
-        Some(Value::Boolean(value)) => Ok(*value),
-        Some(_) => Err(Error::Setting(key)),
     }
 }
 

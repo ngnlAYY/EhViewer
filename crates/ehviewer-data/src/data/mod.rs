@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use ehviewer_domain::contracts::GalleryDetailPage;
 use ehviewer_engine::Engine;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_storage::writer::Writer;
 use tokio::sync::broadcast;
 
@@ -36,12 +36,13 @@ pub struct Data {
 
 impl Data {
     /// Data services over `engine`, the writer of the current `EhDatabase`,
-    /// the settings `preferences` and `clock`.
+    /// the settings `preferences` (a handle cloned from another part of the
+    /// application sees the same content) and `clock`.
     #[must_use]
     pub fn new(
         engine: Engine,
         database: Writer,
-        preferences: PreferencesFile,
+        preferences: impl Into<SharedPreferences>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {

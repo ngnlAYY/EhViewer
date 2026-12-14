@@ -42,3 +42,13 @@ fn unparsable_headers_and_hosts_are_ignored() {
     assert_eq!(jar.stored(&url("http://a.test/")), None);
     assert_eq!(jar.stored(&url("data:text/plain,x")), None);
 }
+
+#[test]
+fn clearing_removes_every_cookie() {
+    let jar = MemoryJar::new();
+    jar.store(&url("http://a.test/"), "one=1");
+    jar.store(&url("http://b.test/"), "two=2");
+    jar.clear();
+    assert_eq!(jar.stored(&url("http://a.test/")), None);
+    assert_eq!(jar.stored(&url("http://b.test/")), None);
+}

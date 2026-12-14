@@ -16,9 +16,11 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }
 ehviewer-data.workspace = true
 ehviewer-database.workspace = true
+ehviewer-domain.workspace = true
 ehviewer-download.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
@@ -29,6 +31,7 @@ ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 ehviewer-ui.workspace = true
 log.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 url = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -46,9 +49,8 @@ tokio = { version = "1", default-features = false, features = ["rt"] }
 eframe = { workspace = true, features = ["x11", "wayland"] }
 
 [dev-dependencies]
-ehviewer-domain.workspace = true
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

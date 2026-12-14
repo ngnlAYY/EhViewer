@@ -8,7 +8,10 @@ use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_reader::archive::{ArchiveFile, Opening};
-use ehviewer_reader::decode::Device;
+use ehviewer_reader::decode::{
+    Device, Error as DecodeError, PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest,
+};
+use ehviewer_reader::picture::Alpha;
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Registry, Services};
 
@@ -25,6 +28,8 @@ fn startup() -> Startup {
         japanese_title: false,
         request_news: false,
         request_news_time: 0,
+        save_crash_log: true,
+        media_scan: false,
     }
 }
 
@@ -61,7 +66,13 @@ fn registry(directory: &std::path::Path) -> Arc<Registry> {
 }
 
 fn loaders(directory: &std::path::Path) -> Loaders {
-    Loaders::new(registry(directory), &startup(), DEVICE, 256 << 20, 4 << 30)
+    Loaders::new(
+        registry(directory),
+        &startup(),
+        DEVICE,
+        (256 << 20, 4 << 30),
+        None,
+    )
 }
 
 fn gallery() -> Gallery {
@@ -105,7 +116,7 @@ fn the_configuration_carries_the_reader_settings() {
 #[test]
 fn an_unknown_memory_size_still_gives_a_cache() {
     let directory = tempfile::tempdir().unwrap();
-    let loaders = Loaders::new(registry(directory.path()), &startup(), DEVICE, 0, 0);
+    let loaders = Loaders::new(registry(directory.path()), &startup(), DEVICE, (0, 0), None);
     assert_eq!(loaders.config().memory.cache_size, 1);
 }
 
@@ -134,4 +145,44 @@ async fn a_file_that_is_not_an_archive_is_refused() {
         &[],
     );
     assert!(matches!(opened, Err(_) | Ok(Opening::PasswordRequired(_))));
+}
+
+/// A platform decoder that reads every file as one red pixel.
+#[derive(Debug)]
+struct RedPixel;
+
+impl PlatformDecoder for RedPixel {
+    fn decode(&self, _request: &PlatformRequest<'_>) -> Result<PlatformImage, DecodeError> {
+        Ok(PlatformImage {
+            width: 1,
+            height: 1,
+            rgba: vec![255, 0, 0, 255],
+            alpha: Alpha::Premultiplied,
+        })
+    }
+}
+
+fn heic() -> Vec<u8> {
+    let mut bytes = 16_u32.to_be_bytes().to_vec();
+    bytes.extend_from_slice(b"ftypheic\0\0\0\0payload");
+    bytes
+}
+
+#[test]
+fn a_platform_decoder_reads_the_formats_the_reader_does_not() {
+    let directory = tempfile::tempdir().unwrap();
+    let without = loaders(directory.path()).config().decoder.decode(heic());
+    assert!(matches!(
+        without,
+        Err(DecodeError::PlatformRequired(PlatformFormat::Heic))
+    ));
+
+    let with = Loaders::new(
+        registry(directory.path()),
+        &startup(),
+        DEVICE,
+        (256 << 20, 4 << 30),
+        Some(Arc::new(RedPixel)),
+    );
+    assert!(with.config().decoder.decode(heic()).is_ok());
 }

@@ -559,3 +559,43 @@ One entry per commit, newest last.
   settings screen call that reschedules on a change (no settings screen exists
   yet); `services::DailyCheck` still plans with UTC as local time and is not
   read by the Android schedule.
+- N2 slice 11: startup parity of the application services
+  (`apps/ehviewer/src/services`). Roadmap step: native feature parity.
+  `Services::start` runs the startup of the original in its order and
+  concurrency: before it returns, the crash reporter, the settings repairs
+  (retired switches, tag translations for a Chinese locale, recent label,
+  orientation), the runtime, the engine, the data services, the library, the
+  registry, the queue with the Android download service, the loaders with the
+  platform decoder, the 80 MiB thumbnail cache and the tag database; in the
+  background, the session restore, then together the tag dictionary refresh,
+  the download filter-mode default and `Library::read_metadata_from_local`, the
+  trimming of the crash and parse-error directories to ten files, the
+  `.nomedia` marker and the scratch directories (internal and external), and
+  the daily check when `request_news` is on. `SharedPreferences`
+  (`ehviewer-preferences`) is the one settings handle of `Data`, `Library` and
+  the startup steps, so a write is seen at once. `ehviewer-data` gains `Zone`,
+  `LocalClock`, `Clock::local_to_epoch` and `format_file_time`; the daily
+  schedule and the data clock use local time, daylight saving included (tests
+  cover offsets, the spring gap and the autumn overlap). `crash` installs one
+  panic hook that writes the report (`crash-<yyyy-MM-dd-HH-mm-ss-SSS>.log` with
+  TIME, PackageInfo, DeviceInfo and CrashInfo) while `save_crash_log` is on,
+  and the process log switch; credentials are redacted from every message and
+  report. `Location::root`, `Library::location` and `MemoryJar::clear` are new;
+  `ehviewer-android` reads the external directories (while mounted), the
+  package, the `Build` fields and the default time zone offset, and the
+  `WebView` version through androidx.webkit 1.15.0
+  (`WebViewCompat.getCurrentWebViewPackage`, API 23 and up). Run twice in the
+  main tree: every gate and lane of the README "Checks", 1981 tests; coverage
+  362/362 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs, with these device checks: the
+  `WebView` version is read on API 23 to 25 and on API 26 and up; the default
+  time zone offset follows a daylight-saving change; a real panic writes the
+  report into the external `crash` directory with every field and none while
+  the setting is off; log capture toggles in logcat with the setting; the
+  session restore keeps a signed-in `WebView` cookie set and clears a
+  signed-out one; the `.nomedia` marker appears and disappears with
+  `media_scan` in a document-tree location; both scratch directories are
+  emptied; the download service is installed before the first download and
+  starts in the foreground; HEIC and AVIF decode through the platform decoder;
+  the tag dictionary refreshes once a day and a changed checksum replaces it;
+  the daily event check runs at the scheduled local time.

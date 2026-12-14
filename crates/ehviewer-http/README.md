@@ -55,7 +55,7 @@ Depends on `ehviewer-net`.
   tests serve the site's hosts from loopback servers. Pages are read
   as bytes; only a missing original-image `Location` reads text.
 - `MemoryJar` serves a cookie to its host and the `Domain` hosts below it; it
-  ignores paths, `Secure` and expiry dates.
+  ignores paths, `Secure` and expiry dates. `clear` removes every cookie.
 
 ## Android
 
