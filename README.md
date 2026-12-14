@@ -88,7 +88,7 @@ python3 -B scripts/build_native.py --abi arm64-v8a
 ```
 
 `android/` packages the framework DEX and resources, the thin loader, the JNI
-callback class, the download service class, the daily check worker class
+callback classes (cookie removal, image decoding, `WebView` page events), the download service class, the daily check worker class
 (`androidx.work`), the shortcuts activity and the TLS verifier component from
 `android/maven` (pinned by hash in `scripts/build_native.py`). The manifest
 requests `REQUEST_INSTALL_PACKAGES` and declares the `FileProvider` with

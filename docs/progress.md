@@ -709,3 +709,33 @@ One entry per commit, newest last.
   unknown-sources permission request and settings screen on API 26 and up; an
   update ZIP and an APK download with progress and cancel; the refusal of a
   package of another application id; the check with a network at startup.
+- N2 slice 18: `WebView` sign-in page. `ehviewer-signin::web_page` holds the
+  rules: `Settings` (JavaScript, pinch zoom without buttons, the mobile
+  `User-Agent` of the `WebView` version), `Event` and `Page` (started,
+  progress, finished with URL, history, main-frame error; progress after a
+  finished page is ignored), `Area` (pixels) and `Screen`, which runs the
+  `web_view_sign_in` reducer of `ehviewer-domain` over a `Surface` (show,
+  place, back, remove) and `Cookies` (facts, flush): each change between
+  loading and finished is reported with the cookie facts read then, the cookies
+  are flushed before the completion, and the host gets `Request`s (begin the
+  attempt, desktop site off, complete, leave). Back goes through the history
+  before it leaves. `ehviewer-android::webview` has `Listeners` (sinks by
+  token, host-tested) and, on Android, `AndroidSurface` (creates the `WebView`
+  with the activity, adds it over the native surface as a `FrameLayout` child
+  in the area, moves, goes back and destroys it on the main-thread queue) and
+  `JarCookies`; `Runtime::with_activity` is new. The Java classes
+  `WebPageClient` and `WebPageProgress` report the page callbacks to registered
+  natives and are in the DEX allowlist of `build_native.py`.
+  `check_coverage.py` exempts the three JNI files. Run twice in the main tree:
+  every gate and lane of the README "Checks", 2179 tests; coverage 391/391
+  sources at 95% or more; arm64 APK built, not installed. Not run: CI, the
+  x86_64 and armeabi-v7a APKs, device runs, with these device checks: the
+  `WebView` appears over the surface in the area below the app bar and inside
+  the insets, follows an area change (rotation, insets, split screen) and
+  leaves no view after the page closes; the page loads, scripts run, pinch zoom
+  works without buttons and the user agent is the mobile one; Back moves
+  through the page's history before it leaves; the progress and finished events
+  arrive on the main thread; a Cloudflare clearance turns "Desktop site" off
+  and the identity cookies after a finished page flush the cookie store and
+  complete the sign-in; keyboard and autofill in the page; the process death
+  while the page shows.

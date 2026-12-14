@@ -392,6 +392,14 @@ class NativePackagingTest(unittest.TestCase):
             descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/ImageTarget;"}, FRAMEWORK
         )
         build_native.verify_class_descriptors(
+            descriptors
+            | {
+                "Lmoe/tarsin/ehviewer/rust/prototype/WebPageClient;",
+                "Lmoe/tarsin/ehviewer/rust/prototype/WebPageProgress;",
+            },
+            FRAMEWORK,
+        )
+        build_native.verify_class_descriptors(
             descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/R$style;"}, FRAMEWORK
         )
         for changed, error in [

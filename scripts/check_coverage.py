@@ -44,6 +44,9 @@ EXEMPT = {
     "crates/ehviewer-android/src/service/native.rs": "native methods of the DownloadService class, device only",
     "crates/ehviewer-android/src/service/resources.rs": "string and plural resource reads, device only",
     "crates/ehviewer-android/src/service/system.rs": "notification manager, power manager and Service calls, device only",
+    "crates/ehviewer-android/src/webview/calls.rs": "android.webkit.WebView and FrameLayout calls on the main thread, device only",
+    "crates/ehviewer-android/src/webview/native.rs": "native methods of the WebPageClient and WebPageProgress classes, device only",
+    "crates/ehviewer-android/src/webview/surface.rs": "the main-thread queue over the WebView calls and the cookie store adapter, device only",
     "crates/ehviewer-android/src/trust/mod.rs": "platform verifier initialization, device only",
     "crates/ehviewer-ui/src/diagnostics/mod.rs": "egui drawing of the diagnostics page",
 }

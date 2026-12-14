@@ -337,6 +337,8 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
             or descriptor == namespace + "DailyCheckWorker;"
             or descriptor == namespace + "ImageTarget;"
             or descriptor == namespace + "ShortcutsActivity;"
+            or descriptor == namespace + "WebPageClient;"
+            or descriptor == namespace + "WebPageProgress;"
             or descriptor == namespace + "R;"
             or descriptor == namespace + "R$bool;"
             or descriptor == namespace + "R$drawable;"

@@ -232,6 +232,34 @@ impl Runtime {
             .l()?)
     }
 
+    /// Runs `call` with the main activity, which must be called on the Java
+    /// main thread for calls that touch views. Returns `None` without an
+    /// activity.
+    ///
+    /// # Errors
+    /// The error `call` returns, or [`Error`] when the activity reference
+    /// cannot be wrapped.
+    #[allow(
+        unsafe_code,
+        reason = "wraps the activity reference android-activity owns"
+    )]
+    pub fn with_activity<T>(
+        &self,
+        env: &mut Env<'_>,
+        call: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, Error>,
+    ) -> Result<Option<T>, Error> {
+        let Some(app) = self.app.get() else {
+            return Ok(None);
+        };
+        let activity: jni::sys::jobject = app.activity_as_ptr().cast();
+        // SAFETY: android-activity keeps this global reference to the Activity
+        // valid while its AndroidApp lives, and `self` holds one. The Cast
+        // does not own the reference, so it is never deleted, and it does not
+        // outlive this call.
+        let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
+        call(env, &activity).map(Some)
+    }
+
     /// The class loader of the application's classes.
     #[must_use]
     pub const fn class_loader(&self) -> &Global<JClassLoader<'static>> {

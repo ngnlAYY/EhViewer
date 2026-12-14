@@ -13,6 +13,7 @@ ehviewer-domain.workspace = true
 ehviewer-download.workspace = true
 ehviewer-net.workspace = true
 ehviewer-reader.workspace = true
+ehviewer-signin.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 log.workspace = true

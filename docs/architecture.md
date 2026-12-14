@@ -28,8 +28,8 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | --- | --- | --- |
 | [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder, the package install calls | ui, text-input, http, data, reader, spider, storage, download, updater |
-| [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls | ui, text-input, signin, http, data, reader, spider, storage, download, updater |
+| [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
@@ -54,6 +54,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 ```text
 apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-text-input
+      |                 +------------> ehviewer-signin
       |                 +------------> ehviewer-http
       |                 +------------> ehviewer-data
       |                 +------------> ehviewer-download
@@ -65,6 +66,7 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
            -thumbnail, -updater, -storage, -preferences, -database, -net
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
+ehviewer-signin --> ehviewer-net, ehviewer-domain
 ehviewer-http --> ehviewer-net
 ehviewer-engine --> ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-data --> ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-net, ehviewer-domain

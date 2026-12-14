@@ -35,6 +35,21 @@ Android platform adapters. The modules that call the platform are
   `CookieCompletion`, a Java class of the APK, calls back into Rust through
   one registered native method. Cookie text is never logged.
 
+- `webview`: the sign-in page's `WebView`. `Listeners` routes the page events
+  of each `WebView` to its sink by token and drops a report for a removed
+  token (host-tested). On Android, `AndroidSurface` is
+  `ehviewer_signin::web_page::Surface`: every call is queued on the main
+  thread, which creates the `WebView` with the activity as its context, sets
+  the settings (zoom controls, JavaScript, `User-Agent`), the
+  `WebViewClient` and `WebChromeClient`, loads the URL and adds it to the
+  activity's content over the native surface as a `FrameLayout` child whose
+  margins are the area's top-left corner; it moves it by new layout
+  parameters, goes back, and removes and destroys it. `WebPageClient` (page
+  started, finished, history, main-frame error) and `WebPageProgress`, Java
+  classes of the APK, report through registered native methods with the token
+  of the sink. `JarCookies` is `ehviewer_signin::web_page::Cookies` over the
+  `WebViewJar`. `Runtime::with_activity` runs a call with the main
+  activity.
 - `images`: `PlatformImages`, the reader's `PlatformDecoder` for HEIC, HEIF
   (API 28) and AVIF (API 31) over a `BitmapDecoder`: a format above the
   device's API level is `Error::PlatformRequired`, a platform failure is
@@ -166,8 +181,8 @@ Android platform adapters. The modules that call the platform are
   `START_STICKY`; the system restarts it with a null intent.
 
 The Java classes of the verifier (`org.rustls.platformverifier`),
-`CookieCompletion`, `DailyCheckWorker`, `DownloadService`, `ImageTarget` and
-`ShortcutsActivity` are in the APK's DEX; the manifest requests `REQUEST_INSTALL_PACKAGES`, declares the file provider
+`CookieCompletion`, `DailyCheckWorker`, `DownloadService`, `ImageTarget`,
+`ShortcutsActivity`, `WebPageClient` and `WebPageProgress` are in the APK's DEX; the manifest requests `REQUEST_INSTALL_PACKAGES`, declares the file provider
 of the update package (`androidx.core.content.FileProvider`, not exported,
 URI grants, paths in `res/xml/filepaths.xml`), the download
 service and the job scheduler's `SystemForegroundService` with their permissions
@@ -185,7 +200,7 @@ language).
 ## Dependencies
 
 `ehviewer-data`, `ehviewer-domain`, `ehviewer-download`, `ehviewer-net`, `ehviewer-reader`,
-`ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
+`ehviewer-signin`, `ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
 on every target;
 on Android also `egui`, `winit` (vendored, `android-game-activity`),
 `ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `ehviewer-updater`, `jni` 0.22 and

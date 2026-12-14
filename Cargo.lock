@@ -1313,6 +1313,7 @@ dependencies = [
  "ehviewer-http",
  "ehviewer-net",
  "ehviewer-reader",
+ "ehviewer-signin",
  "ehviewer-spider",
  "ehviewer-storage",
  "ehviewer-text-input",
@@ -1488,6 +1489,10 @@ dependencies = [
 [[package]]
 name = "ehviewer-signin"
 version = "0.1.0"
+dependencies = [
+ "ehviewer-domain",
+ "ehviewer-net",
+]
 
 [[package]]
 name = "ehviewer-spider"

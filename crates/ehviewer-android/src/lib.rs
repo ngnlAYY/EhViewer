@@ -20,6 +20,8 @@
 //!   location grants.
 //! - `daily` is the daily check of the event pane as background work: its
 //!   rules run on every target, its platform calls on Android.
+//! - `webview` is the sign-in page's `WebView`, owned by the activity: its
+//!   event routing runs on every target, its platform calls on Android.
 //! - `install` is the platform calls of the package install, Android only.
 //! - `service` is the foreground service of the downloads: its rules run on
 //!   every target, its platform calls on Android.
@@ -45,6 +47,7 @@ pub mod saf;
 pub mod service;
 #[cfg(target_os = "android")]
 pub mod trust;
+pub mod webview;
 
 #[cfg(target_os = "android")]
 pub use ime::AndroidIme;
