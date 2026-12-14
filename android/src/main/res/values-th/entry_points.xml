@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_search">คีย์เวิร์ดในการค้นหา</string>
+    <string name="image_search">ค้นหาด้วยรูป</string>
+    <string name="download_start_all">เริ่มทั้งหมด</string>
+    <string name="download_stop_all">หยุดทั้งหมด</string>
+</resources>

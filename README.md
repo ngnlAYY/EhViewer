@@ -88,7 +88,7 @@ python3 -B scripts/build_native.py --abi arm64-v8a
 ```
 
 `android/` packages the framework DEX and resources, the thin loader, the
-JNI callback class and the download service class, and the TLS verifier component from `android/maven` (pinned
+JNI callback class, the download service class, the shortcuts activity and the TLS verifier component from `android/maven` (pinned
 by hash in `scripts/build_native.py`); Gradle
 invokes Cargo through `scripts/build_native.py --compile-only`. Prefab
 GameActivity glue is disabled because android-activity owns its patched glue.

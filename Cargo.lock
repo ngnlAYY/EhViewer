@@ -1295,6 +1295,7 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-download",
  "ehviewer-http",
+ "ehviewer-net",
  "ehviewer-reader",
  "ehviewer-spider",
  "ehviewer-storage",
@@ -1306,6 +1307,7 @@ dependencies = [
  "rustls-platform-verifier",
  "tempfile",
  "tokio",
+ "url",
  "winit",
 ]
 
@@ -1429,6 +1431,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "ehviewer-domain",
+ "percent-encoding",
  "quick-xml 0.40.1",
  "regex-lite",
  "serde",

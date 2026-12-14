@@ -5,6 +5,8 @@
 //! "android")`. Host coverage percentages never measure those; device IME,
 //! lifecycle, TLS, cookie and storage gates remain separate.
 //!
+//! - `entry` reads the intents the activities receive as typed entries and
+//!   queues them for the screens.
 //! - `documents` turns a document store into the spider's `Directory` and
 //!   `Downloads` and the download manager's `Location`.
 //! - `images` is the reader's platform decoder for HEIC, HEIF and AVIF.
@@ -22,6 +24,7 @@
 #[cfg(target_os = "android")]
 pub mod cookies;
 pub mod documents;
+pub mod entry;
 #[cfg(target_os = "android")]
 pub mod environment;
 pub mod images;

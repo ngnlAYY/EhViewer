@@ -468,3 +468,49 @@ One entry per commit, newest last.
   fails with a message, `ImageTarget` loads through the class loader, and the
   `ARGB_8888` copy and the premultiplied pixels match the pixels the renderer
   expects.
+- N2 slice 13: entry points and manifest (`ehviewer-android::entry`, the
+  gallery-list URL text parser of `ehviewer-net`, `android/`). Roadmap step: N2
+  platform adapters. The main activity declares the launcher and leanback
+  entries, the verified http and https links of e-hentai.org and exhentai.org,
+  `file` and `content` views of 21 archive MIME types, and the `text/plain`
+  (keyword search) and `image/*` (image search) shares with their labels; the
+  start-all and stop-all app shortcuts start `ShortcutsActivity`. The manifest
+  gains the optional leanback and touchscreen features, `ACCESS_NETWORK_STATE`,
+  `WRITE_EXTERNAL_STORAGE` up to API 28, the network security configuration,
+  backup (`allowBackup`, `fullBackupContent`, `dataExtractionRules`,
+  `hasFragileUserData`), `appCategory` image, `supportsRtl`, `largeHeap` from
+  the bool resource, `enableOnBackInvokedCallback`, `stateAlwaysHidden`, the
+  launcher icons, round icon and leanback banner, the generated per-app locale
+  list (twelve languages) and the `autoStoreLocales` service; resources are
+  copied from `11c2e80c3`: the shortcut targets name the prototype package, the
+  bool file keeps `large_heap` only, and the four labels come from the
+  original's strings per language. `ehviewer-net` gains
+  `gallery::list_url_text::parse`, the gallery-list state of an absolute site
+  URL. `ehviewer-android::entry` reads an intent as `Received` and makes the
+  `Entry` (a shell `Intent` or a `Shortcut`), `SiteLinks` supplies the shell's
+  URL grammars, `image_hash` fingerprints a shared image, `Entries` queues four
+  entries at most; on Android `install` registers the native `received(Intent)`
+  of `BootstrapActivity` and `ShortcutsActivity` and queues the launch intent,
+  and `apps/ehviewer` calls it at startup. `entry/native.rs` and
+  `entry/read.rs` are exempt from the coverage gate as device-only.
+  `build_native.py` checks the compiled manifest (features, permissions,
+  application attributes, intent filters, shortcuts resource, shortcuts
+  activity, language store), the compiled shortcuts and the locale list; tests
+  replay APK dumps in `scripts/fixtures`. Run twice in the main tree: every
+  gate and lane of the README "Checks", 1845 tests; coverage 346/346 sources at
+  95% or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
+  armeabi-v7a APKs, device runs. A device run must check: a launch from the
+  launcher and from the leanback launcher; an http or https link of both hosts
+  opens the application and, on API 31 or newer, shows the app-link state in
+  the settings; a `file` and a `content` archive of each MIME type offers the
+  application; a text share and an image share list the two labels in the share
+  sheet; both shortcuts appear on a long press with their icons and labels, in
+  light and dark themes, run with the application stopped (the main activity
+  starts with the action) and running (no screen change); a new intent reaches
+  the running application once, and a launch after process death does not
+  replay the original intent; the language list shows twelve languages and a
+  language choice is kept; the icons (adaptive, round, monochrome) and the
+  leanback banner show; backup rules include the database, the settings file
+  and the cookie store; the back gesture reaches the application's callback;
+  the heap limit is raised; the soft keyboard stays hidden at start; native
+  registration succeeds for both classes.

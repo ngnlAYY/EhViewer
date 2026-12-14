@@ -25,6 +25,8 @@ EXEMPT = {
     "crates/ehviewer-android/src/images/calls.rs": "android.graphics.ImageDecoder calls, device only",
     "crates/ehviewer-android/src/cookies/completion.rs": "the removeAllCookies callback, device only",
     "crates/ehviewer-android/src/cookies/mod.rs": "WebView CookieManager calls, device only",
+    "crates/ehviewer-android/src/entry/native.rs": "native methods of the BootstrapActivity and ShortcutsActivity classes, device only",
+    "crates/ehviewer-android/src/entry/read.rs": "android.content.Intent reads, device only",
     "crates/ehviewer-android/src/environment/mod.rs": "application directories and device facts through JNI, device only",
     "crates/ehviewer-android/src/ime/mod.rs": "Android input method calls, device only",
     "crates/ehviewer-android/src/saf/mod.rs": "content resolver and DocumentsContract entry points, device only",

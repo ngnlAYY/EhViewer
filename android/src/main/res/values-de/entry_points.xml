@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_search">Suche nach dem Schlüsselwort</string>
+    <string name="image_search">Suche nach einem Bild</string>
+    <string name="download_start_all">Alle starten</string>
+    <string name="download_stop_all">Alle stoppen</string>
+</resources>

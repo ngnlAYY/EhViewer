@@ -11,10 +11,17 @@ extern "Rust" fn android_main(activity: winit::platform::android::activity::Andr
             .with_max_level(log::LevelFilter::Error),
     );
     // TLS needs the platform trust store before the first connection.
-    if let Err(error) =
-        ehviewer_android::runtime::install(&activity).and_then(ehviewer_android::trust::initialize)
-    {
-        log::error!("Android networking prerequisites failed: {error}");
+    match ehviewer_android::runtime::install(&activity) {
+        Ok(runtime) => {
+            if let Err(error) = ehviewer_android::trust::initialize(runtime) {
+                log::error!("Android networking prerequisites failed: {error}");
+            }
+            // The launch intent and later intents become entries for the screens.
+            if let Err(error) = ehviewer_android::entry::install(runtime) {
+                log::error!("Android entry points failed: {error}");
+            }
+        }
+        Err(error) => log::error!("Android networking prerequisites failed: {error}"),
     }
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         super::run(eframe::NativeOptions {

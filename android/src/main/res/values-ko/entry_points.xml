@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_search">키워드 검색</string>
+    <string name="image_search">이미지 검색</string>
+    <string name="download_start_all">모두 시작</string>
+    <string name="download_stop_all">모두 중지</string>
+</resources>

@@ -36,9 +36,15 @@ VERIFIER_CLASSES = {
     "Lorg/rustls/platformverifier/StatusCode;",
     "Lorg/rustls/platformverifier/VerificationResult;",
 }
-# The permissions of the manifest: the network, and the download service's
-# foreground service, wake lock and notifications.
-NETWORK_PERMISSIONS = {"android.permission.INTERNET"}
+# The permissions of the manifest: the network, the download service's
+# foreground service, wake lock and notifications, and storage up to API 28.
+NETWORK_PERMISSIONS = {
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.INTERNET",
+}
+STORAGE_PERMISSION = "android.permission.WRITE_EXTERNAL_STORAGE"
+STORAGE_READ_PERMISSION = "android.permission.READ_EXTERNAL_STORAGE"
+STORAGE_MAX_SDK = "28"
 DOWNLOAD_PERMISSIONS = {
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
@@ -310,11 +316,15 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
             or descriptor == namespace + "CookieCompletion;"
             or descriptor == namespace + "DownloadService;"
             or descriptor == namespace + "ImageTarget;"
+            or descriptor == namespace + "ShortcutsActivity;"
             or descriptor == namespace + "R;"
+            or descriptor == namespace + "R$bool;"
             or descriptor == namespace + "R$drawable;"
+            or descriptor == namespace + "R$mipmap;"
             or descriptor == namespace + "R$plurals;"
             or descriptor == namespace + "R$string;"
             or descriptor == namespace + "R$style;"
+            or descriptor == namespace + "R$xml;"
         ):
             raise ValueError(
                 "APK has application logic outside the Rust/loading boundary"
@@ -384,12 +394,24 @@ def verify_apk_metadata(metadata: str) -> None:
         or launcher != [APPLICATION_ID + ".BootstrapActivity"]
     ):
         raise ValueError("APK identity, SDK level or Activity contract drifted")
+    # Requesting WRITE_EXTERNAL_STORAGE implies the read permission to the same level.
+    implied_read = (
+        f"uses-permission: name='{STORAGE_READ_PERMISSION}' maxSdkVersion='{STORAGE_MAX_SDK}'\n"
+    )
     permissions = set(
         re.findall(
-            r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'", metadata, re.MULTILINE
+            r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'",
+            metadata.replace(implied_read, ""),
+            re.MULTILINE,
         )
     )
-    required = NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS
+    if re.search(
+        rf"^uses-permission: name='{STORAGE_PERMISSION}'(?! maxSdkVersion='{STORAGE_MAX_SDK}')",
+        metadata,
+        re.MULTILINE,
+    ):
+        raise ValueError("APK storage permission must end at API 28")
+    required = NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS | {STORAGE_PERMISSION}
     if permissions - required - {
         APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     }:
@@ -422,6 +444,289 @@ def verify_apk_manifest(xmltree: str) -> None:
         raise ValueError("APK download service lacks the data-sync foreground service type")
     if service.get("exported") != "false":
         raise ValueError("APK download service must not be exported")
+
+
+ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android:"
+MAIN_ACTIVITY = APPLICATION_ID + ".BootstrapActivity"
+SHORTCUTS_ACTIVITY = APPLICATION_ID + ".ShortcutsActivity"
+LOCALES_SERVICE = "androidx.appcompat.app.AppLocalesMetadataHolderService"
+# Activity.launchMode singleTask; ApplicationInfo.CATEGORY_IMAGE; the
+# configChanges mask orientation, keyboardHidden, screenSize, screenLayout,
+# smallestScreenSize, density and uiMode; windowSoftInputMode adjustResize
+# with stateAlwaysHidden.
+SINGLE_TASK = "2"
+CATEGORY_IMAGE = "3"
+CONFIG_CHANGES = "0x00001fa0"
+SOFT_INPUT_MODE = "0x00000013"
+ARCHIVE_MIME_TYPES = frozenset(
+    {
+        "application/octet-stream",
+        "application/zip",
+        "application/x-7z-compressed",
+        "application/x-tar",
+        "application/x-xz",
+        "application/gzip",
+        "application/vnd.rar",
+        "application/vnd.comicbook+zip",
+        "application/vnd.comicbook-rar",
+        "application/7z",
+        "application/rar",
+        "application/x-cbz",
+        "application/x-cbr",
+        "application/x-cbt",
+        "application/x-cb7",
+        "application/x-zip-compressed",
+        "application/x-rar-compressed",
+        "application/x-compressed-tar",
+        "application/x-bzip-compressed-tar",
+        "application/x-lzma-compressed-tar",
+        "application/x-xz-compressed-tar",
+    }
+)
+SHORTCUT_ACTIONS = {"start_all", "stop_all"}
+APPLICATION_VALUES = {
+    "allowBackup": "true",
+    "appCategory": CATEGORY_IMAGE,
+    "enableOnBackInvokedCallback": "true",
+    "hasFragileUserData": "true",
+    "supportsRtl": "true",
+}
+APPLICATION_RESOURCES = (
+    "dataExtractionRules",
+    "fullBackupContent",
+    "icon",
+    "largeHeap",
+    "localeConfig",
+    "networkSecurityConfig",
+    "roundIcon",
+)
+LOCALES = {
+    "en-US", "de", "es", "fr", "ja", "ko", "nb-NO", "th", "tr", "zh-CN", "zh-HK", "zh-TW",
+}
+
+
+def manifest_nodes(xmltree: str) -> dict:
+    """The element tree of an `aapt2 dump xmltree` text.
+
+    Each node holds `tag`, its Android-namespace and plain attributes as
+    `attributes` (strings without quotes, other values as printed) and its
+    `children`.
+    """
+    root: dict = {"tag": "", "attributes": {}, "children": []}
+    stack = [(-1, root)]
+    for line in xmltree.splitlines():
+        if element := re.match(r"^(\s*)E: (\S+) \(line=\d+\)$", line):
+            node = {"tag": element[2], "attributes": {}, "children": []}
+            depth = len(element[1])
+            while stack[-1][0] >= depth:
+                stack.pop()
+            stack[-1][1]["children"].append(node)
+            stack.append((depth, node))
+        elif attribute := re.match(
+            r'^\s*A: (?:http://schemas\.android\.com/apk/res/android:)?([\w.]+)'
+            r'(?:\(0x[0-9a-f]+\))?=("[^"]*"|\S+)',
+            line,
+        ):
+            stack[-1][1]["attributes"][attribute[1]] = attribute[2].strip('"')
+    return root
+
+
+def elements(node: dict, tag: str) -> list[dict]:
+    """The children of `node` with the element name `tag`."""
+    return [child for child in node["children"] if child["tag"] == tag]
+
+
+def only_element(node: dict, tag: str, what: str) -> dict:
+    """The one child of `node` named `tag`, or a drift error naming `what`."""
+    found = elements(node, tag)
+    if len(found) != 1:
+        raise ValueError(f"APK manifest must declare {what} once")
+    return found[0]
+
+
+def named(node: dict, tag: str, name: str, what: str) -> dict:
+    """The one child of `node` named `tag` whose `name` attribute is `name`."""
+    found = [
+        child for child in elements(node, tag) if child["attributes"].get("name") == name
+    ]
+    if len(found) != 1:
+        raise ValueError(f"APK manifest must declare {what} once")
+    return found[0]
+
+
+def is_resource(value: str | None) -> bool:
+    """Whether an attribute value is a reference to an application resource."""
+    return bool(value and re.fullmatch(r"@0x7f[0-9a-f]{6}", value))
+
+
+def intent_filter_shape(node: dict) -> tuple:
+    """The actions, categories, data and flags of one intent filter."""
+    data = set()
+    for item in elements(node, "data"):
+        data.update(item["attributes"].items())
+    return (
+        frozenset(a["attributes"]["name"] for a in elements(node, "action")),
+        frozenset(c["attributes"]["name"] for c in elements(node, "category")),
+        frozenset(data),
+        node["attributes"].get("autoVerify") == "true",
+        is_resource(node["attributes"].get("label")),
+    )
+
+
+def shape_order(shape: tuple) -> tuple:
+    """A total order of filter shapes: the sorted members of each set, then the flags."""
+    actions, categories, data, verified, labeled = shape
+    return (sorted(actions), sorted(categories), sorted(data), verified, labeled)
+
+
+def expected_filter(actions, categories, data, verified=False, labeled=False) -> tuple:
+    """The shape of an intent filter the main activity declares."""
+    return (
+        frozenset(actions),
+        frozenset(categories),
+        frozenset(data),
+        verified,
+        labeled,
+    )
+
+
+def expected_filters() -> list[tuple]:
+    """The intent filters of the main activity: launcher, links, archives, shares."""
+    view = "android.intent.action.VIEW"
+    send = "android.intent.action.SEND"
+    default = "android.intent.category.DEFAULT"
+    browsable = "android.intent.category.BROWSABLE"
+    main = "android.intent.action.MAIN"
+    return [
+        expected_filter({main}, {"android.intent.category.LAUNCHER"}, set()),
+        expected_filter({main}, {"android.intent.category.LEANBACK_LAUNCHER"}, set()),
+        expected_filter(
+            {view},
+            {default, browsable},
+            {
+                ("scheme", "http"),
+                ("scheme", "https"),
+                ("host", "exhentai.org"),
+                ("host", "e-hentai.org"),
+            },
+            verified=True,
+        ),
+        expected_filter(
+            {view},
+            {default, browsable},
+            {("scheme", "file"), ("scheme", "content"), ("host", "*")}
+            | {("mimeType", mime) for mime in ARCHIVE_MIME_TYPES},
+        ),
+        expected_filter({send}, {default}, {("mimeType", "text/plain")}, labeled=True),
+        expected_filter({send}, {default}, {("mimeType", "image/*")}, labeled=True),
+    ]
+
+
+def verify_entry_points(xmltree: str) -> None:
+    """Require the entry points and attributes of the application.
+
+    `xmltree` is the `aapt2 dump xmltree` text of the compiled manifest: the
+    optional features, the network and storage permissions, the backup, icon,
+    language and heap attributes, the intent filters and shortcut resource of
+    the main activity, the shortcuts activity and the language store.
+    """
+    manifest = only_element(manifest_nodes(xmltree), "manifest", "the manifest")
+    for feature in ("android.software.leanback", "android.hardware.touchscreen"):
+        if named(manifest, "uses-feature", feature, feature)["attributes"].get("required") != "false":
+            raise ValueError(f"APK feature {feature} must not be required")
+    storage = named(manifest, "uses-permission", STORAGE_PERMISSION, "the storage permission")
+    if storage["attributes"].get("maxSdkVersion") != STORAGE_MAX_SDK:
+        raise ValueError("APK storage permission must end at API 28")
+    named(manifest, "uses-permission", "android.permission.ACCESS_NETWORK_STATE", "the network state permission")
+    application = only_element(manifest, "application", "the application")
+    attributes = application["attributes"]
+    for name, value in APPLICATION_VALUES.items():
+        if attributes.get(name) != value:
+            raise ValueError(f"APK application attribute {name} drifted")
+    for name in APPLICATION_RESOURCES:
+        if not is_resource(attributes.get(name)):
+            raise ValueError(f"APK application attribute {name} must reference a resource")
+    main = named(application, "activity", MAIN_ACTIVITY, "the main activity")
+    expected = {
+        "exported": "true",
+        "launchMode": SINGLE_TASK,
+        "configChanges": CONFIG_CHANGES,
+        "windowSoftInputMode": SOFT_INPUT_MODE,
+    }
+    if any(main["attributes"].get(name) != value for name, value in expected.items()):
+        raise ValueError("APK main activity launch attributes drifted")
+    if not is_resource(main["attributes"].get("banner")):
+        raise ValueError("APK main activity lacks its leanback banner")
+    shortcuts = named(main, "meta-data", "android.app.shortcuts", "the shortcuts resource")
+    if not is_resource(shortcuts["attributes"].get("resource")):
+        raise ValueError("APK shortcuts meta-data must reference a resource")
+    filters = sorted(
+        map(intent_filter_shape, elements(main, "intent-filter")), key=shape_order
+    )
+    if filters != sorted(expected_filters(), key=shape_order):
+        raise ValueError("APK main activity intent filters drifted")
+    entry = named(application, "activity", SHORTCUTS_ACTIVITY, "the shortcuts activity")
+    expected = {
+        "exported": "false",
+        "launchMode": SINGLE_TASK,
+        "excludeFromRecents": "true",
+        "taskAffinity": "",
+    }
+    if any(entry["attributes"].get(name) != value for name, value in expected.items()):
+        raise ValueError("APK shortcuts activity attributes drifted")
+    locales = named(application, "service", LOCALES_SERVICE, "the language store")
+    store = named(locales, "meta-data", "autoStoreLocales", "autoStoreLocales")
+    if (
+        locales["attributes"].get("enabled") != "false"
+        or locales["attributes"].get("exported") != "false"
+        or store["attributes"].get("value") != "true"
+    ):
+        raise ValueError("APK language store attributes drifted")
+
+
+def verify_shortcuts(xmltree: str) -> None:
+    """Require the two shortcuts, each starting the shortcuts activity.
+
+    `xmltree` is the `aapt2 dump xmltree` text of the compiled shortcuts
+    resource.
+    """
+    root = only_element(manifest_nodes(xmltree), "shortcuts", "the shortcuts")
+    actions = set()
+    for shortcut in elements(root, "shortcut"):
+        intent = only_element(shortcut, "intent", "a shortcut intent")
+        action = intent["attributes"].get("action")
+        if (
+            shortcut["attributes"].get("shortcutId") != action
+            or intent["attributes"].get("targetPackage") != APPLICATION_ID
+            or intent["attributes"].get("targetClass") != SHORTCUTS_ACTIVITY
+            or not all(
+                is_resource(shortcut["attributes"].get(name))
+                for name in ("icon", "shortcutShortLabel", "shortcutLongLabel")
+            )
+        ):
+            raise ValueError("APK shortcut must start the shortcuts activity")
+        actions.add(action)
+    if actions != SHORTCUT_ACTIONS:
+        raise ValueError("APK shortcuts must be start_all and stop_all")
+
+
+def verify_locale_config(xmltree: str) -> None:
+    """Require the per-app language list: English and the translated languages.
+
+    `xmltree` is the `aapt2 dump xmltree` text of the compiled locale list.
+    """
+    root = only_element(manifest_nodes(xmltree), "locale-config", "the locale list")
+    found = {locale["attributes"].get("name") for locale in elements(root, "locale")}
+    if found != LOCALES:
+        raise ValueError("APK locale list drifted")
+
+
+def dump_xmltree(tools: Path, apk: Path, member: str) -> str:
+    """The `aapt2 dump xmltree` text of one compiled XML member of `apk`."""
+    return subprocess.check_output(
+        [str(tools / "aapt2"), "dump", "xmltree", "--file", member, str(apk)],
+        text=True,
+    )
 
 
 def run(*args: str | Path, environment: dict[str, str] | None = None) -> None:
@@ -552,19 +857,11 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
         [str(tools / "aapt2"), "dump", "badging", str(candidate)], text=True
     )
     verify_apk_metadata(metadata)
-    verify_apk_manifest(
-        subprocess.check_output(
-            [
-                str(tools / "aapt2"),
-                "dump",
-                "xmltree",
-                "--file",
-                "AndroidManifest.xml",
-                str(candidate),
-            ],
-            text=True,
-        )
-    )
+    manifest = dump_xmltree(tools, candidate, "AndroidManifest.xml")
+    verify_apk_manifest(manifest)
+    verify_entry_points(manifest)
+    verify_shortcuts(dump_xmltree(tools, candidate, "res/xml-v25/shortcuts.xml"))
+    verify_locale_config(dump_xmltree(tools, candidate, "res/xml/_generated_res_locale_config.xml"))
     destination = ROOT / "build/android/ehviewer-rust-bootstrap.apk"
     destination.parent.mkdir(parents=True, exist_ok=True)
     unpublished = destination.with_suffix(".candidate.apk")

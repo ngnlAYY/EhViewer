@@ -16,6 +16,7 @@ import tomllib
 from scripts import build_native
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 LOADER = "Lmoe/tarsin/ehviewer/rust/prototype/BootstrapActivity;"
 SERVICE = "Lmoe/tarsin/ehviewer/rust/prototype/DownloadService;"
 GAME_ACTIVITY = "Lcom/google/androidgamesdk/GameActivity;"
@@ -219,6 +220,110 @@ class NativePackagingTest(unittest.TestCase):
         ):
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 build_native.verify_apk_manifest(changed)
+
+    def test_entry_points_match_the_compiled_manifest_and_reject_drift(self):
+        manifest = (FIXTURES / "apk_manifest.xmltree").read_text(encoding="utf-8")
+        build_native.verify_entry_points(manifest)
+        prefix = "http://schemas.android.com/apk/res/android:"
+        for changed, error in (
+            (manifest.replace("android.software.leanback", "android.software.x"), "leanback"),
+            (manifest.replace("required(0x0101028e)=false", "required(0x0101028e)=true", 1), "required"),
+            (manifest.replace("maxSdkVersion(0x01010271)=28", "maxSdkVersion(0x01010271)=30"), "API 28"),
+            (manifest.replace("android.permission.ACCESS_NETWORK_STATE", "x.Other"), "network state"),
+            (manifest.replace("hasFragileUserData(0x0101059a)=true", "hasFragileUserData(0x0101059a)=false"), "hasFragileUserData"),
+            (manifest.replace("appCategory(0x01010545)=3", "appCategory(0x01010545)=1"), "appCategory"),
+            (manifest.replace("supportsRtl(0x010103af)=true", "supportsRtl(0x010103af)=false"), "supportsRtl"),
+            (manifest.replace("allowBackup(0x01010280)=true", "allowBackup(0x01010280)=false"), "allowBackup"),
+            (manifest.replace("enableOnBackInvokedCallback(0x0101066c)=true", "enableOnBackInvokedCallback(0x0101066c)=false"), "enableOnBackInvokedCallback"),
+            (manifest.replace("largeHeap(0x0101035a)=@0x7f040002", "largeHeap(0x0101035a)=true"), "largeHeap"),
+            (manifest.replace("localeConfig(0x0101065b)=@0x7f110000", "localeConfig(0x0101065b)=\"x\""), "localeConfig"),
+            (manifest.replace("launchMode(0x0101001d)=2", "launchMode(0x0101001d)=0", 1), "launch attributes"),
+            (manifest.replace("windowSoftInputMode(0x0101022b)=0x00000013", "windowSoftInputMode(0x0101022b)=0x00000010"), "launch attributes"),
+            (manifest.replace("configChanges(0x0101001f)=0x00001fa0", "configChanges(0x0101001f)=0x00000080"), "launch attributes"),
+            (manifest.replace("banner(0x010103f2)=@0x7f0c0002", "banner(0x010103f2)=\"x\""), "banner"),
+            (manifest.replace("android.app.shortcuts", "x.shortcuts"), "shortcuts resource"),
+            (manifest.replace("android.intent.category.LEANBACK_LAUNCHER", "x.Other"), "intent filters"),
+            (manifest.replace('"application/x-cb7"', '"application/x-cb8"'), "intent filters"),
+            (manifest.replace('"image/*"', '"image/png"'), "intent filters"),
+            (manifest.replace("autoVerify(0x010104ee)=true", "autoVerify(0x010104ee)=false"), "intent filters"),
+            (manifest.replace('"exhentai.org"', '"example.org"'), "intent filters"),
+            (manifest.replace("label(0x01010001)=@0x7f0e002d", "label(0x01010001)=\"x\""), "intent filters"),
+            (manifest.replace("excludeFromRecents(0x01010017)=true", "excludeFromRecents(0x01010017)=false"), "shortcuts activity"),
+            (manifest.replace('taskAffinity(0x01010012)=""', 'taskAffinity(0x01010012)="x"'), "shortcuts activity"),
+            (manifest.replace(build_native.SHORTCUTS_ACTIVITY, "x.Other"), "shortcuts activity"),
+            (manifest.replace('value(0x01010024)=true', 'value(0x01010024)=false'), "language store"),
+            (manifest.replace("autoStoreLocales", "x"), "autoStoreLocales"),
+            (manifest.replace("enabled(0x0101000e)=false", "enabled(0x0101000e)=true", 1), "language store"),
+        ):
+            with self.subTest(error=error, change=changed != manifest):
+                self.assertNotEqual(changed, manifest)
+                with self.assertRaisesRegex(ValueError, error):
+                    build_native.verify_entry_points(changed)
+        self.assertEqual(
+            build_native.manifest_nodes(manifest)["children"][0]["attributes"]["package"],
+            build_native.APPLICATION_ID,
+        )
+        self.assertTrue(prefix.endswith(":"))
+        with self.assertRaisesRegex(ValueError, "the manifest"):
+            build_native.verify_entry_points("")
+        no_application = manifest.replace("E: application (line=37)", "E: other (line=37)")
+        with self.assertRaisesRegex(ValueError, "the application"):
+            build_native.verify_entry_points(no_application)
+
+    def test_shortcuts_start_the_shortcuts_activity(self):
+        shortcuts = (FIXTURES / "apk_shortcuts.xmltree").read_text(encoding="utf-8")
+        build_native.verify_shortcuts(shortcuts)
+        for changed, error in (
+            (shortcuts.replace(build_native.SHORTCUTS_ACTIVITY, "x.Other"), "start the shortcuts"),
+            (shortcuts.replace(f'"{build_native.APPLICATION_ID}" (Raw', '"x" (Raw'), "start the shortcuts"),
+            (shortcuts.replace('shortcutId(0x01010528)="stop_all"', 'shortcutId(0x01010528)="x"'), "start the shortcuts"),
+            (shortcuts.replace("icon(0x01010002)=@0x7f070062", "icon(0x01010002)=\"x\""), "start the shortcuts"),
+            (shortcuts.replace('"stop_all"', '"pause_all"'), "start_all and stop_all"),
+            (shortcuts.split("      E: shortcut (line=40)")[0], "start_all and stop_all"),
+            ("", "the shortcuts"),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                build_native.verify_shortcuts(changed)
+
+    def test_locale_config_lists_english_and_the_translated_languages(self):
+        locales = (FIXTURES / "apk_locale_config.xmltree").read_text(encoding="utf-8")
+        build_native.verify_locale_config(locales)
+        for changed in (locales.replace('"de"', '"it"'), locales.replace('"tr"', '"en-US"')):
+            with self.assertRaisesRegex(ValueError, "locale list"):
+                build_native.verify_locale_config(changed)
+
+    def test_metadata_accepts_the_implied_read_permission_up_to_api_28_only(self):
+        granted = "".join(
+            f"uses-permission: name='{permission}'\n"
+            for permission in sorted(
+                build_native.NETWORK_PERMISSIONS | build_native.DOWNLOAD_PERMISSIONS
+            )
+        )
+        metadata = (
+            f"package: name='{build_native.APPLICATION_ID}' versionCode='2'\n"
+            "minSdkVersion:'23'\n"
+            "targetSdkVersion:'37'\n"
+            f"launchable-activity: name='{build_native.APPLICATION_ID}.BootstrapActivity' label=''\n"
+            + granted
+        )
+        storage = (
+            "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'\n"
+            "uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28'\n"
+        )
+        build_native.verify_apk_metadata(metadata + storage)
+        with self.assertRaisesRegex(ValueError, "API 28"):
+            build_native.verify_apk_metadata(
+                metadata
+                + "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE'\n"
+            )
+        with self.assertRaisesRegex(ValueError, "network and download boundary"):
+            build_native.verify_apk_metadata(
+                metadata
+                + storage.replace(
+                    "READ_EXTERNAL_STORAGE' maxSdkVersion='28'",
+                    "READ_EXTERNAL_STORAGE' maxSdkVersion='30'",
+                )
+            )
 
     def test_game_activity_exports_required_and_old_entries_rejected(self):
         symbols = {
@@ -479,25 +584,35 @@ class NativePackagingTest(unittest.TestCase):
                 for permission in manifest.findall("uses-permission")
             ),
             sorted(
-                ["android.permission.INTERNET"]
-                + [
-                    permission
-                    for permission in build_native.DOWNLOAD_PERMISSIONS
-                ]
+                build_native.NETWORK_PERMISSIONS
+                | build_native.DOWNLOAD_PERMISSIONS
+                | {build_native.STORAGE_PERMISSION}
             ),
         )
         [application] = manifest.findall("application")
-        [service] = application.findall("service")
+        [service] = [
+            service
+            for service in application.findall("service")
+            if service.get(ANDROID + "name") == ".DownloadService"
+        ]
         self.assertEqual(service.get(ANDROID + "name"), ".DownloadService")
         self.assertEqual(service.get(ANDROID + "exported"), "false")
         self.assertEqual(service.get(ANDROID + "foregroundServiceType"), "dataSync")
         self.assertNotEqual(application.get(ANDROID + "hasCode"), "false")
-        self.assertEqual(application.get(ANDROID + "allowBackup"), "false")
-        [activity] = application.findall("activity")
-        self.assertEqual(activity.get(ANDROID + "name"), ".BootstrapActivity")
-        self.assertEqual(activity.get(ANDROID + "launchMode"), "singleTask")
-        [metadata] = activity.findall("meta-data")
-        self.assertEqual(metadata.get(ANDROID + "value"), "ehviewer")
+        self.assertEqual(application.get(ANDROID + "allowBackup"), "true")
+        activities = {
+            activity.get(ANDROID + "name"): activity
+            for activity in application.findall("activity")
+        }
+        self.assertEqual(set(activities), {".BootstrapActivity", ".ShortcutsActivity"})
+        for activity in activities.values():
+            self.assertEqual(activity.get(ANDROID + "launchMode"), "singleTask")
+        [library] = [
+            metadata
+            for metadata in activities[".BootstrapActivity"].findall("meta-data")
+            if metadata.get(ANDROID + "name") == "android.app.lib_name"
+        ]
+        self.assertEqual(library.get(ANDROID + "value"), "ehviewer")
 
 
 if __name__ == "__main__":

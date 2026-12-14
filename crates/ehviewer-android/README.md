@@ -39,6 +39,30 @@ Android platform adapters. The modules that call the platform are
   asks for, no setter exists outside the listener), a bitmap that is not
   `ARGB_8888` is copied to it, `copyPixelsToBuffer` fills the array that
   becomes the RGBA buffer, and the bitmap is recycled.
+- `entry`: the entry points of the application. `Received` holds the facts of
+  one intent (action, data URI with scheme and path, MIME type, text and
+  stream extras, the clear extra) and `Received::entry` makes the `Entry`: an
+  `Entry::Shell` of the shell's `Intent` (a `file` view opens the reader on
+  its path, a `content` view on its URI text, any other view is a site link, a
+  `text/plain` send is a link or a keyword, an `image/*` send an image
+  search, the download notification's action opens the downloads) or an
+  `Entry::Shortcut` (`Shortcut::StartAll` and `StopAll`, the actions
+  `start_all` and `stop_all`, each with its download service `command`).
+  No other intent, nor one without the data, text or stream its action needs,
+  makes an entry. `SiteLinks` implements the shell's `Links` with the gallery-list,
+  detail and page grammars of `ehviewer-net`; a list is the `GalleryListUrlState`
+  the list screen opens with. `image_hash` is the SHA-1 the site searches a
+  shared image by, read from a `file` URI through a file store and from any
+  other URI through a content store. `Entries` holds the entries that wait for
+  the screens, four at most with the oldest dropped first, and `take` hands them
+  over. A `content` archive is read with the access its intent grants; no
+  persistable grant is taken. On Android, `install` registers the native
+  `received(Intent)` of the Java classes `BootstrapActivity` and
+  `ShortcutsActivity`, queues the intent the main activity holds, and returns the
+  queue (`entries` returns it later). `BootstrapActivity` passes its launch
+  intent (not a restored activity's) and every new intent; `ShortcutsActivity`
+  passes its intent and finishes, and starts the main activity with the same
+  action when Rust has no queue yet.
 - `documents`: `DocumentStore`, the documents of one platform store
   (children, create, rename, delete, reader, writer), with `FileStore` over
   plain paths. `DocumentDirectory` is the spider's `Directory` over one
@@ -102,16 +126,23 @@ Android platform adapters. The modules that call the platform are
   `START_STICKY`; the system restarts it with a null intent.
 
 The Java classes of the verifier (`org.rustls.platformverifier`),
-`CookieCompletion`, `DownloadService` and `ImageTarget` are in the APK's DEX,
-and the manifest declares the service with its permissions and foreground
-service type; `scripts/build_native.py` checks them. The strings and plurals of
+`CookieCompletion`, `DownloadService`, `ImageTarget` and `ShortcutsActivity` are in
+the APK's DEX, and the manifest declares the service with its permissions and
+foreground service type, the main activity's intent filters (site links, archives
+by `file` and `content` URI, text and image shares, the launcher and leanback
+entries), the shortcuts resource, the shortcuts activity, the per-app language
+list and the application attributes (backup rules, icons, banner, network
+security configuration, heap, right-to-left layout, back callback);
+`scripts/build_native.py` checks the compiled manifest, the shortcuts and the
+language list. The strings and plurals of
 the notifications are application resources (`download_service.xml` per
 language).
 
 ## Dependencies
 
-`ehviewer-domain`, `ehviewer-download`, `ehviewer-reader`, `ehviewer-spider`,
-`ehviewer-storage`, `log` and `tokio` (`rt`, `sync`, `time`) on every target;
+`ehviewer-domain`, `ehviewer-download`, `ehviewer-net`, `ehviewer-reader`,
+`ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
+on every target;
 on Android also `egui`, `winit` (vendored, `android-game-activity`),
 `ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `jni` 0.22 and
 `rustls-platform-verifier`.
@@ -126,5 +157,7 @@ host tests against an in-memory document store, the file system in temporary
 directories and a temporary database; the service rules run against a
 recording platform and a scripted download service under paused time, and the
 `images` rules against a fake `BitmapDecoder`. The `saf` files, the `service`
-files that call the platform (`builder`, `native`, `resources`, `system`) and
-`images/calls.rs` are exempt from the coverage gate.
+files that call the platform (`builder`, `native`, `resources`, `system`), the
+`entry` files `native` and `read`, and `images/calls.rs` are exempt from the
+coverage gate. The `entry` rules run in host tests against intent facts, the
+domain shell with `SiteLinks`, a temporary file and an in-memory document store.

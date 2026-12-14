@@ -164,6 +164,32 @@ impl Runtime {
         JavaVM::singleton()?.attach_current_thread(|env| call(env, &self.context))
     }
 
+    /// The intent the main activity holds: the one that started it, or the
+    /// latest one it received. Null when the activity has none.
+    ///
+    /// # Errors
+    /// [`Error`] when the call fails.
+    #[allow(
+        unsafe_code,
+        reason = "wraps the activity reference android-activity owns"
+    )]
+    pub fn activity_intent<'local>(&self, env: &mut Env<'local>) -> Result<JObject<'local>, Error> {
+        let activity: jni::sys::jobject = self.app.activity_as_ptr().cast();
+        // SAFETY: android-activity keeps this global reference to the Activity
+        // valid while its AndroidApp lives, and `self` holds one. The Cast
+        // does not own the reference, so it is never deleted, and it does not
+        // outlive this call.
+        let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
+        Ok(env
+            .call_method(
+                &*activity,
+                jni_str!("getIntent"),
+                jni_sig!(() -> android.content.Intent),
+                &[],
+            )?
+            .l()?)
+    }
+
     /// The class loader of the application's classes.
     #[must_use]
     pub const fn class_loader(&self) -> &Global<JClassLoader<'static>> {

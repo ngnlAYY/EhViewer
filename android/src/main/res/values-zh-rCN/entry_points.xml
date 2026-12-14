@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyword_search">关键字搜索</string>
+    <string name="image_search">图片搜索</string>
+    <string name="download_start_all">全部开始</string>
+    <string name="download_stop_all">全部停止</string>
+</resources>

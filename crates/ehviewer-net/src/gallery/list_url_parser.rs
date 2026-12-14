@@ -22,7 +22,7 @@ const ADVANCED_SEARCH_SFU: i32 = 8;
 const ADVANCED_SEARCH_SFT: i32 = 16;
 
 /// First decoded values of the URL query fields consumed by the parser.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GalleryListUrlParameters {
     /// `f_shash`; presence, including an empty value, selects image-search mode at the root.
     pub image_hash: Option<String>,

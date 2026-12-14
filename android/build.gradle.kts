@@ -48,6 +48,27 @@ android {
     jniLibs.directories.add(repositoryRoot.resolve("build/game-activity/jni").path)
   }
 
+  androidResources {
+    // The per-app language list: the unqualified resources are en-US (resources.properties) and
+    // each translated values directory below adds its language.
+    generateLocaleConfig = true
+    localeFilters +=
+      listOf(
+        "zh",
+        "zh-rCN",
+        "zh-rHK",
+        "zh-rTW",
+        "es",
+        "ja",
+        "ko",
+        "fr",
+        "de",
+        "th",
+        "tr",
+        "nb-rNO",
+      )
+  }
+
   buildFeatures {
     compose = false
     buildConfig = false

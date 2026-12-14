@@ -50,6 +50,7 @@ pub mod image_hash;
 pub mod list;
 pub mod list_url;
 pub mod list_url_parser;
+pub mod list_url_text;
 pub mod metadata;
 pub mod navigation;
 pub mod network_policy;
