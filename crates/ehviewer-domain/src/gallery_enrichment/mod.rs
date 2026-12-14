@@ -74,6 +74,21 @@ static TITLE_PATTERNS: LazyLock<[Regex; 14]> = LazyLock::new(|| {
     PATTERNS.map(|pattern| Regex::new(pattern).expect("source-controlled language pattern"))
 });
 
+/// The display code of the language label a gallery detail page names
+/// (`English`, `Chinese`, ...): the exact capitalized English name of one of
+/// the fourteen supported languages, otherwise `None`.
+#[must_use]
+pub fn detail_language_code(label: &str) -> Option<&'static str> {
+    TAGS.iter()
+        .position(|name| {
+            let mut letters = name.chars();
+            letters.next().is_some_and(|first| {
+                label.strip_prefix(first.to_ascii_uppercase()) == Some(letters.as_str())
+            })
+        })
+        .map(|index| CODES[index])
+}
+
 /// Infers a display language: the first recognized `language:` tag in source
 /// order, then the first matching title pattern in language priority order.
 #[must_use]

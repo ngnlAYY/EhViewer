@@ -20,6 +20,7 @@ publish = false
 ehviewer-android = { path = "crates/ehviewer-android" }
 ehviewer-archive = { path = "crates/ehviewer-archive" }
 ehviewer-codec-limits = { path = "crates/ehviewer-codec-limits" }
+ehviewer-data = { path = "crates/ehviewer-data" }
 ehviewer-database = { path = "crates/ehviewer-database" }
 ehviewer-domain = { path = "crates/ehviewer-domain" }
 ehviewer-engine = { path = "crates/ehviewer-engine" }

@@ -1,0 +1,118 @@
+//! The history and the local favorites.
+
+use ehviewer_storage::library;
+
+use crate::support::{Harness, NOW_MILLIS, listed};
+
+#[tokio::test]
+async fn a_visit_stores_the_gallery_and_a_history_row_at_the_current_time() {
+    let harness = Harness::start().await;
+    let gallery = &listed()[0];
+    harness.data.record_history(gallery).unwrap();
+    let store = harness.store();
+    let rows = library::history(&store).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].gid, rows[0].time),
+        (gallery.gallery_id, NOW_MILLIS)
+    );
+    let stored = library::gallery(&store, gallery.gallery_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.token, gallery.token);
+    assert_eq!(stored.title.as_deref(), Some(gallery.title.as_str()));
+    assert_eq!(stored.title_jpn, gallery.title_japanese);
+    assert_eq!(
+        stored.thumb_key.as_deref(),
+        Some(gallery.thumbnail_key.as_str())
+    );
+    assert_eq!(stored.category, gallery.category);
+    assert_eq!(stored.posted.as_deref(), Some(gallery.posted.as_str()));
+    assert_eq!(stored.uploader, gallery.uploader);
+    assert_eq!(stored.simple_tags, Some(gallery.tags.clone()));
+    assert_eq!(stored.pages, gallery.page_count);
+    assert_eq!(stored.simple_language, gallery.language);
+    assert_eq!(stored.favorite_slot, gallery.favorite_slot);
+}
+
+#[tokio::test]
+async fn a_second_visit_moves_the_row_to_the_new_time() {
+    let harness = Harness::start().await;
+    let mut gallery = listed().remove(1);
+    harness.data.record_history(&gallery).unwrap();
+    harness.clock.set(NOW_MILLIS + 5_000);
+    gallery.title = "Renamed".to_owned();
+    harness.data.record_history(&gallery).unwrap();
+    let store = harness.store();
+    let rows = library::history(&store).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].time, NOW_MILLIS + 5_000);
+    let stored = library::gallery(&store, gallery.gallery_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.title.as_deref(), Some("Renamed"));
+}
+
+#[tokio::test]
+async fn local_favorites_are_added_with_their_times_and_removed_by_id() {
+    let harness = Harness::start().await;
+    let galleries = listed();
+    assert!(
+        !harness
+            .data
+            .is_local_favorite(galleries[0].gallery_id)
+            .unwrap()
+    );
+    harness.data.add_local_favorites(&galleries).unwrap();
+    assert!(
+        harness
+            .data
+            .is_local_favorite(galleries[0].gallery_id)
+            .unwrap()
+    );
+    let rows = library::local_favorites(&harness.store()).unwrap();
+    assert_eq!(rows.len(), 2);
+    harness
+        .data
+        .remove_local_favorites(&[galleries[0].gallery_id])
+        .unwrap();
+    assert!(
+        !harness
+            .data
+            .is_local_favorite(galleries[0].gallery_id)
+            .unwrap()
+    );
+    assert!(
+        harness
+            .data
+            .is_local_favorite(galleries[1].gallery_id)
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_removed_favorite_keeps_a_gallery_the_history_still_names() {
+    let harness = Harness::start().await;
+    let gallery = &listed()[0];
+    harness.data.record_history(gallery).unwrap();
+    harness
+        .data
+        .add_local_favorites(std::slice::from_ref(gallery))
+        .unwrap();
+    harness
+        .data
+        .remove_local_favorites(&[gallery.gallery_id])
+        .unwrap();
+    assert!(
+        library::gallery(&harness.store(), gallery.gallery_id)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn the_engine_and_settings_are_the_ones_the_data_holds() {
+    let harness = Harness::start().await;
+    harness.data.engine().set_desktop_site(true);
+    assert_eq!(harness.data.settings().comment_threshold().unwrap(), -100);
+}

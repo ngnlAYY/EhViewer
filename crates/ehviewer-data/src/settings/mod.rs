@@ -1,0 +1,215 @@
+//! Typed access to the settings the data services read and write.
+//!
+//! Settings live in the preferences file under fixed keys; an absent key reads
+//! as the setting's default and a key holding another value type is
+//! [`Error::SettingType`].
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_preferences::preferences::{Preferences, Value};
+use ehviewer_preferences::store::PreferencesFile;
+
+use crate::error::Error;
+
+/// The number of favorite categories the site has.
+pub const FAVORITE_CATEGORIES: usize = 10;
+
+const GALLERY_SITE: &str = "gallery_site_2";
+const SHOW_GALLERY_PAGES: &str = "show_gallery_pages";
+const COMMENT_THRESHOLD: &str = "comment_threshold";
+const HIDE_HV_EVENTS: &str = "hide_hv_events";
+const HAS_SIGNED_IN: &str = "has_signed_in";
+const LAST_DAWN_DAYS: &str = "last_dawn_days";
+const FAVORITE_CLOUD_COUNT: &str = "fav_cloud";
+const SITE_EX: i32 = 1;
+
+/// The settings file.
+pub struct Settings {
+    file: Mutex<PreferencesFile>,
+}
+
+impl Settings {
+    /// Settings stored in `file`.
+    #[must_use]
+    pub fn new(file: PreferencesFile) -> Self {
+        Self {
+            file: Mutex::new(file),
+        }
+    }
+
+    /// The gallery site requests go to: `exhentai.org` when the stored site
+    /// is 1, `e-hentai.org` otherwise (default 0).
+    ///
+    /// # Errors
+    /// The errors of reading the file and of a value of another type.
+    pub fn gallery_site(&self) -> Result<GallerySite, Error> {
+        Ok(if self.integer(GALLERY_SITE, 0)? == SITE_EX {
+            GallerySite::ExHentai
+        } else {
+            GallerySite::Public
+        })
+    }
+
+    /// Whether lists show page counts (default `true`).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn show_gallery_pages(&self) -> Result<bool, Error> {
+        self.boolean(SHOW_GALLERY_PAGES, true)
+    }
+
+    /// The score at or below which comments are hidden (default -100).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn comment_threshold(&self) -> Result<i32, Error> {
+        self.integer(COMMENT_THRESHOLD, -100)
+    }
+
+    /// Whether the Hentai@Home monster event is not announced (default
+    /// `false`).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn hide_hv_events(&self) -> Result<bool, Error> {
+        self.boolean(HIDE_HV_EVENTS, false)
+    }
+
+    /// Whether the account is signed in; `session_signed_in`, the state of
+    /// the session, answers while the setting is absent.
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn has_signed_in(&self, session_signed_in: bool) -> Result<bool, Error> {
+        self.boolean(HAS_SIGNED_IN, session_signed_in)
+    }
+
+    /// The UTC day (days since the epoch) of the last event pane shown
+    /// (default 0).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn last_dawn_days(&self) -> Result<i32, Error> {
+        self.integer(LAST_DAWN_DAYS, 0)
+    }
+
+    /// Stores the UTC day of the last event pane shown.
+    ///
+    /// # Errors
+    /// The errors of reading and writing the file.
+    pub fn set_last_dawn_days(&self, days: i32) -> Result<(), Error> {
+        self.change(|preferences| preferences.set(LAST_DAWN_DAYS.to_owned(), Value::Integer(days)))
+    }
+
+    /// The name of favorite category `slot` (`Favorites 0` through
+    /// `Favorites 9` until the site's names are stored).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn favorite_category(&self, slot: i32) -> Result<String, Error> {
+        self.text(&format!("fav_cat_{slot}"), &format!("Favorites {slot}"))
+    }
+
+    /// The names of the ten favorite categories.
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn favorite_categories(&self) -> Result<Vec<String>, Error> {
+        (0..FAVORITE_CATEGORIES)
+            .map(|slot| self.favorite_category(i32::try_from(slot).unwrap_or_default()))
+            .collect()
+    }
+
+    /// The number of galleries of each favorite category (default 0).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn favorite_counts(&self) -> Result<Vec<i32>, Error> {
+        (0..FAVORITE_CATEGORIES)
+            .map(|slot| self.integer(&format!("fav_count_{slot}"), 0))
+            .collect()
+    }
+
+    /// The number of galleries in all cloud favorites (default 0).
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn favorite_cloud_count(&self) -> Result<i32, Error> {
+        self.integer(FAVORITE_CLOUD_COUNT, 0)
+    }
+
+    /// Stores the category names and counts of a favorites page, and the sum
+    /// of the counts.
+    ///
+    /// # Errors
+    /// [`Error::FavoriteCategories`] unless there are ten names and ten
+    /// counts, and the errors of reading and writing the file.
+    pub fn remember_favorites(&self, names: &[String], counts: &[i32]) -> Result<(), Error> {
+        if names.len() != FAVORITE_CATEGORIES || counts.len() != FAVORITE_CATEGORIES {
+            return Err(Error::FavoriteCategories);
+        }
+        self.change(|preferences| {
+            for (slot, name) in names.iter().enumerate() {
+                preferences.set(format!("fav_cat_{slot}"), Value::String(name.clone()));
+            }
+            for (slot, count) in counts.iter().enumerate() {
+                preferences.set(format!("fav_count_{slot}"), Value::Integer(*count));
+            }
+            let total = counts
+                .iter()
+                .fold(0_i32, |sum, count| sum.wrapping_add(*count));
+            preferences.set(FAVORITE_CLOUD_COUNT.to_owned(), Value::Integer(total));
+        })
+    }
+
+    fn file(&self) -> MutexGuard<'_, PreferencesFile> {
+        self.file.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn value<T>(
+        &self,
+        key: &str,
+        default: T,
+        pick: impl FnOnce(&Value) -> Option<T>,
+    ) -> Result<T, Error> {
+        match self.file().data()?.get(key) {
+            None => Ok(default),
+            Some(value) => pick(value).ok_or_else(|| Error::SettingType(key.to_owned())),
+        }
+    }
+
+    fn integer(&self, key: &str, default: i32) -> Result<i32, Error> {
+        self.value(key, default, |value| match value {
+            Value::Integer(integer) => Some(*integer),
+            _ => None,
+        })
+    }
+
+    fn boolean(&self, key: &str, default: bool) -> Result<bool, Error> {
+        self.value(key, default, |value| match value {
+            Value::Boolean(boolean) => Some(*boolean),
+            _ => None,
+        })
+    }
+
+    fn text(&self, key: &str, default: &str) -> Result<String, Error> {
+        self.value(key, default.to_owned(), |value| match value {
+            Value::String(text) => Some(text.clone()),
+            _ => None,
+        })
+    }
+
+    /// Reads the file, applies `edit` and writes the result when it differs.
+    fn change(&self, edit: impl FnOnce(&mut Preferences)) -> Result<(), Error> {
+        let mut file = self.file();
+        let current = file.read()?;
+        let mut next = current.clone();
+        edit(&mut next);
+        file.update(&current, &next)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

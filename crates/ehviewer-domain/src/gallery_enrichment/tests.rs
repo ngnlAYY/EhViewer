@@ -102,3 +102,14 @@ fn eligibility_exhausts_all_boolean_combinations() {
         assert_eq!(facts.needs_metadata(), expected);
     }
 }
+
+#[test]
+fn detail_language_labels_are_the_exact_capitalized_names() {
+    assert_eq!(detail_language_code("English"), Some("EN"));
+    assert_eq!(detail_language_code("Dutch"), Some("NL"));
+    assert_eq!(detail_language_code("Vietnamese"), Some("VI"));
+    assert_eq!(detail_language_code("english"), None);
+    assert_eq!(detail_language_code("ENGLISH"), None);
+    assert_eq!(detail_language_code("Klingon"), None);
+    assert_eq!(detail_language_code(""), None);
+}

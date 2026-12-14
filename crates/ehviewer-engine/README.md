@@ -23,6 +23,9 @@ parsed domain page or a typed [`Error`]. Depends on `ehviewer-domain`,
 - `transfers`: torrent list and key, archive list and download.
 - Private: `requests` (the net plans as transport requests).
 
+The steps the application runs around these calls (filters, database overlays,
+history, local favorites, the event notice) are in `ehviewer-data`.
+
 ## Behaviour
 
 - A response is read only after the login-bounce decision; an empty body, a

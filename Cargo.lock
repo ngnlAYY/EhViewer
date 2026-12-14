@@ -1257,6 +1257,21 @@ name = "ehviewer-codec-limits"
 version = "0.1.0"
 
 [[package]]
+name = "ehviewer-data"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-database",
+ "ehviewer-domain",
+ "ehviewer-engine",
+ "ehviewer-http",
+ "ehviewer-net",
+ "ehviewer-preferences",
+ "ehviewer-storage",
+ "regex-lite",
+ "tokio",
+]
+
+[[package]]
 name = "ehviewer-database"
 version = "0.1.0"
 

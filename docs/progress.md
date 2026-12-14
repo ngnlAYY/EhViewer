@@ -150,3 +150,21 @@ One entry per commit, newest last.
   APKs, device runs. Not ported: the application-side steps of the original
   around the calls (filter and database enrichment of lists, event
   notifications, parse-error files, logging of the first settings attempt).
+- N2 slice 5: data services (`ehviewer-data`). `Data` holds the engine, the
+  `EhDatabase` writer and the settings file and ports the steps around the
+  engine calls of `EhEngine.kt`, `EhFilter.kt`, `FavouriteStatusRouter.kt` and
+  the screens at `11c2e80c3`: the list and favorites enrichment (stored filters
+  before and after the metadata fill, the fill decision, language inference,
+  the local favorite overlay, an emptied list without neighbours, the favorites
+  categories remembered in the settings), the detail preparation (language
+  code, simple tags, local slot, comment filtering with the stored filters, the
+  event notice and last-dawn day, the 25-page SIEVE cache), history and local
+  favorites, the favorite transition and batch execution with the favorite
+  status stream, the filters and quick searches CRUD and the daily event check.
+  `ehviewer-domain` gains `gallery_enrichment::detail_language_code`; no
+  storage change was needed. Run twice in the main tree: every gate and lane of
+  the README "Checks", 1368 tests; coverage 242/242 sources at 95% or more;
+  arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs. Differences from the original: comment filter expressions are
+  `regex-lite` patterns (the original used the Android ICU engine); a pattern
+  it rejects is an error where lookarounds and backreferences compiled before.

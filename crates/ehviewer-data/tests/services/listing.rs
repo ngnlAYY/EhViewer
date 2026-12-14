@@ -1,0 +1,308 @@
+//! Gallery lists and favorites pages.
+
+use ehviewer_data::Error;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_storage::lists::{Filter, FilterMode};
+
+use crate::server::Reply;
+use crate::support::{FAVORITES_URL, Harness, LIST_URL, site, unrated_list};
+
+const RATED: i64 = 123_456;
+const PLAIN: i64 = 654_321;
+
+fn filter(mode: FilterMode, text: &str, enable: bool) -> Filter {
+    Filter {
+        mode,
+        text: text.to_owned(),
+        enable,
+        id: None,
+    }
+}
+
+fn unrated_site(request: &crate::server::Recorded) -> Reply {
+    if request.path() == "/" {
+        Reply::ok(unrated_list())
+    } else {
+        site(request)
+    }
+}
+
+fn ids(page: &ehviewer_domain::contracts::GalleryPage) -> Vec<i64> {
+    page.items
+        .iter()
+        .map(|gallery| gallery.gallery_id)
+        .collect()
+}
+
+fn api_requests(harness: &Harness) -> Vec<crate::server::Recorded> {
+    harness
+        .server
+        .requests()
+        .into_iter()
+        .filter(|request| request.path() == "/api.php")
+        .collect()
+}
+
+#[tokio::test]
+async fn a_list_without_missing_metadata_infers_the_language_from_title_and_tags() {
+    let harness = Harness::with(&[], unrated_site).await;
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![RATED, PLAIN]);
+    assert_eq!(page.items[0].language.as_deref(), Some("EN"));
+    assert_eq!(page.items[1].language, None);
+    assert_eq!(page.previous.as_deref(), Some("10-2"));
+    assert_eq!(page.next.as_deref(), Some("20"));
+    assert!(api_requests(&harness).is_empty());
+}
+
+#[tokio::test]
+async fn a_rated_gallery_requests_the_metadata_with_the_list_url_as_referer() {
+    let harness = Harness::start().await;
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    let requests = api_requests(&harness);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].header("Referer"), Some(LIST_URL));
+    // The metadata names other galleries; a fetched list keeps its languages.
+    assert_eq!(page.items[0].language, None);
+}
+
+#[tokio::test]
+async fn the_metadata_fill_renders_the_posted_time_in_local_time() {
+    let harness = Harness::with(&[], |request| match request.path() {
+        "/api.php" => Reply::ok(
+            crate::support::fixture("gallery_metadata.json")
+                .replace("\"gid\": 101", "\"gid\": 123456"),
+        ),
+        _ => site(request),
+    })
+    .await;
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(page.items[0].posted, "2023-11-15 06:13");
+    assert_eq!(page.items[0].language.as_deref(), Some("EN"));
+}
+
+#[tokio::test]
+async fn page_counts_wanted_and_missing_request_the_metadata() {
+    let harness = Harness::with(&[], unrated_site).await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Title, "title", true))
+        .unwrap();
+    // Only the gallery without a page count remains.
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![PLAIN]);
+    assert_eq!(api_requests(&harness).len(), 1);
+}
+
+#[tokio::test]
+async fn page_counts_not_shown_need_no_request() {
+    let harness = Harness::with(
+        &[("show_gallery_pages", Value::Boolean(false))],
+        unrated_site,
+    )
+    .await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Title, "title", true))
+        .unwrap();
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![PLAIN]);
+    assert!(api_requests(&harness).is_empty());
+}
+
+#[tokio::test]
+async fn a_tag_filter_requests_the_metadata_when_no_gallery_shows_tags() {
+    let settings = [("show_gallery_pages", Value::Boolean(false))];
+    let enabled = Harness::with(&settings, unrated_site).await;
+    enabled
+        .data
+        .add_filter(&filter(FilterMode::Uploader, "Alice & Bob", true))
+        .unwrap();
+    enabled
+        .data
+        .add_filter(&filter(FilterMode::Tag, "artist:other", true))
+        .unwrap();
+    enabled.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(api_requests(&enabled).len(), 1);
+
+    let disabled = Harness::with(&settings, unrated_site).await;
+    disabled
+        .data
+        .add_filter(&filter(FilterMode::Uploader, "Alice & Bob", true))
+        .unwrap();
+    disabled
+        .data
+        .add_filter(&filter(FilterMode::Tag, "artist:other", false))
+        .unwrap();
+    disabled.data.gallery_list(LIST_URL).await.unwrap();
+    assert!(api_requests(&disabled).is_empty());
+}
+
+#[tokio::test]
+async fn a_tag_filter_needs_no_request_when_a_gallery_shows_tags() {
+    let harness = Harness::with(
+        &[("show_gallery_pages", Value::Boolean(false))],
+        unrated_site,
+    )
+    .await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Tag, "artist:other", true))
+        .unwrap();
+    harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert!(api_requests(&harness).is_empty());
+}
+
+#[tokio::test]
+async fn title_and_uploader_filters_drop_galleries_before_the_metadata_fill() {
+    let harness = Harness::with(&[], unrated_site).await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Title, "TITLE &", true))
+        .unwrap();
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Uploader, "(Disowned)", false))
+        .unwrap();
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![PLAIN]);
+
+    let by_uploader = Harness::with(&[], unrated_site).await;
+    by_uploader
+        .data
+        .add_filter(&filter(FilterMode::Uploader, "(Disowned)", true))
+        .unwrap();
+    let page = by_uploader.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![RATED]);
+}
+
+#[tokio::test]
+async fn tag_and_namespace_filters_drop_galleries_after_the_metadata_fill() {
+    let harness = Harness::with(&[], unrated_site).await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Tag, "Artist:Sample", true))
+        .unwrap();
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![PLAIN]);
+
+    let by_namespace = Harness::with(&[], unrated_site).await;
+    by_namespace
+        .data
+        .add_filter(&filter(FilterMode::TagNamespace, "language", true))
+        .unwrap();
+    let page = by_namespace.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(ids(&page), vec![PLAIN]);
+}
+
+#[tokio::test]
+async fn a_list_the_filters_empty_has_no_neighbours() {
+    let harness = Harness::with(&[], unrated_site).await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Title, "title", true))
+        .unwrap();
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Title, "minimal", true))
+        .unwrap();
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    assert!(page.items.is_empty());
+    assert_eq!(page.previous, None);
+    assert_eq!(page.next, None);
+}
+
+#[tokio::test]
+async fn an_unfavorited_gallery_that_is_a_local_favorite_shows_the_local_slot() {
+    let harness = Harness::with(&[], unrated_site).await;
+    let mut local = crate::support::listed();
+    local.truncate(2);
+    harness.data.add_local_favorites(&local).unwrap();
+    let page = harness.data.gallery_list(LIST_URL).await.unwrap();
+    // The cloud favorite keeps its category; the unfavorited one becomes local.
+    assert_eq!(page.items[0].favorite_slot, 0);
+    assert_eq!(page.items[1].favorite_slot, -1);
+
+    let plain = Harness::with(&[], unrated_site).await;
+    let page = plain.data.gallery_list(LIST_URL).await.unwrap();
+    assert_eq!(page.items[1].favorite_slot, -2);
+}
+
+#[tokio::test]
+async fn list_failures_are_the_engines() {
+    let harness = Harness::with(&[], |_| Reply::status(500, "<html>error</html>")).await;
+    assert!(matches!(
+        harness.data.gallery_list(LIST_URL).await,
+        Err(Error::Engine(ehviewer_engine::Error::HttpStatus(500)))
+    ));
+}
+
+#[tokio::test]
+async fn a_setting_of_the_wrong_type_stops_the_list_before_any_request() {
+    let harness = Harness::with(&[("gallery_site_2", Value::Boolean(true))], site).await;
+    assert!(matches!(
+        harness.data.gallery_list(LIST_URL).await,
+        Err(Error::SettingType(_))
+    ));
+    assert!(harness.server.requests().is_empty());
+}
+
+#[tokio::test]
+async fn the_exhentai_setting_sends_the_list_request_to_that_site() {
+    let harness = Harness::with(&[("gallery_site_2", Value::Integer(1))], unrated_site).await;
+    harness
+        .data
+        .gallery_list("https://exhentai.org/")
+        .await
+        .unwrap();
+    let request = &harness.server.requests()[0];
+    assert!(
+        request
+            .header("Referer")
+            .is_some_and(|referer| referer.contains("exhentai"))
+    );
+}
+
+#[tokio::test]
+async fn a_favorites_page_is_not_filtered_and_marks_local_favorites() {
+    let harness = Harness::start().await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Title, "minimal", true))
+        .unwrap();
+    harness
+        .data
+        .add_local_favorites(&crate::support::listed())
+        .unwrap();
+    let page = harness.data.favorites(FAVORITES_URL).await.unwrap();
+    assert_eq!(page.page.items.len(), 2);
+    assert_eq!(page.page.items[1].favorite_slot, -1);
+    // The rated gallery asks for metadata; the categories are not stored.
+    assert_eq!(api_requests(&harness).len(), 1);
+    assert_eq!(
+        harness.data.settings().favorite_category(1).unwrap(),
+        "Favorites 1"
+    );
+}
+
+#[tokio::test]
+async fn a_cloud_favorites_page_stores_its_categories_counts_and_total() {
+    let harness = Harness::start().await;
+    let page = harness.data.cloud_favorites(FAVORITES_URL).await.unwrap();
+    let settings = harness.data.settings();
+    assert_eq!(settings.favorite_categories().unwrap(), page.categories);
+    assert_eq!(settings.favorite_counts().unwrap(), page.counts);
+    assert_eq!(settings.favorite_cloud_count().unwrap(), 45);
+}
+
+#[tokio::test]
+async fn a_favorites_page_without_ten_categories_is_not_remembered() {
+    let harness = Harness::start().await;
+    let mut page = harness.data.favorites(FAVORITES_URL).await.unwrap();
+    page.categories.pop();
+    page.counts.pop();
+    assert!(matches!(
+        harness.data.remember_favorites(&page),
+        Err(Error::FavoriteCategories)
+    ));
+}
