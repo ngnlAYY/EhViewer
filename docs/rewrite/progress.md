@@ -2681,6 +2681,31 @@ C5 slice 24 state: the gallery detail screen's load and toolbar run in Rust.
   new symbol. Not run: CI, a release build, the other two ABIs and a device
   run.
 
+C5 slice 25 baselines: the gallery detail body's buttons, chips and rating
+(`GalleryDetailContent.kt`), recorded before they move.
+- `GalleryDetailBodyScreenshotTest`, six baselines
+  (`app/src/test/screenshots/gallery_detail_body/`): the read button at a
+  stored read progress, the removal dialog the download button shows for a
+  stored download, the uploader filter's confirmation, the information
+  sheet, the rating dialog, and the new rating with its snackbar.
+- Fourteen tests without a capture: read opens the reader where reading
+  stopped; read waits for the page, unless the gallery is downloaded; the
+  download button starts a download and waits for the page; the category
+  and uploader chips list the category and the uploader's galleries, and a
+  private gallery or a disowned uploader lists and filters nothing;
+  filtering the uploader adds the filter and a cancelled filter adds
+  nothing; a rating sends the chosen rating and keeps the site's answer, a
+  failed one says so, a guest is asked to sign in first and a dismissed
+  dialog sends nothing.
+- Test tools: the fake site answers the gallery's page and the rating; the
+  download service is Robolectric's, which records what it was asked. A
+  read progress needs the gallery stored first. The uploader chip is tapped
+  at its end: its middle is in the block icon's touch target.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (182 classes, 1186 tests, 0 failures), run twice, the
+  second time with `--rerun` right after the test task; `spotlessCheck`
+  and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
