@@ -35,6 +35,7 @@ composition root, UI, Android adapter, IME transport, `android/` and
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | presentation | Diagnostic page, `ImeProbe` port, original artwork renderer | `eh_net` |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | domain | SignIn reducer and logical-dp layout | — |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | domain | IME session transport, secure-text policy | — |
+| [ehviewer-theme](../crates/ehviewer-theme/README.md) | presentation data | The original's Material 3 colors, independent of any UI toolkit | — |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | domain data | Room schema descriptors, open delegates, migrations | — |
 | [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room databases | database, `eh_domain` |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | storage adapter | DataStore 1.2.1 codec, single-process file store, JVM UTF-8 | — |
@@ -56,8 +57,8 @@ apps/ehviewer ──► ehviewer-android ──► ehviewer-ui
 ehviewer-storage ──► ehviewer-database, eh_domain
 ehviewer-ui ──► eh_net ──► eh_domain ──► ehviewer-signin
 eh_archive, eh_image ──► eh_codec_limits
-ehviewer-signin, ehviewer-database, ehviewer-preferences, eh_codec_limits:
-  no workspace dependencies
+ehviewer-signin, ehviewer-database, ehviewer-preferences, ehviewer-theme,
+  eh_codec_limits: no workspace dependencies
 ```
 
 - Domain crates depend on no UI toolkit or platform API; the core crates depend
@@ -124,6 +125,8 @@ application's files are read from `ORIGINAL_COMMIT` through
 (secure-text, jvm-utf8, database-schema) compile owner sources with rustc through
 a harness rlib that carries the real crate name and is passed with `--extern`, so
 the crate's integration tests compile unchanged. The datastore-serializer lane
-runs a JVM oracle whose corpus the preferences tests replay. Moving a bound
+runs a JVM oracle whose corpus the preferences tests replay. The material3-colors
+lane reads the Maven sources jars of the Material 3 and Compose UI versions the
+original resolved, pinned by hash, and checks them against the AAR's class bytes. Moving a bound
 source requires rebinding its lane in the same commit; the retired preferences
 and preference-lock lanes are historical.

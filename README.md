@@ -65,6 +65,7 @@ python3 -B parity/icu-like/verify.py
 python3 -I parity/room-paging/verify.py
 python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
+python3 -B parity/material3-colors/export.py --check   # --fetch downloads its pinned jars once
 # Owner coverage: each owner has its own 95% line and function gate
 for gate in p1 p2 p3 p4 p5 followup cookie http preview_token screen updater; do
   python3 -B "scripts/check_${gate}_coverage.py"

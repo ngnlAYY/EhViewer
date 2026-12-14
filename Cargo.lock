@@ -1119,6 +1119,10 @@ name = "ehviewer-text-input"
 version = "0.1.0"
 
 [[package]]
+name = "ehviewer-theme"
+version = "0.1.0"
+
+[[package]]
 name = "ehviewer-ui"
 version = "0.1.0"
 dependencies = [

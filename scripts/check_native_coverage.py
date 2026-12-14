@@ -14,6 +14,7 @@ OWNERS = (
     OWNER,
     "crates/ehviewer-signin/src/layout/mod.rs",
     "crates/ehviewer-ui/src/signin/artwork/mod.rs",
+    "crates/ehviewer-theme/src/color/mod.rs",
     "crates/ehviewer-text-input/src/ime/mod.rs",
     "crates/ehviewer-database/src/delegate/mod.rs",
     "crates/ehviewer-database/src/migrations/mod.rs",

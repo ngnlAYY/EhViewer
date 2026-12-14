@@ -105,6 +105,7 @@ jobs:
           python3 -I parity/room-paging/verify.py
           python3 -I parity/room-delegate/export.py --check
           python3 -I parity/room-migrations/export.py --check
+          python3 -B parity/material3-colors/export.py --fetch --check
 
       - name: Install cargo-llvm-cov
         # taiki-e/install-action v2
