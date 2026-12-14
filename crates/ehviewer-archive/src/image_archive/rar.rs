@@ -1,0 +1,144 @@
+//! RAR 4 and 5 archives.
+
+use std::fs::File;
+use std::io::Write;
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::thread;
+
+use rars::{ArchiveReadOptions, ArchiveReader};
+
+use super::copy::copy_exact;
+use super::scan::{Candidate, check_member_count, image_entries};
+use super::{ImageArchiveError, Locator, MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Scan};
+
+/// Indexes the image members; with `validate`, decodes every member to prove
+/// the password.
+pub(super) fn scan(
+    file: &File,
+    password: Option<&[u8]>,
+    sort: bool,
+    validate: bool,
+) -> Result<Scan, ImageArchiveError> {
+    let options = read_options(password);
+    let archive = match ArchiveReader::read_path_with_options(source_path(file), options) {
+        Ok(archive) => archive,
+        Err(error) => return rejected(error, "Failed to parse RAR archive"),
+    };
+
+    let members: Vec<_> = archive.members().take(MAX_ARCHIVE_ENTRIES + 1).collect();
+    check_member_count(members.len())?;
+    let mut encrypted = false;
+    let mut candidates = Vec::new();
+    for (position, member) in members.iter().enumerate() {
+        encrypted |= member.meta.is_encrypted;
+        if member.meta.is_directory {
+            continue;
+        }
+        candidates.push(Candidate {
+            name: member.meta.name_lossy(),
+            size: member.meta.unpacked_size,
+            regular: true,
+            locator: Locator::Rar(position),
+        });
+    }
+    let (entries, unsafe_path) = image_entries(candidates, sort)?;
+
+    if validate
+        && password.is_some()
+        && let Err(error) =
+            archive.extract_to_with_options(options, |_| Ok(Box::new(std::io::sink())))
+    {
+        return rejected(error, "Failed to validate RAR password");
+    }
+
+    Ok(Scan::Complete {
+        entries,
+        encrypted,
+        unsafe_path,
+    })
+}
+
+/// A missing or wrong password is a locked archive; any other failure is an
+/// error of the step.
+fn rejected(cause: rars::Error, context: &'static str) -> Result<Scan, ImageArchiveError> {
+    if password_failure(&cause) {
+        Ok(Scan::PasswordRequired)
+    } else {
+        Err(ImageArchiveError::Rar { context, cause })
+    }
+}
+
+/// Decodes member `position` into `output`. The decoder writes to a socket
+/// pair on its own thread while this thread copies, so the output needs no
+/// `'static` lifetime and nothing is buffered.
+pub(super) fn extract(
+    file: &File,
+    password: Option<&[u8]>,
+    position: usize,
+    size: u64,
+    output: &mut dyn Write,
+) -> Result<u64, ImageArchiveError> {
+    let options = read_options(password);
+    let archive =
+        ArchiveReader::read_path_with_options(source_path(file), options).map_err(|cause| {
+            ImageArchiveError::Rar {
+                context: "Failed to reopen RAR archive for extraction",
+                cause,
+            }
+        })?;
+    let (mut read_stream, write_stream) = UnixStream::pair()?;
+
+    thread::scope(|scope| {
+        let extraction = scope.spawn(move || {
+            let mut write_stream = Some(write_stream);
+            let mut current = 0usize;
+            archive.extract_to_with_options(options, |_| {
+                let index = current;
+                current += 1;
+                let writer: Box<dyn Write> = if index == position
+                    && let Some(stream) = write_stream.take()
+                {
+                    Box::new(stream)
+                } else {
+                    Box::new(std::io::sink())
+                };
+                Ok(writer)
+            })
+        });
+        let copied = copy_exact(&mut read_stream, output, size);
+        drop(read_stream);
+        let result = extraction
+            .join()
+            .expect("the RAR extraction thread does not panic");
+        let copied = copied?;
+        result.map_err(|cause| ImageArchiveError::Rar {
+            context: "Failed to extract RAR image entry",
+            cause,
+        })?;
+        Ok(copied)
+    })
+}
+
+/// The options both parsing and extraction use: the password and the largest
+/// RAR 5 member decoded whole.
+fn read_options(password: Option<&[u8]>) -> ArchiveReadOptions<'_> {
+    ArchiveReadOptions::with_optional_password(password)
+        .with_rar50_buffered_decode_limit(MAX_IMAGE_BYTES)
+}
+
+/// A path that opens `file` again, with its own position.
+fn source_path(file: &File) -> String {
+    format!("/proc/self/fd/{}", file.as_raw_fd())
+}
+
+/// Whether a failure means the password is missing or wrong.
+fn password_failure(error: &rars::Error) -> bool {
+    match error {
+        rars::Error::NeedPassword | rars::Error::WrongPasswordOrCorruptData => true,
+        rars::Error::AtArchiveOffset { source, .. } | rars::Error::AtEntry { source, .. } => {
+            password_failure(source)
+        }
+        _ => false,
+    }
+}

@@ -13,5 +13,5 @@ pointer or file handle enters this crate.
 
 ## Evidence and gates
 
-Golden images and their README are in `src/webp/test_data/`. Each owner has an
-independent 95% line and function gate in `scripts/check_*_coverage.py`.
+Golden images and their README are in `src/webp/test_data/`. Every source with
+code has a 95% line and function gate in `scripts/check_coverage.py`.

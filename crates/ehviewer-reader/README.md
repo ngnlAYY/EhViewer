@@ -19,12 +19,12 @@ API serves a gallery fetched by the spider and an archive on disk.
   software residency decision as data.
 - `eh`: `EhPageLoader` over the spider `Queen`, taken from the `Registry` in
   reader mode.
-- `archive`: `ArchivePageLoader` over ZIP, TAR and gzip or xz compressed
-  archives; a missing password is the typed `Opening::PasswordRequired` state.
+- `archive`: `ArchivePageLoader` over ZIP, 7z, RAR and TAR archives, plain or
+  gzip or xz compressed, read through `ehviewer_archive::image_archive`; a
+  missing password is the typed `Opening::PasswordRequired` state.
 
 ## Limits
 
-- RAR and 7z archives are rejected as unsupported.
 - AVIF and HEIC images fail as unsupported.
 - Animations keep their native size in CPU memory, within a byte budget.
 

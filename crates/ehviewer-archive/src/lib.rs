@@ -20,6 +20,7 @@
 
 /// Bounded seekable views over nested gzip/XZ streams.
 pub mod archive_filters;
+pub mod image_archive;
 /// TAR extended/sparse metadata and streamed member extraction.
 pub mod production_tar;
 /// Full production ZIP codecs, encryption, metadata and bounded extraction.

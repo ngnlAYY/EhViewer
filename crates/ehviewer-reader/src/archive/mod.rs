@@ -1,5 +1,5 @@
-//! The archive page loader: the images of a ZIP, TAR or compressed archive as
-//! the pages of a [`PageLoader`].
+//! The archive page loader: the images of a ZIP, 7z, RAR or TAR archive, plain
+//! or inside gzip and XZ streams, as the pages of a [`PageLoader`].
 //!
 //! Image members (known image extensions, regular files) are the pages. They
 //! are sorted by natural name order for an archive that is not a downloaded
@@ -9,23 +9,18 @@
 //! [`PasswordPrompt::provide_password`]; passwords the application saved are
 //! tried first.
 
-mod entries;
-mod reader;
-
 use std::fs::File;
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::Mutex;
 
-use ehviewer_archive::production_tar::TarError;
-use ehviewer_archive::production_zip::ProductionZipError;
+use ehviewer_archive::image_archive::{ImageArchive, ImageArchiveError};
 use ehviewer_domain::file_rules::basename;
 use ehviewer_domain::reader_navigation::sorts_archive;
 use thiserror::Error;
 
 use crate::loader::{self, Config, PageLoader, PageSource};
 use crate::locks::Locked;
-use reader::ArchiveReader;
 
 /// Why an archive cannot be opened or read.
 #[derive(Debug, Error)]
@@ -33,44 +28,9 @@ pub enum ArchiveError {
     /// Reading the archive file failed.
     #[error("archive I/O failed: {0}")]
     Io(#[from] io::Error),
-    /// The ZIP decoder failed.
+    /// The archive cannot be read.
     #[error(transparent)]
-    Zip(#[from] ProductionZipError),
-    /// The TAR decoder failed.
-    #[error(transparent)]
-    Tar(#[from] TarError),
-    /// The archive format is not read.
-    #[error("{0} archives are not supported")]
-    Unsupported(&'static str),
-    /// The archive has no image member.
-    #[error("the archive has no images")]
-    NoImages,
-    /// An image member has no bytes.
-    #[error("the archive member {name} is empty")]
-    EmptyEntry {
-        /// The member name.
-        name: String,
-    },
-    /// An image member is larger than the extraction limit.
-    #[error("the archive member {name} is too large")]
-    EntryTooLarge {
-        /// The member name.
-        name: String,
-    },
-    /// The archive is locked.
-    #[error("the archive needs a password")]
-    PasswordRequired,
-    /// A password with a NUL byte cannot be passed to the decoders.
-    #[error("the password contains a NUL byte")]
-    InvalidPassword,
-    /// The image index is outside the archive.
-    #[error("image {index} is outside the archive's {count} images")]
-    OutOfRange {
-        /// The requested index.
-        index: usize,
-        /// The number of images.
-        count: usize,
-    },
+    Archive(#[from] ImageArchiveError),
     /// The loader cannot be built.
     #[error(transparent)]
     Loader(#[from] loader::Error),
@@ -129,7 +89,7 @@ pub enum Opening {
 
 /// A locked archive waiting for its password.
 pub struct PasswordPrompt {
-    reader: ArchiveReader,
+    reader: ImageArchive,
     name: String,
     gallery: Option<ArchiveGallery>,
     config: Config,
@@ -139,18 +99,19 @@ impl PasswordPrompt {
     /// Checks `password`; true unlocks the archive.
     ///
     /// # Errors
-    /// [`ArchiveError::InvalidPassword`] for a NUL byte, and decoder failures.
+    /// [`ImageArchiveError::InvalidPassword`] for a NUL byte, and decoder
+    /// failures.
     pub fn provide_password(&mut self, password: &str) -> Result<bool, ArchiveError> {
-        self.reader.provide_password(password)
+        Ok(self.reader.provide_password(password.as_bytes())?)
     }
 
     /// Opens the unlocked archive.
     ///
     /// # Errors
-    /// [`ArchiveError::PasswordRequired`] while it is locked.
+    /// [`ImageArchiveError::PasswordRequired`] while it is locked.
     pub fn into_opened(self) -> Result<OpenedArchive, ArchiveError> {
         if self.reader.needs_password() {
-            return Err(ArchiveError::PasswordRequired);
+            return Err(ImageArchiveError::PasswordRequired.into());
         }
         build(self.reader, &self.name, self.gallery, self.config)
     }
@@ -158,7 +119,7 @@ impl PasswordPrompt {
 
 /// The page source of an archive.
 pub struct ArchivePageLoader {
-    reader: Mutex<ArchiveReader>,
+    reader: Mutex<ImageArchive>,
     title: String,
     extensions: Vec<&'static str>,
 }
@@ -168,21 +129,20 @@ impl ArchivePageLoader {
     /// Must be called inside a Tokio runtime.
     ///
     /// # Errors
-    /// [`ArchiveError`] for an unreadable archive, an unsupported format or
-    /// an archive without images.
+    /// [`ArchiveError`] for an unreadable archive or an archive without images.
     pub fn open(
         archive: ArchiveFile,
         saved_passwords: &[String],
         config: Config,
     ) -> Result<Opening, ArchiveError> {
         let sort = sorts_archive(archive.gallery.is_some(), &archive.name);
-        let mut reader = ArchiveReader::open(archive.file, sort)?;
+        let mut reader = ImageArchive::open(archive.file, sort)?;
         let mut unlocked = !reader.needs_password();
         for password in saved_passwords {
             if unlocked {
                 break;
             }
-            unlocked = reader.provide_password(password)?;
+            unlocked = reader.provide_password(password.as_bytes())?;
         }
         if unlocked {
             return build(reader, &archive.name, archive.gallery, config).map(Opening::Ready);
@@ -197,7 +157,7 @@ impl ArchivePageLoader {
 }
 
 fn build(
-    reader: ArchiveReader,
+    reader: ImageArchive,
     name: &str,
     gallery: Option<ArchiveGallery>,
     mut config: Config,
@@ -212,7 +172,10 @@ fn build(
         })
         .collect();
     let has_unsafe_path = reader.has_unsafe_path();
-    let password = reader.password().map(str::to_owned);
+    let password = reader
+        .password()
+        .and_then(|password| std::str::from_utf8(password).ok())
+        .map(str::to_owned);
     let title = gallery.as_ref().map_or_else(
         || basename(name).unwrap_or(name).to_owned(),
         |gallery| gallery.title.clone(),
@@ -251,12 +214,10 @@ impl PageSource for ArchivePageLoader {
     }
 
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
-        let mut bytes = Vec::new();
         self.reader
             .locked()
-            .extract_to(index, &mut bytes)
-            .map_err(io::Error::other)?;
-        Ok(bytes)
+            .extract(index)
+            .map_err(io::Error::other)
     }
 
     fn fetch(&self, loader: &PageLoader, index: usize, _force: bool, _original: bool) {

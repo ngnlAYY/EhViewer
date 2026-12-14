@@ -1,0 +1,575 @@
+//! The formats of the multi-format reader, from fixtures read by content.
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::FileExt;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::copy::copy_exact;
+use super::scan::{self, detect};
+use super::*;
+
+static FIXTURE_ID: AtomicU64 = AtomicU64::new(0);
+
+const RAR4: &[u8] = include_bytes!("../../test_data/rar4-images.rar");
+const RAR5: &[u8] = include_bytes!("../../test_data/rar5-images.rar");
+const RAR4_ENCRYPTED: &[u8] = include_bytes!("../../test_data/rar4-encrypted-images.rar");
+const RAR5_ENCRYPTED: &[u8] = include_bytes!("../../test_data/rar5-encrypted-images.rar");
+const SEVEN_ZIP: &[u8] = include_bytes!("../../test_data/images.7z");
+const SEVEN_ZIP_ENCRYPTED: &[u8] = include_bytes!("../../test_data/encrypted-images.7z");
+const ZIP_ENCRYPTED: &[u8] = include_bytes!("../../test_data/encrypted-images.zip");
+const TAR: &[u8] = include_bytes!("../../test_data/images.tar");
+const MIXED_ZIP: &[u8] = include_bytes!("../production_zip/test_data/mixed.zip");
+const LZMA_ZIP: &[u8] = include_bytes!("../production_zip/test_data/lzma.zip");
+const NESTED_TAR: &[u8] = include_bytes!("../production_zip/test_data/nested.tar");
+const STORED_ZIP_GZ: &[u8] = include_bytes!("../production_zip/test_data/stored.zip.gz");
+const TAR_GZ: &[u8] = include_bytes!("../production_tar/test_data/images.tar.gz");
+const TAR_XZ: &[u8] = include_bytes!("../production_tar/test_data/images.tar.xz");
+const TAR_GZ_XZ: &[u8] = include_bytes!("../production_tar/test_data/images.tar.gz.xz");
+const MIXED_ZIP_GZ: &[u8] = include_bytes!("../production_tar/test_data/mixed.zip.gz");
+const MIXED_ZIP_XZ: &[u8] = include_bytes!("../production_tar/test_data/mixed.zip.xz");
+const AES_ZIP_GZ: &[u8] = include_bytes!("../production_tar/test_data/aes.zip.gz");
+const AES_ZIP_XZ: &[u8] = include_bytes!("../production_tar/test_data/aes.zip.xz");
+const PAGE: &[u8] = b"archive-v2-page\n";
+
+/// A file with the bytes, already unlinked and with a name that says nothing
+/// about its format.
+fn fixture_file(bytes: &[u8]) -> File {
+    let id = FIXTURE_ID.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "ehviewer-image-archive-{}-{id}.misleading",
+        std::process::id()
+    ));
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .unwrap();
+    file.write_all(bytes).unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    std::fs::remove_file(path).unwrap();
+    file
+}
+
+fn tar_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for (name, data) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        builder.append_data(&mut header, name, *data).unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+fn assert_plain(fixture: &[u8], count: usize, expected: &[u8]) {
+    let mut archive = ImageArchive::open(fixture_file(fixture), false).unwrap();
+    assert!(!archive.needs_password());
+    assert_eq!(archive.entry_count(), count);
+    assert!(!archive.entry(0).unwrap().name.is_empty());
+    assert!(!archive.has_unsafe_path());
+    archive.verify(0).unwrap();
+    assert_eq!(archive.entry(0).unwrap().extension, "png");
+    assert_eq!(archive.entry(0).unwrap().size, expected.len() as u64);
+    let mut output = Vec::new();
+    assert_eq!(
+        archive.extract_to(0, &mut output).unwrap(),
+        expected.len() as u64
+    );
+    assert_eq!(output, expected);
+    assert_eq!(archive.extract(0).unwrap(), expected);
+    assert!(archive.password().is_none());
+}
+
+fn assert_encrypted(fixture: &[u8], password: &[u8], expected: &[u8]) {
+    let mut archive = ImageArchive::open(fixture_file(fixture), false).unwrap();
+    assert!(archive.needs_password());
+    assert_eq!(archive.entry_count(), 0);
+    assert!(archive.entries().is_empty());
+    assert!(matches!(
+        archive.entry(0),
+        Err(ImageArchiveError::PasswordRequired)
+    ));
+    assert!(matches!(
+        archive.extract(0),
+        Err(ImageArchiveError::PasswordRequired)
+    ));
+    assert!(!archive.provide_password(b"wrong").unwrap());
+    assert!(archive.needs_password());
+    assert!(archive.provide_password(password).unwrap());
+    assert!(!archive.needs_password());
+    assert_eq!(archive.password(), Some(password));
+    assert!(archive.provide_password(b"anything now").unwrap());
+    assert_eq!(archive.password(), Some(password));
+    assert_eq!(archive.extract(0).unwrap(), expected);
+}
+
+#[test]
+fn outer_tar_and_filters_take_priority_over_nested_zip_footers() {
+    for (bytes, expected) in [(NESTED_TAR, Kind::Tar), (STORED_ZIP_GZ, Kind::Filtered)] {
+        let mut source = fixture_file(bytes);
+        source.seek(SeekFrom::Start(7)).unwrap();
+        let kind = detect(&mut source).unwrap();
+        assert_eq!(
+            std::mem::discriminant(&kind),
+            std::mem::discriminant(&expected)
+        );
+        assert_eq!(source.stream_position().unwrap(), 7);
+    }
+}
+
+#[test]
+fn formats_are_told_apart_by_content() {
+    for (bytes, expected) in [
+        (RAR4, Kind::Rar),
+        (RAR5, Kind::Rar),
+        (SEVEN_ZIP, Kind::SevenZip),
+        (TAR, Kind::Tar),
+        (TAR_XZ, Kind::Filtered),
+        (MIXED_ZIP, Kind::Zip),
+        (ZIP_ENCRYPTED, Kind::Zip),
+        (b"PK\x05\x06 an empty archive".as_slice(), Kind::Zip),
+        (b"PK\x07\x08 a spanned archive".as_slice(), Kind::Zip),
+        (b"no format".as_slice(), Kind::Tar),
+        (b"".as_slice(), Kind::Tar),
+    ] {
+        let kind = detect(&mut fixture_file(bytes)).unwrap();
+        assert_eq!(
+            std::mem::discriminant(&kind),
+            std::mem::discriminant(&expected)
+        );
+    }
+}
+
+#[test]
+fn zip_keeps_order_metadata_and_the_file_position() {
+    let mut source = fixture_file(MIXED_ZIP);
+    source.seek(SeekFrom::Start(7)).unwrap();
+    let mut archive = ImageArchive::open(source.try_clone().unwrap(), true).unwrap();
+    assert_eq!(source.stream_position().unwrap(), 7);
+    assert_eq!(archive.entry_count(), 3);
+    assert!(archive.has_unsafe_path());
+    for (index, (name, expected)) in [
+        ("PAGE0.PNG", b"upper".as_slice()),
+        ("page2.png", b"two".as_slice()),
+        ("page10.jpg", b"ten".as_slice()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(archive.entry(index).unwrap().name, name);
+        let mut output = Vec::new();
+        archive.extract_to(index, &mut output).unwrap();
+        assert_eq!(output, expected);
+        archive.verify(index).unwrap();
+        assert_eq!(source.stream_position().unwrap(), 7);
+    }
+    assert!(matches!(
+        archive.entry(3),
+        Err(ImageArchiveError::OutOfRange { index: 3, count: 3 })
+    ));
+}
+
+#[test]
+fn tar_and_nested_filters_restore_the_file_position() {
+    for bytes in [TAR, TAR_GZ, TAR_XZ, TAR_GZ_XZ] {
+        let mut source = fixture_file(bytes);
+        source.seek(SeekFrom::Start(7)).unwrap();
+        let mut archive = ImageArchive::open(source.try_clone().unwrap(), true).unwrap();
+        assert_eq!(source.stream_position().unwrap(), 7);
+        assert_eq!(archive.entry_count(), 1);
+        assert_eq!(archive.extract(0).unwrap(), PAGE);
+        assert_eq!(source.stream_position().unwrap(), 7);
+    }
+}
+
+#[test]
+fn filtered_zip_keeps_metadata_order_passwords_and_outer_integrity() {
+    for bytes in [MIXED_ZIP_GZ, MIXED_ZIP_XZ] {
+        let mut archive = ImageArchive::open(fixture_file(bytes), true).unwrap();
+        assert_eq!(archive.entry_count(), 3);
+        assert_eq!(archive.entry(1).unwrap().name, "page2.png");
+        archive.verify(1).unwrap();
+    }
+    for bytes in [AES_ZIP_GZ, AES_ZIP_XZ] {
+        assert_encrypted(bytes, b"secret", PAGE);
+    }
+    let mut bytes = TAR_GZ.to_vec();
+    let end = bytes.len() - 5;
+    bytes[end] ^= 1;
+    assert!(ImageArchive::open(fixture_file(&bytes), false).is_err());
+}
+
+#[test]
+fn zip_validates_zipcrypto_and_lzma() {
+    assert_encrypted(ZIP_ENCRYPTED, b"secret", PAGE);
+    assert_plain(LZMA_ZIP, 1, PAGE);
+}
+
+#[test]
+fn rar4_rar5_and_7z_extract_by_content() {
+    assert_plain(RAR4, 2, b"test text document\r\n");
+    assert_plain(RAR5, 1, b"hello libarchive test suite!\n");
+    assert_plain(SEVEN_ZIP, 1, PAGE);
+}
+
+#[test]
+fn encrypted_rar_and_7z_reject_wrong_passwords_and_extract_with_the_right_one() {
+    assert_encrypted(RAR4_ENCRYPTED, b"password", b"This is from a.txt");
+    assert_encrypted(RAR5_ENCRYPTED, b"password", b"This is from a.txt");
+    assert_encrypted(SEVEN_ZIP_ENCRYPTED, b"secret", PAGE);
+}
+
+#[test]
+fn a_password_the_decoder_cannot_take_is_an_error_not_a_rejection() {
+    let mut zip = ImageArchive::open(fixture_file(ZIP_ENCRYPTED), false).unwrap();
+    assert!(matches!(
+        zip.provide_password(b"sec\0ret"),
+        Err(ImageArchiveError::InvalidPassword)
+    ));
+    let mut seven = ImageArchive::open(fixture_file(SEVEN_ZIP_ENCRYPTED), false).unwrap();
+    assert!(matches!(
+        seven.provide_password(b"\xff\xfe"),
+        Err(ImageArchiveError::PasswordNotUtf8)
+    ));
+    assert!(seven.needs_password());
+}
+
+#[test]
+fn archives_without_usable_images_fail_to_open() {
+    let notes = tar_of(&[("notes.txt", b"text")]);
+    assert!(matches!(
+        ImageArchive::open(fixture_file(&notes), false),
+        Err(ImageArchiveError::NoImages)
+    ));
+    let hollow = tar_of(&[("a.png", b"")]);
+    assert!(matches!(
+        ImageArchive::open(fixture_file(&hollow), false),
+        Err(ImageArchiveError::EmptyEntry)
+    ));
+    assert!(ImageArchive::open(fixture_file(&[7_u8; 2000]), false).is_err());
+    assert!(ImageArchive::open(fixture_file(b""), false).is_err());
+}
+
+#[test]
+fn corrupt_rar_and_7z_archives_fail_with_their_step() {
+    for (bytes, step) in [
+        (
+            b"Rar!\x1a\x07\x01\x00 and the rest".as_slice(),
+            "Failed to parse RAR archive",
+        ),
+        (
+            b"7z\xbc\xaf\x27\x1c and the rest".as_slice(),
+            "Failed to parse 7z archive",
+        ),
+    ] {
+        let error = ImageArchive::open(fixture_file(bytes), false).unwrap_err();
+        assert!(error.to_string().starts_with(step), "{error}");
+    }
+    let mut damaged = RAR5.to_vec();
+    let last = damaged.len() - 1;
+    damaged[last / 2] ^= 0xff;
+    damaged[last - 20] ^= 0xff;
+    let mut archive = ImageArchive::open(fixture_file(&damaged), false);
+    if let Ok(archive) = &mut archive {
+        assert!(archive.extract(0).is_err());
+    }
+}
+
+#[test]
+fn a_member_over_the_extraction_limit_fails_the_open() {
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    archive
+        .start_file(
+            "big.png",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
+    archive.write_all(&[1; 64]).unwrap();
+    let mut data = archive.finish().unwrap().into_inner();
+    let declared = 600_u32 << 20;
+    for at in 0..data.len() - 4 {
+        if data[at..at + 4] == 64_u32.to_le_bytes() {
+            data[at..at + 4].copy_from_slice(&declared.to_le_bytes());
+        }
+    }
+    assert!(matches!(
+        ImageArchive::open(fixture_file(&data), false),
+        Err(ImageArchiveError::EntryTooLarge)
+    ));
+}
+
+struct Broken;
+impl Read for Broken {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("read"))
+    }
+}
+impl Write for Broken {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("write"))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Full;
+impl Write for Full {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("full"))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_copy_checks_the_declared_size_and_reports_both_sides() {
+    let mut out = Vec::new();
+    assert_eq!(copy_exact(&mut &b"abc"[..], &mut out, 3).unwrap(), 3);
+    assert!(matches!(
+        copy_exact(&mut &b"abcd"[..], &mut out, 3),
+        Err(ImageArchiveError::SizeExceeded)
+    ));
+    assert!(matches!(
+        copy_exact(&mut &b"ab"[..], &mut out, 3),
+        Err(ImageArchiveError::SizeMismatch)
+    ));
+    let error = copy_exact(&mut Broken, &mut out, 3).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Failed to decode archive image entry: read"
+    );
+    let error = copy_exact(&mut &b"abc"[..], &mut Broken, 3).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Failed to write decoded archive image: write"
+    );
+}
+
+#[test]
+fn a_failing_output_stops_rar_and_7z_extraction() {
+    for fixture in [RAR4, RAR5, SEVEN_ZIP] {
+        let mut archive = ImageArchive::open(fixture_file(fixture), false).unwrap();
+        assert!(matches!(
+            archive.extract_to(0, &mut Full),
+            Err(ImageArchiveError::Write(_))
+        ));
+        assert_eq!(
+            archive.extract(0).unwrap().len() as u64,
+            archive.entry(0).unwrap().size
+        );
+    }
+}
+
+#[test]
+fn sorting_is_natural_only_when_asked() {
+    let archive = tar_of(&[("p10.png", b"a"), ("p2.png", b"b"), ("p1.png", b"c")]);
+    let names = |sort| {
+        ImageArchive::open(fixture_file(&archive), sort)
+            .unwrap()
+            .entries()
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(true), ["p1.png", "p2.png", "p10.png"]);
+    assert_eq!(names(false), ["p10.png", "p2.png", "p1.png"]);
+}
+
+/// A 7z archive that stores its members without compression: the `directories`
+/// first, then the `files` in one solid block. Names and contents stay short
+/// enough for one-byte numbers.
+fn seven_zip_of(directories: &[&str], files: &[(&str, &[u8])], crc_offset: u32) -> Vec<u8> {
+    fn number(value: usize) -> Vec<u8> {
+        let value = u16::try_from(value).unwrap();
+        if value < 0x80 {
+            vec![u8::try_from(value).unwrap()]
+        } else {
+            vec![
+                0x80 | u8::try_from(value >> 8).unwrap(),
+                (value & 0xff) as u8,
+            ]
+        }
+    }
+    let packed: Vec<u8> = files
+        .iter()
+        .flat_map(|(_, data)| data.iter().copied())
+        .collect();
+    let mut header = vec![0x01, 0x04, 0x06];
+    header.extend(number(0));
+    header.extend(number(1));
+    header.push(0x09);
+    header.extend(number(packed.len()));
+    header.extend([0x00, 0x07, 0x0b]);
+    header.extend(number(1));
+    header.extend([0x00]);
+    header.extend(number(1));
+    header.extend([0x01, 0x00, 0x0c]);
+    header.extend(number(packed.len()));
+    header.extend([0x00, 0x08, 0x0d]);
+    header.extend(number(files.len()));
+    header.push(0x09);
+    for (_, data) in &files[..files.len() - 1] {
+        header.extend(number(data.len()));
+    }
+    header.extend([0x0a, 0x01]);
+    for (_, data) in files {
+        header.extend((crc32fast::hash(data) + crc_offset).to_le_bytes());
+    }
+    header.extend([0x00, 0x00, 0x05]);
+    let total = directories.len() + files.len();
+    header.extend(number(total));
+    if !directories.is_empty() {
+        let mut bits = vec![0u8; total.div_ceil(8)];
+        for index in 0..directories.len() {
+            bits[index / 8] |= 0x80 >> (index % 8);
+        }
+        header.push(0x0e);
+        header.extend(number(bits.len()));
+        header.extend(bits);
+    }
+    let names: Vec<u8> = directories
+        .iter()
+        .copied()
+        .chain(files.iter().map(|(name, _)| *name))
+        .flat_map(|name| name.encode_utf16().chain([0]).flat_map(u16::to_le_bytes))
+        .collect();
+    header.push(0x11);
+    header.extend(number(names.len() + 1));
+    header.push(0x00);
+    header.extend(names);
+    header.extend([0x00, 0x00]);
+    let mut start = Vec::new();
+    start.extend((packed.len() as u64).to_le_bytes());
+    start.extend((header.len() as u64).to_le_bytes());
+    start.extend(crc32fast::hash(&header).to_le_bytes());
+    let mut archive = b"7z\xbc\xaf\x27\x1c\x00\x04".to_vec();
+    archive.extend(crc32fast::hash(&start).to_le_bytes());
+    archive.extend(start);
+    archive.extend(packed);
+    archive.extend(header);
+    archive
+}
+
+fn replace_contents(file: &File, bytes: &[u8]) {
+    file.set_len(0).unwrap();
+    file.write_all_at(bytes, 0).unwrap();
+}
+
+#[test]
+fn seven_zip_members_are_counted_among_the_streams_after_directories() {
+    let bytes = seven_zip_of(
+        &["dir"],
+        &[
+            ("dir/a.png", b"one"),
+            ("notes.txt", b"text"),
+            ("dir/b.png", b"two"),
+        ],
+        0,
+    );
+    let mut archive = ImageArchive::open(fixture_file(&bytes), false).unwrap();
+    assert_eq!(archive.entry_count(), 2);
+    assert!(!archive.needs_password());
+    assert_eq!(archive.extract(0).unwrap(), b"one");
+    assert_eq!(archive.extract(1).unwrap(), b"two");
+    assert_eq!(archive.entry(1).unwrap().name, "dir/b.png");
+    let no_directory = seven_zip_of(&[], &[("a.png", b"one")], 0);
+    assert_eq!(
+        ImageArchive::open(fixture_file(&no_directory), false)
+            .unwrap()
+            .entry_count(),
+        1
+    );
+}
+
+#[test]
+fn seven_zip_checksum_and_replacement_failures_are_errors() {
+    let bad = seven_zip_of(&[], &[("a.png", b"one"), ("b.png", b"two")], 1);
+    let mut archive = ImageArchive::open(fixture_file(&bad), false).unwrap();
+    let error = archive.extract(0).unwrap_err();
+    assert!(error.to_string().starts_with("Failed to"), "{error}");
+
+    let file = fixture_file(SEVEN_ZIP);
+    let mut archive = ImageArchive::open(file.try_clone().unwrap(), false).unwrap();
+    replace_contents(&file, &[9; 64]);
+    let error = archive.extract(0).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("Failed to extract 7z image entry"),
+        "{error}"
+    );
+
+    let two = seven_zip_of(&[], &[("a.png", b"one"), ("b.png", b"two")], 0);
+    let file = fixture_file(&two);
+    let mut archive = ImageArchive::open(file.try_clone().unwrap(), false).unwrap();
+    replace_contents(&file, SEVEN_ZIP);
+    assert!(matches!(
+        archive.extract(1),
+        Err(ImageArchiveError::SizeMismatch)
+    ));
+}
+
+#[test]
+fn rar_replacement_and_damage_failures_are_errors() {
+    let file = fixture_file(RAR4);
+    let mut archive = ImageArchive::open(file.try_clone().unwrap(), false).unwrap();
+    replace_contents(&file, &[9; 64]);
+    let error = archive.extract(0).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("Failed to reopen RAR archive for extraction"),
+        "{error}"
+    );
+    replace_contents(&file, RAR5);
+    assert!(matches!(
+        archive.extract(1),
+        Err(ImageArchiveError::SizeMismatch)
+    ));
+
+    for fixture in [RAR4, RAR5] {
+        let detected = (0..fixture.len()).any(|at| {
+            let mut damaged = fixture.to_vec();
+            damaged[at] ^= 0x55;
+            ImageArchive::open(fixture_file(&damaged), false).is_ok_and(|mut archive| {
+                (0..archive.entry_count()).any(|i| archive.extract(i).is_err())
+            })
+        });
+        assert!(detected);
+    }
+}
+
+#[test]
+fn an_unlocked_archive_without_images_is_an_error() {
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    writer
+        .start_file(
+            "notes.txt",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .with_aes_encryption(zip::AesMode::Aes256, "secret"),
+        )
+        .unwrap();
+    writer.write_all(b"text").unwrap();
+    let bytes = writer.finish().unwrap().into_inner();
+    let mut archive = ImageArchive::open(fixture_file(&bytes), false).unwrap();
+    assert!(archive.needs_password());
+    assert!(matches!(
+        archive.provide_password(b"secret"),
+        Err(ImageArchiveError::NoImages)
+    ));
+}
+
+#[test]
+fn the_member_count_is_bounded() {
+    scan::check_member_count(MAX_ARCHIVE_ENTRIES).unwrap();
+    assert!(matches!(
+        scan::check_member_count(MAX_ARCHIVE_ENTRIES + 1),
+        Err(ImageArchiveError::TooManyEntries)
+    ));
+}

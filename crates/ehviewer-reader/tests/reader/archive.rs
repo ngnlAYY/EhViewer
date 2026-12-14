@@ -5,6 +5,7 @@ use std::io::{Cursor, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ehviewer_archive::image_archive::ImageArchiveError;
 use ehviewer_reader::archive::{
     ArchiveError, ArchiveFile, ArchiveGallery, ArchivePageLoader, OpenedArchive, Opening,
 };
@@ -211,27 +212,12 @@ async fn archives_the_decoders_cannot_use_fail_to_open() {
     let empty = zip(&[("notes.txt", b"text".to_vec())], None);
     assert!(matches!(
         open(&empty, "a.zip", None, &[]),
-        Err(ArchiveError::NoImages)
+        Err(ArchiveError::Archive(ImageArchiveError::NoImages))
     ));
     let hollow = zip(&[("a.png", Vec::new())], None);
     assert!(matches!(
         open(&hollow, "a.zip", None, &[]),
-        Err(ArchiveError::EmptyEntry { .. })
-    ));
-    let rar = b"Rar!\x1a\x07\x01\x00 and the rest".to_vec();
-    assert!(matches!(
-        open(&rar, "a.rar", None, &[]),
-        Err(ArchiveError::Unsupported("RAR"))
-    ));
-    let old_rar = b"Rar!\x1a\x07\x00 and the rest".to_vec();
-    assert!(matches!(
-        open(&old_rar, "a.rar", None, &[]),
-        Err(ArchiveError::Unsupported("RAR"))
-    ));
-    let seven = b"7z\xbc\xaf\x27\x1c and the rest".to_vec();
-    assert!(matches!(
-        open(&seven, "a.7z", None, &[]),
-        Err(ArchiveError::Unsupported("7z"))
+        Err(ArchiveError::Archive(ImageArchiveError::EmptyEntry))
     ));
     let garbage = vec![7_u8; 2000];
     assert!(open(&garbage, "a.bin", None, &[]).is_err());
@@ -250,7 +236,7 @@ async fn a_member_over_the_extraction_limit_fails_the_open() {
     }
     assert!(matches!(
         open(&data, "a.zip", None, &[]),
-        Err(ArchiveError::EntryTooLarge { .. })
+        Err(ArchiveError::Archive(ImageArchiveError::EntryTooLarge))
     ));
 }
 
@@ -268,7 +254,7 @@ async fn a_locked_archive_is_a_typed_state_a_password_answers() {
     };
     assert!(matches!(
         prompt.provide_password("sec\0ret"),
-        Err(ArchiveError::InvalidPassword)
+        Err(ArchiveError::Archive(ImageArchiveError::InvalidPassword))
     ));
     assert!(!prompt.provide_password("wrong").unwrap());
     assert!(!prompt.provide_password("").unwrap());
@@ -277,7 +263,7 @@ async fn a_locked_archive_is_a_typed_state_a_password_answers() {
     };
     assert!(matches!(
         prompt.into_opened(),
-        Err(ArchiveError::PasswordRequired)
+        Err(ArchiveError::Archive(ImageArchiveError::PasswordRequired))
     ));
     let Ok(Opening::PasswordRequired(mut prompt)) = open(&locked(), "a.cbz", None, &[]) else {
         panic!("locked");
@@ -310,27 +296,54 @@ async fn saved_passwords_unlock_the_archive_without_a_prompt() {
     assert_eq!(size_of(&compressed.loader, 1).await, (6, 4));
 }
 
+const RAR4: &[u8] = include_bytes!("../../../ehviewer-archive/test_data/rar4-images.rar");
+const RAR5_ENCRYPTED: &[u8] =
+    include_bytes!("../../../ehviewer-archive/test_data/rar5-encrypted-images.rar");
+const SEVEN_ZIP: &[u8] = include_bytes!("../../../ehviewer-archive/test_data/images.7z");
+const SEVEN_ZIP_ENCRYPTED: &[u8] =
+    include_bytes!("../../../ehviewer-archive/test_data/encrypted-images.7z");
+
+#[tokio::test]
+async fn rar_and_7z_archives_open_as_pages() {
+    let rar = opened(open(RAR4, "a.rar", None, &[]));
+    assert_eq!(rar.entries.len(), 2);
+    assert_eq!(rar.entries[0].extension, "png");
+    assert!(!rar.has_unsafe_path);
+    assert_eq!(rar.loader.pages().len(), 2);
+    let seven = opened(open(SEVEN_ZIP, "a.7z", Some(gallery()), &[]));
+    assert_eq!(seven.entries.len(), 1);
+    assert_eq!(seven.entries[0].size, 16);
+    assert_eq!(seven.loader.title(), "Gallery Title");
+}
+
+#[tokio::test]
+async fn locked_rar_and_7z_archives_take_saved_and_typed_passwords() {
+    let unlocked = opened(open(RAR5_ENCRYPTED, "a.rar", None, &["nope", "password"]));
+    assert_eq!(unlocked.password.as_deref(), Some("password"));
+    assert_eq!(unlocked.entries.len(), 1);
+    let Ok(Opening::PasswordRequired(mut prompt)) =
+        open(SEVEN_ZIP_ENCRYPTED, "a.7z", None, &["nope"])
+    else {
+        panic!("the 7z archive must ask for a password");
+    };
+    assert!(!prompt.provide_password("wrong").unwrap());
+    assert!(prompt.provide_password("secret").unwrap());
+    assert_eq!(prompt.into_opened().unwrap().entries.len(), 1);
+}
+
 #[test]
 fn archive_errors_state_what_failed() {
     let io = ArchiveError::from(std::io::Error::other("disk"));
     assert_eq!(io.to_string(), "archive I/O failed: disk");
     let messages = [
-        ArchiveError::Unsupported("RAR").to_string(),
-        ArchiveError::NoImages.to_string(),
-        ArchiveError::EmptyEntry {
-            name: "a".to_owned(),
-        }
-        .to_string(),
-        ArchiveError::EntryTooLarge {
-            name: "a".to_owned(),
-        }
-        .to_string(),
-        ArchiveError::PasswordRequired.to_string(),
-        ArchiveError::InvalidPassword.to_string(),
-        ArchiveError::OutOfRange { index: 3, count: 2 }.to_string(),
+        ArchiveError::from(ImageArchiveError::NoImages).to_string(),
+        ArchiveError::from(ImageArchiveError::EmptyEntry).to_string(),
+        ArchiveError::from(ImageArchiveError::EntryTooLarge).to_string(),
+        ArchiveError::from(ImageArchiveError::PasswordRequired).to_string(),
+        ArchiveError::from(ImageArchiveError::InvalidPassword).to_string(),
+        ArchiveError::from(ImageArchiveError::OutOfRange { index: 3, count: 2 }).to_string(),
         ArchiveError::from(ehviewer_reader::loader::Error::NoPages).to_string(),
     ];
-    assert_eq!(messages[0], "RAR archives are not supported");
-    assert_eq!(messages[6], "image 3 is outside the archive's 2 images");
+    assert_eq!(messages[5], "image 3 is outside the archive's 2 images");
     assert!(messages.iter().all(|message| !message.is_empty()));
 }

@@ -276,3 +276,20 @@ One entry per commit, newest last.
   releases the last reference of an archived gallery. Page files of an archived
   gallery that a reader still held at release stay until then; export and
   metadata reading are synchronous.
+- Archive formats: 7z and RAR in `ehviewer-archive::image_archive`.
+  `ImageArchive` opens a file by content (ZIP, 7z, RAR 4 and 5, TAR, gzip and
+  xz around ZIP or TAR), reports the password state, checks and wipes
+  passwords, lists names, extensions and sizes, flags unsafe paths, sorts
+  naturally on request and decodes a member into a buffer or a writer;
+  `ehviewer-reader`'s `ArchivePageLoader` uses it for every format, RAR and 7z
+  included. RAR runs on `rars` 0.4.8 with the RAR 5 whole-member decode limit
+  at 512 MiB; 7z runs on `sevenz-rust2` 0.21.4 under the ZIP dictionary limits;
+  a 7z member is addressed by its position among the members with a stream.
+  Fixtures (RAR 4 and 5, 7z, TAR, encrypted variants) and `NOTICE.txt` are in
+  `crates/ehviewer-archive/test_data/`; tests also build a stored 7z with
+  directories and a bad checksum. The stale `check_*_coverage.py` references in
+  three crate READMEs name `scripts/check_coverage.py`. Run twice in the main
+  tree: every gate and lane of the README "Checks", 1709 tests; coverage
+  319/319 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs, RAR through `/proc/self/fd` and
+  its extraction thread on a device.
