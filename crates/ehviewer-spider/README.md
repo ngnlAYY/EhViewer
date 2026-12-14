@@ -13,11 +13,13 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - `gallery`: `Gallery`, the list summary and optional detail tags of a gallery.
 - `event`: `Event`, the typed progress values, and `Mode`.
 - `error`: `Error` and `Fatal`.
-- `storage`: the `Directory`, `BlobCache` and `Downloads` traits, the host
+- `storage`: the `Directory` (also opening files for reading and seeking, as
+  `ReadSeek`), `BlobCache` and `Downloads` traits, the host
   `HostDirectory`, `HostDownloads` and the bounded `DiskCache`.
 - `queen`: `Queen`, the page queue, workers and page states.
 - `registry`: `Registry`, one queen per gallery with read and download
-  references.
+  references; `Registry::release` reports whether the last reference ended and
+  the queen stopped.
 - Private: `info` (the metadata file and token map), `den` (where pages
   live), `speed` (low-speed watchdog), `comic` (`ComicInfo.xml`).
 
@@ -42,9 +44,9 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   directory instead of fetching them again.
 - Progress is `Event` values on channels from `Queen::subscribe`; the crate
   holds no global state.
-- Not covered: CBZ archives. `ehviewer-android` implements `Directory` and
-  `Downloads` over the Storage Access Framework and plain paths, with the
-  directory name and artist records in the database.
+- `ehviewer-download` makes the CBZ archives. `ehviewer-android` implements
+  `Directory` and `Downloads` over the Storage Access Framework and plain
+  paths, with the directory name and artist records in the database.
 
 ## Checks
 

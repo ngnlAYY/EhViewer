@@ -1,0 +1,57 @@
+# ehviewer-download
+
+The download manager. It owns the download list and its labels, runs one
+download at a time through the page fetcher, archives finished galleries as CBZ
+and exports them. Notifications and the service lifetime are data a platform
+adapter renders; the crate makes no platform call. Depends on
+`ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage`,
+`ehviewer-preferences`, `ehviewer-spider` and `ehviewer-archive`.
+
+## Modules
+
+- `library`: `Library`, the list in memory and in the database: items,
+  labels (add, rename, delete, move, change), ordering, filtering, removal,
+  metadata read from the stored files and the start-up restore. It implements
+  the spider's `Downloads` trait.
+- `queue`: `Manager` and `Pacing`. Commands: `start_download`,
+  `start_range`, `start_all`, `stop_download`, `stop_range`, `stop_all`,
+  `delete_download`, `delete_range`.
+- `item`: `Item`, one download with its state and progress.
+- `event`: `Event`, the listener events as one typed stream
+  (`Library::subscribe`).
+- `archive`: `archive`, `post_archive`, `export_as_cbz`, `find_archive`.
+- `settings`, `sort_mode`, `filter_mode`: the download settings read from the
+  preferences file and the stored list modes.
+- `location`: `Location`, where download directories live, and
+  `HostLocation` over `std::fs`.
+- `notification`: `Notifier` turns events into notification operations
+  (title, text, progress, actions, slots) and the summary of ended downloads.
+- `service`: `Service` runs the commands a service receives and answers
+  whether the process must stay alive (`Keep`).
+- `clock`: `Clock` and `SystemClock`.
+
+## Behaviour
+
+- A download is `None`, `Waiting`, `Downloading`, `Finished` or `Failed`;
+  the transitions come from `ehviewer_domain::download`. One download runs at
+  a time and the others wait in the order they were started. The worker limit
+  of the fetcher comes from the settings.
+- Each state change is stored in the database and reported as an `Event`.
+  Volatile states found at start-up are reset to `None`.
+- A download runs in download mode of the `Registry`. A finished gallery with
+  `save_as_cbz` is archived first: the archive is written beside its name,
+  validated, then renamed to `<gid>.cbz`; the page files and `.ehviewer` are
+  deleted once the fetcher is released. `ComicInfo.xml` follows the metadata
+  policy.
+- An archived gallery that is started again finishes without a request.
+- A fatal fetcher failure (banned address, exhausted quota, insufficient funds)
+  is an `Event::Fatal` and stops every download.
+- `Service::on_event` and `Service::handle` return the notification
+  operations and `Keep::Hold` while a download runs or waits, else
+  `Keep::Release`; the adapter holds its wake lock exactly while `Hold`.
+
+## Checks
+
+Tests use temporary databases and directories and loopback servers for the
+site and the image hosts. The coverage gate requires 95% line and function
+coverage per source file.

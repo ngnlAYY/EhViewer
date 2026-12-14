@@ -1,0 +1,35 @@
+use std::io::ErrorKind;
+
+use super::{HostLocation, Location};
+
+#[test]
+fn a_directory_is_looked_up_made_and_removed_by_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let location = HostLocation::new(temp.path());
+    assert!(location.directory("a", false).unwrap().is_none());
+    let directory = location.directory("a", true).unwrap().unwrap();
+    directory.write_file("f", b"1").unwrap();
+    assert!(location.directory("a", false).unwrap().is_some());
+    location.remove("a").unwrap();
+    assert!(!temp.path().join("a").exists());
+    location.remove("a").unwrap();
+}
+
+#[test]
+fn a_name_with_several_components_is_refused() {
+    let temp = tempfile::tempdir().unwrap();
+    let location = HostLocation::new(temp.path());
+    for name in ["a/b", "..", "", "/"] {
+        let error = location.directory(name, true).err().unwrap();
+        assert_eq!(error.kind(), ErrorKind::InvalidInput, "{name}");
+        assert!(location.remove(name).is_err());
+    }
+}
+
+#[test]
+fn a_directory_that_cannot_be_removed_is_an_error() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("file"), b"x").unwrap();
+    let location = HostLocation::new(temp.path());
+    assert!(location.remove("file").is_err());
+}

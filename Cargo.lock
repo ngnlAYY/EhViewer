@@ -1323,6 +1323,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ehviewer-download"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-archive",
+ "ehviewer-database",
+ "ehviewer-domain",
+ "ehviewer-engine",
+ "ehviewer-http",
+ "ehviewer-net",
+ "ehviewer-preferences",
+ "ehviewer-spider",
+ "ehviewer-storage",
+ "log",
+ "tempfile",
+ "tokio",
+ "zip",
+]
+
+[[package]]
 name = "ehviewer-engine"
 version = "0.1.0"
 dependencies = [

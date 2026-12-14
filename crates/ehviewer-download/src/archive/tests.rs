@@ -1,0 +1,395 @@
+use std::io::{self, Cursor, Read, Seek, Write};
+use std::sync::Arc;
+
+use ehviewer_domain::comic_info::{ComicInfoTag, ComicInfoTagGroup, ComicInfoTagPower, decode_xml};
+use ehviewer_engine::Engine;
+use ehviewer_http::{Config as HttpConfig, MemoryJar};
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_spider::storage::{HostDirectory, HostDownloads, ReadSeek};
+use ehviewer_spider::{Directory, Gallery};
+use zip::ZipArchive;
+
+use super::{
+    Context, Error, archive, archive_name, export_as_cbz, find_archive, page_files, post_archive,
+};
+use crate::testing::summary;
+
+struct Rig {
+    temp: tempfile::TempDir,
+    directory: Arc<HostDirectory>,
+    downloads: HostDownloads,
+    engine: Engine,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        Self {
+            directory: Arc::new(HostDirectory::new(temp.path())),
+            downloads: HostDownloads::new(temp.path()),
+            engine: Engine::new(
+                HttpConfig::new("141.0.7390.122"),
+                Arc::new(MemoryJar::new()),
+            )
+            .unwrap(),
+            temp,
+        }
+    }
+
+    fn context(&self) -> Context<'_> {
+        Context {
+            engine: &self.engine,
+            site: GallerySite::Public,
+            downloads: &self.downloads,
+        }
+    }
+
+    fn pages(&self, count: usize) {
+        for index in 0..count {
+            self.directory
+                .write_file(
+                    &format!("{:08}.JPG", index + 1),
+                    format!("page-{index}").as_bytes(),
+                )
+                .unwrap();
+        }
+    }
+
+    fn entries(&self, name: &str) -> Vec<(String, Vec<u8>)> {
+        let mut zip =
+            ZipArchive::new(std::fs::File::open(self.temp.path().join(name)).unwrap()).unwrap();
+        (0..zip.len())
+            .map(|index| {
+                let mut entry = zip.by_index(index).unwrap();
+                let mut data = Vec::new();
+                entry.read_to_end(&mut data).unwrap();
+                (entry.name().to_owned(), data)
+            })
+            .collect()
+    }
+}
+
+fn gallery(pages: i32) -> Gallery {
+    let mut gallery = Gallery {
+        summary: summary(42, "Title"),
+        tag_groups: Some(vec![ComicInfoTagGroup {
+            namespace: "artist".to_owned(),
+            tags: vec![ComicInfoTag {
+                text: "someone".to_owned(),
+                power: ComicInfoTagPower::Solid,
+            }],
+        }]),
+    };
+    gallery.summary.page_count = pages;
+    gallery
+}
+
+#[tokio::test]
+async fn pages_and_comic_info_become_a_cbz_beside_them() {
+    let rig = Rig::new();
+    rig.pages(3);
+    let mut gallery = gallery(3);
+    archive(rig.context(), rig.directory.clone(), &mut gallery, 3)
+        .await
+        .unwrap();
+    let entries = rig.entries("42.cbz");
+    let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "00000001.jpg",
+            "00000002.jpg",
+            "00000003.jpg",
+            "ComicInfo.xml"
+        ]
+    );
+    assert_eq!(entries[1].1, b"page-1");
+    let comic = decode_xml(&entries[3].1).unwrap();
+    assert_eq!(
+        (comic.page_count, comic.penciller),
+        (3, Some(vec!["someone".to_owned()]))
+    );
+    assert_eq!(rig.downloads.artists(42), Some(vec!["someone".to_owned()]));
+    assert!(!rig.temp.path().join("42.cbz.tmp").exists());
+    assert_eq!(
+        find_archive(rig.directory.as_ref(), 42).unwrap().as_deref(),
+        Some("42.cbz")
+    );
+}
+
+#[tokio::test]
+async fn an_existing_comic_info_keeps_its_content_and_takes_the_page_count() {
+    let rig = Rig::new();
+    rig.pages(2);
+    rig.directory
+        .write_file(
+            "ComicInfo.xml",
+            b"<ComicInfo><Series>Kept</Series><PageCount>9</PageCount></ComicInfo>",
+        )
+        .unwrap();
+    let mut gallery = gallery(2);
+    archive(rig.context(), rig.directory.clone(), &mut gallery, 2)
+        .await
+        .unwrap();
+    let comic = decode_xml(&rig.entries("42.cbz")[2].1).unwrap();
+    assert_eq!(
+        (comic.series.as_deref(), comic.page_count),
+        (Some("Kept"), 2)
+    );
+    assert_eq!(rig.downloads.artists(42), None);
+
+    let before = rig.directory.read_file("ComicInfo.xml").unwrap();
+    archive(rig.context(), rig.directory.clone(), &mut gallery, 2)
+        .await
+        .unwrap();
+    assert_eq!(rig.directory.read_file("ComicInfo.xml").unwrap(), before);
+}
+
+#[tokio::test]
+async fn a_missing_or_unfinished_page_leaves_no_archive() {
+    let rig = Rig::new();
+    rig.pages(1);
+    rig.directory
+        .write_file("00000002.jpg.tmp", b"half")
+        .unwrap();
+    let mut gallery = gallery(2);
+    let error = archive(rig.context(), rig.directory.clone(), &mut gallery, 2)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::PageMissing(1)));
+    assert!(!rig.temp.path().join("42.cbz").exists());
+    assert!(!rig.temp.path().join("42.cbz.tmp").exists());
+    assert!(
+        matches!(page_files(rig.directory.as_ref(), 1).as_deref(), Ok([name]) if name == "00000001.JPG")
+    );
+}
+
+#[tokio::test]
+async fn an_unusable_page_count_is_refused() {
+    let rig = Rig::new();
+    let mut gallery = gallery(0);
+    for pages in [0, usize::MAX] {
+        let error = archive(rig.context(), rig.directory.clone(), &mut gallery, pages)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, Error::Pages(_)), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn an_archive_that_fails_validation_is_not_kept() {
+    let rig = Rig::new();
+    rig.pages(1);
+    rig.directory.write_file("00000001.JPG", b"").unwrap();
+    let mut gallery = gallery(1);
+    let error = archive(rig.context(), rig.directory.clone(), &mut gallery, 1)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Write(_)), "{error}");
+    assert!(!rig.temp.path().join("42.cbz.tmp").exists());
+    assert!(super::cbz::validate(rig.directory.as_ref(), "00000001.JPG", 1).is_err());
+}
+
+#[test]
+fn archives_are_found_by_either_name() {
+    let rig = Rig::new();
+    assert_eq!(find_archive(rig.directory.as_ref(), 7).unwrap(), None);
+    rig.directory.write_file("7.zip", b"z").unwrap();
+    assert_eq!(
+        find_archive(rig.directory.as_ref(), 7).unwrap().as_deref(),
+        Some("7.zip")
+    );
+    rig.directory.write_file("7.cbz", b"c").unwrap();
+    assert_eq!(
+        find_archive(rig.directory.as_ref(), 7).unwrap().as_deref(),
+        Some("7.cbz")
+    );
+    assert_eq!(archive_name(7), "7.cbz");
+}
+
+#[test]
+fn an_archived_directory_loses_its_pages_and_metadata_file_only() {
+    let rig = Rig::new();
+    rig.pages(2);
+    for name in [
+        "ComicInfo.xml",
+        ".ehviewer",
+        "42.cbz",
+        "00000003.jpg.tmp",
+        "notes.txt",
+        "0000000a.jpg",
+    ] {
+        rig.directory.write_file(name, b"x").unwrap();
+    }
+    assert!(!post_archive(rig.directory.as_ref(), 42, false).unwrap());
+    assert!(!post_archive(rig.directory.as_ref(), 41, true).unwrap());
+    assert!(post_archive(rig.directory.as_ref(), 42, true).unwrap());
+    let mut left = rig.directory.names().unwrap();
+    left.sort();
+    assert_eq!(
+        left,
+        [
+            "00000003.jpg.tmp",
+            "0000000a.jpg",
+            "42.cbz",
+            "ComicInfo.xml",
+            "notes.txt"
+        ]
+    );
+}
+
+#[test]
+fn page_files_are_recognised_by_their_names() {
+    for (name, expected) in [
+        ("00000001.jpg", true),
+        ("12345678.webp", true),
+        ("00000001.a_c", true),
+        ("00000001.jp", false),
+        ("00000001.jpeg2", false),
+        ("0000001.jpg", false),
+        ("000000010.jpg", false),
+        ("0000000a.jpg", false),
+        ("00000001.jpg.tmp", false),
+        ("00000001", false),
+        ("00000001.j-g", false),
+    ] {
+        assert_eq!(super::cbz::is_page_file(name), expected, "{name}");
+    }
+}
+
+/// A directory that lists a crowd of files and holds nothing.
+struct Crowd(usize);
+
+impl Directory for Crowd {
+    fn names(&self) -> io::Result<Vec<String>> {
+        Ok(vec!["x".to_owned(); self.0])
+    }
+    fn exists(&self, _: &str) -> io::Result<bool> {
+        Ok(true)
+    }
+    fn open(&self, _: &str) -> io::Result<Box<dyn Read + Send>> {
+        Err(io::ErrorKind::NotFound.into())
+    }
+    fn open_seekable(&self, _: &str) -> io::Result<Box<dyn ReadSeek>> {
+        Ok(Box::new(Cursor::new(Vec::new())))
+    }
+    fn create(&self, _: &str) -> io::Result<Box<dyn Write + Send>> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+    fn rename(&self, _: &str, _: &str) -> io::Result<()> {
+        Ok(())
+    }
+    fn delete(&self, _: &str) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_crowded_directory_is_not_cleaned_up() {
+    assert!(matches!(
+        post_archive(&Crowd(100_001), 1, true),
+        Err(Error::TooManyFiles)
+    ));
+    assert!(post_archive(&Crowd(100_000), 1, true).unwrap());
+}
+
+#[tokio::test]
+async fn a_directory_that_refuses_files_fails_the_archive() {
+    let rig = Rig::new();
+    let mut gallery = gallery(1);
+    let error = archive(rig.context(), Arc::new(Crowd(0)), &mut gallery, 1)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Io(_)), "{error}");
+    let mut seekable = Crowd(0).open_seekable("x").unwrap();
+    seekable.seek(io::SeekFrom::Start(0)).unwrap();
+}
+
+#[tokio::test]
+async fn an_export_copies_the_archive_or_archives_the_pages_on_the_way() {
+    let rig = Rig::new();
+    rig.pages(2);
+    let mut gallery = gallery(2);
+    let mut out = Vec::new();
+    export_as_cbz(
+        rig.context(),
+        rig.directory.as_ref(),
+        &mut gallery,
+        &mut out,
+    )
+    .await
+    .unwrap();
+    let names: Vec<String> = ZipArchive::new(Cursor::new(out))
+        .unwrap()
+        .file_names()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(names, ["00000001.jpg", "00000002.jpg", "ComicInfo.xml"]);
+
+    rig.directory.write_file("42.cbz", b"the archive").unwrap();
+    let mut copy = Vec::new();
+    export_as_cbz(
+        rig.context(),
+        rig.directory.as_ref(),
+        &mut gallery,
+        &mut copy,
+    )
+    .await
+    .unwrap();
+    assert_eq!(copy, b"the archive");
+}
+
+#[tokio::test]
+async fn an_export_takes_its_page_count_from_comic_info_when_the_gallery_has_none() {
+    let rig = Rig::new();
+    rig.pages(2);
+    rig.directory
+        .write_file(
+            "ComicInfo.xml",
+            b"<ComicInfo><PageCount>2</PageCount></ComicInfo>",
+        )
+        .unwrap();
+    let mut gallery = gallery(0);
+    let mut out = Vec::new();
+    export_as_cbz(
+        rig.context(),
+        rig.directory.as_ref(),
+        &mut gallery,
+        &mut out,
+    )
+    .await
+    .unwrap();
+    assert_eq!(gallery.summary.page_count, 2);
+    assert_eq!(ZipArchive::new(Cursor::new(out)).unwrap().len(), 3);
+
+    rig.directory.delete("ComicInfo.xml").unwrap();
+    let mut empty = Gallery {
+        summary: summary(42, "Title"),
+        tag_groups: None,
+    };
+    empty.summary.page_count = 0;
+    let error = export_as_cbz(
+        rig.context(),
+        rig.directory.as_ref(),
+        &mut empty,
+        &mut Vec::new(),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, Error::Pages(_)), "{error}");
+}
+
+#[test]
+fn every_archive_error_has_a_message() {
+    let errors = [
+        Error::PageMissing(3),
+        Error::Pages(ehviewer_domain::comic_info_policy::Error::InvalidPages),
+        Error::Xml(ehviewer_domain::comic_info::InvalidXml),
+        Error::Write(ehviewer_archive::writer::CbzWriteError::InvalidExpectedImageCount),
+        Error::Validate(ehviewer_archive::CbzValidationError::InvalidExpectedImageCount),
+        Error::from(io::Error::other("disk")),
+        Error::TooManyFiles,
+        Error::Interrupted,
+    ];
+    assert!(errors.iter().all(|error| !error.to_string().is_empty()));
+}

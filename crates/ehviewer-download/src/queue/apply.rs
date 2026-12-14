@@ -1,0 +1,266 @@
+//! Applying a reducer plan: cancelling and completing the running download,
+//! persisting the state changes, reporting them and starting the next
+//! download.
+
+use std::sync::Arc;
+
+use ehviewer_domain::download::progress::{
+    DownloadProgressCommand, DownloadProgressSnapshot, plan_download_progress,
+};
+use ehviewer_domain::download::{DownloadQueueError, DownloadQueuePlan, DownloadState};
+use ehviewer_spider::{Downloads, Gallery, Mode};
+
+use super::commands::Completion;
+use super::{Current, Held, Manager};
+use crate::archive::{self, find_archive};
+use crate::error::Error;
+use crate::event::Event;
+use crate::locks::Locked;
+
+impl Manager {
+    /// Applies `plan` while the caller holds the gate.
+    ///
+    /// A failed database write does not stop the rest of the plan; the first
+    /// failure is returned at the end.
+    pub(super) async fn apply(
+        self: &Arc<Self>,
+        plan: DownloadQueuePlan,
+        completion: Option<Completion>,
+    ) -> Result<(), Error> {
+        let mut deferred = None;
+        if let Some(gallery_id) = plan.cancel_gallery_id {
+            self.detach(gallery_id, true).await?;
+        }
+        let completed = match &completion {
+            Some(result) => Some(self.complete(&plan, result).await?),
+            None => None,
+        };
+        {
+            let mut queue = self.queue.locked();
+            queue.waiting = plan.snapshot.waiting.iter().copied().collect();
+            queue.starting = plan.start_gallery_id.is_some();
+        }
+
+        let mut changed = Vec::new();
+        for change in &plan.changes {
+            let item = {
+                let mut lists = self.library.lists();
+                let item = lists
+                    .items
+                    .iter_mut()
+                    .find(|item| item.gid() == change.gallery_id)
+                    .ok_or(Error::InvalidInput)?;
+                if change.current == DownloadState::Downloading {
+                    let reset =
+                        plan_download_progress(item.progress(), DownloadProgressCommand::Reset);
+                    item.apply(&reset.snapshot);
+                }
+                item.state = change.current;
+                item.clone()
+            };
+            if let Err(error) = self.library.persist(&item) {
+                deferred.get_or_insert(error);
+            }
+            changed.push(item);
+        }
+
+        for item in changed
+            .into_iter()
+            .filter(|item| Some(item.gid()) != plan.start_gallery_id)
+        {
+            if Some(item.gid()) == plan.cancel_gallery_id {
+                self.library.emit(&Event::Cancelled(item.clone()));
+            }
+            if completed == Some(item.gid()) {
+                self.library.emit(&Event::Finished(item.clone()));
+            }
+            self.library.emit(&Event::Changed(item));
+        }
+
+        if let Some(gallery_id) = plan.start_gallery_id {
+            self.start(gallery_id)?;
+        }
+        deferred.map_or(Ok(()), Err)
+    }
+
+    /// Ends the running download with `result`: its counters and state are
+    /// the finished ones and its worker is released. Returns its gallery.
+    async fn complete(
+        self: &Arc<Self>,
+        plan: &DownloadQueuePlan,
+        result: &Completion,
+    ) -> Result<i64, Error> {
+        let gallery_id = result.gallery_id;
+        let item = self.library.item(gallery_id).ok_or(Error::InvalidInput)?;
+        let finished = plan_download_progress(
+            item.progress(),
+            DownloadProgressCommand::Finish {
+                finished: result.finished,
+                downloaded: result.downloaded,
+                total: result.total,
+                failed: result.failed,
+            },
+        )
+        .snapshot;
+        let expected = plan
+            .snapshot
+            .entries
+            .iter()
+            .find(|entry| entry.gallery_id == gallery_id)
+            .map(|entry| entry.state);
+        if expected != Some(finished.state) {
+            return Err(Error::InvalidInput);
+        }
+        self.detach(gallery_id, false).await?;
+        self.take_progress(gallery_id, &finished);
+        Ok(gallery_id)
+    }
+
+    fn take_progress(&self, gallery_id: i64, snapshot: &DownloadProgressSnapshot) {
+        if let Some(item) = self
+            .library
+            .lists()
+            .items
+            .iter_mut()
+            .find(|item| item.gid() == gallery_id)
+        {
+            item.apply(snapshot);
+        }
+    }
+
+    /// Lets go of the running download `expected`: its worker stops (unless it
+    /// is the caller) and its queen reference is released.
+    async fn detach(&self, expected: i64, abort: bool) -> Result<(), Error> {
+        let current = {
+            let mut queue = self.queue.locked();
+            let running = queue.current.as_ref().map(|current| current.gallery_id);
+            if running != Some(expected) {
+                return Err(Error::Queue(DownloadQueueError::FinishNotCurrent {
+                    gallery_id: expected,
+                    current: running,
+                }));
+            }
+            queue.current.take()
+        };
+        let Some(Current { task, held, .. }) = current else {
+            return Ok(());
+        };
+        if abort && let Some(task) = task {
+            task.abort();
+        }
+        if let Some(held) = held {
+            self.release(held).await;
+        }
+        Ok(())
+    }
+
+    /// Gives the queen reference back; when that stops the queen, an archived
+    /// gallery loses its page files.
+    async fn release(&self, held: Held) {
+        match self.registry.release(&held.queen, Mode::Download).await {
+            Ok(true) => {
+                let gallery = held.queen.gallery();
+                let cleaned = Downloads::directory(self.library.as_ref(), &gallery.summary, false)
+                    .map_err(archive::Error::Io)
+                    .and_then(|directory| {
+                        directory.map_or(Ok(false), |directory| {
+                            archive::post_archive(
+                                directory.as_ref(),
+                                gallery.summary.gallery_id,
+                                held.save_as_cbz,
+                            )
+                        })
+                    });
+                if let Err(error) = cleaned {
+                    log::warn!("archived pages not cleaned up: {error}");
+                }
+            }
+            Ok(false) => {}
+            Err(error) => log::warn!("download reference not released: {error}"),
+        }
+    }
+
+    /// Starts the download of `gallery_id`, which the plan made the running
+    /// one.
+    fn start(self: &Arc<Self>, gallery_id: i64) -> Result<(), Error> {
+        let item = self.library.item(gallery_id).ok_or(Error::InvalidInput)?;
+        let token = {
+            let mut queue = self.queue.locked();
+            queue.tokens += 1;
+            let token = queue.tokens;
+            queue.starting = false;
+            queue.current = Some(Current {
+                gallery_id,
+                token,
+                task: None,
+                held: None,
+            });
+            token
+        };
+        let archived = self
+            .library
+            .directory_of(&item)
+            .ok()
+            .flatten()
+            .is_some_and(|directory| {
+                find_archive(directory.as_ref(), gallery_id).is_ok_and(|found| found.is_some())
+            });
+        if archived {
+            self.library.emit(&Event::Changed(item.clone()));
+            let pages = item.gallery.pages;
+            self.settle(token, move |manager| async move {
+                let _ = manager.finish(token, pages, pages, pages, false).await;
+            });
+            return Ok(());
+        }
+        let save_as_cbz = self.library.settings()?.save_as_cbz;
+        let gallery = Gallery {
+            summary: item.summary(),
+            tag_groups: None,
+        };
+        match self.registry.obtain(gallery, Mode::Download) {
+            Ok(queen) => {
+                let events = queen.subscribe();
+                let worker = Arc::clone(self);
+                let followed = Arc::clone(&queen);
+                let task = tokio::spawn(async move {
+                    worker
+                        .work(token, gallery_id, followed, events, save_as_cbz)
+                        .await;
+                });
+                if let Some(current) = self.queue.locked().current.as_mut() {
+                    current.task = Some(task);
+                    current.held = Some(Held { queen, save_as_cbz });
+                }
+            }
+            Err(error) => {
+                log::warn!("download not started: {error}");
+                let total = item.gallery.pages.max(0);
+                self.settle(token, move |manager| async move {
+                    let _ = manager.finish(token, 0, 0, total, true).await;
+                });
+            }
+        }
+        self.library.emit(&Event::Started(item.clone()));
+        self.library.emit(&Event::Changed(item));
+        Ok(())
+    }
+
+    /// Runs `work` as the task of run `token`.
+    fn settle<F, Fut>(self: &Arc<Self>, token: u64, work: F)
+    where
+        F: FnOnce(Arc<Self>) -> Fut,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let task = tokio::spawn(work(Arc::clone(self)));
+        if let Some(current) = self
+            .queue
+            .locked()
+            .current
+            .as_mut()
+            .filter(|current| current.token == token)
+        {
+            current.task = Some(task);
+        }
+    }
+}

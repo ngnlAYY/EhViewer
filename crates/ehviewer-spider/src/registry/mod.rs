@@ -48,11 +48,12 @@ impl Registry {
     }
 
     /// Gives back a reference taken with [`Registry::obtain`]. The last
-    /// reference stops the queen; a later `obtain` makes a new one.
+    /// reference stops the queen; a later `obtain` makes a new one. The
+    /// result tells whether the queen was stopped.
     ///
     /// # Errors
     /// [`Error::NotHeld`] when the queen holds no reference of `mode`.
-    pub async fn release(&self, queen: &Arc<Queen>, mode: Mode) -> Result<(), Error> {
+    pub async fn release(&self, queen: &Arc<Queen>, mode: Mode) -> Result<bool, Error> {
         if queen.release(mode)? {
             let gid = queen.gallery().summary.gallery_id;
             {
@@ -65,10 +66,11 @@ impl Registry {
                 }
             }
             queen.stop().await;
+            Ok(true)
         } else {
             let updating = Arc::clone(queen);
             tokio::spawn(async move { updating.update_mode().await });
+            Ok(false)
         }
-        Ok(())
     }
 }

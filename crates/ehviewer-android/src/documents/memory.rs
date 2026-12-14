@@ -1,9 +1,11 @@
 //! A [`DocumentStore`] in memory with switchable failures, for the tests.
 
 use std::collections::HashMap;
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+
+use ehviewer_spider::storage::ReadSeek;
 
 use super::{DocumentStore, Entry, Kind, locked};
 
@@ -193,7 +195,7 @@ impl DocumentStore for MemoryStore {
         Ok(())
     }
 
-    fn reader(&self, document: &str) -> io::Result<Box<dyn Read + Send>> {
+    fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>> {
         let data = self.node_data(document)?;
         let bytes = locked(&data).clone();
         Ok(Box::new(Cursor::new(bytes)))

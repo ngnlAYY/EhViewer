@@ -1,0 +1,278 @@
+//! Starting, stopping and deleting downloads.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use ehviewer_domain::download::DownloadState;
+use ehviewer_download::Event;
+use ehviewer_spider::Fatal;
+
+use crate::rig::{Rig, ended, gallery, story, until};
+use crate::server::Reply;
+use crate::site::{GID, OTHER, Site, page_markup};
+
+/// A site whose images of gallery `stalled` never arrive.
+fn stalled(pages: usize, stalled: i64) -> Site {
+    let mut site = Site::new(pages);
+    site.image = Arc::new(move |index, request| {
+        if request.path().contains(&format!("/img/{stalled}/")) {
+            Reply::ok(crate::site::image_bytes(index)).stalling_after(0)
+        } else {
+            Reply::ok(crate::site::image_bytes(index))
+        }
+    });
+    site
+}
+
+async fn running(rig: &Rig, gallery_id: i64) {
+    let wait = async {
+        while rig.manager.current() != Some(gallery_id) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), wait)
+        .await
+        .expect("running");
+}
+
+#[tokio::test]
+async fn a_download_runs_to_completion_and_is_recorded() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 3), None)
+        .await
+        .expect("start");
+    assert_eq!(
+        story(&mut events, GID).await.first().map(String::as_str),
+        Some("started:42")
+    );
+    rig.idle().await;
+    let item = rig.library.item(GID).expect("item");
+    assert_eq!(item.state, DownloadState::Finished);
+    assert_eq!((item.finished, item.downloaded, item.total), (3, 3, 3));
+    let rows = rig.stored();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].download.state, 3);
+    assert!(rig.dir(GID).join("00000001.jpg").exists());
+    assert!(rig.dir(GID).join("ComicInfo.xml").exists());
+}
+
+#[tokio::test]
+async fn downloads_run_one_at_a_time_in_order() {
+    let mut site = Site::new(2);
+    site.image = Arc::new(|index, _| {
+        Reply::ok(crate::site::image_bytes(index)).after(Duration::from_millis(150))
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("first");
+    rig.manager
+        .start_download(&gallery(OTHER, 2), None)
+        .await
+        .expect("second");
+    assert_eq!(rig.manager.current(), Some(GID));
+    assert_eq!(rig.manager.waiting(), vec![OTHER]);
+    assert_eq!(rig.library.state(OTHER), DownloadState::Waiting);
+    ended(&mut events, GID).await;
+    let second = ended(&mut events, OTHER).await;
+    assert_eq!(second.state, DownloadState::Finished);
+    rig.idle().await;
+}
+
+#[tokio::test]
+async fn stopping_a_running_download_cancels_it_and_starts_the_next() {
+    let rig = Rig::new(&stalled(2, GID)).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("first");
+    rig.manager
+        .start_download(&gallery(OTHER, 2), None)
+        .await
+        .expect("second");
+    running(&rig, GID).await;
+    rig.manager.stop_download(GID).await.expect("stop");
+    until(&mut events, |event| {
+        matches!(event, Event::Cancelled(item) if item.gid() == GID).then_some(())
+    })
+    .await;
+    assert_eq!(rig.library.state(GID), DownloadState::None);
+    ended(&mut events, OTHER).await;
+    rig.idle().await;
+}
+
+#[tokio::test]
+async fn stopping_all_clears_the_queue_and_start_all_resumes_it() {
+    let rig = Rig::new(&stalled(2, GID)).await;
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("first");
+    rig.manager
+        .start_download(&gallery(OTHER, 2), None)
+        .await
+        .expect("second");
+    running(&rig, GID).await;
+    rig.manager.stop_all().await.expect("stop all");
+    assert!(rig.manager.is_idle());
+    assert_eq!(rig.library.state(GID), DownloadState::None);
+    assert_eq!(rig.library.state(OTHER), DownloadState::None);
+    rig.manager.stop_range(&[]).await.expect("nothing");
+    rig.manager.start_range(&[GID, OTHER]).await.expect("range");
+    running(&rig, GID).await;
+    assert_eq!(rig.manager.waiting(), vec![OTHER]);
+    rig.manager
+        .stop_range(&[OTHER])
+        .await
+        .expect("stop waiting");
+    assert!(rig.manager.waiting().is_empty());
+    assert_eq!(rig.library.state(OTHER), DownloadState::None);
+    rig.manager.start_all().await.expect("all");
+    assert_eq!(rig.manager.waiting(), vec![OTHER]);
+    rig.manager.stop_all().await.expect("stop all");
+}
+
+#[tokio::test]
+async fn deleting_removes_the_row_and_optionally_the_files() {
+    let rig = Rig::new(&Site::new(2)).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("first");
+    rig.manager
+        .start_download(&gallery(OTHER, 2), None)
+        .await
+        .expect("second");
+    ended(&mut events, OTHER).await;
+    rig.idle().await;
+    rig.manager
+        .delete_download(GID, true)
+        .await
+        .expect("delete");
+    assert!(!rig.library.contains(GID));
+    assert!(!rig.dir(GID).exists());
+    rig.manager
+        .delete_range(&[OTHER])
+        .await
+        .expect("delete range");
+    assert!(rig.dir(OTHER).exists());
+    assert!(rig.stored().is_empty());
+    until(&mut events, |event| {
+        matches!(event, Event::Removed(_)).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn deleting_a_running_download_stops_it_first() {
+    let rig = Rig::new(&stalled(2, GID)).await;
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    running(&rig, GID).await;
+    rig.manager
+        .delete_download(GID, true)
+        .await
+        .expect("delete");
+    assert!(rig.manager.is_idle());
+    assert!(!rig.library.contains(GID));
+}
+
+#[tokio::test]
+async fn a_failed_page_fails_the_download_until_it_is_started_again() {
+    let broken = Arc::new(AtomicBool::new(true));
+    let mut site = Site::new(2);
+    let flag = Arc::clone(&broken);
+    site.image = Arc::new(move |index, _| {
+        if index == 1 && flag.load(Ordering::SeqCst) {
+            Reply::status(500, "")
+        } else {
+            Reply::ok(crate::site::image_bytes(index))
+        }
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    let item = ended(&mut events, GID).await;
+    assert_eq!(item.state, DownloadState::Failed);
+    rig.idle().await;
+    broken.store(false, Ordering::SeqCst);
+    rig.manager.start_all().await.expect("retry");
+    let item = ended(&mut events, GID).await;
+    assert_eq!(item.state, DownloadState::Finished);
+    rig.idle().await;
+}
+
+#[tokio::test]
+async fn a_gallery_without_pages_fails() {
+    let mut site = Site::new(0);
+    site.previews = Arc::new(|_, _| Reply::status(500, ""));
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 0), None)
+        .await
+        .expect("start");
+    let item = ended(&mut events, GID).await;
+    assert_eq!(item.state, DownloadState::Failed);
+    rig.idle().await;
+}
+
+#[tokio::test]
+async fn an_exhausted_quota_stops_every_download() {
+    let mut site = Site::new(2);
+    site.page = Arc::new(|index, _| Reply::ok(page_markup(index, "https://ehgt.org/g/509.gif")));
+    site.api = Arc::new(|index, _| {
+        Reply::ok(crate::site::api_markup(index, "https://ehgt.org/g/509.gif"))
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    let fatal = until(&mut events, |event| match event {
+        Event::Fatal(fatal) => Some(fatal.clone()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(fatal, Fatal::QuotaExceeded);
+    let wait = async {
+        while rig.library.state(GID) != DownloadState::None {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), wait)
+        .await
+        .expect("stopped");
+    rig.idle().await;
+}
+
+#[tokio::test]
+async fn labels_move_downloads_between_lists() {
+    let rig = Rig::new(&Site::new(1)).await;
+    rig.library.add_label(Some("Keep")).expect("label");
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 1), Some("Keep"))
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    assert_eq!(
+        rig.library.item(GID).expect("item").label.as_deref(),
+        Some("Keep")
+    );
+    assert_eq!(rig.stored()[0].download.label.as_deref(), Some("Keep"));
+}

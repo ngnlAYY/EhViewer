@@ -13,7 +13,9 @@ mod mime;
 #[cfg(test)]
 pub(crate) mod memory;
 
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
+
+use ehviewer_spider::storage::ReadSeek;
 
 pub use directory::DocumentDirectory;
 pub use downloads::{DocumentDownloads, DownloadRecords};
@@ -80,11 +82,11 @@ pub trait DocumentStore: Send + Sync {
     /// Any failure to delete.
     fn delete(&self, document: &str) -> io::Result<()>;
 
-    /// Opens a file for reading.
+    /// Opens a file for reading with random access.
     ///
     /// # Errors
     /// Any failure to open.
-    fn reader(&self, document: &str) -> io::Result<Box<dyn Read + Send>>;
+    fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>>;
 
     /// Opens a file for writing; the content is replaced.
     ///

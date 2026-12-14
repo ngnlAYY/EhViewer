@@ -9,6 +9,7 @@ use std::time::Duration;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::event::PageState;
+use ehviewer_spider::storage::ReadSeek;
 use ehviewer_spider::{Directory, Downloads, Event, Fatal, Queen};
 use sha1::{Digest, Sha1};
 
@@ -263,6 +264,10 @@ impl Directory for Hollow {
     }
 
     fn open(&self, _: &str) -> io::Result<Box<dyn Read + Send>> {
+        Err(io::ErrorKind::NotFound.into())
+    }
+
+    fn open_seekable(&self, _: &str) -> io::Result<Box<dyn ReadSeek>> {
         Err(io::ErrorKind::NotFound.into())
     }
 

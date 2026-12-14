@@ -1,8 +1,10 @@
 //! The file system as a [`DocumentStore`], for plain paths.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::Path;
+
+use ehviewer_spider::storage::ReadSeek;
 
 use super::{DocumentStore, Entry, Kind, check_name};
 
@@ -64,7 +66,7 @@ impl DocumentStore for FileStore {
         }
     }
 
-    fn reader(&self, document: &str) -> io::Result<Box<dyn Read + Send>> {
+    fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>> {
         Ok(Box::new(File::open(document)?))
     }
 

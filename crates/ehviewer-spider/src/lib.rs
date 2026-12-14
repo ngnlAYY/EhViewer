@@ -41,4 +41,4 @@ pub use event::{Event, Mode};
 pub use gallery::Gallery;
 pub use queen::Queen;
 pub use registry::Registry;
-pub use storage::{Blob, BlobCache, Directory, Downloads};
+pub use storage::{Blob, BlobCache, Directory, Downloads, ReadSeek};

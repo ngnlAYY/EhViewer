@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 
-use ehviewer_spider::storage::Directory;
+use ehviewer_spider::storage::{Directory, ReadSeek};
 
 use super::{DocumentStore, Entry, Kind, check_name, locked, mime_type};
 
@@ -109,6 +109,10 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
     }
 
     fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>> {
+        Ok(Box::new(self.open_seekable(name)?))
+    }
+
+    fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>> {
         let entry = self.require(name)?;
         self.store.reader(&entry.id).map_err(|e| self.gone(name, e))
     }

@@ -1,0 +1,297 @@
+use ehviewer_domain::download::DownloadState;
+use ehviewer_spider::Fatal;
+
+use super::{
+    Action, CHANNEL, Category, Icon, Importance, Intent, Notifier, Operation, POST_INTERVAL,
+    Progress, Slot, Style, Text,
+};
+use crate::event::Event;
+use crate::item::Item;
+use crate::testing::summary;
+
+fn item(gid: i64, title: &str, state: DownloadState) -> Item {
+    let mut item = Item::new(&summary(gid, title), format!("{gid}"), None, 0);
+    item.state = state;
+    item
+}
+
+fn last(operations: &[Operation]) -> &super::Notification {
+    match operations.last() {
+        Some(Operation::Notify(notification) | Operation::Foreground(notification)) => notification,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_channel_and_slots_are_fixed() {
+    assert_eq!(CHANNEL.id_suffix, "download");
+    assert_eq!(CHANNEL.importance, Importance::Low);
+    assert_eq!(CHANNEL.name, Text::DownloadService);
+    assert_eq!(
+        [Slot::Downloading, Slot::Downloaded, Slot::Fatal].map(Slot::id),
+        [1, 2, 3]
+    );
+    assert_eq!(POST_INTERVAL.as_secs(), 1);
+}
+
+#[test]
+fn the_service_starts_in_the_foreground_with_its_own_name() {
+    let mut notifier = Notifier::default();
+    let Operation::Foreground(notification) = notifier.created() else {
+        panic!("not a foreground operation");
+    };
+    assert_eq!(notification.title, Some(Text::DownloadService));
+    assert_eq!(notification.text, None);
+    assert_eq!(
+        notification.progress,
+        Some(Progress {
+            max: 0,
+            current: 0,
+            indeterminate: true
+        })
+    );
+    assert!(notification.ongoing && !notification.auto_cancel && !notification.show_time);
+    assert_eq!(notification.category, Category::Progress);
+    assert_eq!(notification.icon, Icon::Downloading);
+    assert_eq!(
+        notification.actions,
+        [Action {
+            text: Text::StopAll,
+            intent: Intent::StopAll
+        }]
+    );
+}
+
+#[test]
+fn a_started_download_names_itself_and_opens_its_screen() {
+    let mut notifier = Notifier::new();
+    let started = item(7, "Seven", DownloadState::Downloading);
+    let operations = notifier.handle(&Event::Started(started), false);
+    let notification = last(&operations);
+    assert!(matches!(operations[0], Operation::Foreground(_)));
+    assert_eq!(notification.title, Some(Text::Verbatim("Seven".to_owned())));
+    assert_eq!(notification.sub_text, None);
+    assert_eq!(
+        notification.content,
+        Some(Intent::OpenDownloads {
+            gallery_id: Some(7),
+            clear: false
+        })
+    );
+    assert!(
+        notification
+            .progress
+            .is_some_and(|progress| progress.indeterminate)
+    );
+}
+
+#[test]
+fn progress_shows_speed_remaining_time_and_pages() {
+    let mut notifier = Notifier::new();
+    let mut running = item(7, "Seven", DownloadState::Downloading);
+    running.gallery.title_jpn = Some("七".to_owned());
+    running.speed = -1;
+    running.remaining = -1;
+    running.finished = -1;
+    running.total = -1;
+    let operations = notifier.handle(&Event::Progress(running.clone()), true);
+    let notification = last(&operations);
+    assert_eq!(notification.title, Some(Text::Verbatim("七".to_owned())));
+    assert_eq!(
+        notification.text,
+        Some(Text::Speed {
+            bytes_per_second: 0
+        })
+    );
+    assert_eq!(
+        notification.style,
+        Style::BigText(Text::Speed {
+            bytes_per_second: 0
+        })
+    );
+    assert_eq!(notification.sub_text, None);
+
+    running.speed = 2048;
+    running.remaining = 5000;
+    running.finished = 1;
+    running.total = 3;
+    let operations = notifier.handle(&Event::Progress(running), false);
+    let notification = last(&operations);
+    assert_eq!(
+        notification.text,
+        Some(Text::SpeedRemaining {
+            bytes_per_second: 2048,
+            remaining_milliseconds: 5000
+        })
+    );
+    assert_eq!(notification.sub_text.as_deref(), Some("1/3"));
+    assert_eq!(
+        notification.progress,
+        Some(Progress {
+            max: 3,
+            current: 1,
+            indeterminate: false
+        })
+    );
+}
+
+#[test]
+fn a_cancelled_download_removes_the_progress_notification() {
+    let mut notifier = Notifier::new();
+    let stopped = item(7, "Seven", DownloadState::None);
+    assert_eq!(
+        notifier.handle(&Event::Cancelled(stopped.clone()), false),
+        [Operation::Cancel(Slot::Downloading)]
+    );
+    assert!(
+        notifier
+            .handle(&Event::Changed(stopped.clone()), false)
+            .is_empty()
+    );
+    assert!(notifier.handle(&Event::Removed(stopped), false).is_empty());
+}
+
+#[test]
+fn one_finished_download_is_a_line_and_one_failed_download_too() {
+    let mut notifier = Notifier::new();
+    let operations = notifier.handle(
+        &Event::Finished(item(2, "Two", DownloadState::Finished)),
+        false,
+    );
+    assert_eq!(operations[0], Operation::Cancel(Slot::Downloading));
+    let done = last(&operations);
+    assert_eq!(done.slot, Slot::Downloaded);
+    assert_eq!(done.text, Some(Text::LineSucceeded("Two".to_owned())));
+    assert_eq!(done.style, Style::Plain);
+    assert_eq!(done.number, Some(1));
+    assert_eq!(done.delete, Some(Intent::Clear));
+    assert_eq!(
+        done.content,
+        Some(Intent::OpenDownloads {
+            gallery_id: None,
+            clear: true
+        })
+    );
+    assert!(done.show_time && done.auto_cancel && !done.ongoing);
+
+    notifier.clear();
+    assert_eq!(notifier.summary().downloaded(), 0);
+    let operations = notifier.handle(
+        &Event::Finished(item(3, "Three", DownloadState::Failed)),
+        false,
+    );
+    assert_eq!(
+        last(&operations).text,
+        Some(Text::LineFailed("Three".to_owned()))
+    );
+}
+
+#[test]
+fn several_ended_downloads_are_counted_and_listed_by_gallery() {
+    let mut notifier = Notifier::new();
+    notifier.handle(
+        &Event::Finished(item(5, "Five", DownloadState::Finished)),
+        false,
+    );
+    let operations = notifier.handle(
+        &Event::Finished(item(2, "Two", DownloadState::Finished)),
+        false,
+    );
+    let done = last(&operations);
+    assert_eq!(done.text, Some(Text::AllSucceeded(2)));
+    assert_eq!(
+        done.style,
+        Style::Inbox {
+            title: Text::DownloadsDone,
+            lines: vec![
+                Text::LineSucceeded("Two".to_owned()),
+                Text::LineSucceeded("Five".to_owned()),
+            ],
+        }
+    );
+
+    let operations = notifier.handle(
+        &Event::Finished(item(9, "Nine", DownloadState::Failed)),
+        false,
+    );
+    let done = last(&operations);
+    assert_eq!(
+        done.text,
+        Some(Text::Mixed {
+            finished: 2,
+            failed: 1
+        })
+    );
+    assert_eq!(done.number, Some(3));
+
+    // A retry that ends differently replaces the earlier end.
+    let operations = notifier.handle(
+        &Event::Finished(item(9, "Nine", DownloadState::Finished)),
+        false,
+    );
+    assert_eq!(last(&operations).text, Some(Text::AllSucceeded(3)));
+    assert_eq!(
+        (notifier.summary().finished(), notifier.summary().failed()),
+        (3, 0)
+    );
+    notifier.handle(
+        &Event::Finished(item(2, "Two", DownloadState::Failed)),
+        false,
+    );
+    let operations = notifier.handle(
+        &Event::Finished(item(5, "Five", DownloadState::Failed)),
+        false,
+    );
+    assert_eq!(
+        last(&operations).text,
+        Some(Text::Mixed {
+            finished: 1,
+            failed: 2
+        })
+    );
+
+    let mut failures = Notifier::new();
+    failures.handle(
+        &Event::Finished(item(1, "One", DownloadState::Failed)),
+        false,
+    );
+    let operations = failures.handle(
+        &Event::Finished(item(2, "Two", DownloadState::Failed)),
+        false,
+    );
+    assert_eq!(last(&operations).text, Some(Text::AllFailed(2)));
+}
+
+#[test]
+fn a_fatal_failure_explains_itself() {
+    let mut notifier = Notifier::new();
+    let cases = [
+        (
+            Fatal::IpBanned("banned until".to_owned()),
+            Text::IpBanned,
+            Text::Verbatim("banned until".to_owned()),
+        ),
+        (
+            Fatal::InsufficientGp,
+            Text::InsufficientFunds,
+            Text::Verbatim("Insufficient GP to download original images".to_owned()),
+        ),
+        (
+            Fatal::QuotaExceeded,
+            Text::QuotaExceeded,
+            Text::QuotaExceededText,
+        ),
+    ];
+    for (fatal, title, text) in cases {
+        let operations = notifier.handle(&Event::Fatal(fatal), false);
+        let notification = last(&operations);
+        assert!(matches!(operations[0], Operation::Notify(_)));
+        assert_eq!(notification.slot, Slot::Fatal);
+        assert_eq!(notification.title, Some(title));
+        assert_eq!(notification.text, Some(text.clone()));
+        assert_eq!(notification.style, Style::BigText(text));
+        assert!(notification.show_time && notification.auto_cancel);
+        assert_eq!(notification.category, Category::Error);
+        assert_eq!(notification.icon, Icon::Warning);
+    }
+}

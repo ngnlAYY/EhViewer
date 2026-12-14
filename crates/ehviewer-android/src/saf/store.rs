@@ -1,9 +1,10 @@
 //! `DocumentsContract` and `ContentResolver` as a [`DocumentStore`].
 
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::{FromRawFd, RawFd};
 
+use ehviewer_spider::storage::ReadSeek;
 use jni::objects::{JObject, JObjectArray, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
@@ -291,7 +292,7 @@ impl DocumentStore for ContentStore {
         }
     }
 
-    fn reader(&self, document: &str) -> io::Result<Box<dyn Read + Send>> {
+    fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>> {
         Ok(Box::new(self.open(document, "r")?))
     }
 

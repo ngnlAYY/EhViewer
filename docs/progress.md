@@ -247,3 +247,32 @@ One entry per commit, newest last.
   287/287 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
   the x86_64 and armeabi-v7a APKs, device runs. Not supported: RAR and 7z
   archives (the archive crate has no reader for them), AVIF and HEIC images.
+- N2 slice 6: download manager (`ehviewer-download`). `Library` holds the
+  download list and labels in memory and in the database (ordering, filters,
+  label operations, removal, metadata read from the stored files, start-up
+  restore) and implements the spider's `Downloads`. `Manager` runs one download
+  at a time through the `Registry` in download mode: the states none, waiting,
+  downloading, finished and failed with the domain transitions, start, stop,
+  start-all, stop-all and delete with and without files, the worker limit from
+  the settings, speed and progress aggregation, and the listener events as a
+  typed `Event` stream. `archive` writes validated CBZ archives with
+  `ComicInfo.xml` per the policy, removes the page files afterwards and exports
+  galleries. `Notifier` and `Service` give the notification content (title,
+  text, progress, actions) and the keep-alive decision as data. The spider
+  gains `Directory::open_seekable` (`ReadSeek`), `Registry::release` returning
+  whether the queen stopped, and a public `Gallery::comic_source`. Tests use
+  temporary databases and directories and loopback servers. Run twice in the
+  main tree: every gate and lane of the README "Checks", 1687 tests; coverage
+  315/315 sources at 95% or more; arm64 APK built, not installed. The Android
+  document adapter implements `Directory::open_seekable` with seekable
+  `DocumentStore` readers. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs. The Android service adapter must: run a foreground service that holds a
+  wake lock exactly while `Keep::Hold`; map notification and screen intents to
+  `service::Command`; post `Notification` operations at most once per
+  `POST_INTERVAL` per slot, under `CHANNEL`, with the notification permission;
+  render `Text`, speeds and intervals in the user's language; restart the
+  service after the system kills it; implement `Location` over the SAF adapter
+  of `ehviewer-android`; and call `archive::post_archive` when a reader
+  releases the last reference of an archived gallery. Page files of an archived
+  gallery that a reader still held at release stay until then; export and
+  metadata reading are synchronous.

@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use crate::storage::{Directory, Downloads, HostDirectory, HostDownloads};
 use crate::testing::summary;
@@ -25,6 +25,20 @@ fn a_directory_creates_lists_reads_renames_and_deletes_files() {
     directory.delete("b.txt").unwrap();
     directory.delete("b.txt").unwrap();
     assert!(directory.names().unwrap().is_empty());
+}
+
+#[test]
+fn a_seekable_file_repositions_and_a_missing_one_does_not_open() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = HostDirectory::new(temp.path());
+    directory.write_file("a.txt", b"hello").unwrap();
+    let mut file = directory.open_seekable("a.txt").unwrap();
+    file.seek(SeekFrom::Start(3)).unwrap();
+    let mut rest = String::new();
+    file.read_to_string(&mut rest).unwrap();
+    assert_eq!(rest, "lo");
+    let error = directory.open_seekable("missing").err().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }
 
 #[test]

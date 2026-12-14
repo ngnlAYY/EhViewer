@@ -1,0 +1,231 @@
+//! The download list and the download labels, in memory and in the database.
+//!
+//! A [`Library`] holds every download and label the user sees. Its operations
+//! write the database first and change the lists afterwards, so a failed write
+//! leaves both as they were. It implements the spider's [`ehviewer_spider::Downloads`] over the
+//! download [`Location`]: the directory of a gallery is named `<gid>-<title>`
+//! (made safe for FAT) when it is first needed and the name is stored.
+//!
+//! - `labels`: adding, renaming, deleting, moving and assigning labels.
+//! - `ordering`: sorting, inserting and filtering the list.
+//! - `metadata`: filling missing pages, tags and artists from the files of the
+//!   download directories.
+//! - `removal`: removing downloads and their files.
+
+mod labels;
+mod metadata;
+mod ordering;
+mod records;
+mod removal;
+
+use std::sync::{Arc, Mutex};
+
+use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::download_startup::normalize_state;
+use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_storage::downloads::{self, DownloadInfo};
+use ehviewer_storage::lists::{self, DownloadLabel};
+use ehviewer_storage::writer::Writer;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::clock::Clock;
+use crate::error::Error;
+use crate::event::{Event, Events};
+use crate::item::Item;
+use crate::location::Location;
+use crate::locks::Locked;
+use crate::settings::Settings;
+
+/// The lists a library keeps in memory.
+pub(crate) struct Lists {
+    /// Every download, in display order.
+    pub(crate) items: Vec<Item>,
+    /// Every label, in position order.
+    pub(crate) labels: Vec<DownloadLabel>,
+}
+
+/// The download list and labels.
+pub struct Library {
+    database: Mutex<Writer>,
+    location: Arc<dyn Location>,
+    clock: Arc<dyn Clock>,
+    preferences: Mutex<PreferencesFile>,
+    lists: Mutex<Lists>,
+    events: Events,
+}
+
+impl Library {
+    /// Loads the downloads and labels of the database behind `database`.
+    ///
+    /// Waiting and downloading states do not survive a restart: they become
+    /// "none" in the list and in the database.
+    ///
+    /// # Errors
+    /// The error of the database read or write.
+    pub fn open(
+        mut database: Writer,
+        location: Arc<dyn Location>,
+        preferences: PreferencesFile,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Arc<Self>, Error> {
+        let mut rows = downloads::download_infos(&database)?;
+        let labels = lists::download_labels(&database)?;
+        let mut restored = Vec::new();
+        for row in &mut rows {
+            let state = normalize_state(row.download.state);
+            if state != row.download.state {
+                row.download.state = state;
+                restored.push(row.download.clone());
+            }
+        }
+        if !restored.is_empty() {
+            downloads::update_downloads(&mut database, &restored)?;
+        }
+        Ok(Arc::new(Self {
+            database: Mutex::new(database),
+            location,
+            clock,
+            preferences: Mutex::new(preferences),
+            lists: Mutex::new(Lists {
+                items: rows.into_iter().map(Item::from_row).collect(),
+                labels,
+            }),
+            events: Events::default(),
+        }))
+    }
+
+    /// The download settings.
+    ///
+    /// # Errors
+    /// The error of reading the settings file or of a stored value.
+    pub fn settings(&self) -> Result<Settings, Error> {
+        let mut file = self.preferences.locked();
+        Settings::from_preferences(file.data()?)
+    }
+
+    /// A channel of the events from now on; it ends when the receiver is
+    /// dropped.
+    #[must_use]
+    pub fn subscribe(&self) -> UnboundedReceiver<Event> {
+        self.events.subscribe()
+    }
+
+    /// Every download, in display order.
+    #[must_use]
+    pub fn items(&self) -> Vec<Item> {
+        self.lists.locked().items.clone()
+    }
+
+    /// The download of a gallery.
+    #[must_use]
+    pub fn item(&self, gallery_id: i64) -> Option<Item> {
+        self.lists
+            .locked()
+            .items
+            .iter()
+            .find(|item| item.gid() == gallery_id)
+            .cloned()
+    }
+
+    /// Whether the gallery is in the list.
+    #[must_use]
+    pub fn contains(&self, gallery_id: i64) -> bool {
+        self.item(gallery_id).is_some()
+    }
+
+    /// The state of a download; a gallery that is not in the list is
+    /// [`DownloadState::Invalid`].
+    #[must_use]
+    pub fn state(&self, gallery_id: i64) -> DownloadState {
+        self.item(gallery_id)
+            .map_or(DownloadState::Invalid, |item| item.state)
+    }
+
+    /// Clears the reading progress of every gallery.
+    ///
+    /// # Errors
+    /// The error of the database write.
+    pub fn reset_all_reading_progress(&self) -> Result<(), Error> {
+        self.write(ehviewer_storage::library::clear_progress)
+    }
+
+    /// The download directory of `item`, when it exists.
+    pub(crate) fn directory_of(
+        &self,
+        item: &Item,
+    ) -> std::io::Result<Option<Arc<dyn ehviewer_spider::Directory>>> {
+        match &item.dirname {
+            Some(dirname) => self.location.directory(dirname, false),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn lists(&self) -> std::sync::MutexGuard<'_, Lists> {
+        self.lists.locked()
+    }
+
+    pub(crate) fn emit(&self, event: &Event) {
+        self.events.emit(event);
+    }
+
+    pub(crate) fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
+    /// One database operation.
+    pub(crate) fn write<T>(
+        &self,
+        operation: impl FnOnce(&mut Writer) -> Result<T, ehviewer_storage::query::Error>,
+    ) -> Result<T, Error> {
+        Ok(operation(&mut self.database.locked())?)
+    }
+
+    /// Gives the download of `gallery_id` the state `state` and stores it.
+    pub(crate) fn set_state(&self, gallery_id: i64, state: DownloadState) -> Result<Item, Error> {
+        let item = {
+            let mut lists = self.lists();
+            let item = lists
+                .items
+                .iter_mut()
+                .find(|item| item.gid() == gallery_id)
+                .ok_or(Error::InvalidInput)?;
+            item.state = state;
+            item.clone()
+        };
+        self.persist(&item)?;
+        Ok(item)
+    }
+
+    /// Records a visit to the gallery of `item` in the history, now.
+    pub(crate) fn record_history(&self, item: &Item) -> Result<(), Error> {
+        let now = self.now_millis();
+        self.write(|database| ehviewer_storage::library::put_history(database, &item.gallery, now))
+    }
+
+    /// Stores the gallery and the download row of `item`.
+    pub(crate) fn persist(&self, item: &Item) -> Result<(), Error> {
+        self.write(|database| downloads::put_download_info(database, &item.to_row()))
+    }
+
+    /// Adds the downloads and labels a backup import stored.
+    ///
+    /// # Errors
+    /// The error of reading the settings.
+    pub fn adopt_imported(
+        &self,
+        labels: Vec<DownloadLabel>,
+        imported: Vec<DownloadInfo>,
+    ) -> Result<(), Error> {
+        let settings = self.settings()?;
+        let mut lists = self.lists.locked();
+        lists.labels.extend(labels);
+        if !imported.is_empty() {
+            lists.items.extend(imported.into_iter().map(Item::from_row));
+            ordering::arrange(&mut lists.items, settings);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

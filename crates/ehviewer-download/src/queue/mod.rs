@@ -1,0 +1,150 @@
+//! The download queue: one download at a time over the library.
+//!
+//! A [`Manager`] applies the commands (start, stop, delete) through the
+//! domain's queue reducer, persists the state changes, reports them as events
+//! and runs the current download: it takes a download reference of the
+//! gallery's queen from the registry, follows the queen's events, aggregates
+//! speed and progress, archives a finished gallery when the settings ask for
+//! it and finishes the task.
+//!
+//! - `commands`: the public commands and their serialisation.
+//! - `apply`: applying a reducer plan: cancelling, completing, persisting,
+//!   starting.
+//! - `worker`: the task that follows a queen and reports its progress.
+//! - `speed`: the speed and transfers of the running download.
+
+mod apply;
+mod commands;
+mod speed;
+mod worker;
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ehviewer_engine::Engine;
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_spider::{Queen, Registry};
+use tokio::task::JoinHandle;
+
+use crate::error::Error;
+use crate::library::Library;
+use crate::locks::Locked;
+use crate::sort_mode;
+
+/// How often the speed is measured and reported.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Pacing {
+    /// The length of the rolling window the speed is measured over.
+    pub speed_window: Duration,
+    /// How often the speed and the remaining time are reported.
+    pub speed_sample: Duration,
+}
+
+impl Default for Pacing {
+    fn default() -> Self {
+        Self {
+            speed_window: Duration::from_secs(1),
+            speed_sample: Duration::from_secs(1),
+        }
+    }
+}
+
+/// The queen reference the running download holds.
+struct Held {
+    queen: Arc<Queen>,
+    save_as_cbz: bool,
+}
+
+/// The running download.
+struct Current {
+    gallery_id: i64,
+    /// Tells the callbacks of this run from those of an earlier one.
+    token: u64,
+    task: Option<JoinHandle<()>>,
+    held: Option<Held>,
+}
+
+/// The queue state: the waiting downloads and the running one.
+#[derive(Default)]
+struct Queue {
+    waiting: VecDeque<i64>,
+    current: Option<Current>,
+    /// Whether the plan being applied starts a download that is not running
+    /// yet.
+    starting: bool,
+    tokens: u64,
+}
+
+/// The download queue.
+pub struct Manager {
+    library: Arc<Library>,
+    registry: Arc<Registry>,
+    engine: Engine,
+    site: GallerySite,
+    pacing: Pacing,
+    /// Serialises the commands and the progress callbacks.
+    gate: tokio::sync::Mutex<()>,
+    queue: Mutex<Queue>,
+}
+
+impl Manager {
+    /// A manager over `library` that fetches through `registry`. `engine`
+    /// and `site` serve the metadata refresh of archives.
+    ///
+    /// The list is ordered by the sort mode of the settings, unless that is the
+    /// default order the database already gives.
+    ///
+    /// # Errors
+    /// The error of reading the settings.
+    pub fn new(
+        library: Arc<Library>,
+        registry: Arc<Registry>,
+        engine: Engine,
+        site: GallerySite,
+        pacing: Pacing,
+    ) -> Result<Arc<Self>, Error> {
+        let mode = library.settings()?.sort_mode;
+        if mode != sort_mode::DEFAULT {
+            library.sort(mode)?;
+        }
+        Ok(Arc::new(Self {
+            library,
+            registry,
+            engine,
+            site,
+            pacing,
+            gate: tokio::sync::Mutex::new(()),
+            queue: Mutex::new(Queue::default()),
+        }))
+    }
+
+    /// The download list and labels.
+    #[must_use]
+    pub fn library(&self) -> &Arc<Library> {
+        &self.library
+    }
+
+    /// Whether nothing runs and nothing waits.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        let queue = self.queue.locked();
+        queue.current.is_none() && !queue.starting && queue.waiting.is_empty()
+    }
+
+    /// The galleries waiting to start, in start order.
+    #[must_use]
+    pub fn waiting(&self) -> Vec<i64> {
+        self.queue.locked().waiting.iter().copied().collect()
+    }
+
+    /// The gallery that is downloading.
+    #[must_use]
+    pub fn current(&self) -> Option<i64> {
+        self.queue
+            .locked()
+            .current
+            .as_ref()
+            .map(|current| current.gallery_id)
+    }
+}

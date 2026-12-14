@@ -8,13 +8,18 @@
 mod disk_cache;
 mod host;
 
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, Write};
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 
 pub use disk_cache::{DEFAULT_READ_CACHE_MIB, DiskCache};
 pub use host::{HostDirectory, HostDownloads};
+
+/// A file that can be read and repositioned.
+pub trait ReadSeek: Read + Seek + Send {}
+
+impl<T: Read + Seek + Send> ReadSeek for T {}
 
 /// One flat directory of files, addressed by name.
 pub trait Directory: Send + Sync {
@@ -36,6 +41,13 @@ pub trait Directory: Send + Sync {
     /// [`io::ErrorKind::NotFound`] when there is no such file, or any other
     /// failure to open.
     fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>>;
+
+    /// Opens an existing file for reading with random access.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::NotFound`] when there is no such file, or any other
+    /// failure to open.
+    fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>>;
 
     /// Creates a file, or truncates an existing one, for writing.
     ///

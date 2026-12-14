@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::file_rules;
 
-use super::{Directory, Downloads};
+use super::{Directory, Downloads, ReadSeek};
 use crate::locks::Locked;
 
 /// A directory of the host file system.
@@ -54,6 +54,10 @@ impl Directory for HostDirectory {
     }
 
     fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>> {
+        Ok(Box::new(File::open(self.file(name)?)?))
+    }
+
+    fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>> {
         Ok(Box::new(File::open(self.file(name)?)?))
     }
 

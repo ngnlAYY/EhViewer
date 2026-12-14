@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use ehviewer_domain::contracts::GalleryItemSummary;
 
 use crate::locks::Locked;
-use crate::storage::{Blob, BlobCache, Directory, HostDirectory};
+use crate::storage::{Blob, BlobCache, Directory, HostDirectory, ReadSeek};
 
 /// A gallery summary with the given id and title.
 pub(crate) fn summary(gid: i64, title: &str) -> GalleryItemSummary {
@@ -116,6 +116,11 @@ impl Directory for Flaky {
     fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>> {
         fails(&self.fail_open)?;
         self.inner.open(name)
+    }
+
+    fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>> {
+        fails(&self.fail_open)?;
+        self.inner.open_seekable(name)
     }
 
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {

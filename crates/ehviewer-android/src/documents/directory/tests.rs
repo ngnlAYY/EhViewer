@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -205,4 +205,23 @@ fn a_large_file_is_written_in_chunks() {
         length += read;
     }
     assert_eq!(length, 8 << 20);
+}
+
+#[test]
+fn a_file_opens_for_random_access() {
+    let (_, directory) = rig();
+    directory
+        .create("a")
+        .unwrap()
+        .write_all(b"0123456789")
+        .unwrap();
+    let mut reader = directory.open_seekable("a").unwrap();
+    reader.seek(SeekFrom::Start(6)).unwrap();
+    let mut tail = String::new();
+    reader.read_to_string(&mut tail).unwrap();
+    assert_eq!(tail, "6789");
+    assert_eq!(
+        directory.open_seekable("missing").err().unwrap().kind(),
+        io::ErrorKind::NotFound
+    );
 }

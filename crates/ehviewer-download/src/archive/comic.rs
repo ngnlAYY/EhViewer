@@ -1,0 +1,103 @@
+//! The `ComicInfo.xml` an archive carries.
+
+use ehviewer_domain::comic_info::{ComicInfo, decode_xml, encode_xml, from_gallery};
+use ehviewer_domain::comic_info_policy::{Action, FetchMode, Metadata, prepare, resolve_export};
+use ehviewer_spider::{Directory, Gallery};
+
+use super::{COMIC_INFO_FILE, Context, Error};
+
+/// The stored `ComicInfo.xml`, when there is a readable one.
+fn observe(directory: &dyn Directory) -> Option<ComicInfo> {
+    let bytes = directory.read_file(COMIC_INFO_FILE).ok()?;
+    decode_xml(&bytes).ok()
+}
+
+fn metadata(stored: Option<&ComicInfo>) -> Metadata {
+    stored.map_or(Metadata::Missing, |comic| Metadata::Present {
+        pages: comic.page_count,
+    })
+}
+
+fn count(pages: usize) -> Result<i32, Error> {
+    i32::try_from(pages)
+        .map_err(|_| Error::Pages(ehviewer_domain::comic_info_policy::Error::InvalidPages))
+}
+
+/// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages:
+/// an existing file keeps its content and gets the page count, a missing one is
+/// made from the gallery after a metadata refresh that may fail.
+pub(super) async fn prepare_file(
+    context: Context<'_>,
+    directory: &dyn Directory,
+    gallery: &mut Gallery,
+    expected_pages: usize,
+) -> Result<(), Error> {
+    let expected = count(expected_pages)?;
+    let detailed = gallery.tag_groups.is_some();
+    let read = prepare(true, detailed, expected, Metadata::Unread).map_err(Error::Pages)?;
+    let stored = match read.action {
+        Action::ReadMetadata => observe(directory),
+        _ => None,
+    };
+    let step =
+        prepare(true, detailed, expected, metadata(stored.as_ref())).map_err(Error::Pages)?;
+    if step.fetch_mode == FetchMode::Continue {
+        let mut summary = gallery.summary.clone();
+        let refreshed = context
+            .engine
+            .fill_gallery_list(
+                context.site,
+                std::slice::from_mut(&mut summary),
+                None,
+                |_| String::new(),
+            )
+            .await;
+        match refreshed {
+            Ok(()) => gallery.summary = summary,
+            Err(error) => log::warn!("gallery metadata not refreshed: {error}"),
+        }
+    }
+    if let Some(pages) = step.page_count {
+        gallery.summary.page_count = pages;
+    }
+    match (step.action, stored) {
+        (Action::Create, _) => {
+            let comic = from_gallery(gallery.comic_source(context.site));
+            let xml = encode_xml(&comic).map_err(Error::Xml)?;
+            directory.write_file(COMIC_INFO_FILE, &xml)?;
+            context.downloads.artists_written(
+                gallery.summary.gallery_id,
+                &comic.penciller.unwrap_or_default(),
+            );
+        }
+        (Action::Rewrite, Some(comic)) => {
+            let comic = ComicInfo {
+                page_count: gallery.summary.page_count,
+                ..comic
+            };
+            directory.write_file(COMIC_INFO_FILE, &encode_xml(&comic).map_err(Error::Xml)?)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The page count of an export: the gallery's, else the stored
+/// `ComicInfo.xml`'s. The gallery takes it over.
+pub(super) fn resolve_export_pages(
+    directory: &dyn Directory,
+    gallery: &mut Gallery,
+) -> Result<usize, Error> {
+    let pages = gallery.summary.page_count;
+    let first = resolve_export(true, pages, Metadata::Unread).map_err(Error::Pages)?;
+    let step = match first.action {
+        Action::ReadMetadata => resolve_export(true, pages, metadata(observe(directory).as_ref()))
+            .map_err(Error::Pages)?,
+        _ => first,
+    };
+    let resolved = step.page_count.ok_or(Error::Pages(
+        ehviewer_domain::comic_info_policy::Error::InvalidPages,
+    ))?;
+    gallery.summary.page_count = resolved;
+    Ok(usize::try_from(resolved).unwrap_or_default())
+}

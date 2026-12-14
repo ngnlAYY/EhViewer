@@ -17,8 +17,10 @@ pub struct Gallery {
 }
 
 impl Gallery {
-    /// The gallery as the `ComicInfo` projection reads it.
-    pub(crate) fn comic_source(&self, site: GallerySite) -> GalleryInfo {
+    /// The gallery as the `ComicInfo` projection reads it, with the address of
+    /// its detail page on `site`.
+    #[must_use]
+    pub fn comic_source(&self, site: GallerySite) -> GalleryInfo {
         let summary = &self.summary;
         GalleryInfo {
             title: Some(summary.title.clone()),

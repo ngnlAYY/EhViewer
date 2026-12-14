@@ -1,0 +1,268 @@
+//! The commands of the queue and their serialisation.
+
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::download::{
+    DownloadCommand, DownloadEntry, DownloadQueuePlan, DownloadQueueSnapshot, DownloadState,
+    recover_download_queue,
+};
+
+use super::Manager;
+use crate::error::Error;
+use crate::event::Event;
+use crate::item::Item;
+use crate::locks::Locked;
+
+/// How the running download ended.
+pub(super) struct Completion {
+    pub(super) gallery_id: i64,
+    pub(super) finished: i32,
+    pub(super) downloaded: i32,
+    pub(super) total: i32,
+    pub(super) failed: bool,
+}
+
+impl Manager {
+    /// Adds `gallery` to the list under `label` when it is not there, then
+    /// starts it: it runs at once when nothing else does, and waits
+    /// otherwise.
+    ///
+    /// # Errors
+    /// The error of the database, of the settings or of the queue.
+    pub async fn start_download(
+        self: &Arc<Self>,
+        gallery: &GalleryItemSummary,
+        label: Option<&str>,
+    ) -> Result<(), Error> {
+        let _gate = self.gate.lock().await;
+        self.recover_orphans()?;
+        let gid = gallery.gallery_id;
+        let inserted = !self.library.contains(gid);
+        if inserted {
+            let dirname = self.library.dirname(gallery)?;
+            let item = Item::new(
+                gallery,
+                dirname,
+                label.map(str::to_owned),
+                self.library.now_millis(),
+            );
+            self.library.insert(item)?;
+        }
+        let plan = match self.plan(DownloadCommand::StartOne { gallery_id: gid }) {
+            Ok(plan) => plan,
+            Err(error) => {
+                if inserted {
+                    self.library.discard(gid);
+                }
+                return Err(error);
+            }
+        };
+        self.apply(plan, None).await?;
+        if inserted && let Some(item) = self.library.item(gid) {
+            self.library.record_history(&item)?;
+        }
+        Ok(())
+    }
+
+    /// Starts the selected downloads that are idle, finished or failed, in
+    /// the order given.
+    ///
+    /// # Errors
+    /// As [`Manager::start_download`], and a gallery given twice.
+    pub async fn start_range(self: &Arc<Self>, gallery_ids: &[i64]) -> Result<(), Error> {
+        self.run(DownloadCommand::StartRange {
+            gallery_ids: gallery_ids.to_vec(),
+        })
+        .await
+    }
+
+    /// Starts every download that is idle or failed, in list order.
+    ///
+    /// # Errors
+    /// As [`Manager::start_download`].
+    pub async fn start_all(self: &Arc<Self>) -> Result<(), Error> {
+        self.run(DownloadCommand::StartAll).await
+    }
+
+    /// Stops a running or waiting download; the next waiting one starts.
+    ///
+    /// # Errors
+    /// As [`Manager::start_download`].
+    pub async fn stop_download(self: &Arc<Self>, gallery_id: i64) -> Result<(), Error> {
+        self.run(DownloadCommand::StopOne { gallery_id }).await
+    }
+
+    /// Stops the selected running or waiting downloads; the next waiting one
+    /// starts.
+    ///
+    /// # Errors
+    /// As [`Manager::start_range`].
+    pub async fn stop_range(self: &Arc<Self>, gallery_ids: &[i64]) -> Result<(), Error> {
+        self.run(DownloadCommand::StopRange {
+            gallery_ids: gallery_ids.to_vec(),
+        })
+        .await
+    }
+
+    /// Stops the running download and empties the waiting queue.
+    ///
+    /// # Errors
+    /// As [`Manager::start_download`].
+    pub async fn stop_all(self: &Arc<Self>) -> Result<(), Error> {
+        self.run(DownloadCommand::StopAll).await
+    }
+
+    /// Stops a download and removes it from the list; with `delete_files`,
+    /// its directory goes too. A gallery that is not in the list changes
+    /// nothing.
+    ///
+    /// # Errors
+    /// As [`Manager::start_download`], and any failure to delete the files.
+    pub async fn delete_download(
+        self: &Arc<Self>,
+        gallery_id: i64,
+        delete_files: bool,
+    ) -> Result<(), Error> {
+        let _gate = self.gate.lock().await;
+        self.recover_orphans()?;
+        let plan = self.plan(DownloadCommand::StopOne { gallery_id })?;
+        self.apply(plan, None).await?;
+        for item in self.library.remove(&[gallery_id])? {
+            if delete_files {
+                self.library.remove_files(&item)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stops the selected downloads and removes them from the list; their
+    /// files stay.
+    ///
+    /// # Errors
+    /// As [`Manager::start_range`].
+    pub async fn delete_range(self: &Arc<Self>, gallery_ids: &[i64]) -> Result<(), Error> {
+        let _gate = self.gate.lock().await;
+        self.recover_orphans()?;
+        let plan = self.plan(DownloadCommand::StopRange {
+            gallery_ids: gallery_ids.to_vec(),
+        })?;
+        self.apply(plan, None).await?;
+        self.library.remove(gallery_ids)?;
+        Ok(())
+    }
+
+    /// Reduces and applies one command.
+    async fn run(self: &Arc<Self>, command: DownloadCommand) -> Result<(), Error> {
+        let _gate = self.gate.lock().await;
+        self.recover_orphans()?;
+        let plan = self.plan(command)?;
+        self.apply(plan, None).await
+    }
+
+    /// Ends the running download of run `token`; a callback of an earlier run
+    /// is ignored.
+    pub(super) async fn finish(
+        self: &Arc<Self>,
+        token: u64,
+        finished: i32,
+        downloaded: i32,
+        total: i32,
+        failed: bool,
+    ) -> Result<(), Error> {
+        let _gate = self.gate.lock().await;
+        let Some(gallery_id) = self.expected(token) else {
+            log::warn!("ignoring stale download callback");
+            return Ok(());
+        };
+        self.recover_orphans()?;
+        if let Some(item) = self
+            .library
+            .lists()
+            .items
+            .iter_mut()
+            .find(|item| item.gid() == gallery_id)
+        {
+            item.gallery.pages = total;
+        }
+        let plan = self.plan(DownloadCommand::Finish { gallery_id, failed })?;
+        self.apply(
+            plan,
+            Some(Completion {
+                gallery_id,
+                finished,
+                downloaded,
+                total,
+                failed,
+            }),
+        )
+        .await
+    }
+
+    /// The gallery of the running download when it is run `token`.
+    pub(super) fn expected(&self, token: u64) -> Option<i64> {
+        self.queue
+            .locked()
+            .current
+            .as_ref()
+            .filter(|current| current.token == token)
+            .map(|current| current.gallery_id)
+    }
+
+    /// The complete state the reducer works from.
+    fn snapshot(&self) -> DownloadQueueSnapshot {
+        let queue = self.queue.locked();
+        DownloadQueueSnapshot {
+            entries: self
+                .library
+                .lists()
+                .items
+                .iter()
+                .map(|item| DownloadEntry {
+                    gallery_id: item.gid(),
+                    state: item.state,
+                })
+                .collect(),
+            waiting: queue.waiting.iter().copied().collect(),
+            current: queue.current.as_ref().map(|current| current.gallery_id),
+        }
+    }
+
+    fn plan(&self, command: DownloadCommand) -> Result<DownloadQueuePlan, Error> {
+        Ok(ehviewer_domain::download::reduce_download_queue(
+            self.snapshot(),
+            command,
+        )?)
+    }
+
+    /// Resets the waiting and downloading states the queue does not hold, such
+    /// as those of an imported backup.
+    fn recover_orphans(&self) -> Result<(), Error> {
+        let orphans: Vec<DownloadEntry> = {
+            let queue = self.queue.locked();
+            let current = queue.current.as_ref().map(|current| current.gallery_id);
+            self.library
+                .lists()
+                .items
+                .iter()
+                .filter(|item| match item.state {
+                    DownloadState::Waiting => !queue.waiting.contains(&item.gid()),
+                    DownloadState::Downloading => current != Some(item.gid()),
+                    _ => false,
+                })
+                .map(|item| DownloadEntry {
+                    gallery_id: item.gid(),
+                    state: item.state,
+                })
+                .collect()
+        };
+        if orphans.is_empty() {
+            return Ok(());
+        }
+        for change in recover_download_queue(orphans)?.changes {
+            let item = self.library.set_state(change.gallery_id, change.current)?;
+            self.library.emit(&Event::Changed(item));
+        }
+        Ok(())
+    }
+}
