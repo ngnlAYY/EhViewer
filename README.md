@@ -15,7 +15,7 @@ screenshot baselines read from commit `11c2e80c3` through
 | Path | Contents |
 | --- | --- |
 | `apps/ehviewer` | Composition root: library `ehviewer` (`libehviewer.so`) and a desktop binary |
-| `crates/ehviewer-{domain,net,http,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, archives, images, codec limits |
+| `crates/ehviewer-{domain,net,http,engine,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, the site engine, archives, images, codec limits |
 | `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
 | `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 theme values, UI, Android adapter |
 | `android/` | Packaging of the debug bootstrap APK |

@@ -131,3 +131,22 @@ One entry per commit, newest last.
   `flush`, `nw=1` and the `__utmp` rule on a real response), `removeAllCookies`
   completing its callback on the main thread, the native registration of
   `CookieCompletion`, and `INTERNET` with the merged network security config.
+- N2 slice 2: site engine (`ehviewer-engine`). `Engine`, a cloneable handle
+  over one `Transport` and the caller's `CookieJar`, runs every site operation
+  of `EhEngine.kt` at `11c2e80c3`: original image location, MPV page tokens,
+  torrent list and key, archive list and download, image limits and reset,
+  funds, news, profile, settings (two attempts on exhentai), reader pages (HTML
+  and API), gallery list, detail, previews, favorites (read, change, batch, one
+  by one a second apart, note), sign-in, comment, rating, comment and tag
+  votes, gallery token and the metadata fill. Bodies that fail are classified
+  by `session::classify_failure` (Cloudflare, empty response and Sad Panda,
+  business failure, HTTP status, parse failure). `ehviewer-http` gains
+  `ApiRequest`/`ApiKey` (signed JSON posts), `Transport::fetch_api` and
+  `Config::routes`, which send a host's requests to a loopback origin. The
+  tests use loopback servers and the `ehviewer-net` fixtures only. Run twice in
+  the main tree: every gate and lane of the README "Checks", 1263 tests;
+  coverage 229/229 sources at 95% or more; arm64 APK built, not installed. The
+  tests use loopback servers only. Not run: CI, the x86_64 and armeabi-v7a
+  APKs, device runs. Not ported: the application-side steps of the original
+  around the calls (filter and database enrichment of lists, event
+  notifications, parse-error files, logging of the first settings attempt).

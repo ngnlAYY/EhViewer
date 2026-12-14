@@ -9,4 +9,5 @@ fn defaults_are_the_application_values() {
     assert_eq!(config.transfer_timeouts, TRANSFER_TIMEOUTS);
     assert_eq!(config.body_limit, 524_288);
     assert!(config.extra_roots.is_empty());
+    assert!(config.routes.is_empty());
 }

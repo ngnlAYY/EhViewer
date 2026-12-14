@@ -13,10 +13,14 @@
 //!   [`ehviewer_net::engine_decision`] map the login bounce and the
 //!   original-image `Location` rule to an [`Error`].
 //! - Large transfers are a [`Download`], a byte stream without a timeout.
+//! - JSON API requests are an [`ApiRequest`], signed with an [`ApiKey`].
+//! - A [`Route`] sends one host's requests to another origin, such as a
+//!   loopback server, without changing what the request carries.
 //!
 //! The sign-in fields of a plan are filled from [`Credentials`], which never
 //! prints its values.
 
+pub mod api;
 pub mod config;
 pub mod credentials;
 pub mod error;
@@ -25,7 +29,8 @@ pub mod jar;
 pub mod response;
 pub mod transport;
 
-pub use config::Config;
+pub use api::{ApiKey, ApiRequest};
+pub use config::{Config, Route};
 pub use credentials::Credentials;
 pub use error::Error;
 pub use headers::Headers;

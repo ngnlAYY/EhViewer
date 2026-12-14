@@ -7,7 +7,7 @@ fn the_header_map_keeps_send_order_and_ends_with_the_form_type() {
     headers.append("Accept", "a");
     headers.append("Accept", "b");
     headers.append("Cookie", "c=1");
-    let map = header_map(&headers, true).unwrap();
+    let map = header_map(&headers, Some(FORM_CONTENT_TYPE)).unwrap();
     let order: Vec<_> = map
         .iter()
         .map(|(name, value)| (name.as_str(), value.to_str().unwrap()))
@@ -22,7 +22,7 @@ fn the_header_map_keeps_send_order_and_ends_with_the_form_type() {
             ("content-type", FORM_CONTENT_TYPE),
         ]
     );
-    assert_eq!(header_map(&headers, false).unwrap().len(), 4);
+    assert_eq!(header_map(&headers, None).unwrap().len(), 4);
 }
 
 #[test]
@@ -31,7 +31,7 @@ fn a_header_that_cannot_be_sent_is_an_error() {
         let mut headers = RequestHeaders::default();
         headers.append(name, value);
         assert!(matches!(
-            header_map(&headers, false),
+            header_map(&headers, None),
             Err(Error::InvalidHeader)
         ));
     }

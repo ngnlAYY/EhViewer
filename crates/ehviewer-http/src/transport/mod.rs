@@ -3,6 +3,7 @@
 mod chain;
 mod location;
 mod request;
+mod routes;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +13,11 @@ use ehviewer_net::engine_decision::{self, OriginalImage};
 use ehviewer_net::exchange::Plan;
 use ehviewer_net::http_defaults::Timeouts;
 use reqwest::header::{HeaderMap, LOCATION};
+use url::Url;
 
+use chain::Exchanged;
+
+use crate::api::{ApiKey, ApiRequest};
 use crate::config::Config;
 use crate::credentials::Credentials;
 use crate::error::Error;
@@ -36,6 +41,7 @@ pub struct Transport {
     client: reqwest::Client,
     transfer_client: reqwest::Client,
     jar: Arc<dyn CookieJar>,
+    routes: Vec<(String, Url)>,
     chrome_version: String,
     desktop_site: AtomicBool,
     timeouts: Timeouts,
@@ -54,6 +60,7 @@ impl Transport {
             client: build_client(config.timeouts, &config.extra_roots)?,
             transfer_client: build_client(config.transfer_timeouts, &config.extra_roots)?,
             jar,
+            routes: routes::parse(&config.routes)?,
             chrome_version: config.chrome_version,
             desktop_site: AtomicBool::new(config.desktop_site),
             timeouts: config.timeouts,
@@ -78,7 +85,7 @@ impl Transport {
         plan: &Plan,
         credentials: Option<&Credentials>,
     ) -> Result<Response, Error> {
-        self.read_page(plan, credentials, false).await
+        self.read_page(plan, credentials, None, false).await
     }
 
     /// Sends the plan for a page to parse: like [`Transport::send`], and a
@@ -95,7 +102,23 @@ impl Transport {
         plan: &Plan,
         credentials: Option<&Credentials>,
     ) -> Result<Response, Error> {
-        self.read_page(plan, credentials, true).await
+        self.read_page(plan, credentials, None, true).await
+    }
+
+    /// Sends the JSON request for a page to parse: like [`Transport::fetch`],
+    /// with the request's JSON object as the body.
+    ///
+    /// # Errors
+    /// Those of [`Transport::fetch`], and [`Error::MissingCredentials`] when
+    /// the request is keyed and `key` is `None`.
+    pub async fn fetch_api(
+        &self,
+        request: &ApiRequest,
+        key: Option<&ApiKey>,
+    ) -> Result<Response, Error> {
+        let body = request.body(key)?;
+        self.read_page(&request.plan(), None, Some(&body), true)
+            .await
     }
 
     /// Sends the original-image plan, which does not follow redirects, and
@@ -107,7 +130,8 @@ impl Transport {
     /// those of [`Transport::send`].
     pub async fn original_image_location(&self, plan: &Plan) -> Result<String, Error> {
         self.within(async {
-            let response = self.chain(&self.client, plan, None, None).await?;
+            let Exchanged { response, url } =
+                self.chain(&self.client, plan, None, None, None).await?;
             let location = response
                 .headers()
                 .get(LOCATION)
@@ -119,7 +143,9 @@ impl Transport {
             ) {
                 (OriginalImage::Location, Some(location)) => Ok(location),
                 (OriginalImage::InsufficientGp, _) => Err(Error::InsufficientGp),
-                _ => Err(Error::MissingLocation(Box::new(self.read(response).await?))),
+                _ => Err(Error::MissingLocation(Box::new(
+                    self.read(response, url).await?,
+                ))),
             }
         })
         .await
@@ -142,12 +168,12 @@ impl Transport {
             .transfer_timeouts
             .request_millis
             .map(Duration::from_millis);
-        let response = self
-            .chain(&self.transfer_client, plan, credentials, per_request)
+        let Exchanged { response, url } = self
+            .chain(&self.transfer_client, plan, credentials, None, per_request)
             .await?;
         Ok(Download::new(
             response.status().as_u16(),
-            response.url().clone(),
+            url,
             headers_of(response.headers()),
             response,
         ))
@@ -157,18 +183,21 @@ impl Transport {
         &self,
         plan: &Plan,
         credentials: Option<&Credentials>,
+        json: Option<&[u8]>,
         check_login: bool,
     ) -> Result<Response, Error> {
         self.within(async {
-            let response = self.chain(&self.client, plan, credentials, None).await?;
-            let segment = location::first_segment(response.url().as_str());
+            let Exchanged { response, url } = self
+                .chain(&self.client, plan, credentials, json, None)
+                .await?;
+            let segment = location::first_segment(url.as_str());
             if check_login
                 && engine_decision::response(Some(&segment))
                     == engine_decision::Response::NotLoggedIn
             {
                 return Err(Error::NotLoggedIn);
             }
-            self.read(response).await
+            self.read(response, url).await
         })
         .await
     }
@@ -186,9 +215,8 @@ impl Transport {
         }
     }
 
-    async fn read(&self, mut response: reqwest::Response) -> Result<Response, Error> {
+    async fn read(&self, mut response: reqwest::Response, url: Url) -> Result<Response, Error> {
         let status = response.status().as_u16();
-        let url = response.url().clone();
         let headers = headers_of(response.headers());
         let mut body = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(Error::from_reqwest)? {

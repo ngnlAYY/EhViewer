@@ -1,0 +1,150 @@
+use ehviewer_domain::session::Failure;
+use ehviewer_engine::Error;
+use ehviewer_net::gallery::favorites;
+
+use crate::server::Reply;
+use crate::support::{EX, PUBLIC, answering, failure, fixture, serving, unreachable_engine};
+
+#[tokio::test]
+async fn a_favorite_is_posted_to_the_popup_without_reading_the_answer() {
+    let (engine, server) = answering(|_| Reply::status(500, "error page")).await;
+    engine
+        .modify_favorite(PUBLIC, 42, "0123456789", 3, "my note")
+        .await
+        .unwrap();
+    let request = &server.requests()[0];
+    assert_eq!(request.method, "POST");
+    assert_eq!(
+        request.target,
+        "/gallerypopups.php?gid=42&t=0123456789&act=addfav"
+    );
+    assert_eq!(
+        request.body_text(),
+        "favcat=3&favnote=my+note&apply=Apply+Changes&update=1"
+    );
+    assert_eq!(
+        request.header("Referer"),
+        Some("https://e-hentai.org/gallerypopups.php?gid=42&t=0123456789&act=addfav")
+    );
+    assert_eq!(request.header("Origin"), Some("https://e-hentai.org"));
+}
+
+#[tokio::test]
+async fn a_favorite_is_removed_with_the_removal_category() {
+    let (engine, server) = serving("").await;
+    engine
+        .modify_favorite(EX, 42, "0123456789", -1, "")
+        .await
+        .unwrap();
+    assert!(
+        server.requests()[0]
+            .body_text()
+            .starts_with("favcat=favdel&")
+    );
+    assert_eq!(
+        server.requests()[0].header("Origin"),
+        Some("https://exhentai.org")
+    );
+}
+
+#[tokio::test]
+async fn a_category_outside_the_range_sends_nothing() {
+    for category in [-2, 10] {
+        let (engine, server) = serving("").await;
+        let result = engine.modify_favorite(PUBLIC, 1, "t", category, "").await;
+        assert_eq!(
+            failure(result),
+            Failure::Other(format!("Invalid dstCat: {category}"))
+        );
+        let result = engine.modify_favorites(PUBLIC, &[1], 0, category).await;
+        assert!(matches!(failure(result), Failure::Other(_)));
+        assert!(server.requests().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_favorite_that_cannot_be_sent_is_a_transport_error() {
+    let result = unreachable_engine()
+        .modify_favorite(PUBLIC, 1, "t", 0, "")
+        .await;
+    assert!(matches!(
+        result,
+        Err(Error::Http(ehviewer_http::Error::Connect(_)))
+    ));
+}
+
+#[tokio::test]
+async fn a_batch_move_posts_the_ids_and_returns_the_favorites_page() {
+    let (engine, server) = serving(fixture("gallery_favorites.html")).await;
+    let page = engine
+        .modify_favorites(PUBLIC, &[7, 8], 1, 4)
+        .await
+        .unwrap();
+    assert_eq!(
+        page,
+        favorites::parse(&fixture("gallery_favorites.html")).unwrap()
+    );
+    let request = &server.requests()[0];
+    assert_eq!(request.method, "POST");
+    assert_eq!(request.target, "/favorites.php?favcat=1");
+    assert_eq!(
+        request.body_text(),
+        "ddact=fav4&modifygids%5B%5D=7&modifygids%5B%5D=8"
+    );
+    assert_eq!(
+        request.header("Referer"),
+        Some("https://e-hentai.org/favorites.php?favcat=1")
+    );
+}
+
+#[tokio::test]
+async fn a_batch_delete_from_everywhere_has_no_source_category() {
+    let (engine, server) = serving(fixture("gallery_favorites.html")).await;
+    engine.modify_favorites(PUBLIC, &[7], -1, -1).await.unwrap();
+    let request = &server.requests()[0];
+    assert_eq!(request.target, "/favorites.php");
+    assert_eq!(request.body_text(), "ddact=delete&modifygids%5B%5D=7");
+}
+
+#[tokio::test]
+async fn a_batch_answer_that_is_not_a_page_is_the_parsers_failure() {
+    let (engine, _server) = serving("<!doctype html><html><body></body></html>").await;
+    assert!(matches!(
+        failure(engine.modify_favorites(PUBLIC, &[7], 1, 4).await),
+        Failure::NoHits | Failure::Other(_)
+    ));
+}
+
+#[tokio::test]
+async fn favorites_added_one_by_one_start_a_second_apart() {
+    let (engine, server) = serving("").await;
+    let started = std::time::Instant::now();
+    engine
+        .add_favorites(
+            PUBLIC,
+            &[(1, "aaaaaaaaaa".to_owned()), (2, "bbbbbbbbbb".to_owned())],
+            2,
+        )
+        .await
+        .unwrap();
+    assert!(started.elapsed() >= std::time::Duration::from_secs(2));
+    let requests = server.requests();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[0].target.contains("gid=1&"));
+    assert!(requests[1].target.contains("gid=2&"));
+    assert!(requests[1].body_text().starts_with("favcat=2&favnote=&"));
+}
+
+#[tokio::test]
+async fn adding_stops_at_the_first_failure() {
+    let result = unreachable_engine()
+        .add_favorites(PUBLIC, &[(1, "t".to_owned()), (2, "t".to_owned())], 2)
+        .await;
+    assert!(matches!(result, Err(Error::Http(_))));
+    let (engine, server) = serving("").await;
+    let result = engine
+        .add_favorites(PUBLIC, &[(1, "t".to_owned())], 10)
+        .await;
+    assert!(matches!(failure(result), Failure::Other(_)));
+    assert!(server.requests().is_empty());
+}

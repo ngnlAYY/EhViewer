@@ -11,6 +11,9 @@ use crate::headers::request::RequestHeaders;
 /// The `Content-Type` of a form body.
 pub(super) const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded; charset=UTF-8";
 
+/// The `Content-Type` of a JSON body.
+pub(super) const JSON_CONTENT_TYPE: &str = "application/json";
+
 /// What a plan sends, before any hop adds its `Cookie`.
 pub(super) struct Prepared {
     pub(super) method: Method,

@@ -12,13 +12,19 @@ Depends on `ehviewer-net`.
   that follows up to 20 `GET` redirects (never from `https` to `http`) or
   the one that returns the first response.
 - `config`: `Config`, with the production timeouts from
-  `ehviewer_net::http_defaults`, the 512 KiB page limit and extra roots.
+  `ehviewer_net::http_defaults`, the 512 KiB page limit, extra roots and
+  `Route`s that send a host's requests to another origin.
+- `api`: `ApiRequest`, a `POST` of a JSON object to an API endpoint, and
+  `ApiKey`, the user id and key a signed request carries after its `method`
+  member; `Transport::fetch_api` sends it with the login-bounce decision.
+  Form posts are `Plan`s whose fields are `FieldValue::Text`.
 - `jar`: `CookieJar`, the store the transport reads and writes; `MemoryJar`;
   and `ManagedJar`, the application's cookie store over a platform
   `CookieManager` (cookie strings and `Set-Cookie` headers by URL, `flush`,
   an awaited `remove_all_cookies`). `ManagedJar` also reads the site cookies
   (signed in, user id, Hath perks, identity cookies, Cloudflare clearance),
-  clears `igneous` and stores the cookies a request carries. Each request carries `cookie::store::request_header`; each
+  clears `igneous` and stores the cookies a request carries.
+  Each request carries `cookie::store::request_header`; each
   response's `Set-Cookie` headers, redirects included, go through
   `cookie::store::response_writes`.
 - `headers`: the ordered request header list the default edits apply to, and
@@ -27,21 +33,26 @@ Depends on `ehviewer-net`.
   chunk by chunk, with no timeout).
 - `credentials`: `Credentials`, which fills a plan's sign-in fields and
   prints `<redacted>` in `Debug`.
-- `error`: `Error`, including `NotLoggedIn`, `InsufficientGp` and
+- `error`: `Error`, including `MissingCredentials` for a signed request without
+  its key, `NotLoggedIn`, `InsufficientGp` and
   `MissingLocation`, which `engine_decision` maps from the final URL and the
   original-image `Location`.
 
 ## Client behaviour
 
 - Header order: the plan's `Referer` and `Origin`, the `http_defaults` edits
-  (`Accept`, `Accept-Language`, `User-Agent`), `Cookie`, then a form's
-  `Content-Type`. HTTP/1 names are title-cased.
+  (`Accept`, `Accept-Language`, `User-Agent`), `Cookie`, then the
+  body's `Content-Type`. HTTP/1 names are title-cased.
 - Timeouts: 10 s for a whole page read, redirects and body included, and none
   for connecting or reading; `stream` has none.
 - Libraries: reqwest 0.13 over rustls with HTTP/2; gzip, deflate and
   brotli bodies are decoded and advertised. Names resolve through the system resolver, which returns IPv4 and
   IPv6 addresses.
-- Form bodies use URL-parameter encoding with `+` for spaces. Pages are read
+- Form bodies use URL-parameter encoding with `+` for spaces; a JSON body is
+  `application/json`, written member by member in the request's order.
+- A `Route` changes only the connection: cookies, `Referer`, `Origin`, the
+  login-bounce decision and `Response::url` see the request's own URL, so
+  tests serve the site's hosts from loopback servers. Pages are read
   as bytes; only a missing original-image `Location` reads text.
 - `MemoryJar` serves a cookie to its host and the `Domain` hosts below it; it
   ignores paths, `Secure` and expiry dates.

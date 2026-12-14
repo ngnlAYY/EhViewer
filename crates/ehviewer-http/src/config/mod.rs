@@ -5,10 +5,23 @@ use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, TRANSFER_TIMEOUTS, Timeouts};
 /// The most bytes a page read buffers, 512 KiB; a longer body is an error.
 pub const BODY_LIMIT: usize = 0x80000;
 
+/// Requests for one host go to another origin.
+///
+/// The request keeps its URL for cookies, headers and decisions; only the
+/// connection goes to `origin`, with the request's path and query.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Route {
+    /// The host whose requests are routed, such as `e-hentai.org`.
+    pub host: String,
+    /// The `http` or `https` origin that receives them, such as
+    /// `http://127.0.0.1:8080`.
+    pub origin: String,
+}
+
 /// How a [`Transport`](crate::Transport) is built.
 ///
 /// [`Config::new`] holds the application's values; tests replace the timeouts
-/// and the limit.
+/// and the limit, and route hosts to loopback servers.
 #[derive(Clone, Debug)]
 pub struct Config {
     /// The installed Chrome's version, which the `User-Agent` carries.
@@ -24,6 +37,8 @@ pub struct Config {
     /// DER-encoded root certificates trusted in addition to the platform's
     /// trust store.
     pub extra_roots: Vec<Vec<u8>>,
+    /// The hosts whose requests go to another origin.
+    pub routes: Vec<Route>,
 }
 
 impl Config {
@@ -37,6 +52,7 @@ impl Config {
             transfer_timeouts: TRANSFER_TIMEOUTS,
             body_limit: BODY_LIMIT,
             extra_roots: Vec::new(),
+            routes: Vec::new(),
         }
     }
 }

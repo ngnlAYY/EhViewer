@@ -1272,6 +1272,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ehviewer-engine"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-domain",
+ "ehviewer-http",
+ "ehviewer-net",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "ehviewer-http"
 version = "0.1.0"
 dependencies = [
@@ -1283,6 +1297,7 @@ dependencies = [
  "hyper-util",
  "rcgen",
  "reqwest",
+ "serde_json",
  "tokio",
  "tokio-rustls",
  "url",

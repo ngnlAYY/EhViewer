@@ -17,6 +17,7 @@ reqwest = { version = "0.13", default-features = false, features = [
     "brotli",
     "deflate",
 ] }
+serde_json = "1.0"
 tokio = { version = "1", default-features = false, features = ["time"] }
 url = "2.5"
 
