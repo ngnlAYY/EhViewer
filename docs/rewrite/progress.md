@@ -2706,6 +2706,34 @@ C5 slice 25 baselines: the gallery detail body's buttons, chips and rating
   second time with `--rerun` right after the test task; `spotlessCheck`
   and every bound lane.
 
+C5 slice 25 (Rust only): the gallery detail body's buttons, chips and rating
+decide in Rust. The Kotlin screen keeps its own logic: the operator withdrew
+the JNI and Kotlin wiring on 2026-12-14 and moved new work to the pure Rust
+application, so only the owner lands.
+- Read needs the loaded page or a download; download starts once the page is
+  loaded, or asks before removing a stored download; the category chip lists
+  a listed category only, the uploader chip lists and filters a named
+  uploader only (not a private gallery or "(Disowned)"); the information
+  sheet needs the page; rating asks a guest to sign in, sends the chosen
+  rating, keeps the site's answer and says whether it failed.
+- Contracts: `eh_domain::screen::gallery_detail_body` (V1, module
+  `galleryDetailBody`, new), stateless; a request may hold 4 KiB and carries
+  the loaded, downloaded, guest and failed flags, the category and the
+  uploader.
+- Tests: Rust (9; a wire table of 28 cases; coverage 49/49 lines, 6/6
+  functions). Adds a coverage owner for `gallery_detail_body`; no JNI
+  transport, symbol or smoke step.
+- Failed attempts: `const fn` test helpers failed to compile (E0493) and
+  became plain functions. Clippy rejected the request's four flags
+  (`struct_excessive_bools`); it carries the same allow as the other screen
+  requests.
+- Checks: core and Android clippy, rustdoc, the format check, the screen
+  coverage owners, the Rust unit tests (816), the native workspace check and
+  every bound lane, after the allow. Full unit tests (182 classes, 1186
+  tests, 0 failures), run twice, the second time with `--rerun` right after
+  the test task, ran before the allow was added; the allow changes no code.
+  Not run: CI, an APK and a device run.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
