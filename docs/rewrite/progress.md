@@ -2590,6 +2590,44 @@ location it writes.
   with `--rerun` right after the test task, in a worktree of this commit;
   `spotlessCheck` and every bound lane.
 
+C5 slice 24 baselines: the gallery detail screen's load and toolbar
+(`GalleryDetailScreen.kt`), recorded before they move.
+- `GalleryDetailScreenshotTest`, ten baselines
+  (`app/src/test/screenshots/gallery_detail/`): the loaded gallery on a
+  phone and a tablet, a failed load opened from a list (the listed gallery
+  with the error below its buttons) and from a link (the error alone), the
+  overflow menu on a phone and a tablet, the add tag dialog with a tag
+  added, the clear cache confirmation, the export's "download first"
+  dialog and the snackbar a link to a page shows.
+- Nineteen tests without a capture: a loaded page is cached and recorded
+  in the history; a cached page asks the site nothing and is recorded; a
+  failed load records the listed gallery, and a failed link load records
+  nothing; the error retries; refresh loads the page again; share sends
+  the link and remembers it for the clipboard check; a guest is asked to
+  sign in before adding a tag; added tags are voted up together and the
+  tags the site answers show; no tag, a cancelled dialog or a failed vote
+  changes nothing; clearing the cache says so and a cancelled clear says
+  nothing; "open with other app" opens the link; an unfinished download
+  cannot export; an export writes the picked document and says so, a
+  dismissed picker exports nothing, and a failed export removes the
+  document and says so; the snackbar's read opens the reader at the page,
+  and the first page offers no snackbar.
+- Test tools: the fake site answers the gallery's page (the shared sample
+  page, with a comment block and one page so its one preview is all the
+  previews) and the tag vote; a guest's page has no API user. The export
+  mounts Robolectric's external storage so the default download directory
+  is used, stores a finished download with its archive there, and answers
+  the document picker. Robolectric's `Os.sendfile` copies nothing, so the
+  export checks the document exists, not its bytes. Removing the download
+  in `@After` runs off the main thread while the main thread keeps
+  running: the removal tells the screen's download state, which hears it
+  on the main thread, and blocking that thread deadlocked the first run.
+- Checks: recording three times gave the same images and verifying passed;
+  full unit tests (179 classes, 1142 tests, 0 failures), run twice, the
+  second time with `--rerun` right after the test task; `spotlessCheck`
+  and every bound lane. Full runs before the download screen test's fix
+  failed only that test.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
