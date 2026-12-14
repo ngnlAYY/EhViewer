@@ -1,7 +1,7 @@
 //! The JVM and the application `Context`.
 
-use std::fmt;
 use std::sync::OnceLock;
+use std::{fmt, io};
 
 use jni::errors::Error as JniError;
 use jni::objects::{JClassLoader, JObject};
@@ -24,6 +24,25 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(&self.0)
+    }
+}
+
+impl Error {
+    /// The kind of I/O failure this is: a security exception is a denied
+    /// permission, a missing file or document is not found.
+    #[must_use]
+    pub fn kind(&self) -> io::ErrorKind {
+        match &self.0 {
+            JniError::CaughtJavaException { name, .. } if name.ends_with("SecurityException") => {
+                io::ErrorKind::PermissionDenied
+            }
+            JniError::CaughtJavaException { name, .. }
+                if name.ends_with("FileNotFoundException") =>
+            {
+                io::ErrorKind::NotFound
+            }
+            _ => io::ErrorKind::Other,
+        }
     }
 }
 

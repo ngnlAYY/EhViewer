@@ -1,18 +1,31 @@
 //! Android platform adapter for the full Rust application.
 //!
-//! Empty on other targets. Host coverage percentages never measure it; device
-//! IME, lifecycle, TLS and cookie gates remain separate.
+//! The document, location and record rules run on every target and are tested
+//! on the host; the modules that call the platform are `cfg(target_os =
+//! "android")`. Host coverage percentages never measure those; device IME,
+//! lifecycle, TLS, cookie and storage gates remain separate.
 //!
+//! - `documents` turns a document store into the spider's `Directory` and
+//!   `Downloads`.
+//! - `location` chooses and checks the download location.
+//! - `records` keeps the download records in the database.
 //! - `runtime` reaches the JVM and the application `Context`.
 //! - `trust` gives TLS the platform's trust store.
 //! - `cookies` is the `WebView` cookie manager behind the cookie jar.
+//! - `saf` is the Storage Access Framework behind the document store and the
+//!   location grants.
 
 #[cfg(target_os = "android")]
 pub mod cookies;
+pub mod documents;
 #[cfg(target_os = "android")]
 mod ime;
+pub mod location;
+pub mod records;
 #[cfg(target_os = "android")]
 pub mod runtime;
+#[cfg(target_os = "android")]
+pub mod saf;
 #[cfg(target_os = "android")]
 pub mod trust;
 

@@ -42,8 +42,9 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   directory instead of fetching them again.
 - Progress is `Event` values on channels from `Queen::subscribe`; the crate
   holds no global state.
-- Not covered: CBZ archives; the Android storage adapter implements
-  `Directory` and `Downloads`.
+- Not covered: CBZ archives. `ehviewer-android` implements `Directory` and
+  `Downloads` over the Storage Access Framework and plain paths, with the
+  directory name and artist records in the database.
 
 ## Checks
 

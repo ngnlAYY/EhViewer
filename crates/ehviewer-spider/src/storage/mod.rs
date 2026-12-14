@@ -2,8 +2,8 @@
 //!
 //! [`Directory`] is one flat directory of files, [`BlobCache`] a bounded cache
 //! of named blobs with a short tag, and [`Downloads`] finds the download
-//! directory of a gallery. The Android storage adapter implements them over
-//! the document tree; `std::fs` implementations serve the host.
+//! directory of a gallery. `ehviewer-android` implements them over the document
+//! tree and plain paths; `std::fs` implementations serve the host.
 
 mod disk_cache;
 mod host;

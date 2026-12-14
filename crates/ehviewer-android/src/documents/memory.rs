@@ -1,0 +1,207 @@
+//! A [`DocumentStore`] in memory with switchable failures, for the tests.
+
+use std::collections::HashMap;
+use std::io::{self, Cursor, Read, Write};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use super::{DocumentStore, Entry, Kind, locked};
+
+/// The identifier of the root directory.
+pub(crate) const ROOT: &str = "root";
+
+struct Node {
+    parent: String,
+    name: String,
+    kind: Kind,
+    mime: String,
+    data: Arc<Mutex<Vec<u8>>>,
+}
+
+/// Documents in memory; identifiers are `root` and `doc-<n>`.
+#[derive(Default)]
+pub(crate) struct MemoryStore {
+    nodes: Mutex<HashMap<String, Node>>,
+    next: AtomicUsize,
+    /// Every call fails with a permission error.
+    pub(crate) revoked: AtomicBool,
+    /// A rename changes the document, then reports a failure.
+    pub(crate) rename_fails_after: AtomicBool,
+    /// A rename fails and changes nothing.
+    pub(crate) rename_fails: AtomicBool,
+    /// A delete removes the document, then reports a failure.
+    pub(crate) delete_fails_after: AtomicBool,
+    /// A delete fails and changes nothing.
+    pub(crate) delete_fails: AtomicBool,
+    /// Listings made.
+    pub(crate) listings: AtomicUsize,
+}
+
+/// A writer that appends to a document.
+struct Appender(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Appender {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        locked(&self.0).extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn denied() -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, "permission revoked")
+}
+
+impl MemoryStore {
+    fn check(&self) -> io::Result<()> {
+        if self.revoked.load(Ordering::SeqCst) {
+            Err(denied())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn insert(&self, parent: &str, name: &str, kind: Kind, mime: &str) -> io::Result<String> {
+        self.check()?;
+        let mut nodes = locked(&self.nodes);
+        let mut name = name.to_owned();
+        // A provider keeps names unique by numbering the new document.
+        let mut number = 0;
+        while nodes
+            .values()
+            .any(|node| node.parent == parent && node.name == name)
+        {
+            number += 1;
+            name = format!("{name} ({number})");
+        }
+        let id = format!("doc-{}", self.next.fetch_add(1, Ordering::SeqCst));
+        nodes.insert(
+            id.clone(),
+            Node {
+                parent: parent.to_owned(),
+                name,
+                kind,
+                mime: mime.to_owned(),
+                data: Arc::default(),
+            },
+        );
+        Ok(id)
+    }
+
+    /// The content of a document.
+    pub(crate) fn content(&self, id: &str) -> Vec<u8> {
+        locked(&locked(&self.nodes)[id].data).clone()
+    }
+
+    /// The MIME type a document was created with.
+    pub(crate) fn mime(&self, id: &str) -> String {
+        locked(&self.nodes)[id].mime.clone()
+    }
+
+    /// The identifier of the child of `parent` called `name`.
+    pub(crate) fn find(&self, parent: &str, name: &str) -> Option<String> {
+        locked(&self.nodes)
+            .iter()
+            .find(|(_, node)| node.parent == parent && node.name == name)
+            .map(|(id, _)| id.clone())
+    }
+
+    /// Removes a document behind the caller's back.
+    pub(crate) fn remove(&self, id: &str) {
+        locked(&self.nodes).remove(id);
+    }
+
+    fn node_data(&self, document: &str) -> io::Result<Arc<Mutex<Vec<u8>>>> {
+        self.check()?;
+        let nodes = locked(&self.nodes);
+        let node = nodes
+            .get(document)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;
+        Ok(Arc::clone(&node.data))
+    }
+}
+
+impl DocumentStore for MemoryStore {
+    fn children(&self, directory: &str) -> io::Result<Vec<Entry>> {
+        self.check()?;
+        self.listings.fetch_add(1, Ordering::SeqCst);
+        Ok(locked(&self.nodes)
+            .iter()
+            .filter(|(_, node)| node.parent == directory)
+            .map(|(id, node)| Entry {
+                name: node.name.clone(),
+                id: id.clone(),
+                kind: node.kind,
+            })
+            .collect())
+    }
+
+    fn is_directory(&self, document: &str) -> bool {
+        document == ROOT
+            || locked(&self.nodes)
+                .get(document)
+                .is_some_and(|node| node.kind == Kind::Directory)
+    }
+
+    fn create_file(&self, directory: &str, name: &str, mime: &str) -> io::Result<String> {
+        self.insert(directory, name, Kind::File, mime)
+    }
+
+    fn create_directory(&self, directory: &str, name: &str) -> io::Result<String> {
+        self.insert(directory, name, Kind::Directory, "")
+    }
+
+    fn rename(&self, document: &str, name: &str) -> io::Result<String> {
+        self.check()?;
+        if self.rename_fails.load(Ordering::SeqCst) {
+            return Err(io::Error::other("rename refused"));
+        }
+        let mut nodes = locked(&self.nodes);
+        let node = nodes
+            .get_mut(document)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;
+        name.clone_into(&mut node.name);
+        if self.rename_fails_after.load(Ordering::SeqCst) {
+            return Err(io::Error::other("rename reported a failure"));
+        }
+        Ok(document.to_owned())
+    }
+
+    fn delete(&self, document: &str) -> io::Result<()> {
+        self.check()?;
+        if self.delete_fails.load(Ordering::SeqCst) {
+            return Err(io::Error::other("delete refused"));
+        }
+        let mut nodes = locked(&self.nodes);
+        if nodes.remove(document).is_none() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no such document"));
+        }
+        let children: Vec<String> = nodes
+            .iter()
+            .filter(|(_, node)| node.parent == document)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in children {
+            nodes.remove(&id);
+        }
+        if self.delete_fails_after.load(Ordering::SeqCst) {
+            return Err(io::Error::other("delete reported a failure"));
+        }
+        Ok(())
+    }
+
+    fn reader(&self, document: &str) -> io::Result<Box<dyn Read + Send>> {
+        let data = self.node_data(document)?;
+        let bytes = locked(&data).clone();
+        Ok(Box::new(Cursor::new(bytes)))
+    }
+
+    fn writer(&self, document: &str) -> io::Result<Box<dyn Write + Send>> {
+        let data = self.node_data(document)?;
+        locked(&data).clear();
+        Ok(Box::new(Appender(data)))
+    }
+}

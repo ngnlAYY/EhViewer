@@ -199,3 +199,37 @@ One entry per commit, newest last.
   sources at 95% or more; arm64 APK built, not installed. Not run: CI, the
   x86_64 and armeabi-v7a APKs, device runs, Android's own ICU. The JDK and ICU
   on the host stand in for Android's libcore.
+  device runs. The Android storage adapter is slice 8. Not ported: CBZ export
+  and archive paths.
+- N2 slice 8: Android storage adapter (`ehviewer-android`), built and not run
+  on a device. `documents` turns a `DocumentStore` into the spider's
+  `Directory` (`DocumentDirectory`: one-component names, a remembered listing,
+  a rename that replaces its target, a rename or delete the provider reports as
+  failed judged by the listing) and `Downloads` (`DocumentDownloads`: the
+  stored directory name, else `<gid>-<title>` made safe for FAT, stored once
+  the directory exists; artists to `DownloadRecords`); `FileStore` serves plain
+  app-private paths. `location` chooses and checks the download location
+  (`choose_tree` takes the persistable grant, proves the root is a writable
+  directory and releases the other grants; `status` tells usable, permission
+  lost or missing). `records` is `DownloadRecords` over the `EhDatabase` writer
+  (`DOWNLOAD_DIRNAME`, `DOWNLOAD_ARTISTS`). `saf` (Android only) is
+  `ContentStore` over `DocumentsContract` and `ContentResolver` with page I/O
+  on a detached descriptor, `TreePermissions` over the persisted URI
+  permissions, and `downloads`, which builds the `Downloads` of a `Location`.
+  The rules run in host tests on an in-memory store with switchable failures,
+  the file system and a temporary database; the three `saf` files are exempt
+  from the coverage gate. Run twice in the main tree: every gate and lane of
+  the README "Checks", 1528 tests; coverage 270/270 sources at 95% or more;
+  arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  the parity lanes, and every device check: the tree picker result and
+  `takePersistableUriPermission` on the granted tree, the grant surviving a
+  process restart and a reboot, `status` after the user revokes the grant in
+  system settings (reads and writes fail, the location reports
+  `PermissionLost`), create, rename (including replacing an existing page and
+  the provider that reports a failed rename it performed), delete and list on
+  `ExternalStorageProvider` and at least one other provider, a provider that
+  renames a created file whose name exists, a multi-hundred-megabyte write and
+  a many-page download through `openFileDescriptor`, write errors that only
+  show on close, and a directory deleted by another application while cached.
+  Not wired: the location is not stored in the preferences, and the download
+  manager and the settings screen do not call `choose_tree`.
