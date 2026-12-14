@@ -15,8 +15,12 @@ Android platform adapters. The modules that call the platform are
   default locale.
 - `runtime`: `install` stores the `Runtime` once at startup: the application
   `Context` and its class loader as global references, and the main-thread
-  queue of the `AndroidApp`. `Runtime::with_env` runs a closure on any thread
-  attached to the JVM; `Error` is a failed JNI call.
+  queue of the `AndroidApp`. `install_context` stores it from a `Context`
+  alone, for a process the job scheduler starts without an activity; `install`
+  then adds the queue, and a job that needs the main thread before that is
+  dropped and logged. `Runtime::with_env` runs a closure on any thread
+  attached to the JVM, `Runtime::load_class` loads an application class by
+  name; `Error` is a failed JNI call.
 - `trust`: `initialize` hands the runtime to `rustls-platform-verifier`, so
   TLS chains are checked by the Android trust manager. It runs once, before the
   first connection; `apps/ehviewer` calls it at startup.
@@ -96,6 +100,26 @@ Android platform adapters. The modules that call the platform are
   `downloads` builds the `Downloads` of a `Location`; `download_location` builds
   its download manager `Location`.
 
+- `daily`: the daily check of the event pane as background work. The rules
+  build on every target and run in host tests. `Schedule::plan` is the
+  periodic job: one run per 24 hours, first at the next local `time_of_day`
+  (seconds after midnight, the zone offset taken at the target instant, the
+  delay in whole seconds), `OutOfDay` for a time outside one day. `run` runs
+  one check through a `Notifier` and maps it to an `Outcome`: a check that
+  fails or a pane the platform cannot read is `Retry`, no pane or a posted
+  notice is `Success`, and a notice that cannot be posted is logged and
+  succeeds. `Notice` is the
+  pane's text and its first link; the notification is on channel
+  `CHANNEL_ID` (low importance), id `NOTIFICATION_ID`, closes when tapped,
+  shows the whole text and opens the link as a view intent. On Android,
+  `update(runtime, enabled, time_of_day)` enqueues the unique periodic job
+  `WORK_NAME` through `WorkManager` with the network-connected constraint,
+  replacing an existing job, or cancels it; `Notifications` is the
+  `Notifier` over `HtmlCompat` (the markup becomes a text with its link
+  spans), `NotificationManagerCompat` and `PendingIntentCompat`. The Java
+  class `DailyCheckWorker` loads the library and calls the native method
+  `run(Context)`, which the application exports; `true` is a success and
+  `false` asks the scheduler to retry.
 - `service`: the foreground service of the downloads. The rules build on
   every target and run in host tests. `Platform` is the trait of the platform
   calls (channel, post, foreground, cancel, permission, SDK level, wake lock,
@@ -126,15 +150,17 @@ Android platform adapters. The modules that call the platform are
   `START_STICKY`; the system restarts it with a null intent.
 
 The Java classes of the verifier (`org.rustls.platformverifier`),
-`CookieCompletion`, `DownloadService`, `ImageTarget` and `ShortcutsActivity` are in
-the APK's DEX, and the manifest declares the service with its permissions and
-foreground service type, the main activity's intent filters (site links, archives
-by `file` and `content` URI, text and image shares, the launcher and leanback
-entries), the shortcuts resource, the shortcuts activity, the per-app language
-list and the application attributes (backup rules, icons, banner, network
-security configuration, heap, right-to-left layout, back callback);
-`scripts/build_native.py` checks the compiled manifest, the shortcuts and the
-language list. The strings and plurals of
+`CookieCompletion`, `DailyCheckWorker`, `DownloadService`, `ImageTarget` and
+`ShortcutsActivity` are in the APK's DEX; the manifest declares the download
+service and the job scheduler's `SystemForegroundService` with their permissions
+and the `dataSync` foreground service type, the main activity's intent filters
+(site links, archives by `file` and `content` URI, text and image shares, the
+launcher and leanback entries), the shortcuts resource, the shortcuts activity,
+the per-app language list and the application attributes (backup rules, icons,
+banner, network security configuration, heap, right-to-left layout, back
+callback); the APK exports the worker's native method. `scripts/build_native.py`
+checks the compiled manifest, the shortcuts, the language list and the exported
+method. The strings and plurals of
 the notifications are application resources (`download_service.xml` per
 language).
 
@@ -158,6 +184,7 @@ directories and a temporary database; the service rules run against a
 recording platform and a scripted download service under paused time, and the
 `images` rules against a fake `BitmapDecoder`. The `saf` files, the `service`
 files that call the platform (`builder`, `native`, `resources`, `system`), the
-`entry` files `native` and `read`, and `images/calls.rs` are exempt from the
-coverage gate. The `entry` rules run in host tests against intent facts, the
-domain shell with `SiteLinks`, a temporary file and an in-memory document store.
+`entry` files `native` and `read`, the `daily` files that call the platform
+(`notifier`, `work`) and `images/calls.rs` are exempt from the coverage gate.
+The `entry` rules run in host tests against intent facts, the domain shell with
+`SiteLinks`, a temporary file and an in-memory document store.

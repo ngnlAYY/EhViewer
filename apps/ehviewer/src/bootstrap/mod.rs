@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "android")]
+pub(crate) use android::init_logging;
 
 use eframe::egui;
 use ehviewer_ui::diagnostics::NativeApp;

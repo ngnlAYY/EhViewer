@@ -19,6 +19,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 LOADER = "Lmoe/tarsin/ehviewer/rust/prototype/BootstrapActivity;"
 SERVICE = "Lmoe/tarsin/ehviewer/rust/prototype/DownloadService;"
+WORKER = "Lmoe/tarsin/ehviewer/rust/prototype/DailyCheckWorker;"
 GAME_ACTIVITY = "Lcom/google/androidgamesdk/GameActivity;"
 SURFACE = "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;"
 VERIFIER = set(build_native.VERIFIER_CLASSES)
@@ -177,13 +178,20 @@ class NativePackagingTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "contract drifted"),
             ):
                 build_native.verify_apk_metadata(changed)
+        build_native.verify_apk_metadata(
+            metadata
+            + "".join(
+                f"uses-permission: name='{permission}'\n"
+                for permission in sorted(build_native.JOB_PERMISSIONS)
+            )
+        )
         for permission in (
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.REQUEST_INSTALL_PACKAGES",
         ):
             with (
                 self.subTest(permission=permission),
-                self.assertRaisesRegex(ValueError, "network and download boundary"),
+                self.assertRaisesRegex(ValueError, "download and job boundary"),
             ):
                 build_native.verify_apk_metadata(
                     metadata + f"uses-permission: name='{permission}'\n"
@@ -197,7 +205,9 @@ class NativePackagingTest(unittest.TestCase):
                     metadata.replace(f"uses-permission: name='{permission}'\n", "")
                 )
 
-    def test_manifest_dump_requires_one_unexported_data_sync_download_service(self):
+    def test_manifest_dump_requires_both_data_sync_services_and_an_unexported_download_service(
+        self,
+    ):
         service = (
             "          E: service (line=52)\n"
             "            A: http://schemas.android.com/apk/res/android:label(0x01010001)=@0x7f0d0024\n"
@@ -205,16 +215,30 @@ class NativePackagingTest(unittest.TestCase):
             "            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false\n"
             "            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n"
         )
+        work = (
+            "          E: service (line=56)\n"
+            f'            A: http://schemas.android.com/apk/res/android:name(0x01010003)="{build_native.WORK_SERVICE}" (Raw: "{build_native.WORK_SERVICE}")\n'
+            "            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n"
+        )
         other = (
             "          E: service (line=60)\n"
             '            A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.Other" (Raw: "androidx.Other")\n'
         )
-        tree = "        E: application (line=11)\n" + other + service + "          E: provider (line=70)\n"
+        tree = (
+            "        E: application (line=11)\n"
+            + other
+            + service
+            + work
+            + "          E: provider (line=70)\n"
+        )
         build_native.verify_apk_manifest(tree)
         for changed, error in (
             (tree.replace(build_native.DOWNLOAD_SERVICE, "x.Other"), "once"),
             (tree + service, "once"),
-            (tree.replace("0x00000001", "0x00000008"), "data-sync"),
+            (tree.replace(build_native.WORK_SERVICE, "x.Other"), "once"),
+            (tree + work, "once"),
+            (tree.replace(work, work.replace("0x00000001", "0x00000008")), "data-sync"),
+            (tree.replace(service, service.replace("0x00000001", "0x00000008")), "data-sync"),
             (tree.replace("exported(0x01010010)=false", "exported(0x01010010)=true"), "exported"),
             (tree.replace("            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n", ""), "data-sync"),
         ):
@@ -316,7 +340,7 @@ class NativePackagingTest(unittest.TestCase):
                 metadata
                 + "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE'\n"
             )
-        with self.assertRaisesRegex(ValueError, "network and download boundary"):
+        with self.assertRaisesRegex(ValueError, "network, download and job boundary"):
             build_native.verify_apk_metadata(
                 metadata
                 + storage.replace(
@@ -330,17 +354,19 @@ class NativePackagingTest(unittest.TestCase):
             "android_main",
             "GameActivity_onCreate",
             build_native.GAME_ACTIVITY_JNI,
+            build_native.DAILY_WORKER_JNI,
         }
         build_native.verify_exports(symbols)
         for change, error in [
             (symbols - {"GameActivity_onCreate"}, "GameActivity entry"),
             (symbols | {"ANativeActivity_onCreate"}, "NativeActivity entry"),
+            (symbols - {build_native.DAILY_WORKER_JNI}, "worker native method"),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 build_native.verify_exports(change)
 
     def test_only_platform_loader_and_generated_resources_allowed_in_app_dex(self):
-        descriptors = {LOADER, SERVICE, GAME_ACTIVITY, SURFACE} | VERIFIER
+        descriptors = {LOADER, SERVICE, WORKER, GAME_ACTIVITY, SURFACE} | VERIFIER
         build_native.verify_class_descriptors(
             descriptors | {"Landroidx/appcompat/app/AppCompatActivity;"}, FRAMEWORK
         )
@@ -371,7 +397,7 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_class_descriptors(changed, FRAMEWORK)
 
     def test_unknown_namespaces_and_unowned_synthetics_are_rejected(self):
-        required = {LOADER, SERVICE, GAME_ACTIVITY, SURFACE} | VERIFIER
+        required = {LOADER, SERVICE, WORKER, GAME_ACTIVITY, SURFACE} | VERIFIER
         synthetic = GAME_ACTIVITY.removesuffix(";") + "$$ExternalSyntheticLambda0;"
         build_native.verify_class_descriptors(required | {synthetic}, FRAMEWORK)
         companion = GAME_ACTIVITY.removesuffix(";") + "$-CC;"
@@ -513,7 +539,14 @@ class NativePackagingTest(unittest.TestCase):
         path = self.archive(["lib/arm64-v8a/libehviewer.so"])
         output = "\n".join(
             f"  Class descriptor  : '{descriptor}'"
-            for descriptor in (LOADER, SERVICE, GAME_ACTIVITY, SURFACE, *sorted(VERIFIER))
+            for descriptor in (
+                LOADER,
+                SERVICE,
+                WORKER,
+                GAME_ACTIVITY,
+                SURFACE,
+                *sorted(VERIFIER),
+            )
         )
         # Real dexdump includes modified UTF-8 literals unrelated to class names.
         raw_output = (
@@ -590,14 +623,22 @@ class NativePackagingTest(unittest.TestCase):
             ),
         )
         [application] = manifest.findall("application")
-        [service] = [
-            service
+        services = {
+            service.get(ANDROID + "name"): service
             for service in application.findall("service")
-            if service.get(ANDROID + "name") == ".DownloadService"
-        ]
+        }
+        service = services[".DownloadService"]
+        work = services[build_native.WORK_SERVICE]
         self.assertEqual(service.get(ANDROID + "name"), ".DownloadService")
         self.assertEqual(service.get(ANDROID + "exported"), "false")
         self.assertEqual(service.get(ANDROID + "foregroundServiceType"), "dataSync")
+        self.assertEqual(work.get(ANDROID + "name"), build_native.WORK_SERVICE)
+        self.assertEqual(work.get(ANDROID + "foregroundServiceType"), "dataSync")
+        self.assertEqual(
+            work.get("{http://schemas.android.com/tools}node"),
+            "merge",
+        )
+        self.assertIn(f'work-runtime:{build_native.WORK_VERSION}"', gradle)
         self.assertNotEqual(application.get(ANDROID + "hasCode"), "false")
         self.assertEqual(application.get(ANDROID + "allowBackup"), "true")
         activities = {

@@ -5,11 +5,7 @@
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 extern "Rust" fn android_main(activity: winit::platform::android::activity::AndroidApp) {
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_tag("EhViewerRust")
-            .with_max_level(log::LevelFilter::Error),
-    );
+    init_logging();
     // TLS needs the platform trust store before the first connection.
     match ehviewer_android::runtime::install(&activity) {
         Ok(runtime) => {
@@ -36,4 +32,13 @@ extern "Rust" fn android_main(activity: winit::platform::android::activity::Andr
         Ok(Err(_)) => log::error!("Rust UI runtime failed"),
         Err(_) => log::error!("Rust UI panic contained at application entry"),
     }
+}
+
+/// Sends the application's errors to logcat; later calls change nothing.
+pub(crate) fn init_logging() {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_tag("EhViewerRust")
+            .with_max_level(log::LevelFilter::Error),
+    );
 }

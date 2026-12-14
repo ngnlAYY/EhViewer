@@ -34,6 +34,11 @@ no product or business rule lives here.
     device facts through `ehviewer_android::environment`, keeps cookies in the
     `WebView` jar and reaches a `file` location by path and a `content`
     location through the Storage Access Framework.
+  - `Host::started` runs once the services started, with the settings they
+    read; `Android` schedules the daily event check there: with
+    `request_news` the unique periodic job runs at `request_news_time` (local
+    time of day, seconds) while the network is connected, without it the job
+    is cancelled.
   - `Target` is the download location the settings name (`image_scheme`,
     `image_authority`, `image_path`, `image_query`, `image_fragment`): none
     selects the default directory, `file` a directory, `content` a document
@@ -47,6 +52,14 @@ no product or business rule lives here.
 - `bootstrap::android`: `android_main`, the `GameActivity` entry (Android only).
   Before the UI starts it installs the JNI runtime and initializes the platform
   TLS trust of `ehviewer_android`.
+- `background` (Android only): the native method `DailyCheckWorker.run(Context)`
+  that the job scheduler's worker calls, possibly in a process with no
+  activity. It installs the JNI runtime from the context and the platform TLS
+  trust, builds the settings file, cookie store, transport, database and
+  `Data` it needs (not the download queue, and it leaves the scratch
+  directory alone), runs `Data::check_dawn` with the `WebView` session and posts
+  the notice through `ehviewer_android::daily`. The result is a success or a
+  retry request.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 
 This is the only package that depends on eframe, winit's `GameActivity` backend,

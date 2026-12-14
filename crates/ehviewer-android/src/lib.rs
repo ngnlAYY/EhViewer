@@ -18,11 +18,14 @@
 //! - `cookies` is the `WebView` cookie manager behind the cookie jar.
 //! - `saf` is the Storage Access Framework behind the document store and the
 //!   location grants.
+//! - `daily` is the daily check of the event pane as background work: its
+//!   rules run on every target, its platform calls on Android.
 //! - `service` is the foreground service of the downloads: its rules run on
 //!   every target, its platform calls on Android.
 
 #[cfg(target_os = "android")]
 pub mod cookies;
+pub mod daily;
 pub mod documents;
 pub mod entry;
 #[cfg(target_os = "android")]

@@ -67,6 +67,10 @@ pub trait Host {
     /// # Errors
     /// Any failure to reach or create the location.
     fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>>;
+
+    /// Called once the services started, with the settings they read; a
+    /// platform that runs background work schedules it here.
+    fn started(&self, _startup: &Startup) {}
 }
 
 /// The running application's services; the UI layer holds one.
@@ -164,6 +168,7 @@ impl Services {
         );
 
         layout.clear_temp()?;
+        host.started(&startup);
         Ok(Self {
             engine,
             data,

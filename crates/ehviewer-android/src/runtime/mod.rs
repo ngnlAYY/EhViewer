@@ -4,8 +4,9 @@ use std::sync::OnceLock;
 use std::{fmt, io};
 
 use jni::errors::Error as JniError;
-use jni::objects::{JClassLoader, JObject};
-use jni::refs::Global;
+use jni::objects::{JClass, JClassLoader, JObject};
+use jni::refs::{Global, LoaderContext};
+use jni::strings::JNIStr;
 use jni::{Env, JavaVM, jni_sig, jni_str};
 use winit::platform::android::activity::AndroidApp;
 
@@ -68,7 +69,7 @@ impl From<JniError> for Error {
 /// Installed once at startup by [`install`]; every thread reaches the JVM
 /// through [`Runtime::with_env`].
 pub struct Runtime {
-    app: AndroidApp,
+    app: OnceLock<AndroidApp>,
     context: Global<JObject<'static>>,
     loader: Global<JClassLoader<'static>>,
 }
@@ -80,7 +81,8 @@ impl fmt::Debug for Runtime {
 }
 
 /// Installs the runtime of `app` on the first call and returns it; later
-/// calls return the installed runtime.
+/// calls return the installed runtime. A runtime installed from a context
+/// gains the main-thread queue of `app`.
 ///
 /// The context is the application's, which outlives the activity.
 ///
@@ -88,11 +90,39 @@ impl fmt::Debug for Runtime {
 /// [`Error`] when the application context or its class loader cannot be
 /// read.
 pub fn install(app: &AndroidApp) -> Result<&'static Runtime, Error> {
+    let runtime = if let Some(runtime) = RUNTIME.get() {
+        runtime
+    } else {
+        let built = build(app)?;
+        RUNTIME.get_or_init(|| built)
+    };
+    // The first activity wins; a later call changes nothing.
+    let _ = runtime.app.set(app.clone());
+    Ok(runtime)
+}
+
+/// Installs the runtime of `context` on the first call and returns it; later
+/// calls return the installed runtime. A process the scheduler starts for a
+/// background job has no activity: its runtime has no main-thread queue until
+/// [`install`] adds one.
+///
+/// # Errors
+/// [`Error`] when the application context or its class loader cannot be
+/// read.
+pub fn install_context(
+    env: &mut Env<'_>,
+    context: &JObject<'_>,
+) -> Result<&'static Runtime, Error> {
     if let Some(runtime) = RUNTIME.get() {
         return Ok(runtime);
     }
-    let runtime = build(app)?;
-    Ok(RUNTIME.get_or_init(|| runtime))
+    let (context, loader) = application_of(env, context)?;
+    let built = Runtime {
+        app: OnceLock::new(),
+        context: env.new_global_ref(&context)?,
+        loader: env.new_global_ref(&loader)?,
+    };
+    Ok(RUNTIME.get_or_init(|| built))
 }
 
 /// The installed runtime, or `None` before [`install`].
@@ -107,7 +137,7 @@ fn build(app: &AndroidApp) -> Result<Runtime, Error> {
         let activity: jni::sys::jobject = app.activity_as_ptr().cast();
         let (context, loader) = application_context(env, activity)?;
         Ok(Runtime {
-            app: app.clone(),
+            app: OnceLock::new(),
             context: env.new_global_ref(&context)?,
             loader: env.new_global_ref(&loader)?,
         })
@@ -127,9 +157,17 @@ fn application_context<'local>(
     // does not own the reference, so it is never deleted, and it does not
     // outlive this call.
     let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
+    application_of(env, &activity)
+}
+
+/// The application context of `context` and its class loader.
+fn application_of<'local>(
+    env: &mut Env<'local>,
+    context: &JObject<'_>,
+) -> Result<(JObject<'local>, JClassLoader<'local>), Error> {
     let context = env
         .call_method(
-            &*activity,
+            context,
             jni_str!("getApplicationContext"),
             jni_sig!(() -> android.content.Context),
             &[],
@@ -165,7 +203,8 @@ impl Runtime {
     }
 
     /// The intent the main activity holds: the one that started it, or the
-    /// latest one it received. Null when the activity has none.
+    /// latest one it received. Null without an activity or when the activity
+    /// has none.
     ///
     /// # Errors
     /// [`Error`] when the call fails.
@@ -174,7 +213,10 @@ impl Runtime {
         reason = "wraps the activity reference android-activity owns"
     )]
     pub fn activity_intent<'local>(&self, env: &mut Env<'local>) -> Result<JObject<'local>, Error> {
-        let activity: jni::sys::jobject = self.app.activity_as_ptr().cast();
+        let Some(app) = self.app.get() else {
+            return Ok(JObject::null());
+        };
+        let activity: jni::sys::jobject = app.activity_as_ptr().cast();
         // SAFETY: android-activity keeps this global reference to the Activity
         // valid while its AndroidApp lives, and `self` holds one. The Cast
         // does not own the reference, so it is never deleted, and it does not
@@ -196,8 +238,25 @@ impl Runtime {
         &self.loader
     }
 
-    /// Queues `job` on the Java main thread, which has a `Looper`.
+    /// Loads the application class `name`: threads that Java did not create
+    /// find only framework classes by name.
+    ///
+    /// # Errors
+    /// [`Error`] when the class is not in the application.
+    pub fn load_class<'local>(
+        &self,
+        env: &mut Env<'local>,
+        name: &JNIStr,
+    ) -> Result<JClass<'local>, Error> {
+        Ok(LoaderContext::Loader(&self.loader).load_class(env, name, true)?)
+    }
+
+    /// Queues `job` on the Java main thread, which has a `Looper`. Without an
+    /// activity there is no queue: the job is dropped and the drop is logged.
     pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) {
-        self.app.run_on_java_main_thread(Box::new(job));
+        match self.app.get() {
+            Some(app) => app.run_on_java_main_thread(Box::new(job)),
+            None => log::error!("no main thread queue before the activity starts"),
+        }
     }
 }

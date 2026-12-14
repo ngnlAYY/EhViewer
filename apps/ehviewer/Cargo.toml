@@ -39,6 +39,8 @@ accesskit_winit = { workspace = true, features = ["accesskit_android"] }
 android_logger.workspace = true
 ehviewer-android.workspace = true
 ehviewer-text-input.workspace = true
+jni.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true, features = ["x11", "wayland"] }

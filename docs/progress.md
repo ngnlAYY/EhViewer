@@ -514,3 +514,48 @@ One entry per commit, newest last.
   and the cookie store; the back gesture reaches the application's callback;
   the heap limit is raised; the soft keyboard stays hidden at start; native
   registration succeeds for both classes.
+- N2 slice 12: daily check background work. The daily event check runs as a
+  `WorkManager` job (`androidx.work:work-runtime` 2.11.2). `ehviewer-android`
+  gains `daily`: `Schedule::plan` (24-hour period, first run at the next local
+  time of day with the zone offset taken at the target instant, whole seconds),
+  `Outcome`, `Notice` with the channel `DailyCheckNotification` (low
+  importance, id 1) and `run`, which maps a check to `Success` or `Retry` and
+  posts the notice through a `Notifier` (host-tested with fakes). On Android,
+  `daily::update(runtime, enabled, time_of_day)` enqueues the unique periodic
+  job `DailyCheckWork` (network-connected constraint, cancel and re-enqueue) or
+  cancels it through JNI, and `Notifications` parses the markup with
+  `HtmlCompat` and posts a big-text, auto-cancel notification whose tap opens
+  the first link. The Java class `DailyCheckWorker` loads the library and calls
+  the native method `run(Context)`, exported by `apps/ehviewer/src/background`;
+  it installs the new context-only `runtime::install_context` runtime (the
+  scheduler can start the process without an activity; `install` adds the
+  main-thread queue later), builds the settings, cookie store, transport,
+  database and `Data` it needs and runs `Data::check_dawn`. `Host::started`
+  (new) lets `Android` call `daily::update` with `request_news` and
+  `request_news_time` after the services start. The manifest declares the
+  `SystemForegroundService` with the `dataSync` type, the APK gains the
+  `ACCESS_NETWORK_STATE` and `RECEIVE_BOOT_COMPLETED` permissions of
+  `androidx.work` and the `ic_launcher_monochrome` notification icon;
+  `build_native.py` checks the worker class, both services, the permissions and
+  the exported native method. Run twice in the main tree: every gate and lane
+  of the README "Checks", 1858 tests; coverage 349/349 sources at 95% or more;
+  arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs. The device must check: the job is enqueued after the first start
+  with `request_news` on and cancelled with it off (`adb shell dumpsys
+  jobscheduler` lists `DailyCheckWork`); the first run falls at the configured
+  local time and the job repeats every day; it runs only with a connected
+  network; with the process killed the worker starts the process, loads
+  `libehviewer.so`, finds the exported native method and finishes with a
+  notification; a signed-in account with an event pane posts one notification
+  on the low-importance channel with the text and opens the first link when
+  tapped, one without posts nothing, a second run on the same UTC day reads no
+  page, and the monster event is hidden with `hide_hv_events`; a failed read is
+  retried with the scheduler's backoff; POST_NOTIFICATIONS denied logs and does
+  not crash; the cookie jar reads the `WebView` session in the worker thread;
+  the settings file written by the UI process is read by the worker without
+  losing either side's keys; the `SystemForegroundService` and WorkManager's
+  boot and force-stop receivers merge into the APK and the application starts
+  with `androidx.startup`. Not done: the check at application start and the
+  settings screen call that reschedules on a change (no settings screen exists
+  yet); `services::DailyCheck` still plans with UTC as local time and is not
+  read by the Android schedule.

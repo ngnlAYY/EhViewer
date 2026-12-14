@@ -19,9 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "build/coverage/coverage.json"
 MINIMUM = 95
 EXEMPT = {
+    "apps/ehviewer/src/background/mod.rs": "the native method of the DailyCheckWorker class over JNI, device only",
+    "apps/ehviewer/src/bootstrap/android.rs": "the GameActivity entry and the logcat logger, device only",
     "apps/ehviewer/src/bootstrap/mod.rs": "starts eframe and the platform event loop",
     "apps/ehviewer/src/main.rs": "desktop process entry point",
     "apps/ehviewer/src/services/android.rs": "the Android platform over JNI, device only",
+    "crates/ehviewer-android/src/daily/notifier.rs": "HtmlCompat, NotificationCompat and PendingIntentCompat calls, device only",
+    "crates/ehviewer-android/src/daily/work.rs": "WorkManager and time zone calls, device only",
     "crates/ehviewer-android/src/images/calls.rs": "android.graphics.ImageDecoder calls, device only",
     "crates/ehviewer-android/src/cookies/completion.rs": "the removeAllCookies callback, device only",
     "crates/ehviewer-android/src/cookies/mod.rs": "WebView CookieManager calls, device only",

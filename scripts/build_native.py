@@ -37,7 +37,8 @@ VERIFIER_CLASSES = {
     "Lorg/rustls/platformverifier/VerificationResult;",
 }
 # The permissions of the manifest: the network, the download service's
-# foreground service, wake lock and notifications, and storage up to API 28.
+# foreground service, wake lock and notifications, storage up to API 28, and the
+# job scheduler's network state and boot receiver.
 NETWORK_PERMISSIONS = {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.INTERNET",
@@ -45,16 +46,29 @@ NETWORK_PERMISSIONS = {
 STORAGE_PERMISSION = "android.permission.WRITE_EXTERNAL_STORAGE"
 STORAGE_READ_PERMISSION = "android.permission.READ_EXTERNAL_STORAGE"
 STORAGE_MAX_SDK = "28"
+JOB_PERMISSIONS = {
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+}
 DOWNLOAD_PERMISSIONS = {
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.WAKE_LOCK",
 }
+# The version of androidx.work in the packaging project.
+WORK_VERSION = "2.11.2"
 DOWNLOAD_SERVICE = APPLICATION_ID + ".DownloadService"
+# The job scheduler's foreground service, merged from androidx.work with the
+# data-sync type.
+WORK_SERVICE = "androidx.work.impl.foreground.SystemForegroundService"
 # ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC as aapt2 prints the compiled attribute.
 DOWNLOAD_SERVICE_TYPE = "0x00000001"
 GAME_ACTIVITY_JNI = "Java_com_google_androidgamesdk_GameActivity_initializeNativeCode"
+# The native method of the daily check worker, exported with its signature.
+DAILY_WORKER_JNI = (
+    "Java_moe_tarsin_ehviewer_rust_prototype_DailyCheckWorker_run__Landroid_content_Context_2"
+)
 # Exact compiler support templates observed with pinned AGP 9.2.1 / Java 17.
 # SDK stubs/synthetic companions are separately bound to their input owners.
 D8_SUPPORT_CLASSES = {
@@ -169,6 +183,8 @@ def verify_exports(symbols: set[str]) -> None:
         raise ValueError("GameActivity entry symbols are missing")
     if "ANativeActivity_onCreate" in symbols:
         raise ValueError("NativeActivity entry is present")
+    if DAILY_WORKER_JNI not in symbols:
+        raise ValueError("Daily check worker native method is not exported")
 
 
 def verify_payload(apk: Path, abis: list[str]) -> None:
@@ -303,6 +319,7 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
     required = {
         namespace + "BootstrapActivity;",
         namespace + "DownloadService;",
+        namespace + "DailyCheckWorker;",
         "Lcom/google/androidgamesdk/GameActivity;",
         "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;",
     }
@@ -315,6 +332,7 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
             descriptor == namespace + "BootstrapActivity;"
             or descriptor == namespace + "CookieCompletion;"
             or descriptor == namespace + "DownloadService;"
+            or descriptor == namespace + "DailyCheckWorker;"
             or descriptor == namespace + "ImageTarget;"
             or descriptor == namespace + "ShortcutsActivity;"
             or descriptor == namespace + "R;"
@@ -412,16 +430,16 @@ def verify_apk_metadata(metadata: str) -> None:
     ):
         raise ValueError("APK storage permission must end at API 28")
     required = NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS | {STORAGE_PERMISSION}
-    if permissions - required - {
+    if permissions - required - JOB_PERMISSIONS - {
         APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     }:
-        raise ValueError("APK has permissions outside the network and download boundary")
+        raise ValueError("APK has permissions outside the network, download and job boundary")
     if not DOWNLOAD_PERMISSIONS <= permissions:
         raise ValueError("APK lacks a permission of the download service")
 
 
 def verify_apk_manifest(xmltree: str) -> None:
-    """Require the download service, not exported, with the data-sync type.
+    """Require the download service, not exported, and both foreground services with the data-sync type.
 
     `xmltree` is the `aapt2 dump xmltree` text of the compiled manifest.
     """
@@ -432,18 +450,16 @@ def verify_apk_manifest(xmltree: str) -> None:
         dict(re.findall(r'A: \S*:(\w+)\(0x[0-9a-f]+\)=("[^"]*"|\S+)', body))
         for _, body in services
     ]
-    matching = [
-        attribute
-        for attribute in attributes
-        if attribute.get("name") == f'"{DOWNLOAD_SERVICE}"'
-    ]
-    if len(matching) != 1:
-        raise ValueError("APK manifest must declare the download service once")
-    [service] = matching
-    if service.get("foregroundServiceType") != DOWNLOAD_SERVICE_TYPE:
-        raise ValueError("APK download service lacks the data-sync foreground service type")
-    if service.get("exported") != "false":
-        raise ValueError("APK download service must not be exported")
+    for name in (DOWNLOAD_SERVICE, WORK_SERVICE):
+        matching = [
+            attribute for attribute in attributes if attribute.get("name") == f'"{name}"'
+        ]
+        if len(matching) != 1:
+            raise ValueError(f"APK manifest must declare {name} once")
+        if matching[0].get("foregroundServiceType") != DOWNLOAD_SERVICE_TYPE:
+            raise ValueError(f"APK service {name} lacks the data-sync foreground service type")
+        if name == DOWNLOAD_SERVICE and matching[0].get("exported") != "false":
+            raise ValueError("APK download service must not be exported")
 
 
 ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android:"

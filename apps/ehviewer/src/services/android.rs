@@ -5,6 +5,7 @@ use std::io;
 use std::sync::Arc;
 
 use ehviewer_android::cookies::WebViewCookies;
+use ehviewer_android::daily;
 use ehviewer_android::environment;
 use ehviewer_android::location::{Location, Permissions, Tree};
 use ehviewer_android::runtime::{self, Runtime};
@@ -15,7 +16,7 @@ use ehviewer_storage::writer::{JournalMode, Platform};
 
 use super::Error;
 use super::location::Target;
-use super::{Environment, Host};
+use super::{Environment, Host, Startup};
 
 /// The platform of the Android application.
 pub struct Android {
@@ -92,5 +93,15 @@ impl Host for Android {
             }),
         };
         Ok(saf::download_location(self.runtime, &location))
+    }
+
+    fn started(&self, startup: &Startup) {
+        if let Err(error) = daily::update(
+            self.runtime,
+            startup.request_news,
+            startup.request_news_time,
+        ) {
+            log::error!("{error}");
+        }
     }
 }

@@ -1279,6 +1279,7 @@ dependencies = [
  "ehviewer-storage",
  "ehviewer-text-input",
  "ehviewer-ui",
+ "jni 0.22.4",
  "log",
  "tempfile",
  "tokio",

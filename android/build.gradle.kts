@@ -114,6 +114,8 @@ dependencies {
   // must also be on our loader compile classpath.
   implementation("androidx.appcompat:appcompat:1.7.1")
   implementation("androidx.core:core:1.18.0")
+  // The daily check runs as a periodic job; the version is the application's.
+  implementation("androidx.work:work-runtime:2.11.2")
   // Android's trust manager for TLS, called from Rust through JNI.
   implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }
