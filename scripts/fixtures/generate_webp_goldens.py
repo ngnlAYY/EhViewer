@@ -84,7 +84,8 @@ def main():
         demux.WebPAnimDecoderDelete(decoder)
         return info, frames
 
-    root = Path("app/src/main/rust/crates/image/src/webp/test_data")
+    repository = Path(__file__).resolve().parents[2]
+    root = repository / "crates/eh_image/src/webp/test_data"
     root.mkdir(parents=True, exist_ok=True)
     specs = [(0, 0, 6, 4, 13, 2), (2, 0, 2, 2, 37, 1), (0, 2, 4, 2, 0, 2), (0, 0, 6, 4, 29, 0), (4, 2, 2, 2, 7, 3), (2, 0, 2, 4, 19, 0)]
     for lossy in [False, True]:
@@ -100,7 +101,7 @@ def main():
         (root / (name + ".webp")).write_bytes(encoded)
         (root / (name + ".rgba")).write_bytes(b"".join(f["rgba"] for f in frames))
         (root / (name + ".json")).write_text(json.dumps({"width": info.width, "height": info.height, "loops": info.loops, "frames": [{k: v for k, v in f.items() if k != "rgba"} for f in frames]}, indent=2) + "\n")
-    original = Path("app/src/main/rust/test_data/animated.webp.hex")
+    original = repository / "test_data/animated.webp.hex"
     _, frames = oracle(bytes.fromhex(original.read_text()))
     (root / "animated.sha256").write_text("\n".join(f["sha256"] for f in frames) + "\n")
     print("Pinned C 1.6.0 oracles generated; runtime uses only checked-in results.")

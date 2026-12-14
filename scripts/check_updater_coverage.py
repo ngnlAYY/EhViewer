@@ -10,8 +10,8 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
-    ("eh_domain", "update_policy", "crates/domain/src/update_policy.rs"),
-    ("eh_net", "updater", "crates/net/src/updater.rs"),
+    ("eh_domain", "update_policy", "crates/eh_domain/src/update_policy/mod.rs"),
+    ("eh_net", "updater", "crates/eh_net/src/updater/mod.rs"),
 )
 
 if __name__ == "__main__":

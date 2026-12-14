@@ -1,13 +1,23 @@
-.gradle
+# Build products.
+/build/
+/target/
+/parity/*/build/
+# Android packaging project: Gradle state and SDK-local configuration.
+/android/.gradle/
+/android/.kotlin/
+/android/build/
 /local.properties
+/android/local.properties
+# Host test scratch roots created under each crate manifest directory.
+/crates/*/fixtures/
+/crates/*/kernel-fixtures/
+# Python bytecode.
+__pycache__/
+# Editors and local agent tools.
 .DS_Store
-build
-.cxx
-.kotlin
 *.iml
 .idea
 .vscode
-/captures
 .agents/
 .claude/
 .codex/

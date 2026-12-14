@@ -10,13 +10,13 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
-    ("eh_net", "cookie", "crates/net/src/cookie/mod.rs"),
-    ("eh_net", "cookie::base64", "crates/net/src/cookie/base64.rs"),
-    ("eh_net", "cookie::client", "crates/net/src/cookie/client.rs"),
-    ("eh_net", "cookie::codec", "crates/net/src/cookie/codec.rs"),
-    ("eh_net", "cookie::date", "crates/net/src/cookie/date.rs"),
-    ("eh_net", "cookie::server", "crates/net/src/cookie/server.rs"),
-    ("eh_net", "cookie::store", "crates/net/src/cookie/store.rs"),
+    ("eh_net", "cookie", "crates/eh_net/src/cookie/mod.rs"),
+    ("eh_net", "cookie::base64", "crates/eh_net/src/cookie/base64.rs"),
+    ("eh_net", "cookie::client", "crates/eh_net/src/cookie/client.rs"),
+    ("eh_net", "cookie::codec", "crates/eh_net/src/cookie/codec.rs"),
+    ("eh_net", "cookie::date", "crates/eh_net/src/cookie/date.rs"),
+    ("eh_net", "cookie::server", "crates/eh_net/src/cookie/server.rs"),
+    ("eh_net", "cookie::store", "crates/eh_net/src/cookie/store.rs"),
 )
 
 if __name__ == "__main__":

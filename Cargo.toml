@@ -1,0 +1,74 @@
+# Full Rust application workspace. Assembly roots live under apps/, libraries
+# under crates/; layering and layout rules are in docs/architecture.md.
+[workspace]
+resolver = "3"
+# Every package lives in one of these directories; no second member list.
+members = ["apps/*", "crates/*"]
+# Patched upstream crates; vendor/README.md lists each patch.
+exclude = ["vendor/zip", "vendor/lzma-rust2", "vendor/image-webp"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ngnlAYY/EhViewer"
+publish = false
+
+[workspace.dependencies]
+# Workspace crates
+ehviewer-android = { path = "crates/ehviewer-android" }
+ehviewer-database = { path = "crates/ehviewer-database" }
+ehviewer-preferences = { path = "crates/ehviewer-preferences" }
+ehviewer-signin = { path = "crates/ehviewer-signin" }
+ehviewer-storage = { path = "crates/ehviewer-storage" }
+ehviewer-text-input = { path = "crates/ehviewer-text-input" }
+ehviewer-ui = { path = "crates/ehviewer-ui" }
+
+# Rust core: rules, contracts, parsers and codecs.
+eh_archive = { path = "crates/eh_archive" }
+eh_codec_limits = { path = "crates/eh_codec_limits" }
+eh_domain = { path = "crates/eh_domain" }
+eh_image = { path = "crates/eh_image" }
+eh_net = { path = "crates/eh_net" }
+
+# UI runtime. Libraries use egui only; the assembly root selects eframe backends.
+eframe = { version = "=0.36.2", default-features = false }
+egui = { version = "=0.36.2", default-features = false }
+winit = { version = "=0.30.13", default-features = false }
+# eframe enables accesskit_winit, but not its Android adapter; the app unifies it.
+accesskit_winit = { version = "=0.32.2", default-features = false }
+
+# Platform.
+android_logger = { version = "0.15", default-features = false }
+log = "0.4"
+
+# Storage. Operator-approved 2026-12-11: bundled SQLite pins one engine (with FTS4)
+# for every Android API level instead of the platform library. "functions" (no new
+# packages) registers the ICU-compatible LIKE Android's platform SQLite provides.
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "functions"] }
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unsafe_code = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused_lifetimes = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+
+# Bounded patches of upstream crates; vendor/README.md records each change.
+[patch.crates-io]
+image-webp = { path = "vendor/image-webp" }
+lzma-rust2 = { path = "vendor/lzma-rust2" }
+winit = { path = "vendor/winit" }
+zip = { path = "vendor/zip" }
+
+[profile.dev]
+debug = 1
+
+[profile.release]
+panic = "unwind"
+strip = "debuginfo"
+lto = "thin"

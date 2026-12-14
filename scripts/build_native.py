@@ -3,7 +3,7 @@
 
 Only a platform loading bridge and Android framework dependencies run on the JVM.
 This never installs an APK, opens production data, uses production signing keys,
-or builds the legacy Kotlin application. Gradle owns framework DEX/resources;
+or builds anything outside this repository. Gradle owns framework DEX/resources;
 Cargo owns the sole native application library and its patched activity glue.
 """
 
@@ -22,7 +22,6 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "native"
 MIN_SDK = 23
 TARGET_SDK = 37
 NDK_VERSION = "29.0.14206865"
@@ -85,7 +84,7 @@ def native_environment(ndk: Path, abi: str) -> dict[str, str]:
     environment[f"AR_{target_key}"] = str(ar)
     environment["ANDROID_NDK_HOME"] = str(ndk)
     environment["ANDROID_NDK_ROOT"] = str(ndk)
-    environment["CARGO_TARGET_DIR"] = str(NATIVE / "target")
+    environment["CARGO_TARGET_DIR"] = str(ROOT / "target")
     return environment
 
 
@@ -355,7 +354,7 @@ def stage_libraries(sdk: Path, abis: list[str], jobs: int) -> Path:
     ndk = sdk / "ndk" / NDK_VERSION
     environments = {abi: native_environment(ndk, abi) for abi in abis}
     tools = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin"
-    output = NATIVE / "build/game-activity"
+    output = ROOT / "build/game-activity"
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="jni-", dir=output) as temporary:
         candidate = Path(temporary)
@@ -369,7 +368,7 @@ def stage_libraries(sdk: Path, abis: list[str], jobs: int) -> Path:
                     "--format-version",
                     "1",
                     "--manifest-path",
-                    str(NATIVE / "Cargo.toml"),
+                    str(ROOT / "Cargo.toml"),
                     "--filter-platform",
                     target,
                 ],
@@ -387,7 +386,7 @@ def stage_libraries(sdk: Path, abis: list[str], jobs: int) -> Path:
                 "build",
                 "--locked",
                 "--manifest-path",
-                NATIVE / "Cargo.toml",
+                ROOT / "Cargo.toml",
                 "--package",
                 "ehviewer",
                 "--lib",
@@ -397,7 +396,7 @@ def stage_libraries(sdk: Path, abis: list[str], jobs: int) -> Path:
                 str(jobs),
                 environment=environment,
             )
-            library = NATIVE / "target" / target / "debug/libeh_native.so"
+            library = ROOT / "target" / target / "debug/libeh_native.so"
             staged = candidate / abi / "libeh_native.so"
             staged.parent.mkdir(parents=True)
             run(tools / "llvm-strip", "--strip-unneeded", "-o", staged, library)
@@ -435,18 +434,18 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
     environment["ANDROID_HOME"] = str(sdk)
     environment["ANDROID_SDK_ROOT"] = str(sdk)
     run(
-        ROOT / "gradlew",
+        ROOT / "android/gradlew",
         "--no-daemon",
         "--max-workers=2",
         "-p",
-        NATIVE / "android",
+        ROOT / "android",
         "assembleDebug",
         f"-PnativeAbis={','.join(abis)}",
         f"-PnativeJobs={jobs}",
         environment=environment,
     )
     candidate = (
-        NATIVE / "android/build/outputs/apk/debug/EhViewerRustBootstrap-debug.apk"
+        ROOT / "android/build/outputs/apk/debug/EhViewerRustBootstrap-debug.apk"
     )
     verify_payload(candidate, abis)
     platform = next(
@@ -460,7 +459,7 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
     if platform is None:
         raise ValueError("Compile SDK boot classpath is missing")
     framework = framework_class_descriptors(
-        NATIVE / "android/build/framework-artifacts.tsv", platform
+        ROOT / "android/build/framework-artifacts.tsv", platform
     )
     verify_android_classes(candidate, tools, framework)
     run(tools / "zipalign", "-c", "-P", "16", "4", candidate)
@@ -469,7 +468,7 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
         [str(tools / "aapt2"), "dump", "badging", str(candidate)], text=True
     )
     verify_apk_metadata(metadata)
-    destination = NATIVE / "build/android/ehviewer-rust-bootstrap.apk"
+    destination = ROOT / "build/android/ehviewer-rust-bootstrap.apk"
     destination.parent.mkdir(parents=True, exist_ok=True)
     unpublished = destination.with_suffix(".candidate.apk")
     shutil.copyfile(candidate, unpublished)

@@ -13,14 +13,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / "export_signin_artwork.py"
 class OriginalArtworkTest(unittest.TestCase):
     def test_original_source_reproduces_committed_rust_geometry(self):
         self.assertEqual(
-            artwork.generate(artwork.SOURCE.read_bytes()).encode("utf-8"),
+            artwork.generate(artwork.original.read_bytes(artwork.SOURCE_PATH)).encode("utf-8"),
             artwork.OUTPUT.read_bytes(),
         )
         self.assertIn(artwork.EXPECTED_SHA, artwork.OUTPUT.read_text())
 
     def test_no_guess_on_changed_original_asset_or_rust_data(self):
         with self.assertRaisesRegex(ValueError, "Canonical logo source drift"):
-            artwork.generate(artwork.SOURCE.read_bytes() + b"\n")
+            artwork.generate(artwork.original.read_bytes(artwork.SOURCE_PATH) + b"\n")
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "output.rs"
             output.write_text("stale source")
@@ -35,7 +35,7 @@ class OriginalArtworkTest(unittest.TestCase):
             self.assertEqual(output.read_text(), "stale source")
 
     def test_check_rejects_crlf_byte_drift_without_rewriting(self):
-        generated = artwork.generate(artwork.SOURCE.read_bytes()).encode("utf-8")
+        generated = artwork.generate(artwork.original.read_bytes(artwork.SOURCE_PATH)).encode("utf-8")
         crlf = generated.replace(b"\n", b"\r\n")
         self.assertNotEqual(generated, crlf)
         with tempfile.TemporaryDirectory() as folder:
@@ -52,7 +52,7 @@ class OriginalArtworkTest(unittest.TestCase):
             self.assertEqual(output.read_bytes(), crlf)
 
     def test_generation_writes_exact_utf8_bytes_then_checks_unchanged(self):
-        generated = artwork.generate(artwork.SOURCE.read_bytes()).encode("utf-8")
+        generated = artwork.generate(artwork.original.read_bytes(artwork.SOURCE_PATH)).encode("utf-8")
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "output.rs"
             for flags in ([], ["--check"]):

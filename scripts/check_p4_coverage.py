@@ -10,10 +10,10 @@ else:
     from scripts.check_p3_coverage import main
 
 OWNERS = (
-    ("eh_domain", "bbcode", "crates/domain/src/bbcode.rs"),
-    ("eh_domain", "bbcode::diff", "crates/domain/src/bbcode/diff.rs"),
-    ("eh_domain", "comic_info_policy", "crates/domain/src/comic_info_policy.rs"),
-    ("eh_domain", "storage_rules", "crates/domain/src/storage_rules.rs"),
+    ("eh_domain", "bbcode", "crates/eh_domain/src/bbcode/mod.rs"),
+    ("eh_domain", "bbcode::diff", "crates/eh_domain/src/bbcode/diff.rs"),
+    ("eh_domain", "comic_info_policy", "crates/eh_domain/src/comic_info_policy/mod.rs"),
+    ("eh_domain", "storage_rules", "crates/eh_domain/src/storage_rules/mod.rs"),
 )
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ OWNERS = (
     (
         "eh_domain",
         "spider_info::preview_tokens",
-        "crates/domain/src/spider_info/preview_tokens.rs",
+        "crates/eh_domain/src/spider_info/preview_tokens.rs",
     ),
 )
 

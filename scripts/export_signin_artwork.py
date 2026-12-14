@@ -11,11 +11,18 @@ import math
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+import importlib.util
 from pathlib import Path
 
+_SPEC = importlib.util.spec_from_file_location(
+    "original", Path(__file__).resolve().parents[1] / "parity/tools/original.py"
+)
+original = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(original)
+
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "app/src/main/res/drawable/ic_launcher_foreground.xml"
-OUTPUT = ROOT / "native/crates/ehviewer-ui/src/signin/artwork/data.rs"
+SOURCE_PATH = "app/src/main/res/drawable/ic_launcher_foreground.xml"
+OUTPUT = ROOT / "crates/ehviewer-ui/src/signin/artwork/data.rs"
 EXPECTED_SHA = "7b5508de9a8564a86cd7461bfcf0d88b52a492653011f4b7e0bf20cc48570c89"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 TOKEN = re.compile(r"[MHVLCZ]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?")
@@ -172,12 +179,21 @@ def generate(payload: bytes) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=SOURCE)
+    parser.add_argument(
+        "--source",
+        type=Path,
+        help="Vector file to read instead of the original commit's copy",
+    )
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     try:
-        content = generate(args.source.read_bytes()).encode("utf-8")
+        source = (
+            args.source.read_bytes()
+            if args.source
+            else original.read_bytes(SOURCE_PATH)
+        )
+        content = generate(source).encode("utf-8")
         if args.check:
             if not args.output.is_file() or args.output.read_bytes() != content:
                 raise ValueError("Generated artwork geometry drift")
@@ -185,6 +201,7 @@ def main() -> None:
             args.output.write_bytes(content)
     except (
         OSError,
+        original.OriginalError,
         ValueError,
         KeyError,
         ET.ParseError,

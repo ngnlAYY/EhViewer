@@ -300,7 +300,7 @@ class NativePackagingTest(unittest.TestCase):
 
     def test_android_adapter_and_nonincremental_cargo_hook_remain_explicit(self):
         cargo = tomllib.loads(
-            (build_native.NATIVE / "apps/ehviewer/Cargo.toml").read_text(
+            (build_native.ROOT / "apps/ehviewer/Cargo.toml").read_text(
                 encoding="utf-8"
             )
         )
@@ -308,10 +308,10 @@ class NativePackagingTest(unittest.TestCase):
         self.assertIn("accesskit_android", android["accesskit_winit"]["features"])
         self.assertIn("android-game-activity", android["eframe"]["features"])
         self.assertIn("accesskit", cargo["dependencies"]["eframe"]["features"])
-        gradle = (build_native.NATIVE / "android/build.gradle.kts").read_text(
+        gradle = (build_native.ROOT / "android/build.gradle.kts").read_text(
             encoding="utf-8"
         )
-        self.assertIn('repositoryRoot.resolve("app/src/main/rust/Cargo.toml")', gradle)
+        self.assertIn('repositoryRoot.resolve("Cargo.toml")', gradle)
         self.assertIn("outputs.upToDateWhen { false }", gradle)
 
     def test_sdk_dexdump_reads_actual_definitions_and_blocks_member_traversal(self):
@@ -374,10 +374,10 @@ class NativePackagingTest(unittest.TestCase):
 
     def test_manifest_is_isolated_has_no_permissions_and_retains_api_23(self):
         # Trusted tracked fixture, never user-supplied XML.
-        manifest = ET.parse(build_native.NATIVE / "AndroidManifest.xml").getroot()  # noqa: S314
+        manifest = ET.parse(build_native.ROOT / "android/src/main/AndroidManifest.xml").getroot()  # noqa: S314
         self.assertEqual(manifest.findall("uses-sdk"), [])
         # AGP 9+ SDK contracts live in Gradle, then are checked in compiled APK metadata.
-        gradle = (build_native.NATIVE / "android/build.gradle.kts").read_text(
+        gradle = (build_native.ROOT / "android/build.gradle.kts").read_text(
             encoding="utf-8"
         )
         self.assertIn(f"minSdk = {build_native.MIN_SDK}", gradle)

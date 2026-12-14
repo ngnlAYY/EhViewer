@@ -44,7 +44,7 @@ class NativeCoverageTest(unittest.TestCase):
         duplicate["data"][0]["files"].append(copy.deepcopy(data["data"][0]["files"][0]))
         similar = copy.deepcopy(data)
         similar["data"][0]["files"][0]["filename"] = (
-            "/project/notnative/crates/ehviewer-signin/src/state/mod.rs"
+            "/project/notcrates/ehviewer-signin/src/state/mod.rs"
         )
         for value in ({"data": []}, duplicate, similar):
             with (
@@ -57,7 +57,7 @@ class NativeCoverageTest(unittest.TestCase):
         for name in (
             coverage.OWNER,
             "./" + coverage.OWNER,
-            "C:\\project\\native\\crates\\ehviewer-signin\\src\\state\\mod.rs",
+            "C:\\project\\crates\\ehviewer-signin\\src\\state\\mod.rs",
         ):
             data = report()
             data["data"][0]["files"][0]["filename"] = name
@@ -78,7 +78,7 @@ class NativeCoverageTest(unittest.TestCase):
                 coverage.check({"data": []}, owner)
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             coverage.check(
-                report(), "native/crates/ehviewer-signin/src/not_an_owner.rs"
+                report(), "crates/ehviewer-signin/src/not_an_owner.rs"
             )
 
     def test_empty_impossible_and_bool_counts_rejected(self):

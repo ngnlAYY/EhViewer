@@ -1,4 +1,4 @@
-# Native Rust workspace (native/): match Android's platform SQLite build.
+# Match Android's platform SQLite build.
 #
 # AOSP compiles libsqlite without SQLITE_ENABLE_FTS3_PARENTHESIS
 # (external/sqlite/dist/Android.bp), so FTS MATCH uses SQLite's standard query
