@@ -29,6 +29,6 @@ pub use config::Config;
 pub use credentials::Credentials;
 pub use error::Error;
 pub use headers::Headers;
-pub use jar::{CookieJar, MemoryJar};
+pub use jar::{CookieJar, CookieManager, IdentityCookies, ManagedJar, MemoryJar};
 pub use response::{Download, Response};
 pub use transport::Transport;

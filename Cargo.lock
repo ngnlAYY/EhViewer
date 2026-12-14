@@ -1228,8 +1228,13 @@ name = "ehviewer-android"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "ehviewer-http",
  "ehviewer-text-input",
  "ehviewer-ui",
+ "jni 0.22.4",
+ "log",
+ "rustls-platform-verifier",
+ "tokio",
  "winit",
 ]
 

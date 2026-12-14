@@ -75,6 +75,17 @@ android {
   }
 }
 
+// The rustls-platform-verifier component must match the Rust crate's version in Cargo.lock.
+val verifierVersion =
+  repositoryRoot
+    .resolve("Cargo.lock")
+    .readLines()
+    .let { lines ->
+      val index = lines.indexOf("name = \"rustls-platform-verifier-android\"")
+      require(index >= 0) { "rustls-platform-verifier-android is missing from Cargo.lock" }
+      lines.drop(index + 1).first { it.startsWith("version = ") }.split('"')[1]
+    }
+
 dependencies {
   // Exact version supported by pinned android-activity 0.6.1. Do not add prefab glue.
   implementation("androidx.games:games-activity:4.4.0")
@@ -82,6 +93,8 @@ dependencies {
   // must also be on our loader compile classpath.
   implementation("androidx.appcompat:appcompat:1.7.1")
   implementation("androidx.core:core:1.18.0")
+  // Android's trust manager for TLS, called from Rust through JNI.
+  implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }
 
 val compileRust by tasks.registering(Exec::class) {
@@ -138,6 +151,7 @@ val recordFrameworkOrigins by tasks.registering {
                 "org.jetbrains.kotlinx",
                 "org.jspecify",
                 "com.google.guava",
+                "org.rustls",
               ),
           ) { "Unreviewed framework dependency: $id" }
           val file = artifact.file.canonicalFile

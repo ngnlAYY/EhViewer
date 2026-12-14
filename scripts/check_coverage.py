@@ -21,7 +21,11 @@ MINIMUM = 95
 EXEMPT = {
     "apps/ehviewer/src/bootstrap/mod.rs": "starts eframe and the platform event loop",
     "apps/ehviewer/src/main.rs": "desktop process entry point",
+    "crates/ehviewer-android/src/cookies/completion.rs": "the removeAllCookies callback, device only",
+    "crates/ehviewer-android/src/cookies/mod.rs": "WebView CookieManager calls, device only",
     "crates/ehviewer-android/src/ime/mod.rs": "Android input method calls, device only",
+    "crates/ehviewer-android/src/runtime/mod.rs": "JNI access to the JVM and the Context, device only",
+    "crates/ehviewer-android/src/trust/mod.rs": "platform verifier initialization, device only",
     "crates/ehviewer-ui/src/diagnostics/mod.rs": "egui drawing of the diagnostics page",
 }
 FUNCTION = re.compile(

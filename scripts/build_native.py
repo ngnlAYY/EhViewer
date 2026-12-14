@@ -27,6 +27,15 @@ TARGET_SDK = 37
 NDK_VERSION = "29.0.14206865"
 BUILD_TOOLS_VERSION = "37.0.0"
 APPLICATION_ID = "moe.tarsin.ehviewer.rust.prototype"
+# rustls-platform-verifier's Android component, an offline Maven artifact in this
+# repository. Its version is the rustls-platform-verifier-android version in
+# Cargo.lock; its hash is reviewed with every version change.
+VERIFIER_AAR_SHA256 = "aa021794230fbc2f0be355999e2cf67398dd563de066a2e17001ffbd0b69101b"
+VERIFIER_CLASSES = {
+    "Lorg/rustls/platformverifier/CertificateVerifier;",
+    "Lorg/rustls/platformverifier/StatusCode;",
+    "Lorg/rustls/platformverifier/VerificationResult;",
+}
 GAME_ACTIVITY_JNI = "Java_com_google_androidgamesdk_GameActivity_initializeNativeCode"
 # Exact compiler support templates observed with pinned AGP 9.2.1 / Java 17.
 # SDK stubs/synthetic companions are separately bound to their input owners.
@@ -48,6 +57,31 @@ def validate_abis(abis: list[str]) -> None:
     """Reject empty, duplicate and unsupported ABI requests before any effects."""
     if not abis or len(set(abis)) != len(abis) or any(abi not in ABIS for abi in abis):
         raise ValueError("Expected distinct, supported requested ABIs")
+
+
+def verify_verifier_component(root: Path = ROOT) -> Path:
+    """Bind the packaged verifier component to Cargo.lock and the reviewed hash."""
+    lines = (root / "Cargo.lock").read_text(encoding="utf-8").splitlines()
+    try:
+        index = lines.index('name = "rustls-platform-verifier-android"')
+        version = next(
+            line.split('"')[1] for line in lines[index + 1 :] if line.startswith("version = ")
+        )
+    except (ValueError, StopIteration):
+        raise ValueError("rustls-platform-verifier-android is missing from Cargo.lock") from None
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Unsupported rustls-platform-verifier-android version")
+    artifact = (
+        root
+        / "android/maven/org/rustls/rustls-platform-verifier"
+        / version
+        / f"rustls-platform-verifier-{version}.aar"
+    )
+    if not artifact.is_file():
+        raise ValueError(f"Missing verifier component for Cargo.lock version {version}")
+    if hashlib.sha256(artifact.read_bytes()).hexdigest() != VERIFIER_AAR_SHA256:
+        raise ValueError("Verifier component differs from its reviewed hash")
+    return artifact
 
 
 def sdk_location(explicit: Path | None) -> Path:
@@ -180,6 +214,7 @@ def framework_class_descriptors(
                 "org.jetbrains.kotlinx",
                 "org.jspecify",
                 "com.google.guava",
+                "org.rustls",
             }
         ):
             raise ValueError("Unreviewed framework artifact coordinate")
@@ -254,9 +289,12 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
     }
     if not required <= descriptors:
         raise ValueError("APK is missing GameActivity or its loading bridge")
+    if not VERIFIER_CLASSES <= descriptors:
+        raise ValueError("APK is missing the TLS verifier component")
     for descriptor in descriptors:
         if descriptor.startswith(namespace) and not (
             descriptor == namespace + "BootstrapActivity;"
+            or descriptor == namespace + "CookieCompletion;"
             or descriptor == namespace + "R;"
             or descriptor == namespace + "R$style;"
         ):
@@ -312,7 +350,7 @@ def verify_android_classes(apk: Path, tools: Path, framework: set[str]) -> None:
 
 
 def verify_apk_metadata(metadata: str) -> None:
-    """Accept only prototype identity, SDK/entry contract and framework receiver permission."""
+    """Accept only prototype identity, SDK/entry contract, network and framework receiver permissions."""
     package = re.findall(r"^package: name='([^']+)'", metadata, re.MULTILINE)
     minimum = re.findall(
         r"^(?:minSdkVersion|sdkVersion):'(\d+)'$", metadata, re.MULTILINE
@@ -333,8 +371,11 @@ def verify_apk_metadata(metadata: str) -> None:
             r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'", metadata, re.MULTILINE
         )
     )
-    if permissions - {APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}:
-        raise ValueError("APK has permissions outside the offline bootstrap boundary")
+    if permissions - {
+        "android.permission.INTERNET",
+        APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+    }:
+        raise ValueError("APK has permissions outside the networking boundary")
 
 
 def run(*args: str | Path, environment: dict[str, str] | None = None) -> None:
@@ -422,6 +463,7 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
     validate_abis(abis)
     if sys.platform != "linux" or jobs < 1:
         raise ValueError("Linux host and positive --jobs are required")
+    verify_verifier_component()
     tools = sdk / "build-tools" / BUILD_TOOLS_VERSION
     for tool in ("aapt2", "zipalign", "apksigner", "dexdump"):
         if not (tools / tool).is_file():

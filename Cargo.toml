@@ -42,6 +42,8 @@ accesskit_winit = { version = "=0.32.2", default-features = false }
 # Platform.
 android_logger = { version = "0.15", default-features = false }
 log = "0.4"
+jni = { version = "0.22", default-features = false }
+rustls-platform-verifier = { version = "0.7", default-features = false }
 
 # Storage. Operator-approved 2026-12-11: bundled SQLite pins one engine (with FTS4)
 # for every Android API level instead of the platform library. "functions" (no new

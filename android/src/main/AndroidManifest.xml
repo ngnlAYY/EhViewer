@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
-    <!-- Deliberately no network, storage, or install permissions in this bootstrap. -->
+    <!-- Network access for the HTTP transport; no storage or install permissions. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="EhViewer Rust Bootstrap"
         android:allowBackup="false"

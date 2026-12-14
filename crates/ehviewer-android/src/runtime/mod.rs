@@ -1,0 +1,147 @@
+//! The JVM and the application `Context`.
+
+use std::fmt;
+use std::sync::OnceLock;
+
+use jni::errors::Error as JniError;
+use jni::objects::{JClassLoader, JObject};
+use jni::refs::Global;
+use jni::{Env, JavaVM, jni_sig, jni_str};
+use winit::platform::android::activity::AndroidApp;
+
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+
+/// A failure of a JNI call, with the Java exception it raised cleared.
+#[derive(Debug)]
+pub struct Error(JniError);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "JNI call failed: {}", self.0)
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+impl From<JniError> for Error {
+    fn from(error: JniError) -> Self {
+        Self(error)
+    }
+}
+
+/// The process's JVM, the application `Context` and its class loader.
+///
+/// Installed once at startup by [`install`]; every thread reaches the JVM
+/// through [`Runtime::with_env`].
+pub struct Runtime {
+    app: AndroidApp,
+    context: Global<JObject<'static>>,
+    loader: Global<JClassLoader<'static>>,
+}
+
+impl fmt::Debug for Runtime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Runtime").finish_non_exhaustive()
+    }
+}
+
+/// Installs the runtime of `app` on the first call and returns it; later
+/// calls return the installed runtime.
+///
+/// The context is the application's, which outlives the activity.
+///
+/// # Errors
+/// [`Error`] when the application context or its class loader cannot be
+/// read.
+pub fn install(app: &AndroidApp) -> Result<&'static Runtime, Error> {
+    if let Some(runtime) = RUNTIME.get() {
+        return Ok(runtime);
+    }
+    let runtime = build(app)?;
+    Ok(RUNTIME.get_or_init(|| runtime))
+}
+
+/// The installed runtime, or `None` before [`install`].
+#[must_use]
+pub fn installed() -> Option<&'static Runtime> {
+    RUNTIME.get()
+}
+
+fn build(app: &AndroidApp) -> Result<Runtime, Error> {
+    let vm = JavaVM::singleton()?;
+    vm.attach_current_thread(|env| -> Result<Runtime, Error> {
+        let activity: jni::sys::jobject = app.activity_as_ptr().cast();
+        let (context, loader) = application_context(env, activity)?;
+        Ok(Runtime {
+            app: app.clone(),
+            context: env.new_global_ref(&context)?,
+            loader: env.new_global_ref(&loader)?,
+        })
+    })
+}
+
+#[allow(
+    unsafe_code,
+    reason = "wraps the activity reference android-activity owns"
+)]
+fn application_context<'local>(
+    env: &mut Env<'local>,
+    activity: jni::sys::jobject,
+) -> Result<(JObject<'local>, JClassLoader<'local>), Error> {
+    // SAFETY: android-activity keeps this global reference to the Activity
+    // valid while its AndroidApp lives, and the caller holds one. The Cast
+    // does not own the reference, so it is never deleted, and it does not
+    // outlive this call.
+    let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
+    let context = env
+        .call_method(
+            &*activity,
+            jni_str!("getApplicationContext"),
+            jni_sig!(() -> android.content.Context),
+            &[],
+        )?
+        .l()?;
+    let loader = env
+        .call_method(
+            &context,
+            jni_str!("getClassLoader"),
+            jni_sig!(() -> JClassLoader),
+            &[],
+        )?
+        .l()?;
+    let loader = env.cast_local::<JClassLoader<'_>>(loader)?;
+    Ok((context, loader))
+}
+
+impl Runtime {
+    /// Runs `call` on the current thread, attached to the JVM, with the
+    /// application context. Local references end with the call; a Java
+    /// exception becomes the error.
+    ///
+    /// # Errors
+    /// The error `call` returns.
+    pub fn with_env<T, E>(
+        &self,
+        call: impl FnOnce(&mut Env<'_>, &Global<JObject<'static>>) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<JniError>,
+    {
+        JavaVM::singleton()?.attach_current_thread(|env| call(env, &self.context))
+    }
+
+    /// The class loader of the application's classes.
+    #[must_use]
+    pub const fn class_loader(&self) -> &Global<JClassLoader<'static>> {
+        &self.loader
+    }
+
+    /// Queues `job` on the Java main thread, which has a `Looper`.
+    pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) {
+        self.app.run_on_java_main_thread(Box::new(job));
+    }
+}

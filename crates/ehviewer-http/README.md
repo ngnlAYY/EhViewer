@@ -13,8 +13,12 @@ Depends on `ehviewer-net`.
   the one that returns the first response.
 - `config`: `Config`, with the production timeouts from
   `ehviewer_net::http_defaults`, the 512 KiB page limit and extra roots.
-- `jar`: `CookieJar`, the store the platform's cookie manager implements, and
-  `MemoryJar`. Each request carries `cookie::store::request_header`; each
+- `jar`: `CookieJar`, the store the transport reads and writes; `MemoryJar`;
+  and `ManagedJar`, the application's cookie store over a platform
+  `CookieManager` (cookie strings and `Set-Cookie` headers by URL, `flush`,
+  an awaited `remove_all_cookies`). `ManagedJar` also reads the site cookies
+  (signed in, user id, Hath perks, identity cookies, Cloudflare clearance),
+  clears `igneous` and stores the cookies a request carries. Each request carries `cookie::store::request_header`; each
   response's `Set-Cookie` headers, redirects included, go through
   `cookie::store::response_writes`.
 - `headers`: the ordered request header list the default edits apply to, and
@@ -42,21 +46,15 @@ Depends on `ehviewer-net`.
 - `MemoryJar` serves a cookie to its host and the `Domain` hosts below it; it
   ignores paths, `Secure` and expiry dates.
 
-## Android trust store
+## Android
 
-Trust comes from `rustls-platform-verifier`, which calls the Android trust
-manager through JNI. The Android adapter must, before it builds the first
-`Transport`:
-
-1. Add the `org.rustls:rustls-platform-verifier` Maven artifact, at the version
-   of the `rustls-platform-verifier-android` package in `Cargo.lock`, to the
-   APK's DEX and keep its classes under R8.
-2. Call `rustls_platform_verifier::android::init_with_env` with the JNI
-   environment and the application `Context` once, on a thread attached to the
-   JVM.
-
-Without it a TLS handshake fails with `Error::Connect`. `Config::extra_roots`
-adds DER roots to the platform's.
+TLS trust comes from `rustls-platform-verifier`, which calls the Android trust
+manager through JNI, user-installed roots included. `ehviewer-android` provides
+the JNI access, initializes the verifier at startup in `apps/ehviewer`, and
+implements `CookieManager` over `android.webkit.CookieManager`; the verifier's
+Java classes are packaged by `scripts/build_native.py`. A `Transport` built
+before that initialization fails its handshakes with `Error::Connect`.
+`Config::extra_roots` adds DER roots to the platform's.
 
 ## Checks
 

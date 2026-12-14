@@ -96,3 +96,38 @@ One entry per commit, newest last.
   a generated root); every crate came from the local registry cache. Not run:
   CI, the x86_64 and armeabi-v7a APKs, Android trust-store initialization,
   device runs.
+- N2 slice 3: Android networking prerequisites, built and not run on a device.
+  `ehviewer-android` gains `runtime` (`install` keeps the JVM's application
+  `Context`, its class loader and the main-thread queue in one `OnceLock`;
+  `Runtime::with_env`), `trust` (`initialize` calls
+  `rustls_platform_verifier::android::init_with_env`; `android_main` calls both
+  before the UI starts) and `cookies` (`WebViewCookies`, the
+  `android.webkit.CookieManager` calls `getCookie`, `setCookie`, `flush` and
+  `removeAllCookies`, whose callback is a Java class `CookieCompletion` that
+  reaches Rust through one registered native method and a oneshot channel).
+  `ehviewer-http` gains `CookieManager` and `ManagedJar`, which apply the
+  `ehviewer-net` cookie store rules over any manager: request header, response
+  and captured-request writes with their failures, site reads, identity
+  cookies, `clear_igneous`, `flush`, awaited `remove_all_cookies`; its tests
+  use an in-memory manager and `jar/managed.rs` has 100% lines and functions.
+  The verifier's Java component is `org.rustls:rustls-platform-verifier:0.2.0`
+  (the `rustls-platform-verifier-android` version of Cargo.lock): the crate
+  sources do not carry it, so its AAR and POM from the upstream Maven archive
+  are committed under `android/maven`, resolved only from there by Gradle, and
+  pinned by SHA-256 in `scripts/build_native.py`, which also checks the version
+  against Cargo.lock and requires its three classes and `CookieCompletion` in
+  the APK's DEX. The merged manifest now declares `INTERNET` and the
+  component's network security config; the build is not minified, so no keep
+  rules exist. Run twice in the main tree: every gate and lane of the README
+  "Checks", 1151 tests; coverage 216/216 sources at 95% or more; arm64 APK
+  built, not installed. The four new Android files are in the coverage gate's
+  exemption list as device-only. The committed AAR and POM equal the upstream
+  maven-archive files byte for byte, and the APK's DEX holds the verifier
+  classes and `CookieCompletion`. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  and every device check: a TLS handshake to a public site with the system
+  trust store (the verifier initialization and class loading), a user-installed
+  CA accepted and a revoked or untrusted chain rejected, a cookie round trip
+  through WebView's store (`setCookie` then `getCookie`, persistence after
+  `flush`, `nw=1` and the `__utmp` rule on a real response), `removeAllCookies`
+  completing its callback on the main thread, the native registration of
+  `CookieCompletion`, and `INTERNET` with the merged network security config.

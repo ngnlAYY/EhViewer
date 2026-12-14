@@ -1,8 +1,10 @@
 //! The cookie store the transport reads and writes.
 
+mod managed;
 mod memory;
 
 use ehviewer_net::cookie::store::{request_header, response_writes};
+pub use managed::{CookieManager, IdentityCookies, ManagedJar};
 pub use memory::MemoryJar;
 use url::Url;
 

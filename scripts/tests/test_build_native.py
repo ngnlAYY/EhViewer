@@ -19,7 +19,12 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 LOADER = "Lmoe/tarsin/ehviewer/rust/prototype/BootstrapActivity;"
 GAME_ACTIVITY = "Lcom/google/androidgamesdk/GameActivity;"
 SURFACE = "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;"
-FRAMEWORK = {GAME_ACTIVITY, SURFACE, "Landroidx/appcompat/app/AppCompatActivity;"}
+VERIFIER = set(build_native.VERIFIER_CLASSES)
+FRAMEWORK = {
+    GAME_ACTIVITY,
+    SURFACE,
+    "Landroidx/appcompat/app/AppCompatActivity;",
+} | VERIFIER
 
 
 class NativePackagingTest(unittest.TestCase):
@@ -163,14 +168,16 @@ class NativePackagingTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "contract drifted"),
             ):
                 build_native.verify_apk_metadata(changed)
+        build_native.verify_apk_metadata(
+            metadata + "uses-permission: name='android.permission.INTERNET'\n"
+        )
         for permission in (
-            "android.permission.INTERNET",
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.REQUEST_INSTALL_PACKAGES",
         ):
             with (
                 self.subTest(permission=permission),
-                self.assertRaisesRegex(ValueError, "offline bootstrap boundary"),
+                self.assertRaisesRegex(ValueError, "networking boundary"),
             ):
                 build_native.verify_apk_metadata(
                     metadata + f"uses-permission: name='{permission}'\n"
@@ -191,15 +198,21 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_exports(change)
 
     def test_only_platform_loader_and_generated_resources_allowed_in_app_dex(self):
-        descriptors = {LOADER, GAME_ACTIVITY, SURFACE}
+        descriptors = {LOADER, GAME_ACTIVITY, SURFACE} | VERIFIER
         build_native.verify_class_descriptors(
             descriptors | {"Landroidx/appcompat/app/AppCompatActivity;"}, FRAMEWORK
+        )
+        build_native.verify_class_descriptors(
+            descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/CookieCompletion;"},
+            FRAMEWORK,
         )
         build_native.verify_class_descriptors(
             descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/R$style;"}, FRAMEWORK
         )
         for changed, error in [
             (descriptors - {SURFACE}, "missing GameActivity"),
+            (descriptors - {next(iter(VERIFIER))}, "missing the TLS verifier"),
+            (descriptors - VERIFIER, "missing the TLS verifier"),
             (
                 descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/LoginLogic;"},
                 "application logic",
@@ -209,7 +222,7 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_class_descriptors(changed, FRAMEWORK)
 
     def test_unknown_namespaces_and_unowned_synthetics_are_rejected(self):
-        required = {LOADER, GAME_ACTIVITY, SURFACE}
+        required = {LOADER, GAME_ACTIVITY, SURFACE} | VERIFIER
         synthetic = GAME_ACTIVITY.removesuffix(";") + "$$ExternalSyntheticLambda0;"
         build_native.verify_class_descriptors(required | {synthetic}, FRAMEWORK)
         companion = GAME_ACTIVITY.removesuffix(";") + "$-CC;"
@@ -228,6 +241,51 @@ class NativePackagingTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "no framework artifact origin"),
             ):
                 build_native.verify_class_descriptors(required | {unknown}, FRAMEWORK)
+
+    def test_verifier_component_is_bound_to_cargo_lock_and_its_reviewed_hash(self):
+        artifact = build_native.verify_verifier_component()
+        with zipfile.ZipFile(artifact) as archive:
+            jar = zipfile.ZipFile(io.BytesIO(archive.read("classes.jar")))
+        self.assertEqual(
+            {
+                "L" + name.removesuffix(".class") + ";"
+                for name in jar.namelist()
+                if name.endswith(".class")
+            },
+            VERIFIER,
+        )
+        lock = 'name = "rustls-platform-verifier-android"\nversion = "{}"\n'
+        directory = self.root / "android/maven/org/rustls/rustls-platform-verifier"
+        (directory / "1.2.3").mkdir(parents=True)
+        (self.root / "Cargo.lock").write_text(lock.format("1.2.3"), encoding="utf-8")
+        for case, error in (
+            ("absent", "Missing verifier component"),
+            ("changed", "reviewed hash"),
+        ):
+            with self.subTest(case=case):
+                path = directory / "1.2.3/rustls-platform-verifier-1.2.3.aar"
+                if case == "changed":
+                    path.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, error):
+                    build_native.verify_verifier_component(self.root)
+        (self.root / "Cargo.lock").write_text("", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing from Cargo.lock"):
+            build_native.verify_verifier_component(self.root)
+        (self.root / "Cargo.lock").write_text(lock.format("1.x"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            build_native.verify_verifier_component(self.root)
+
+    def test_gradle_resolves_the_verifier_only_from_the_pinned_repository(self):
+        settings = (build_native.ROOT / "android/settings.gradle.kts").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('includeGroup("org.rustls")', settings)
+        self.assertIn("exclusiveContent", settings)
+        gradle = (build_native.ROOT / "android/build.gradle.kts").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("org.rustls:rustls-platform-verifier:$verifierVersion", gradle)
+        self.assertIn("rustls-platform-verifier-android", gradle)
 
     def test_framework_inventory_binds_checksums_classes_and_generated_resources(self):
         jar = io.BytesIO()
@@ -306,7 +364,7 @@ class NativePackagingTest(unittest.TestCase):
         path = self.archive(["lib/arm64-v8a/libehviewer.so"])
         output = "\n".join(
             f"  Class descriptor  : '{descriptor}'"
-            for descriptor in (LOADER, GAME_ACTIVITY, SURFACE)
+            for descriptor in (LOADER, GAME_ACTIVITY, SURFACE, *sorted(VERIFIER))
         )
         # Real dexdump includes modified UTF-8 literals unrelated to class names.
         raw_output = (
@@ -360,7 +418,7 @@ class NativePackagingTest(unittest.TestCase):
             )
             self.assertEqual(build_native.sdk_location(None), self.root / "local sdk")
 
-    def test_manifest_is_isolated_has_no_permissions_and_retains_api_23(self):
+    def test_manifest_is_isolated_declares_only_network_access_and_retains_api_23(self):
         # Trusted tracked fixture, never user-supplied XML.
         manifest = ET.parse(build_native.ROOT / "android/src/main/AndroidManifest.xml").getroot()  # noqa: S314
         self.assertEqual(manifest.findall("uses-sdk"), [])
@@ -371,7 +429,13 @@ class NativePackagingTest(unittest.TestCase):
         self.assertIn(f"minSdk = {build_native.MIN_SDK}", gradle)
         self.assertIn(f"targetSdk = {build_native.TARGET_SDK}", gradle)
         self.assertIn(f'applicationId = "{build_native.APPLICATION_ID}"', gradle)
-        self.assertEqual(manifest.findall("uses-permission"), [])
+        self.assertEqual(
+            [
+                permission.get(ANDROID + "name")
+                for permission in manifest.findall("uses-permission")
+            ],
+            ["android.permission.INTERNET"],
+        )
         [application] = manifest.findall("application")
         self.assertNotEqual(application.get(ANDROID + "hasCode"), "false")
         self.assertEqual(application.get(ANDROID + "allowBackup"), "false")

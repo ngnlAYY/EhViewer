@@ -16,6 +16,8 @@ no product or business rule lives here.
   `ehviewer_android::AndroidIme` through the `ImeProbe` port. `Shell` adapts
   `NativeApp` to `eframe::App`.
 - `bootstrap::android`: `android_main`, the `GameActivity` entry (Android only).
+  Before the UI starts it installs the JNI runtime and initializes the platform
+  TLS trust of `ehviewer_android`.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 
 This is the only package that depends on eframe, winit's `GameActivity` backend,
