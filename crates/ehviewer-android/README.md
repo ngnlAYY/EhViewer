@@ -52,23 +52,57 @@ Android platform adapters. The modules that call the platform are
   `releasePersistableUriPermission` and `getPersistedUriPermissions`.
   `downloads` builds the `Downloads` of a `Location`.
 
-The Java classes of the verifier (`org.rustls.platformverifier`) and
-`CookieCompletion` are in the APK's DEX; `scripts/build_native.py` checks
-them.
+- `service`: the foreground service of the downloads. The rules build on
+  every target and run in host tests. `Platform` is the trait of the platform
+  calls (channel, post, foreground, cancel, permission, SDK level, wake lock,
+  start and stop); `Adapter` applies each `ehviewer_download::service::Step`
+  to it: notification operations pass `Pacer`, one per slot and
+  `POST_INTERVAL` with the latest winning, a post needs the user's permission,
+  the wake lock is held exactly while the keep decision is `Keep::Hold`, and
+  `Keep::Release` stops the service. `Controller` queues the commands the
+  screens send (`start`), starts and stops the service, follows the download
+  events through the life of one service run (`on_create`, `on_command`,
+  `on_destroy`) and posts a waiting notification when its interval ends;
+  `on_destroy` posts what waits and releases the lock.
+  `notification_permission` says whether the screen layer asks for
+  `POST_NOTIFICATIONS` (`Requirement`: not requested below SDK 33, granted,
+  or ask). `Request` is the action an intent carries (run the queued
+  commands, stop all, clear); `target` maps a notification intent to the
+  service or to the downloads screen, an activity intent with
+  `OPEN_DOWNLOADS_ACTION` and the extras `GALLERY_ID_EXTRA` and
+  `CLEAR_EXTRA`. `render` writes each notification `Text` from string and
+  plural resources: byte counts with binary prefixes and one decimal in the
+  user's locale, remaining times in the largest unit above one and a half.
+  On Android, `install` registers the native methods of the Java class
+  `DownloadService` and returns the `AndroidController`; `System` is the
+  `Platform` over `NotificationManagerCompat` (channel `<package>.download`,
+  low importance), `NotificationCompat.Builder`, `PendingIntent`, the power
+  manager's partial wake lock and the `Service` instance the class reports.
+  The service is a `dataSync` foreground service that returns
+  `START_STICKY`; the system restarts it with a null intent.
+
+The Java classes of the verifier (`org.rustls.platformverifier`),
+`CookieCompletion` and `DownloadService` are in the APK's DEX, and the manifest
+declares the service with its permissions and foreground service type;
+`scripts/build_native.py` checks them. The strings and plurals of the
+notifications are application resources (`download_service.xml` per language).
 
 ## Dependencies
 
-`ehviewer-domain`, `ehviewer-spider`, `ehviewer-storage` and `log` on every
-target; on Android also `egui`, `winit` (vendored, `android-game-activity`),
-`ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `jni` 0.22,
-`rustls-platform-verifier` and `tokio` (`sync`).
+`ehviewer-domain`, `ehviewer-download`, `ehviewer-spider`, `ehviewer-storage`,
+`log` and `tokio` (`rt`, `sync`, `time`) on every target; on Android also
+`egui`, `winit` (vendored, `android-game-activity`), `ehviewer-http`,
+`ehviewer-text-input`, `ehviewer-ui`, `jni` 0.22 and
+`rustls-platform-verifier`.
 
 ## Gates
 
-Android Clippy for aarch64, x86_64 and armv7 with all targets. Its one test is
+Android Clippy for aarch64, x86_64 and armv7 with all targets; the tests are
 compiled for Android but not run on the host. Callback/SDK effect execution and
 device behavior are not covered by host coverage; the cookie rules run in
 `ehviewer-http` against an in-memory manager, and the storage rules run in
 host tests against an in-memory document store, the file system in temporary
-directories and a temporary database. The `saf` files are exempt from the
-coverage gate.
+directories and a temporary database, and the service rules run against a
+recording platform and a scripted download service under paused time. The
+`saf` files and the `service` files that call the platform (`builder`,
+`native`, `resources`, `system`) are exempt from the coverage gate.

@@ -355,3 +355,54 @@ One entry per commit, newest last.
   tree: every gate and lane of the README "Checks", 1737 tests; coverage
   323/323 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
   the x86_64 and armeabi-v7a APKs, device runs.
+- N2 slice 9: Android download service (`ehviewer-android::service`, the Java
+  class `DownloadService`), built and not run on a device. `Controller` queues
+  the commands of the screens and starts the service; the `dataSync` foreground
+  service forwards `onCreate`, `onStartCommand` and `onDestroy` to three
+  registered native methods and returns `START_STICKY`. `Adapter` applies each
+  `ehviewer_download::service::Step` to the `Platform` trait: operations pass
+  `Pacer` (one per slot and `POST_INTERVAL`, the latest winning, the waiting
+  one posted when its interval ends), a post needs `POST_NOTIFICATIONS`, the
+  partial wake lock is held exactly while `Keep::Hold`, `Keep::Release`
+  releases it and stops the service, and `on_destroy` posts what waits.
+  Notification intents map to `service::Command` through `Request` actions and
+  to the downloads screen through an activity intent (`OPEN_DOWNLOADS_ACTION`,
+  `GALLERY_ID_EXTRA`, `CLEAR_EXTRA`). `notification_permission` is the data the
+  screen layer reads before it asks for the permission (SDK 33 and later).
+  `render` writes `Text` from string and plural resources added as
+  `download_service.xml` for the default language and eleven translations. The
+  manifest declares the service (`dataSync`, not exported) and the permissions
+  `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`
+  and `WAKE_LOCK`; `scripts/build_native.py` checks the class in the DEX, the
+  exact permission set and the service element with its type in the compiled
+  manifest. The ready-made Rust stack is `jni` 0.22 for the platform calls and
+  `tokio` for the tasks, over the Java framework and androidx classes the APK
+  already carries; no crate wraps Android services, so the adapter is the thin
+  Java class plus these Rust files. The files that call the platform
+  (`builder`, `native`, `resources`, `system`) are exempt from the coverage
+  gate; the rules are covered at 100% (controller 98%). Run twice in the main
+  tree: every gate and lane of the README "Checks", 1760 tests; coverage
+  329/329 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs. The composition root does not
+  call `install` yet because no screen owns a `Manager`; a service restarted by
+  the system in a process without the installed controller stops itself. A
+  device run must check: the service starts from `Controller::start` and shows
+  the foreground notification within the five-second window on API 26 and
+  later; the channel exists with low importance and the localized name; the
+  manifest `dataSync` type is accepted on API 34 and later with targetSdk 37,
+  and the six-hour data-sync timeout of API 35 and later is handled; the
+  notification of a running download updates at most once per second with
+  title, speed, remaining time, `finished/total` and progress bar, and its Stop
+  all action stops every download; the notification of ended downloads counts
+  finished and failed downloads (single line, or inbox lines for several),
+  clears on dismissal through its delete intent, and its tap opens the
+  downloads screen with the gallery and clear extras; a fatal failure posts its
+  notification; no post happens without the permission and the permission
+  request appears on API 33 and later only; the wake lock is held while a
+  download runs or waits and released when the last one ends (`dumpsys power`);
+  the service stops when the downloads are idle; after the system kills the
+  process while downloading, the sticky restart delivers a null intent and the
+  service stops itself; string, plural and decimal rendering in the English,
+  Simplified Chinese and Japanese locales; a foreground start the system
+  refuses on API 31 and later is logged and does not crash; the pending intents
+  work on API 23 to 37.

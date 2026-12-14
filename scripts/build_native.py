@@ -36,6 +36,18 @@ VERIFIER_CLASSES = {
     "Lorg/rustls/platformverifier/StatusCode;",
     "Lorg/rustls/platformverifier/VerificationResult;",
 }
+# The permissions of the manifest: the network, and the download service's
+# foreground service, wake lock and notifications.
+NETWORK_PERMISSIONS = {"android.permission.INTERNET"}
+DOWNLOAD_PERMISSIONS = {
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.WAKE_LOCK",
+}
+DOWNLOAD_SERVICE = APPLICATION_ID + ".DownloadService"
+# ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC as aapt2 prints the compiled attribute.
+DOWNLOAD_SERVICE_TYPE = "0x00000001"
 GAME_ACTIVITY_JNI = "Java_com_google_androidgamesdk_GameActivity_initializeNativeCode"
 # Exact compiler support templates observed with pinned AGP 9.2.1 / Java 17.
 # SDK stubs/synthetic companions are separately bound to their input owners.
@@ -284,6 +296,7 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
     namespace = "Lmoe/tarsin/ehviewer/rust/prototype/"
     required = {
         namespace + "BootstrapActivity;",
+        namespace + "DownloadService;",
         "Lcom/google/androidgamesdk/GameActivity;",
         "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;",
     }
@@ -295,7 +308,11 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
         if descriptor.startswith(namespace) and not (
             descriptor == namespace + "BootstrapActivity;"
             or descriptor == namespace + "CookieCompletion;"
+            or descriptor == namespace + "DownloadService;"
             or descriptor == namespace + "R;"
+            or descriptor == namespace + "R$drawable;"
+            or descriptor == namespace + "R$plurals;"
+            or descriptor == namespace + "R$string;"
             or descriptor == namespace + "R$style;"
         ):
             raise ValueError(
@@ -371,11 +388,39 @@ def verify_apk_metadata(metadata: str) -> None:
             r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'", metadata, re.MULTILINE
         )
     )
-    if permissions - {
-        "android.permission.INTERNET",
+    required = NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS
+    if permissions - required - {
         APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     }:
-        raise ValueError("APK has permissions outside the networking boundary")
+        raise ValueError("APK has permissions outside the network and download boundary")
+    if not DOWNLOAD_PERMISSIONS <= permissions:
+        raise ValueError("APK lacks a permission of the download service")
+
+
+def verify_apk_manifest(xmltree: str) -> None:
+    """Require the download service, not exported, with the data-sync type.
+
+    `xmltree` is the `aapt2 dump xmltree` text of the compiled manifest.
+    """
+    services = re.findall(
+        r"^(\s*)E: service \(line=\d+\)\n((?:\1\s+A: .*\n?)*)", xmltree, re.MULTILINE
+    )
+    attributes = [
+        dict(re.findall(r'A: \S*:(\w+)\(0x[0-9a-f]+\)=("[^"]*"|\S+)', body))
+        for _, body in services
+    ]
+    matching = [
+        attribute
+        for attribute in attributes
+        if attribute.get("name") == f'"{DOWNLOAD_SERVICE}"'
+    ]
+    if len(matching) != 1:
+        raise ValueError("APK manifest must declare the download service once")
+    [service] = matching
+    if service.get("foregroundServiceType") != DOWNLOAD_SERVICE_TYPE:
+        raise ValueError("APK download service lacks the data-sync foreground service type")
+    if service.get("exported") != "false":
+        raise ValueError("APK download service must not be exported")
 
 
 def run(*args: str | Path, environment: dict[str, str] | None = None) -> None:
@@ -506,6 +551,19 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
         [str(tools / "aapt2"), "dump", "badging", str(candidate)], text=True
     )
     verify_apk_metadata(metadata)
+    verify_apk_manifest(
+        subprocess.check_output(
+            [
+                str(tools / "aapt2"),
+                "dump",
+                "xmltree",
+                "--file",
+                "AndroidManifest.xml",
+                str(candidate),
+            ],
+            text=True,
+        )
+    )
     destination = ROOT / "build/android/ehviewer-rust-bootstrap.apk"
     destination.parent.mkdir(parents=True, exist_ok=True)
     unpublished = destination.with_suffix(".candidate.apk")

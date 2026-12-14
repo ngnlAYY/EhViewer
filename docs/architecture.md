@@ -28,7 +28,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | --- | --- | --- |
 | [apps/ehviewer](../apps/ehviewer/README.md) | Process entry, eframe start, adapter injection | ui, android, text-input |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, platform TLS trust, WebView cookie manager | ui, text-input, http |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, platform TLS trust, WebView cookie manager, document storage, the foreground download service | ui, text-input, http, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -53,6 +53,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-text-input
       |                 +------------> ehviewer-http
+      |                 +------------> ehviewer-download
       +--> ehviewer-ui
       +--> ehviewer-text-input
 ehviewer-storage --> ehviewer-database, ehviewer-domain

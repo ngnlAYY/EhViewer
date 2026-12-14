@@ -27,7 +27,9 @@ adapter renders; the crate makes no platform call. Depends on
 - `notification`: `Notifier` turns events into notification operations
   (title, text, progress, actions, slots) and the summary of ended downloads.
 - `service`: `Service` runs the commands a service receives and answers
-  whether the process must stay alive (`Keep`).
+  whether the process must stay alive (`Keep`). The Android adapter in
+  [`ehviewer-android`](../ehviewer-android/README.md) (`service`) renders its
+  notification operations, holds the wake lock and runs the foreground service.
 - `clock`: `Clock` and `SystemClock`.
 
 ## Behaviour

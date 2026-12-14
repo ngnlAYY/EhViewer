@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_service">บริการดาวน์โหลด</string>
+    <string name="download_service_label">บริการดาวน์โหลดของ EhViewer</string>
+    <string name="stat_download_action_stop_all">หยุดทั้งหมด</string>
+    <string name="stat_download_done_title">ดาวน์โหลดเสร็จสิ้น</string>
+    <string name="download_speed_text">%s</string>
+    <string name="download_speed_text_2">%1$s, %2$s left</string>
+    <string name="stat_download_done_line_succeeded">เสร็จแล้ว: %s</string>
+    <string name="stat_download_done_line_failed">ล้มเหลว: %s</string>
+    <string name="stat_download_done_text_succeeded">%d ที่เสร็จ</string>
+    <string name="stat_download_done_text_failed">%d ที่ล้มเหลว</string>
+    <string name="stat_download_done_text_mix">%1$d ที่เสร็จ, %2$d ที่ล้มเหลว</string>
+    <string name="error_unknown">มันแปลกๆนะ</string>
+    <string name="stat_509_alert_title">คำเตือน 509</string>
+    <string name="stat_509_alert_text">การลิมิตของรูปภาพต่อวันถึงลิมิตแล้ว กรุณาหยุดโหลดและพักผ่อนบ้างนะ</string>
+    <plurals name="year">
+        <item quantity="other">ปี</item>
+    </plurals>
+    <plurals name="day">
+        <item quantity="other">วัน</item>
+    </plurals>
+    <plurals name="hour">
+        <item quantity="other">ชั่วโมง</item>
+    </plurals>
+    <plurals name="minute">
+        <item quantity="other">นาที</item>
+    </plurals>
+    <plurals name="second">
+        <item quantity="other">วิ</item>
+    </plurals>
+</resources>

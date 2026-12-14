@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_service_label">Servicio de descarga EhViewer</string>
+    <string name="stat_download_action_stop_all">Detener todo</string>
+    <string name="stat_download_done_title">Descarga completada</string>
+    <string name="download_speed_text">%s</string>
+    <string name="download_speed_text_2">%1$s, %2$s restantes</string>
+    <string name="stat_download_done_line_succeeded">Completado: %s</string>
+    <string name="stat_download_done_line_failed">Fallido: %s</string>
+    <string name="stat_download_done_text_succeeded">%d completada</string>
+    <string name="stat_download_done_text_failed">%d fallido</string>
+    <string name="stat_download_done_text_mix">%1$d completado, %2$d fallido</string>
+    <string name="error_unknown">Raro</string>
+    <string name="stat_509_alert_title">Alerta 509</string>
+    <string name="stat_509_alert_text">Se alcanzó el límite de imágenes. Detenga la descarga y espere un poco</string>
+    <plurals name="year">
+        <item quantity="one">año</item>
+        <item quantity="other">años</item>
+    </plurals>
+    <plurals name="day">
+        <item quantity="one">día</item>
+        <item quantity="other">días</item>
+    </plurals>
+    <plurals name="hour">
+        <item quantity="one">hora</item>
+        <item quantity="other">horas</item>
+    </plurals>
+    <plurals name="minute">
+        <item quantity="one">minuto</item>
+        <item quantity="other">minutos</item>
+    </plurals>
+    <plurals name="second">
+        <item quantity="one">segundo</item>
+        <item quantity="other">segundos</item>
+    </plurals>
+</resources>

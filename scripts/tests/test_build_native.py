@@ -17,6 +17,7 @@ from scripts import build_native
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 LOADER = "Lmoe/tarsin/ehviewer/rust/prototype/BootstrapActivity;"
+SERVICE = "Lmoe/tarsin/ehviewer/rust/prototype/DownloadService;"
 GAME_ACTIVITY = "Lcom/google/androidgamesdk/GameActivity;"
 SURFACE = "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;"
 VERIFIER = set(build_native.VERIFIER_CLASSES)
@@ -145,12 +146,19 @@ class NativePackagingTest(unittest.TestCase):
     def test_debug_metadata_accepts_sdk_tool_spelling_and_rejects_identity_permission_drift(
         self,
     ):
+        granted = "".join(
+            f"uses-permission: name='{permission}'\n"
+            for permission in sorted(
+                build_native.NETWORK_PERMISSIONS | build_native.DOWNLOAD_PERMISSIONS
+            )
+        )
         metadata = (
             f"package: name='{build_native.APPLICATION_ID}' versionCode='2'\n"
             "minSdkVersion:'23'\n"
             "targetSdkVersion:'37'\n"
             f"launchable-activity: name='{build_native.APPLICATION_ID}.BootstrapActivity' label=''\n"
             f"uses-permission: name='{build_native.APPLICATION_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'\n"
+            + granted
         )
         build_native.verify_apk_metadata(metadata)
         build_native.verify_apk_metadata(
@@ -168,20 +176,49 @@ class NativePackagingTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "contract drifted"),
             ):
                 build_native.verify_apk_metadata(changed)
-        build_native.verify_apk_metadata(
-            metadata + "uses-permission: name='android.permission.INTERNET'\n"
-        )
         for permission in (
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.REQUEST_INSTALL_PACKAGES",
         ):
             with (
                 self.subTest(permission=permission),
-                self.assertRaisesRegex(ValueError, "networking boundary"),
+                self.assertRaisesRegex(ValueError, "network and download boundary"),
             ):
                 build_native.verify_apk_metadata(
                     metadata + f"uses-permission: name='{permission}'\n"
                 )
+        for permission in sorted(build_native.DOWNLOAD_PERMISSIONS):
+            with (
+                self.subTest(missing=permission),
+                self.assertRaisesRegex(ValueError, "lacks a permission"),
+            ):
+                build_native.verify_apk_metadata(
+                    metadata.replace(f"uses-permission: name='{permission}'\n", "")
+                )
+
+    def test_manifest_dump_requires_one_unexported_data_sync_download_service(self):
+        service = (
+            "          E: service (line=52)\n"
+            "            A: http://schemas.android.com/apk/res/android:label(0x01010001)=@0x7f0d0024\n"
+            f'            A: http://schemas.android.com/apk/res/android:name(0x01010003)="{build_native.DOWNLOAD_SERVICE}" (Raw: "{build_native.DOWNLOAD_SERVICE}")\n'
+            "            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false\n"
+            "            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n"
+        )
+        other = (
+            "          E: service (line=60)\n"
+            '            A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.Other" (Raw: "androidx.Other")\n'
+        )
+        tree = "        E: application (line=11)\n" + other + service + "          E: provider (line=70)\n"
+        build_native.verify_apk_manifest(tree)
+        for changed, error in (
+            (tree.replace(build_native.DOWNLOAD_SERVICE, "x.Other"), "once"),
+            (tree + service, "once"),
+            (tree.replace("0x00000001", "0x00000008"), "data-sync"),
+            (tree.replace("exported(0x01010010)=false", "exported(0x01010010)=true"), "exported"),
+            (tree.replace("            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n", ""), "data-sync"),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                build_native.verify_apk_manifest(changed)
 
     def test_game_activity_exports_required_and_old_entries_rejected(self):
         symbols = {
@@ -198,12 +235,16 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_exports(change)
 
     def test_only_platform_loader_and_generated_resources_allowed_in_app_dex(self):
-        descriptors = {LOADER, GAME_ACTIVITY, SURFACE} | VERIFIER
+        descriptors = {LOADER, SERVICE, GAME_ACTIVITY, SURFACE} | VERIFIER
         build_native.verify_class_descriptors(
             descriptors | {"Landroidx/appcompat/app/AppCompatActivity;"}, FRAMEWORK
         )
         build_native.verify_class_descriptors(
             descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/CookieCompletion;"},
+            FRAMEWORK,
+        )
+        build_native.verify_class_descriptors(
+            descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/R$string;"},
             FRAMEWORK,
         )
         build_native.verify_class_descriptors(
@@ -222,7 +263,7 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_class_descriptors(changed, FRAMEWORK)
 
     def test_unknown_namespaces_and_unowned_synthetics_are_rejected(self):
-        required = {LOADER, GAME_ACTIVITY, SURFACE} | VERIFIER
+        required = {LOADER, SERVICE, GAME_ACTIVITY, SURFACE} | VERIFIER
         synthetic = GAME_ACTIVITY.removesuffix(";") + "$$ExternalSyntheticLambda0;"
         build_native.verify_class_descriptors(required | {synthetic}, FRAMEWORK)
         companion = GAME_ACTIVITY.removesuffix(";") + "$-CC;"
@@ -364,7 +405,7 @@ class NativePackagingTest(unittest.TestCase):
         path = self.archive(["lib/arm64-v8a/libehviewer.so"])
         output = "\n".join(
             f"  Class descriptor  : '{descriptor}'"
-            for descriptor in (LOADER, GAME_ACTIVITY, SURFACE, *sorted(VERIFIER))
+            for descriptor in (LOADER, SERVICE, GAME_ACTIVITY, SURFACE, *sorted(VERIFIER))
         )
         # Real dexdump includes modified UTF-8 literals unrelated to class names.
         raw_output = (
@@ -418,7 +459,7 @@ class NativePackagingTest(unittest.TestCase):
             )
             self.assertEqual(build_native.sdk_location(None), self.root / "local sdk")
 
-    def test_manifest_is_isolated_declares_only_network_access_and_retains_api_23(self):
+    def test_manifest_is_isolated_declares_the_network_and_download_service_and_retains_api_23(self):
         # Trusted tracked fixture, never user-supplied XML.
         manifest = ET.parse(build_native.ROOT / "android/src/main/AndroidManifest.xml").getroot()  # noqa: S314
         self.assertEqual(manifest.findall("uses-sdk"), [])
@@ -430,13 +471,23 @@ class NativePackagingTest(unittest.TestCase):
         self.assertIn(f"targetSdk = {build_native.TARGET_SDK}", gradle)
         self.assertIn(f'applicationId = "{build_native.APPLICATION_ID}"', gradle)
         self.assertEqual(
-            [
+            sorted(
                 permission.get(ANDROID + "name")
                 for permission in manifest.findall("uses-permission")
-            ],
-            ["android.permission.INTERNET"],
+            ),
+            sorted(
+                ["android.permission.INTERNET"]
+                + [
+                    permission
+                    for permission in build_native.DOWNLOAD_PERMISSIONS
+                ]
+            ),
         )
         [application] = manifest.findall("application")
+        [service] = application.findall("service")
+        self.assertEqual(service.get(ANDROID + "name"), ".DownloadService")
+        self.assertEqual(service.get(ANDROID + "exported"), "false")
+        self.assertEqual(service.get(ANDROID + "foregroundServiceType"), "dataSync")
         self.assertNotEqual(application.get(ANDROID + "hasCode"), "false")
         self.assertEqual(application.get(ANDROID + "allowBackup"), "false")
         [activity] = application.findall("activity")

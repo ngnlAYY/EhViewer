@@ -9,9 +9,11 @@ publish.workspace = true
 
 [dependencies]
 ehviewer-domain.workspace = true
+ehviewer-download.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 log.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 egui.workspace = true
@@ -21,12 +23,12 @@ ehviewer-text-input.workspace = true
 ehviewer-ui.workspace = true
 jni.workspace = true
 rustls-platform-verifier.workspace = true
-tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
 ehviewer-database.workspace = true
 rusqlite.workspace = true
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

@@ -1279,6 +1279,7 @@ dependencies = [
  "egui",
  "ehviewer-database",
  "ehviewer-domain",
+ "ehviewer-download",
  "ehviewer-http",
  "ehviewer-spider",
  "ehviewer-storage",

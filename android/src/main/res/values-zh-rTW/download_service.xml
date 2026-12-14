@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_service">下載服務</string>
+    <string name="download_service_label">EhViewer 下載服務</string>
+    <string name="stat_download_action_stop_all">全部停止</string>
+    <string name="stat_download_done_title">下載結束</string>
+    <string name="download_speed_text">%s</string>
+    <string name="download_speed_text_2">%1$s，剩餘 %2$s</string>
+    <string name="stat_download_done_line_succeeded"> %s 下載成功</string>
+    <string name="stat_download_done_line_failed"> %s 下載失敗</string>
+    <string name="stat_download_done_text_succeeded">有 %d 項已成功下載</string>
+    <string name="stat_download_done_text_failed">有 %d 項下載失敗</string>
+    <string name="stat_download_done_text_mix">%1$d 項成功下載，%2$d 項下載失敗</string>
+    <string name="error_unknown">奇怪的錯誤</string>
+    <string name="insufficient_funds">餘額不足</string>
+    <string name="stat_509_alert_title">509 警告</string>
+    <string name="stat_509_alert_text">圖片流量已用盡。請停止下載，休息一下。</string>
+    <plurals name="year">
+        <item quantity="other">年</item>
+    </plurals>
+    <plurals name="day">
+        <item quantity="other">天</item>
+    </plurals>
+    <plurals name="hour">
+        <item quantity="other">小時</item>
+    </plurals>
+    <plurals name="minute">
+        <item quantity="other">分鐘</item>
+    </plurals>
+    <plurals name="second">
+        <item quantity="other">秒</item>
+    </plurals>
+</resources>

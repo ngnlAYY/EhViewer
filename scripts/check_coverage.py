@@ -28,6 +28,10 @@ EXEMPT = {
     "crates/ehviewer-android/src/saf/permissions.rs": "persisted URI permission calls, device only",
     "crates/ehviewer-android/src/saf/store.rs": "DocumentsContract and ContentResolver calls, device only",
     "crates/ehviewer-android/src/runtime/mod.rs": "JNI access to the JVM and the Context, device only",
+    "crates/ehviewer-android/src/service/builder.rs": "NotificationCompat.Builder and PendingIntent calls, device only",
+    "crates/ehviewer-android/src/service/native.rs": "native methods of the DownloadService class, device only",
+    "crates/ehviewer-android/src/service/resources.rs": "string and plural resource reads, device only",
+    "crates/ehviewer-android/src/service/system.rs": "notification manager, power manager and Service calls, device only",
     "crates/ehviewer-android/src/trust/mod.rs": "platform verifier initialization, device only",
     "crates/ehviewer-ui/src/diagnostics/mod.rs": "egui drawing of the diagnostics page",
 }

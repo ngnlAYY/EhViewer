@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_service">Nedlastingstjeneste</string>
+    <string name="stat_download_action_stop_all">Stopp alle</string>
+    <string name="stat_download_done_title">Nedlasting fullført</string>
+    <string name="stat_509_alert_title">509-advarsel</string>
+    <plurals name="year">
+        <item quantity="one">år</item>
+        <item quantity="other">år</item>
+    </plurals>
+    <plurals name="day">
+        <item quantity="one">dag</item>
+        <item quantity="other">dager</item>
+    </plurals>
+    <plurals name="hour">
+        <item quantity="one">time</item>
+        <item quantity="other">timer</item>
+    </plurals>
+    <plurals name="minute">
+        <item quantity="one">min</item>
+        <item quantity="other">min</item>
+    </plurals>
+    <plurals name="second">
+        <item quantity="one">sek</item>
+        <item quantity="other">sek</item>
+    </plurals>
+</resources>
