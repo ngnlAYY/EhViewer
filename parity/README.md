@@ -19,9 +19,11 @@ root; lanes that run Java need `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`.
 | `room-paging` | Room paging 2.8.4 | `python3 -I parity/room-paging/verify.py` |
 | `icu-like` | SQLite ICU `LIKE` | `python3 -B parity/icu-like/verify.py` |
 | `material3-colors` | Material 3 colors | `python3 -B parity/material3-colors/export.py --check` |
+| `material3-tokens` | Material 3 typography, shapes and motion | `python3 -B parity/material3-tokens/export.py --check` |
 
 `python3 -B -m unittest discover -s parity/tests` runs the tests of the sign-in
-exporter, the original-commit reader and the color exporter.
+exporter, the original-commit reader and the Material 3 color and token
+exporters.
 
 ## Sign-in baseline
 
@@ -46,8 +48,8 @@ The baseline contains:
   mode, failure-dialog resources and cancellation behavior;
 - theme defaults, dynamic and wallpaper branches and expressive motion references.
 
-Android qualifier and locale resolution, Material3 typography, shapes, ripple
-and motion, dynamic colors, IME, autofill, accessibility, insets, password
-reveal timing, rasterization and screenshots are separate gates. Matching
-labels do not mean a matching UI. The exporter reads bounded repository XML and
-rejects DTD and entity declarations; its tests mutate only temporary copies.
+Android qualifier and locale resolution, Material 3 ripple, dynamic colors,
+IME, autofill, accessibility, insets, password reveal timing, rasterization
+and screenshots are separate gates. Matching labels do not mean a matching UI.
+The exporter reads bounded repository XML and rejects DTD and entity
+declarations; its tests mutate only temporary copies.

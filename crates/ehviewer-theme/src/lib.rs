@@ -6,3 +6,6 @@
 //! platform API.
 
 pub mod color;
+pub mod motion;
+pub mod shape;
+pub mod typography;

@@ -17,7 +17,7 @@ screenshot baselines read from commit `11c2e80c3` through
 | `apps/ehviewer` | Composition root: library `ehviewer` (`libehviewer.so`) and a desktop binary |
 | `crates/ehviewer-{domain,net,archive,image,codec-limits}` | Rules and screen logic, the site, archives, images, codec limits |
 | `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
-| `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 colors, UI, Android adapter |
+| `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 theme values, UI, Android adapter |
 | `android/` | Packaging of the debug bootstrap APK |
 | `vendor/` | Patched upstream crates: winit, zip, lzma-rust2, image-webp |
 | `test_data/` | Offline fixtures several crates share |
@@ -62,6 +62,7 @@ python3 -I parity/room-paging/verify.py
 python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
 python3 -B parity/material3-colors/export.py --check   # --fetch downloads its pinned jars once
+python3 -B parity/material3-tokens/export.py --check   # reads the same pinned jars
 # Coverage: every production source with code at 95% lines and functions
 python3 -B scripts/check_coverage.py --run
 ```

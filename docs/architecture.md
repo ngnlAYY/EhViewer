@@ -31,7 +31,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android SDK IME adapter implementing `ImeProbe` | ui, text-input |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
-| [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, independent of any UI toolkit | none |
+| [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, typography, shapes and motion, independent of any UI toolkit | none |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
 | [ehviewer-storage](../crates/ehviewer-storage/README.md) | Bundled SQLite access to Room databases | database, domain |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | DataStore codec, single-process file store, JVM UTF-8 | none |
@@ -95,7 +95,7 @@ application's files are read from commit `11c2e80c3` through
 `parity/tools/original.py`. Std-only lanes (secure-text, jvm-utf8,
 database-schema) compile owner sources with rustc through a harness rlib that
 carries the real crate name. The datastore-serializer lane runs a JVM oracle
-whose corpus the preferences tests replay. The material3-colors lane reads the
-Maven sources jars of the Material 3 and Compose UI versions the original
-resolved, pinned by hash. Moving a bound source rebinds its lane in the same
-commit.
+whose corpus the preferences tests replay. The material3-colors and
+material3-tokens lanes read the Maven sources jars (and the Material 3 AAR) of
+the versions the original resolved, pinned by hash. Moving a bound source
+rebinds its lane in the same commit.
