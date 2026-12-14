@@ -1,0 +1,114 @@
+//! Down-sampling of images larger than the screen needs.
+
+use super::Error;
+
+/// The largest power of two that keeps both sides at or above `target`: the
+/// factor by which a decoder may shrink an image whose result only has to
+/// fill a `target` x `target` box.
+pub(super) fn sample_size(width: u32, height: u32, target: u32) -> u32 {
+    let target = target.max(1);
+    let factor = |edge: u32| match edge / target {
+        0 => 1,
+        ratio => 1 << ratio.ilog2(),
+    };
+    factor(width).min(factor(height))
+}
+
+/// An empty buffer with room for a `width` x `height` RGBA image.
+pub(super) fn allocate(width: u32, height: u32) -> Result<Vec<u8>, Error> {
+    let bytes = u64::from(width)
+        .saturating_mul(u64::from(height))
+        .saturating_mul(4);
+    let mut buffer = Vec::new();
+    if buffer
+        .try_reserve_exact(usize::try_from(bytes).unwrap_or(usize::MAX))
+        .is_err()
+    {
+        return Err(Error::OutOfMemory);
+    }
+    Ok(buffer)
+}
+
+/// Shrinks an RGBA image by `sample` in each direction, averaging each block
+/// with its alpha as the weight of its color.
+pub(super) fn downscale(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    sample: u32,
+) -> Result<(Vec<u8>, u32, u32), Error> {
+    let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
+    let mut out = allocate(out_width, out_height)?;
+    let stride = width as usize * 4;
+    for block_y in 0..out_height {
+        for block_x in 0..out_width {
+            let mut sums = [0_u64; 4];
+            let mut count = 0_u64;
+            for y in (block_y * sample)..((block_y + 1) * sample).min(height) {
+                for x in (block_x * sample)..((block_x + 1) * sample).min(width) {
+                    let at = y as usize * stride + x as usize * 4;
+                    let alpha = u64::from(rgba[at + 3]);
+                    for channel in 0..3 {
+                        sums[channel] += u64::from(rgba[at + channel]) * alpha;
+                    }
+                    sums[3] += alpha;
+                    count += 1;
+                }
+            }
+            let alpha = sums[3];
+            if alpha == 0 {
+                out.extend_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            for sum in &sums[..3] {
+                out.push(u8::try_from((sum + alpha / 2) / alpha).unwrap_or(u8::MAX));
+            }
+            out.push(u8::try_from((alpha + count / 2) / count).unwrap_or(u8::MAX));
+        }
+    }
+    Ok((out, out_width, out_height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_size_is_the_largest_power_of_two_that_fills_the_target() {
+        assert_eq!(sample_size(100, 100, 200), 1);
+        assert_eq!(sample_size(1000, 1000, 100), 8);
+        assert_eq!(sample_size(2000, 450, 100), 4);
+        assert_eq!(sample_size(64, 64, 0), 64);
+    }
+
+    #[test]
+    fn downscale_weights_color_by_alpha() {
+        let mut rgba = Vec::new();
+        for (color, alpha) in [(200, 255), (0, 0), (100, 255), (50, 255)] {
+            rgba.extend_from_slice(&[color, color, color, alpha]);
+        }
+        let (out, width, height) = downscale(&rgba, 2, 2, 2).unwrap();
+        assert_eq!((width, height), (1, 1));
+        assert_eq!(out, [117, 117, 117, 191]);
+    }
+
+    #[test]
+    fn a_buffer_that_cannot_be_allocated_is_an_out_of_memory_failure() {
+        assert!(matches!(
+            downscale(&[], u32::MAX, u32::MAX, 1),
+            Err(Error::OutOfMemory)
+        ));
+        assert_eq!(allocate(2, 2).unwrap().capacity(), 16);
+    }
+
+    #[test]
+    fn downscale_keeps_fully_transparent_blocks_clear_and_rounds_sizes_up() {
+        let rgba = vec![9; 3 * 3 * 4];
+        let clear = vec![0; 3 * 3 * 4];
+        let (out, width, height) = downscale(&rgba, 3, 3, 2).unwrap();
+        assert_eq!((width, height, out.len()), (2, 2, 16));
+        assert_eq!(&out[..4], [9, 9, 9, 9]);
+        let (out, ..) = downscale(&clear, 3, 3, 2).unwrap();
+        assert_eq!(out, vec![0; 16]);
+    }
+}

@@ -1,0 +1,167 @@
+//! Animated GIF and WebP: every frame decoded to RGBA within a byte budget.
+
+use std::io::Cursor;
+use std::time::Duration;
+
+use ehviewer_image::webp::{AnimationDecoder as WebpAnimation, frame_length};
+use image::AnimationDecoder as _;
+use image::codecs::gif::GifDecoder;
+
+use super::Error;
+use crate::picture::{Alpha, Content, Format, Frame, Residency};
+
+/// Whether `source` is a WebP file whose extended header sets the animation
+/// flag.
+pub(super) fn is_animated_webp(source: &[u8]) -> bool {
+    source.get(12..16) == Some(b"VP8X") && source.get(20).is_some_and(|flags| flags & 0b10 != 0)
+}
+
+/// The decoded frames of a GIF.
+pub(super) struct Gif {
+    pub(super) frames: Vec<Frame>,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) plays: Option<u32>,
+}
+
+/// The frames of a GIF with their delays and its play count, within `limit`
+/// bytes of pixels.
+pub(super) fn gif(source: &[u8], limit: usize) -> Result<Gif, Error> {
+    let decoder = GifDecoder::new(Cursor::new(source))?;
+    let mut frames = Vec::new();
+    let (mut width, mut height, mut bytes) = (0, 0, 0_usize);
+    for frame in decoder.into_frames() {
+        let frame = frame?;
+        let (numerator, denominator) = frame.delay().numer_denom_ms();
+        let buffer = frame.into_buffer();
+        (width, height) = buffer.dimensions();
+        let rgba = buffer.into_raw();
+        bytes = bytes.saturating_add(rgba.len());
+        if bytes > limit {
+            return Err(Error::TooLarge { width, height });
+        }
+        frames.push(Frame {
+            rgba,
+            duration: Duration::from_millis(u64::from(numerator / denominator.max(1))),
+        });
+    }
+    if frames.is_empty() {
+        return Err(Error::Corrupt("the GIF has no frames".to_owned()));
+    }
+    Ok(Gif {
+        frames,
+        width,
+        height,
+        plays: gif_plays(source),
+    })
+}
+
+/// The play count of a GIF: one without a NETSCAPE loop extension, forever for
+/// a zero repeat count, and the repeat count plus the first play otherwise.
+fn gif_plays(source: &[u8]) -> Option<u32> {
+    const MARK: &[u8] = b"NETSCAPE2.0";
+    let tail = source
+        .windows(MARK.len())
+        .position(|window| window == MARK)
+        .map_or(&[][..], |at| &source[at + MARK.len()..]);
+    match tail {
+        [3, 1, 0, 0, ..] => None,
+        [3, 1, low, high, ..] => Some(u32::from(u16::from_le_bytes([*low, *high])) + 1),
+        _ => Some(1),
+    }
+}
+
+/// An animated WebP with premultiplied frames and their durations, within
+/// `limit` bytes of pixels.
+pub(super) fn webp(source: &[u8], limit: usize) -> Result<Content, Error> {
+    let mut decoder = WebpAnimation::new(source)?;
+    let info = decoder.info();
+    let canvas = frame_length(info.width, info.height)?;
+    if canvas.saturating_mul(info.frame_count as usize) > limit {
+        return Err(Error::TooLarge {
+            width: info.width,
+            height: info.height,
+        });
+    }
+    let mut frames = Vec::new();
+    let mut shown = 0_i32;
+    for _ in 0..info.frame_count {
+        let (rgba, timestamp) = decoder.next_frame(false, |canvas, _, timestamp| {
+            Ok((canvas.to_vec(), timestamp))
+        })?;
+        let delta = u64::try_from(timestamp - shown).unwrap_or(0);
+        shown = timestamp;
+        frames.push(Frame {
+            rgba,
+            duration: Duration::from_millis(delta),
+        });
+    }
+    Ok(Content {
+        width: info.width,
+        height: info.height,
+        format: Format::WebP,
+        alpha: Alpha::Premultiplied,
+        residency: Residency::Software,
+        frames,
+        plays: (info.loop_count != 0).then_some(info.loop_count),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GIF: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test_data/reader/animated.gif"
+    ));
+    const WEBP: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test_data/reader/animated.webp"
+    ));
+
+    #[test]
+    fn animations_over_the_byte_limit_are_too_large() {
+        // Three 8x8 frames take 768 bytes.
+        assert!(gif(GIF, 768).is_ok());
+        assert!(matches!(
+            gif(GIF, 767),
+            Err(Error::TooLarge {
+                width: 8,
+                height: 8
+            })
+        ));
+        // Six 6x4 frames take 576 bytes.
+        assert!(webp(WEBP, 576).is_ok());
+        assert!(matches!(
+            webp(WEBP, 575),
+            Err(Error::TooLarge {
+                width: 6,
+                height: 4
+            })
+        ));
+    }
+
+    #[test]
+    fn a_gif_without_images_has_no_frames() {
+        // The header, the logical screen and its two-color table, then the trailer.
+        let mut empty = GIF[..19].to_vec();
+        empty.push(0x3b);
+        assert!(matches!(gif(&empty, usize::MAX), Err(Error::Corrupt(_))));
+    }
+
+    #[test]
+    fn the_play_count_reads_the_loop_extension() {
+        assert_eq!(gif_plays(b"x"), Some(1));
+        assert_eq!(gif_plays(b"NETSCAPE2.0\x03\x01"), Some(1));
+        assert_eq!(gif_plays(b"NETSCAPE2.0\x03\x01\x00\x00\x00"), None);
+        assert_eq!(gif_plays(b"NETSCAPE2.0\x03\x01\x04\x00\x00"), Some(5));
+    }
+
+    #[test]
+    fn only_a_webp_with_the_animation_flag_is_animated() {
+        assert!(is_animated_webp(WEBP));
+        assert!(!is_animated_webp(&WEBP[..20]));
+        assert!(!is_animated_webp(b"RIFF"));
+    }
+}

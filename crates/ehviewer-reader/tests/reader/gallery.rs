@@ -1,0 +1,359 @@
+//! The gallery loader against loopback servers that play the site.
+
+use std::fmt::Write as _;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_engine::Engine;
+use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_reader::decode::StandardDecoder;
+use ehviewer_reader::eh::{EhPageLoader, OpenError, suitable_title};
+use ehviewer_reader::loader::{Config, PageLoader};
+use ehviewer_reader::memory::MemoryPolicy;
+use ehviewer_reader::page::PageStatus;
+use ehviewer_spider::storage::{DiskCache, HostDownloads};
+use ehviewer_spider::{Gallery, Registry, Services, Timing};
+use tempfile::TempDir;
+
+use crate::fixtures::{bytes, options};
+use crate::server::{Recorded, Reply, Server};
+
+const GID: i64 = 42;
+const HOSTS: [&str; 6] = [
+    "e-hentai.org",
+    "exhentai.org",
+    "api.e-hentai.org",
+    "s.exhentai.org",
+    "forums.e-hentai.org",
+    "img.test",
+];
+
+fn ptoken(index: usize) -> String {
+    format!("{index:010x}")
+}
+
+/// The site: preview pages, reader pages, the show-page API and the images.
+fn site(
+    pages: usize,
+    image: impl Fn(usize) -> Reply + Send + Sync + 'static,
+) -> impl Fn(&Recorded) -> Reply + Send + Sync + 'static {
+    move |request| {
+        let path = request.path();
+        if path.starts_with("/g/") {
+            let preview = request.query("p");
+            let mut html = format!(
+                "<!doctype html><html><body><div id=\"gdd\"><table><tr><td class=\"gdt1\">Length:</td><td class=\"gdt2\">{pages} pages</td></tr></table></div><div id=\"gdt\">"
+            );
+            for index in (preview * 4)..pages.min((preview + 1) * 4) {
+                write!(
+                    html,
+                    "<a href=\"https://e-hentai.org/s/{}/{GID}-{}\"><div title=\"Page {}\" style=\"width:100px;height:150px;background:url(https://img.example/{index}.jpg)\"></div></a>",
+                    ptoken(index),
+                    index + 1,
+                    index + 1
+                )
+                .unwrap();
+            }
+            html.push_str("</div></body></html>");
+            Reply::ok(html)
+        } else if let Some(rest) = path.strip_prefix("/s/") {
+            let ordinal: usize = rest.rsplit('-').next().unwrap().parse().unwrap();
+            let index = ordinal - 1;
+            Reply::ok(format!(
+                "<html><body><script>var showkey=\"show{index}\";</script><img src=\"http://img.test/img/{index}.jpg\" style=\"width:1px\"><a onclick=\"return nl('skip{index}')\">retry</a></body></html>"
+            ))
+        } else if path == "/api.php" && request.body.contains("\"gdata\"") {
+            Reply::ok(format!(
+                "{{\"gmetadata\":[{{\"gid\":{GID},\"title\":\"Title\",\"title_jpn\":\"\",\"category\":\"Misc\",\"thumb\":\"https://ehgt.org/key.jpg\",\"uploader\":null,\"posted\":\"1\",\"filecount\":\"{pages}\",\"rating\":\"4.5\",\"tags\":[\"language:english\"]}}]}}"
+            ))
+        } else if path == "/api.php" {
+            let page = request
+                .body
+                .split("\"page\":")
+                .nth(1)
+                .and_then(|rest| rest.split([',', '}']).next())
+                .and_then(|digits| digits.parse::<usize>().ok())
+                .unwrap_or(1);
+            let index = page - 1;
+            Reply::ok(format!(
+                "{{\"i\":\"<img src=\\\"http://img.test/img/{index}.jpg\\\" style=\\\"width:1px\\\"><a onclick=\\\"return nl('skip{index}')\\\">retry</a>\",\"s\":\"var showkey=\\\"show{index}\\\";\"}}"
+            ))
+        } else if let Some(name) = path.strip_prefix("/img/") {
+            image(name.trim_end_matches(".jpg").parse().unwrap())
+        } else {
+            Reply::status(404, "")
+        }
+    }
+}
+
+fn summary(pages: i32) -> GalleryItemSummary {
+    GalleryItemSummary {
+        gallery_id: GID,
+        title: "Title".to_owned(),
+        token: "abcdef1234".to_owned(),
+        title_japanese: Some("タイトル".to_owned()),
+        thumbnail_key: String::new(),
+        category: 0,
+        posted: String::new(),
+        uploader: None,
+        disowned: false,
+        rating: 4.5,
+        rated: false,
+        tags: Vec::new(),
+        page_count: pages,
+        thumbnail_width: 0,
+        thumbnail_height: 0,
+        language: None,
+        favorite_slot: -2,
+        favorite_name: None,
+        favorite_note: None,
+    }
+}
+
+struct Rig {
+    _server: Server,
+    server_paths: Box<dyn Fn() -> Vec<String>>,
+    _temp: TempDir,
+    registry: Arc<Registry>,
+}
+
+async fn rig(handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static, threads: usize) -> Rig {
+    let server = Server::start(handler).await;
+    let mut http = HttpConfig::new("141.0.7390.122");
+    http.routes = HOSTS
+        .iter()
+        .map(|host| Route {
+            host: (*host).to_owned(),
+            origin: server.origin(),
+        })
+        .collect();
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(temp.path().join("download")).unwrap();
+    let services = Services {
+        engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
+        downloads: Arc::new(HostDownloads::new(temp.path().join("download"))),
+        image_cache: Arc::new(DiskCache::images(temp.path().join("images"), 640).unwrap()),
+        info_cache: Arc::new(DiskCache::info(temp.path().join("info")).unwrap()),
+    };
+    let mut config = ehviewer_spider::Config::new(GallerySite::Public);
+    config.delay = Duration::ZERO;
+    config.threads = threads;
+    config.timing = Timing {
+        connect: Duration::from_secs(5),
+        speed_window: Duration::from_millis(200),
+        speed_sample: Duration::from_millis(50),
+    };
+    let paths = server.paths_handle();
+    Rig {
+        _server: server,
+        server_paths: Box::new(paths),
+        _temp: temp,
+        registry: Arc::new(Registry::new(services, config)),
+    }
+}
+
+fn loader_config(prefetch: u32) -> Config {
+    let mut config = Config::new(
+        MemoryPolicy::plan(512 << 20, 0),
+        Arc::new(StandardDecoder(options())),
+    );
+    config.prefetch_pages = prefetch;
+    config
+}
+
+async fn open(rig: &Rig, pages: i32, prefetch: u32) -> PageLoader {
+    EhPageLoader::open(
+        Arc::clone(&rig.registry),
+        Gallery {
+            summary: summary(pages),
+            tag_groups: None,
+        },
+        false,
+        loader_config(prefetch),
+    )
+    .await
+    .unwrap()
+}
+
+async fn until(
+    loader: &PageLoader,
+    index: usize,
+    done: impl Fn(&PageStatus) -> bool,
+) -> PageStatus {
+    let mut receiver = loader.pages()[index].subscribe();
+    tokio::time::timeout(
+        Duration::from_secs(20),
+        receiver.wait_for(|status| done(status)),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "page {index} did not reach the status, it is {:?}",
+            loader.pages()[index].status()
+        )
+    })
+    .unwrap()
+    .clone()
+}
+
+fn is_ready(status: &PageStatus) -> bool {
+    matches!(status, PageStatus::Ready(_))
+}
+
+fn size(status: &PageStatus) -> (u32, u32) {
+    match status {
+        PageStatus::Ready(image) => (image.width(), image.height()),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_gallery_page_is_fetched_decoded_and_preloaded_around() {
+    let rig = rig(site(20, |_| Reply::ok(bytes("page.png"))), 3).await;
+    let loader = open(&rig, 20, 2).await;
+    assert_eq!(loader.size(), 20);
+    assert_eq!(loader.title(), "Title");
+    loader.request(0).unwrap();
+    assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));
+    // A preloaded page is stored and waits, fully downloaded, until it is requested.
+    for index in [1, 2] {
+        until(
+            &loader,
+            index,
+            |status| matches!(status, PageStatus::Loading { progress } if (*progress - 1.0).abs() < f32::EPSILON),
+        )
+        .await;
+    }
+    assert!(matches!(loader.pages()[3].status(), PageStatus::Wait));
+    loader.request(1).unwrap();
+    assert_eq!(size(&until(&loader, 1, is_ready).await), (32, 48));
+    assert_eq!(
+        (rig.server_paths)()
+            .iter()
+            .filter(|path| *path == "/img/1.jpg")
+            .count(),
+        1
+    );
+    assert_eq!(loader.image_filename(0).as_deref(), Some("Title - 1.jpg"));
+    let mut saved = Vec::new();
+    assert!(loader.save(0, &mut saved));
+    assert_eq!(saved, bytes("page.png"));
+    assert!(!loader.save(5, &mut saved));
+    assert_eq!(loader.image_filename(5), None);
+    let progress = loader.close().unwrap();
+    assert_eq!((progress.gallery_id, progress.page), (GID, 0));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+#[tokio::test]
+async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails() {
+    let image = bytes("page.png");
+    let half = image.len() / 2;
+    let stall = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let flag = Arc::clone(&stall);
+    let rig = rig(
+        site(3, move |_| {
+            if flag.load(std::sync::atomic::Ordering::SeqCst) {
+                Reply::ok(bytes("page.png")).stalling_after(half)
+            } else {
+                Reply::ok(bytes("page.png"))
+            }
+        }),
+        3,
+    )
+    .await;
+    let loader = open(&rig, 3, 0).await;
+    loader.request(0).unwrap();
+    let loading = until(
+        &loader,
+        0,
+        |status| matches!(status, PageStatus::Loading { progress } if *progress > 0.0),
+    )
+    .await;
+    let PageStatus::Loading { progress } = loading else {
+        unreachable!()
+    };
+    assert!((0.3..0.7).contains(&progress), "{progress}");
+    let failed = until(&loader, 0, |status| matches!(status, PageStatus::Failed(_))).await;
+    assert!(
+        matches!(failed, PageStatus::Failed(Some(ref message)) if message == "Timeout"),
+        "{failed:?}"
+    );
+    // The page loads once the site answers.
+    stall.store(false, std::sync::atomic::Ordering::SeqCst);
+    loader.retry_page(0, false).unwrap();
+    assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));
+    loader.close();
+}
+
+#[tokio::test]
+async fn jumping_ahead_cancels_the_queued_preloads_behind() {
+    let rig = rig(
+        site(20, |_| {
+            Reply::ok(bytes("page.png")).after(Duration::from_millis(400))
+        }),
+        1,
+    )
+    .await;
+    let loader = open(&rig, 20, 2).await;
+    loader.request(0).unwrap();
+    loader.request(12).unwrap();
+    for index in 0..3 {
+        let failed = until(&loader, index, |status| {
+            matches!(status, PageStatus::Failed(_))
+        })
+        .await;
+        assert!(
+            matches!(failed, PageStatus::Failed(Some(ref message)) if message == "Cancelled"),
+            "page {index}: {failed:?}"
+        );
+    }
+    until(&loader, 12, is_ready).await;
+    for index in [13, 14] {
+        until(&loader, index, |status| {
+            matches!(status, PageStatus::Loading { .. })
+        })
+        .await;
+    }
+    let paths = (rig.server_paths)();
+    assert!(!paths.contains(&"/img/1.jpg".to_owned()), "{paths:?}");
+    assert!(!paths.contains(&"/img/2.jpg".to_owned()), "{paths:?}");
+    loader.close();
+}
+
+#[tokio::test]
+async fn a_gallery_without_pages_does_not_open_and_releases_its_reference() {
+    let rig = rig(|_| Reply::status(500, ""), 3).await;
+    let error = EhPageLoader::open(
+        Arc::clone(&rig.registry),
+        Gallery {
+            summary: summary(0),
+            tag_groups: None,
+        },
+        false,
+        loader_config(2),
+    )
+    .await
+    .err()
+    .unwrap();
+    assert!(matches!(error, OpenError::Spider(_)), "{error}");
+    assert_eq!(error.to_string(), "the gallery has no usable page count");
+}
+
+#[test]
+fn the_title_prefers_the_selected_language_and_falls_back_to_the_other() {
+    let mut gallery = summary(1);
+    assert_eq!(suitable_title(&gallery, false), "Title");
+    assert_eq!(suitable_title(&gallery, true), "タイトル");
+    gallery.title_japanese = Some(String::new());
+    assert_eq!(suitable_title(&gallery, true), "Title");
+    gallery.title = String::new();
+    gallery.title_japanese = Some("タイトル".to_owned());
+    assert_eq!(suitable_title(&gallery, false), "タイトル");
+    gallery.title_japanese = None;
+    assert_eq!(suitable_title(&gallery, false), "");
+    let error = OpenError::from(ehviewer_reader::loader::Error::NoPages);
+    assert_eq!(error.to_string(), "the gallery has no pages");
+}

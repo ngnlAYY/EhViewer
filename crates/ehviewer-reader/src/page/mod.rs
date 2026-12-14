@@ -1,0 +1,92 @@
+//! Pages and their states.
+
+use std::sync::Arc;
+
+use ehviewer_domain::reader::ReaderPageState;
+use tokio::sync::watch;
+
+use crate::picture::Image;
+
+/// What a page is doing.
+#[derive(Clone, Debug)]
+pub enum PageStatus {
+    /// Nothing is loading; the page may be requested or preloaded.
+    Wait,
+    /// The page is downloading or decoding.
+    Loading {
+        /// The fraction of the download received, from zero to one.
+        progress: f32,
+    },
+    /// The page is decoded.
+    Ready(Arc<Image>),
+    /// The page failed; the message is what the reader shows. A page whose
+    /// request was cancelled fails without a message.
+    Failed(Option<String>),
+}
+
+impl PageStatus {
+    /// The state the scheduler plans with.
+    #[must_use]
+    pub fn schedule_state(&self) -> ReaderPageState {
+        match self {
+            Self::Wait => ReaderPageState::Queued,
+            Self::Loading { .. } => ReaderPageState::Loading,
+            Self::Ready(_) => ReaderPageState::Ready,
+            Self::Failed(_) => ReaderPageState::Error,
+        }
+    }
+}
+
+/// One page of the gallery or archive.
+#[derive(Debug)]
+pub struct Page {
+    index: usize,
+    status: watch::Sender<PageStatus>,
+}
+
+impl Page {
+    pub(crate) fn new(index: usize) -> Self {
+        Self {
+            index,
+            status: watch::Sender::new(PageStatus::Wait),
+        }
+    }
+
+    /// The zero-based position of the page.
+    #[must_use]
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    /// The current status.
+    #[must_use]
+    pub fn status(&self) -> PageStatus {
+        self.status.borrow().clone()
+    }
+
+    /// A receiver that observes every later status.
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<PageStatus> {
+        self.status.subscribe()
+    }
+
+    pub(crate) fn reset(&self) {
+        self.status.send_replace(PageStatus::Wait);
+    }
+
+    /// Sets the download progress, starting the loading state when the page
+    /// was in another state.
+    pub(crate) fn progress(&self, fraction: f32) {
+        self.status.send_modify(|status| {
+            *status = PageStatus::Loading { progress: fraction };
+        });
+    }
+
+    pub(crate) fn ready(&self, image: Arc<Image>) {
+        self.status.send_replace(PageStatus::Ready(image));
+    }
+
+    pub(crate) fn failed(&self, message: Option<String>) {
+        self.status.send_replace(PageStatus::Failed(message));
+    }
+}

@@ -1,0 +1,252 @@
+//! Decoding fixtures: formats, limits, residency and options.
+
+use std::time::Duration;
+
+use ehviewer_reader::decode::{DecodeOptions, Decoder, Device, Error, StandardDecoder, decode};
+use ehviewer_reader::picture::{Alpha, Format, Residency};
+
+use crate::fixtures::{bytes, options};
+
+fn pixel(content: &ehviewer_reader::picture::Content, x: usize, y: usize) -> [u8; 4] {
+    let at = (y * content.width as usize + x) * 4;
+    content.frames[0].rgba[at..at + 4].try_into().unwrap()
+}
+
+#[test]
+fn a_png_decodes_to_straight_rgba_pixels() {
+    let content = decode(bytes("page.png"), &options()).unwrap();
+    assert_eq!((content.width, content.height), (32, 48));
+    assert_eq!(content.format, Format::Png);
+    assert_eq!(content.alpha, Alpha::Straight);
+    assert_eq!(content.plays, Some(1));
+    assert!(!content.is_animated());
+    assert_eq!(content.allocation_size(), 32 * 48 * 4);
+    assert_eq!(pixel(&content, 0, 0), [200, 30, 30, 255]);
+    assert_eq!(pixel(&content, 20, 0), [30, 200, 30, 255]);
+    assert_eq!(pixel(&content, 0, 30), [30, 30, 200, 255]);
+    assert_eq!(pixel(&content, 31, 47), [220, 220, 40, 128]);
+    assert_eq!(content.frames[0].duration, Duration::ZERO);
+}
+
+#[test]
+fn a_jpeg_bmp_and_static_webp_decode_through_the_same_path() {
+    let jpeg = decode(bytes("sample.jpg"), &options()).unwrap();
+    assert_eq!(
+        (jpeg.format, jpeg.width, jpeg.height),
+        (Format::Jpeg, 16, 16)
+    );
+    assert!(pixel(&jpeg, 0, 0)[0] < 24, "{:?}", pixel(&jpeg, 0, 0));
+    let bmp = decode(bytes("sample.bmp"), &options()).unwrap();
+    assert_eq!((bmp.format, bmp.width, bmp.height), (Format::Bmp, 6, 4));
+    assert_eq!(pixel(&bmp, 1, 2), [40, 120, 90, 255]);
+    let webp = decode(bytes("static.webp"), &options()).unwrap();
+    assert_eq!((webp.format, webp.width, webp.height), (Format::WebP, 8, 6));
+    assert_eq!(webp.alpha, Alpha::Straight);
+    assert_eq!(pixel(&webp, 0, 0), [0, 0, 200, 100]);
+    assert_eq!(pixel(&webp, 3, 2), [90, 80, 200, 255]);
+}
+
+#[test]
+fn an_animated_webp_keeps_its_premultiplied_frames_and_durations() {
+    let content = decode(bytes("animated.webp"), &options()).unwrap();
+    assert_eq!((content.width, content.height), (6, 4));
+    assert_eq!(content.format, Format::WebP);
+    assert_eq!(content.alpha, Alpha::Premultiplied);
+    assert_eq!(content.residency, Residency::Software);
+    assert_eq!(content.plays, Some(3));
+    let durations: Vec<u64> = content
+        .frames
+        .iter()
+        .map(|frame| u64::try_from(frame.duration.as_millis()).unwrap())
+        .collect();
+    assert_eq!(durations, [13, 37, 0, 29, 7, 19]);
+    assert!(content.is_animated());
+}
+
+#[test]
+fn an_animated_gif_has_a_frame_per_image_and_the_files_loop_count() {
+    let content = decode(bytes("animated.gif"), &options()).unwrap();
+    assert_eq!(
+        (content.format, content.width, content.height),
+        (Format::Gif, 8, 8)
+    );
+    assert_eq!(content.frames.len(), 3);
+    assert_eq!(content.plays, None);
+    assert_eq!(content.residency, Residency::Software);
+    let delays: Vec<u128> = content
+        .frames
+        .iter()
+        .map(|f| f.duration.as_millis())
+        .collect();
+    assert_eq!(delays, [0, 10, 500]);
+    assert_eq!(&content.frames[0].rgba[..4], [255, 0, 0, 255]);
+    assert_eq!(&content.frames[2].rgba[..4], [0, 0, 255, 255]);
+}
+
+#[test]
+fn the_gif_workaround_rewrites_short_delays_only_when_asked() {
+    let mut workaround = options();
+    workaround.gif_delay_workaround = true;
+    let content = decode(bytes("animated.gif"), &workaround).unwrap();
+    let delays: Vec<u128> = content
+        .frames
+        .iter()
+        .map(|f| f.duration.as_millis())
+        .collect();
+    assert_eq!(delays, [100, 100, 500]);
+    // Bytes that are not a GIF are left alone.
+    assert!(decode(bytes("page.png"), &workaround).is_ok());
+}
+
+#[test]
+fn a_gif_without_a_loop_extension_plays_once_and_a_count_adds_the_first_play() {
+    let mut once = bytes("animated.gif");
+    let at = once.windows(11).position(|w| w == b"NETSCAPE2.0").unwrap();
+    once[at] = b'X';
+    assert_eq!(decode(once, &options()).unwrap().plays, Some(1));
+    let mut twice = bytes("animated.gif");
+    let at = twice.windows(11).position(|w| w == b"NETSCAPE2.0").unwrap();
+    twice[at + 11 + 2] = 2;
+    assert_eq!(decode(twice, &options()).unwrap().plays, Some(3));
+    let mut cut = bytes("animated.gif");
+    let at = cut.windows(11).position(|w| w == b"NETSCAPE2.0").unwrap();
+    cut.truncate(at + 11);
+    assert!(decode(cut, &options()).is_err());
+}
+
+#[test]
+fn a_single_frame_gif_is_a_still_image() {
+    let mut gif = bytes("animated.gif");
+    let second = gif
+        .windows(3)
+        .enumerate()
+        .filter(|(_, w)| *w == [0x21, 0xf9, 0x04])
+        .nth(1)
+        .unwrap()
+        .0;
+    gif.truncate(second);
+    gif.push(0x3b);
+    let content = decode(gif, &options()).unwrap();
+    assert!(!content.is_animated());
+    assert_eq!(content.format, Format::Gif);
+    assert_eq!(content.residency, Residency::Hardware);
+    assert_eq!(pixel(&content, 0, 0), [255, 0, 0, 255]);
+}
+
+#[test]
+fn a_large_still_is_shrunk_by_a_power_of_two() {
+    let mut small = options();
+    small.target_edge = 16;
+    let content = decode(bytes("page.png"), &small).unwrap();
+    assert_eq!((content.width, content.height), (16, 24));
+    assert_eq!(pixel(&content, 0, 0), [200, 30, 30, 255]);
+    assert_eq!(pixel(&content, 15, 23), [220, 220, 40, 223]);
+}
+
+#[test]
+fn residency_follows_the_threshold_and_the_device() {
+    let mut limited = options();
+    limited.hardware_threshold = 40;
+    assert_eq!(
+        decode(bytes("page.png"), &limited).unwrap().residency,
+        Residency::Software
+    );
+    limited.hardware_threshold = 48;
+    assert_eq!(
+        decode(bytes("page.png"), &limited).unwrap().residency,
+        Residency::Hardware
+    );
+    limited.hardware_supported = false;
+    assert_eq!(
+        decode(bytes("page.png"), &limited).unwrap().residency,
+        Residency::Software
+    );
+}
+
+#[test]
+fn a_uniform_border_is_cropped_and_cropped_images_need_the_hardware_crop() {
+    let mut crop = options();
+    crop.crop_border = true;
+    let content = decode(bytes("bordered.png"), &crop).unwrap();
+    assert_eq!((content.width, content.height), (36, 26));
+    assert_ne!(pixel(&content, 0, 0)[..3], [0, 0, 0]);
+    assert_eq!(content.residency, Residency::Hardware);
+    crop.hardware_crop_supported = false;
+    let content = decode(bytes("bordered.png"), &crop).unwrap();
+    assert_eq!(content.residency, Residency::Software);
+    // A crop under a quarter of the image is not accepted.
+    let plain = decode(bytes("sample.jpg"), &crop).unwrap();
+    assert!(plain.width >= 12 && plain.height >= 12);
+}
+
+#[test]
+fn declared_sizes_over_the_limits_fail_before_any_buffer_exists() {
+    let error = decode(bytes("huge-dimensions.png"), &options()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::TooLarge {
+                width: 70_000,
+                height: 70_000
+            }
+        ),
+        "{error}"
+    );
+    assert!(!error.is_out_of_memory());
+}
+
+#[test]
+fn unknown_and_damaged_bytes_fail_with_a_message() {
+    let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
+    assert!(matches!(decode(avif, &options()), Err(Error::Unsupported)));
+    assert!(matches!(
+        decode(Vec::new(), &options()),
+        Err(Error::Unsupported)
+    ));
+    let png = bytes("page.png");
+    let error = decode(png[..20].to_vec(), &options()).unwrap_err();
+    assert!(matches!(error, Error::Corrupt(_)), "{error}");
+    let error = decode(png[..png.len() - 40].to_vec(), &options()).unwrap_err();
+    assert!(matches!(error, Error::Corrupt(_)), "{error}");
+    let gif = bytes("animated.gif");
+    assert!(matches!(
+        decode(gif[..10].to_vec(), &options()),
+        Err(Error::Corrupt(_))
+    ));
+    assert!(matches!(
+        decode(gif[..90].to_vec(), &options()),
+        Err(Error::Corrupt(_))
+    ));
+    let webp = bytes("animated.webp");
+    assert!(matches!(
+        decode(webp[..120].to_vec(), &options()),
+        Err(Error::Corrupt(_))
+    ));
+}
+
+#[test]
+fn options_follow_the_device() {
+    let device = |sdk| Device {
+        sdk,
+        screen_width: 1080,
+        screen_height: 2400,
+    };
+    let old = DecodeOptions::for_device(device(25), 16_384, true);
+    assert_eq!(old.target_edge, 1440);
+    assert!(old.crop_border);
+    assert!(!old.hardware_supported && !old.hardware_crop_supported && !old.gif_delay_workaround);
+    let pie = DecodeOptions::for_device(device(28), 4096, false);
+    assert!(pie.hardware_supported && !pie.hardware_crop_supported && pie.gif_delay_workaround);
+    assert_eq!(pie.hardware_threshold, 4096);
+    let android_10 = DecodeOptions::for_device(device(29), 16_384, false);
+    assert!(android_10.hardware_crop_supported && android_10.gif_delay_workaround);
+    let android_14 = DecodeOptions::for_device(device(34), 16_384, false);
+    assert!(!android_14.gif_delay_workaround);
+}
+
+#[test]
+fn the_standard_decoder_applies_its_options() {
+    let decoder = StandardDecoder(options());
+    let content = decoder.decode(bytes("sample.bmp")).unwrap();
+    assert_eq!(content.width, 6);
+}

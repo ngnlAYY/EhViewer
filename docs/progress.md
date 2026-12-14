@@ -233,3 +233,17 @@ One entry per commit, newest last.
   show on close, and a directory deleted by another application while cached.
   Not wired: the location is not stored in the preferences, and the download
   manager and the settings screen do not call `choose_tree`.
+- N2 slice 7: reader page loaders (`ehviewer-reader`). `PageLoader` holds the
+  page list, per-page states (wait, loading with progress, ready, failed with a
+  message), the preload window and cancel rules, retry, force reload and
+  original-image requests, and a size-weighted cache of decoded images with
+  retry after trimming idle entries. `EhPageLoader` runs over the spider
+  `Queen` in reader mode; `ArchivePageLoader` reads ZIP, TAR, gzip and xz
+  archives with a typed password state and the archive page order. Decoding
+  uses `ehviewer-image` and the image crate with dimension and byte limits,
+  animated GIF and WebP, and the hardware or software decision as data. Tests
+  use loopback servers, temp archives and `test_data/reader/`. Run twice in the
+  main tree: every gate and lane of the README "Checks", 1603 tests; coverage
+  287/287 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs. Not supported: RAR and 7z
+  archives (the archive crate has no reader for them), AVIF and HEIC images.

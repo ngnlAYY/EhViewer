@@ -28,6 +28,7 @@ ehviewer-http = { path = "crates/ehviewer-http" }
 ehviewer-image = { path = "crates/ehviewer-image" }
 ehviewer-net = { path = "crates/ehviewer-net" }
 ehviewer-preferences = { path = "crates/ehviewer-preferences" }
+ehviewer-reader = { path = "crates/ehviewer-reader" }
 ehviewer-signin = { path = "crates/ehviewer-signin" }
 ehviewer-spider = { path = "crates/ehviewer-spider" }
 ehviewer-storage = { path = "crates/ehviewer-storage" }

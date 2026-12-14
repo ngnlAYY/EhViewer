@@ -1,0 +1,168 @@
+//! The gallery page loader: the pages of a gallery fetched by the spider's
+//! [`Queen`] in reader mode.
+//!
+//! The loader holds a read reference of the gallery's queen from the
+//! [`Registry`] until it closes. The queen's events drive the pages: download
+//! progress sets the loading state, a stored page starts its decode and a
+//! failed page fails.
+
+use std::io;
+use std::ops::RangeInclusive;
+use std::sync::{Arc, Mutex};
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_spider::{Event, Gallery, Mode, Queen, Registry};
+use thiserror::Error;
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+
+use crate::loader::{self, Config, PageLoader, PageSource};
+use crate::locks::Locked;
+
+/// Why a gallery loader cannot be opened.
+#[derive(Debug, Error)]
+pub enum OpenError {
+    /// The spider refused the gallery or could not resolve its pages.
+    #[error(transparent)]
+    Spider(#[from] ehviewer_spider::Error),
+    /// The loader cannot be built.
+    #[error(transparent)]
+    Loader(#[from] loader::Error),
+}
+
+/// The title page file names derive from: the Japanese title when preferred
+/// and present, else the title, else the other one.
+#[must_use]
+pub fn suitable_title(summary: &GalleryItemSummary, prefer_japanese: bool) -> String {
+    let japanese = summary
+        .title_japanese
+        .as_deref()
+        .filter(|title| !title.is_empty());
+    let title = Some(summary.title.as_str()).filter(|title| !title.is_empty());
+    let (first, second) = if prefer_japanese {
+        (japanese, title)
+    } else {
+        (title, japanese)
+    };
+    first.or(second).unwrap_or_default().to_owned()
+}
+
+/// The page source of a gallery.
+pub struct EhPageLoader {
+    registry: Arc<Registry>,
+    queen: Arc<Queen>,
+    title: String,
+    handle: Handle,
+    pump: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl EhPageLoader {
+    /// Takes a read reference of the gallery's queen, waits for its page count
+    /// and builds the loader. The reference is released when the loader
+    /// closes.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the queen cannot be obtained or has no pages.
+    pub async fn open(
+        registry: Arc<Registry>,
+        gallery: Gallery,
+        prefer_japanese_title: bool,
+        mut config: Config,
+    ) -> Result<PageLoader, OpenError> {
+        let title = suitable_title(&gallery.summary, prefer_japanese_title);
+        config.gallery_id = Some(gallery.summary.gallery_id);
+        let queen = registry.obtain(gallery, Mode::Read)?;
+        let source = Self {
+            registry: Arc::clone(&registry),
+            queen: Arc::clone(&queen),
+            title,
+            handle: Handle::current(),
+            pump: Mutex::new(None),
+        };
+        let opened = match queen.await_ready().await {
+            Ok(_) => PageLoader::new(source, config).map_err(OpenError::from),
+            Err(error) => Err(OpenError::from(error)),
+        };
+        if opened.is_err() {
+            // The reference is released here, since no loader will close.
+            registry.release(&queen, Mode::Read).await?;
+        }
+        opened
+    }
+}
+
+impl PageSource for EhPageLoader {
+    fn page_count(&self) -> usize {
+        self.queen.size()
+    }
+
+    fn title(&self) -> String {
+        self.title.clone()
+    }
+
+    fn extension(&self, index: usize) -> Option<String> {
+        self.queen.extension(index)
+    }
+
+    fn open(&self, index: usize) -> io::Result<Vec<u8>> {
+        self.queen.page_image(index).map(|image| image.data)
+    }
+
+    fn fetch(&self, loader: &PageLoader, index: usize, force: bool, original: bool) {
+        if let Err(error) = self.queen.request(index, force, original) {
+            loader.notify_failed(index, Some(error.to_string()));
+        }
+    }
+
+    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>) {
+        if let Err(error) = self.queen.preload(pages, alive) {
+            log::debug!("preload skipped: {error}");
+        }
+    }
+
+    fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
+        self.queen.save(index, out)
+    }
+
+    fn attach(&self, loader: &PageLoader) {
+        let mut events = self.queen.subscribe();
+        let loader = loader.downgrade();
+        let pump = self.handle.spawn(async move {
+            while let Some(event) = events.recv().await {
+                let Some(loader) = loader.upgrade() else {
+                    break;
+                };
+                match event {
+                    Event::Download {
+                        index,
+                        content_length: Some(length),
+                        received,
+                        ..
+                    } if length > 0 => {
+                        #[allow(
+                            clippy::cast_precision_loss,
+                            reason = "a progress fraction needs no more than float precision"
+                        )]
+                        loader.notify_percent(index, received as f32 / length as f32);
+                    }
+                    Event::PageReady { index } => loader.notify_source_ready(index),
+                    Event::PageFailure { index, error, .. } => loader.notify_failed(index, error),
+                    _ => {}
+                }
+            }
+        });
+        *self.pump.locked() = Some(pump);
+    }
+
+    fn close(&self) {
+        if let Some(pump) = self.pump.locked().take() {
+            pump.abort();
+        }
+        let (registry, queen) = (Arc::clone(&self.registry), Arc::clone(&self.queen));
+        self.handle.spawn(async move {
+            if let Err(error) = registry.release(&queen, Mode::Read).await {
+                log::warn!("gallery reference not released: {error}");
+            }
+        });
+    }
+}
