@@ -1,0 +1,123 @@
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use ehviewer_http::{Config, Error};
+use http_body_util::Full;
+use hyper::body::Bytes;
+use hyper::service::service_fn;
+use hyper::{Response, Version};
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::server::conn::auto::Builder;
+use rcgen::{CertificateParams, KeyPair, SanType};
+use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+
+use crate::support::{CHROME, get, with_config};
+
+struct TlsServer {
+    address: SocketAddr,
+    root: Vec<u8>,
+    versions: Arc<Mutex<Vec<Version>>>,
+}
+
+/// An HTTPS server on 127.0.0.1 whose certificate is its own root; it answers
+/// `/redirect` with a redirect to plain HTTP and everything else with 200.
+async fn tls_server() -> TlsServer {
+    let key = KeyPair::generate().unwrap();
+    let mut params = CertificateParams::new(Vec::new()).unwrap();
+    params.subject_alt_names = vec![SanType::IpAddress("127.0.0.1".parse().unwrap())];
+    let certificate = params.self_signed(&key).unwrap();
+    let root = certificate.der().to_vec();
+    let private = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
+    let mut config = ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.der().clone()], private)
+        .unwrap();
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(config));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let versions = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&versions);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let seen = Arc::clone(&seen);
+            tokio::spawn(async move {
+                let Ok(stream) = acceptor.accept(stream).await else {
+                    return;
+                };
+                let service = service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
+                    let seen = Arc::clone(&seen);
+                    async move {
+                        seen.lock().unwrap().push(request.version());
+                        let reply = if request.uri().path() == "/redirect" {
+                            Response::builder()
+                                .status(302)
+                                .header("location", "http://127.0.0.1:9/plain")
+                                .body(Full::new(Bytes::new()))
+                        } else {
+                            Response::builder().body(Full::new(Bytes::from_static(b"secure")))
+                        };
+                        Ok::<_, std::convert::Infallible>(reply.unwrap())
+                    }
+                });
+                let _ = Builder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(stream), service)
+                    .await;
+            });
+        }
+    });
+    TlsServer {
+        address,
+        root,
+        versions,
+    }
+}
+
+impl TlsServer {
+    fn url(&self, path: &str) -> String {
+        format!("https://{}{path}", self.address)
+    }
+}
+
+#[tokio::test]
+async fn a_configured_root_is_trusted_and_http2_is_negotiated() {
+    let server = tls_server().await;
+    let mut config = Config::new(CHROME);
+    config.extra_roots.push(server.root.clone());
+    let (transport, _) = with_config(config);
+    let response = transport
+        .fetch(&get(&server.url("/page"), true), None)
+        .await
+        .unwrap();
+    assert_eq!(response.text(), "secure");
+    assert_eq!(*server.versions.lock().unwrap(), [Version::HTTP_2]);
+}
+
+#[tokio::test]
+async fn an_unknown_root_is_a_connect_error() {
+    let server = tls_server().await;
+    let (transport, _) = with_config(Config::new(CHROME));
+    let error = transport.send(&get(&server.url("/page"), true), None).await;
+    assert!(matches!(error, Err(Error::Connect(_))), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_redirect_from_https_to_http_is_returned_unfollowed() {
+    let server = tls_server().await;
+    let mut config = Config::new(CHROME);
+    config.extra_roots.push(server.root.clone());
+    let (transport, _) = with_config(config);
+    let response = transport
+        .send(&get(&server.url("/redirect"), true), None)
+        .await
+        .unwrap();
+    assert_eq!(response.status, 302);
+    assert_eq!(
+        response.headers.get("location"),
+        Some("http://127.0.0.1:9/plain")
+    );
+}

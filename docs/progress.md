@@ -81,3 +81,18 @@ One entry per commit, newest last.
   order between the drawer, the side sheet and the screens (derived from
   composition order) and the adaptive library's breakpoint set (read from its
   class files).
+- N2 slice 1: HTTP transport (`ehviewer-http`). `Transport` executes the
+  `ehviewer-net` plans with the redirect-following or the plain client: the
+  `http_defaults` header edits in order, the client timeouts (10 s per page
+  read, none for connect and read, none for `stream`), the cookie store's
+  `Cookie` header per request and every `Set-Cookie` of every response,
+  redirects included, the login-bounce and original-image `Location` decisions
+  as typed errors, and a chunked `Download`. reqwest 0.13 over rustls with
+  HTTP/2, gzip, deflate and brotli; sign-in fields come from `Credentials`,
+  which prints nothing. Android trust initialization is documented in the crate
+  README and not wired. Run twice in the main tree: every gate and lane of the
+  README "Checks", 1142 tests; coverage 215/215 sources at 95% or more; arm64
+  APK built, not installed. The tests use loopback servers only (one HTTPS with
+  a generated root); every crate came from the local registry cache. Not run:
+  CI, the x86_64 and armeabi-v7a APKs, Android trust-store initialization,
+  device runs.

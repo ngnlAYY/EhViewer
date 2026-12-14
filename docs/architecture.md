@@ -37,6 +37,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | DataStore codec, single-process file store, JVM UTF-8 | none |
 | [ehviewer-domain](../crates/ehviewer-domain/README.md) | Rules and screen logic as typed state, action, view and effect types | none |
 | [ehviewer-net](../crates/ehviewer-net/README.md) | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | domain |
+| [ehviewer-http](../crates/ehviewer-http/README.md) | HTTP transport: runs `ehviewer-net` request plans with cookies, default headers, timeouts and engine decisions | net |
 | [ehviewer-archive](../crates/ehviewer-archive/README.md) | CBZ writing and validation, bounded ZIP/TAR reading | codec-limits |
 | [ehviewer-image](../crates/ehviewer-image/README.md) | Pixel, crop, GIF, region and animated WebP algorithms | codec-limits |
 | [ehviewer-codec-limits](../crates/ehviewer-codec-limits/README.md) | Thread-scoped allocation limits for codec input | none |
@@ -50,6 +51,7 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       +--> ehviewer-text-input
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
+ehviewer-http --> ehviewer-net
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ```
 

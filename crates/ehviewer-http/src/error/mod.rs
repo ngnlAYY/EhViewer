@@ -1,0 +1,84 @@
+//! The transport's error.
+
+use std::fmt;
+
+use crate::response::Response;
+
+/// Why an exchange produced no response, or a response the engine's
+/// decisions reject.
+///
+/// Texts never carry request or response data.
+#[derive(Debug)]
+pub enum Error {
+    /// The HTTP client could not be built.
+    Client(String),
+    /// A URL is not an absolute `http` or `https` URL.
+    InvalidUrl,
+    /// A header name or value cannot be sent.
+    InvalidHeader,
+    /// The plan has sign-in fields and no [`Credentials`](crate::Credentials).
+    MissingCredentials,
+    /// The exchange ran past its request timeout, or the server stalled
+    /// longer than the read timeout.
+    Timeout,
+    /// The connection could not be made.
+    Connect(String),
+    /// The request failed after it was sent, or the body could not be read.
+    Transfer(String),
+    /// The server redirected more than 20 times.
+    TooManyRedirects,
+    /// The body is longer than the configured limit.
+    BodyTooLarge {
+        /// The limit, in bytes.
+        limit: usize,
+    },
+    /// The response landed on the forums' login bounce: the user is signed out.
+    NotLoggedIn,
+    /// The original-image `Location` is the login bounce: the funds do not
+    /// cover the image.
+    InsufficientGp,
+    /// The original-image response has no `Location`; the response is the
+    /// evidence for the caller's session-failure classification.
+    MissingLocation(Box<Response>),
+    /// A `Set-Cookie` header could not be parsed or rendered; the cookies
+    /// before it are stored.
+    Cookie(ehviewer_net::cookie::CookieError),
+}
+
+impl Error {
+    pub(crate) fn from_reqwest(error: reqwest::Error) -> Self {
+        let error = error.without_url();
+        if error.is_timeout() {
+            Self::Timeout
+        } else if error.is_connect() {
+            Self::Connect(error.to_string())
+        } else {
+            Self::Transfer(error.to_string())
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Client(message) => write!(f, "HTTP client: {message}"),
+            Self::InvalidUrl => f.write_str("invalid URL"),
+            Self::InvalidHeader => f.write_str("invalid header"),
+            Self::MissingCredentials => f.write_str("the form needs credentials"),
+            Self::Timeout => f.write_str("timeout"),
+            Self::Connect(message) => write!(f, "connect: {message}"),
+            Self::Transfer(message) => write!(f, "transfer: {message}"),
+            Self::TooManyRedirects => f.write_str("too many redirects"),
+            Self::BodyTooLarge { limit } => write!(f, "response body exceeds {limit} bytes"),
+            Self::NotLoggedIn => f.write_str("sign-in is required"),
+            Self::InsufficientGp => f.write_str("insufficient GP"),
+            Self::MissingLocation(_) => f.write_str("the response has no Location"),
+            Self::Cookie(error) => write!(f, "cookie: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests;
