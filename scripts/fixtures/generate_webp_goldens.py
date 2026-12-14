@@ -85,7 +85,7 @@ def main():
         return info, frames
 
     repository = Path(__file__).resolve().parents[2]
-    root = repository / "crates/eh_image/src/webp/test_data"
+    root = repository / "crates/ehviewer-image/src/webp/test_data"
     root.mkdir(parents=True, exist_ok=True)
     specs = [(0, 0, 6, 4, 13, 2), (2, 0, 2, 2, 37, 1), (0, 2, 4, 2, 0, 2), (0, 0, 6, 4, 29, 0), (4, 2, 2, 2, 7, 3), (2, 0, 2, 4, 19, 0)]
     for lossy in [False, True]:

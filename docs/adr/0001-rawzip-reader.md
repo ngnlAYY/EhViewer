@@ -19,7 +19,7 @@ the extraction parser.
 
 ## Decision
 
-Production indexing and extraction in `eh_archive::reader` use exactly pinned
+Production indexing and extraction in `ehviewer_archive::reader` use exactly pinned
 `rawzip = 0.5.1`. The generated-CBZ writer, generated-CBZ validator, and test
 fixture builder continue to use `zip` where its eager archive representation does
 not create this external-reader allocation risk.

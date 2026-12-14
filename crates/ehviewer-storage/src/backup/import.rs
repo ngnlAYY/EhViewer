@@ -7,7 +7,7 @@
 //! transaction; when one fails, the earlier ones stay. The copy is closed and
 //! its main file deleted afterwards, also after a failure, but not when the copy
 //! itself failed. `DownloadManager` plans labels and downloads with the Rust
-//! backup planner (`eh_domain::backup_import`) against its in-memory lists,
+//! backup planner (`ehviewer_domain::backup_import`) against its in-memory lists,
 //! which mirror the `DOWNLOAD_LABELS` and `DOWNLOADS` rows read here. The same
 //! planners run here unchanged, without the JNI transport's byte limits.
 
@@ -18,11 +18,11 @@ use crate::{
     query::{self, Error, redacted_debug},
     writer::{self, OpenError, Platform, Writer},
 };
-use eh_domain::{
+use ehviewer_database::schema::Database;
+use ehviewer_domain::{
     backup_import::{self, BackupImportPlan, BackupImportRequest, ImportDownload, ImportLabel},
     library::{LIBRARY_RULE_API_VERSION, QuickSearchImportRequest, plan_quick_search_import},
 };
-use ehviewer_database::schema::Database;
 use std::{fmt, fs, io, path::Path};
 
 /// What the original's `DownloadManager` appends to its in-memory lists.

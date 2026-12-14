@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 egui = { workspace = true, features = ["default_fonts"] }
-eh_net.workspace = true
+ehviewer-net.workspace = true
 
 [lints]
 workspace = true

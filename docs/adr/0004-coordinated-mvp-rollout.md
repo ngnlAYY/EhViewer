@@ -50,7 +50,7 @@ fixture-backed chain:
 
 1. session restore produces an authenticated lifecycle plan;
 2. the runtime Gallery List and Gallery Detail selectors consume the canonical
-   `eh_net` HTML fixtures through V1 JNI;
+   `ehviewer-net` HTML fixtures through V1 JNI;
 3. Gallery Navigation parses one detail and one single-page reference through V1 JNI;
 4. Reader Page parsing returns the expected image URL and retry keys;
 5. Download Queue reduction starts one parsed gallery, queues another, advances on

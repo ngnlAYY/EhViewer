@@ -11,16 +11,16 @@ interaction and feedback must match the original, not a redesign. The hard
 
 ## Current state (2026-12-14)
 
-- One workspace holds the core (`eh_domain`, `eh_net`, `eh_archive`,
-  `eh_image`, `eh_codec_limits`), the persistence and settings owners
+- One workspace holds the core (`ehviewer-domain`, `ehviewer-net`, `ehviewer-archive`,
+  `ehviewer-image`, `ehviewer-codec-limits`), the persistence and settings owners
   (`ehviewer-database`, `ehviewer-storage`, `ehviewer-preferences`), the SignIn
   reducer and layout, the secure-text policy, and the egui/`GameActivity`
   renderer (`apps/ehviewer`, `ehviewer-ui`, `ehviewer-android`,
   `ehviewer-text-input`, `android/`, `vendor/winit`), the interim renderer.
 - What C1–C5 moved into Rust stays with its owner: Room's databases are
   opened, migrated, read and written by `ehviewer-storage`; DataStore files by
-  `ehviewer-preferences`; `eh_net` parses pages, plans requests and makes the
-  cookie and HTTP decisions; `eh_domain::screen` holds the decisions of 25
+  `ehviewer-preferences`; `ehviewer-net` parses pages, plans requests and makes the
+  cookie and HTTP decisions; `ehviewer_domain::screen` holds the decisions of 25
   original screens, each with a wire table of the original requests.
 - No application runs these owners yet: the bootstrap APK shows a diagnostic
   page. The next slices build the application around them.
@@ -59,28 +59,28 @@ stood before ADR 0012; paths name the original application at
   `ehviewer-storage` (C3 slice 3); no backup holds settings.
 - The application's Rust core (`app/src/main/rust`, `eh_ffi` V1 JNI/CBOR) owns
   the portable policies migrated under ADR 0007.
-- `eh_net::cookie` parses and renders cookies as Ktor 3.5.0 does (C4 slice 1,
+- `ehviewer_net::cookie` parses and renders cookies as Ktor 3.5.0 does (C4 slice 1,
   checked against the pinned jars). Its `store` module makes the app's cookie
   decisions; Kotlin's `EhCookies` plugin and `EhCookieStore` only run the
   `CookieManager` calls (C4 slice 2).
-- `eh_net::http_defaults` plans the client's request headers (`Accept`,
+- `ehviewer_net::http_defaults` plans the client's request headers (`Accept`,
   `Accept-Language`, `User-Agent`), `WebView`'s `User-Agent` and the
   timeouts; `EhRequestDefaults` applies them (C4 slice 3).
-- `eh_net::exchange` plans every request `EhEngine` sent outside the gallery
+- `ehviewer_net::exchange` plans every request `EhEngine` sent outside the gallery
   API, including sign-in with Kotlin-filled credentials; `exchangeRequest`
   executes the plans (C4 slice 4).
-- `eh_net::engine_decision` makes `EhEngine`'s remaining decisions: the
+- `ehviewer_net::engine_decision` makes `EhEngine`'s remaining decisions: the
   login bounce, the original image's `Location`, the torrent key's prefix,
   the archive list's funds, favorites categories and their pacing (C4
   slice 5).
-- `eh_domain::session::sign_in` plans the requests after a sign-in and makes
+- `ehviewer_domain::session::sign_in` plans the requests after a sign-in and makes
   its decisions: the committed name and site, a `WebView` sign-in page's
   completion, and the avatar's profile refresh (C4 slice 6). The sign-in
   form's checks moved with the screen's state in C5 slice 1.
-- `eh_domain::session` classifies failed responses from raw facts (host,
+- `ehviewer_domain::session` classifies failed responses from raw facts (host,
   `cf-mitigated`, status), and Kotlin no longer re-derives its decisions or
   the lifecycle plans (C4 slice 7).
-- `eh_domain::screen::sign_in` runs the sign-in screen's state through the
+- `ehviewer_domain::screen::sign_in` runs the sign-in screen's state through the
   original reducer, `ehviewer-signin::state` (C5 slice 1). This is the
   pattern for C5 screens: each answer is opaque state bytes, a view and
   ordered effects. Compose keeps the bytes with `rememberSaveable` and sends
@@ -89,117 +89,117 @@ stood before ADR 0012; paths name the original application at
   that need Android, reporting how each ended. Field text stays in Compose
   (presentation-local, ADR 0009); only facts such as "empty" cross. Tests
   supply Rust's answers from a wire table through a `CompositionLocal`.
-- `eh_domain::screen::progress` runs the progress screen (C5 slice 2): the
+- `ehviewer_domain::screen::progress` runs the progress screen (C5 slice 2): the
   link checks, the token request, its failure text and the click that asks
   again. A screen whose original work started in a `LaunchedEffect` sends
   `launched` from one, so Rust decides what that effect did.
-- `eh_domain::screen::image_search` runs the image search screen (C5 slice
+- `ehviewer_domain::screen::image_search` runs the image search screen (C5 slice
   3): the picked image, which survives recreation, and the search button's
   choice between the snackbar and a search with the image.
-- `eh_domain::screen::security` runs the app lock (C5 slice 4): when it
+- `ehviewer_domain::screen::security` runs the app lock (C5 slice 4): when it
   closes, one authentication at a time and its result. Its state lives in
   `remember`, as the original's did, and Android sends its monotonic time
   with each action that needs it.
-- `eh_domain::screen::web_view_sign_in` runs the `WebView` sign-in screen
+- `ehviewer_domain::screen::web_view_sign_in` runs the `WebView` sign-in screen
   (C5 slice 5): the attempt, what each finished page means for the cookie
   store's facts, and how the completion ends. The page decision left
   `signInFlow` for it.
-- `eh_domain::screen::filter` runs the filter screen (C5 slice 6): the
+- `ehviewer_domain::screen::filter` runs the filter screen (C5 slice 6): the
   loaded filters by mode, the add dialog's errors and the add in flight, and
   the order of the store's steps when adding, switching and deleting.
   Android keeps the store (`EhFilter`) and shows the dialogs; the help
   dialog, which keeps nothing, stays in Compose.
-- `eh_domain::screen::history` runs the history screen (C5 slice 7): the
+- `ehviewer_domain::screen::history` runs the history screen (C5 slice 7): the
   applied keyword, which survives recreation, the list it pages and its empty
   hint, and the clear and swipe-delete steps. Android keeps the list, the
   dialog and `EhDB`. The list's pager, which outlives a recreated screen, now
   reads the current keyword; the original's kept the first one.
-- `eh_domain::screen::search_bar` runs the search bar the list screens embed
+- `ehviewer_domain::screen::search_bar` runs the search bar the list screens embed
   (C5 slice 8): the merged suggestions and the text they belong to, a tapped
   tag's completion, and the search, record and delete steps. Android keeps
   the field, the stores and the embedding screen's suggestion objects.
-- `eh_domain::screen::privacy` and `eh_domain::screen::eh_settings` run the
+- `ehviewer_domain::screen::privacy` and `ehviewer_domain::screen::eh_settings` run the
   privacy and EH settings screens (C5 slice 9): the clear-history steps, the
   sign-out dialog's choice, the default favourites summary and picker, and the
   news time picker. Both keep nothing between taps; Android keeps the
   cookies, which cross only as whether the ExHentai one is set.
-- `eh_domain::screen::about` runs the about screen's update steps and the
+- `ehviewer_domain::screen::about` runs the about screen's update steps and the
   new version dialog the startup check shares (C5 slice 10): the forced
   check, the offer, the optional backup, the download and install, and the
   failure snackbar. Android keeps the updater, the database export and the
   installer.
-- `eh_domain::screen::advanced` runs the advanced screen's steps (C5 slice
+- `ehviewer_domain::screen::advanced` runs the advanced screen's steps (C5 slice
   11): the log dump, the database export and import once a document is
   picked, and the favourites backup's pages, count and messages. Android
   keeps the pickers, the files, `EhDB`, the site requests and the delay.
-- `eh_domain::screen::download` runs the download location's steps (C5
+- `ehviewer_domain::screen::download` runs the download location's steps (C5
   slice 12): removing an empty default directory, the not-empty warning and
   its reset, the picker, the app directory fallback before Android 10, and
   the unavailable snackbar. Android keeps the files, the document
   permissions and the picker.
-- `eh_domain::screen::image_limits` runs the account button's steps (C5
+- `ehviewer_domain::screen::image_limits` runs the account button's steps (C5
   slice 13): the refresh that drops only a failure, the dialog, the reset,
   and the guest's sign-in, and reads loaded limits into what the dialog
   renders. Android keeps the shared flows, the site requests and the session.
-- `eh_domain::screen::reader` runs the reader's own steps (C5 slice 14):
+- `ehviewer_domain::screen::reader` runs the reader's own steps (C5 slice 14):
   the navigation overlay for a new user or on every start, and an archive
   password's blank and wrong rejections and dismissal. Only whether the
   password is blank and whether the archive accepted it reach Rust; Android
   keeps the archive, the dialog and the settings.
-- `eh_domain::screen::page_actions` runs a reader page's actions (C5 slice
+- `ehviewer_domain::screen::page_actions` runs a reader page's actions (C5 slice
   15): share, copy, save to the pictures directory and save to a picked
   document, step by step, with each failure's message. Only flags reach
   Rust; Android keeps the image, the media store, the chooser, the clipboard
   and the picker.
-- `eh_domain::screen::quick_searches` runs the gallery list's quick search
+- `ehviewer_domain::screen::quick_searches` runs the gallery list's quick search
   sheet (C5 slice 16): add with its image search, duplicate and name
   checks, swipe delete with its confirmation, open from a tap and save a
   dragged order. Only the list mode and flags reach Rust; Android keeps the
   quick searches, the dialogs, the database and the list.
-- `eh_domain::screen::gallery_list` runs the gallery list's query (C5
+- `ehviewer_domain::screen::gallery_list` runs the gallery list's query (C5
   slice 17): the search field and title for a query, a picked toplist, a
   search, the action buttons, shuffle, refresh, a pulled list, go to with
   its page checks or date, and last page. Only the list mode, flags, the
   toplist keyword and pages reach Rust; Android keeps the query, the search
   field, the dialogs and the list.
-- `eh_domain::screen::list_paging` pages a gallery list (C5 slice 18): a
+- `ehviewer_domain::screen::list_paging` pages a gallery list (C5 slice 18): a
   toplist by number, any other list by the site's links before or after a
   key. Only the kind of load and two flags reach Rust; Android keeps the
   key, the query, the paging library and the galleries.
-- `eh_domain::screen::favorites` runs the favourites' query (C5 slice 19):
+- `ehviewer_domain::screen::favorites` runs the favourites' query (C5 slice 19):
   the heading for a category and keyword, the category sheet's rows, a
   picked category, a search, the search bar, the action buttons, shuffle,
   go to, refresh, a pulled list and last page. Only the category and flags
   reach Rust; Android keeps the names, counts, query, favourites and list.
   Since slice 20 it also runs the selection's buttons, download, delete and
-  move; `eh_domain::favorite_batch` still plans each batch. Since slice 21
+  move; `ehviewer_domain::favorite_batch` still plans each batch. Since slice 21
   it also decides how a category pages, which local favourites load and
   what a loaded cloud page does; cloud loads move through `list_paging`.
-- `eh_domain::screen::list_selection` selects a list's items (C5 slice 20):
+- `ehviewer_domain::screen::list_selection` selects a list's items (C5 slice 20):
   a tap, a long press, select all, the main action button and how a list
   shows while selecting. Only three flags reach Rust; Android keeps the
   items and the selection.
-- `eh_domain::screen::list_pull` runs the shared gallery list's pull (C5
+- `ehviewer_domain::screen::list_pull` runs the shared gallery list's pull (C5
   slice 21): when a pull is offered, and whether a pull reloads the list or
   loads again what failed. Only two flags reach Rust; Android keeps the
   load states and the list.
-- `eh_domain::screen::gallery_comments` runs the gallery comments (C5
+- `ehviewer_domain::screen::gallery_comments` runs the gallery comments (C5
   slice 22): the reply button and the room below the comments, replying,
   editing and posting with their messages, a comment's actions (copy, block
   with its filter, edit, vote then reload, vote details), the more button,
   the pull, an author's uploads and where a tapped link goes. Only flags
   reach Rust; Android keeps the comments, the draft, the gallery, the
-  dialogs and the site's requests. `eh_domain::gallery_actions` still lists
+  dialogs and the site's requests. `ehviewer_domain::gallery_actions` still lists
   a comment's actions, finds an anchor and words a vote's result.
-- `eh_domain::screen::common_operations` runs the gallery actions every list
+- `ehviewer_domain::screen::common_operations` runs the gallery actions every list
   shares (C5 slice 23): the long-press menu and the step each action starts,
   a download (notification permission, resuming listed galleries, the
   default label or the label dialog and remembering it), a favourite change
   (the chooser, the note it loads, what it says), a removal (its box and
   the files) and a move. Only flags reach Rust; Android keeps the galleries,
-  labels, settings, dialogs and the site's requests. `eh_domain::entry_actions`
+  labels, settings, dialogs and the site's requests. `ehviewer_domain::entry_actions`
   still sorts the galleries and decides the label and the favourite slot.
-- `eh_domain::screen::gallery_detail` runs the gallery detail screen's load and
+- `ehviewer_domain::screen::gallery_detail` runs the gallery detail screen's load and
   toolbar (C5 slice 24): the load (the cache first, else a fetch, then the
   history; a failed load records the listed gallery and shows the error),
   the retry, the previews' preload, share, add tag (sign in first, the tags
@@ -259,7 +259,7 @@ of steps each screen runs. Each screen gets baselines first, then its state.
 | C4 | HTTP/session decisions ([ADR 0011](adr/0011-rust-decides-http.md)): request plans, cookie policy, redirects, timeouts, flows, authentication decisions | executing each exchange on the selected engine (`HttpEngine`/OkHttp), WebView login surface and `CookieManager` handoff | `EhEngine.kt`, `SessionController`, `ktor/`, `EhCookieStore` | offline HTTP contracts, cancellation, cookie/redirect/proxy/DNS/TLS compatibility |
 | C5 | Screen state, screen by screen: Rust state machine and intents; composables render snapshots | composables, presentation-local state | `ui/screen`, `ui/main`, `ui/settings`, view models | unchanged screenshots/interactions, reducer 95% gates |
 | C6 | Downloads/background: queue, scheduling, file layout, recovery, progress | foreground service/`WorkManager`/notification adapters | `DownloadManager`, `DownloadService`, `spider/` | process death, cancel/resume, SAF permission loss |
-| C7 | Reader/image: fetch, cache, decode (`eh_image`), archives | Compose reader surfaces, bitmap upload | `ui/reader`, `coil/`, `gallery/`, `spider/` | page/webtoon modes, animation, memory fixtures |
+| C7 | Reader/image: fetch, cache, decode (`ehviewer-image`), archives | Compose reader surfaces, bitmap upload | `ui/reader`, `coil/`, `gallery/`, `spider/` | page/webtoon modes, animation, memory fixtures |
 | C8 | Updates and integrations: package selection, intent/deep-link decisions | install handoff, shortcuts | `AppUpdater`, `UrlOpener` | bounds, intent and permission contracts |
 | C9 | Production upgrade and retirement of replaced Kotlin | — | manifests, build, CI | signed install-over-old, ABI/flavor parity, rollback evidence; explicit permission |
 | Later | Optional Rust renderer over the same contracts | — | `apps/ehviewer` spike | new toolkit decision |

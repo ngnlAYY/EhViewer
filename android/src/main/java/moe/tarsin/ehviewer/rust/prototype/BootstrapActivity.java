@@ -8,6 +8,6 @@ import com.google.androidgamesdk.GameActivity;
  */
 public final class BootstrapActivity extends GameActivity {
     static {
-        System.loadLibrary("eh_native");
+        System.loadLibrary("ehviewer");
     }
 }

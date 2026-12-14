@@ -14,7 +14,7 @@ composition root, UI, Android adapter, IME transport, `android/` and
 ├── Cargo.toml            virtual workspace: members, shared package fields,
 │                         dependency pins, lints, profiles, vendor patches
 ├── Cargo.lock            the one lock, offline-reproducible (--locked)
-├── apps/ehviewer/        composition root; library eh_native → libeh_native.so
+├── apps/ehviewer/        composition root; library ehviewer → libehviewer.so
 ├── crates/               libraries, one bounded responsibility each
 ├── android/              AGP packaging project (loader, DEX, manifest, wrapper)
 ├── vendor/               winit with the raw Android input hook; the zip,
@@ -32,19 +32,19 @@ composition root, UI, Android adapter, IME transport, `android/` and
 | Package | Layer | Responsibility | Workspace dependencies |
 | --- | --- | --- | --- |
 | [apps/ehviewer](../apps/ehviewer/README.md) | composition root | Process entry, eframe start, adapter injection | ui, android, text-input |
-| [ehviewer-ui](../crates/ehviewer-ui/README.md) | presentation | Diagnostic page, `ImeProbe` port, original artwork renderer | `eh_net` |
+| [ehviewer-ui](../crates/ehviewer-ui/README.md) | presentation | Diagnostic page, `ImeProbe` port, original artwork renderer | `ehviewer-net` |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | domain | SignIn reducer and logical-dp layout | — |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | domain | IME session transport, secure-text policy | — |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | presentation data | The original's Material 3 colors, independent of any UI toolkit | — |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | domain data | Room schema descriptors, open delegates, migrations | — |
-| [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room databases | database, `eh_domain` |
+| [ehviewer-storage](../crates/ehviewer-storage/README.md) | storage adapter | Bundled `SQLite` access to Room databases | database, `ehviewer-domain` |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | storage adapter | DataStore 1.2.1 codec, single-process file store, JVM UTF-8 | — |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | platform adapter | Android SDK IME bridge implementing `ImeProbe` | ui, text-input |
-| [eh_domain](../crates/eh_domain/README.md) | domain | Rules, screen decisions, versioned contracts | signin |
-| [eh_net](../crates/eh_net/README.md) | domain | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | `eh_domain` |
-| [eh_archive](../crates/eh_archive/README.md) | domain | CBZ writing/validation, bounded ZIP/TAR reading | `eh_codec_limits` |
-| [eh_image](../crates/eh_image/README.md) | domain | Pixel, crop, GIF, region and animated WebP algorithms | `eh_codec_limits` |
-| [eh_codec_limits](../crates/eh_codec_limits/README.md) | domain | Thread-scoped allocation limits for codec input | — |
+| [ehviewer-domain](../crates/ehviewer-domain/README.md) | domain | Rules, screen decisions, versioned contracts | signin |
+| [ehviewer-net](../crates/ehviewer-net/README.md) | domain | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | `ehviewer-domain` |
+| [ehviewer-archive](../crates/ehviewer-archive/README.md) | domain | CBZ writing/validation, bounded ZIP/TAR reading | `ehviewer-codec-limits` |
+| [ehviewer-image](../crates/ehviewer-image/README.md) | domain | Pixel, crop, GIF, region and animated WebP algorithms | `ehviewer-codec-limits` |
+| [ehviewer-codec-limits](../crates/ehviewer-codec-limits/README.md) | domain | Thread-scoped allocation limits for codec input | — |
 
 ## Dependency direction
 
@@ -54,11 +54,11 @@ apps/ehviewer ──► ehviewer-android ──► ehviewer-ui
       │                 └──────────► ehviewer-text-input
       ├──► ehviewer-ui
       └──► ehviewer-text-input
-ehviewer-storage ──► ehviewer-database, eh_domain
-ehviewer-ui ──► eh_net ──► eh_domain ──► ehviewer-signin
-eh_archive, eh_image ──► eh_codec_limits
+ehviewer-storage ──► ehviewer-database, ehviewer-domain
+ehviewer-ui ──► ehviewer-net ──► ehviewer-domain ──► ehviewer-signin
+ehviewer-archive, ehviewer-image ──► ehviewer-codec-limits
 ehviewer-signin, ehviewer-database, ehviewer-preferences, ehviewer-theme,
-  eh_codec_limits: no workspace dependencies
+  ehviewer-codec-limits: no workspace dependencies
 ```
 
 - Domain crates depend on no UI toolkit or platform API; the core crates depend
@@ -69,7 +69,7 @@ ehviewer-signin, ehviewer-database, ehviewer-preferences, ehviewer-theme,
 - Only `apps/ehviewer` depends on eframe, the `GameActivity` backend, the
   AccessKit Android adapter and logging. No crate depends on an application.
 - Each rule has one owner crate; owners are not copied. In-process callers use
-  typed APIs. The `eh_domain::screen` steps keep their versioned CBOR requests
+  typed APIs. The `ehviewer_domain::screen` steps keep their versioned CBOR requests
   and wire tables, which record the original screens' requests.
 - Versions are pinned once in `[workspace.dependencies]` where members share
   them; the core crates still pin their own crates.io dependencies (a
@@ -104,12 +104,12 @@ Current baseline exceptions:
 | File | Production lines | Limit | Exit condition |
 | --- | --- | --- | --- |
 | `crates/ehviewer-signin/src/layout/mod.rs` | 821 | 500 | Split by section when the product SignIn renderer lands |
-| `crates/eh_archive/src/production_tar/mod.rs` | 617 | 500 | Split by format when the reader is next touched |
-| `crates/eh_archive/src/reader/mod.rs` | 707 | 500 | Split by format when the reader is next touched |
-| `crates/eh_domain/src/comic_info/mod.rs` | 625 | 500 | Split parse and render when ComicInfo is next touched |
-| `crates/eh_domain/src/contracts/mod.rs` | 749 | 500 | Split by contract family when next touched |
-| `crates/eh_domain/src/download/mod.rs` | 667 | 500 | Split queue and progress when downloads are wired |
-| `crates/eh_image/src/webp/mod.rs` | 531 | 500 | Split decoding and limits when next touched |
+| `crates/ehviewer-archive/src/production_tar/mod.rs` | 617 | 500 | Split by format when the reader is next touched |
+| `crates/ehviewer-archive/src/reader/mod.rs` | 707 | 500 | Split by format when the reader is next touched |
+| `crates/ehviewer-domain/src/comic_info/mod.rs` | 625 | 500 | Split parse and render when ComicInfo is next touched |
+| `crates/ehviewer-domain/src/contracts/mod.rs` | 749 | 500 | Split by contract family when next touched |
+| `crates/ehviewer-domain/src/download/mod.rs` | 667 | 500 | Split queue and progress when downloads are wired |
+| `crates/ehviewer-image/src/webp/mod.rs` | 531 | 500 | Split decoding and limits when next touched |
 
 ## Lints
 

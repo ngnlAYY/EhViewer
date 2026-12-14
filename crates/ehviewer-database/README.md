@@ -32,7 +32,7 @@ compares compiled Rust output, and enforces the owner gate for `src/schema/mod.r
 `python3 -I parity/room-delegate/export.py --check` verifies the delegate
 data. `python3 -I parity/room-migrations/export.py --check` verifies the
 migration data. `src/delegate/mod.rs` and `src/migrations/mod.rs` have their own
-owners in `scripts/check_native_coverage.py`.
+owners in `scripts/check_coverage.py`.
 
 Version 25 (current) is version 24 without `DOWNLOAD_RECOVERY_CANDIDATES` and
 shares version 23's Room identity; lookup stays exact per version.

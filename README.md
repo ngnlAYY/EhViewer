@@ -16,8 +16,8 @@ egui controls are not accepted as equivalent Material 3 widgets.
 
 | Path | Contents |
 | --- | --- |
-| `apps/ehviewer` | Composition root: library `eh_native` (`libeh_native.so`) and a desktop binary |
-| `crates/eh_*` | The core: rules and screen decisions (`eh_domain`), the site (`eh_net`), archives, images, codec limits |
+| `apps/ehviewer` | Composition root: library `ehviewer` (`libehviewer.so`) and a desktop binary |
+| `crates/eh_*` | The core: rules and screen decisions (`ehviewer-domain`), the site (`ehviewer-net`), archives, images, codec limits |
 | `crates/ehviewer-*` | Storage, preferences, SignIn, text input, UI and the Android adapter |
 | `android/` | AGP packaging project: the `GameActivity` loader, manifest, Gradle wrapper |
 | `vendor/` | Patched upstream crates: winit, zip, lzma-rust2, image-webp |
@@ -46,7 +46,7 @@ first, the unit tests twice.
 ```sh
 cargo fmt --all -- --check
 python3 -B scripts/check_source_layout.py
-python3 -B scripts/check_rewrite_names.py
+python3 -B scripts/check_names.py
 python3 -B -m unittest discover -s scripts/tests -t .
 python3 -B -m unittest discover -s parity/tests
 python3 -B vendor/winit/tests/android_input_handler.py -v
@@ -66,20 +66,17 @@ python3 -I parity/room-paging/verify.py
 python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
 python3 -B parity/material3-colors/export.py --check   # --fetch downloads its pinned jars once
-# Owner coverage: each owner has its own 95% line and function gate
-for gate in p1 p2 p3 p4 p5 followup cookie http preview_token screen updater; do
-  python3 -B "scripts/check_${gate}_coverage.py"
-done
+# Owner coverage: every owner file at 95% lines and functions
+python3 -B scripts/check_coverage.py --run
 ```
 
-The application owners measured from one workspace report are checked with
-`scripts/check_native_coverage.py` (see the CI step). Android Clippy runs for
-the three ABIs with the NDK compilers.
+Android Clippy runs for the three ABIs with the NDK compilers (see the CI
+workflow).
 
 ## Running
 
 Desktop execution needs working X11/Wayland and OpenGL/EGL; use
-`cargo run --locked --bin eh_native` only with a suitable display. Headless
+`cargo run --locked --bin ehviewer` only with a suitable display. Headless
 tests consume upload batches without claiming actual rendering.
 
 ## Android debug APK

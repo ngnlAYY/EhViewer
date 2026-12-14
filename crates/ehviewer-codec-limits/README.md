@@ -1,0 +1,13 @@
+# ehviewer-codec-limits
+
+Thread-scoped allocation limits for codec input. Inside a scope, dictionaries,
+PPMd models and XZ indexes are checked against a per-decoder and a shared
+budget before they are allocated; outside one, codecs behave as upstream.
+
+The vendored zip, lzma-rust2 and image-webp patches call it, which is why it
+has no workspace dependencies of its own.
+
+## Evidence and gates
+
+`src/tests/` covers nesting, unwinding and budget exhaustion; the owner gate
+is in `scripts/check_*_coverage.py`.

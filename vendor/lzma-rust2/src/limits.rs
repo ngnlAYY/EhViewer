@@ -2,7 +2,7 @@
 //! no_std builds retain upstream behavior.
 
 #[cfg(feature = "std")]
-pub use eh_codec_limits::{DictionaryReservation, check_dictionary, check_index, reserve_dictionary, with_decoder_limits};
+pub use ehviewer_codec_limits::{DictionaryReservation, check_dictionary, check_index, reserve_dictionary, with_decoder_limits};
 
 /// Preserve upstream no_std dictionary behavior.
 #[cfg(not(feature = "std"))]

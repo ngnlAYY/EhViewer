@@ -427,7 +427,7 @@ def interaction_facts(sources):
         raise BaselineError("Cannot extract canonical URL_REGISTER literal")
     return {
         "source": sources.ref(SIGNIN, "fun signIn()"),
-        "implementation": "Since C5 slice 1, SignInScreen.kt renders a Rust view and runs Rust effects; these transitions run in crates/ehviewer-signin/src/state through eh_domain::screen::sign_in. Code quoted here is the original source at expected_original_head.",
+        "implementation": "Since C5 slice 1, SignInScreen.kt renders a Rust view and runs Rust effects; these transitions run in crates/ehviewer-signin/src/state through ehviewer_domain::screen::sign_in. Code quoted here is the original source at expected_original_head.",
         "initial_state": {
             "isProgressIndicatorVisible": False,
             "showUsernameError": False,

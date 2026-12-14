@@ -22,7 +22,7 @@ legacy effect order and an immediate default-off rollback.
 
 ### Pure reducer and closed V1 schema
 
-`eh_domain::reader::fetch` owns a deterministic transition reducer:
+`ehviewer_domain::reader::fetch` owns a deterministic transition reducer:
 
 ```rust
 pub fn plan_reader_fetch(

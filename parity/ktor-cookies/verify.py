@@ -18,7 +18,7 @@ from pathlib import Path
 
 LANE = Path(__file__).resolve().parent
 ROOT = LANE.parents[1]
-CASES = ROOT / "crates/eh_net/test_data/ktor_cookies.tsv"
+CASES = ROOT / "crates/ehviewer-net/test_data/ktor_cookies.tsv"
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
 
 # Cache-relative path and SHA-256 of each jar the oracle loads.

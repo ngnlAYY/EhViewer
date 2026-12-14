@@ -27,7 +27,7 @@ These fixtures do not execute Compose/JVM/Android. They prove predicates for
 C5 slice 1 rebound three inputs after review: `SignInScreen.kt` now renders
 state from Rust, and still sets RevealLastTyped hidden and Visible shown modes, the
 Password keyboard and `onKeyboardAction` sign-in; `material-source.json` moved its
-SignIn line ranges; `Cargo.lock` records `eh_domain`'s new path dependency
+SignIn line ranges; `Cargo.lock` records `ehviewer-domain`'s new path dependency
 on `ehviewer-signin`. Class and AAR identities are unchanged.
 
 ## Frozen facts and discovery anchors

@@ -5,8 +5,8 @@ no product or business rule lives here.
 
 | Target | Output | Use |
 | --- | --- | --- |
-| library `eh_native` (cdylib + rlib) | `libeh_native.so` | Loaded by the thin Java loader in `android/` |
-| binary `eh_native` | desktop executable | Host diagnostics with the same UI |
+| library `ehviewer` (cdylib + rlib) | `libehviewer.so` | Loaded by the thin Java loader in `android/` |
+| binary `ehviewer` | desktop executable | Host diagnostics with the same UI |
 
 ## Modules
 
@@ -19,8 +19,7 @@ no product or business rule lives here.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 
 This is the only package that depends on eframe, winit's `GameActivity` backend,
-the AccessKit Android adapter and `android_logger`. The library keeps its
-`eh_native` name because the Android loader and APK checks bind that file name.
+the AccessKit Android adapter and `android_logger`.
 
 ## Checks
 

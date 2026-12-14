@@ -50,15 +50,15 @@ default = [
 encoder = []
 lzip = []
 optimization = []
-std = ["dep:eh_codec_limits"]
+std = ["dep:ehviewer-codec-limits"]
 xz = ["sha2"]
 
 [lib]
 name = "lzma_rust2"
 path = "src/lib.rs"
 
-[dependencies.eh_codec_limits]
-path = "../../crates/eh_codec_limits"
+[dependencies.ehviewer-codec-limits]
+path = "../../crates/ehviewer-codec-limits"
 optional = true
 
 [dependencies.sha2]

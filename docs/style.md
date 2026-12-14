@@ -30,9 +30,9 @@ readability principles to API design and review.
 
 ## Automated Naming Gate
 
-CI runs `python3 -B scripts/check_rewrite_names.py` in addition to rustfmt and
-Clippy. The checker validates crate/package alignment (`eh_<snake>` or
-`ehviewer[-kebab]`, package name equal to the directory) and snake-case Rust
+CI runs `python3 -B scripts/check_names.py` in addition to rustfmt and
+Clippy. The checker validates crate/package alignment (`ehviewer[-kebab]`,
+package name equal to the directory) and snake-case Rust
 source/module paths. It rejects new `common`, `helpers`, `manager`, `misc`,
 and `utils` catch-all modules. Positive and intentionally invalid repository
 fixtures test the checker itself before it audits the real tree.

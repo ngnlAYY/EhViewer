@@ -18,20 +18,18 @@ publish = false
 [workspace.dependencies]
 # Workspace crates
 ehviewer-android = { path = "crates/ehviewer-android" }
+ehviewer-archive = { path = "crates/ehviewer-archive" }
+ehviewer-codec-limits = { path = "crates/ehviewer-codec-limits" }
 ehviewer-database = { path = "crates/ehviewer-database" }
+ehviewer-domain = { path = "crates/ehviewer-domain" }
+ehviewer-image = { path = "crates/ehviewer-image" }
+ehviewer-net = { path = "crates/ehviewer-net" }
 ehviewer-preferences = { path = "crates/ehviewer-preferences" }
 ehviewer-signin = { path = "crates/ehviewer-signin" }
 ehviewer-storage = { path = "crates/ehviewer-storage" }
 ehviewer-text-input = { path = "crates/ehviewer-text-input" }
 ehviewer-theme = { path = "crates/ehviewer-theme" }
 ehviewer-ui = { path = "crates/ehviewer-ui" }
-
-# Rust core: rules, contracts, parsers and codecs.
-eh_archive = { path = "crates/eh_archive" }
-eh_codec_limits = { path = "crates/eh_codec_limits" }
-eh_domain = { path = "crates/eh_domain" }
-eh_image = { path = "crates/eh_image" }
-eh_net = { path = "crates/eh_net" }
 
 # UI runtime. Libraries use egui only; the assembly root selects eframe backends.
 eframe = { version = "=0.36.2", default-features = false }

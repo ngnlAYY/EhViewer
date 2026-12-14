@@ -1,26 +1,20 @@
 # Test and coverage policy
 
-The policy for the Rust application. The test policy of the in-app migration
-(Kotlin unit, screenshot and device tests over JNI) is in
-[history/kotlin-shell-testing.md](history/kotlin-shell-testing.md).
+The policy for the Rust application.
 
 ## Coverage
 
 Every owner, one module or file that owns a rule, has its own gate: at least
-95% line coverage and 95% function coverage of that file, measured by
-`cargo llvm-cov` on the tests that target it. A crate or workspace average
-never compensates for an under-tested owner.
+95% line coverage and 95% function coverage of that file. A crate or workspace
+average never compensates for an under-tested owner.
 
-- `scripts/check_{p1,p2,p3,p4,p5,followup,cookie,http,preview_token,screen,updater}_coverage.py`
-  list the core owners (`crates/eh_*`); each script measures its owners one by
-  one. `scripts/tests/test_coverage_owners.py` checks that every owner exists,
-  sits in its package and appears in one gate only.
-- `scripts/check_native_coverage.py` checks the application owners
-  (`crates/ehviewer-*`) against one workspace report.
+- `scripts/check_coverage.py --run` produces one `cargo llvm-cov --workspace
+  --lib --tests` report and checks every owner in its `OWNERS` list against
+  it; its tests check that every owner exists and is listed once.
 - Lanes with std-only harnesses (secure-text, jvm-utf8, database-schema)
   measure their owners themselves.
 
-A new owner adds itself to one gate in the commit that adds it.
+A new owner adds itself to `OWNERS` in the commit that adds it.
 
 ## Test layers
 

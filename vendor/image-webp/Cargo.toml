@@ -50,5 +50,5 @@ version = "0.1.0"
 [dependencies.quick-error]
 version = "2.0.1"
 
-[dependencies.eh_codec_limits]
-path = "../../crates/eh_codec_limits"
+[dependencies.ehviewer-codec-limits]
+path = "../../crates/ehviewer-codec-limits"

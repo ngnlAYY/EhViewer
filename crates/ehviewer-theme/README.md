@@ -27,5 +27,5 @@ None.
 ## Gates
 
 Owner coverage ≥95% lines and functions: `src/color/mod.rs`
-(`scripts/check_native_coverage.py --owner`). Values are not pixel acceptance:
+(`scripts/check_coverage.py`). Values are not pixel acceptance:
 screens still have to match the original's Roborazzi baselines.

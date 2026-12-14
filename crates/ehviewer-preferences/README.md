@@ -30,7 +30,7 @@ None outside `std`.
   start from the file rather than the cache, a failed scratch write, a failed
   rename and a failed initialization write.
 - [`parity/jvm-utf8`](../../parity/jvm-utf8/README.md) for the decoder.
-- `preferences.rs`, `wire.rs` and `store.rs` are owners in `scripts/check_native_coverage.py`
+- `preferences.rs`, `wire.rs` and `store.rs` are owners in `scripts/check_coverage.py`
   (≥95% lines and functions each).
 
 Kept bound: a string value or set member that is not UTF-8 and is longer than

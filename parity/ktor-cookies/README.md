@@ -1,13 +1,13 @@
 # Ktor cookie codec oracle
 
-Synthetic evidence that `eh_net::cookie` parses and renders cookies as Ktor
+Synthetic evidence that `ehviewer_net::cookie` parses and renders cookies as Ktor
 3.5.0, the application's HTTP client, does.
 
 `Oracle.java` runs each line of `inputs.tsv` through the pinned `ktor-http`
 3.5.0 (with `ktor-utils`, `ktor-io`, kotlinx-io 0.9.0,
 kotlinx-serialization-core 1.11.0 and the Kotlin 2.4.0 stdlib) on the host JDK.
 `verify.py` writes the results to
-`crates/eh_net/test_data/ktor_cookies.tsv`.
+`crates/ehviewer-net/test_data/ktor_cookies.tsv`.
 
 Each line is `op`, input, then outputs, separated by tabs. Text is escaped:
 `\\`, `\t`, `\n`, `\r`, and `\uXXXX` for every other UTF-16 unit outside
@@ -34,7 +34,7 @@ count, quoting, repeated and `$`-prefixed names, folded headers, attribute
 names in any case (with U+0130 and U+212A), `Max-Age` signs, overflow and
 non-ASCII digits, and non-ASCII white space. 313 cases.
 
-The tests of each module of `eh_net::cookie` replay the operations it owns
+The tests of each module of `ehviewer_net::cookie` replay the operations it owns
 (`corpus.rs`). Where Android's runtime differs from the host JDK, or Ktor never
 returns, the replay holds the port's answer as a known difference and checks
 that the oracle still differs:
@@ -67,4 +67,4 @@ covered by its own tests.
 
 ## Repository root move (2026-12-13)
 
-The cases file is now `crates/eh_net/test_data/ktor_cookies.tsv` (was under `app/src/main/rust/crates/net`) and the verify command is `python3 -I parity/ktor-cookies/verify.py`. The generated header names the new path; all 313 cases are unchanged.
+The cases file is now `crates/ehviewer-net/test_data/ktor_cookies.tsv` (was under `app/src/main/rust/crates/net`) and the verify command is `python3 -I parity/ktor-cookies/verify.py`. The generated header names the new path; all 313 cases are unchanged.

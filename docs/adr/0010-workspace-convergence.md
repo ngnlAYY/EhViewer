@@ -17,8 +17,8 @@ The shipped Rust core is the Cargo workspace in `app/src/main/rust`: the
 (`ehviewer-database`, `ehviewer-storage`) are members of the `native/`
 workspace, which also holds the frozen egui/`GameActivity` spike with its own
 dependency graph (egui, the vendored winit, android-activity), its layout gate,
-coverage owners and parity lanes. `native/` already reuses `eh_domain` and
-`eh_net` from the application workspace by path.
+coverage owners and parity lanes. `native/` already reuses `ehviewer-domain` and
+`ehviewer-net` from the application workspace by path.
 
 Options considered:
 

@@ -8,7 +8,7 @@
 The target architecture requires one `eh_ffi` crate between the Android shell and
 the platform-neutral Rust crates. Before this decision, every JNI export lived in
 the legacy `ehviewer_rust` static-library source even after its business behavior
-had moved into `eh_domain` or `eh_net`. That layout obscured dependency direction,
+had moved into `ehviewer-domain` or `ehviewer-net`. That layout obscured dependency direction,
 mixed versioned contracts with frozen rollback parsers, and left direct-buffer/CBOR
 validation owned by a compatibility module.
 
@@ -21,9 +21,9 @@ target crate or a directory-only reshuffle.
 ## Decision
 
 Create `crates/ffi` as `eh_ffi` and move every V1 JNI adapter that depends only on
-`eh_domain` and `eh_net` into it. The initial extraction slice owned:
+`ehviewer-domain` and `ehviewer-net` into it. The initial extraction slice owned:
 
-1. twenty response-parser exports backed by versioned `eh_net` envelopes;
+1. twenty response-parser exports backed by versioned `ehviewer-net` envelopes;
 2. seven request/plan exports for download, reader, session, and gallery URLs;
 3. checked input-length, UTF-8, CBOR decode/encode, direct-buffer, and panic
    containment primitives;
@@ -40,7 +40,7 @@ CMake/version-script link.
 
 After the session-lifecycle planner added one request/plan export, a follow-up archive
 slice adds nine writer, validator, and ZIP/CBZ reader descriptor exports backed only
-by `eh_archive` plus POSIX descriptor duplication. The exact manifest therefore
+by `ehviewer-archive` plus POSIX descriptor duplication. The exact manifest therefore
 contained 37 V1 symbols at that stage. Kotlin retains paths, SAF, lifecycle,
 cleanup, and rollout decisions; `eh_ffi` owns only JNI validation, descriptor
 duplication, direct-buffer access, and calls into the host-testable archive crate.
@@ -62,7 +62,7 @@ libwebp decoder lifetime and opaque registry; `eh_ffi::jvm::webp` owns the three
 host-JVM create/info/destroy exports; `eh_ffi::jvm::bitmap` owns border, QR, and frame
 Bitmap adapters; and `eh_ffi::jvm::hardware_buffer` owns the API 26+ region-copy
 adapter. Root forwards `jvm`, `android`, and `android-26` features but contains no
-forwarding symbol, image module, WebP module, or direct `ndk`, `image`, `eh_image`,
+forwarding symbol, image module, WebP module, or direct `ndk`, `image`, `ehviewer-image`,
 or libwebp Cargo dependency. The three host WebP exports and nine final Android
 image/WebP exports have separate exact manifests because host builds intentionally
 exclude Android Bitmap symbols. The Android libwebp fork is bindings-only, so CMake
@@ -99,9 +99,9 @@ that final ownership split executable in host and Android builds.
 - New V1 parser and planner JNI code now follows `domain/net <- ffi <- Android`.
 - Only `JNI_OnLoad` and static-link packaging remain in root; parser, animated WebP,
   GIF, archive, Bitmap, and HardwareBuffer JNI adapters have one owner in `eh_ffi`.
-- Archive descriptor adapters now follow `ehviewer_rust -> eh_ffi -> eh_archive`;
-  root has no direct `eh_archive` dependency or forwarding JNI wrapper.
-- Image adapters follow `ehviewer_rust -> eh_ffi -> eh_image`, while libwebp state is
+- Archive descriptor adapters now follow `ehviewer_rust -> eh_ffi -> ehviewer-archive`;
+  root has no direct `ehviewer-archive` dependency or forwarding JNI wrapper.
+- Image adapters follow `ehviewer_rust -> eh_ffi -> ehviewer-image`, while libwebp state is
   private to `eh_ffi::webp`; root has no second registry or direct image/WebP Cargo
   dependency.
 - Rust Core health follows `Android -> eh_ffi::jvm::health -> eh_ffi::health`, adds

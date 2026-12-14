@@ -124,7 +124,7 @@ def verify_exports(symbols: set[str]) -> None:
 def verify_payload(apk: Path, abis: list[str]) -> None:
     """Check exact ELF ABIs and regular framework DEX; SDK dexdump validates classes."""
     validate_abis(abis)
-    expected = {f"lib/{abi}/libeh_native.so" for abi in abis}
+    expected = {f"lib/{abi}/libehviewer.so" for abi in abis}
     with zipfile.ZipFile(apk) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)):
@@ -148,7 +148,7 @@ def verify_payload(apk: Path, abis: list[str]) -> None:
             raise ValueError("APK native payload does not match requested ABIs")
         elf_abis = {"arm64-v8a": (2, 183), "x86_64": (2, 62), "armeabi-v7a": (1, 40)}
         for abi in abis:
-            with archive.open(f"lib/{abi}/libeh_native.so") as library:
+            with archive.open(f"lib/{abi}/libehviewer.so") as library:
                 header = library.read(64)
             if len(header) < 20 or header[:4] != b"\x7fELF":
                 raise ValueError("APK contains a non-ELF native payload")
@@ -396,8 +396,8 @@ def stage_libraries(sdk: Path, abis: list[str], jobs: int) -> Path:
                 str(jobs),
                 environment=environment,
             )
-            library = ROOT / "target" / target / "debug/libeh_native.so"
-            staged = candidate / abi / "libeh_native.so"
+            library = ROOT / "target" / target / "debug/libehviewer.so"
+            staged = candidate / abi / "libehviewer.so"
             staged.parent.mkdir(parents=True)
             run(tools / "llvm-strip", "--strip-unneeded", "-o", staged, library)
             for path in (library, staged):

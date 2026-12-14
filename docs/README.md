@@ -19,8 +19,6 @@ The maintainer guide for the `EhViewer` Rust application. Start with the
 - [Decisions](adr/): ADR 0001–0012. [ADR 0012](adr/0012-rust-application-repository.md)
   made the repository the Rust application; [ADR 0008](adr/0008-full-rust-application.md)
   sets the target and the cutover rules.
-- [History](history/): the in-app migration that preceded ADR 0012 (its
-  architecture, test policy, migration workflow, P1–P4 plans and audits).
 
 ## Non-negotiable gates
 

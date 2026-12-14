@@ -6,7 +6,7 @@ the host, and never depends on Android crates.
 ## Modules
 
 - `diagnostics`: `NativeApp`, the diagnostic page (URL inspection through
-  `eh_net`, artwork preview, optional IME probe). Defines the `ImeProbe` port that
+  `ehviewer-net`, artwork preview, optional IME probe). Defines the `ImeProbe` port that
   a platform adapter implements; the application decides which adapter to inject.
   `diagnostics::navigation` is private URL grammar inspection.
 - `signin::artwork`: original 108dp sign-in logo renderer. `signin/artwork/data.rs`
@@ -14,11 +14,11 @@ the host, and never depends on Android crates.
 
 ## Dependencies
 
-`egui` and `eh_net` (`crates/eh_net`).
+`egui` and `ehviewer-net` (`crates/ehviewer-net`).
 
 ## Gates
 
 Owner coverage ≥95% lines and functions: `src/signin/artwork/mod.rs`
-(`scripts/check_native_coverage.py --owner`). This is a diagnostic surface, not
+(`scripts/check_coverage.py`). This is a diagnostic surface, not
 the product SignIn page; stock egui controls are not accepted as Material3
 equivalents. See [UI parity](../../docs/ui-parity.md).

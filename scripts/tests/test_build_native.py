@@ -60,8 +60,8 @@ class NativePackagingTest(unittest.TestCase):
         path = self.archive(
             [
                 "AndroidManifest.xml",
-                "lib/arm64-v8a/libeh_native.so",
-                "lib/x86_64/libeh_native.so",
+                "lib/arm64-v8a/libehviewer.so",
+                "lib/x86_64/libehviewer.so",
             ]
         )
         build_native.verify_payload(path, ["arm64-v8a", "x86_64"])
@@ -73,7 +73,7 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_payload(path, abis)
 
     def test_framework_dex_required_but_hidden_dex_and_duplicate_members_rejected(self):
-        library = "lib/arm64-v8a/libeh_native.so"
+        library = "lib/arm64-v8a/libehviewer.so"
         for members, include_dex, error in [
             ([library], False, "regular framework DEX"),
             ([library, "assets/hidden.dex"], True, "regular framework DEX"),
@@ -96,12 +96,12 @@ class NativePackagingTest(unittest.TestCase):
             path = self.root / "bad.apk"
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr("classes.dex", dex)
-                archive.writestr("lib/arm64-v8a/libeh_native.so", elf)
+                archive.writestr("lib/arm64-v8a/libehviewer.so", elf)
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 build_native.verify_payload(path, ["arm64-v8a"])
 
     def test_invalid_abi_lists_and_mislabeled_elf_are_rejected(self):
-        path = self.archive(["lib/arm64-v8a/libeh_native.so"])
+        path = self.archive(["lib/arm64-v8a/libehviewer.so"])
         for abis in ([], ["unknown"], ["arm64-v8a", "arm64-v8a"]):
             with (
                 self.subTest(abis=abis),
@@ -109,10 +109,10 @@ class NativePackagingTest(unittest.TestCase):
             ):
                 build_native.verify_payload(path, abis)
         with zipfile.ZipFile(path) as archive:
-            header = archive.read("lib/arm64-v8a/libeh_native.so")
+            header = archive.read("lib/arm64-v8a/libehviewer.so")
             dex = archive.read("classes.dex")
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr("lib/x86_64/libeh_native.so", header)
+            archive.writestr("lib/x86_64/libehviewer.so", header)
             archive.writestr("classes.dex", dex)
         with self.assertRaisesRegex(ValueError, "ELF header"):
             build_native.verify_payload(path, ["x86_64"])
@@ -120,7 +120,7 @@ class NativePackagingTest(unittest.TestCase):
     def test_multidex_double_digit_names_are_valid_but_number_one_and_zero_are_not(
         self,
     ):
-        library = "lib/arm64-v8a/libeh_native.so"
+        library = "lib/arm64-v8a/libehviewer.so"
         valid = self.archive([library, "classes2.dex", "classes10.dex"])
         build_native.verify_payload(valid, ["arm64-v8a"])
         for name in (
@@ -315,7 +315,7 @@ class NativePackagingTest(unittest.TestCase):
         self.assertIn("outputs.upToDateWhen { false }", gradle)
 
     def test_sdk_dexdump_reads_actual_definitions_and_blocks_member_traversal(self):
-        path = self.archive(["lib/arm64-v8a/libeh_native.so"])
+        path = self.archive(["lib/arm64-v8a/libehviewer.so"])
         output = "\n".join(
             f"  Class descriptor  : '{descriptor}'"
             for descriptor in (LOADER, GAME_ACTIVITY, SURFACE)
@@ -391,7 +391,7 @@ class NativePackagingTest(unittest.TestCase):
         self.assertEqual(activity.get(ANDROID + "name"), ".BootstrapActivity")
         self.assertEqual(activity.get(ANDROID + "launchMode"), "singleTask")
         [metadata] = activity.findall("meta-data")
-        self.assertEqual(metadata.get(ANDROID + "value"), "eh_native")
+        self.assertEqual(metadata.get(ANDROID + "value"), "ehviewer")
 
 
 if __name__ == "__main__":

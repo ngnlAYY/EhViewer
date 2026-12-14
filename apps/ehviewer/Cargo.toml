@@ -7,14 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# The Android loader and manifest load libeh_native.so; keep the artifact name.
 [lib]
-name = "eh_native"
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "eh_native"
+name = "ehviewer"
 path = "src/main.rs"
+doc = false
 
 [dependencies]
 eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }

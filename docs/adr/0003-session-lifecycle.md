@@ -21,7 +21,7 @@ Two legacy concurrency properties make a direct flag-for-flag port unsafe:
   parallel, so a delayed result from an older attempt can overwrite a newer
   account or logout.
 
-The existing `eh_domain::contracts::SessionState` is an account-capability DTO
+The existing `ehviewer_domain::contracts::SessionState` is an account-capability DTO
 with an established field shape. Reinterpreting that type as a navigation state
 would silently change its Rust/Kotlin wire contract.
 
@@ -29,7 +29,7 @@ would silently change its Rust/Kotlin wire contract.
 
 ### Domain owner
 
-`eh_domain::session::lifecycle` owns a pure V1 state planner with module identifier
+`ehviewer_domain::session::lifecycle` owns a pure V1 state planner with module identifier
 `sessionLifecycle`. It introduces a separate `SessionLifecycleState`; the existing
 account-capability `SessionState` remains unchanged.
 

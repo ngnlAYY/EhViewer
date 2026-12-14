@@ -4,7 +4,7 @@
 
 Amended on 2026-12-14 by [ADR 0012](0012-rust-application-repository.md): the
 Android executor left with the original application. The Rust decisions in
-`eh_net` stay; the Rust application's transport is chosen with its first
+`ehviewer-net` stay; the Rust application's transport is chosen with its first
 network slice. Accepted on 2026-12-13, at the start of C4. The operator chose "Rust 决策，平台执行"
 (Rust decides, the platform executes) over two alternatives:
 - a Rust transport (hyper/reqwest with rustls and a Rust cookie jar synced
@@ -17,7 +17,7 @@ production cutover, network credentials, or installing or publishing APKs.
 
 ## Context
 
-- `eh_net` already builds URLs and forms and parses every response.
+- `ehviewer-net` already builds URLs and forms and parses every response.
 - Ktor sends the requests. Its engine is the platform `HttpEngine` (Cronet, SDK
   extension S 7 and later, when the "Enable Cronet" setting is on) or OkHttp
   with the Android DNS adapter.

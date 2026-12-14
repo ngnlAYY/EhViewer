@@ -1011,65 +1011,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "eh_archive"
-version = "0.1.0"
-dependencies = [
- "crc32fast",
- "eh_codec_limits",
- "flate2",
- "lzma-rust2",
- "rawzip",
- "tar",
- "thiserror 2.0.21",
- "zip",
-]
-
-[[package]]
-name = "eh_codec_limits"
-version = "0.1.0"
-
-[[package]]
-name = "eh_domain"
-version = "0.1.0"
-dependencies = [
- "ehviewer-signin",
- "quick-xml 0.38.4",
- "regex-lite",
- "serde",
- "serde_bytes",
- "serde_cbor",
- "serde_json",
-]
-
-[[package]]
-name = "eh_image"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "eh_codec_limits",
- "half 2.7.1",
- "image",
- "image-webp",
- "sha2",
-]
-
-[[package]]
-name = "eh_net"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "eh_domain",
- "quick-xml 0.40.1",
- "regex-lite",
- "serde",
- "serde_bytes",
- "serde_cbor",
- "serde_json",
- "tl",
- "url",
-]
-
-[[package]]
 name = "ehviewer"
 version = "0.1.0"
 dependencies = [
@@ -1094,8 +1035,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "ehviewer-archive"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "ehviewer-codec-limits",
+ "flate2",
+ "lzma-rust2",
+ "rawzip",
+ "tar",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
+name = "ehviewer-codec-limits"
+version = "0.1.0"
+
+[[package]]
 name = "ehviewer-database"
 version = "0.1.0"
+
+[[package]]
+name = "ehviewer-domain"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-signin",
+ "quick-xml 0.38.4",
+ "regex-lite",
+ "serde",
+ "serde_bytes",
+ "serde_cbor",
+ "serde_json",
+]
+
+[[package]]
+name = "ehviewer-image"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ehviewer-codec-limits",
+ "half 2.7.1",
+ "image",
+ "image-webp",
+ "sha2",
+]
+
+[[package]]
+name = "ehviewer-net"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ehviewer-domain",
+ "quick-xml 0.40.1",
+ "regex-lite",
+ "serde",
+ "serde_bytes",
+ "serde_cbor",
+ "serde_json",
+ "tl",
+ "url",
+]
 
 [[package]]
 name = "ehviewer-preferences"
@@ -1109,8 +1109,8 @@ version = "0.1.0"
 name = "ehviewer-storage"
 version = "0.1.0"
 dependencies = [
- "eh_domain",
  "ehviewer-database",
+ "ehviewer-domain",
  "rusqlite",
 ]
 
@@ -1127,7 +1127,7 @@ name = "ehviewer-ui"
 version = "0.1.0"
 dependencies = [
  "egui",
- "eh_net",
+ "ehviewer-net",
 ]
 
 [[package]]
@@ -1785,7 +1785,7 @@ name = "image-webp"
 version = "0.2.4"
 dependencies = [
  "byteorder-lite",
- "eh_codec_limits",
+ "ehviewer-codec-limits",
  "quick-error",
 ]
 
@@ -2036,7 +2036,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 name = "lzma-rust2"
 version = "0.18.0"
 dependencies = [
- "eh_codec_limits",
+ "ehviewer-codec-limits",
  "sha2",
 ]
 

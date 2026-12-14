@@ -4,7 +4,7 @@ use crate::DecodingError;
 
 pub(crate) fn check<T>(count: usize) -> Result<(), DecodingError> {
     let bytes = count.checked_mul(std::mem::size_of::<T>()).ok_or(DecodingError::MemoryLimitExceeded)?;
-    eh_codec_limits::charge_allocation(bytes).map_err(|_| DecodingError::MemoryLimitExceeded)
+    ehviewer_codec_limits::charge_allocation(bytes).map_err(|_| DecodingError::MemoryLimitExceeded)
 }
 pub(crate) fn capacity<T>(count: usize) -> Result<Vec<T>, DecodingError> {
     check::<T>(count)?;

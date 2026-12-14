@@ -1,6 +1,6 @@
 //! Token-free presentation of the existing portable navigation parser.
 
-use eh_net::gallery::navigation::{
+use ehviewer_net::gallery::navigation::{
     API_VERSION, GalleryNavigationKind, GalleryNavigationRequest, GalleryNavigationTarget, parse,
 };
 

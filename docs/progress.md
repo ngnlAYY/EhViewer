@@ -27,7 +27,7 @@ N0: the repository is the Rust application (ADR 0012).
   Kotlin release and baseline-profile workflows, the README translations and
   the changelog, the shared-lock check, the JNI smoke fixtures and scripts and
   the tracked `.pyc` files. `encrypted-images.zip` moved to
-  `crates/eh_archive/test_data/`.
+  `crates/ehviewer-archive/test_data/`.
 - The original application is read from `11c2e80c3` through
   `parity/tools/original.py` (4 tests). The SignIn baseline and artwork
   exporters, the database-schema lane and secure-text's source binding read it
@@ -82,6 +82,23 @@ N1 slice 1: the original theme's Material 3 colors (`ehviewer-theme`).
   application owners, `color/mod.rs` 100% lines and functions, every core
   gate); `arm64-v8a` APK built, not installed. Not run: CI, a device run.
 
+R1a: one naming scheme and one coverage gate.
+- The core crates are `ehviewer-archive`, `ehviewer-codec-limits`,
+  `ehviewer-domain`, `ehviewer-image` and `ehviewer-net` (were `eh_*`); the
+  application library is `ehviewer` (`libehviewer.so`). `scripts/check_names.py`
+  accepts only `ehviewer[-<kebab-case>]` packages.
+- `scripts/check_coverage.py` replaces the twelve coverage scripts: one
+  `cargo llvm-cov --workspace --lib --tests` report, every one of the 109
+  owners at 95% lines and functions (about 100 s instead of 45 min). An owner
+  may now be covered by any test of the workspace, not only its own module's.
+- `docs/history/` is removed.
+- Failed attempt: the gate runner piped each command into `tail` without
+  `pipefail`, so one Clippy failure (a `;` rustfmt moved after the rename)
+  reported success; the runner now uses `pipefail` and both passes were rerun.
+- Checks: every gate twice (1042 Rust tests, 47 + 44 + 6 Python tests, Clippy
+  host and three Android ABIs, rustdoc, every lane), coverage once (109/109),
+  `arm64-v8a` APK built, not installed.
+
 ## Earlier direction (2026-12-12)
 
 The operator chose Compose rendering over Rust-owned state and effects
@@ -111,7 +128,7 @@ failed attempts are recorded.
 
 Resumption baseline repair (no product behavior change):
 
-- `native/Cargo.lock`: the Android-side cleanup removed `eh_net`'s SHA-2 chain.
+- `native/Cargo.lock`: the Android-side cleanup removed `ehviewer-net`'s SHA-2 chain.
   The lock was resynchronized offline; six packages were dropped and no version
   changed.
 - The distribution upgraded the host JDK from 25.0.4.1 to 25.0.5.1, so all six JDK
@@ -262,7 +279,7 @@ fails closed on any line it does not recognize.
 Slice 16: `EhDB.importDB`. The source is copied to a scratch path, opened like
 the live database (older versions migrate, an empty file is created), merged
 DAO call by DAO call in the original order and deleted. Labels, downloads and
-quick searches reuse the live core's planners from `eh_domain` by path (no new
+quick searches reuse the live core's planners from `ehviewer-domain` by path (no new
 packages; the lockfile gains one edge). The existing labels and gids come from
 the current rows, which `DownloadManager`'s lists mirror; the JNI byte limits
 are not reproduced. Tests cover the merge rules, older and empty backups, the
@@ -302,7 +319,7 @@ implements Android's ICU `LIKE`, so the expectation was wrong.
 `spotlessCheck` still fails on four files this slice did not format
 (`MainActivity.kt`, `KtorExtensionsTest.kt`, `DatabaseMigrations.kt` and the
 four-space `PrivacyScreen.kt`, where only an import changed). Gap in `9bb344cd0`
-(slice 16) and the two commits after it: the `eh_domain` edge changed
+(slice 16) and the two commits after it: the `ehviewer-domain` edge changed
 `native/Cargo.toml` and `native/Cargo.lock` without re-running the secure-text
 and preferences lanes, which pin both hashes, so both failed closed from then
 on (reproduced on a clean checkout of `54e4a186c`). Only those two inputs had
@@ -387,7 +404,7 @@ are removed: `BackupImportBridge`, `planDownloadImport`,
 `planDownloadLabelImport` and `QuickSearchImportBridge` with their unit and
 device tests; the JNI exports `nativePlanBackupImportV1` and
 `nativePlanQuickSearchImportV1` with their manifest lines; and the backup
-import host smoke with its CI step. `eh_domain::backup_import` and
+import host smoke with its CI step. `ehviewer_domain::backup_import` and
 `plan_quick_search_import` stay: `ehviewer-storage`'s import calls them,
 and their Rust tests keep the goldens.
 
@@ -634,7 +651,7 @@ parts were not exercised on a device: the one-time `SharedPreferences`
 migration, and export and import. The Android `SharedPreferences` read for that
 migration stays in Kotlin, as an adapter.
 
-C4 slice 1: `eh_net::cookie` parses and renders cookies as Ktor 3.5.0 does,
+C4 slice 1: `ehviewer_net::cookie` parses and renders cookies as Ktor 3.5.0 does,
 so slice 2 can move `EhCookieStore`'s policy to Rust without changing a
 cookie. For each request the application's `HttpCookies` plugin parses the
 `CookieManager` string and renders the `Cookie` header; for each response it
@@ -677,19 +694,19 @@ seven jars pinned by SHA-256; `verify.py` compares its 313 cases with
 
 Evidence:
 - `verify.py`: 313 cases match (OpenJDK 25.0.5.1).
-- Each module's tests replay the operations it owns; `cargo test -p eh_net`
+- Each module's tests replay the operations it owns; `cargo test -p ehviewer-net`
   passes (202 tests, 10 of them cookie tests).
 - `scripts/check_cookie_coverage.py` (new, and a CI step): six owners, each
   with only its own tests: `mod.rs` 49/49 lines, `base64.rs` 119/119,
   `client.rs` 32/32, `codec.rs` 114/114, `date.rs` 232/232 and
   `server.rs` 184/184, all functions.
-- Clippy with `-D warnings` on `eh_net`'s targets (host and
+- Clippy with `-D warnings` on `ehviewer-net`'s targets (host and
   `aarch64-linux-android`) and rustfmt pass.
 Not run: CI, Clippy for the other two Android targets, the app build and any
 device run. Nothing calls the codec yet.
 
 C4 slice 2: the application's cookie policy runs in Rust.
-`eh_net::cookie::store` makes the decisions `EhCookieStore` and Ktor's
+`ehviewer_net::cookie::store` makes the decisions `EhCookieStore` and Ktor's
 `HttpCookies` made, over `CookieManager` strings:
 - Request: the `Cookie` header (the stored cookies, URI-encoded, plus `nw=1`
   for e-hentai.org), or none, which removes the header.
@@ -719,7 +736,7 @@ changed, and its 30 tests pass.
 Evidence:
 - Rust: 9 store tests cover the cases above, the envelope, invalid requests and
   the CBOR goldens that Kotlin and the JNI smoke test share. `cargo test -p
-  eh_net` passes (211 tests). `check_cookie_coverage.py` adds the owner
+  ehviewer-net` passes (211 tests). `check_cookie_coverage.py` adds the owner
   `store.rs` (108/108 lines, 18/18 functions); all seven owners are at 100%.
 - Host JNI smoke test (new, with a CI step): the real library returns the
   golden plans for a response with a rendering failure and for site reads, and
@@ -738,7 +755,7 @@ release build. Left for a separate cleanup: `core/data` still declares the
 Ktor and OkHttp dependencies it no longer uses.
 
 C4 slice 3: the client's request defaults are Rust decisions.
-`eh_net::http_defaults` replaces what `ktor/Common.kt` set with Ktor's
+`ehviewer_net::http_defaults` replaces what `ktor/Common.kt` set with Ktor's
 `DefaultRequest`, a `UserAgent` plugin and `HttpTimeout`:
 - Header edits for each request, in order: Chrome's `Accept` unless the
   request has one, `Accept-Language`, and the Chrome `User-Agent` for the
@@ -767,7 +784,7 @@ Evidence:
   Kotlin fake native call answers only requests whose bytes are in it, and the
   host JNI smoke test (new, with a CI step) checks every line against the real
   library. `scripts/check_http_coverage.py` (new, with a CI step) gates the
-  owner at 79/79 lines and 7/7 functions. `cargo test -p eh_net` passes (219).
+  owner at 79/79 lines and 7/7 functions. `cargo test -p ehviewer-net` passes (219).
 - Kotlin: `HttpDefaultsBridgeTest` (request encoding, plans, envelope checks)
   and `RequestDefaultsParityTest`, 8 tests in all. The parity test sends the
   same requests through the old plugin setup (copied from `d6efee3a7`) and
@@ -808,7 +825,7 @@ this run):
   handling beyond what this list load received.
 
 C4 slice 4: Rust plans the requests `EhEngine` still built itself.
-`eh_net::exchange` plans 18 kinds, one per request: the method, URL,
+`ehviewer_net::exchange` plans 18 kinds, one per request: the method, URL,
 `Referer`, `Origin`, form fields, whether to follow redirects, and how many
 attempts to make. The kinds are:
 - reads of a given URL: the list, detail, preview, favorites and reader pages,
@@ -844,7 +861,7 @@ Evidence:
   `crates/net/test_data/exchange_wire.tsv` holds 22 requests and Rust's
   envelopes. `check_http_coverage.py` adds the owner (94/94 lines, 7/7
   functions), and `gallery::request` stays at 288/288 and 23/23 under
-  `check_p1_coverage.py`. `cargo test -p eh_net` passes (229).
+  `check_p1_coverage.py`. `cargo test -p ehviewer-net` passes (229).
 - Host JNI smoke test (new, with a CI step): all 22 lines match the real
   library, and malformed and oversized requests throw. The symbol list
   matches.
@@ -862,7 +879,7 @@ Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
 C4 slice 5: Rust makes the decisions `EhEngine` still made around its
-exchanges. `eh_net::engine_decision` answers six kinds:
+exchanges. `ehviewer_net::engine_decision` answers six kinds:
 - `response`: a response whose final URL starts with `bounce_login.php` is
   `notLoggedIn`; any other is `parse`;
 - `originalImage`: no `Location` is `missingLocation` (Kotlin reads the body
@@ -894,7 +911,7 @@ Evidence:
   segment and the category bounds. `crates/net/test_data/engine_decision_wire.tsv`
   holds 14 requests and Rust's envelopes. `check_http_coverage.py` adds the
   owner (45/45 lines, 3/3 functions); `exchange` and `http_defaults` stay at
-  100%. `cargo test -p eh_net` passes (237).
+  100%. `cargo test -p ehviewer-net` passes (237).
 - Host JNI smoke test (new, with a CI step): all 14 lines match the real
   library, and malformed and oversized requests throw. The exchange and HTTP
   defaults smoke tests still pass, and the symbol list matches.
@@ -913,7 +930,7 @@ Not run: CI, a device run (it needs permission), the three-ABI APK and the
 release build.
 
 C4 slice 6: Rust makes the sign-in flow's decisions around the session
-lifecycle. `eh_domain::session::sign_in` answers four kinds:
+lifecycle. `ehviewer_domain::session::sign_in` answers four kinds:
 - `followUp`: the requests that follow a sign-in. They are the profile,
   `news.php` (for the `star` cookie), `uconfig.php` on e-hentai with a cookie
   flush, and `uconfig.php` on exhentai with a flush. The exhentai request is
@@ -945,7 +962,7 @@ Evidence:
 - Rust: 7 `session::sign_in` tests. `crates/domain/test_data/sign_in_flow_wire.tsv`
   holds 14 requests and Rust's envelopes. `check_http_coverage.py` adds the
   owner (60/60 lines, 5/5 functions); the other three owners stay at 100%.
-  `cargo test -p eh_domain -p eh_net --lib` passes (252 and 237).
+  `cargo test -p ehviewer-domain -p ehviewer-net --lib` passes (252 and 237).
 - Host JNI smoke test (new, with a CI step): all 14 lines match the real
   library, and malformed and oversized requests throw. The engine decision and
   exchange smoke tests still pass, and the symbol list matches.
@@ -995,7 +1012,7 @@ Evidence:
   `session_lifecycle_wire.tsv` (15 cases: every restore combination, sign-in
   with and without a name or cookies, guest, sign-out) hold Rust's answers.
   `check_http_coverage.py` adds both owners (229/230 and 309/310 lines, 12/12
-  and 16/16 functions). `cargo test -p eh_domain -p eh_net --lib` passes (254
+  and 16/16 functions). `cargo test -p ehviewer-domain -p ehviewer-net --lib` passes (254
   and 237).
 - Host JNI smoke tests (new, one CI step): every line of both tables matches
   the real library through the direct-buffer calls, and a malformed request
@@ -1071,7 +1088,7 @@ returns and runs Rust's effects.
   running job whose identity is zero or was never issued) and `restored`,
   plus `JobId::new`/`get`. A recreated screen keeps its flags and drops its
   job, as the original's `rememberSaveable` flags and `remember`ed job did.
-- Contract: `eh_domain::screen::sign_in` (V1, module `signInScreen`). Each
+- Contract: `ehviewer_domain::screen::sign_in` (V1, module `signInScreen`). Each
   answer is the next state as opaque CBOR bytes, the view and the ordered
   effects. Requests carry only the fields their action reads. Field text
   never crosses; a submission says whether each field is empty, untrimmed.
@@ -1106,7 +1123,7 @@ returns and runs Rust's effects.
   Kotlin call. `material-source.json` line ranges moved: fields 128–185,
   compact 187–273, expanded and spinner 274–379; their contracts still hold.
   The secure-text binding now pins the new `SignInScreen.kt`,
-  `material-source.json` and `native/Cargo.lock` (`eh_domain` depends on
+  `material-source.json` and `native/Cargo.lock` (`ehviewer-domain` depends on
   `ehviewer-signin`); `check_source.py` passes. The `ui-parity.md` anchor
   moved. The shared-lock check adds `ehviewer-signin` as a root.
 - Failed gate: `c3fabb275` (the screenshot gate) left the SignIn baseline
@@ -1135,7 +1152,7 @@ C5 slice 2: the progress screen's state runs in Rust. `ProgressScreen.kt`
 kept a saved `error` string and a `LaunchedEffect` that checked the link and
 asked `EhEngine` for the token; now it renders the view Rust returns and runs
 Rust's effects.
-- Contract: `eh_domain::screen::progress` (V1, module `progressScreen`),
+- Contract: `ehviewer_domain::screen::progress` (V1, module `progressScreen`),
   the slice 1 pattern. The state holds the link, the error text and whether
   it shows, whether the screen's effect started, and the running job.
   `launched` stands for the original's effect starting: the screen sends it
@@ -1191,7 +1208,7 @@ C5 slice 3: the image search screen's state runs in Rust.
 `ImageSearchScreen.kt` kept the picked image's `Uri` with
 `rememberSaveable` and chose, on the search button, between the snackbar and
 a search; now it renders the view Rust returns and runs Rust's effects.
-- Contract: `eh_domain::screen::image_search` (V1, module
+- Contract: `ehviewer_domain::screen::image_search` (V1, module
   `imageSearchScreen`), the slice 1 pattern. The state is the image's `Uri`
   text. `selectImage` asks for the picker, and `imagePicked` keeps what it
   returned, so a picker closed without a choice clears the image, as the
@@ -1265,7 +1282,7 @@ C5 slice 4: the app lock's state runs in Rust. `SecurityScreen.kt` kept
 three values in `remember`: whether the lock is closed, whether an
 authentication runs and when the app was last left open. Now Rust keeps them
 and decides; the composable reports what happened and runs Rust's effects.
-- Contract: `eh_domain::screen::security` (V1, module `securityScreen`), the
+- Contract: `ehviewer_domain::screen::security` (V1, module `securityScreen`), the
   slice 1 pattern without `restore`: the bytes stay in `remember`, as the
   original's values did, so a recreated activity starts a new lock. `start`
   closes the lock when the preference is enabled and notes the time.
@@ -1327,7 +1344,7 @@ C5 slice 5: the `WebView` sign-in screen's state runs in Rust.
 `WebView`) and whether a completion was in flight in `remember`, asked Rust
 what each page meant (`signInFlow`'s `webViewPage`) and ran the steps in a
 `LaunchedEffect`. Now Rust keeps the phase and decides every step.
-- Contract: `eh_domain::screen::web_view_sign_in` (V1, module
+- Contract: `ehviewer_domain::screen::web_view_sign_in` (V1, module
   `webViewSignInScreen`), the slice 4 pattern: the bytes stay in `remember`.
   `launched` begins the attempt, `attemptBegun` shows the `WebView` and
   watches the pages, a finished `pageChanged` turns "Desktop site" off on a
@@ -1386,7 +1403,7 @@ C5 slice 6: the filter screen's state runs in Rust. `FilterScreen.kt` grouped
 the store's filters by mode in `remember`, kept the add dialog's error in the
 dialog and ran each store step from a tap. Now Rust keeps the filters, the
 dialog's error and the add in flight, and decides every step.
-- Contract: `eh_domain::screen::filter` (V1, module `filterScreen`), the
+- Contract: `ehviewer_domain::screen::filter` (V1, module `filterScreen`), the
   slice 4 pattern: the bytes stay in `remember`. `launched` loads the store;
   `filtersLoaded` shows the modes that hold a filter, in their order, or the
   tip. `addTapped` opens the dialog; a blank submission sets its error, any
@@ -1454,7 +1471,7 @@ the applied keyword with `rememberSaveable`, refreshed the list after each
 search, cleared the history after a confirmation and deleted a swiped
 gallery. Now Rust keeps the keyword, decides each step and chooses the empty
 list's hint.
-- Contract: `eh_domain::screen::history` (V1, module `historyScreen`), the
+- Contract: `ehviewer_domain::screen::history` (V1, module `historyScreen`), the
   slice 3 pattern: the bytes are saved with the instance state and a
   recreated screen sends `restore`. `searchApplied` keeps its keyword, which
   may be empty, and refreshes the list, the same keyword included. The view
@@ -1515,7 +1532,7 @@ its suggestions in a `remember`ed list, completed a tapped tag's word, and
 normalized, recorded and applied a search; the history, favourites,
 downloads and gallery list screens embed it. Now Rust keeps the suggestions
 and the text they were loaded for, and decides each step.
-- Contract: `eh_domain::screen::search_bar` (V1, module `searchBarScreen`),
+- Contract: `ehviewer_domain::screen::search_bar` (V1, module `searchBarScreen`),
   in `remember` as the original's list was. Each text the expanded bar
   reports asks for a load: the embedding screen's suggestions, up to 128
   recorded searches that start with it, and tags for its last word (after
@@ -1605,8 +1622,8 @@ that clears the ExHentai cookie when it is set; named the stored default
 favourites slot, listed the picker's rows and stored the picked one; and
 picked and stored the news time. Neither screen keeps anything between taps,
 so Rust plans each step from the facts it is sent.
-- Contracts: `eh_domain::screen::privacy` (V1, module `privacyScreen`) and
-  `eh_domain::screen::eh_settings` (V1, module `ehScreen`), both stateless;
+- Contracts: `ehviewer_domain::screen::privacy` (V1, module `privacyScreen`) and
+  `ehviewer_domain::screen::eh_settings` (V1, module `ehScreen`), both stateless;
   a request may hold 1 KiB. Privacy: a tap asks, and a confirmation clears
   the history and then shows the snackbar. EH: the account row asks to sign
   out and offers clearing the cookie only when it is set (only that fact
@@ -1667,7 +1684,7 @@ date, and showed any failure; `showNewVersion` asked, backed the database
 up when the preference said so, downloaded the package and installed it.
 Neither keeps anything between steps, so Rust plans each step from the fact
 it is sent.
-- Contract: `eh_domain::screen::about` (V1, module `aboutScreen`),
+- Contract: `ehviewer_domain::screen::about` (V1, module `aboutScreen`),
   stateless; a request may hold 1 KiB. The row checks with `force`; a
   found release is offered and otherwise the app is up to date; an accepted
   release is backed up only when asked, then downloaded and installed; a
@@ -1720,7 +1737,7 @@ step worked. Its favourites backup loaded the cloud favourites page by
 page, stored each page as local favourites, showed how many it had stored
 of the total the first page counted, waited the download delay before each
 next page, and said there was nothing to back up after an empty page.
-- Contract: `eh_domain::screen::advanced` (V1, module `advancedScreen`); a
+- Contract: `ehviewer_domain::screen::advanced` (V1, module `advancedScreen`); a
   request may hold 4 KiB. The pickers and their steps keep nothing between
   taps. The backup keeps its total and count in an opaque state that each
   page's answer gives; the first page that counts any galleries sets the
@@ -1787,7 +1804,7 @@ system picker opened; without one, Android before 10 asked for storage
 access and used the app directory, and anything else said the location was
 unavailable. A picked tree became the location once it proved a writable
 directory.
-- Contract: `eh_domain::screen::download` (V1, module `downloadScreen`),
+- Contract: `ehviewer_domain::screen::download` (V1, module `downloadScreen`),
   stateless; a request may hold 1 KiB. Each request carries the facts its
   step reads: whether the default directory was kept, whether the location
   is that directory, whether Android is older than 10, whether access was
@@ -1844,7 +1861,7 @@ and a reset button when the reset cost anything. A refresh dropped a shown
 failure before loading, so loaded limits stayed, dimmed, until the new ones
 arrived. The reset dropped the limits, paid and refreshed; a failure went to
 the snackbar. The guest button asked whether to sign in and signed out.
-- Contract: `eh_domain::screen::image_limits` (V1, module `imageLimits`),
+- Contract: `ehviewer_domain::screen::image_limits` (V1, module `imageLimits`),
   stateless; a request may hold 1 KiB. A refresh says whether the shown answer
   is a failure; loaded limits carry the limits and funds the home and funds
   pages gave, and Rust answers what the dialog renders.
@@ -1910,12 +1927,12 @@ set to show on every start, and forgot that the user was new. An archive
 that needed a password asked for one: a blank password was rejected before
 the archive tried it, a wrong one after, and dismissing the dialog left the
 reader.
-- Contract: `eh_domain::screen::reader` (V1, module `readerScreen`),
+- Contract: `ehviewer_domain::screen::reader` (V1, module `readerScreen`),
   stateless; a request may hold 1 KiB. The first pages carry the overlay's
   two settings; an entered password says only whether it is blank, and a
   tried one whether the archive accepted it, so the password never reaches
   Rust. Which source a gallery opens was already
-  `eh_domain::reader_navigation`'s.
+  `ehviewer_domain::reader_navigation`'s.
 - Android: `ReaderController` runs the effects: the overlay's settings
   through `OverlaySettings` (`Settings`, unchanged), the archive's
   password check, and leaving through the navigator. The password dialog
@@ -1967,7 +1984,7 @@ page was a pending media store item that was then published; before, the
 save asked for storage access and prepared the directory first. A step that
 did not happen said the page could not be saved, or that no app could open
 it.
-- Contract: `eh_domain::screen::page_actions` (V1, module `pageActions`),
+- Contract: `ehviewer_domain::screen::page_actions` (V1, module `pageActions`),
   stateless; a request may hold 1 KiB. Each request is a tap or what the
   last step reported, as flags only; the image, its name and its path stay
   on Android. A failed write removes the added image and, as the original
@@ -2039,7 +2056,7 @@ it renumbered the rest and removed it from the sheet, and a cancel put the
 row back. A tapped quick search opened another list from What's hot, or
 replaced the list's query, refreshed it and showed the action button; either
 way the sheet closed. A drag saved the new order when it changed.
-- Contract: `eh_domain::screen::quick_searches` (V1, module
+- Contract: `ehviewer_domain::screen::quick_searches` (V1, module
   `quickSearches`), stateless; a request may hold 1 KiB. Each request is a
   tap, a swipe, a drag or what the last step found: the list mode and flags
   only. The quick searches, the names and the database stay on Android; the
@@ -2128,7 +2145,7 @@ from a random place, refresh and a pulled list from the start. Go to asked
 a toplist for a page (rejecting a bad number or one outside 1 to 200) and
 other lists for a date; last page loaded a toplist's page 200 or the oldest
 galleries.
-- Contract: `eh_domain::screen::gallery_list` (V1, module `galleryList`),
+- Contract: `ehviewer_domain::screen::gallery_list` (V1, module `galleryList`),
   stateless; a request may hold 16 KiB, as a toplist's keyword comes from an
   address. Each request is a step with only the facts it reads: the list
   mode, whether the keyword is empty, the toplist keyword for a toplist's
@@ -2194,7 +2211,7 @@ load before a page set the query to the galleries before its key, a load
 after to the galleries after it, a reload with a key started before it and
 the first load used the query as it was; the loaded page kept the links the
 site gave. The query moved and its address was built under one lock.
-- Contract: `eh_domain::screen::list_paging` (V1, module `listPaging`),
+- Contract: `ehviewer_domain::screen::list_paging` (V1, module `listPaging`),
   stateless; a request may hold 1 KiB. Each request is the kind of load
   (refresh, prepend or append), whether it has a key and whether the list is
   paged by number. A load before or after a page without a key is refused,
@@ -2265,7 +2282,7 @@ The action buttons were shuffle on the local favourites, then go to,
 refresh and last page: shuffle opened a random local favourite, go to
 loaded from a picked date, refresh and a pulled list from the start, and
 last page the oldest favourites.
-- Contract: `eh_domain::screen::favorites` (V1, module `favoritesScreen`),
+- Contract: `ehviewer_domain::screen::favorites` (V1, module `favoritesScreen`),
   stateless; a request may hold 1 KiB. Each request is a step with only the
   facts it reads: the category (local, all, or one of ten), whether the
   keyword is not blank, whether the user is signed in and whether the
@@ -2336,15 +2353,15 @@ asked where to (the local favourites and, when signed in, the ten
 categories), took the selection, planned the batch to the picked category
 and, unless the batch changed nothing, ran it and reloaded the list. A
 failed batch showed its error and the steps went on.
-- Contracts: `eh_domain::screen::list_selection` (V1, module
+- Contracts: `ehviewer_domain::screen::list_selection` (V1, module
   `listSelection`, new), stateless; a request may hold 1 KiB. A tap, a
   long press, select all, the main action button and how the list shows
   carry only whether the list is selecting, whether the tapped item is and
   whether the menu opened. `DownloadsScreen.kt` selects the same way and
-  can share it. `eh_domain::screen::favorites` gains the selection's
+  can share it. `ehviewer_domain::screen::favorites` gains the selection's
   buttons, download, delete and move, and the reports of a confirmed
   delete, a picked destination and a planned batch (whether it reloads the
-  list). The batch itself is still planned by `eh_domain::favorite_batch`
+  list). The batch itself is still planned by `ehviewer_domain::favorite_batch`
   (`planFavoriteBatch`), and a picked row still becomes a category through
   `selectedBulkFavoriteDestination`.
 - Android: `ListSelection` keeps the selected galleries by id and runs
@@ -2421,12 +2438,12 @@ favourites share, offered a pull only once the list's reload had settled;
 a pull at the list's start asked the screen to reload, anywhere else it
 loaded again what had failed, and the indicator showed until neither a
 reload nor a load before the list ran.
-- Contracts: `eh_domain::screen::list_pull` (V1, module `listPull`, new),
+- Contracts: `ehviewer_domain::screen::list_pull` (V1, module `listPull`, new),
   stateless; a request may hold 1 KiB and carries only whether the reload
   has settled or whether the list is at its start.
-  `eh_domain::screen::favorites` gains how a category pages, which local
+  `ehviewer_domain::screen::favorites` gains how a category pages, which local
   favourites load and what a loaded cloud page does. Each cloud load moves
-  the query through `eh_domain::screen::list_paging` (by links), as the
+  the query through `ehviewer_domain::screen::list_paging` (by links), as the
   gallery lists' loads have since slice 18.
 - Android: `FavoritesViewModel` builds the pager Rust picks and keeps the
   paging configs, the database's sources, the site request and the
@@ -2515,10 +2532,10 @@ a failed load changing nothing. An author's name listed their uploads. A
 tapped anchor scrolled to its comment, or did nothing when that comment was
 not listed; any other link opened the reader for this gallery's pages,
 else the app's screen for it, else the browser.
-- Contracts: `eh_domain::screen::gallery_comments` (V1, module
+- Contracts: `ehviewer_domain::screen::gallery_comments` (V1, module
   `galleryCommentsScreen`, new), stateless; a request may hold 1 KiB and
   carries only flags: signed in, writing, more to load, editing, failed,
-  named, anchor and found. `eh_domain::gallery_actions` still lists a
+  named, anchor and found. `ehviewer_domain::gallery_actions` still lists a
   comment's actions, finds an anchor's comment and words a vote's result.
 - Android: `GalleryCommentsController` runs the effects through
   `GalleryCommentsSteps`; each tap starts its steps at once in the
@@ -2597,18 +2614,18 @@ added; new galleries started in a usable default label, or without one when
 forced or when there was no label to pick, else in the label picked from a
 dialog whose box made it the default or forgot the default, then it said
 so. A favourite change asked where to put the gallery only when
-`eh_domain::entry_actions` said to, first loading a cloud favourite's note
+`ehviewer_domain::entry_actions` said to, first loading a cloud favourite's note
 when it was not loaded, then applied the slot and note picked, or else the
 slot decided. A removal asked to confirm with a box to delete the files
 that started as last time, remembered the box, then removed the download
 with its files when checked; several downloads were removed together and
 their files after them. A move asked for a label and moved the downloads,
 leaving a gallery whose download was gone by then.
-- Contracts: `eh_domain::screen::common_operations` (V1, module
+- Contracts: `ehviewer_domain::screen::common_operations` (V1, module
   `commonOperations`, new), stateless; a request may hold 1 KiB and carries
   only flags: downloaded, favourited, adding, failed, notifications,
   existing, added, direct, default label, remember, chooser, fetch note,
-  range, remove files and found. `eh_domain::entry_actions` still sorts
+  range, remove files and found. `ehviewer_domain::entry_actions` still sorts
   the galleries and decides the label, the favourite slot and the picked
   rows.
 - Android: `CommonOperations` runs the effects through
@@ -2723,7 +2740,7 @@ C5 slice 24 state: the gallery detail screen's load and toolbar run in Rust.
   the link; an export needs a finished download, a picked document and the
   download's directory, and removes the document when it fails. A link to a
   page offers to read from it.
-- Contracts: `eh_domain::screen::gallery_detail` (V1, module
+- Contracts: `ehviewer_domain::screen::gallery_detail` (V1, module
   `galleryDetailScreen`, new), stateless; a request may hold 1 KiB and
   carries only flags: shown, cached, failed, listed, preload, loaded, guest,
   empty, finished, chosen, dirname, linked and read.
@@ -2798,7 +2815,7 @@ application, so only the owner lands.
   uploader only (not a private gallery or "(Disowned)"); the information
   sheet needs the page; rating asks a guest to sign in, sends the chosen
   rating, keeps the site's answer and says whether it failed.
-- Contracts: `eh_domain::screen::gallery_detail_body` (V1, module
+- Contracts: `ehviewer_domain::screen::gallery_detail_body` (V1, module
   `galleryDetailBody`, new), stateless; a request may hold 4 KiB and carries
   the loaded, downloaded, guest and failed flags, the category and the
   uploader.

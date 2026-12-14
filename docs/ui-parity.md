@@ -48,7 +48,7 @@ runtime graphs: Compose1.12.0-alpha02, Material3 Android1.5.0-alpha19, window-co
 not reproduced. Live Git HEAD is not part of deterministic fixture bytes.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77–379`.
-Since C5 slice 1 the screen renders a view that `eh_domain::screen::sign_in` returns
+Since C5 slice 1 the screen renders a view that `ehviewer_domain::screen::sign_in` returns
 from `crates/ehviewer-signin/src/state`, and runs its effects; the fixtures
 above were rebound to that source after review, and `SignInScreenScreenshotTest`
 compares its pixels with baselines recorded before the change.

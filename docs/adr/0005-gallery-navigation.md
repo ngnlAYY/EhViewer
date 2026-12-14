@@ -22,7 +22,7 @@ contain access tokens and therefore cannot appear in errors or logs.
 
 ### One network-owned contract
 
-`eh_net::gallery::navigation` owns both grammars behind one V1
+`ehviewer_net::gallery::navigation` owns both grammars behind one V1
 `galleryNavigation` contract. A request contains:
 
 - protocol `version`;

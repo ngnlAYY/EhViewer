@@ -19,7 +19,7 @@ the operator approved this dependency on 2026-12-11. Contracts come from
   (`tmp.db`), opened like the live database (so older versions migrate and an
   empty file is created), merged DAO call by DAO call in the original order,
   then closed and deleted. Labels, downloads and quick searches go through the
-  live core's planners (`eh_domain::backup_import`, `plan_quick_search_import`)
+  live core's planners (`ehviewer_domain::backup_import`, `plan_quick_search_import`)
   exactly as `DownloadManager` and `resolveQuickSearchImport` called them
   before C2 slice 2; the
   existing labels and download gids are read from the current rows the
@@ -333,7 +333,7 @@ coverage ≥95% for `src/backup/mod.rs`, `src/backup/import.rs`, `src/framework_
 `src/library/writes.rs`, `src/lists/mod.rs`,
 `src/lists/writes.rs`, `src/paging/mod.rs`, `src/query/mod.rs`, `src/room_values/mod.rs`,
 `src/room_open/mod.rs`, `src/room_writes/mod.rs`, `src/suggestions/writes.rs`, `src/validation/mod.rs` and `src/writer/mod.rs`
-(`scripts/check_native_coverage.py --owner`). Android Clippy compiles the
+(`scripts/check_coverage.py`). Android Clippy compiles the
 bundled engine with the NDK for three ABIs. The original application was the
 consumer until ADR 0012 removed it: search history (`eh_ffi`
 `jvm/search_history.rs`, C2 slice 1) and `eh.db` (`jvm/eh_database.rs`, C2

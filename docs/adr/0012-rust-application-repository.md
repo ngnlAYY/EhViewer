@@ -20,8 +20,8 @@ chose:
 - Direction: stop wiring the original application and build the Rust
   application.
 - C5 slice 25: keep only its Rust module (committed as `11c2e80c3`).
-- The Rust core (`eh_domain`, `eh_net`, `eh_archive`, `eh_image`,
-  `eh_codec_limits`) moves into the Rust application's workspace now.
+- The Rust core (`ehviewer-domain`, `ehviewer-net`, `ehviewer-archive`, `ehviewer-image`,
+  `ehviewer-codec-limits`) moves into the Rust application's workspace now.
 - UI toolkit: "UI先用现有的，减少开发量，后续在决定迁移到哪些技术栈。" (Keep the
   existing renderer to save work; decide the final stack later.)
 - Layout: "直接移除掉native文件夹啊，直接变成一个完整的目录结构和文件结构。"
@@ -35,7 +35,7 @@ chose:
    | Path | Contents |
    | --- | --- |
    | `Cargo.toml`, `Cargo.lock` | The one workspace and lock (members `apps/*`, `crates/*`) |
-   | `apps/ehviewer` | Composition root, `libeh_native.so` |
+   | `apps/ehviewer` | Composition root, `libehviewer.so` |
    | `crates/` | Core crates (`eh_*`) and application crates (`ehviewer-*`) |
    | `android/` | AGP packaging: the `GameActivity` loader, manifest, Gradle wrapper |
    | `vendor/` | Patched upstream crates (winit, zip, lzma-rust2, image-webp) |
@@ -54,7 +54,7 @@ chose:
 3. `eh_ffi`, the Kotlin side of the V1 CBOR/JNI contracts, the host JNI smoke
    tests, the application's Cargo workspace and lock, and the shared-lock check
    are retired with it. The core crates keep their owners. Each
-   `eh_domain::screen` module remains the owner of its screen's decisions; its
+   `ehviewer_domain::screen` module remains the owner of its screen's decisions; its
    wire table records what the original screen asked and the Rust answer. The
    Rust UI calls owners through typed APIs (ADR 0008).
 4. The egui/`GameActivity` bootstrap is the interim renderer; the final
@@ -80,5 +80,3 @@ chose:
   decision.
 - Lanes whose oracles run on a JVM (DataStore, Ktor cookies, secure text,
   room-paging) keep their pinned jars from the Gradle cache.
-- History before `11c2e80c3` (C1–C5) is the record of the in-app migration;
-  [docs/history](../history/) keeps its architecture and plans.

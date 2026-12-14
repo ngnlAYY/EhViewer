@@ -52,7 +52,7 @@ jobs:
       - name: Source Layout Check
         run: |
           python3 -B scripts/check_source_layout.py
-          python3 -B scripts/check_rewrite_names.py
+          python3 -B scripts/check_names.py
 
       - name: Python Unit Tests
         run: |
@@ -116,25 +116,8 @@ jobs:
       - name: Install LLVM Tools
         run: rustup component add llvm-tools-preview
 
-      - name: Native Owner Coverage
-        run: |
-          mkdir -p build/coverage
-          cargo llvm-cov --locked --workspace --lib --tests --json \
-            --output-path build/coverage/coverage.json
-          for owner in $(python3 -B -c \
-            'from scripts.check_native_coverage import OWNERS; print(*OWNERS)'); do
-            python3 -B scripts/check_native_coverage.py \
-              build/coverage/coverage.json --owner "$owner"
-          done
-
-      - name: Rust Core Owner Coverage
-        env:
-          CARGO_BUILD_JOBS: 2
-        run: |
-          for gate in p1 p2 p3 p4 p5 followup cookie http preview_token \
-            screen updater; do
-            python3 -B "scripts/check_${gate}_coverage.py"
-          done
+      - name: Owner Coverage
+        run: python3 -B scripts/check_coverage.py --run
 
   apk:
     runs-on: ubuntu-latest
