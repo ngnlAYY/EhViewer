@@ -270,6 +270,20 @@ pub fn search_download_labels(
     )
 }
 
+/// Download labels that contain `keyword`: [`search_download_labels`] with the
+/// pattern `%keyword%`.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial list is returned.
+pub fn search_download_labels_containing(
+    store: &Store,
+    keyword: &str,
+    limit: i32,
+) -> Result<Vec<LabelMatch>, Error> {
+    search_download_labels(store, &format!("%{keyword}%"), limit)
+}
+
 fn list<T>(
     store: &Store,
     sql: &str,

@@ -1417,6 +1417,7 @@ dependencies = [
  "regex-lite",
  "serde",
  "serde_json",
+ "sha1",
  "tl",
  "url",
 ]

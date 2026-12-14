@@ -2,12 +2,17 @@
 
 use thiserror::Error;
 
+use super::PlatformFormat;
+
 /// A decoding failure; its message is what a failed page shows.
 #[derive(Debug, Error)]
 pub enum Error {
     /// The bytes are not an image format the decoder reads.
     #[error("unsupported image format")]
     Unsupported,
+    /// The format is one only the platform decoder reads.
+    #[error("{0} images need the platform decoder")]
+    PlatformRequired(PlatformFormat),
     /// The image is larger than the decoding limits.
     #[error("the image is {width}x{height} pixels, over the decoding limits")]
     TooLarge {
@@ -58,6 +63,10 @@ mod tests {
             }
             .to_string(),
             "the image is 7x9 pixels, over the decoding limits"
+        );
+        assert_eq!(
+            Error::PlatformRequired(PlatformFormat::Avif).to_string(),
+            "AVIF images need the platform decoder"
         );
         assert_eq!(
             Error::OutOfMemory.to_string(),

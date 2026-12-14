@@ -1,5 +1,8 @@
 //! GIF header recognition and the Android 9–13 short-frame-delay workaround.
 
+#[cfg(unix)]
+pub mod source;
+
 const GIF87A_HEADER: &[u8; 6] = b"GIF87a";
 const GIF89A_HEADER: &[u8; 6] = b"GIF89a";
 const CONTROL_EXTENSION_PREFIX: &[u8; 4] = b"\0\x21\xf9\x04";

@@ -12,6 +12,7 @@
 
 mod animation;
 mod error;
+mod platform;
 mod sampling;
 mod still;
 
@@ -19,6 +20,7 @@ use std::fmt;
 
 use ehviewer_image::gif::{is_gif, rewrite_short_frame_delays};
 pub use error::Error;
+pub use platform::PlatformFormat;
 
 use crate::picture::{Alpha, Content, Format, Frame, Residency};
 
@@ -114,14 +116,18 @@ impl Decoder for StandardDecoder {
 /// Decodes one page image.
 ///
 /// # Errors
-/// [`Error::Unsupported`] for other formats (AVIF and HEIC included),
+/// [`Error::PlatformRequired`] for AVIF and HEIC, [`Error::Unsupported`] for other formats,
 /// [`Error::TooLarge`] over the limits, [`Error::Corrupt`] for damaged
 /// bytes and [`Error::OutOfMemory`] when a pixel buffer cannot be allocated.
 pub fn decode(mut source: Vec<u8>, options: &DecodeOptions) -> Result<Content, Error> {
     if options.gif_delay_workaround && is_gif(&source) {
         let _rewritten = rewrite_short_frame_delays(&mut source);
     }
-    let (codec, format) = still::detect(&source).ok_or(Error::Unsupported)?;
+    let Some((codec, format)) = still::detect(&source) else {
+        return Err(
+            PlatformFormat::detect(&source).map_or(Error::Unsupported, Error::PlatformRequired)
+        );
+    };
     match format {
         Format::WebP if animation::is_animated_webp(&source) => {
             animation::webp(&source, MAX_ANIMATION_BYTES)

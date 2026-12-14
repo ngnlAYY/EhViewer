@@ -33,7 +33,9 @@ files; nothing here discovers application paths or touches live data.
   `inspection`. Version 0 is created; any other version needs a registered
   migration path (`NoMigrationPath` otherwise); a read-only file is `ReadOnly`.
   `Platform` carries what Android reads from the device: the journal mode, the
-  `/data` block size and the default locale. `open` then sets the page size (and
+  `/data` block size and the default locale; `Platform::automatic` picks the
+  journal mode from the low-RAM flag. `open_or_create` first creates an absent
+  file readable and writable by its owner only, as the framework does. `open` then sets the page size (and
   full auto-vacuum for a file without pages), applies the platform build
   defaults the bundled engine lacks and the connection settings in order:
   `foreign_keys` off, `legacy_alter_table` and `secure_delete` on, the 2,500 ms
@@ -144,7 +146,8 @@ files; nothing here discovers application paths or touches live data.
   (`observed::HISTORY_PAGES` and the others).
 - `suggestions`: `recent`, `matching` and `suggestions` (`recent` for an
   all-whitespace prefix, else `matching`) on the current `SearchDatabase`;
-  `lists::search_download_labels` searches label names. The prefix is not
+  `lists::search_download_labels` searches label names by a `LIKE` pattern;
+  `search_download_labels_containing` wraps a keyword in `%`. The keyword is not
   escaped, so `%`/`_` stay wildcards; a negative limit is unbounded.
 - `icu_like` (private): every connection gets Android's ICU `like()` (the
   platform `SQLite` is built with `SQLITE_ENABLE_ICU`): `icuLikeCompare` of

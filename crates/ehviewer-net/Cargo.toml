@@ -14,6 +14,7 @@ quick-xml = { default-features = false, version = "0.40" }
 regex-lite = "0.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha1 = "0.11"
 tl = { git = "https://github.com/FooIbar/tl.git", features = ["simd"] }
 url = "2.5"
 

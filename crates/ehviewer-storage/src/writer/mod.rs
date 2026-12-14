@@ -40,7 +40,7 @@ use crate::{
 };
 use ehviewer_database::{delegate::delegate, schema::Database};
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
-use std::{fmt, ops::Deref, path::Path};
+use std::{fmt, ops::Deref, os::unix::fs::OpenOptionsExt as _, path::Path};
 
 /// Android's `SQLiteDatabase` busy timeout before it is raised.
 const PLATFORM_BUSY_TIMEOUT_MS: i64 = 2_500;
@@ -76,6 +76,23 @@ pub struct Platform {
     /// The default locale text when the database opens (`en_US`,
     /// `zh_CN_#Hans`, …), kept in `android_metadata`.
     pub locale: String,
+}
+
+impl Platform {
+    /// The platform of a device whose journal mode Room picks itself:
+    /// TRUNCATE on a low-RAM device, WAL otherwise.
+    #[must_use]
+    pub fn automatic(low_ram: bool, page_size: i64, locale: impl Into<String>) -> Self {
+        Self {
+            journal: if low_ram {
+                JournalMode::Truncate
+            } else {
+                JournalMode::WriteAheadLogging
+            },
+            page_size,
+            locale: locale.into(),
+        }
+    }
 }
 
 /// Redacted failures to open a writable copy.
@@ -251,6 +268,29 @@ pub fn open(path: &Path, database: Database, platform: &Platform) -> Result<Writ
         store: Store::new(connection, schema),
         tracker,
     })
+}
+
+/// Opens the database at `path`, creating an absent file first as the
+/// framework does (`SQLiteDatabase.openOrCreateDatabase`: readable and writable
+/// by the owner only), then runs [`open`].
+///
+/// # Errors
+///
+/// [`OpenError::Open`] when the file cannot be created; otherwise the errors of
+/// [`open`].
+pub fn open_or_create(
+    path: &Path,
+    database: Database,
+    platform: &Platform,
+) -> Result<Writer, OpenError> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)
+        .map_err(|_| OpenError::Open)?;
+    open(path, database, platform)
 }
 
 #[cfg(test)]

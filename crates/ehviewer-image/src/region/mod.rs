@@ -171,9 +171,47 @@ pub fn copy_to_origin(
     Ok(())
 }
 
+/// Checks that two address ranges, given as start and length, share no byte.
+///
+/// Adapters that lock two native allocations call this before they lend both
+/// as slices.
+///
+/// # Errors
+///
+/// Returns an error when a range end overflows the address space or the ranges
+/// overlap.
+pub fn ensure_disjoint(
+    source_start: usize,
+    source_len: usize,
+    destination_start: usize,
+    destination_len: usize,
+) -> Result<()> {
+    let source_end = source_start
+        .checked_add(source_len)
+        .context("source pointer range overflow")?;
+    let destination_end = destination_start
+        .checked_add(destination_len)
+        .context("destination pointer range overflow")?;
+    ensure!(
+        source_end <= destination_start || destination_end <= source_start,
+        "source and destination pixel ranges overlap"
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ImageLayout, Region, copy_to_origin};
+    use super::{ImageLayout, Region, copy_to_origin, ensure_disjoint};
+
+    #[test]
+    fn address_ranges_must_not_overlap_or_overflow() {
+        assert!(ensure_disjoint(0, 16, 16, 16).is_ok());
+        assert!(ensure_disjoint(16, 16, 0, 16).is_ok());
+        assert!(ensure_disjoint(0, 17, 16, 16).is_err());
+        assert!(ensure_disjoint(16, 16, 0, 17).is_err());
+        assert!(ensure_disjoint(usize::MAX, 1, 0, 1).is_err());
+        assert!(ensure_disjoint(0, 1, usize::MAX, 1).is_err());
+    }
 
     #[test]
     fn copies_a_crop_across_padded_rows_without_touching_padding() {

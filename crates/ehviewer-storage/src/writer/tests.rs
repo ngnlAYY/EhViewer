@@ -154,3 +154,46 @@ fn writes_hold_an_immediate_transaction_and_roll_back_on_error() {
     drop(other);
     cleanup(&path, writer);
 }
+
+#[test]
+fn automatic_platform_picks_the_journal_mode_from_the_device() {
+    assert_eq!(
+        Platform::automatic(false, 4096, "en_US"),
+        platform(JournalMode::WriteAheadLogging)
+    );
+    assert_eq!(
+        Platform::automatic(true, 4096, "en_US"),
+        platform(JournalMode::Truncate)
+    );
+}
+
+#[test]
+fn open_or_create_makes_an_owner_only_file_and_keeps_an_existing_one() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = std::env::temp_dir().join(format!(
+        "ehviewer-storage-writer-create-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("eh.db");
+    let platform = platform(JournalMode::WriteAheadLogging);
+    drop(super::open_or_create(&path, Database::Eh, &platform).unwrap());
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let first = fs::metadata(&path).unwrap().len();
+    drop(super::open_or_create(&path, Database::Eh, &platform).unwrap());
+    assert!(fs::metadata(&path).unwrap().len() >= first);
+    assert!(matches!(
+        super::open_or_create(
+            &directory.join("missing").join("eh.db"),
+            Database::Eh,
+            &platform
+        ),
+        Err(super::OpenError::Open)
+    ));
+    fs::remove_dir_all(&directory).unwrap();
+}

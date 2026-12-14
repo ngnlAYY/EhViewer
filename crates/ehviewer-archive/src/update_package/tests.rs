@@ -176,3 +176,57 @@ fn input_size_and_seek_failures_are_bounded() {
         }
     }
 }
+
+fn scratch_file(name: &str, bytes: &[u8]) -> File {
+    let path = std::env::temp_dir().join(format!(
+        "ehviewer-update-package-{}-{name}",
+        std::process::id()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&path)
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    file.write_all(bytes).unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    file
+}
+
+#[test]
+fn extracts_into_a_distinct_file_and_empties_it_on_failure() {
+    let mut source = scratch_file("source", &fixture(&[("app.apk", b"apk bytes")]));
+    let mut output = scratch_file("output", b"stale output that is longer than the apk");
+    assert_eq!(extract_apk_to_file(&mut source, &mut output).unwrap(), 9);
+    let mut text = Vec::new();
+    output.seek(SeekFrom::Start(0)).unwrap();
+    output.read_to_end(&mut text).unwrap();
+    assert_eq!(text, b"apk bytes");
+
+    let mut broken = scratch_file("broken", b"not a zip file");
+    let mut output = scratch_file("failed", b"previous");
+    assert!(extract_apk_to_file(&mut broken, &mut output).is_err());
+    assert_eq!(output.metadata().unwrap().len(), 0);
+}
+
+#[test]
+fn rejects_directories_and_one_file_used_twice() {
+    let mut source = scratch_file("same", &fixture(&[("app.apk", b"apk bytes")]));
+    let mut alias = source.try_clone().unwrap();
+    assert!(matches!(
+        extract_apk_to_file(&mut source, &mut alias),
+        Err(UpdatePackageError::Files)
+    ));
+    let mut directory = File::open(std::env::temp_dir()).unwrap();
+    let mut output = scratch_file("unused", b"");
+    assert!(matches!(
+        extract_apk_to_file(&mut directory, &mut output),
+        Err(UpdatePackageError::Files)
+    ));
+    assert!(matches!(
+        extract_apk_to_file(&mut output, &mut directory),
+        Err(UpdatePackageError::Files)
+    ));
+}

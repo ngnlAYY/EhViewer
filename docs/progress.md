@@ -293,3 +293,54 @@ One entry per commit, newest last.
   319/319 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
   the x86_64 and armeabi-v7a APKs, device runs, RAR through `/proc/self/fd` and
   its extraction thread on a device.
+- JNI crate audit: every file of the JNI crate at `11c2e80c3`
+  (`app/src/main/rust/crates/ffi`) except `jvm/archive.rs` and
+  `jvm/archive/archive_native.rs` is compared rule by rule with its owner in
+  the workspace, and each missing rule is ported as typed Rust with tests.
+  Handle registries, direct-buffer and CBOR wire encodings, version envelopes,
+  request and response size budgets of the wire, panic containment and JNI
+  loading are marshalling and have no owner. Roadmap step: native feature
+  parity.
+
+  | Module | Owner in the workspace |
+  | --- | --- |
+  | `lib.rs`, `jvm.rs`, `codec.rs`, `jvm/health.rs`, `health.rs` | Marshalling only (loading, buffers, CBOR, readiness handshake); no rule |
+  | `webp.rs`, `jvm/webp.rs` | `ehviewer-image::webp` (`AnimationDecoder`: metadata checks, frame size, input and canvas bounds); the handle registry and the packed width, height and loop count are wire |
+  | `jvm/gif.rs` | `ehviewer-image::gif` (header test, short-delay rewrite); bounded stable file snapshot ported to `crates/ehviewer-image/src/gif/source.rs` |
+  | `jvm/bitmap.rs` | `ehviewer-image::{border, crop_policy}`; padded bitmap rows ported to `crates/ehviewer-image/src/pixel/rows.rs`; the NDK lock is an adapter |
+  | `jvm/hardware_buffer.rs` | `ehviewer-image::region` (layouts, row copy); format pairing ported to `pixel/rows.rs`, the disjoint-range check to `region::ensure_disjoint`; layer and usage checks need the NDK adapter |
+  | `jvm/hash.rs` | Ported to `crates/ehviewer-net/src/gallery/image_hash.rs`; page verification is `ehviewer-spider` |
+  | `jvm/tag_translation.rs` | `ehviewer-net::tag_translation`; input, keyword and row bounds ported to the same module; the index registry is wire |
+  | `jvm/search_history.rs` | `ehviewer-storage::suggestions`; opening is `writer::open_or_create` |
+  | `jvm/gallery_title.rs` | `ehviewer-domain::gallery_rules::extract_gallery_title` |
+  | `jvm/plan.rs` | `ehviewer-domain` `download`, `download::progress`, `download_catalog`, `reader`, `reader::fetch`, `session`, `session::lifecycle`, `daily`, `search`, `library`, `settings`; `ehviewer-net::gallery` `list_url`, `list_url_parser`, `navigation`, `favorites_url`, `favorite_mutation`, `archive_request` |
+  | `jvm/parser.rs` | `ehviewer-net` `gallery`, `home`, `news`, `torrent`, `user_config`, `reader`, `auth` parsers |
+  | `jvm/eh_database.rs`, `eh_database/**` | `ehviewer-storage` `library`, `downloads`, `lists`, `paging`, `invalidation`, `backup`; the substring label search is ported to `lists::search_download_labels_containing`; op codes and wire rows are marshalling |
+  | `jvm/preferences.rs` | `ehviewer-preferences::store` (`read`, `data`, `update`, `initialize`, version) |
+  | `jvm/database_file.rs` | Ported to `ehviewer-storage::writer` (`Platform::automatic`, `open_or_create`) |
+  | `jvm/update_package.rs` | `ehviewer-archive::update_package`; the file guards are ported to `extract_apk_to_file` |
+  | `jvm/updater.rs` | `ehviewer-net::updater` |
+  | `jvm/*_screen.rs` (about, advanced, common operations, download, eh settings, favorites, filter, gallery comments, gallery detail, gallery list, history, image search, privacy, progress, reader, search bar, security, web view sign-in) | `ehviewer-domain::screen` module of the same name; the sign-in screen is `ehviewer-signin` |
+  | Remaining `jvm/*.rs` transports (bbcode, cache keys, catalog, comic info, comments, cookies, display rules, download files and metadata, engine decision, exchange, file rules, gallery actions, enrichment, filter and request, HTTP defaults, label rules, list paging, pull and selection, page actions, preview paging and tokens, quick searches, reader navigation and policy, sign-in flow, spider info, storage rules, text spans, thumbnail flow, transfer speed) | The `ehviewer-domain` or `ehviewer-net` module of the same name |
+
+  Ported: `ehviewer-image` `gif::source::prepare_source` (snapshot within a
+  byte limit, refused when the file changes while it is read, short-delay
+  rewrite applied to the copy), `pixel::rows` (`PixelFormat`, `apply_rows`) and
+  `region::ensure_disjoint`; `ehviewer-net` `gallery::image_hash::sha1_hex`,
+  `tag_translation::{MAX_INPUT_BYTES, MAX_SUGGESTIONS, MAX_KEYWORD_BYTES,
+  Query::validate}` with `TagIndex::parse` bounded by the input limit;
+  `ehviewer-storage` `Platform::automatic`, `writer::open_or_create` and
+  `lists::search_download_labels_containing`; `ehviewer-archive`
+  `update_package::extract_apk_to_file`; `ehviewer-reader`
+  `decode::PlatformFormat` with `Error::PlatformRequired`.
+
+  Image formats: the reader decodes PNG, JPEG, GIF, WebP (animated included),
+  BMP and ICO. HEIC and HEIF (Android decoders from API 28) and AVIF (from API
+  31) need the Android decoder adapter later; `decode` reports them as
+  `Error::PlatformRequired` from their `ftyp` brands. WBMP, which archives list
+  as an image, needs a decoder too; raw camera files are not image members of
+  an archive and stay `Error::Unsupported`.
+
+  Run twice in the main tree: every gate and lane of the README "Checks", 1731
+  tests; coverage 323/323 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.

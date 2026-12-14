@@ -4,6 +4,8 @@ use anyhow::Result;
 use half::f16;
 use image::{ImageBuffer, Luma, Pixel, Rgb, Rgba};
 
+pub mod rows;
+
 /// Android `RGBA_8888` pixels represented as four eight-bit channels.
 pub type Rgba8888 = Rgba<u8>;
 

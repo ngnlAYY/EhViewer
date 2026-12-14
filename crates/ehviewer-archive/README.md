@@ -26,7 +26,9 @@ galleries arrive in.
   extracted in one pass up to the member, so a late member of a solid block
   costs the earlier ones' decoding, and a member name that climbs out of its
   directory fails the 7z decode.
-- `update_package`: update ZIP selection and extraction, apart from comics.
+- `update_package`: update ZIP selection and extraction, apart from comics;
+  `extract_apk_to_file` extracts into a distinct, emptied regular file and
+  empties it again on failure.
 
 Decoder allocations are bounded through `ehviewer-codec-limits`; the zip and
 lzma-rust2 crates are patched in `vendor/` for that. 7z uses `sevenz-rust2`

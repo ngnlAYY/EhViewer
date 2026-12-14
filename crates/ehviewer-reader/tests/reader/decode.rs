@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use ehviewer_reader::decode::{DecodeOptions, Decoder, Device, Error, StandardDecoder, decode};
+use ehviewer_reader::decode::{
+    DecodeOptions, Decoder, Device, Error, PlatformFormat, StandardDecoder, decode,
+};
 use ehviewer_reader::picture::{Alpha, Format, Residency};
 
 use crate::fixtures::{bytes, options};
@@ -198,7 +200,15 @@ fn declared_sizes_over_the_limits_fail_before_any_buffer_exists() {
 #[test]
 fn unknown_and_damaged_bytes_fail_with_a_message() {
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
-    assert!(matches!(decode(avif, &options()), Err(Error::Unsupported)));
+    assert!(matches!(
+        decode(avif, &options()),
+        Err(Error::PlatformRequired(PlatformFormat::Avif))
+    ));
+    let heic = b"\0\0\0\x18ftypheic\0\0\0\0heicmif1".to_vec();
+    assert!(matches!(
+        decode(heic, &options()),
+        Err(Error::PlatformRequired(PlatformFormat::Heic))
+    ));
     assert!(matches!(
         decode(Vec::new(), &options()),
         Err(Error::Unsupported)

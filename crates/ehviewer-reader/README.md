@@ -16,7 +16,8 @@ API serves a gallery fetched by the spider and an archive on disk.
   (RGBA frames, durations, play count, format, alpha, residency).
 - `decode`: `Decoder`, `StandardDecoder` and `DecodeOptions`; dimension and
   byte limits, power-of-two down-sampling, border crop, and the hardware or
-  software residency decision as data.
+  software residency decision as data. `PlatformFormat` names the formats only
+  the platform decoder reads (HEIC from API 28, AVIF from API 31).
 - `eh`: `EhPageLoader` over the spider `Queen`, taken from the `Registry` in
   reader mode.
 - `archive`: `ArchivePageLoader` over ZIP, 7z, RAR and TAR archives, plain or
@@ -25,7 +26,7 @@ API serves a gallery fetched by the spider and an archive on disk.
 
 ## Limits
 
-- AVIF and HEIC images fail as unsupported.
+- AVIF, HEIC and HEIF images fail with `Error::PlatformRequired`.
 - Animations keep their native size in CPU memory, within a byte budget.
 
 ## Evidence and gates

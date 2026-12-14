@@ -282,6 +282,29 @@ fn download_label_search_uses_android_icu_like() {
 }
 
 #[test]
+fn containing_search_wraps_the_keyword_in_wildcards() {
+    let copy = current(
+        "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('Ärger',2,1),('ärmel',0,2),('Arm',1,3);",
+    );
+    let labels = |found: Vec<LabelMatch>| -> Vec<String> {
+        found.into_iter().map(|label| label.label).collect()
+    };
+    assert_eq!(
+        labels(lists::search_download_labels_containing(&copy, "r", 10).unwrap()),
+        ["ärmel", "Arm", "Ärger"]
+    );
+    assert_eq!(
+        labels(lists::search_download_labels_containing(&copy, "rm", -1).unwrap()),
+        ["ärmel", "Arm"]
+    );
+    assert!(
+        lists::search_download_labels_containing(&copy, "zz", 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn queries_run_only_on_the_current_eh_schema() {
     let previous = open(&copy_with(Database::Eh, 24, ""));
     assert_eq!(

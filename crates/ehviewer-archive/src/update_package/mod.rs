@@ -1,7 +1,9 @@
 //! Update artifacts: one regular, unencrypted APK, extracted to a caller-owned sink.
 //! Member names never become filesystem paths. Installation belongs to the platform.
 use crate::production_zip::{self, ProductionZipError, ZipMember, ZipScan};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt as _;
 use thiserror::Error;
 
 /// Maximum compressed download and extracted APK size (512 MiB each).
@@ -27,6 +29,9 @@ pub enum UpdatePackageError {
     /// More than one APK was present; guessing a variant is forbidden here.
     #[error("Update ZIP contains multiple APKs")]
     Ambiguous,
+    /// The source or the output is not a regular file, or both are the same file.
+    #[error("Update package files are invalid")]
+    Files,
     /// An APK entry is empty, encrypted, non-regular or has an unsafe relative name.
     #[error("Update APK entry is invalid")]
     InvalidEntry,
@@ -92,6 +97,36 @@ pub fn extract_apk<R: Read + Seek, W: Write>(
     };
     let member = select_apk(&members)?;
     Ok(production_zip::extract(source, None, member, output)?)
+}
+
+/// Extract the APK of `source` into `output`, a distinct regular file that is
+/// emptied first, flushed to disk on success and emptied again on failure.
+///
+/// # Errors
+/// [`UpdatePackageError::Files`] when either file is not regular or both are the
+/// same file, otherwise the errors of [`extract_apk`] and of syncing the output.
+pub fn extract_apk_to_file(
+    source: &mut File,
+    output: &mut File,
+) -> Result<u64, UpdatePackageError> {
+    let (first, second) = (source.metadata()?, output.metadata()?);
+    if !first.is_file()
+        || !second.is_file()
+        || (first.dev(), first.ino()) == (second.dev(), second.ino())
+    {
+        return Err(UpdatePackageError::Files);
+    }
+    output.set_len(0)?;
+    output.seek(SeekFrom::Start(0))?;
+    let extracted = extract_apk(source, output).and_then(|size| {
+        output.sync_all()?;
+        Ok(size)
+    });
+    if extracted.is_err() {
+        let _emptied = output.set_len(0);
+        let _rewound = output.seek(SeekFrom::Start(0));
+    }
+    extracted
 }
 
 #[cfg(test)]

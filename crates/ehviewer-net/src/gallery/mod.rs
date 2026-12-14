@@ -46,6 +46,7 @@ pub mod favorite_mutation;
 pub mod favorite_note;
 pub mod favorites;
 pub mod favorites_url;
+pub mod image_hash;
 pub mod list;
 pub mod list_url;
 pub mod list_url_parser;

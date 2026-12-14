@@ -6,12 +6,19 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::io::Read;
+use std::io::{self, Read};
 
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use crate::Error;
+
+/// The most bytes of dictionary JSON an index is built from.
+pub const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
+/// The most rows one query returns.
+pub const MAX_SUGGESTIONS: usize = 50;
+/// The longest keyword, in bytes, a query accepts.
+pub const MAX_KEYWORD_BYTES: usize = 16 * 1024;
 
 /// One query against an index.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -92,12 +99,54 @@ struct RemoteTag {
     name: String,
 }
 
-impl TagIndex {
-    /// Parses the remote dataset, or the cached prefix/name map when `remote` is false.
+impl Query {
+    /// Rejects a keyword longer than [`MAX_KEYWORD_BYTES`] and a limit above
+    /// [`MAX_SUGGESTIONS`]; callers validate before they query.
     ///
     /// # Errors
-    /// Returns one body-free error for malformed JSON or an unsupported remote namespace.
+    /// Returns the body-free input error.
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.keyword.len() > MAX_KEYWORD_BYTES || self.limit > MAX_SUGGESTIONS {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+/// A reader that fails once more than its budget has been read.
+struct Bounded<R> {
+    inner: R,
+    remaining: u64,
+}
+
+impl<R: Read> Read for Bounded<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let read = self.inner.read(buffer)?;
+        let read_bytes = u64::try_from(read).unwrap_or(u64::MAX);
+        self.remaining = self
+            .remaining
+            .checked_sub(read_bytes)
+            .ok_or_else(|| io::Error::other("tag translation input exceeds its budget"))?;
+        Ok(read)
+    }
+}
+
+impl TagIndex {
+    /// Parses the remote dataset, or the cached prefix/name map when `remote` is false.
+    /// Input longer than [`MAX_INPUT_BYTES`] is rejected.
+    ///
+    /// # Errors
+    /// Returns one body-free error for malformed JSON, oversized input or an
+    /// unsupported remote namespace.
     pub fn parse(reader: impl Read, remote: bool) -> Result<Self, Error> {
+        Self::parse_within(reader, remote, MAX_INPUT_BYTES)
+    }
+
+    fn parse_within(reader: impl Read, remote: bool, budget: u64) -> Result<Self, Error> {
+        let reader = Bounded {
+            inner: reader,
+            remaining: budget,
+        };
         let groups = if remote {
             let source: RemoteDictionary =
                 serde_json::from_reader(reader).map_err(|_| invalid())?;
