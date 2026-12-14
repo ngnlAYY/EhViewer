@@ -5,10 +5,12 @@ use std::collections::HashMap;
 use ehviewer_domain::contracts::{GalleryComment, GalleryItemSummary};
 use ehviewer_domain::gallery_filter::{self, Comment, Gallery, Mode};
 use ehviewer_storage::lists::{self, Filter, FilterMode};
-use regex_lite::Regex;
 
 use crate::data::Data;
 use crate::error::Error;
+
+mod pattern;
+use pattern::Pattern;
 
 impl Data {
     /// The stored filters, in storage order.
@@ -76,8 +78,10 @@ impl Data {
     /// enabled comment filter whose regular expression finds a match in its
     /// body.
     ///
-    /// Bodies are matched as the sanitized HTML the page gives. Patterns use
-    /// the syntax of `regex-lite`, case-sensitive.
+    /// Bodies are matched as the sanitized HTML the page gives. Patterns are
+    /// case-sensitive and may use lookaround, backreferences, atomic groups and
+    /// possessive quantifiers; the crate README lists where the syntax differs
+    /// from `java.util.regex`.
     ///
     /// # Errors
     /// [`Error::Pattern`] when a comment filter that is evaluated is not a valid
@@ -88,7 +92,7 @@ impl Data {
     ) -> Result<Vec<GalleryComment>, Error> {
         let filters = self.gallery_filters()?;
         let threshold = self.settings().comment_threshold()?;
-        let mut patterns: HashMap<String, Option<Regex>> = HashMap::new();
+        let mut patterns: HashMap<String, Option<Pattern>> = HashMap::new();
         let mut invalid = false;
         let kept: Vec<GalleryComment> = comments
             .into_iter()
@@ -101,7 +105,7 @@ impl Data {
                 gallery_filter::keep_comment(&filters, &facts, threshold, |pattern| {
                     let regex = patterns
                         .entry(pattern.to_owned())
-                        .or_insert_with(|| Regex::new(pattern).ok());
+                        .or_insert_with(|| Pattern::new(pattern).ok());
                     if let Some(regex) = regex {
                         regex.is_match(&comment.body_html)
                     } else {

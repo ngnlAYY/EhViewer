@@ -200,6 +200,34 @@ async fn a_comment_filter_drops_comments_its_expression_finds_in() {
 }
 
 #[tokio::test]
+async fn a_comment_filter_may_use_lookaround_and_backreferences() {
+    let harness = Harness::start().await;
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Comment, r"(?<=un)d(?=efined)"))
+        .unwrap();
+    harness
+        .data
+        .add_filter(&filter(FilterMode::Comment, r"(?<pair>\w)\k<pair>"))
+        .unwrap();
+    let bodies = ["undefined", "all", "kept", "udefined"];
+    let comments = bodies
+        .map(|body| {
+            let mut next = comment();
+            next.body_html = body.to_owned();
+            next
+        })
+        .to_vec();
+    let kept = harness.data.filter_comments(comments).unwrap();
+    assert_eq!(
+        kept.iter()
+            .map(|c| c.body_html.as_str())
+            .collect::<Vec<_>>(),
+        ["kept", "udefined"]
+    );
+}
+
+#[tokio::test]
 async fn an_invalid_expression_is_an_error_only_when_it_is_evaluated() {
     let harness = Harness::start().await;
     harness

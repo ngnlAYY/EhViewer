@@ -31,4 +31,5 @@ second time uncached). A gate that was not run, and every failed attempt, is
 recorded in [progress](progress.md). Every device run needs fresh permission.
 
 `ehviewer-preferences` tests replay a JVM oracle:
-`python3 -B parity/jvm-utf8/verify.py` writes it first.
+`python3 -B parity/jvm-utf8/verify.py` writes it first. `ehviewer-data` tests
+replay `parity/java-regex/expected.tsv`, which is committed.

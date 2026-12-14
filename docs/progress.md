@@ -165,9 +165,7 @@ One entry per commit, newest last.
   storage change was needed. Run twice in the main tree: every gate and lane of
   the README "Checks", 1368 tests; coverage 242/242 sources at 95% or more;
   arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
-  device runs. Differences from the original: comment filter expressions are
-  `regex-lite` patterns (the original used the Android ICU engine); a pattern
-  it rejects is an error where lookarounds and backreferences compiled before.
+  device runs.
 - N2 slice 4: spider (`ehviewer-spider`). `Queen` is the per-gallery page
   fetcher the reader and downloads share, and `Registry` shares one queen per
   gallery with reader and download references. It holds the request queue
@@ -186,3 +184,18 @@ One entry per commit, newest last.
   device runs. Left to the Android storage adapter: `Directory` and `Downloads`
   over SAF, the directory name and artist records in the database. Not ported:
   CBZ export and archive paths.
+- Java regex semantics for user patterns (N2 slice 5 fix). Comment filter
+  expressions compile with `fancy-regex` behind `filters::pattern::Pattern`
+  (`ehviewer-data`), which supports lookaround, backreferences, named groups,
+  atomic groups, possessive quantifiers, class intersection and Unicode
+  properties, with Unicode-aware shorthands and case folding; `Oniguruma`
+  (`onig`, Java syntax) lacks named groups and `(?iu)` and differs on more
+  corpus cases. The only user-written pattern of the original is
+  `EhFilter.kt`'s, compiled with no flags; every other pattern stays on
+  `regex-lite`. The new lane `parity/java-regex` runs 530 cases through the
+  host JDK and host ICU 76 and a Rust test replays them; the differences from
+  the JDK are listed in the `ehviewer-data` README. Run twice in the main tree:
+  every gate and lane of the README "Checks", 1487 tests; coverage 263/263
+  sources at 95% or more; arm64 APK built, not installed. Not run: CI, the
+  x86_64 and armeabi-v7a APKs, device runs, Android's own ICU. The JDK and ICU
+  on the host stand in for Android's libcore.

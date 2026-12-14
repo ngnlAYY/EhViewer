@@ -6,7 +6,7 @@ holds an `ehviewer_engine::Engine`, the writer of the current `EhDatabase`
 (`ehviewer-storage`) and the settings file (`ehviewer-preferences`); its API is
 plain async and sync Rust with typed results and no UI. Depends on
 `ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage` and
-`ehviewer-preferences`, plus `regex-lite` and `tokio`'s `sync` channel.
+`ehviewer-preferences`, plus `fancy-regex` and `tokio`'s `sync` channel.
 
 ## Modules
 
@@ -39,7 +39,8 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `filters`: the stored filters (`filters`, `add_filter`, `toggle_filter`,
   `delete_filter`) and `filter_comments`: the score threshold of the settings, the
   commenter filters and the comment filters, whose expressions are
-  `regex-lite` patterns evaluated on the comment body; an expression it rejects
+  `fancy-regex` patterns evaluated on the comment body, written in the Java
+  syntax (see "Comment filter expressions"); an expression the engine rejects
   is `Error::Pattern`.
 - `quick_searches`: `quick_searches`, `check_quick_search`, `add_quick_search`,
   `remove_quick_search`, `save_quick_search_order`, over
@@ -52,6 +53,30 @@ plain async and sync Rust with typed results and no UI. Depends on
   `Error::SettingType`.
 - `clock`: `Clock` (time and local offset) and `UtcClock`.
 - `error`: `Error`.
+
+## Comment filter expressions
+
+A comment filter is a `fancy-regex` expression searched in the comment body,
+case-sensitive, with no flags set. It covers what `java.util.regex` defines for
+lookahead and lookbehind, backreferences and named groups, lazy and possessive
+quantifiers, atomic groups, class union, intersection and nesting, POSIX and
+Unicode property classes, scripts, inline flags, `(?iu)` and anchors; `\w`,
+`\d`, `\s`, `\b` and `(?i)` are Unicode-aware. A search that exceeds the
+engine's backtracking limit finds no match. The parity lane
+`parity/java-regex` runs a corpus through the JDK and the Rust test replays it.
+Where the syntax differs:
+
+- `$` matches only at the end of the text, not before a final line terminator;
+  `.` matches every character but `\n`.
+- `\Q..\E`, `\cX`, octal `\0nn`, `\N{name}`, `\X`, `\p{InBlock}`,
+  `\p{^L}` and `(?d)` are errors.
+- `\h` is a hexadecimal digit and `\v` a vertical tab; `\<` is a word start;
+  whitespace inside a class is significant in `(?x)` mode.
+- Accepted although the JDK rejects them: a brace that does not start a valid
+  count (`a{`, `a{1,`, `a{,2}`), a count with its bounds reversed (`a{2,1}`),
+  `(?P<n>..)` and `(?'n'..)` groups, group names that start with a digit or
+  repeat.
+- A lookbehind must have a bounded length.
 
 ## Behaviour
 

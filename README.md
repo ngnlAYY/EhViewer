@@ -58,6 +58,7 @@ python3 -I parity/datastore-serializer/verify.py
 python3 -I parity/ktor-cookies/verify.py
 bash parity/database-schema/verify.sh
 python3 -B parity/icu-like/verify.py
+python3 -B parity/java-regex/verify.py
 python3 -I parity/room-paging/verify.py
 python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
