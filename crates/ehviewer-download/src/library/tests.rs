@@ -275,6 +275,26 @@ fn a_gallery_directory_is_named_once_and_found_again() {
 }
 
 #[test]
+fn a_thumbnail_key_is_stored_in_the_gallery_row_and_the_list() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    add(library, 9, "Nine", 1);
+    library.set_thumbnail_key(9, "ab/cd/new.png").unwrap();
+    assert_eq!(
+        library.item(9).unwrap().gallery.thumb_key.as_deref(),
+        Some("ab/cd/new.png")
+    );
+    let stored = ehviewer_storage::library::gallery(&library.database.lock().unwrap(), 9)
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.thumb_key.as_deref(), Some("ab/cd/new.png"));
+    assert!(matches!(
+        library.set_thumbnail_key(10, "x.png"),
+        Err(Error::InvalidInput)
+    ));
+}
+
+#[test]
 fn the_japanese_title_names_the_directory_when_it_is_preferred() {
     let fixture = fixture(&[("show_jpn_title", Value::Boolean(true))]);
     let mut gallery = summary(43, "English");

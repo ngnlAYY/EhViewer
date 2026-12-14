@@ -1,0 +1,26 @@
+[package]
+name = "ehviewer-thumbnail"
+description = "The thumbnail and image loader: typed requests, memory and disk caches, network fetch, downloaded thumbnails and decoding"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ehviewer-domain.workspace = true
+ehviewer-engine.workspace = true
+ehviewer-http.workspace = true
+ehviewer-net.workspace = true
+ehviewer-reader.workspace = true
+ehviewer-spider.workspace = true
+log.workspace = true
+sha1 = "0.11"
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+
+[lints]
+workspace = true

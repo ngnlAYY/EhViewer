@@ -650,3 +650,31 @@ One entry per commit, newest last.
   worker started; stop all with no download running starts and ends the service
   without a crash; the startup daily check and the worker do not post the same
   notice twice.
+- N2 slice 15: thumbnail loader (`ehviewer-thumbnail`). `Thumbnails::load`
+  turns a typed `Request` into a decoded reader `Image`: cover, sprite and
+  standalone preview, avatar and comment image requests with their memory and
+  disk keys (`thumb_key`, `preview_key`, the URL); one load per memory key at a
+  time, so later requests of a key join the result (`Origin::Memory`), and
+  dropping a load cancels it and hands on its turn; a memory cache sized by a
+  quarter of the heap (15% on low RAM) with a weak tier, trimmed on memory
+  pressure; the disk cache (the 80 MiB `cache/thumb`) keyed by the SHA-1 of the
+  key, storing 2xx bodies and the default cacheable failures (404 among them)
+  by status; the fetch through the engine's transport within the client's
+  request timeout; the downloaded gallery's `thumb.<extension>` file read, or
+  written from the cache, in the order `thumbnail_flow` decides (`Galleries`
+  port; `Library::set_thumbnail_key` stores the key); decoding by the reader's
+  `decode_with` (animated GIF and WebP, hardware or software residency by
+  request threshold, the border crop), 16-bit storage for opaque stills before
+  API 26 as data. The crossfade (300 ms), the sprite clip, the crop aspect
+  range and the prefetch distances are data; drawing is not here.
+  `apps/ehviewer` builds `Images` over the thumb cache. Run twice in the main
+  tree: every gate and lane of the README "Checks", 2086 tests; coverage
+  377/377 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs, and these parts are not ported:
+  the low-RAM flag (`Environment` has none, so the memory cache takes the
+  standard share), conditional requests and `Cache-Control` freshness (cached
+  responses are always used, as the cache strategy of `11c2e80c3` does), the
+  comment image size rule. Not ported: the low-RAM flag (`Environment` has
+  none, so the memory cache takes the standard share), conditional requests and
+  `Cache-Control` freshness (cached responses are always used, as the
+  original's cache strategy does), the comment image size rule.

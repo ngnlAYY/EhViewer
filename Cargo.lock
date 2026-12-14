@@ -1290,6 +1290,7 @@ dependencies = [
  "ehviewer-spider",
  "ehviewer-storage",
  "ehviewer-text-input",
+ "ehviewer-thumbnail",
  "ehviewer-ui",
  "jni 0.22.4",
  "log",
@@ -1519,6 +1520,22 @@ version = "0.1.0"
 [[package]]
 name = "ehviewer-theme"
 version = "0.1.0"
+
+[[package]]
+name = "ehviewer-thumbnail"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-domain",
+ "ehviewer-engine",
+ "ehviewer-http",
+ "ehviewer-net",
+ "ehviewer-reader",
+ "ehviewer-spider",
+ "log",
+ "sha1",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "ehviewer-ui"

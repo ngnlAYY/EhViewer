@@ -52,6 +52,29 @@ impl Library {
     }
 }
 
+impl Library {
+    /// Stores `key` as the thumbnail key of the download of `gallery_id`: in
+    /// the gallery row first, then in the list.
+    ///
+    /// # Errors
+    /// [`Error::InvalidInput`] when the gallery is not in the list, and the
+    /// error of the database write.
+    pub fn set_thumbnail_key(&self, gallery_id: i64, key: &str) -> Result<(), Error> {
+        let mut gallery = self.item(gallery_id).ok_or(Error::InvalidInput)?.gallery;
+        gallery.thumb_key = Some(key.to_owned());
+        self.write(|database| ehviewer_storage::library::put_gallery(database, &gallery))?;
+        if let Some(item) = self
+            .lists()
+            .items
+            .iter_mut()
+            .find(|item| item.gid() == gallery_id)
+        {
+            item.gallery.thumb_key = Some(key.to_owned());
+        }
+        Ok(())
+    }
+}
+
 impl Downloads for Library {
     fn directory(
         &self,

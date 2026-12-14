@@ -12,7 +12,8 @@ adapter renders; the crate makes no platform call. Depends on
 - `library`: `Library`, the list in memory and in the database: items,
   labels (add, rename, delete, move, change), ordering, filtering, removal,
   metadata read from the stored files, the start-up restore and the
-  `location` it stores in. It reads the settings through a shared
+  `location` it stores in, and `set_thumbnail_key`, which stores a download's
+  thumbnail key. It reads the settings through a shared
   `SharedPreferences` handle. It implements
   the spider's `Downloads` trait.
 - `queue`: `Manager` and `Pacing`. Commands: `start_download`,

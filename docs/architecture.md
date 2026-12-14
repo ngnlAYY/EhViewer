@@ -26,7 +26,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
-| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, storage, preferences, database, net |
+| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, storage, preferences, database, net |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder | ui, text-input, http, data, reader, spider, storage, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
@@ -42,6 +42,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-data](../crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, event notices, the daily check's schedule | domain, net, engine, storage, preferences |
 | [ehviewer-spider](../crates/ehviewer-spider/README.md) | The per-gallery page fetcher: queue, workers, page tokens, image downloads, download directory and read cache | domain, net, http, engine |
 | [ehviewer-reader](../crates/ehviewer-reader/README.md) | Reader page loaders over the spider and over archives: page states, preload window, decoded-image cache, image decoding | domain, spider, archive, image, codec-limits |
+| [ehviewer-thumbnail](../crates/ehviewer-thumbnail/README.md) | The thumbnail and image loader: typed requests, memory and disk caches, network fetch, downloaded thumbnails, decoding into the reader's picture type | domain, net, http, engine, spider, reader |
 | [ehviewer-download](../crates/ehviewer-download/README.md) | The download manager: list and labels, queue states, concurrency, restore, listener events, notification and service decisions as data, CBZ archive and export | domain, net, engine, storage, preferences, spider, archive |
 | [ehviewer-archive](../crates/ehviewer-archive/README.md) | CBZ writing and validation, bounded ZIP, 7z, RAR and TAR reading | codec-limits |
 | [ehviewer-image](../crates/ehviewer-image/README.md) | Pixel, crop, GIF, region and animated WebP algorithms | codec-limits |
@@ -59,7 +60,7 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       +--> ehviewer-ui
       +--> ehviewer-text-input
       +--> ehviewer-http, -engine, -data, -spider, -download, -reader,
-           -storage, -preferences, -database, -net
+           -thumbnail, -storage, -preferences, -database, -net
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-http --> ehviewer-net
@@ -67,6 +68,7 @@ ehviewer-engine --> ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-data --> ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-net, ehviewer-domain
 ehviewer-spider --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-reader --> ehviewer-spider, ehviewer-archive, ehviewer-image, ehviewer-codec-limits, ehviewer-domain
+ehviewer-thumbnail --> ehviewer-reader, ehviewer-spider, ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-archive, ehviewer-net, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ```
@@ -98,7 +100,7 @@ host). Libraries receive their collaborators by constructor and never reach for
 a global; the services own the database files, the settings file and the caches
 below the host's directories. One settings handle serves `Data`, `Library` and
 the startup steps. `start` returns after the repairs, the database, the
-library and the loaders exist; the session restore, the tag dictionary refresh,
+library, the loaders and the thumbnail loader exist; the session restore, the tag dictionary refresh,
 the download metadata read, the trimming of the report directories, the
 scratch clean-up and the daily event check run in background tasks on the
 services' runtime. The host also supplies the time zone, the platform image

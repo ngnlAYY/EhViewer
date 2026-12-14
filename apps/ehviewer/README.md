@@ -14,7 +14,11 @@ no product or business rule lives here.
   independent of the UI toolkit, and returns the `Services` value the UI layer
   uses; `process()` is the one set per process (below). The value holds: the `Engine`, the `Data` services, the spider
   `Registry`, the download `Manager` (with its `Library`), the reader
-  `Loaders`, the thumbnail `DiskCache` (80 MiB, `cache/thumb`), the
+  `Loaders`, the thumbnail `DiskCache` (80 MiB, `cache/thumb`) and the
+  `Images` loader over it (`ehviewer-thumbnail`: the memory cache is a quarter
+  of the heap, `Images::cover` builds a gallery's request with its download,
+  and a downloaded gallery's thumbnail file is read from and written to its
+  download directory), the
   `TagDatabase`, the shared settings handle (`SharedPreferences`), the
   settings read at startup (`Startup`) and the platform's scheduler of the daily
   event check. A step that fails is a typed `services::Error` whose
@@ -30,7 +34,7 @@ no product or business rule lives here.
     services; the daily plan in local time; the download location and the library
     (restoring the download list); the registry; the queue, with
     `Host::attach_downloads`; the loaders, with `Host::platform_decoder`; the
-    thumbnail cache; the tag database.
+    thumbnail cache and its loader; the tag database.
   - Then `background` runs on the runtime, and `start` does not wait for it.
     First the session restore (`session`: cookies, `has_signed_in`,
     `need_sign_in`, the gallery site, the display name and avatar). Then, at

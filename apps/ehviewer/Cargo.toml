@@ -29,6 +29,7 @@ ehviewer-preferences.workspace = true
 ehviewer-reader.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
+ehviewer-thumbnail.workspace = true
 ehviewer-ui.workspace = true
 log.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }

@@ -33,6 +33,7 @@
 //!   check.
 //! - `process`: [`Process`], the one set of services of the process.
 //! - `loaders`: the factory of the reader's page loaders.
+//! - `thumbnails`: [`Images`], the thumbnail and image loader.
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -54,6 +55,7 @@ mod stored;
 pub mod tags;
 #[cfg(test)]
 mod testing;
+pub mod thumbnails;
 pub mod zone;
 
 use std::io;
@@ -69,7 +71,7 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_spider::storage::DiskCache;
-use ehviewer_spider::{Downloads, Registry};
+use ehviewer_spider::{BlobCache, Downloads, Registry};
 use ehviewer_storage::writer::{self, Writer};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
@@ -86,6 +88,7 @@ pub use process::{Process, process};
 pub use session::Identity;
 pub use startup::Startup;
 pub use tags::TagDatabase;
+pub use thumbnails::Images;
 
 use startup::{REQUEST_NEWS, REQUEST_NEWS_TIME};
 
@@ -158,6 +161,8 @@ pub struct Services {
     pub tags: Arc<TagDatabase>,
     /// The cache of thumbnails, limited to 80 MiB.
     pub thumbs: Arc<DiskCache>,
+    /// The thumbnail and image loader over the cache of thumbnails.
+    pub images: Images,
     /// The clock in the time zone of the device.
     pub clock: Arc<dyn Clock>,
     scheduler: Option<Arc<dyn DailyScheduler>>,
@@ -282,6 +287,13 @@ impl Services {
             DiskCache::new(&layout.thumb_cache, THUMB_CACHE_BYTES)
                 .map_err(|error| Error::Cache(error.kind()))?,
         );
+        let images = Images::new(
+            environment,
+            engine.clone(),
+            Arc::clone(&thumbs) as Arc<dyn BlobCache>,
+            Arc::clone(downloads.library()),
+            host.platform_decoder(),
+        );
         let tags = Arc::new(TagDatabase::new(
             layout.tag_translations.clone(),
             tags::Source::translations(),
@@ -315,6 +327,7 @@ impl Services {
             settings,
             tags,
             thumbs,
+            images,
             clock,
             scheduler,
             progress,
