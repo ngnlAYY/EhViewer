@@ -14,6 +14,7 @@ use ehviewer_android::location::{Location, Permissions, Tree};
 use ehviewer_android::runtime::{self, Runtime};
 use ehviewer_android::saf::{self, TreePermissions};
 use ehviewer_data::clock::Zone;
+use ehviewer_data::dawn::Schedule;
 use ehviewer_download::{Manager, Service};
 use ehviewer_http::CookieJar;
 use ehviewer_reader::decode::{Device, PlatformDecoder};
@@ -21,7 +22,7 @@ use ehviewer_storage::writer::{JournalMode, Platform};
 use tokio::runtime::Handle;
 
 use super::location::Target;
-use super::{Environment, Error, Host, Identity, Package, Startup};
+use super::{DailyScheduler, Environment, Error, Host, Identity, Package};
 
 /// The `WebView` cookie store as the account of the application.
 struct WebViewIdentity(Arc<WebViewJar>);
@@ -44,6 +45,15 @@ impl Zone for DeviceZone {
         environment::offset_seconds(self.0, epoch_seconds)
             .inspect_err(|error| log::error!("time zone: {error}"))
             .unwrap_or_default()
+    }
+}
+
+/// The unique periodic job of the daily check in `WorkManager`.
+struct DailyJob(&'static Runtime);
+
+impl DailyScheduler for DailyJob {
+    fn schedule(&self, schedule: Option<&Schedule>) -> Result<(), Error> {
+        daily::update(self.0, schedule).map_err(|error| Error::Platform(error.kind()))
     }
 }
 
@@ -159,13 +169,7 @@ impl Host for Android {
         Ok(saf::download_location(self.runtime, &location))
     }
 
-    fn started(&self, startup: &Startup) {
-        if let Err(error) = daily::update(
-            self.runtime,
-            startup.request_news,
-            startup.request_news_time,
-        ) {
-            log::error!("{error}");
-        }
+    fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
+        Some(Arc::new(DailyJob(self.runtime)))
     }
 }

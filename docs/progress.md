@@ -599,3 +599,54 @@ One entry per commit, newest last.
   starts in the foreground; HEIC and AVIF decode through the platform decoder;
   the tag dictionary refreshes once a day and a changed checksum replaces it;
   the daily event check runs at the scheduled local time.
+- N2 slice 14: one set of services per process and the wiring the slices left
+  open. Roadmap step: N2 platform adapters. `apps/ehviewer` gains
+  `services::process`: `Process::services(start)` starts the services once,
+  makes concurrent callers wait, returns the same `Arc<Services>` to every
+  caller and keeps a failed start as the typed `Error`; `process()` is the
+  holder of the running application. The activity bootstrap (`Shell`), the
+  download service attachment and the daily check worker use it. The worker's
+  native entry moved from `apps/ehviewer/src/background` to
+  `apps/ehviewer/src/daily_check_worker`; it no longer builds its own settings
+  handle, database writer and `Data` but takes the services of the process,
+  starting them with `Services::start_for_job` (the same start without the
+  schedule, because the job exists) when the scheduler started the process
+  without an activity. One owner computes the daily schedule:
+  `ehviewer_data::dawn::Schedule::plan(time_of_day, &dyn Clock)` with
+  `OutOfDay` and `PERIOD`, which resolves the local time with
+  `Clock::local_to_epoch`; `services::DailyCheck` and
+  `ehviewer_android::daily::{Schedule, OutOfDay, PERIOD, UpdateError}` are
+  deleted, and their tests (local time, spring gap, autumn overlap, partial
+  seconds, out-of-day) moved to `ehviewer-data`. `daily::update` now takes
+  `Option<&Schedule>`; `ehviewer-android` depends on `ehviewer-data`.
+  `Host::started` is replaced by `Host::daily_scheduler` (the `DailyScheduler`
+  port, `Android` over `WorkManager`); `Services::start` schedules from the
+  settings, and `Services::request_news(enabled, time_of_day)` is the call the
+  settings screen makes: it validates the time, stores `request_news` and
+  `request_news_time` and reschedules or cancels the job.
+  `Services::daily_check` is removed. Shortcuts: `Entries::apply_shortcuts`
+  takes the waiting `Entry::Shortcut` values and passes their download commands
+  to a function; on Android `entry::apply_shortcuts` hands them to
+  `service::controller()` (new), the controller of the download service, after
+  every delivered intent and once the services are up, so the commands run on
+  the process's download manager without a screen. `docs/roadmap.md` describes
+  the current workspace and the N2 status (done: files and SAF, HTTP transport,
+  cookies, notifications, background work; open: the `WebView` sign-in page,
+  the device runs, the screen wiring). Run twice in the main tree: every gate
+  and lane of the README "Checks", 1987 tests; coverage 363/363 sources at 95%
+  or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
+  armeabi-v7a APKs, device runs. A device run must check: with the process
+  killed, the worker starts the process, starts the services without an
+  activity, runs the check and posts the notice, and the job is not enqueued
+  again by that start (`dumpsys jobscheduler` shows the same job and next run
+  time); an activity opened afterwards in that process shows the same services
+  (one download list, one cookie store); a job run while the activity is open
+  does not start a second set; the job is enqueued by the first activity start
+  with `request_news` on and cancelled with it off; the first run falls at the
+  configured local time, also across a daylight-saving change; a shortcut with
+  the application stopped starts the main activity, whose start applies the
+  command once, and with the application running starts or stops every download
+  through the foreground service without a screen change, also in a process the
+  worker started; stop all with no download running starts and ends the service
+  without a crash; the startup daily check and the worker do not post the same
+  notice twice.

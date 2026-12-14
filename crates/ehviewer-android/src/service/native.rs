@@ -57,6 +57,12 @@ impl Downloads for Service {
 
 static CONTROLLER: OnceLock<Arc<AndroidController>> = OnceLock::new();
 
+/// The installed controller, or `None` before [`install`].
+#[must_use]
+pub fn controller() -> Option<&'static Arc<AndroidController>> {
+    CONTROLLER.get()
+}
+
 /// Registers the native methods of the `DownloadService` class and returns
 /// the controller of `service`; later calls return the installed controller.
 ///

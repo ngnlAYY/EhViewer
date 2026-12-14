@@ -29,7 +29,9 @@
 //! - `background`: the tasks that run after the services are returned.
 //! - `zone`: the host's time zone.
 //! - `location`: the download location the settings name.
-//! - `daily`: the schedule of the daily event check as data.
+//! - `daily`: [`DailyScheduler`], the platform's scheduler of the daily event
+//!   check.
+//! - `process`: [`Process`], the one set of services of the process.
 //! - `loaders`: the factory of the reader's page loaders.
 
 #[cfg(target_os = "android")]
@@ -44,6 +46,7 @@ mod error;
 pub mod layout;
 pub mod loaders;
 pub mod location;
+pub mod process;
 pub mod repair;
 pub mod session;
 pub mod startup;
@@ -72,16 +75,19 @@ use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
 
 pub use background::Progress;
-pub use daily::DailyCheck;
+pub use daily::DailyScheduler;
 pub use desktop::Desktop;
 pub use environment::{Environment, Package};
 pub use error::Error;
 pub use layout::Layout;
 pub use loaders::Loaders;
 pub use location::Target;
+pub use process::{Process, process};
 pub use session::Identity;
 pub use startup::Startup;
 pub use tags::TagDatabase;
+
+use startup::{REQUEST_NEWS, REQUEST_NEWS_TIME};
 
 /// The most bytes the thumbnail cache holds.
 const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
@@ -124,9 +130,10 @@ pub trait Host {
         Ok(())
     }
 
-    /// Called once the services started, with the settings they read; a
-    /// platform that runs background work schedules it here.
-    fn started(&self, _startup: &Startup) {}
+    /// The platform's scheduler of the daily event check, when it has one.
+    fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
+        None
+    }
 }
 
 /// The running application's services; the UI layer holds one.
@@ -143,8 +150,6 @@ pub struct Services {
     pub loaders: Loaders,
     /// The settings read while starting.
     pub startup: Startup,
-    /// The daily event check to schedule; `None` while it is off.
-    pub daily_check: Option<DailyCheck>,
     /// The files the services opened.
     pub layout: Layout,
     /// The settings file every part of the application shares.
@@ -155,6 +160,7 @@ pub struct Services {
     pub thumbs: Arc<DiskCache>,
     /// The clock in the time zone of the device.
     pub clock: Arc<dyn Clock>,
+    scheduler: Option<Arc<dyn DailyScheduler>>,
     progress: Arc<Progress>,
     background: std::sync::Mutex<Option<JoinHandle<()>>>,
     runtime: Option<Runtime>,
@@ -170,11 +176,25 @@ impl Services {
     /// be built, a database that cannot be opened or migrated, a download
     /// location or cache directory that cannot be reached, or a download list
     /// that cannot be restored.
+    pub fn start(host: &dyn Host) -> Result<Self, Error> {
+        Self::start_with(host, true)
+    }
+
+    /// Starts the services on `host` in a process the platform started for a
+    /// background job: the job exists, so the daily check is not scheduled
+    /// again. Otherwise like [`Services::start`].
+    ///
+    /// # Errors
+    /// The same as [`Services::start`].
+    pub fn start_for_job(host: &dyn Host) -> Result<Self, Error> {
+        Self::start_with(host, false)
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "the start order is one sequence of dependent steps"
     )]
-    pub fn start(host: &dyn Host) -> Result<Self, Error> {
+    fn start_with(host: &dyn Host, schedule_daily_check: bool) -> Result<Self, Error> {
         let environment = host.environment();
         let layout = Layout::of(environment);
         layout.create()?;
@@ -212,7 +232,7 @@ impl Services {
             settings.clone(),
             Arc::clone(&clock),
         ));
-        let daily_check = DailyCheck::plan(&startup, &*clock)?;
+        let daily_check = daily::plan(startup.request_news, startup.request_news_time, &*clock)?;
 
         let target = Target::from_preferences(&preferences, &environment.downloads)?;
         let location = host
@@ -278,7 +298,12 @@ impl Services {
             layout: layout.clone(),
             progress: Arc::clone(&progress),
         }));
-        host.started(&startup);
+        let scheduler = host.daily_scheduler();
+        if let (true, Some(scheduler)) = (schedule_daily_check, &scheduler)
+            && let Err(error) = scheduler.schedule(daily_check.as_ref())
+        {
+            log::error!("daily check job: {error}");
+        }
         Ok(Self {
             engine,
             data,
@@ -286,12 +311,12 @@ impl Services {
             downloads,
             loaders,
             startup,
-            daily_check,
             layout,
             settings,
             tags,
             thumbs,
             clock,
+            scheduler,
             progress,
             background: std::sync::Mutex::new(Some(background)),
             runtime: Some(runtime),
@@ -335,6 +360,28 @@ impl Services {
             .take();
         if let (Some(task), Some(runtime)) = (task, &self.runtime) {
             let _ = runtime.block_on(task);
+        }
+    }
+
+    /// Stores whether the daily event check runs and at which local time of
+    /// day (seconds after midnight), and makes the platform's job match: with
+    /// `enabled` the unique periodic job is replaced and first runs at the
+    /// next `time_of_day`, without it the job is cancelled. The settings screen
+    /// calls this when either setting changes.
+    ///
+    /// # Errors
+    /// [`Error::Setting`] for a time outside one day, [`Error::Settings`] when
+    /// the settings file cannot be written, [`Error::Platform`] when the
+    /// scheduler refuses; the settings are stored then.
+    pub fn request_news(&self, enabled: bool, time_of_day: i32) -> Result<(), Error> {
+        let schedule = daily::plan(enabled, time_of_day, &*self.clock)?;
+        self.settings.change(|preferences| {
+            preferences.set(REQUEST_NEWS.to_owned(), Value::Boolean(enabled));
+            preferences.set(REQUEST_NEWS_TIME.to_owned(), Value::Integer(time_of_day));
+        })?;
+        match &self.scheduler {
+            Some(scheduler) => scheduler.schedule(schedule.as_ref()),
+            None => Ok(()),
         }
     }
 

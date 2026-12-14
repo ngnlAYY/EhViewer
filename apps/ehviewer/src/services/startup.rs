@@ -12,8 +12,8 @@ const PRELOAD_IMAGE: &str = "preload_image_2";
 const HARDWARE_BITMAP_THRESHOLD: &str = "hardware_bitmap_threshold";
 const CROP_BORDERS: &str = "crop_borders";
 const SHOW_JAPANESE_TITLE: &str = "show_jpn_title";
-const REQUEST_NEWS: &str = "request_news";
-const REQUEST_NEWS_TIME: &str = "request_news_time";
+pub(super) const REQUEST_NEWS: &str = "request_news";
+pub(super) const REQUEST_NEWS_TIME: &str = "request_news_time";
 const SAVE_CRASH_LOG: &str = "save_crash_log";
 const MEDIA_SCAN: &str = "media_scan";
 

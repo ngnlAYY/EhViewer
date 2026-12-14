@@ -1,62 +1,38 @@
-//! The schedule of the daily event check, as data.
-
-use std::time::Duration;
+//! The daily event check as a job the platform scheduler runs.
 
 use ehviewer_data::clock::Clock;
+use ehviewer_data::dawn::Schedule;
 
 use super::Error;
-use super::startup::Startup;
+use super::startup::REQUEST_NEWS_TIME;
 
-/// The name of the unique periodic job.
-pub const WORK_NAME: &str = "DailyCheckWork";
-
-const SECONDS_PER_DAY: i64 = 86_400;
-const MILLIS_PER_DAY: i64 = SECONDS_PER_DAY * 1000;
-
-/// A periodic job that runs the daily check. Enqueuing it replaces a job of
-/// the same name; the scheduler runs it only while the network is connected.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct DailyCheck {
-    /// The time until the first run: the next occurrence of the configured
-    /// local time of day, today when it has not passed.
-    pub initial_delay: Duration,
-    /// The time between runs.
-    pub period: Duration,
-}
-
-impl DailyCheck {
-    /// The job `startup` asks for at the time of `clock`, whose local time
-    /// of day is the one the setting names; `None` while the check is off.
-    ///
-    /// The configured time is resolved on the local date of today, so a
-    /// change of the clocks between now and then moves the delay with it.
+/// The platform's scheduler of the daily check: one unique periodic job.
+pub trait DailyScheduler: Send + Sync {
+    /// Makes the job match `schedule`: with a schedule, the job replaces any
+    /// existing one; without it, the job is cancelled.
     ///
     /// # Errors
-    /// [`Error::Setting`] for a time of day outside one day.
-    pub fn plan(startup: &Startup, clock: &dyn Clock) -> Result<Option<Self>, Error> {
-        if !startup.request_news {
-            return Ok(None);
-        }
-        let time = i64::from(startup.request_news_time);
-        if !(0..SECONDS_PER_DAY).contains(&time) {
-            return Err(Error::Setting("request_news_time"));
-        }
-        let now = clock.now_millis();
-        let seconds = now.div_euclid(1000);
-        let local = seconds.saturating_add(i64::from(clock.utc_offset_seconds(seconds)));
-        let midnight = local.div_euclid(SECONDS_PER_DAY) * SECONDS_PER_DAY;
-        let mut delay = clock
-            .local_to_epoch(midnight + time)
-            .saturating_mul(1000)
-            .saturating_sub(now);
-        if delay < 0 {
-            delay += MILLIS_PER_DAY;
-        }
-        Ok(Some(Self {
-            initial_delay: Duration::from_secs((delay / 1000).unsigned_abs()),
-            period: Duration::from_secs(SECONDS_PER_DAY.unsigned_abs()),
-        }))
+    /// [`Error::Platform`] when the scheduler refuses; the existing job stays
+    /// then.
+    fn schedule(&self, schedule: Option<&Schedule>) -> Result<(), Error>;
+}
+
+/// The job the settings ask for at the time of `clock`: `None` while the
+/// check is off, else the schedule of `time_of_day` in local time.
+///
+/// # Errors
+/// [`Error::Setting`] for a time of day outside one day.
+pub(super) fn plan(
+    enabled: bool,
+    time_of_day: i32,
+    clock: &dyn Clock,
+) -> Result<Option<Schedule>, Error> {
+    if !enabled {
+        return Ok(None);
     }
+    Schedule::plan(time_of_day, clock)
+        .map(Some)
+        .map_err(|_| Error::Setting(REQUEST_NEWS_TIME))
 }
 
 #[cfg(test)]

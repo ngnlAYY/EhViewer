@@ -6,9 +6,9 @@
 //! process. The egui window is a diagnostic page plus one line that reports
 //! whether the services started; it holds no product screen.
 
-#[cfg(target_os = "android")]
-mod background;
 mod bootstrap;
+#[cfg(target_os = "android")]
+mod daily_check_worker;
 pub mod services;
 
 pub use bootstrap::run;

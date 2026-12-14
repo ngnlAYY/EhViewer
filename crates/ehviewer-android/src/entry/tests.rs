@@ -176,6 +176,22 @@ fn the_queue_keeps_the_newest_entries_in_order() {
     assert!(entries.take().is_empty());
 }
 
+#[test]
+fn shortcuts_start_their_commands_and_leave_the_other_entries() {
+    let entries = Entries::new();
+    let link = Entry::Shell(Intent::StartDownloadScene {
+        clear_download_service: false,
+    });
+    entries.push(Entry::Shortcut(Shortcut::StartAll));
+    entries.push(link.clone());
+    entries.push(Entry::Shortcut(Shortcut::StopAll));
+    let mut started = Vec::new();
+    entries.apply_shortcuts(|command| started.push(command));
+    assert_eq!(started, [Command::StartAll, Command::StopAll]);
+    assert_eq!(entries.take(), [link]);
+    entries.apply_shortcuts(|_| unreachable!("no shortcut waits"));
+}
+
 fn config() -> Config {
     Config {
         need_sign_in: false,

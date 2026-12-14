@@ -2,6 +2,10 @@
 
 use ehviewer_domain::daily::decide;
 
+mod schedule;
+
+pub use schedule::{OutOfDay, PERIOD, Schedule};
+
 use crate::data::Data;
 use crate::error::Error;
 

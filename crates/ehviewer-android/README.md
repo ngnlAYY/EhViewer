@@ -63,14 +63,18 @@ Android platform adapters. The modules that call the platform are
   shared image by, read from a `file` URI through a file store and from any
   other URI through a content store. `Entries` holds the entries that wait for
   the screens, four at most with the oldest dropped first, and `take` hands them
-  over. A `content` archive is read with the access its intent grants; no
+  over. `apply_shortcuts` takes the waiting shortcuts instead and passes the
+  download command of each to a function, so a shortcut never reaches a screen. A `content` archive is read with the access its intent grants; no
   persistable grant is taken. On Android, `install` registers the native
   `received(Intent)` of the Java classes `BootstrapActivity` and
   `ShortcutsActivity`, queues the intent the main activity holds, and returns the
   queue (`entries` returns it later). `BootstrapActivity` passes its launch
   intent (not a restored activity's) and every new intent; `ShortcutsActivity`
   passes its intent and finishes, and starts the main activity with the same
-  action when Rust has no queue yet.
+  action when Rust has no queue yet. After every intent, and when the
+  application calls `apply_shortcuts` once its services are up, the waiting
+  shortcuts start their commands through the controller of the download
+  service (`service::controller`); without a controller they keep waiting.
 - `documents`: `DocumentStore`, the documents of one platform store
   (children, create, rename, delete, reader, writer), with `FileStore` over
   plain paths. `DocumentDirectory` is the spider's `Directory` over one
@@ -105,10 +109,9 @@ Android platform adapters. The modules that call the platform are
   its download manager `Location`.
 
 - `daily`: the daily check of the event pane as background work. The rules
-  build on every target and run in host tests. `Schedule::plan` is the
-  periodic job: one run per 24 hours, first at the next local `time_of_day`
-  (seconds after midnight, the zone offset taken at the target instant, the
-  delay in whole seconds), `OutOfDay` for a time outside one day. `run` runs
+  build on every target and run in host tests. The periodic job is
+  `ehviewer_data::dawn::Schedule`, which `ehviewer-data` plans from its clock.
+  `run` runs
   one check through a `Notifier` and maps it to an `Outcome`: a check that
   fails or a pane the platform cannot read is `Retry`, no pane or a posted
   notice is `Success`, and a notice that cannot be posted is logged and
@@ -116,9 +119,9 @@ Android platform adapters. The modules that call the platform are
   pane's text and its first link; the notification is on channel
   `CHANNEL_ID` (low importance), id `NOTIFICATION_ID`, closes when tapped,
   shows the whole text and opens the link as a view intent. On Android,
-  `update(runtime, enabled, time_of_day)` enqueues the unique periodic job
-  `WORK_NAME` through `WorkManager` with the network-connected constraint,
-  replacing an existing job, or cancels it; `Notifications` is the
+  `update(runtime, schedule)` enqueues the unique periodic job
+  `WORK_NAME` of a schedule through `WorkManager` with the network-connected
+  constraint, replacing an existing job, or cancels it without one; `Notifications` is the
   `Notifier` over `HtmlCompat` (the markup becomes a text with its link
   spans), `NotificationManagerCompat` and `PendingIntentCompat`. The Java
   class `DailyCheckWorker` loads the library and calls the native method
@@ -170,7 +173,7 @@ language).
 
 ## Dependencies
 
-`ehviewer-domain`, `ehviewer-download`, `ehviewer-net`, `ehviewer-reader`,
+`ehviewer-data`, `ehviewer-domain`, `ehviewer-download`, `ehviewer-net`, `ehviewer-reader`,
 `ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
 on every target;
 on Android also `egui`, `winit` (vendored, `android-game-activity`),

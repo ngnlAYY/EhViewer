@@ -1,61 +1,27 @@
 //! The unique periodic job through `WorkManager`.
 
-use std::fmt;
-use std::time::SystemTime;
-
-use jni::errors::Error as JniError;
+use ehviewer_data::dawn::Schedule;
 use jni::objects::JObject;
 use jni::sys::jlong;
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::schedule::{OutOfDay, Schedule, WORK_NAME};
 use crate::runtime::{Error, Runtime};
+
+/// The name of the unique periodic job.
+pub const WORK_NAME: &str = "DailyCheckWork";
 
 /// The Java class of the worker, which calls the native method the
 /// application exports.
 pub const WORKER_CLASS: &str = "moe.tarsin.ehviewer.rust.prototype.DailyCheckWorker";
 
-/// Why the job could not be updated.
-#[derive(Debug)]
-pub enum UpdateError {
-    /// The configured time of day is outside one day.
-    Time(OutOfDay),
-    /// A platform call failed.
-    Platform(Error),
-}
-
-impl fmt::Display for UpdateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Time(error) => write!(f, "daily check time: {error}"),
-            Self::Platform(error) => write!(f, "daily check job: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for UpdateError {}
-
-impl From<JniError> for UpdateError {
-    fn from(error: JniError) -> Self {
-        Self::Platform(Error::from(error))
-    }
-}
-
-impl From<Error> for UpdateError {
-    fn from(error: Error) -> Self {
-        Self::Platform(error)
-    }
-}
-
-/// Makes the scheduler's job match the settings: with `enabled`, the unique
+/// Makes the scheduler's job match `schedule`: with a schedule, the unique
 /// periodic job named [`WORK_NAME`] replaces any existing one, runs while the
-/// network is connected and first runs at the next `time_of_day` (seconds
-/// after local midnight); without it, the job is cancelled.
+/// network is connected, first after the schedule's initial delay and then
+/// every period; without one, the job is cancelled.
 ///
 /// # Errors
-/// [`UpdateError`] for a time outside one day or a failed platform call; the
-/// existing job stays then.
-pub fn update(runtime: &Runtime, enabled: bool, time_of_day: i32) -> Result<(), UpdateError> {
+/// [`Error`] for a failed platform call; the existing job stays then.
+pub fn update(runtime: &Runtime, schedule: Option<&Schedule>) -> Result<(), Error> {
     runtime.with_env(|env, context| {
         let class = runtime.load_class(env, jni_str!("androidx.work.WorkManager"))?;
         let manager = env
@@ -67,9 +33,8 @@ pub fn update(runtime: &Runtime, enabled: bool, time_of_day: i32) -> Result<(), 
             )?
             .l()?;
         let name = env.new_string(WORK_NAME)?;
-        if enabled {
-            let schedule = plan(env, time_of_day)?;
-            let request = request(env, runtime, &schedule)?;
+        if let Some(schedule) = schedule {
+            let request = request(env, runtime, schedule)?;
             let class =
                 runtime.load_class(env, jni_str!("androidx.work.ExistingPeriodicWorkPolicy"))?;
             let policy = env
@@ -101,51 +66,13 @@ pub fn update(runtime: &Runtime, enabled: bool, time_of_day: i32) -> Result<(), 
     })
 }
 
-/// The schedule for `time_of_day` now, in the default time zone.
-fn plan(env: &mut Env<'_>, time_of_day: i32) -> Result<Schedule, UpdateError> {
-    let now = i64::try_from(
-        SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis()),
-    )
-    .unwrap_or(i64::MAX);
-    let zone = env
-        .call_static_method(
-            jni_str!("java/util/TimeZone"),
-            jni_str!("getDefault"),
-            jni_sig!(() -> java.util.TimeZone),
-            &[],
-        )?
-        .l()?;
-    let mut failure = None;
-    let schedule = Schedule::plan(time_of_day, now, |instant| {
-        let offset = env
-            .call_method(
-                &zone,
-                jni_str!("getOffset"),
-                jni_sig!((instant: jlong) -> jint),
-                &[JValue::Long(instant)],
-            )
-            .and_then(jni::JValueOwned::i);
-        offset.map_or_else(
-            |error| {
-                failure = Some(error);
-                0
-            },
-            |millis| millis / 1000,
-        )
-    })
-    .map_err(UpdateError::Time)?;
-    failure.map_or(Ok(schedule), |error| Err(error.into()))
-}
-
 /// The periodic work request of `schedule`: the worker class, the period, the
 /// initial delay and the requirement of a connected network.
 fn request<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
     schedule: &Schedule,
-) -> Result<JObject<'local>, UpdateError> {
+) -> Result<JObject<'local>, Error> {
     let seconds = env
         .get_static_field(
             jni_str!("java/util/concurrent/TimeUnit"),

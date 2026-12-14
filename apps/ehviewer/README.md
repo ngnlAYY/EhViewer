@@ -10,14 +10,14 @@ no product or business rule lives here.
 
 ## Modules
 
-- `services`: `Services::start(&dyn Host)` builds the application's services
-  once per process, independent of the UI toolkit, and returns the `Services`
-  value the UI layer uses: the `Engine`, the `Data` services, the spider
+- `services`: `Services::start(&dyn Host)` builds the application's services,
+  independent of the UI toolkit, and returns the `Services` value the UI layer
+  uses; `process()` is the one set per process (below). The value holds: the `Engine`, the `Data` services, the spider
   `Registry`, the download `Manager` (with its `Library`), the reader
   `Loaders`, the thumbnail `DiskCache` (80 MiB, `cache/thumb`), the
   `TagDatabase`, the shared settings handle (`SharedPreferences`), the
-  settings read at startup (`Startup`) and the schedule of the daily event
-  check (`DailyCheck`). A step that fails is a typed `services::Error` whose
+  settings read at startup (`Startup`) and the platform's scheduler of the daily
+  event check. A step that fails is a typed `services::Error` whose
   text carries no paths, values or cookies.
   - Before `start` returns, in order: the directories and the database file;
     the crash reporter and the panic hook; the settings file with its repairs
@@ -27,7 +27,7 @@ no product or business rule lives here.
     default orientation is removed); the startup settings and the log switch
     (`save_crash_log`); the background runtime; the transport and engine
     (routed through `Environment::routes`); the `EhDatabase` writer; the data
-    services; the local-time daily plan; the download location and the library
+    services; the daily plan in local time; the download location and the library
     (restoring the download list); the registry; the queue, with
     `Host::attach_downloads`; the loaders, with `Host::platform_decoder`; the
     thumbnail cache; the tag database.
@@ -73,11 +73,23 @@ no product or business rule lives here.
     through the Storage Access Framework, installs the download service with
     the `Manager`, and gives the reader the platform decoder for the device's
     API level.
-  - `Host::started` runs once the services started, with the settings they
-    read; `Android` schedules the daily event check there: with
-    `request_news` the unique periodic job runs at `request_news_time` (local
-    time of day, seconds) while the network is connected, without it the job
-    is cancelled.
+  - `DailyScheduler` is the platform's scheduler of the daily event check
+    (`Host::daily_scheduler`, `Android` only): one unique periodic job that
+    runs at the configured local time of day (`ehviewer_data::dawn::Schedule`,
+    daylight saving included) while the network is connected, replaced by a new
+    schedule and cancelled by none. `Services::start` schedules it from
+    `request_news` and `request_news_time` before it returns;
+    `Services::start_for_job` is the start in a process the scheduler started
+    for the job, which does not schedule it again.
+    `Services::request_news(enabled, time_of_day)` is the call the settings
+    screen makes when either setting changes: it validates the time (`Error::Setting`
+    outside one day), stores both settings and reschedules or cancels the job.
+  - `process`: `Process` holds the services of one process. `services(start)`
+    runs `start` for the first caller, makes concurrent callers wait, and
+    returns the same `Arc<Services>` to every caller; a failed start stays the
+    typed `Error` every caller gets as a reference. `process()` is the
+    holder of the running application: the activity bootstrap, the download
+    service attachment (inside `start`) and the daily check worker all use it.
   - `Layout` is `databases/eh.db`,
     `files/datastore/<application id>_preferences.preferences_pb`,
     `cache/image_cache`, `cache/spider_info_v2_1`, `cache/thumb`,
@@ -91,19 +103,23 @@ no product or business rule lives here.
   (`ehviewer_text_input::ime::OneShotRuntime`) and composes
   `ehviewer_ui::diagnostics::NativeApp`. On Android it injects
   `ehviewer_android::AndroidIme` through the `ImeProbe` port. `Shell` adapts
-  `NativeApp` to `eframe::App`, starts the services and shows one line that
-  says whether they started.
+  `NativeApp` to `eframe::App`, takes the services of the process (starting
+  them when no one did) and shows one line that says whether they started.
 - `bootstrap::android`: `android_main`, the `GameActivity` entry (Android only).
   Before the UI starts it installs the JNI runtime and initializes the platform
-  TLS trust of `ehviewer_android`.
-- `background` (Android only): the native method `DailyCheckWorker.run(Context)`
-  that the job scheduler's worker calls, possibly in a process with no
-  activity. It installs the JNI runtime from the context and the platform TLS
-  trust, builds the settings file, cookie store, transport, database and
-  `Data` it needs (not the download queue, and it leaves the scratch
-  directory alone), runs `Data::check_dawn` with the `WebView` session and posts
-  the notice through `ehviewer_android::daily`. The result is a success or a
-  retry request.
+  TLS trust of `ehviewer_android`. Shortcuts that arrived before the
+  services existed start their download commands once the services are up
+  (`ehviewer_android::entry::apply_shortcuts`); a shortcut that arrives later
+  does so as it is delivered, through the download service controller and
+  without a screen.
+- `daily_check_worker` (Android only): the native method
+  `DailyCheckWorker.run(Context)` that the job scheduler's worker calls,
+  possibly in a process with no activity. It installs the JNI runtime from the
+  context and the platform TLS trust, takes the services of the process
+  (`Services::start_for_job` when the worker started the process, with no
+  activity), runs `Data::check_dawn` on them with the `WebView` session and
+  posts the notice through `ehviewer_android::daily`. The result is a success
+  or a retry request.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 
 This is the only package that depends on eframe, winit's `GameActivity` backend,
@@ -115,7 +131,9 @@ Tests start the services on `Desktop` platforms in temporary directories: a firs
 start, a second start over the same state, restored downloads, a corrupt
 database, unusable settings and unreachable locations, each background step
 (repairs, session, tag refresh, trimming, `.nomedia`, scratch directories, the
-daily check) and the shared settings handle. The crash handler and the log
+daily check), the shared settings handle, the one set of services per process and
+the daily job a recording scheduler receives (at start, in a job's process, at a
+settings change). The crash handler and the log
 switch run in their own test process (`tests/crash.rs`). They make no network
 request: sites and the tag dataset are routed to loopback servers or a closed
 loopback port. `python3 -B scripts/build_native.py --abi arm64-v8a` builds this package

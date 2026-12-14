@@ -28,7 +28,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | --- | --- | --- |
 | [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, storage, preferences, database, net |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder | ui, text-input, http, reader, spider, storage, download |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder | ui, text-input, http, data, reader, spider, storage, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -39,7 +39,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-net](../crates/ehviewer-net/README.md) | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | domain |
 | [ehviewer-http](../crates/ehviewer-http/README.md) | HTTP transport: runs `ehviewer-net` request plans with cookies, default headers, timeouts and engine decisions | net |
 | [ehviewer-engine](../crates/ehviewer-engine/README.md) | Site operations: plan, send, decide, parse; typed pages or errors | domain, net, http |
-| [ehviewer-data](../crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, event notices | domain, net, engine, storage, preferences |
+| [ehviewer-data](../crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, event notices, the daily check's schedule | domain, net, engine, storage, preferences |
 | [ehviewer-spider](../crates/ehviewer-spider/README.md) | The per-gallery page fetcher: queue, workers, page tokens, image downloads, download directory and read cache | domain, net, http, engine |
 | [ehviewer-reader](../crates/ehviewer-reader/README.md) | Reader page loaders over the spider and over archives: page states, preload window, decoded-image cache, image decoding | domain, spider, archive, image, codec-limits |
 | [ehviewer-download](../crates/ehviewer-download/README.md) | The download manager: list and labels, queue states, concurrency, restore, listener events, notification and service decisions as data, CBZ archive and export | domain, net, engine, storage, preferences, spider, archive |
@@ -53,6 +53,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-text-input
       |                 +------------> ehviewer-http
+      |                 +------------> ehviewer-data
       |                 +------------> ehviewer-download
       |                 +------------> ehviewer-reader
       +--> ehviewer-ui
@@ -86,8 +87,10 @@ platform or storage crate, and wiring only in `apps/ehviewer`.
 
 `apps/ehviewer/src/services` is the one place that builds the application's
 services (see its [README](../apps/ehviewer/README.md)). `Services::start` runs
-once per process, before any screen, and returns one `Services` value that the
-UI layer holds; the egui bootstrap only reports whether it started. Everything
+once per process, before any screen, and returns one `Services` value; the
+process-wide holder (`process()`) hands the same `Services` to the activity
+bootstrap, the download service and the daily check worker, whichever starts
+the process, and the egui bootstrap only reports whether it started. Everything
 platform-specific enters through the `Host` port: the application directories,
 the cookie store (the `WebView` jar on Android, an in-memory jar on the host) and
 the download location (a document tree or path on Android, a directory on the
@@ -99,7 +102,10 @@ library and the loaders exist; the session restore, the tag dictionary refresh,
 the download metadata read, the trimming of the report directories, the
 scratch clean-up and the daily event check run in background tasks on the
 services' runtime. The host also supplies the time zone, the platform image
-decoder and the download service attachment, and the crash handler (panic hook
+decoder, the download service attachment and the scheduler of the daily
+check (`Services::request_news` reschedules or cancels its job when the
+settings change; `ehviewer-data` plans the day's schedule for the Android
+scheduler and the host alike), and the crash handler (panic hook
 and log switch) is installed by the services.
 
 ## Source layout rules

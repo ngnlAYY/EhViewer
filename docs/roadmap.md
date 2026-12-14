@@ -6,26 +6,46 @@ EhViewer Android application pixel for pixel; the contract and the source
 inventory are in [ui-parity.md](ui-parity.md). The original is the read-only
 reference at commit `11c2e80c3` (`parity/tools/original.py`).
 
-## Done
+## Current workspace
 
 One workspace ([architecture](architecture.md)) holds:
 
-- `ehviewer-domain`: rules and screen logic as typed state, action, view and
-  effect types.
-- `ehviewer-net`: URL shapes, requests, HTML/JSON parsing, cookies, HTTP
-  decisions.
-- `ehviewer-archive`, `ehviewer-image`, `ehviewer-codec-limits`: archives,
-  image algorithms, allocation limits.
-- `ehviewer-database`, `ehviewer-storage`, `ehviewer-preferences`: Room
-  schemas and SQLite access, DataStore files.
-- `ehviewer-signin`: sign-in reducer and layout. `ehviewer-text-input`: IME
-  transport and secure-text policy. `ehviewer-theme`: Material 3 colors,
-  dynamic and wallpaper color schemes, typography, shapes and motion.
-- `ehviewer-ui`, `ehviewer-android`, `apps/ehviewer`, `android/`: the
-  egui/`GameActivity` bootstrap, which shows a diagnostic page and the
-  sign-in artwork, and the debug APK packaging.
+- Rules and the site: `ehviewer-domain` (rules and screen logic as typed
+  state, action, view and effect types), `ehviewer-net` (URL shapes,
+  requests, HTML/JSON parsing, cookies, HTTP decisions), `ehviewer-http` (the
+  transport), `ehviewer-engine` (site operations) and `ehviewer-data` (the data
+  services around the engine, the daily check and its schedule).
+- Galleries and files: `ehviewer-spider` (the page fetcher and read cache),
+  `ehviewer-reader` (page loaders), `ehviewer-download` (the download manager
+  and the service decisions), `ehviewer-archive`, `ehviewer-image` and
+  `ehviewer-codec-limits` (archives, image algorithms, allocation limits).
+- State: `ehviewer-database`, `ehviewer-storage` and `ehviewer-preferences`
+  (Room schemas, SQLite access, DataStore files).
+- Interface pieces: `ehviewer-signin` (sign-in reducer and layout),
+  `ehviewer-text-input` (IME transport and secure-text policy),
+  `ehviewer-theme` (Material 3 colors, dynamic and wallpaper color schemes,
+  typography, shapes and motion) and `ehviewer-ui` (the diagnostic page and
+  the sign-in artwork).
+- `ehviewer-android`, the platform adapters: application directories and
+  device facts, platform TLS trust, the `WebView` cookie store, document
+  storage and the download location through the Storage Access Framework, the
+  foreground download service with its notifications, the daily check as
+  `WorkManager` work with its notification, the platform image decoder, and the
+  entry points (activity intents and app shortcuts).
+- `apps/ehviewer` composes them. At startup the application builds one set of
+  services per process (the activity, the download service and the daily check
+  worker share it), restores the session, refreshes the tag dictionary,
+  prepares the download list, cleans its directories and schedules the daily
+  check; the UI is the egui/`GameActivity` bootstrap, which shows a diagnostic
+  page, the sign-in artwork and whether the services started. No product screen
+  uses them yet.
+- `android/` packages the debug APK: the loader, the callback classes, the
+  download service, the daily check worker, the shortcuts activity and the
+  manifest.
 
-No screen uses these crates yet.
+Every adapter is tested on the host against fakes, temporary directories and
+loopback servers. No adapter has run on a device: the device runs are open
+([progress](progress.md) lists the checks per step).
 
 ## Next
 
@@ -35,6 +55,19 @@ No screen uses these crates yet.
 | N2 | Platform adapters: files and SAF, HTTP transport, cookies and WebView sign-in, notifications, background work | `EhEngine.kt`, `EhCookieStore`, `DownloadService` | Offline tests; device runs with fresh permission |
 | N3+ | Screens, one per step, in order: sign-in, lists, gallery detail, reader, downloads, favorites, history, settings | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original; owners at 95% |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |
+
+### N2 status
+
+| Item | State |
+| --- | --- |
+| Files and SAF | Done: `ehviewer-android::{documents, saf, location, records}` |
+| HTTP transport | Done: `ehviewer-http` with the platform TLS trust |
+| Cookies | Done: the `WebView` cookie store behind the cookie jar |
+| Notifications | Done: the download service's notifications and the daily check's notice |
+| Background work | Done: the foreground download service and the daily check job |
+| WebView sign-in page | Open: the page that signs in inside a `WebView` and hands its cookies to the jar |
+| Device runs | Open: every adapter above; a run needs fresh permission |
+| Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` call and the screens that consume the queued entries wait for N1 and N3+ |
 
 ## Rules
 

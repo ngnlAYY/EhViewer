@@ -49,6 +49,11 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `dawn`: `event_notice` (the monster event can be hidden), `check_dawn` (the
   daily news read for a signed-in account once per UTC day) and the last-seen
   day in the settings. Notices are returned as HTML for the caller to show.
+  `Schedule::plan` is the periodic job that runs the check: one run per 24
+  hours (`PERIOD`), first at the next local time of day (seconds after
+  midnight) of a `Clock`, whole seconds; the time is resolved on the local
+  date of today with `Clock::local_to_epoch`, so a change of the clocks moves
+  the delay. `OutOfDay` is a time outside one day.
 - `settings`: `Settings`, the typed accessors over the preferences file. An
   absent key reads as the setting's default and a value of another type is
   `Error::SettingType`.

@@ -1,33 +1,27 @@
-//! Background jobs the platform scheduler starts in the application process.
+//! The native entry of the daily check worker.
 //!
-//! The scheduler can start the process without an activity, so a job builds
-//! only what it needs from the application context: the settings file, the
-//! cookie store, the transport and the database, never the download queue or
-//! the scratch directory the running application owns.
+//! The scheduler can start the process without an activity, so the worker
+//! starts the process's services itself (see [`process`]); a process an
+//! activity started already has them.
 //!
 //! - `DailyCheckWorker.run`: the native method of the Java worker. It installs
 //!   the JNI runtime and the platform TLS trust when the process has none,
-//!   runs the daily event check with the `WebView` session and posts the
-//!   notice; its result tells the worker whether the scheduler retries.
+//!   runs the daily event check on the process's services with the `WebView`
+//!   session and posts the notice; its result tells the worker whether the
+//!   scheduler retries.
 
+use std::fmt;
 use std::sync::Arc;
 
 use ehviewer_android::daily::{self, Notifications, Outcome};
 use ehviewer_android::runtime::{self, Error, Runtime};
 use ehviewer_android::{cookies::WebViewCookies, trust};
-use ehviewer_data::Data;
-use ehviewer_data::clock::UtcClock;
-use ehviewer_database::schema::Database;
-use ehviewer_engine::Engine;
-use ehviewer_http::Config;
-use ehviewer_preferences::store::PreferencesFile;
-use ehviewer_storage::writer;
 use jni::objects::{JClass, JObject};
 use jni::{Env, native_method};
 use tokio::runtime::Builder;
 
 use crate::services::android::Android;
-use crate::services::{Error as ServicesError, Host, Layout, Startup};
+use crate::services::{Error as ServicesError, Services, process};
 
 /// The export of `DailyCheckWorker.run(Context)`; the symbol is the use.
 #[allow(
@@ -39,6 +33,23 @@ const RUN: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.prototype.DailyCheckWorker",
     static extern fn run(context: android.content.Context) -> boolean,
 };
+
+/// Why the daily check failed.
+enum Failure {
+    /// The process's services did not start.
+    Services(&'static ServicesError),
+    /// The check itself failed.
+    Check(ehviewer_data::Error),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Services(error) => write!(f, "services: {error}"),
+            Self::Check(error) => write!(f, "check: {error}"),
+        }
+    }
+}
 
 /// Runs the daily check for the worker and reports whether it succeeded.
 #[allow(
@@ -67,23 +78,19 @@ fn run<'local>(
     Ok(outcome == Outcome::Success)
 }
 
-/// The daily check over data services built for this run.
-async fn check(runtime: &'static Runtime) -> Result<Option<String>, ServicesError> {
-    let host = Android::installed()?;
-    let environment = host.environment();
-    let layout = Layout::of(environment);
-    layout.create()?;
-    let preferences = PreferencesFile::new(&layout.settings);
-    let startup = Startup::from_preferences(&preferences.read()?)?;
-    let mut config = Config::new(environment.chrome_version.clone());
-    config.desktop_site = startup.desktop_site;
-    let engine = Engine::new(config, host.cookies())?;
-    let data = Data::new(
-        engine,
-        writer::open(&layout.database, Database::Eh, &environment.database)?,
-        preferences,
-        Arc::new(UtcClock),
-    );
+/// The daily check on the services of the process, started for the job when
+/// the process has none.
+async fn check(runtime: &'static Runtime) -> Result<Option<String>, Failure> {
+    let services: &Arc<Services> = process()
+        .services(|| {
+            let host = Android::installed()?;
+            Services::start_for_job(&host)
+        })
+        .map_err(Failure::Services)?;
     let signed_in = WebViewCookies::new(runtime).jar().has_signed_in();
-    Ok(data.check_dawn(signed_in).await?)
+    services
+        .data
+        .check_dawn(signed_in)
+        .await
+        .map_err(Failure::Check)
 }

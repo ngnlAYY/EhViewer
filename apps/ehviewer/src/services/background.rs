@@ -19,13 +19,13 @@ use tokio::task::JoinSet;
 
 use super::cleanup::{REPORTS_KEPT, keep_no_media, trim_directory};
 use super::session::{Identity, restore};
+use super::startup::REQUEST_NEWS;
 use super::stored::boolean;
 use super::tags::TagDatabase;
 use super::{Error, Layout};
 
 const DOWNLOAD_FILTER_MODE: &str = "download_filter_mode";
 const MEDIA_SCAN: &str = "media_scan";
-const REQUEST_NEWS: &str = "request_news";
 
 /// What the background tasks report to the rest of the application.
 #[derive(Debug, Default)]

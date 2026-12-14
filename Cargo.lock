@@ -1304,6 +1304,7 @@ name = "ehviewer-android"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "ehviewer-data",
  "ehviewer-database",
  "ehviewer-domain",
  "ehviewer-download",

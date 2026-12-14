@@ -45,7 +45,7 @@ pub use permission::{FIRST_RUNTIME_SDK, POST_NOTIFICATIONS, Requirement, require
 pub use text::{Argument, Name, Resources, Unit, render};
 
 #[cfg(target_os = "android")]
-pub use native::{AndroidController, install};
+pub use native::{AndroidController, controller, install};
 #[cfg(target_os = "android")]
 pub use system::System;
 

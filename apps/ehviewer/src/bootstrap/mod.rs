@@ -5,24 +5,31 @@ mod android;
 #[cfg(target_os = "android")]
 pub(crate) use android::init_logging;
 
+use std::sync::Arc;
+
 use eframe::egui;
 use ehviewer_ui::diagnostics::NativeApp;
 
-use crate::services::{Error, Host, Services};
+use crate::services::{Error, Services, process};
 
-/// eframe adapter; presentation stays in `ehviewer-ui`. It holds the services
-/// for the life of the window.
+/// eframe adapter; presentation stays in `ehviewer-ui`. It holds the
+/// services of the process for the life of the window.
 struct Shell {
     app: NativeApp,
-    services: Result<Services, Error>,
+    services: Result<Arc<Services>, &'static Error>,
 }
 
 impl Shell {
-    fn new(app: NativeApp, host: Result<impl Host, Error>) -> Self {
-        Self {
-            app,
-            services: host.and_then(|host| Services::start(&host)),
+    /// The shell over the services of the process, which `start` builds when
+    /// no one did.
+    fn new(app: NativeApp, start: impl FnOnce() -> Result<Services, Error>) -> Self {
+        let services = process().services(start).map(Arc::clone);
+        #[cfg(target_os = "android")]
+        if services.is_ok() {
+            // Shortcuts that arrived before the download service existed.
+            ehviewer_android::entry::apply_shortcuts();
         }
+        Self { app, services }
     }
 
     fn status(&self) -> String {
@@ -86,7 +93,6 @@ pub fn run(options: eframe::NativeOptions) -> eframe::Result {
         Box::new(move |context| {
             #[cfg(target_os = "android")]
             {
-                let host = crate::services::android::Android::installed();
                 let app = match bridge {
                     Some(bridge) => {
                         bridge.attach(context.egui_ctx.clone());
@@ -94,15 +100,18 @@ pub fn run(options: eframe::NativeOptions) -> eframe::Result {
                     }
                     None => NativeApp::default(),
                 };
-                Ok(Box::new(Shell::new(app, host)))
+                Ok(Box::new(Shell::new(app, || {
+                    let host = crate::services::android::Android::installed()?;
+                    Services::start(&host)
+                })))
             }
             #[cfg(not(target_os = "android"))]
             {
                 let _ = context;
-                Ok(Box::new(Shell::new(
-                    NativeApp::default(),
-                    crate::services::Desktop::per_user(),
-                )))
+                Ok(Box::new(Shell::new(NativeApp::default(), || {
+                    let host = crate::services::Desktop::per_user()?;
+                    Services::start(&host)
+                })))
             }
         }),
     )

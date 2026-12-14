@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "build/coverage/coverage.json"
 MINIMUM = 95
 EXEMPT = {
-    "apps/ehviewer/src/background/mod.rs": "the native method of the DailyCheckWorker class over JNI, device only",
+    "apps/ehviewer/src/daily_check_worker/mod.rs": "the native method of the DailyCheckWorker class over JNI, device only",
     "apps/ehviewer/src/bootstrap/android.rs": "the GameActivity entry and the logcat logger, device only",
     "apps/ehviewer/src/bootstrap/mod.rs": "starts eframe and the platform event loop",
     "apps/ehviewer/src/main.rs": "desktop process entry point",

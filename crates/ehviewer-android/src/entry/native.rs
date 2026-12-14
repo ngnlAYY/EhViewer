@@ -10,6 +10,7 @@ use jni::{Env, NativeMethod, jni_str, native_method};
 use super::read::received;
 use super::{Entries, Entry};
 use crate::runtime::{Error, Runtime};
+use crate::service;
 
 const MAIN_RECEIVED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.prototype.BootstrapActivity",
@@ -93,10 +94,21 @@ fn launch(env: &mut Env<'_>, runtime: &Runtime, entries: &Entries) -> Result<(),
 
 fn deliver(env: &mut Env<'_>, intent: &JObject<'_>, entries: &Entries) -> Result<bool, Error> {
     let entry: Option<Entry> = received(env, intent)?.entry();
-    Ok(entry.is_some_and(|entry| {
+    let delivered = entry.is_some_and(|entry| {
         entries.push(entry);
         true
-    }))
+    });
+    apply_shortcuts();
+    Ok(delivered)
+}
+
+/// Starts the download commands of the shortcuts that wait, through the
+/// download service's controller. Without a controller the shortcuts keep
+/// waiting: the application calls this again once its services are up.
+pub fn apply_shortcuts() {
+    if let (Some(entries), Some(controller)) = (ENTRIES.get(), service::controller()) {
+        entries.apply_shortcuts(|command| controller.start(command));
+    }
 }
 
 #[allow(

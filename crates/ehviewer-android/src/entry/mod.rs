@@ -9,7 +9,8 @@
 //!   turn them into an [`Entry`].
 //! - `links`: [`SiteLinks`], the site URL grammars the shell reads.
 //! - `shortcut`: [`Shortcut`], the actions of the app shortcuts.
-//! - `queue`: [`Entries`], the entries that wait for the screens.
+//! - `queue`: [`Entries`], the entries that wait for the screens, and the
+//!   shortcuts among them that start their download commands.
 //! - `image`: [`image_hash`], the fingerprint of a shared image.
 //! - `read` and `native` reach the platform through JNI: the Java classes
 //!   `BootstrapActivity` and `ShortcutsActivity` only forward their intents
@@ -20,6 +21,10 @@
 //! activity's intent. A shortcut starts `ShortcutsActivity`, which hands its
 //! intent to Rust and finishes; when Rust is not running yet, it starts the
 //! main activity with the same action instead.
+//!
+//! **Shortcuts.** A shortcut entry opens no screen: its download command goes
+//! to the controller of the download service as soon as one exists
+//! ([`apply_shortcuts`](Entries::apply_shortcuts)).
 //!
 //! **Archives.** A `file` or `content` view intent opens in the reader by the
 //! path or the URI text. The read access of a `content` URI is the one the
@@ -45,7 +50,7 @@ pub use received::{Data, Received};
 pub use shortcut::Shortcut;
 
 #[cfg(target_os = "android")]
-pub use native::{entries, install};
+pub use native::{apply_shortcuts, entries, install};
 
 /// What an intent asks the application to do.
 #[derive(Clone, Debug, Eq, PartialEq)]
