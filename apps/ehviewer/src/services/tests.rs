@@ -693,3 +693,113 @@ fn the_updater_checks_the_host_endpoint_and_stores_the_check_in_the_shared_setti
         layout(root.path()).temp.join("update.apk")
     );
 }
+
+/// A desktop platform whose effects are a recorder.
+struct Effecting {
+    desktop: Desktop,
+    recorder: Mutex<Option<Arc<ehviewer_effects::recorder::Recorder>>>,
+}
+
+impl Host for Effecting {
+    fn environment(&self) -> &super::Environment {
+        self.desktop.environment()
+    }
+
+    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
+        self.desktop.cookies()
+    }
+
+    fn identity(&self) -> Arc<dyn super::Identity> {
+        self.desktop.identity()
+    }
+
+    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
+        self.desktop.zone()
+    }
+
+    fn download_location(
+        &self,
+        target: &super::Target,
+    ) -> std::io::Result<Arc<dyn ehviewer_download::Location>> {
+        self.desktop.download_location(target)
+    }
+
+    fn effects(
+        &self,
+        sink: ehviewer_effects::event::Sink,
+    ) -> Arc<dyn ehviewer_effects::port::Effects> {
+        let recorder = Arc::new(ehviewer_effects::recorder::Recorder::new(sink));
+        *self.recorder.lock().unwrap() = Some(Arc::clone(&recorder));
+        recorder
+    }
+}
+
+#[test]
+fn the_host_supplies_the_effects_and_their_answers_arrive_as_events() {
+    use ehviewer_effects::event::Event;
+    use ehviewer_effects::port::Outcome;
+    use ehviewer_effects::request::{Permission, Request};
+
+    let root = tempfile::tempdir().unwrap();
+    let host = Effecting {
+        desktop: desktop(root.path(), &closed_origin()),
+        recorder: Mutex::new(None),
+    };
+    let services = Services::start(&host).unwrap();
+    services.wait_for_background();
+    let recorder = host.recorder.lock().unwrap().clone().unwrap();
+    recorder.grant(Permission::Notifications);
+
+    let Ok(Outcome::Started(ticket)) = services
+        .effects
+        .perform(Request::RequestPermission(Permission::Notifications))
+    else {
+        panic!("the permission request waits for an answer");
+    };
+    let mut events = services.take_events().expect("the events of the services");
+    assert_eq!(
+        events.try_recv(),
+        Some(Event::PermissionAnswered {
+            ticket,
+            granted: true
+        })
+    );
+    assert!(services.take_events().is_none());
+    assert_eq!(
+        recorder.requests(),
+        vec![Request::RequestPermission(Permission::Notifications)]
+    );
+}
+
+#[test]
+fn the_desktop_host_opens_and_copies_only() {
+    use ehviewer_effects::port::{Error as EffectError, Outcome};
+    use ehviewer_effects::request::Request;
+
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    assert_eq!(
+        services.effects.perform(Request::OpenUrl(String::new())),
+        Ok(Outcome::Done)
+    );
+    assert_eq!(
+        services.effects.perform(Request::PickDirectory),
+        Err(EffectError::Unsupported)
+    );
+}
+
+#[test]
+fn a_host_without_effects_refuses_every_request() {
+    use ehviewer_effects::port::Error as EffectError;
+    use ehviewer_effects::request::Request;
+
+    let (sink, _events) = ehviewer_effects::event::channel();
+    let releases = Releases {
+        desktop: desktop(tempfile::tempdir().unwrap().path(), &closed_origin()),
+        api: String::new(),
+    };
+    assert_eq!(
+        releases.effects(sink).perform(Request::PickImage),
+        Err(EffectError::Unsupported)
+    );
+}

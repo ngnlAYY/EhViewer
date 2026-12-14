@@ -45,6 +45,9 @@ NETWORK_PERMISSIONS = {
     "android.permission.INTERNET",
 }
 INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"
+# The biometric prompt's permissions, merged from androidx.biometric.
+BIOMETRIC_PERMISSION = "android.permission.USE_BIOMETRIC"
+BIOMETRIC_PERMISSIONS = {BIOMETRIC_PERMISSION, "android.permission.USE_FINGERPRINT"}
 STORAGE_PERMISSION = "android.permission.WRITE_EXTERNAL_STORAGE"
 STORAGE_READ_PERMISSION = "android.permission.READ_EXTERNAL_STORAGE"
 STORAGE_MAX_SDK = "28"
@@ -332,7 +335,9 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
     for descriptor in descriptors:
         if descriptor.startswith(namespace) and not (
             descriptor == namespace + "BootstrapActivity;"
+            or descriptor == namespace + "AuthenticationResult;"
             or descriptor == namespace + "CookieCompletion;"
+            or descriptor == namespace + "EffectResult;"
             or descriptor == namespace + "DownloadService;"
             or descriptor == namespace + "DailyCheckWorker;"
             or descriptor == namespace + "ImageTarget;"
@@ -436,16 +441,18 @@ def verify_apk_metadata(metadata: str) -> None:
     required = (
         NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS | {STORAGE_PERMISSION, INSTALL_PERMISSION}
     )
-    if permissions - required - JOB_PERMISSIONS - {
+    if permissions - required - JOB_PERMISSIONS - BIOMETRIC_PERMISSIONS - {
         APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     }:
         raise ValueError(
-            "APK has permissions outside the network, download, install and job boundary"
+            "APK has permissions outside the network, download, install, biometric and job boundary"
         )
     if not DOWNLOAD_PERMISSIONS <= permissions:
         raise ValueError("APK lacks a permission of the download service")
     if INSTALL_PERMISSION not in permissions:
         raise ValueError("APK lacks the permission to install the update package")
+    if BIOMETRIC_PERMISSION not in permissions:
+        raise ValueError("APK lacks the permission of the biometric prompt")
 
 
 def verify_apk_manifest(xmltree: str) -> None:

@@ -62,13 +62,13 @@ pub fn download_location(
     }
 }
 
-fn io_error(error: Error) -> io::Error {
+pub(crate) fn io_error(error: Error) -> io::Error {
     io::Error::new(error.kind(), error)
 }
 
 /// The `ContentResolver` of the application context, run on an attached
 /// thread.
-fn with_resolver<T>(
+pub(crate) fn with_resolver<T>(
     runtime: &Runtime,
     call: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, Error>,
 ) -> io::Result<T> {
@@ -88,7 +88,7 @@ fn with_resolver<T>(
 }
 
 /// `Uri.parse`.
-fn parse<'local>(env: &mut Env<'local>, uri: &str) -> Result<JObject<'local>, Error> {
+pub(crate) fn parse<'local>(env: &mut Env<'local>, uri: &str) -> Result<JObject<'local>, Error> {
     let text = env.new_string(uri)?;
     Ok(env
         .call_static_method(
@@ -101,7 +101,7 @@ fn parse<'local>(env: &mut Env<'local>, uri: &str) -> Result<JObject<'local>, Er
 }
 
 /// `Uri.toString`.
-fn text(env: &mut Env<'_>, uri: &JObject<'_>) -> Result<String, Error> {
+pub(crate) fn text(env: &mut Env<'_>, uri: &JObject<'_>) -> Result<String, Error> {
     let text = env
         .call_method(uri, jni_str!("toString"), jni_sig!(() -> JString), &[])?
         .l()?;

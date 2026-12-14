@@ -23,6 +23,7 @@ ehviewer-codec-limits = { path = "crates/ehviewer-codec-limits" }
 ehviewer-data = { path = "crates/ehviewer-data" }
 ehviewer-database = { path = "crates/ehviewer-database" }
 ehviewer-domain = { path = "crates/ehviewer-domain" }
+ehviewer-effects = { path = "crates/ehviewer-effects" }
 ehviewer-download = { path = "crates/ehviewer-download" }
 ehviewer-engine = { path = "crates/ehviewer-engine" }
 ehviewer-http = { path = "crates/ehviewer-http" }

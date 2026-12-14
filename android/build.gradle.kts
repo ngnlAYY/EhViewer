@@ -116,6 +116,11 @@ dependencies {
   implementation("androidx.core:core:1.18.0")
   // The daily check runs as a periodic job; the version is the application's.
   implementation("androidx.work:work-runtime:2.11.2")
+  // The platform effects: custom tabs, activity results and the biometric prompt, at the versions
+  // the application uses.
+  implementation("androidx.activity:activity:1.13.0")
+  implementation("androidx.browser:browser:1.10.0")
+  implementation("androidx.biometric:biometric:1.4.0-alpha07")
   // The version name of the current WebView package, read through WebViewCompat (API 23 and later).
   implementation("androidx.webkit:webkit:1.15.0")
   // Android's trust manager for TLS, called from Rust through JNI.

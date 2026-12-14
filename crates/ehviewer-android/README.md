@@ -132,6 +132,41 @@ Android platform adapters. The modules that call the platform are
   `ACTION_MANAGE_UNKNOWN_APP_SOURCES` of `package:<application id>` in a new
   task. `ehviewer_updater::install::Flow` decides which call comes next; the
   permission request itself needs an activity and belongs to the UI.
+- `effects`: the platform effects of `ehviewer-effects` over JNI, Android
+  only. `install(runtime, sink)` registers the native methods of the Java
+  classes `EffectResult` and `AuthenticationResult` and returns `Android`, the
+  `Effects` implementation; the answers that come later reach the `Sink` as
+  events. Clipboard: `ClipData.newPlainText` (with the sensitive extra from
+  API 33), `newUri` for an image, and the first item's text with the system's
+  URL score from API 31. Intents run on the main activity: the chooser of a
+  `send` intent (the stream, the read grant, `setDataAndType`, the chooser
+  title from the string resources `share` and `share_image`), a
+  `CustomTabsIntent` that shows the title, and the settings screens (open by
+  default and application details of `package:<id>`, the internet panel);
+  an `ActivityNotFoundException` is `NoHandler`. Pickers and permission
+  requests register an `ActivityResultContract` (`OpenDocumentTree`,
+  `CreateDocument`, `GetContent`, `PickVisualMedia` of images,
+  `RequestPermission`) on the activity's result registry with an
+  `EffectResult` callback that unregisters the launcher; a permission that is
+  granted answers at once, and notifications need no request below API 33.
+  The authentication prompt is `BiometricPrompt` over the main executor with
+  weak biometrics or the device credential, answered by
+  `AuthenticationResult` (success, or any error, cancel included, as failure);
+  support is `BiometricManager.canAuthenticate`. The window runs on the main
+  thread: `FLAG_KEEP_SCREEN_ON`, `FLAG_SECURE`, `screenBrightness` of the
+  window attributes, `setRequestedOrientation` (the first hold remembers the
+  orientation, a release restores it, an equal orientation is not set again)
+  and the `WindowInsetsControllerCompat` of the decor view for the bars'
+  behavior, visibility and dark status bar content; the visible bars are read
+  from `ViewCompat.getRootWindowInsets`. The language is
+  `AppCompatDelegate.setApplicationLocales` over `LocaleListCompat` (the empty
+  list is the system's language) and its first locale. The media store is
+  `ContentResolver.insert` into the external images (`ContentValues` with the
+  display name, the date, the type, and the relative path with `IS_PENDING` or
+  the path in the application's pictures directory), `update` of `IS_PENDING`, `delete`, and a writable
+  descriptor of the address detached into a `File`;
+  `Environment.getExternalStoragePublicDirectory` is the pictures directory.
+  `ConnectivityManager.isActiveNetworkMetered` is the metered query.
 - `daily`: the daily check of the event pane as background work. The rules
   build on every target and run in host tests. The periodic job is
   `ehviewer_data::dawn::Schedule`, which `ehviewer-data` plans from its clock.
@@ -181,8 +216,11 @@ Android platform adapters. The modules that call the platform are
   `START_STICKY`; the system restarts it with a null intent.
 
 The Java classes of the verifier (`org.rustls.platformverifier`),
-`CookieCompletion`, `DailyCheckWorker`, `DownloadService`, `ImageTarget`,
-`ShortcutsActivity`, `WebPageClient` and `WebPageProgress` are in the APK's DEX; the manifest requests `REQUEST_INSTALL_PACKAGES`, declares the file provider
+`AuthenticationResult`, `CookieCompletion`, `DailyCheckWorker`,
+`DownloadService`, `EffectResult`, `ImageTarget`, `ShortcutsActivity`,
+`WebPageClient` and `WebPageProgress` are in the APK's DEX; the merged
+manifest carries the biometric library's `USE_BIOMETRIC` and
+`USE_FINGERPRINT` permissions; the manifest requests `REQUEST_INSTALL_PACKAGES`, declares the file provider
 of the update package (`androidx.core.content.FileProvider`, not exported,
 URI grants, paths in `res/xml/filepaths.xml`), the download
 service and the job scheduler's `SystemForegroundService` with their permissions
@@ -199,7 +237,7 @@ language).
 
 ## Dependencies
 
-`ehviewer-data`, `ehviewer-domain`, `ehviewer-download`, `ehviewer-net`, `ehviewer-reader`,
+`ehviewer-data`, `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`, `ehviewer-net`, `ehviewer-reader`,
 `ehviewer-signin`, `ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
 on every target;
 on Android also `egui`, `winit` (vendored, `android-game-activity`),
@@ -216,7 +254,7 @@ host tests against an in-memory document store, the file system in temporary
 directories and a temporary database; the service rules run against a
 recording platform and a scripted download service under paused time, and the
 `images` rules against a fake `BitmapDecoder`. The `install` file, the `saf` files, the `service`
-files that call the platform (`builder`, `native`, `resources`, `system`), the
+files that call the platform (`builder`, `native`, `resources`, `system`), the `effects` files (all of them: they only call the platform; the rules they apply are in `ehviewer-effects` and tested there), the
 `entry` files `native` and `read`, the `daily` files that call the platform
 (`notifier`, `work`) and `images/calls.rs` are exempt from the coverage gate.
 The `entry` rules run in host tests against intent facts, the domain shell with

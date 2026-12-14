@@ -22,6 +22,7 @@ eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }
 ehviewer-data.workspace = true
 ehviewer-database.workspace = true
 ehviewer-domain.workspace = true
+ehviewer-effects.workspace = true
 ehviewer-download.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true

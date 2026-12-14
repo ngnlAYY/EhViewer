@@ -739,3 +739,60 @@ One entry per commit, newest last.
   and the identity cookies after a finished page flush the cookie store and
   complete the sign-in; keyboard and autofill in the page; the process death
   while the page shows.
+
+- N2 slice 17: platform effects (`ehviewer-effects`,
+  `ehviewer-android::effects`). `ehviewer_effects::port::Effects` is the typed
+  port of what the screens ask of the platform: `perform(Request)` returns
+  `Outcome::Done` or `Outcome::Started(Ticket)` (or an `Error`: `Unsupported`,
+  `NoHandler`, `Failed`), and the answers that wait for the user (a picked
+  directory, document or image, a permission, an authentication, `Unavailable`)
+  arrive as `Event`s with that ticket on the `Events` channel. The requests are
+  the clipboard (text, with the sensitive mark; an image), the chooser for a
+  text or an image, a URL (a custom tab), the settings screens (open by
+  default, application details, the internet panel), the directory tree, the
+  created document, the opened document and the image pickers, the storage and
+  notification permissions, the biometric or device-credential prompt, keep the
+  screen on, hold and release the orientation, the brightness, the system bars
+  (`ehviewer-domain`'s `BarsEffect`), `FLAG_SECURE` and the application
+  language; the queries are authentication support, the clipboard's link, the
+  metered network, the language, the visible bars and a permission's state; the
+  media store calls are the pictures directory, insert, write, publish and
+  delete. The rules are host-tested: the API-level decisions (`Sdk`), the send
+  intent and chooser title, the image type of a name, the settings actions, the
+  orientation constants and brightness values, the language setting, the
+  clipboard score rule, the media store record and the picture paths. `Desktop`
+  copies text (`wl-copy`, `xclip`, `pbcopy`) and opens `http` and `https`
+  addresses (`xdg-open`, `open`, `rundll32`) through a `Runner`, every other
+  effect is `Unsupported`; `Recorder` is the recording fake.
+  `Host::effects(sink)`, `Services::effects` and `Services::take_events` give
+  the screens the port. `ehviewer-android::effects` implements it over JNI; the
+  Java classes `EffectResult` (activity results) and `AuthenticationResult`
+  (`BiometricPrompt`) are the only new Java and are in `build_native.py`'s DEX
+  allowlist; `androidx.activity` 1.13.0, `androidx.browser` 1.10.0 and
+  `androidx.biometric` 1.4.0-alpha07 (the application's versions) join the
+  packaging project, the origin inventory accepts them by group, and the
+  metadata check allows the biometric library's `USE_BIOMETRIC` and
+  `USE_FINGERPRINT` permissions and requires the first. The chooser titles are
+  the application strings `share` and `share_image` per language. The `effects`
+  files only call the platform and are exempt from the coverage gate. Run twice
+  in the main tree: every gate and lane of the README "Checks", 2235 tests;
+  coverage 406/406 sources at 95% or more; arm64 APK built, not installed. Not
+  run: CI, the x86_64 and armeabi-v7a APKs, device runs, with these device
+  checks: both callback classes' natives register at startup; the chooser for a
+  text and an image (read grant, gallery address, title in each language); a
+  custom tab with its title and the no-browser answer; copying text (the
+  sensitive mark and the system's announcement on API 33 and up) and an image,
+  and reading a link from the clipboard on API 31 and up; the open-by-default
+  screen (API 31 and up), the application details and the internet panel (API
+  29 and up); the directory, document and image pickers, a dismissed picker, a
+  picker that no app handles, and the grant that outlives a restart; the
+  storage permission (API 28 and below) and the notification permission (API 33
+  and up), granted, denied and already granted; the prompt with a biometric and
+  with the device credential, a cancel, and a device without a lock screen;
+  keep screen on, secure screen (screenshots and the recents), brightness from
+  -75 to 100, holding and releasing each orientation including a restore after
+  a rotation, and the bars' behavior, visibility, dark content and the
+  visibility read back from the insets; a language change and its read-back for
+  `zh` and `nb`; saving an image to the pictures directory pending and
+  published on API 29 and up and by path below, and removing a failed one; the
+  metered query.

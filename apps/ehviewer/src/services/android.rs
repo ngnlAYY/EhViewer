@@ -16,6 +16,8 @@ use ehviewer_android::saf::{self, TreePermissions};
 use ehviewer_data::clock::Zone;
 use ehviewer_data::dawn::Schedule;
 use ehviewer_download::{Manager, Service};
+use ehviewer_effects::event::Sink;
+use ehviewer_effects::port::{Effects, Unsupported};
 use ehviewer_http::CookieJar;
 use ehviewer_reader::decode::{Device, PlatformDecoder};
 use ehviewer_storage::writer::{JournalMode, Platform};
@@ -171,5 +173,15 @@ impl Host for Android {
 
     fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
         Some(Arc::new(DailyJob(self.runtime)))
+    }
+
+    fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
+        match ehviewer_android::effects::install(self.runtime, sink) {
+            Ok(effects) => effects,
+            Err(error) => {
+                log::error!("platform effects: {error}");
+                Arc::new(Unsupported)
+            }
+        }
     }
 }

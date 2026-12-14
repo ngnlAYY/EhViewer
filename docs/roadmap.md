@@ -27,13 +27,18 @@ One workspace ([architecture](architecture.md)) holds:
   `ehviewer-theme` (Material 3 colors, dynamic and wallpaper color schemes,
   typography, shapes and motion) and `ehviewer-ui` (the diagnostic page and
   the sign-in artwork).
+- `ehviewer-effects`: the platform effects the screens request (copy, share,
+  open a URL or a settings screen, pickers, permissions, authentication, the
+  window and the language) as a typed port with its events, the rules the
+  implementations share and a desktop implementation.
 - `ehviewer-android`, the platform adapters: application directories and
   device facts, platform TLS trust, the `WebView` cookie store and the sign-in
   page's `WebView`, document
   storage and the download location through the Storage Access Framework, the
   foreground download service with its notifications, the daily check as
   `WorkManager` work with its notification, the platform image decoder, and the
-  entry points (activity intents and app shortcuts).
+  entry points (activity intents and app shortcuts), and the Android
+  implementation of the platform effects.
 - `apps/ehviewer` composes them. At startup the application builds one set of
   services per process (the activity, the download service and the daily check
   worker share it), restores the session, refreshes the tag dictionary,
@@ -67,6 +72,7 @@ loopback servers. No adapter has run on a device: the device runs are open
 | Cookies | Done: the `WebView` cookie store behind the cookie jar |
 | Notifications | Done: the download service's notifications and the daily check's notice |
 | Background work | Done: the foreground download service and the daily check job |
+| Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for N1 and N3+ |
 | Device runs | Open: every adapter above; a run needs fresh permission |
 | Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` call, the sign-in screen's session attempt and follow-up requests around the `WebView` page, and the screens that consume the queued entries wait for N1 and N3+ |

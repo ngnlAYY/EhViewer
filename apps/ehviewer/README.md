@@ -88,6 +88,13 @@ no product or business rule lives here.
     `Services::request_news(enabled, time_of_day)` is the call the settings
     screen makes when either setting changes: it validates the time (`Error::Setting`
     outside one day), stores both settings and reschedules or cancels the job.
+  - `effects`: `Host::effects(sink)` supplies the platform effects of
+    `ehviewer-effects` (the Android implementation of `ehviewer-android`, the
+    desktop clipboard and URL opener, or `Unsupported` for a host that has
+    none). `Services::effects` is the port the screens call;
+    `Services::take_events` returns the `Events` once, where a picked
+    directory, a permission answer or an authentication result arrives with the
+    ticket its request returned.
   - `process`: `Process` holds the services of one process. `services(start)`
     runs `start` for the first caller, makes concurrent callers wait, and
     returns the same `Arc<Services>` to every caller; a failed start stays the

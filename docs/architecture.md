@@ -26,9 +26,10 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
-| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net |
+| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls | ui, text-input, signin, http, data, reader, spider, storage, download, updater |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
+| [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -58,12 +59,14 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-http
       |                 +------------> ehviewer-data
       |                 +------------> ehviewer-download
+      |                 +------------> ehviewer-effects
       |                 +------------> ehviewer-reader
-                 +------------> ehviewer-updater
+      |                 +------------> ehviewer-updater
       +--> ehviewer-ui
       +--> ehviewer-text-input
       +--> ehviewer-http, -engine, -data, -spider, -download, -reader,
-           -thumbnail, -updater, -storage, -preferences, -database, -net
+           -thumbnail, -updater, -storage, -preferences, -database, -net,
+           -effects
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-signin --> ehviewer-net, ehviewer-domain
@@ -76,6 +79,7 @@ ehviewer-thumbnail --> ehviewer-reader, ehviewer-spider, ehviewer-engine, ehview
 ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-archive, ehviewer-net, ehviewer-domain
 ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
+ehviewer-effects --> ehviewer-domain
 ```
 
 - Logic crates depend on no UI toolkit or platform API.
@@ -112,7 +116,9 @@ services' runtime. The host also supplies the time zone, the platform image
 decoder, the download service attachment and the scheduler of the daily
 check (`Services::request_news` reschedules or cancels its job when the
 settings change; `ehviewer-data` plans the day's schedule for the Android
-scheduler and the host alike), and the crash handler (panic hook
+scheduler and the host alike), and the platform effects the screens request
+(`Services::effects`; the answers that wait for the user are read once with
+`Services::take_events`), and the crash handler (panic hook
 and log switch) is installed by the services.
 
 ## Source layout rules

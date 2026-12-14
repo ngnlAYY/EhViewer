@@ -35,6 +35,9 @@
 //! - `loaders`: the factory of the reader's page loaders.
 //! - `thumbnails`: [`Images`], the thumbnail and image loader.
 //! - `update`: the updater's release server and installed build.
+//!
+//! The [`Host`] also supplies the platform effects ([`Services::effects`]),
+//! whose later answers are read once with [`Services::take_events`].
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -67,6 +70,8 @@ use ehviewer_data::Data;
 use ehviewer_data::clock::{Clock, LocalClock, Zone};
 use ehviewer_database::schema::Database;
 use ehviewer_download::{Library, Location, Manager, Pacing, SystemClock};
+use ehviewer_effects::event::{Events, Sink};
+use ehviewer_effects::port::{Effects, Unsupported};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, CookieJar};
 use ehviewer_preferences::preferences::Value;
@@ -146,6 +151,15 @@ pub trait Host {
     fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
         None
     }
+
+    /// The platform effects the screens request (clipboard, share, browser,
+    /// settings, pickers, permissions, authentication, window and language);
+    /// the answers that come later are sent to `sink`. A host without them
+    /// answers every request with `Unsupported`.
+    fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
+        drop(sink);
+        Arc::new(Unsupported)
+    }
 }
 
 /// The running application's services; the UI layer holds one.
@@ -177,6 +191,9 @@ pub struct Services {
     pub images: Images,
     /// The clock in the time zone of the device.
     pub clock: Arc<dyn Clock>,
+    /// The platform effects the screens request.
+    pub effects: Arc<dyn Effects>,
+    events: std::sync::Mutex<Option<Events>>,
     scheduler: Option<Arc<dyn DailyScheduler>>,
     progress: Arc<Progress>,
     background: std::sync::Mutex<Option<JoinHandle<()>>>,
@@ -317,6 +334,9 @@ impl Services {
             tags::Source::translations(),
         ));
 
+        let (sink, events) = ehviewer_effects::event::channel();
+        let effects = host.effects(sink);
+
         let progress = Arc::new(Progress::default());
         let background = runtime.spawn(background::run(background::Job {
             settings: settings.clone(),
@@ -348,6 +368,8 @@ impl Services {
             thumbs,
             images,
             clock,
+            effects,
+            events: std::sync::Mutex::new(Some(events)),
             scheduler,
             progress,
             background: std::sync::Mutex::new(Some(background)),
@@ -372,6 +394,17 @@ impl Services {
     #[must_use]
     pub fn initialized(&self) -> bool {
         self.progress.initialized()
+    }
+
+    /// The answers of the platform effects that wait for the user (a picked
+    /// directory, a permission, an authentication), in the order they came.
+    /// The first call returns them; later calls return `None`.
+    #[must_use]
+    pub fn take_events(&self) -> Option<Events> {
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
     }
 
     /// The event notices the daily check found since the last call.

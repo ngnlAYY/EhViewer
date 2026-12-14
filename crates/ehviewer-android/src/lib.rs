@@ -22,6 +22,9 @@
 //!   rules run on every target, its platform calls on Android.
 //! - `webview` is the sign-in page's `WebView`, owned by the activity: its
 //!   event routing runs on every target, its platform calls on Android.
+//! - `effects` is the platform effects the screens request (clipboard, share,
+//!   browser, settings, pickers, permissions, biometric prompt, window and
+//!   language) over JNI, Android only.
 //! - `install` is the platform calls of the package install, Android only.
 //! - `service` is the foreground service of the downloads: its rules run on
 //!   every target, its platform calls on Android.
@@ -30,6 +33,8 @@
 pub mod cookies;
 pub mod daily;
 pub mod documents;
+#[cfg(target_os = "android")]
+pub mod effects;
 pub mod entry;
 #[cfg(target_os = "android")]
 pub mod environment;

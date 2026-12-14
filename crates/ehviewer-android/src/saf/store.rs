@@ -31,7 +31,7 @@ impl ContentStore {
 
     /// Opens a document as a file; the descriptor is detached from the
     /// `ParcelFileDescriptor` and owned by the returned file.
-    fn open(self, document: &str, mode: &str) -> io::Result<File> {
+    pub(crate) fn open(self, document: &str, mode: &str) -> io::Result<File> {
         let descriptor = with_resolver(self.runtime, |env, resolver| {
             let uri = parse(env, document)?;
             let mode = env.new_string(mode)?;

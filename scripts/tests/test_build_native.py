@@ -153,6 +153,7 @@ class NativePackagingTest(unittest.TestCase):
             for permission in sorted(
                 build_native.NETWORK_PERMISSIONS
                 | build_native.DOWNLOAD_PERMISSIONS
+                | build_native.BIOMETRIC_PERMISSIONS
                 | {build_native.INSTALL_PERMISSION}
             )
         )
@@ -193,7 +194,7 @@ class NativePackagingTest(unittest.TestCase):
         ):
             with (
                 self.subTest(permission=permission),
-                self.assertRaisesRegex(ValueError, "install and job boundary"),
+                self.assertRaisesRegex(ValueError, "install, biometric and job boundary"),
             ):
                 build_native.verify_apk_metadata(
                     metadata + f"uses-permission: name='{permission}'\n"
@@ -210,6 +211,12 @@ class NativePackagingTest(unittest.TestCase):
             build_native.verify_apk_metadata(
                 metadata.replace(
                     f"uses-permission: name='{build_native.INSTALL_PERMISSION}'\n", ""
+                )
+            )
+        with self.assertRaisesRegex(ValueError, "biometric prompt"):
+            build_native.verify_apk_metadata(
+                metadata.replace(
+                    f"uses-permission: name='{build_native.BIOMETRIC_PERMISSION}'\n", ""
                 )
             )
 
@@ -330,6 +337,7 @@ class NativePackagingTest(unittest.TestCase):
             for permission in sorted(
                 build_native.NETWORK_PERMISSIONS
                 | build_native.DOWNLOAD_PERMISSIONS
+                | build_native.BIOMETRIC_PERMISSIONS
                 | {build_native.INSTALL_PERMISSION}
             )
         )
@@ -350,7 +358,7 @@ class NativePackagingTest(unittest.TestCase):
                 metadata
                 + "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE'\n"
             )
-        with self.assertRaisesRegex(ValueError, "network, download, install and job boundary"):
+        with self.assertRaisesRegex(ValueError, "network, download, install, biometric and job boundary"):
             build_native.verify_apk_metadata(
                 metadata
                 + storage.replace(
@@ -391,6 +399,11 @@ class NativePackagingTest(unittest.TestCase):
         build_native.verify_class_descriptors(
             descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/ImageTarget;"}, FRAMEWORK
         )
+        for callback in ("EffectResult", "AuthenticationResult"):
+            build_native.verify_class_descriptors(
+                descriptors | {f"Lmoe/tarsin/ehviewer/rust/prototype/{callback};"},
+                FRAMEWORK,
+            )
         build_native.verify_class_descriptors(
             descriptors
             | {

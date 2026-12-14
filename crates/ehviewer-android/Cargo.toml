@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 ehviewer-data.workspace = true
 ehviewer-domain.workspace = true
+ehviewer-effects.workspace = true
 ehviewer-download.workspace = true
 ehviewer-net.workspace = true
 ehviewer-reader.workspace = true

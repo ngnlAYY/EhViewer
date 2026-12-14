@@ -1,0 +1,223 @@
+//! An [`Effects`] implementation that records what it is asked and answers
+//! as it is told, for the tests of the code that requests effects.
+
+use std::fs::{File, OpenOptions};
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use crate::event::{Event, Sink, Tickets};
+use crate::gallery::NewImage;
+use crate::language::AppLanguage;
+use crate::port::{Effects, Error, Outcome, Result, Visible};
+use crate::request::{Permission, Request, Uri};
+
+#[derive(Default)]
+struct State {
+    requests: Vec<Request>,
+    failure: Option<Error>,
+    clipboard_url: Option<String>,
+    metered: bool,
+    authentication: bool,
+    language: Option<AppLanguage>,
+    visible: Option<Visible>,
+    granted: Vec<Permission>,
+    pictures: Option<PathBuf>,
+    document: Option<PathBuf>,
+    inserted: Vec<NewImage>,
+    published: Vec<Uri>,
+    deleted: Vec<Uri>,
+}
+
+/// Records every request and answers the queries from values it was given.
+///
+/// A request that waits for the user returns a ticket; the test sends the
+/// answer through the [`Sink`] it keeps.
+pub struct Recorder {
+    sink: Sink,
+    tickets: Tickets,
+    state: Mutex<State>,
+}
+
+impl Recorder {
+    /// A recorder that sends the answers it makes itself (a permission that
+    /// is already granted) to `sink`.
+    #[must_use]
+    pub fn new(sink: Sink) -> Self {
+        Self {
+            sink,
+            tickets: Tickets::default(),
+            state: Mutex::new(State::default()),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The requests made so far, in order.
+    #[must_use]
+    pub fn requests(&self) -> Vec<Request> {
+        self.state().requests.clone()
+    }
+
+    /// Makes every later request and image call fail with `failure`, or
+    /// succeed again with `None`.
+    pub fn fail_with(&self, failure: Option<Error>) {
+        self.state().failure = failure;
+    }
+
+    /// Sets the clipboard's link text.
+    pub fn set_clipboard_url(&self, text: Option<&str>) {
+        self.state().clipboard_url = text.map(str::to_owned);
+    }
+
+    /// Sets whether the network is metered.
+    pub fn set_metered(&self, metered: bool) {
+        self.state().metered = metered;
+    }
+
+    /// Sets whether authentication is supported.
+    pub fn set_authentication_supported(&self, supported: bool) {
+        self.state().authentication = supported;
+    }
+
+    /// Sets the application's language.
+    pub fn set_language(&self, language: AppLanguage) {
+        self.state().language = Some(language);
+    }
+
+    /// Sets the visible system bars.
+    pub fn set_visible(&self, visible: Option<Visible>) {
+        self.state().visible = visible;
+    }
+
+    /// Grants `permission`.
+    pub fn grant(&self, permission: Permission) {
+        self.state().granted.push(permission);
+    }
+
+    /// Sets the shared pictures directory.
+    pub fn set_pictures_directory(&self, directory: Option<PathBuf>) {
+        self.state().pictures = directory;
+    }
+
+    /// Sets the file that [`Effects::open_for_write`] opens, whatever the
+    /// address.
+    pub fn set_document_file(&self, path: Option<PathBuf>) {
+        self.state().document = path;
+    }
+
+    /// The images added to the media store.
+    #[must_use]
+    pub fn inserted(&self) -> Vec<NewImage> {
+        self.state().inserted.clone()
+    }
+
+    /// The images published.
+    #[must_use]
+    pub fn published(&self) -> Vec<Uri> {
+        self.state().published.clone()
+    }
+
+    /// The images removed.
+    #[must_use]
+    pub fn deleted(&self) -> Vec<Uri> {
+        self.state().deleted.clone()
+    }
+
+    fn failure(&self) -> Result<()> {
+        self.state().failure.map_or(Ok(()), Err)
+    }
+}
+
+impl Effects for Recorder {
+    fn perform(&self, request: Request) -> Result<Outcome> {
+        self.state().requests.push(request.clone());
+        self.failure()?;
+        match request {
+            Request::RequestPermission(permission) => {
+                let ticket = self.tickets.next();
+                if self.permission_granted(permission) {
+                    self.sink.send(Event::PermissionAnswered {
+                        ticket,
+                        granted: true,
+                    });
+                }
+                Ok(Outcome::Started(ticket))
+            }
+            Request::PickDirectory
+            | Request::CreateDocument { .. }
+            | Request::OpenDocument { .. }
+            | Request::PickImage
+            | Request::Authenticate { .. } => Ok(Outcome::Started(self.tickets.next())),
+            _ => Ok(Outcome::Done),
+        }
+    }
+
+    fn authentication_supported(&self) -> bool {
+        self.state().authentication
+    }
+
+    fn clipboard_url(&self) -> Option<String> {
+        self.state().clipboard_url.clone()
+    }
+
+    fn metered_network(&self) -> bool {
+        self.state().metered
+    }
+
+    fn app_language(&self) -> AppLanguage {
+        self.state().language.clone().unwrap_or(AppLanguage::System)
+    }
+
+    fn bars_visible(&self) -> Option<Visible> {
+        self.state().visible
+    }
+
+    fn permission_granted(&self, permission: Permission) -> bool {
+        self.state().granted.contains(&permission)
+    }
+
+    fn pictures_directory(&self) -> Option<PathBuf> {
+        self.state().pictures.clone()
+    }
+
+    fn insert_image(&self, image: &NewImage) -> Result<Uri> {
+        self.failure()?;
+        let mut state = self.state();
+        state.inserted.push(image.clone());
+        Ok(Uri::new(format!(
+            "content://media/external/images/{}",
+            state.inserted.len()
+        )))
+    }
+
+    fn open_for_write(&self, _target: &Uri) -> io::Result<File> {
+        let path = self
+            .state()
+            .document
+            .clone()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)
+    }
+
+    fn publish_image(&self, image: &Uri) -> Result<()> {
+        self.failure()?;
+        self.state().published.push(image.clone());
+        Ok(())
+    }
+
+    fn delete_image(&self, image: &Uri) -> Result<()> {
+        self.failure()?;
+        self.state().deleted.push(image.clone());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

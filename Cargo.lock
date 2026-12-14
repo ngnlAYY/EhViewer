@@ -1282,6 +1282,7 @@ dependencies = [
  "ehviewer-database",
  "ehviewer-domain",
  "ehviewer-download",
+ "ehviewer-effects",
  "ehviewer-engine",
  "ehviewer-http",
  "ehviewer-net",
@@ -1310,6 +1311,7 @@ dependencies = [
  "ehviewer-database",
  "ehviewer-domain",
  "ehviewer-download",
+ "ehviewer-effects",
  "ehviewer-http",
  "ehviewer-net",
  "ehviewer-reader",
@@ -1397,6 +1399,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "ehviewer-effects"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-domain",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

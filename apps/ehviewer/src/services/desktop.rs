@@ -144,6 +144,14 @@ impl Host for Desktop {
         Arc::new(SystemZone)
     }
 
+    fn effects(
+        &self,
+        sink: ehviewer_effects::event::Sink,
+    ) -> Arc<dyn ehviewer_effects::port::Effects> {
+        drop(sink);
+        Arc::new(ehviewer_effects::desktop::Desktop::host())
+    }
+
     fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>> {
         match target {
             Target::Directory(path) => {
