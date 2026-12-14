@@ -1,0 +1,218 @@
+//! Download mode: the directory, the metadata file, `ComicInfo.xml` and resuming.
+
+use std::sync::Arc;
+
+use ehviewer_domain::comic_info::{ComicInfoTag, ComicInfoTagGroup, ComicInfoTagPower};
+use ehviewer_domain::spider_info::SpiderInfo;
+use ehviewer_spider::event::PageState;
+use ehviewer_spider::{Gallery, Mode};
+
+use crate::rig::{Rig, finished, gallery, ready};
+use crate::server::Reply;
+use crate::site::{GID, Site, image_bytes, ptoken};
+
+fn detailed() -> Gallery {
+    let mut gallery = gallery(3);
+    gallery.tag_groups = Some(vec![ComicInfoTagGroup {
+        namespace: "artist".to_owned(),
+        tags: vec![ComicInfoTag {
+            text: "someone".to_owned(),
+            power: ComicInfoTagPower::Solid,
+        }],
+    }]);
+    gallery
+}
+
+#[tokio::test]
+async fn a_download_fills_the_directory_and_leaves_its_metadata() {
+    let rig = Rig::new(&Site::new(5)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(5), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    assert_eq!(finished(&mut events).await, (5, 5, false));
+    registry.release(&queen, Mode::Download).await.unwrap();
+    let directory = rig.directory();
+    for index in 0..5 {
+        let name = format!("{:08}.jpg", index + 1);
+        assert_eq!(
+            std::fs::read(directory.join(name)).unwrap(),
+            image_bytes(index)
+        );
+    }
+    let info = SpiderInfo::from_cbor(&std::fs::read(directory.join(".ehviewer")).unwrap()).unwrap();
+    assert_eq!((info.gid, info.pages, info.preview_per_page), (GID, 5, 4));
+    assert_eq!(info.p_token_map.get(&4), Some(&ptoken(4)));
+    assert!(!directory.join("00000001.jpg.tmp").exists());
+}
+
+#[tokio::test]
+async fn a_list_gallery_gets_its_metadata_refreshed_before_comic_info_is_written() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    registry.release(&queen, Mode::Download).await.unwrap();
+    let xml = std::fs::read_to_string(rig.directory().join("ComicInfo.xml")).unwrap();
+    assert!(xml.contains("<Series>Filled</Series>"), "{xml}");
+    assert!(xml.contains("<PageCount>3</PageCount>"), "{xml}");
+    assert_eq!(queen.gallery().summary.title, "Filled");
+    assert_eq!(refreshes(&rig), 1);
+    assert_eq!(rig.downloads.artists(GID), Some(Vec::new()));
+}
+
+#[tokio::test]
+async fn an_opened_gallery_writes_comic_info_from_its_tags_without_a_refresh() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(detailed(), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    registry.release(&queen, Mode::Download).await.unwrap();
+    let xml = std::fs::read_to_string(rig.directory().join("ComicInfo.xml")).unwrap();
+    assert!(xml.contains("<Penciller>someone</Penciller>"), "{xml}");
+    assert!(xml.contains("<Series>Title</Series>"), "{xml}");
+    assert_eq!(refreshes(&rig), 0);
+    assert_eq!(rig.downloads.artists(GID), Some(vec!["someone".to_owned()]));
+}
+
+#[tokio::test]
+async fn a_failed_refresh_leaves_no_comic_info_but_the_metadata_is_kept() {
+    let mut site = Site::new(3);
+    site.metadata = Arc::new(|_| Reply::status(503, "<html>down</html>"));
+    let rig = Rig::new(&site).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    registry.release(&queen, Mode::Download).await.unwrap();
+    assert!(!rig.directory().join("ComicInfo.xml").exists());
+    assert!(rig.directory().join(".ehviewer").is_file());
+}
+
+#[tokio::test]
+async fn a_download_resumes_from_its_files_and_metadata() {
+    let rig = Rig::new(&Site::new(5)).await;
+    let first = rig.registry();
+    let queen = first.obtain(detailed_with(5), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    first.release(&queen, Mode::Download).await.unwrap();
+    let (images, previews, pages) = (
+        rig.server.under("/img/").len(),
+        rig.server.under("/g/").len(),
+        rig.server.under("/s/").len() + rig.server.under("/api.php").len(),
+    );
+    assert_eq!((images, previews), (5, 2));
+
+    let second = rig.registry();
+    let queen = second.obtain(detailed_with(5), Mode::Download).unwrap();
+    assert_eq!(queen.await_ready().await.unwrap(), 5);
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    second.release(&queen, Mode::Download).await.unwrap();
+    assert_eq!(rig.server.under("/img/").len(), images);
+    assert_eq!(rig.server.under("/g/").len(), previews);
+    assert_eq!(
+        rig.server.under("/s/").len() + rig.server.under("/api.php").len(),
+        pages
+    );
+}
+
+fn detailed_with(pages: i32) -> Gallery {
+    let mut gallery = detailed();
+    gallery.summary.page_count = pages;
+    gallery
+}
+
+#[tokio::test]
+async fn a_failing_page_fails_the_download() {
+    let mut site = Site::new(3);
+    site.image = Arc::new(|index, _| {
+        if index == 2 {
+            Reply::status(404, "")
+        } else {
+            Reply::ok(image_bytes(index))
+        }
+    });
+    let rig = Rig::new(&site).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    assert_eq!(finished(&mut events).await, (2, 3, true));
+    assert_eq!(queen.page_state(2), PageState::Failed);
+    // Download mode does not fetch a failed page again on request.
+    queen.request(2, false, false).unwrap();
+    assert_eq!(
+        rig.server
+            .under("/img/")
+            .iter()
+            .filter(|r| r.path() == "/img/2.jpg")
+            .count(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn pages_read_before_the_download_are_copied_from_the_cache() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Read).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    queen.request(0, false, false).unwrap();
+    ready(&mut events, 0).await;
+    let again = registry.obtain(gallery(3), Mode::Download).unwrap();
+    assert!(Arc::ptr_eq(&queen, &again));
+    assert_eq!(finished(&mut events).await, (3, 3, false));
+    assert_eq!(rig.server.under("/img/0.jpg").len(), 1);
+    assert_eq!(
+        std::fs::read(rig.directory().join("00000001.jpg")).unwrap(),
+        image_bytes(0)
+    );
+    // The reader of a gallery that is being downloaded gets stored pages.
+    queen.request(1, false, false).unwrap();
+    ready(&mut events, 1).await;
+    assert_eq!(queen.page_image(1).unwrap().data, image_bytes(1));
+}
+
+#[tokio::test]
+async fn a_metadata_file_that_cannot_be_written_does_not_stop_the_queen() {
+    let rig = Rig::new(&Site::new(2)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(detailed_with(2), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    std::fs::create_dir(rig.directory().join(".ehviewer")).unwrap();
+    registry.release(&queen, Mode::Download).await.unwrap();
+    assert!(rig.directory().join(".ehviewer").is_dir());
+    assert!(rig.directory().join("ComicInfo.xml").is_file());
+}
+
+#[tokio::test]
+async fn a_reader_request_of_a_downloading_gallery_waits_for_its_page() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    queen.request(2, false, false).unwrap();
+    ready(&mut events, 2).await;
+    assert_eq!(queen.page_image(2).unwrap().extension, "jpg");
+}
+
+/// The metadata requests the server saw.
+fn refreshes(rig: &Rig) -> usize {
+    rig.server
+        .under("/api.php")
+        .iter()
+        .filter(|request| request.body_text().contains("gdata"))
+        .count()
+}

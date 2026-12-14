@@ -40,6 +40,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-http](../crates/ehviewer-http/README.md) | HTTP transport: runs `ehviewer-net` request plans with cookies, default headers, timeouts and engine decisions | net |
 | [ehviewer-engine](../crates/ehviewer-engine/README.md) | Site operations: plan, send, decide, parse; typed pages or errors | domain, net, http |
 | [ehviewer-data](../crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, event notices | domain, net, engine, storage, preferences |
+| [ehviewer-spider](../crates/ehviewer-spider/README.md) | The per-gallery page fetcher: queue, workers, page tokens, image downloads, download directory and read cache | domain, net, http, engine |
 | [ehviewer-archive](../crates/ehviewer-archive/README.md) | CBZ writing and validation, bounded ZIP/TAR reading | codec-limits |
 | [ehviewer-image](../crates/ehviewer-image/README.md) | Pixel, crop, GIF, region and animated WebP algorithms | codec-limits |
 | [ehviewer-codec-limits](../crates/ehviewer-codec-limits/README.md) | Thread-scoped allocation limits for codec input | none |
@@ -57,6 +58,7 @@ ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-http --> ehviewer-net
 ehviewer-engine --> ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-data --> ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-net, ehviewer-domain
+ehviewer-spider --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ```
 

@@ -1,0 +1,306 @@
+//! Where the pages of a gallery live: the download directory, with its
+//! `.tmp` files, and the read cache.
+
+mod sink;
+
+use std::collections::BTreeSet;
+use std::io;
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::download_files::page_filename;
+use ehviewer_domain::file_rules;
+use ehviewer_net::cache_keys::image_key;
+
+pub(crate) use sink::Sink;
+
+use crate::event::Mode;
+use crate::locks::Locked;
+use crate::storage::{BlobCache, Directory, Downloads};
+
+/// The suffix of a page that is still being written.
+const TEMP_SUFFIX: &str = ".tmp";
+
+/// A stored page.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PageImage {
+    /// The file extension of the image.
+    pub extension: String,
+    /// The image bytes.
+    pub data: Vec<u8>,
+}
+
+struct State {
+    directory: Option<Arc<dyn Directory>>,
+    mode: Mode,
+    names: Option<BTreeSet<String>>,
+}
+
+/// The pages of one gallery.
+pub(crate) struct Den {
+    gid: i64,
+    downloads: Arc<dyn Downloads>,
+    cache: Arc<dyn BlobCache>,
+    state: std::sync::Mutex<State>,
+}
+
+impl Den {
+    pub(crate) fn new(gid: i64, downloads: Arc<dyn Downloads>, cache: Arc<dyn BlobCache>) -> Self {
+        Self {
+            gid,
+            downloads,
+            cache,
+            state: std::sync::Mutex::new(State {
+                directory: None,
+                mode: Mode::Read,
+                names: None,
+            }),
+        }
+    }
+
+    fn key(&self, index: usize) -> String {
+        image_key(self.gid, signed(index))
+    }
+
+    /// The download directory, when the gallery has one.
+    pub(crate) fn directory(&self) -> Option<Arc<dyn Directory>> {
+        self.state.locked().directory.clone()
+    }
+
+    /// Looks up the download directory without creating it.
+    pub(crate) fn find_directory(&self, gallery: &GalleryItemSummary) -> io::Result<()> {
+        let directory = self.downloads.directory(gallery, false)?;
+        self.state.locked().directory = directory;
+        Ok(())
+    }
+
+    /// Switches the mode; download mode makes the download directory.
+    pub(crate) fn set_mode(&self, mode: Mode, gallery: &GalleryItemSummary) -> io::Result<()> {
+        self.state.locked().mode = mode;
+        if mode == Mode::Download && self.directory().is_none() {
+            let directory = self.downloads.directory(gallery, true)?;
+            self.state.locked().directory = directory;
+        }
+        Ok(())
+    }
+
+    /// Whether the page is stored. In read mode the read cache counts; in
+    /// download mode a cached page is copied into the directory first.
+    pub(crate) fn contains(&self, index: usize) -> io::Result<bool> {
+        let mode = self.state.locked().mode;
+        match mode {
+            Mode::Read => Ok(self.cache.contains(&self.key(index)) || self.in_directory(index)?),
+            Mode::Download => Ok(self.in_directory(index)? || self.copy_from_cache(index)),
+        }
+    }
+
+    fn in_directory(&self, index: usize) -> io::Result<bool> {
+        Ok(self.find_file(index, false)?.is_some())
+    }
+
+    /// The name of the file of a page: a final one, or a temporary one.
+    fn find_file(&self, index: usize, temp: bool) -> io::Result<Option<String>> {
+        let head = page_name(index, "");
+        let mut state = self.state.locked();
+        Ok(names(&mut state)?
+            .iter()
+            .find(|name| name.starts_with(&head) && name.ends_with(TEMP_SUFFIX) == temp)
+            .cloned())
+    }
+
+    fn copy_from_cache(&self, index: usize) -> bool {
+        let Some(directory) = self.directory() else {
+            return false;
+        };
+        let copy = || -> io::Result<bool> {
+            let Some(blob) = self.cache.read(&self.key(index))? else {
+                return Ok(false);
+            };
+            let name = page_name(index, &blob.tag);
+            directory.write_file(&name, &blob.data)?;
+            if let Some(names) = self.state.locked().names.as_mut() {
+                names.insert(name);
+            }
+            Ok(true)
+        };
+        copy().unwrap_or_else(|error| {
+            log::warn!("cached page {index} not copied: {error}");
+            false
+        })
+    }
+
+    /// Opens the place the next image of a page is written to: the download
+    /// directory, else the read cache in read mode, else nowhere.
+    pub(crate) fn open_sink(&self, index: usize, extension: &str) -> io::Result<Option<Sink>> {
+        let (directory, mode) = {
+            let state = self.state.locked();
+            (state.directory.clone(), state.mode)
+        };
+        if let Some(directory) = directory {
+            let name = page_name(index, extension);
+            let temp = format!("{name}{TEMP_SUFFIX}");
+            let writer = directory.create(&temp)?;
+            let mut state = self.state.locked();
+            names(&mut state)?.insert(temp.clone());
+            return Ok(Some(Sink::file(directory, temp, name, writer)));
+        }
+        if mode == Mode::Read {
+            return Ok(Some(Sink::cache(self.key(index), extension.to_owned())));
+        }
+        Ok(None)
+    }
+
+    /// Completes a page: a temporary file replaces the final one, or the
+    /// bytes enter the read cache.
+    pub(crate) fn finish(&self, sink: Sink) -> io::Result<()> {
+        match sink.finish()? {
+            sink::Finished::File {
+                directory,
+                temp,
+                name,
+            } => {
+                directory.delete(&name)?;
+                directory.rename(&temp, &name)?;
+                let mut state = self.state.locked();
+                let names = names(&mut state)?;
+                names.remove(&temp);
+                names.insert(name);
+                Ok(())
+            }
+            sink::Finished::Cache {
+                key,
+                extension,
+                data,
+            } => self.cache.write(&key, &extension, &data),
+        }
+    }
+
+    /// Removes the cache entry and the temporary file of a page; failures are
+    /// logged.
+    pub(crate) fn remove_intermediate(&self, index: usize) {
+        self.cache.remove(&self.key(index));
+        let removed = self.find_file(index, true).and_then(|found| {
+            let Some(name) = found else {
+                return Ok(());
+            };
+            let directory = self.directory();
+            if let Some(directory) = directory {
+                directory.delete(&name)?;
+            }
+            if let Some(names) = self.state.locked().names.as_mut() {
+                names.remove(&name);
+            }
+            Ok(())
+        });
+        if let Err(error) = removed {
+            log::warn!("temporary file of page {index} not removed: {error}");
+        }
+    }
+
+    /// Removes the cache entries of the first `pages` pages.
+    pub(crate) fn clear_cache(&self, pages: usize) {
+        for index in 0..pages {
+            self.cache.remove(&self.key(index));
+        }
+    }
+
+    /// The stored page: in read mode the cache entry first, then the file.
+    pub(crate) fn page_image(&self, index: usize) -> io::Result<PageImage> {
+        let mode = self.state.locked().mode;
+        if mode == Mode::Read
+            && let Some(blob) = self.cache.read(&self.key(index))?
+        {
+            return Ok(PageImage {
+                extension: blob.tag,
+                data: blob.data,
+            });
+        }
+        let (name, data) = self.read_file(index)?.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("Source {index} not found!"),
+            )
+        })?;
+        Ok(PageImage {
+            extension: file_rules::extension(&name).unwrap_or_default().to_owned(),
+            data,
+        })
+    }
+
+    /// The extension of a stored page: the cache entry's, else the file's.
+    pub(crate) fn extension(&self, index: usize) -> Option<String> {
+        if let Ok(Some(blob)) = self.cache.read(&self.key(index)) {
+            return Some(blob.tag);
+        }
+        let name = self.find_file(index, false).ok().flatten()?;
+        file_rules::extension(&name).map(str::to_owned)
+    }
+
+    /// Copies a stored page to `out`: the cache entry first, then the file.
+    pub(crate) fn save_to(&self, index: usize, out: &mut dyn io::Write) -> bool {
+        let data = match self.cache.read(&self.key(index)) {
+            Ok(Some(blob)) => Some(blob.data),
+            Ok(None) => self.read_file(index).ok().flatten().map(|(_, data)| data),
+            Err(error) => {
+                log::warn!("cached page {index} not read: {error}");
+                return false;
+            }
+        };
+        data.is_some_and(|data| out.write_all(&data).is_ok())
+    }
+
+    fn read_file(&self, index: usize) -> io::Result<Option<(String, Vec<u8>)>> {
+        let Some(name) = self.find_file(index, false)? else {
+            return Ok(None);
+        };
+        let Some(directory) = self.directory() else {
+            return Ok(None);
+        };
+        let data = directory.read_file(&name)?;
+        Ok(Some((name, data)))
+    }
+}
+
+/// The names of the files of the download directory, listed on first use.
+fn names(state: &mut State) -> io::Result<&mut BTreeSet<String>> {
+    if state.names.is_none() {
+        let listed = match &state.directory {
+            Some(directory) => directory.names()?,
+            None => Vec::new(),
+        };
+        state.names = Some(listed.into_iter().collect());
+    }
+    Ok(state.names.get_or_insert_with(BTreeSet::new))
+}
+
+/// The file name of page `index` (from zero) with `extension`.
+pub(crate) fn page_name(index: usize, extension: &str) -> String {
+    page_filename(signed(index), '0', extension).expect("ASCII digits are valid characters")
+}
+
+fn signed(index: usize) -> i32 {
+    i32::try_from(index).unwrap_or(i32::MAX)
+}
+
+/// The file extension a response URL names, or `jpg` when it names none.
+pub(crate) fn extension_of(url: &str) -> String {
+    let mut url = url;
+    if let Some(at) = url.rfind('#').filter(|at| *at > 0) {
+        url = &url[..at];
+    }
+    if let Some(at) = url.rfind('?').filter(|at| *at > 0) {
+        url = &url[..at];
+    }
+    let file = url.rsplit('/').next().unwrap_or(url);
+    let valid = !file.is_empty()
+        && file
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_.-()%".contains(c));
+    match file.rsplit_once('.') {
+        Some((_, extension)) if valid && !extension.is_empty() => extension.to_owned(),
+        _ => "jpg".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

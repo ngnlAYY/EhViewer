@@ -1,0 +1,126 @@
+//! The storage the spider needs, as traits, and its host implementations.
+//!
+//! [`Directory`] is one flat directory of files, [`BlobCache`] a bounded cache
+//! of named blobs with a short tag, and [`Downloads`] finds the download
+//! directory of a gallery. The Android storage adapter implements them over
+//! the document tree; `std::fs` implementations serve the host.
+
+mod disk_cache;
+mod host;
+
+use std::io::{self, Read, Write};
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+
+pub use disk_cache::{DEFAULT_READ_CACHE_MIB, DiskCache};
+pub use host::{HostDirectory, HostDownloads};
+
+/// One flat directory of files, addressed by name.
+pub trait Directory: Send + Sync {
+    /// The names of the files in the directory.
+    ///
+    /// # Errors
+    /// Any failure to list.
+    fn names(&self) -> io::Result<Vec<String>>;
+
+    /// Whether a file of that name exists.
+    ///
+    /// # Errors
+    /// Any failure to look.
+    fn exists(&self, name: &str) -> io::Result<bool>;
+
+    /// Opens an existing file for reading.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::NotFound`] when there is no such file, or any other
+    /// failure to open.
+    fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>>;
+
+    /// Creates a file, or truncates an existing one, for writing.
+    ///
+    /// # Errors
+    /// Any failure to create.
+    fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>>;
+
+    /// Renames a file within the directory.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::NotFound`] when `from` does not exist, or any other
+    /// failure to rename.
+    fn rename(&self, from: &str, to: &str) -> io::Result<()>;
+
+    /// Deletes a file; a name that does not exist is not an error.
+    ///
+    /// # Errors
+    /// Any failure to delete.
+    fn delete(&self, name: &str) -> io::Result<()>;
+
+    /// Reads a whole file.
+    ///
+    /// # Errors
+    /// Those of [`Directory::open`], and any failure to read.
+    fn read_file(&self, name: &str) -> io::Result<Vec<u8>> {
+        let mut data = Vec::new();
+        self.open(name)?.read_to_end(&mut data)?;
+        Ok(data)
+    }
+
+    /// Writes a whole file, replacing the one of that name.
+    ///
+    /// # Errors
+    /// Those of [`Directory::create`], and any failure to write.
+    fn write_file(&self, name: &str, data: &[u8]) -> io::Result<()> {
+        let mut writer = self.create(name)?;
+        writer.write_all(data)?;
+        writer.flush()
+    }
+}
+
+/// A cached blob.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Blob {
+    /// The tag stored with the blob; the file extension of an image.
+    pub tag: String,
+    /// The bytes.
+    pub data: Vec<u8>,
+}
+
+/// A bounded cache of blobs; it drops the least recently used entries when it
+/// grows past its limit.
+pub trait BlobCache: Send + Sync {
+    /// Whether the key is cached.
+    fn contains(&self, key: &str) -> bool;
+
+    /// Reads the blob of `key` and marks it recently used.
+    ///
+    /// # Errors
+    /// Any failure to read an entry that exists.
+    fn read(&self, key: &str) -> io::Result<Option<Blob>>;
+
+    /// Stores a blob, replacing the entry of `key`.
+    ///
+    /// # Errors
+    /// Any failure to store.
+    fn write(&self, key: &str, tag: &str, data: &[u8]) -> io::Result<()>;
+
+    /// Removes the entry of `key`; the result tells whether there was one.
+    fn remove(&self, key: &str) -> bool;
+}
+
+/// Where galleries are downloaded.
+pub trait Downloads: Send + Sync {
+    /// The download directory of a gallery. With `create`, a missing directory
+    /// is made; otherwise a missing one is `None`.
+    ///
+    /// # Errors
+    /// Any failure to look up or create the directory.
+    fn directory(
+        &self,
+        gallery: &GalleryItemSummary,
+        create: bool,
+    ) -> io::Result<Option<Arc<dyn Directory>>>;
+
+    /// Called after `ComicInfo.xml` was written, with the artists it lists.
+    fn artists_written(&self, gid: i64, artists: &[String]);
+}

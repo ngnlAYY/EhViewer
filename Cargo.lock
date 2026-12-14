@@ -1353,6 +1353,23 @@ name = "ehviewer-signin"
 version = "0.1.0"
 
 [[package]]
+name = "ehviewer-spider"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ehviewer-domain",
+ "ehviewer-engine",
+ "ehviewer-http",
+ "ehviewer-net",
+ "http",
+ "log",
+ "sha1",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "ehviewer-storage"
 version = "0.1.0"
 dependencies = [

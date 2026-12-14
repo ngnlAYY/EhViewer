@@ -1,0 +1,52 @@
+# ehviewer-spider
+
+The spider: the per-gallery page fetcher the reader and the downloads share.
+A `Queen` serves one gallery: it resolves page tokens, asks the site for each
+page's image, downloads it and stores it in the gallery's download directory or
+in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
+`ehviewer-http` and `ehviewer-engine`.
+
+## Modules
+
+- `config`: `Config` (site, workers, delay, speed level, original images,
+  timing) and `Services` (engine, download library, caches).
+- `gallery`: `Gallery`, the list summary and optional detail tags of a gallery.
+- `event`: `Event`, the typed progress values, and `Mode`.
+- `error`: `Error` and `Fatal`.
+- `storage`: the `Directory`, `BlobCache` and `Downloads` traits, the host
+  `HostDirectory`, `HostDownloads` and the bounded `DiskCache`.
+- `queen`: `Queen`, the page queue, workers and page states.
+- `registry`: `Registry`, one queen per gallery with read and download
+  references.
+- Private: `info` (the metadata file and token map), `den` (where pages
+  live), `speed` (low-speed watchdog), `comic` (`ComicInfo.xml`).
+
+## Behaviour
+
+- Pages run on at most `Config::threads` workers; a request waits for a worker
+  in the order it was made. Token resolution and the pause of
+  `Config::delay` between site requests are serialised in that order.
+- A page token comes from the metadata file, the multi-page viewer (when
+  available) or the preview page that lists it, tried twice; the file is read
+  from the download directory, else the info cache, and is written back when
+  the queen stops.
+- The image location comes from the reader page (HTML, or the API once a show
+  key is known); the original image is requested when asked for and offered.
+  A failed attempt retries up to twice with the transitions of
+  `ehviewer_domain::reader::fetch`.
+- A transfer fails when no response head arrives within `Timing::connect` or the
+  rolling speed falls below the configured level.
+- Pages go to the download directory (through a `.tmp` file) when the gallery
+  has one, else to the read cache while the queen is in read mode. A read mode
+  queen that receives a download reference copies cached pages into the
+  directory instead of fetching them again.
+- Progress is `Event` values on channels from `Queen::subscribe`; the crate
+  holds no global state.
+- Not covered: CBZ archives; the Android storage adapter implements
+  `Directory` and `Downloads`.
+
+## Checks
+
+Tests run the queen against loopback servers (`Config::routes` sends the site's
+hosts to them) and temporary directories. The coverage gate requires 95% line
+and function coverage per source file.

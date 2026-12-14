@@ -168,3 +168,21 @@ One entry per commit, newest last.
   device runs. Differences from the original: comment filter expressions are
   `regex-lite` patterns (the original used the Android ICU engine); a pattern
   it rejects is an error where lookarounds and backreferences compiled before.
+- N2 slice 4: spider (`ehviewer-spider`). `Queen` is the per-gallery page
+  fetcher the reader and downloads share, and `Registry` shares one queen per
+  gallery with reader and download references. It holds the request queue
+  (reader priority, download mode), the worker limit, per-page states, p-token
+  resolution (known, multi-page viewer, preview pages), image URL resolution,
+  original images, retries with skip-hath keys, failure messages, cancel and
+  restart, the speed tracker and typed events on a channel. `Directory`,
+  `Downloads` and `BlobCache` are the storage traits; `HostDirectory`,
+  `HostDownloads` and `DiskCache` (size-bounded, least recently used) implement
+  them with `std::fs`. Download directories hold the page files, `.ehviewer`
+  metadata and `ComicInfo.xml` per the policy. Network access goes only through
+  `Engine` and `ehviewer-http` streaming; the tests use loopback servers and
+  temp directories. Run twice in the main tree: every gate and lane of the
+  README "Checks", 1482 tests; coverage 262/262 sources at 95% or more; arm64
+  APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs. Left to the Android storage adapter: `Directory` and `Downloads`
+  over SAF, the directory name and artist records in the database. Not ported:
+  CBZ export and archive paths.

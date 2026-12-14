@@ -1,0 +1,75 @@
+use std::io::{Read, Write};
+
+use crate::storage::{Directory, Downloads, HostDirectory, HostDownloads};
+use crate::testing::summary;
+
+#[test]
+fn a_directory_creates_lists_reads_renames_and_deletes_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = HostDirectory::new(temp.path());
+    assert!(!directory.exists("a.txt").unwrap());
+    let mut writer = directory.create("a.txt").unwrap();
+    writer.write_all(b"hello").unwrap();
+    writer.flush().unwrap();
+    drop(writer);
+    assert!(directory.exists("a.txt").unwrap());
+    let mut text = String::new();
+    directory
+        .open("a.txt")
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    assert_eq!(text, "hello");
+    directory.rename("a.txt", "b.txt").unwrap();
+    assert_eq!(directory.names().unwrap(), ["b.txt"]);
+    directory.delete("b.txt").unwrap();
+    directory.delete("b.txt").unwrap();
+    assert!(directory.names().unwrap().is_empty());
+}
+
+#[test]
+fn listing_skips_subdirectories_and_missing_files_do_not_open() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(temp.path().join("sub")).unwrap();
+    let directory = HostDirectory::new(temp.path());
+    assert!(directory.names().unwrap().is_empty());
+    let error = directory.open("missing").err().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn a_name_is_one_path_component() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = HostDirectory::new(temp.path());
+    for name in ["../escape", "a/b", "", "/absolute", ".."] {
+        let error = directory.create(name).err().unwrap();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{name:?}");
+    }
+}
+
+#[test]
+fn a_gallery_directory_is_named_from_its_id_and_first_title() {
+    let temp = tempfile::tempdir().unwrap();
+    let downloads = HostDownloads::new(temp.path());
+    let gallery = summary(42, "A: title?");
+    assert!(downloads.directory(&gallery, false).unwrap().is_none());
+    let directory = downloads.directory(&gallery, true).unwrap().unwrap();
+    directory.create("x").unwrap();
+    assert!(temp.path().join("42-A_ title_").is_dir());
+    // The name is kept when the title changes.
+    let renamed = summary(42, "Other");
+    let again = downloads.directory(&renamed, false).unwrap().unwrap();
+    assert_eq!(again.names().unwrap(), ["x"]);
+}
+
+#[test]
+fn written_artists_are_kept_by_gallery() {
+    let temp = tempfile::tempdir().unwrap();
+    let downloads = HostDownloads::new(temp.path());
+    assert_eq!(downloads.artists(1), None);
+    downloads.artists_written(1, &["a".to_owned(), "b".to_owned()]);
+    assert_eq!(
+        downloads.artists(1),
+        Some(vec!["a".to_owned(), "b".to_owned()])
+    );
+}
