@@ -20,7 +20,7 @@ One workspace ([architecture](architecture.md)) holds:
   schemas and SQLite access, DataStore files.
 - `ehviewer-signin`: sign-in reducer and layout. `ehviewer-text-input`: IME
   transport and secure-text policy. `ehviewer-theme`: Material 3 colors,
-  typography, shapes and motion.
+  dynamic and wallpaper color schemes, typography, shapes and motion.
 - `ehviewer-ui`, `ehviewer-android`, `apps/ehviewer`, `android/`: the
   egui/`GameActivity` bootstrap, which shows a diagnostic page and the
   sign-in artwork, and the debug APK packaging.
@@ -31,7 +31,7 @@ No screen uses these crates yet.
 
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| N1 | Application shell: navigation, tonal palette and wallpaper schemes, Material 3 components, insets, back handling | `ui/MainActivity.kt`, `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
+| N1 | Application shell: navigation, Material 3 components, insets, back handling | `ui/MainActivity.kt`, `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
 | N2 | Platform adapters: files and SAF, HTTP transport, cookies and WebView sign-in, notifications, background work | `EhEngine.kt`, `EhCookieStore`, `DownloadService` | Offline tests; device runs with fresh permission |
 | N3+ | Screens, one per step, in order: sign-in, lists, gallery detail, reader, downloads, favorites, history, settings | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original; owners at 95% |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |

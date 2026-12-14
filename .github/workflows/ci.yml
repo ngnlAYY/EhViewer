@@ -108,6 +108,7 @@ jobs:
           python3 -B parity/material3-colors/export.py --fetch --check
           python3 -B parity/material3-tokens/export.py --fetch --check
           python3 -B parity/material3-cam/export.py --fetch --check
+          python3 -B parity/materialkolor/export.py --fetch --check
 
       - name: Install cargo-llvm-cov
         # taiki-e/install-action v2

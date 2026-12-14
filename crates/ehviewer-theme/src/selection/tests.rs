@@ -1,5 +1,5 @@
-use super::{ThemeColors, ThemeSource, WallpaperColors, WallpaperScheme};
-use crate::color::{Color, ColorScheme, Role, SystemColors};
+use super::ThemeSource;
+use crate::color::{Color, ColorScheme, Role, SystemColors, WallpaperColors};
 
 fn wallpaper() -> WallpaperColors {
     WallpaperColors {
@@ -82,13 +82,10 @@ fn dynamic_dark_gets_amoled_black_and_dynamic_light_never() {
             dark: true,
         };
         let plain = ColorScheme::dynamic(api_level, true, &system);
-        assert_eq!(
-            dark.resolve(false, &mut || system.clone()),
-            ThemeColors::Scheme(plain.clone())
-        );
+        assert_eq!(dark.resolve(false, &mut || system.clone()), plain.clone());
         assert_eq!(
             dark.resolve(true, &mut || system.clone()),
-            ThemeColors::Scheme(plain.amoled(true))
+            plain.amoled(true)
         );
         let light = ThemeSource::SystemDynamic {
             api_level,
@@ -98,7 +95,7 @@ fn dynamic_dark_gets_amoled_black_and_dynamic_light_never() {
         for amoled in [false, true] {
             assert_eq!(
                 light.resolve(amoled, &mut || system.clone()),
-                ThemeColors::Scheme(scheme.clone())
+                scheme.clone()
             );
         }
     }
@@ -106,40 +103,33 @@ fn dynamic_dark_gets_amoled_black_and_dynamic_light_never() {
 
 #[test]
 fn baseline_dark_gets_amoled_black_and_expressive_light_never() {
-    let ThemeColors::Scheme(black) = ThemeSource::BaselineDark.resolve(true, &mut system) else {
-        panic!("the baseline dark source resolves to a scheme");
-    };
+    let black = ThemeSource::BaselineDark.resolve(true, &mut system);
     assert_eq!(black, ColorScheme::dark().amoled(true));
     assert_eq!(black[Role::Surface].argb(), 0xFF00_0000);
     assert_eq!(
         ThemeSource::BaselineDark.resolve(false, &mut system),
-        ThemeColors::Scheme(ColorScheme::dark())
+        ColorScheme::dark()
     );
     for amoled in [false, true] {
         assert_eq!(
             ThemeSource::ExpressiveLight.resolve(amoled, &mut system),
-            ThemeColors::Scheme(ColorScheme::expressive_light())
+            ColorScheme::expressive_light()
         );
     }
 }
 
 #[test]
-fn the_wallpaper_source_returns_its_inputs_with_the_amoled_flag() {
+fn the_wallpaper_source_generates_its_scheme_and_reads_no_system_colors() {
     for (dark, amoled) in [(false, false), (true, false), (false, true), (true, true)] {
         let source = ThemeSource::Wallpaper {
             colors: wallpaper(),
             dark,
         };
-        assert_eq!(
-            source.resolve(amoled, &mut || panic!(
-                "a wallpaper source reads no system colors"
-            )),
-            ThemeColors::Wallpaper(WallpaperScheme {
-                colors: wallpaper(),
-                dark,
-                amoled
-            })
-        );
+        let scheme = source.resolve(amoled, &mut || {
+            panic!("a wallpaper source reads no system colors")
+        });
+        assert_eq!(scheme, ColorScheme::wallpaper(wallpaper(), dark, amoled));
+        assert_eq!(scheme[Role::Surface].argb() == 0xFF00_0000, dark && amoled);
     }
 }
 

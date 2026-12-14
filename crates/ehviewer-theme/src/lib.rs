@@ -7,7 +7,9 @@
 
 pub mod cam;
 pub mod color;
+pub mod hct;
 pub mod motion;
+mod scheme;
 pub mod selection;
 pub mod shape;
 pub mod typography;

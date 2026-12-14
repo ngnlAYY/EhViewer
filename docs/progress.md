@@ -43,3 +43,22 @@ One entry per commit, newest last.
   device runs. Not cross-checked: the palette and role tables against the class
   bytes of `dynamicTonalPalette` and the API 31 builders; the device `libm`
   against the JDK's.
+- N1 slice 4: the wallpaper color scheme of API 27 to 30 in `ehviewer-theme`.
+  `hct` ports HCT (CAM16 hue and chroma, the solver, L*) and tonal palettes in
+  double precision; `scheme` ports materialkolor 4.1.1's tonal spot scheme
+  with custom primary, secondary and tertiary palettes, the tone rules, contrast
+  curves and tone pairs of its 48 roles, behind `ColorScheme::wallpaper`.
+  `ThemeSource::resolve` returns the final `ColorScheme` for every source;
+  `ThemeColors` and `WallpaperScheme` are gone. `parity/materialkolor` calls
+  the compiled `dynamicColorScheme` (with the application's arguments and the
+  library's defaults) on JDK 25 and records 3,062 cases that the Rust tests
+  replay: all 48 roles of 596 schemes, 2,106 solver calls, palettes and the
+  constant tables equal exactly. Run twice in the main tree: every gate and lane of the README "Checks", 975
+  tests; coverage 193/193 sources at 95% or more; arm64 APK built, not
+  installed. Not run: the lane's `--fetch`, CI, the x86_64 and armeabi-v7a
+  APKs, device runs. Not
+  cross-checked: hue and chroma bits (within 8 units in the last place of the
+  JVM's `pow`, `sin` and `cos`), the tone adjustments the default scheme never
+  reaches (middle tones, second backgrounds; tested with hand-derived values),
+  the device `libm`, and the extraction of the wallpaper colors, which is
+  platform code.

@@ -31,7 +31,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android SDK IME adapter implementing `ImeProbe` | ui, text-input |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
-| [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic color schemes, CAM16, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
+| [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
 | [ehviewer-storage](../crates/ehviewer-storage/README.md) | Bundled SQLite access to Room databases | database, domain |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | DataStore codec, single-process file store, JVM UTF-8 | none |
@@ -98,6 +98,8 @@ carries the real crate name. The datastore-serializer lane runs a JVM oracle
 whose corpus the preferences tests replay. The material3-colors and
 material3-tokens lanes read the Maven sources jars (and the Material 3 AAR) of
 the versions the original resolved, pinned by hash; the material3-cam lane runs
-the compiled CAM16 classes of the pinned Material 3 AAR on the host JDK and the
-theme tests replay its cases. Moving a bound source rebinds its lane in the
+the compiled CAM16 classes of the pinned Material 3 AAR on the host JDK, and the
+materialkolor lane runs the compiled `dynamicColorScheme` of materialkolor 4.1.1
+with the Compose classes it links against; the theme tests replay both lanes'
+cases. Moving a bound source rebinds its lane in the
 same commit.
