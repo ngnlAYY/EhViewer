@@ -215,9 +215,18 @@ class DownloadScreenScreenshotTest {
     it[Settings.archiveMetadata] = prefs.archiveMetadata
   }
 
+  /**
+   * Makes [path] the location. The setter writes the five fields one by one in the background, and
+   * the location can read as [path] before they all land (at once, when the default directory is
+   * [path]), so this waits for the fields it writes.
+   */
   private fun useLocation(path: String) {
+    val written =
+      with(path.toPath().toUri()) {
+        Location(scheme, encodedAuthority, encodedPath, encodedQuery, encodedFragment)
+      }
     downloadLocation = path.toPath()
-    awaitWritten { downloadLocation == path.toPath() }
+    awaitWritten { readLocation() == written }
   }
 
   /**

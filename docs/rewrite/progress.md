@@ -2570,6 +2570,26 @@ leaving a gallery whose download was gone by then.
   the new symbol. Not run: CI, a release build, the other two ABIs and a
   device run.
 
+Test fix: `DownloadScreenScreenshotTest` waits for the fields of the download
+location it writes.
+- `atTheDefaultDirectoryTheWarningOnlyCancels` failed in five of eight full
+  runs while slice 24's baselines were checked, and twice in slice 23: the
+  warning offered a reset at the default directory. Logging a failing run
+  showed why. The location setter writes its five fields separately, as
+  `Settings.edit` runs each delegate's own background write. The test waited
+  for the location to read as the default directory, which it did at once:
+  the stored location was unset, and an unset location reads as the default
+  directory. The screen then read the location halfway through the writes,
+  with the scheme written and the path not, as `.`, and offered the reset.
+- `useLocation` now waits for the five fields it writes. Only the test
+  changes.
+- Found: the app's `downloadLocation` setter makes the same five unordered
+  writes, so for a moment a reader can see a half-written location. It
+  settles once they land. Follow-up; not changed here.
+- Checks: full unit tests (178 classes, 1113 tests, 0 failures), run twice
+  with `--rerun` right after the test task, in a worktree of this commit;
+  `spotlessCheck` and every bound lane.
+
 ## Earlier direction (2026-10-29)
 
 Full Rust application development is **paused at the operator's request**, at
