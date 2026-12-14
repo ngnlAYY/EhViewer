@@ -24,6 +24,7 @@ fn paths_follow_the_application_directories() {
     assert_eq!(layout.thumb_cache, root.join("cache/thumb"));
     assert_eq!(layout.tag_translations, root.join("files/tag-translations"));
     assert_eq!(layout.temp, root.join("cache/temp"));
+    assert_eq!(layout.update_package, root.join("cache/temp/update.apk"));
     assert_eq!(layout.external_temp, Some(root.join("shared/cache/temp")));
     assert_eq!(layout.crash, Some(root.join("shared/files/crash")));
     assert_eq!(

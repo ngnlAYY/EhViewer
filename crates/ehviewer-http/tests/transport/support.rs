@@ -18,6 +18,7 @@ pub fn get(url: &str, follow_redirects: bool) -> Plan {
         form: Vec::new(),
         follow_redirects,
         attempts: 1,
+        accept: None,
     }
 }
 

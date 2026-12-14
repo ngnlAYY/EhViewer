@@ -26,6 +26,7 @@ EXEMPT = {
     "apps/ehviewer/src/services/android.rs": "the Android platform over JNI, device only",
     "crates/ehviewer-android/src/daily/notifier.rs": "HtmlCompat, NotificationCompat and PendingIntentCompat calls, device only",
     "crates/ehviewer-android/src/daily/work.rs": "WorkManager and time zone calls, device only",
+    "crates/ehviewer-android/src/install/mod.rs": "FileProvider, installer intent and settings screen calls, device only",
     "crates/ehviewer-android/src/images/calls.rs": "android.graphics.ImageDecoder calls, device only",
     "crates/ehviewer-android/src/cookies/completion.rs": "the removeAllCookies callback, device only",
     "crates/ehviewer-android/src/cookies/mod.rs": "WebView CookieManager calls, device only",

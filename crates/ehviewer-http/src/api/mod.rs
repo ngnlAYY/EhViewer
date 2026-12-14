@@ -64,6 +64,7 @@ impl ApiRequest {
             form: Vec::new(),
             follow_redirects: true,
             attempts: 1,
+            accept: None,
         }
     }
 

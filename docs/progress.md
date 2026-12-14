@@ -678,3 +678,34 @@ One entry per commit, newest last.
   none, so the memory cache takes the standard share), conditional requests and
   `Cache-Control` freshness (cached responses are always used, as the
   original's cache strategy does), the comment image size rule.
+- N2 slice 16: updater (`ehviewer-updater`). `Updater` checks, downloads and
+  prepares the install of a newer release or CI build over an `Endpoint` (the
+  GitHub API of the package's repository, an optional bearer token, no token
+  built in) and an `Installed` build. `check(force)` stores `last_update_time`
+  before it asks, then reads the release channel or the CI channel
+  (`ci_update_channel`, `update_interval_days`, `timeout_speed_level`) with the
+  update policy of `ehviewer-domain`; JSON is bounded at 2 MiB. `download`
+  streams into a scratch file beside the target, extracts an update ZIP,
+  requires the APK to declare the installed application id and renames it into
+  place; progress follows each chunk, a response head later than 10 s, a
+  transfer below the configured speed, an empty body and more than 512 MiB are
+  errors, and dropping the future cancels and removes the scratch files.
+  `install::Flow` is the unknown-sources flow as data (can install, request
+  permission, open the settings screen, install through the view intent with
+  the `<application id>.fileprovider` authority).
+  `ehviewer_archive::update_package::package_name` reads the application id
+  from the binary manifest; `Plan::accept`, `Credentials::bearer` and the
+  removal of the `Authorization` header on a redirect to another origin are new
+  in `ehviewer-net` and `ehviewer-http`. `Services::updater` and
+  `Layout::update_package` expose it; nothing runs at startup by itself.
+  `ehviewer-android::install` makes the FileProvider, intent and settings
+  calls; the manifest gains `REQUEST_INSTALL_PACKAGES` and the provider with
+  `res/xml/filepaths.xml`, and `build_native.py` checks both against the
+  compiled manifest (fixtures regenerated from the built APK). Run twice in the
+  main tree: every gate and lane of the README "Checks", 2162 tests; coverage
+  388/388 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs, with these device checks: the
+  install intent over the FileProvider opens the system installer; the
+  unknown-sources permission request and settings screen on API 26 and up; an
+  update ZIP and an APK download with progress and cancel; the refusal of a
+  package of another application id; the check with a network at startup.

@@ -17,7 +17,7 @@ Depends on `ehviewer-domain` for the page types it produces.
 - `cookie`: Ktor's cookie codec and the cookie-store steps, replayed against
   the oracle corpus `test_data/ktor_cookies.tsv` (`parity/ktor-cookies`).
 - `exchange`, `engine_decision`, `http_defaults`, `cache_keys`: the request
-  plan of each exchange, the decisions made on its response, the default
+  plan of each exchange (a `Plan` may carry its own `Accept`), the decisions made on its response, the default
   headers and timeouts, and the image and thumbnail cache keys.
 - Private: `html`, `text` (parsing helpers), `test_support`.
 

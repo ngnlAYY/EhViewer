@@ -34,6 +34,7 @@
 //! - `process`: [`Process`], the one set of services of the process.
 //! - `loaders`: the factory of the reader's page loaders.
 //! - `thumbnails`: [`Images`], the thumbnail and image loader.
+//! - `update`: the updater's release server and installed build.
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -56,6 +57,7 @@ pub mod tags;
 #[cfg(test)]
 mod testing;
 pub mod thumbnails;
+pub mod update;
 pub mod zone;
 
 use std::io;
@@ -73,6 +75,7 @@ use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{BlobCache, Downloads, Registry};
 use ehviewer_storage::writer::{self, Writer};
+use ehviewer_updater::{Endpoint, Updater};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
 
@@ -118,6 +121,12 @@ pub trait Host {
     /// Any failure to reach or create the location.
     fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>>;
 
+    /// The server that publishes the application's releases; the
+    /// repository's GitHub API unless a host says otherwise.
+    fn update_endpoint(&self) -> Endpoint {
+        update::endpoint()
+    }
+
     /// The decoder of the formats only the platform reads, when the device
     /// has one.
     fn platform_decoder(&self) -> Option<Arc<dyn PlatformDecoder>> {
@@ -153,6 +162,9 @@ pub struct Services {
     pub loaders: Loaders,
     /// The settings read while starting.
     pub startup: Startup,
+    /// The updater: the release check, the package download and the install
+    /// steps. Nothing runs by itself; the screens call it.
+    pub updater: Updater,
     /// The files the services opened.
     pub layout: Layout,
     /// The settings file every part of the application shares.
@@ -238,6 +250,12 @@ impl Services {
             Arc::clone(&clock),
         ));
         let daily_check = daily::plan(startup.request_news, startup.request_news_time, &*clock)?;
+        let updater = Updater::new(
+            engine.clone(),
+            host.update_endpoint(),
+            update::installed(environment),
+            settings.clone(),
+        );
 
         let target = Target::from_preferences(&preferences, &environment.downloads)?;
         let location = host
@@ -323,6 +341,7 @@ impl Services {
             downloads,
             loaders,
             startup,
+            updater,
             layout,
             settings,
             tags,

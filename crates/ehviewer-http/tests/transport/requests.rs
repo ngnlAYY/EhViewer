@@ -212,3 +212,33 @@ async fn the_status_is_the_callers_to_judge() {
     assert_eq!((response.status, response.is_success()), (503, false));
     assert_eq!(response.text(), "busy");
 }
+
+#[tokio::test]
+async fn an_accept_header_of_the_plan_replaces_the_default() {
+    let server = Server::start(|_| Reply::ok("")).await;
+    let (transport, _) = default_transport();
+    let mut plan = get(&server.url("/"), true);
+    plan.accept = Some("application/octet-stream".to_owned());
+    transport.send(&plan, None).await.unwrap();
+    let request = &server.requests()[0];
+    assert_eq!(request.header("Accept"), Some("application/octet-stream"));
+    assert_eq!(request.names_among(&["Accept"]), ["Accept"]);
+}
+
+#[tokio::test]
+async fn a_bearer_token_is_sent_as_the_authorization_header() {
+    let server = Server::start(|_| Reply::ok("")).await;
+    let (transport, _) = default_transport();
+    let token = Credentials::bearer("t0ken");
+    transport
+        .send(&get(&server.url("/"), true), Some(&token))
+        .await
+        .unwrap();
+    transport
+        .send(&get(&server.url("/"), true), None)
+        .await
+        .unwrap();
+    let requests = server.requests();
+    assert_eq!(requests[0].header("Authorization"), Some("Bearer t0ken"));
+    assert_eq!(requests[1].header("Authorization"), None);
+}

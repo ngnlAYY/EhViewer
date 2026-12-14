@@ -33,6 +33,7 @@ pub(crate) async fn get(
         form: Vec::new(),
         follow_redirects: true,
         attempts: 1,
+        accept: None,
     };
     let exchange = async {
         let mut download = engine.transport().stream(&plan, None).await?;

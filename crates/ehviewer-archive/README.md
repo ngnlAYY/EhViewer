@@ -28,7 +28,10 @@ galleries arrive in.
   directory fails the 7z decode.
 - `update_package`: update ZIP selection and extraction, apart from comics;
   `extract_apk_to_file` extracts into a distinct, emptied regular file and
-  empties it again on failure.
+  empties it again on failure. `package_name` reads the application id an APK
+  declares: the `package` attribute of the root element of its compiled
+  `AndroidManifest.xml` (UTF-8 or UTF-16 string pool, manifest at most
+  8 MiB, every length and index checked).
 
 Decoder allocations are bounded through `ehviewer-codec-limits`; the zip and
 lzma-rust2 crates are patched in `vendor/` for that. 7z uses `sevenz-rust2`

@@ -26,6 +26,8 @@ pub struct Layout {
     pub tag_translations: PathBuf,
     /// The scratch directory, emptied at startup.
     pub temp: PathBuf,
+    /// The downloaded update package, in the scratch directory.
+    pub update_package: PathBuf,
     /// The scratch directory on shared storage, emptied at startup.
     pub external_temp: Option<PathBuf>,
     /// The crash reports, on shared storage.
@@ -49,6 +51,7 @@ impl Layout {
             thumb_cache: environment.cache.join("thumb"),
             tag_translations: environment.files.join("tag-translations"),
             temp: environment.cache.join("temp"),
+            update_package: environment.cache.join("temp").join("update.apk"),
             external_temp: environment
                 .external_cache
                 .as_ref()

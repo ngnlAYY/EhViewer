@@ -40,6 +40,12 @@ pub(super) fn prepare(
     if let Some(origin) = &plan.origin {
         headers.append("Origin", origin);
     }
+    if let Some(accept) = &plan.accept {
+        headers.append("Accept", accept);
+    }
+    if let Some(token) = credentials.and_then(Credentials::bearer_token) {
+        headers.append("Authorization", &format!("Bearer {token}"));
+    }
     let edits = request_edits(
         chrome_version,
         desktop_site,

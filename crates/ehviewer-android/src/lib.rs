@@ -20,6 +20,7 @@
 //!   location grants.
 //! - `daily` is the daily check of the event pane as background work: its
 //!   rules run on every target, its platform calls on Android.
+//! - `install` is the platform calls of the package install, Android only.
 //! - `service` is the foreground service of the downloads: its rules run on
 //!   every target, its platform calls on Android.
 
@@ -33,6 +34,8 @@ pub mod environment;
 pub mod images;
 #[cfg(target_os = "android")]
 mod ime;
+#[cfg(target_os = "android")]
+pub mod install;
 pub mod location;
 pub mod records;
 #[cfg(target_os = "android")]

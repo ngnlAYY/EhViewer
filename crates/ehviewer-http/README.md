@@ -31,8 +31,9 @@ Depends on `ehviewer-net`.
   the response's `Headers`.
 - `response`: `Response` (bytes, `text()`) and `Download` (a body drained
   chunk by chunk, with no timeout).
-- `credentials`: `Credentials`, which fills a plan's sign-in fields and
-  prints `<redacted>` in `Debug`.
+- `credentials`: `Credentials`, which fills a plan's sign-in fields or
+  sends a bearer token as `Authorization` (`Credentials::bearer`), and prints
+  `<redacted>` in `Debug`. A redirect to another origin drops the header.
 - `error`: `Error`, including `MissingCredentials` for a signed request without
   its key, `NotLoggedIn`, `InsufficientGp` and
   `MissingLocation`, which `engine_decision` maps from the final URL and the

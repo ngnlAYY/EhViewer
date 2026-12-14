@@ -25,6 +25,7 @@ winit = { workspace = true, features = ["android-game-activity"] }
 ehviewer-http.workspace = true
 ehviewer-text-input.workspace = true
 ehviewer-ui.workspace = true
+ehviewer-updater.workspace = true
 jni.workspace = true
 rustls-platform-verifier.workspace = true
 

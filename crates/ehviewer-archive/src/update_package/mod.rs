@@ -1,5 +1,10 @@
 //! Update artifacts: one regular, unencrypted APK, extracted to a caller-owned sink.
 //! Member names never become filesystem paths. Installation belongs to the platform.
+//! `package_name` reads the application id an APK declares.
+mod identity;
+
+pub use identity::package_name;
+
 use crate::production_zip::{self, ProductionZipError, ZipMember, ZipScan};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -35,6 +40,9 @@ pub enum UpdatePackageError {
     /// An APK entry is empty, encrypted, non-regular or has an unsafe relative name.
     #[error("Update APK entry is invalid")]
     InvalidEntry,
+    /// The APK has no readable manifest with a package name.
+    #[error("Update APK manifest is invalid")]
+    Manifest,
 }
 
 /// Select exactly one APK without using comic-image filters or archive ordering.

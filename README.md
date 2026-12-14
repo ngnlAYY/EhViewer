@@ -15,7 +15,7 @@ screenshot baselines read from commit `11c2e80c3` through
 | Path | Contents |
 | --- | --- |
 | `apps/ehviewer` | Composition root: library `ehviewer` (`libehviewer.so`) and a desktop binary |
-| `crates/ehviewer-{domain,net,http,engine,data,spider,reader,download,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, archives, images, codec limits |
+| `crates/ehviewer-{domain,net,http,engine,data,spider,reader,download,updater,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, the application updater, archives, images, codec limits |
 | `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
 | `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 theme values, UI, Android adapter |
 | `android/` | Packaging of the debug bootstrap APK |
@@ -90,7 +90,11 @@ python3 -B scripts/build_native.py --abi arm64-v8a
 `android/` packages the framework DEX and resources, the thin loader, the JNI
 callback class, the download service class, the daily check worker class
 (`androidx.work`), the shortcuts activity and the TLS verifier component from
-`android/maven` (pinned by hash in `scripts/build_native.py`); Gradle invokes
+`android/maven` (pinned by hash in `scripts/build_native.py`). The manifest
+requests `REQUEST_INSTALL_PACKAGES` and declares the `FileProvider` with
+authority `<application id>.fileprovider` over the cache directories
+(`res/xml/filepaths.xml`) that serves a downloaded update package to the
+installer. Gradle invokes
 Cargo through `scripts/build_native.py --compile-only`. Prefab GameActivity
 glue is disabled because android-activity owns its patched glue. Native library
 staging contains exactly the requested ABIs.

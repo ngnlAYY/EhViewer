@@ -17,6 +17,7 @@ pub(crate) fn get(url: &str, referer: Option<&str>) -> Plan {
         form: Vec::new(),
         follow_redirects: true,
         attempts: 1,
+        accept: None,
     }
 }
 

@@ -93,6 +93,9 @@ impl Transport {
             if origin_is_secure && next.scheme() != "https" {
                 return Ok(Exchanged { response, url });
             }
+            if next.origin() != url.origin() {
+                headers.remove("Authorization");
+            }
             url = next;
         }
     }

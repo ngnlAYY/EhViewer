@@ -136,3 +136,45 @@ async fn a_redirect_to_another_scheme_is_an_error() {
     let error = transport.send(&get(&server.url("/a"), true), None).await;
     assert!(matches!(error, Err(Error::InvalidUrl)));
 }
+
+#[tokio::test]
+async fn the_authorization_header_follows_a_redirect_only_within_its_origin() {
+    let server = Server::start(|request| match request.path() {
+        "/a" => Reply::redirect(302, "/b"),
+        "/c" => Reply::redirect(302, "http://other.test/d"),
+        _ => Reply::ok(""),
+    })
+    .await;
+    let mut config = ehviewer_http::Config::new(crate::support::CHROME);
+    config.routes.push(ehviewer_http::Route {
+        host: "other.test".to_owned(),
+        origin: server.url(""),
+    });
+    let (transport, _) = crate::support::with_config(config);
+    let token = ehviewer_http::Credentials::bearer("t0ken");
+    for path in ["/a", "/c"] {
+        transport
+            .send(&get(&server.url(path), true), Some(&token))
+            .await
+            .unwrap();
+    }
+    let sent: Vec<_> = server
+        .requests()
+        .iter()
+        .map(|request| {
+            (
+                request.path().to_owned(),
+                request.header("Authorization").is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            ("/a".to_owned(), true),
+            ("/b".to_owned(), true),
+            ("/c".to_owned(), true),
+            ("/d".to_owned(), false),
+        ]
+    );
+}

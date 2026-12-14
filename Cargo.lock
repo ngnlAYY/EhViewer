@@ -1292,6 +1292,7 @@ dependencies = [
  "ehviewer-text-input",
  "ehviewer-thumbnail",
  "ehviewer-ui",
+ "ehviewer-updater",
  "jni 0.22.4",
  "log",
  "tempfile",
@@ -1316,6 +1317,7 @@ dependencies = [
  "ehviewer-storage",
  "ehviewer-text-input",
  "ehviewer-ui",
+ "ehviewer-updater",
  "jni 0.22.4",
  "log",
  "rusqlite",
@@ -1543,6 +1545,23 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "ehviewer-net",
+]
+
+[[package]]
+name = "ehviewer-updater"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ehviewer-archive",
+ "ehviewer-domain",
+ "ehviewer-engine",
+ "ehviewer-http",
+ "ehviewer-net",
+ "ehviewer-preferences",
+ "percent-encoding",
+ "tempfile",
+ "tokio",
+ "zip",
 ]
 
 [[package]]

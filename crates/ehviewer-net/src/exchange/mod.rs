@@ -173,6 +173,8 @@ pub struct Plan {
     /// How many times to send it when it fails: 2 for exhentai's
     /// `uconfig.php`, which may redirect on the first visit, and 1 otherwise.
     pub attempts: u8,
+    /// The `Accept` header; absent selects the default.
+    pub accept: Option<String>,
 }
 
 fn get(url: &str, referer: Option<&str>) -> Plan {
@@ -184,6 +186,7 @@ fn get(url: &str, referer: Option<&str>) -> Plan {
         form: Vec::new(),
         follow_redirects: true,
         attempts: 1,
+        accept: None,
     }
 }
 

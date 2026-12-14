@@ -401,6 +401,7 @@ impl Queen {
             form: Vec::new(),
             follow_redirects: true,
             attempts: 1,
+            accept: None,
         };
         let min_speed = i64::from(speed_kib_per_second(self.config.timeout_speed_level)) * 1024;
         let mut body = Body::open(

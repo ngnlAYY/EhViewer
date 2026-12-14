@@ -26,9 +26,9 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
-| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, storage, preferences, database, net |
+| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder | ui, text-input, http, data, reader, spider, storage, download |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service, the platform image decoder, the package install calls | ui, text-input, http, data, reader, spider, storage, download, updater |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -44,6 +44,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-reader](../crates/ehviewer-reader/README.md) | Reader page loaders over the spider and over archives: page states, preload window, decoded-image cache, image decoding | domain, spider, archive, image, codec-limits |
 | [ehviewer-thumbnail](../crates/ehviewer-thumbnail/README.md) | The thumbnail and image loader: typed requests, memory and disk caches, network fetch, downloaded thumbnails, decoding into the reader's picture type | domain, net, http, engine, spider, reader |
 | [ehviewer-download](../crates/ehviewer-download/README.md) | The download manager: list and labels, queue states, concurrency, restore, listener events, notification and service decisions as data, CBZ archive and export | domain, net, engine, storage, preferences, spider, archive |
+| [ehviewer-updater](../crates/ehviewer-updater/README.md) | The application updater: release check and interval, package download and staging, APK identity check, install intent and permission steps as data | domain, net, http, engine, archive, preferences |
 | [ehviewer-archive](../crates/ehviewer-archive/README.md) | CBZ writing and validation, bounded ZIP, 7z, RAR and TAR reading | codec-limits |
 | [ehviewer-image](../crates/ehviewer-image/README.md) | Pixel, crop, GIF, region and animated WebP algorithms | codec-limits |
 | [ehviewer-codec-limits](../crates/ehviewer-codec-limits/README.md) | Thread-scoped allocation limits for codec input | none |
@@ -57,10 +58,11 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-data
       |                 +------------> ehviewer-download
       |                 +------------> ehviewer-reader
+                 +------------> ehviewer-updater
       +--> ehviewer-ui
       +--> ehviewer-text-input
       +--> ehviewer-http, -engine, -data, -spider, -download, -reader,
-           -thumbnail, -storage, -preferences, -database, -net
+           -thumbnail, -updater, -storage, -preferences, -database, -net
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-http --> ehviewer-net
@@ -70,6 +72,7 @@ ehviewer-spider --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domai
 ehviewer-reader --> ehviewer-spider, ehviewer-archive, ehviewer-image, ehviewer-codec-limits, ehviewer-domain
 ehviewer-thumbnail --> ehviewer-reader, ehviewer-spider, ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-archive, ehviewer-net, ehviewer-domain
+ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ```
 

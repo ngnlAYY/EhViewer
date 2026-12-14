@@ -151,7 +151,9 @@ class NativePackagingTest(unittest.TestCase):
         granted = "".join(
             f"uses-permission: name='{permission}'\n"
             for permission in sorted(
-                build_native.NETWORK_PERMISSIONS | build_native.DOWNLOAD_PERMISSIONS
+                build_native.NETWORK_PERMISSIONS
+                | build_native.DOWNLOAD_PERMISSIONS
+                | {build_native.INSTALL_PERMISSION}
             )
         )
         metadata = (
@@ -187,11 +189,11 @@ class NativePackagingTest(unittest.TestCase):
         )
         for permission in (
             "android.permission.READ_EXTERNAL_STORAGE",
-            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.CAMERA",
         ):
             with (
                 self.subTest(permission=permission),
-                self.assertRaisesRegex(ValueError, "download and job boundary"),
+                self.assertRaisesRegex(ValueError, "install and job boundary"),
             ):
                 build_native.verify_apk_metadata(
                     metadata + f"uses-permission: name='{permission}'\n"
@@ -204,6 +206,12 @@ class NativePackagingTest(unittest.TestCase):
                 build_native.verify_apk_metadata(
                     metadata.replace(f"uses-permission: name='{permission}'\n", "")
                 )
+        with self.assertRaisesRegex(ValueError, "permission to install"):
+            build_native.verify_apk_metadata(
+                metadata.replace(
+                    f"uses-permission: name='{build_native.INSTALL_PERMISSION}'\n", ""
+                )
+            )
 
     def test_manifest_dump_requires_both_data_sync_services_and_an_unexported_download_service(
         self,
@@ -259,7 +267,7 @@ class NativePackagingTest(unittest.TestCase):
             (manifest.replace("supportsRtl(0x010103af)=true", "supportsRtl(0x010103af)=false"), "supportsRtl"),
             (manifest.replace("allowBackup(0x01010280)=true", "allowBackup(0x01010280)=false"), "allowBackup"),
             (manifest.replace("enableOnBackInvokedCallback(0x0101066c)=true", "enableOnBackInvokedCallback(0x0101066c)=false"), "enableOnBackInvokedCallback"),
-            (manifest.replace("largeHeap(0x0101035a)=@0x7f040002", "largeHeap(0x0101035a)=true"), "largeHeap"),
+            (manifest.replace("largeHeap(0x0101035a)=@0x7f040005", "largeHeap(0x0101035a)=true"), "largeHeap"),
             (manifest.replace("localeConfig(0x0101065b)=@0x7f110000", "localeConfig(0x0101065b)=\"x\""), "localeConfig"),
             (manifest.replace("launchMode(0x0101001d)=2", "launchMode(0x0101001d)=0", 1), "launch attributes"),
             (manifest.replace("windowSoftInputMode(0x0101022b)=0x00000013", "windowSoftInputMode(0x0101022b)=0x00000010"), "launch attributes"),
@@ -290,7 +298,7 @@ class NativePackagingTest(unittest.TestCase):
         self.assertTrue(prefix.endswith(":"))
         with self.assertRaisesRegex(ValueError, "the manifest"):
             build_native.verify_entry_points("")
-        no_application = manifest.replace("E: application (line=37)", "E: other (line=37)")
+        no_application = manifest.replace("E: application (line=39)", "E: other (line=39)")
         with self.assertRaisesRegex(ValueError, "the application"):
             build_native.verify_entry_points(no_application)
 
@@ -320,7 +328,9 @@ class NativePackagingTest(unittest.TestCase):
         granted = "".join(
             f"uses-permission: name='{permission}'\n"
             for permission in sorted(
-                build_native.NETWORK_PERMISSIONS | build_native.DOWNLOAD_PERMISSIONS
+                build_native.NETWORK_PERMISSIONS
+                | build_native.DOWNLOAD_PERMISSIONS
+                | {build_native.INSTALL_PERMISSION}
             )
         )
         metadata = (
@@ -340,7 +350,7 @@ class NativePackagingTest(unittest.TestCase):
                 metadata
                 + "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE'\n"
             )
-        with self.assertRaisesRegex(ValueError, "network, download and job boundary"):
+        with self.assertRaisesRegex(ValueError, "network, download, install and job boundary"):
             build_native.verify_apk_metadata(
                 metadata
                 + storage.replace(
@@ -619,7 +629,7 @@ class NativePackagingTest(unittest.TestCase):
             sorted(
                 build_native.NETWORK_PERMISSIONS
                 | build_native.DOWNLOAD_PERMISSIONS
-                | {build_native.STORAGE_PERMISSION}
+                | {build_native.STORAGE_PERMISSION, build_native.INSTALL_PERMISSION}
             ),
         )
         [application] = manifest.findall("application")
@@ -639,6 +649,16 @@ class NativePackagingTest(unittest.TestCase):
             "merge",
         )
         self.assertIn(f'work-runtime:{build_native.WORK_VERSION}"', gradle)
+        [provider] = application.findall("provider")
+        self.assertEqual(provider.get(ANDROID + "name"), build_native.FILE_PROVIDER)
+        self.assertEqual(
+            provider.get(ANDROID + "authorities"), "${applicationId}.fileprovider"
+        )
+        self.assertEqual(provider.get(ANDROID + "exported"), "false")
+        self.assertEqual(provider.get(ANDROID + "grantUriPermissions"), "true")
+        [paths] = provider.findall("meta-data")
+        self.assertEqual(paths.get(ANDROID + "name"), build_native.FILE_PROVIDER_PATHS)
+        self.assertEqual(paths.get(ANDROID + "resource"), "@xml/filepaths")
         self.assertNotEqual(application.get(ANDROID + "hasCode"), "false")
         self.assertEqual(application.get(ANDROID + "allowBackup"), "true")
         activities = {

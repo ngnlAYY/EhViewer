@@ -20,8 +20,8 @@ no product or business rule lives here.
   and a downloaded gallery's thumbnail file is read from and written to its
   download directory), the
   `TagDatabase`, the shared settings handle (`SharedPreferences`), the
-  settings read at startup (`Startup`) and the platform's scheduler of the daily
-  event check. A step that fails is a typed `services::Error` whose
+  settings read at startup (`Startup`), the `Updater` and the platform's scheduler
+  of the daily event check. A step that fails is a typed `services::Error` whose
   text carries no paths, values or cookies.
   - Before `start` returns, in order: the directories and the database file;
     the crash reporter and the panic hook; the settings file with its repairs
@@ -94,6 +94,14 @@ no product or business rule lives here.
     typed `Error` every caller gets as a reference. `process()` is the
     holder of the running application: the activity bootstrap, the download
     service attachment (inside `start`) and the daily check worker all use it.
+  - `update`: `Services::updater` is the updater of `ehviewer-updater` over the
+    engine, the shared settings handle, `Host::update_endpoint` (the GitHub API
+    of the package's repository) and the installed build (package name and
+    version name of the environment, the running library's ABI, no commit and
+    release channel). It runs nothing by itself: the screens call `check`
+    (the startup check is `check(false)` with a network), `download` into
+    `Layout::update_package` (`temp/update.apk`, emptied at startup) and
+    `install`.
   - `Layout` is `databases/eh.db`,
     `files/datastore/<application id>_preferences.preferences_pb`,
     `cache/image_cache`, `cache/spider_info_v2_1`, `cache/thumb`,

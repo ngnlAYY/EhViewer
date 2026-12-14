@@ -37,12 +37,14 @@ VERIFIER_CLASSES = {
     "Lorg/rustls/platformverifier/VerificationResult;",
 }
 # The permissions of the manifest: the network, the download service's
-# foreground service, wake lock and notifications, storage up to API 28, and the
-# job scheduler's network state and boot receiver.
+# foreground service, wake lock and notifications, storage up to API 28, the
+# install of the downloaded update package, and the job scheduler's network
+# state and boot receiver.
 NETWORK_PERMISSIONS = {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.INTERNET",
 }
+INSTALL_PERMISSION = "android.permission.REQUEST_INSTALL_PACKAGES"
 STORAGE_PERMISSION = "android.permission.WRITE_EXTERNAL_STORAGE"
 STORAGE_READ_PERMISSION = "android.permission.READ_EXTERNAL_STORAGE"
 STORAGE_MAX_SDK = "28"
@@ -429,13 +431,19 @@ def verify_apk_metadata(metadata: str) -> None:
         re.MULTILINE,
     ):
         raise ValueError("APK storage permission must end at API 28")
-    required = NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS | {STORAGE_PERMISSION}
+    required = (
+        NETWORK_PERMISSIONS | DOWNLOAD_PERMISSIONS | {STORAGE_PERMISSION, INSTALL_PERMISSION}
+    )
     if permissions - required - JOB_PERMISSIONS - {
         APPLICATION_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     }:
-        raise ValueError("APK has permissions outside the network, download and job boundary")
+        raise ValueError(
+            "APK has permissions outside the network, download, install and job boundary"
+        )
     if not DOWNLOAD_PERMISSIONS <= permissions:
         raise ValueError("APK lacks a permission of the download service")
+    if INSTALL_PERMISSION not in permissions:
+        raise ValueError("APK lacks the permission to install the update package")
 
 
 def verify_apk_manifest(xmltree: str) -> None:
@@ -462,6 +470,18 @@ def verify_apk_manifest(xmltree: str) -> None:
             raise ValueError("APK download service must not be exported")
 
 
+# The provider that serves the downloaded update package to the installer: its
+# authority is the application id and `.fileprovider`, and its paths are the
+# cache directories.
+FILE_PROVIDER = "androidx.core.content.FileProvider"
+FILE_PROVIDER_AUTHORITY = APPLICATION_ID + ".fileprovider"
+FILE_PROVIDER_PATHS = "android.support.FILE_PROVIDER_PATHS"
+FILE_PATHS_MEMBER = "res/xml/filepaths.xml"
+FILE_PATHS = {
+    ("external-cache-path", "temp", "."),
+    ("cache-path", "temp", "."),
+    ("external-cache-path", "copy", "."),
+}
 ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android:"
 MAIN_ACTIVITY = APPLICATION_ID + ".BootstrapActivity"
 SHORTCUTS_ACTIVITY = APPLICATION_ID + ".ShortcutsActivity"
@@ -700,6 +720,41 @@ def verify_entry_points(xmltree: str) -> None:
         raise ValueError("APK language store attributes drifted")
 
 
+def verify_file_provider(xmltree: str) -> None:
+    """Require the file provider of the update package: private, with URI grants.
+
+    `xmltree` is the `aapt2 dump xmltree` text of the compiled manifest.
+    """
+    manifest = only_element(manifest_nodes(xmltree), "manifest", "the manifest")
+    named(manifest, "uses-permission", INSTALL_PERMISSION, "the install permission")
+    application = only_element(manifest, "application", "the application")
+    provider = named(application, "provider", FILE_PROVIDER, "the file provider")
+    expected = {
+        "authorities": FILE_PROVIDER_AUTHORITY,
+        "exported": "false",
+        "grantUriPermissions": "true",
+    }
+    if any(provider["attributes"].get(name) != value for name, value in expected.items()):
+        raise ValueError("APK file provider attributes drifted")
+    paths = named(provider, "meta-data", FILE_PROVIDER_PATHS, "the file provider paths")
+    if not is_resource(paths["attributes"].get("resource")):
+        raise ValueError("APK file provider paths must reference a resource")
+
+
+def verify_file_paths(xmltree: str) -> None:
+    """Require the cache paths the file provider serves.
+
+    `xmltree` is the `aapt2 dump xmltree` text of the compiled paths resource.
+    """
+    root = only_element(manifest_nodes(xmltree), "paths", "the file provider paths")
+    found = {
+        (child["tag"], child["attributes"].get("name"), child["attributes"].get("path"))
+        for child in root["children"]
+    }
+    if found != FILE_PATHS or len(root["children"]) != len(FILE_PATHS):
+        raise ValueError("APK file provider paths drifted")
+
+
 def verify_shortcuts(xmltree: str) -> None:
     """Require the two shortcuts, each starting the shortcuts activity.
 
@@ -876,6 +931,8 @@ def build(sdk: Path, abis: list[str], jobs: int) -> Path:
     manifest = dump_xmltree(tools, candidate, "AndroidManifest.xml")
     verify_apk_manifest(manifest)
     verify_entry_points(manifest)
+    verify_file_provider(manifest)
+    verify_file_paths(dump_xmltree(tools, candidate, FILE_PATHS_MEMBER))
     verify_shortcuts(dump_xmltree(tools, candidate, "res/xml-v25/shortcuts.xml"))
     verify_locale_config(dump_xmltree(tools, candidate, "res/xml/_generated_res_locale_config.xml"))
     destination = ROOT / "build/android/ehviewer-rust-bootstrap.apk"

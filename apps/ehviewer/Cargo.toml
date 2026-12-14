@@ -3,6 +3,7 @@ name = "ehviewer"
 description = "The EhViewer application: application services, Android entry point and desktop diagnostics"
 version.workspace = true
 edition.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -31,6 +32,7 @@ ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 ehviewer-thumbnail.workspace = true
 ehviewer-ui.workspace = true
+ehviewer-updater.workspace = true
 log.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 url = "2.5"

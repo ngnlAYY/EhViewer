@@ -108,6 +108,15 @@ Android platform adapters. The modules that call the platform are
   `downloads` builds the `Downloads` of a `Location`; `download_location` builds
   its download manager `Location`.
 
+- `install`: the platform calls of the package install, Android only.
+  `Installer` answers `canRequestPackageInstalls`, starts the installer
+  (`FileProvider.getUriForFile` over the `<application id>.fileprovider`
+  authority, an `ACTION_VIEW` intent of type
+  `application/vnd.android.package-archive` with `FLAG_ACTIVITY_NEW_TASK` and
+  `FLAG_GRANT_READ_URI_PERMISSION`) and opens the settings screen
+  `ACTION_MANAGE_UNKNOWN_APP_SOURCES` of `package:<application id>` in a new
+  task. `ehviewer_updater::install::Flow` decides which call comes next; the
+  permission request itself needs an activity and belongs to the UI.
 - `daily`: the daily check of the event pane as background work. The rules
   build on every target and run in host tests. The periodic job is
   `ehviewer_data::dawn::Schedule`, which `ehviewer-data` plans from its clock.
@@ -158,7 +167,9 @@ Android platform adapters. The modules that call the platform are
 
 The Java classes of the verifier (`org.rustls.platformverifier`),
 `CookieCompletion`, `DailyCheckWorker`, `DownloadService`, `ImageTarget` and
-`ShortcutsActivity` are in the APK's DEX; the manifest declares the download
+`ShortcutsActivity` are in the APK's DEX; the manifest requests `REQUEST_INSTALL_PACKAGES`, declares the file provider
+of the update package (`androidx.core.content.FileProvider`, not exported,
+URI grants, paths in `res/xml/filepaths.xml`), the download
 service and the job scheduler's `SystemForegroundService` with their permissions
 and the `dataSync` foreground service type, the main activity's intent filters
 (site links, archives by `file` and `content` URI, text and image shares, the
@@ -166,8 +177,8 @@ launcher and leanback entries), the shortcuts resource, the shortcuts activity,
 the per-app language list and the application attributes (backup rules, icons,
 banner, network security configuration, heap, right-to-left layout, back
 callback); the APK exports the worker's native method. `scripts/build_native.py`
-checks the compiled manifest, the shortcuts, the language list and the exported
-method. The strings and plurals of
+checks the compiled manifest, the file provider and its paths, the shortcuts,
+the language list and the exported method. The strings and plurals of
 the notifications are application resources (`download_service.xml` per
 language).
 
@@ -177,7 +188,7 @@ language).
 `ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
 on every target;
 on Android also `egui`, `winit` (vendored, `android-game-activity`),
-`ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `jni` 0.22 and
+`ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `ehviewer-updater`, `jni` 0.22 and
 `rustls-platform-verifier`.
 
 ## Gates
@@ -189,7 +200,7 @@ device behavior are not covered by host coverage; the cookie rules run in
 host tests against an in-memory document store, the file system in temporary
 directories and a temporary database; the service rules run against a
 recording platform and a scripted download service under paused time, and the
-`images` rules against a fake `BitmapDecoder`. The `saf` files, the `service`
+`images` rules against a fake `BitmapDecoder`. The `install` file, the `saf` files, the `service`
 files that call the platform (`builder`, `native`, `resources`, `system`), the
 `entry` files `native` and `read`, the `daily` files that call the platform
 (`notifier`, `work`) and `images/calls.rs` are exempt from the coverage gate.
