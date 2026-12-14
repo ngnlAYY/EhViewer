@@ -1,0 +1,295 @@
+use std::fs;
+use std::path::Path;
+
+use ehviewer_domain::download::DownloadState;
+use ehviewer_preferences::preferences::{Preferences, Value};
+use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_storage::downloads::{Download, DownloadInfo};
+use ehviewer_storage::library::Gallery;
+
+use super::{Desktop, Error, Host, Layout, Services};
+
+fn start(root: &Path) -> Result<Services, Error> {
+    Services::start(&Desktop::new(root))
+}
+
+fn layout(root: &Path) -> Layout {
+    Layout::of(Desktop::new(root).environment())
+}
+
+fn store(root: &Path, entries: &[(&str, Value)]) {
+    let path = layout(root).settings;
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut file = PreferencesFile::new(path);
+    let current = file.read().unwrap();
+    let mut next: Preferences = current.clone();
+    for (key, value) in entries {
+        next.set((*key).to_owned(), value.clone());
+    }
+    file.update(&current, &next).unwrap();
+}
+
+fn download(gid: i64, state: i32) -> DownloadInfo {
+    DownloadInfo {
+        gallery: Gallery {
+            gid,
+            token: "0123456789".to_owned(),
+            title: Some(format!("gallery {gid}")),
+            title_jpn: None,
+            thumb_key: None,
+            category: 2,
+            posted: None,
+            uploader: None,
+            rating: 4.5,
+            simple_tags: None,
+            pages: 12,
+            simple_language: None,
+            favorite_slot: -2,
+        },
+        dirname: None,
+        artists: Vec::new(),
+        download: Download {
+            gid,
+            state,
+            legacy: 0,
+            time: 1_700_000_000_000,
+            label: None,
+        },
+    }
+}
+
+#[test]
+fn services_start_in_empty_directories() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    let layout = layout(root.path());
+    assert!(layout.database.is_file());
+    assert!(layout.image_cache.is_dir());
+    assert!(layout.info_cache.is_dir());
+    assert!(layout.temp.is_dir());
+    assert!(services.downloads.library().items().is_empty());
+    assert!(services.downloads.is_idle());
+    assert_eq!(services.startup.read_cache_mib, 640);
+    assert_eq!(services.daily_check, None);
+    assert_eq!(services.loaders.config().prefetch_pages, 5);
+    assert!(
+        services
+            .data
+            .settings()
+            .gallery_site()
+            .is_ok_and(|site| site == ehviewer_net::gallery::GallerySite::Public)
+    );
+}
+
+#[test]
+fn a_second_start_reuses_the_state_of_the_first() {
+    let root = tempfile::tempdir().unwrap();
+    {
+        let services = start(root.path()).unwrap();
+        services
+            .downloads
+            .library()
+            .add_label(Some("favourites"))
+            .unwrap();
+    }
+    let services = start(root.path()).unwrap();
+    assert!(
+        services
+            .downloads
+            .library()
+            .contains_label(Some("favourites"))
+    );
+}
+
+#[test]
+fn a_restart_restores_downloads_and_drops_running_states() {
+    let root = tempfile::tempdir().unwrap();
+    let first = start(root.path()).unwrap();
+    drop(first);
+    let mut writer = ehviewer_storage::writer::open(
+        &layout(root.path()).database,
+        ehviewer_database::schema::Database::Eh,
+        &Desktop::new(root.path()).environment().database,
+    )
+    .unwrap();
+    ehviewer_storage::downloads::put_download_info(&mut writer, &download(11, 2)).unwrap();
+    ehviewer_storage::downloads::put_download_info(&mut writer, &download(12, 3)).unwrap();
+    drop(writer);
+
+    let services = start(root.path()).unwrap();
+    let library = services.downloads.library();
+    assert_eq!(library.items().len(), 2);
+    assert_eq!(library.state(11), DownloadState::None);
+    assert_eq!(library.state(12), DownloadState::Finished);
+    drop(services);
+
+    let services = start(root.path()).unwrap();
+    assert_eq!(services.downloads.library().state(11), DownloadState::None);
+}
+
+#[test]
+fn a_database_that_cannot_be_opened_is_a_typed_error() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(layout.database.parent().unwrap()).unwrap();
+    fs::write(&layout.database, vec![0x5a_u8; 4096]).unwrap();
+    let error = start(root.path()).err().unwrap();
+    assert!(matches!(error, Error::Database(_)), "{error}");
+    assert!(error.to_string().starts_with("database: "));
+    assert_eq!(fs::read(&layout.database).unwrap(), vec![0x5a_u8; 4096]);
+}
+
+#[test]
+fn a_database_path_that_is_a_directory_is_a_directory_error() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(&layout.database).unwrap();
+    assert!(matches!(
+        start(root.path()).err().unwrap(),
+        Error::Directory(_)
+    ));
+}
+
+#[test]
+fn an_unusable_setting_stops_the_start_and_names_its_key() {
+    let root = tempfile::tempdir().unwrap();
+    store(root.path(), &[("read_cache_size_2", Value::Boolean(true))]);
+    let error = start(root.path()).err().unwrap();
+    assert!(matches!(error, Error::Setting("read_cache_size_2")));
+}
+
+#[test]
+fn a_corrupt_settings_file_is_a_settings_error() {
+    let root = tempfile::tempdir().unwrap();
+    let path = layout(root.path()).settings;
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, [0xff_u8; 16]).unwrap();
+    assert!(matches!(
+        start(root.path()).err().unwrap(),
+        Error::Settings(_)
+    ));
+}
+
+#[test]
+fn the_settings_choose_the_caches_the_schedule_and_the_download_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let downloads = root.path().join("elsewhere");
+    store(
+        root.path(),
+        &[
+            ("read_cache_size_2", Value::Integer(1000)),
+            ("request_news", Value::Boolean(true)),
+            ("request_news_time", Value::Integer(3600)),
+            ("image_scheme", Value::String("file".to_owned())),
+            (
+                "image_path",
+                Value::String(downloads.to_string_lossy().into_owned()),
+            ),
+        ],
+    );
+    let services = start(root.path()).unwrap();
+    assert_eq!(services.startup.read_cache_mib, 1000);
+    assert!(services.daily_check.is_some());
+    assert!(downloads.is_dir());
+    assert!(!Desktop::new(root.path()).environment().downloads.exists());
+}
+
+#[test]
+fn an_unreachable_download_location_is_a_location_error() {
+    let root = tempfile::tempdir().unwrap();
+    store(
+        root.path(),
+        &[
+            ("image_scheme", Value::String("content".to_owned())),
+            (
+                "image_path",
+                Value::String("/tree/primary%3ADownload".to_owned()),
+            ),
+            (
+                "image_authority",
+                Value::String("com.android.externalstorage.documents".to_owned()),
+            ),
+        ],
+    );
+    assert!(matches!(
+        start(root.path()).err().unwrap(),
+        Error::Location(std::io::ErrorKind::Unsupported)
+    ));
+}
+
+#[test]
+fn a_cache_directory_that_is_a_file_is_a_cache_error() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(layout.image_cache.parent().unwrap()).unwrap();
+    fs::write(&layout.image_cache, b"file").unwrap();
+    assert!(matches!(start(root.path()).err().unwrap(), Error::Cache(_)));
+}
+
+#[test]
+fn the_info_cache_directory_that_is_a_file_is_a_cache_error() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(layout.info_cache.parent().unwrap()).unwrap();
+    fs::write(&layout.info_cache, b"file").unwrap();
+    assert!(matches!(start(root.path()).err().unwrap(), Error::Cache(_)));
+}
+
+#[test]
+fn the_scratch_directory_is_emptied() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(&layout.temp).unwrap();
+    fs::write(layout.temp.join("left-over"), b"x").unwrap();
+    start(root.path()).unwrap();
+    assert!(layout.temp.is_dir());
+    assert_eq!(fs::read_dir(&layout.temp).unwrap().count(), 0);
+}
+
+#[test]
+fn a_scratch_path_that_is_a_file_is_a_directory_error() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(layout.temp.parent().unwrap()).unwrap();
+    fs::write(&layout.temp, b"file").unwrap();
+    assert!(matches!(
+        start(root.path()).err().unwrap(),
+        Error::Directory(_)
+    ));
+}
+
+#[test]
+fn errors_name_their_step_without_paths() {
+    let errors = [
+        Error::UserData,
+        Error::Platform(std::io::ErrorKind::NotFound),
+        Error::Directory(std::io::ErrorKind::NotFound),
+        Error::Settings(ehviewer_preferences::store::Error::Io(
+            std::io::ErrorKind::NotFound,
+        )),
+        Error::Setting("desktop_site"),
+        Error::Http(ehviewer_http::Error::Timeout),
+        Error::Database(ehviewer_storage::writer::OpenError::Open),
+        Error::Data(ehviewer_data::Error::InvalidInput),
+        Error::Location(std::io::ErrorKind::NotFound),
+        Error::Cache(std::io::ErrorKind::NotFound),
+        Error::Download(ehviewer_download::Error::InvalidInput),
+    ];
+    let converted = [
+        Error::from(ehviewer_preferences::store::Error::Io(
+            std::io::ErrorKind::NotFound,
+        )),
+        Error::from(ehviewer_http::Error::Timeout),
+        Error::from(ehviewer_storage::writer::OpenError::Open),
+        Error::from(ehviewer_data::Error::InvalidInput),
+        Error::from(ehviewer_download::Error::InvalidInput),
+    ];
+    assert_eq!(
+        converted.map(|error| error.to_string()),
+        [&errors[3], &errors[5], &errors[6], &errors[7], &errors[10]].map(ToString::to_string)
+    );
+    for error in errors {
+        let text = error.to_string();
+        assert!(!text.is_empty() && !text.contains("/tmp"), "{text}");
+    }
+}

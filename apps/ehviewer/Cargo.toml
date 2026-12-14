@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer"
-description = "The EhViewer application: Android entry point and desktop diagnostics"
+description = "The EhViewer application: application services, Android entry point and desktop diagnostics"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,19 @@ doc = false
 
 [dependencies]
 eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }
+ehviewer-data.workspace = true
+ehviewer-database.workspace = true
+ehviewer-download.workspace = true
+ehviewer-engine.workspace = true
+ehviewer-http.workspace = true
+ehviewer-net.workspace = true
+ehviewer-preferences.workspace = true
+ehviewer-reader.workspace = true
+ehviewer-spider.workspace = true
+ehviewer-storage.workspace = true
 ehviewer-ui.workspace = true
+log.workspace = true
+url = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { workspace = true, features = ["android-game-activity"] }
@@ -25,12 +37,16 @@ winit = { workspace = true, features = ["android-game-activity"] }
 # Without this feature the Android AccessKit backend compiles as a no-op.
 accesskit_winit = { workspace = true, features = ["accesskit_android"] }
 android_logger.workspace = true
-log.workspace = true
 ehviewer-android.workspace = true
 ehviewer-text-input.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true, features = ["x11", "wayland"] }
+
+[dev-dependencies]
+ehviewer-domain.workspace = true
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

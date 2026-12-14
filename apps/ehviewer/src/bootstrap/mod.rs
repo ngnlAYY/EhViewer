@@ -6,12 +6,38 @@ mod android;
 use eframe::egui;
 use ehviewer_ui::diagnostics::NativeApp;
 
-/// eframe adapter; presentation stays in `ehviewer-ui`.
-struct Shell(NativeApp);
+use crate::services::{Error, Host, Services};
+
+/// eframe adapter; presentation stays in `ehviewer-ui`. It holds the services
+/// for the life of the window.
+struct Shell {
+    app: NativeApp,
+    services: Result<Services, Error>,
+}
+
+impl Shell {
+    fn new(app: NativeApp, host: Result<impl Host, Error>) -> Self {
+        Self {
+            app,
+            services: host.and_then(|host| Services::start(&host)),
+        }
+    }
+
+    fn status(&self) -> String {
+        match &self.services {
+            Ok(_) => "Application services started".to_owned(),
+            Err(error) => format!("Application services failed: {error}"),
+        }
+    }
+}
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.0.render(ui);
+        let status = self.status();
+        egui::Panel::bottom("services").show(ui, |ui| {
+            ui.label(status);
+        });
+        self.app.render(ui);
     }
 }
 
@@ -56,14 +82,24 @@ pub fn run(options: eframe::NativeOptions) -> eframe::Result {
         Box::new(move |context| {
             #[cfg(target_os = "android")]
             {
-                if let Some(bridge) = bridge {
-                    bridge.attach(context.egui_ctx.clone());
-                    return Ok(Box::new(Shell(NativeApp::with_ime(Box::new(bridge)))));
-                }
+                let host = crate::services::android::Android::installed();
+                let app = match bridge {
+                    Some(bridge) => {
+                        bridge.attach(context.egui_ctx.clone());
+                        NativeApp::with_ime(Box::new(bridge))
+                    }
+                    None => NativeApp::default(),
+                };
+                Ok(Box::new(Shell::new(app, host)))
             }
             #[cfg(not(target_os = "android"))]
-            let _ = context;
-            Ok(Box::new(Shell(NativeApp::default())))
+            {
+                let _ = context;
+                Ok(Box::new(Shell::new(
+                    NativeApp::default(),
+                    crate::services::Desktop::per_user(),
+                )))
+            }
         }),
     )
 }

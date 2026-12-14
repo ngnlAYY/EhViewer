@@ -26,9 +26,9 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
-| [apps/ehviewer](../apps/ehviewer/README.md) | Process entry, eframe start, adapter injection | ui, android, text-input |
+| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, storage, preferences, database, net |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, platform TLS trust, WebView cookie manager, document storage, the foreground download service | ui, text-input, http, download |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager, document storage and download location, the foreground download service | ui, text-input, http, spider, storage, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer and logical-dp layout | none |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -56,6 +56,8 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       |                 +------------> ehviewer-download
       +--> ehviewer-ui
       +--> ehviewer-text-input
+      +--> ehviewer-http, -engine, -data, -spider, -download, -reader,
+           -storage, -preferences, -database, -net
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-http --> ehviewer-net
@@ -78,6 +80,19 @@ ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 
 New features add ports beside the crate that owns the logic, adapters in a
 platform or storage crate, and wiring only in `apps/ehviewer`.
+
+## Composition root
+
+`apps/ehviewer/src/services` is the one place that builds the application's
+services (see its [README](../apps/ehviewer/README.md)). `Services::start` runs
+once per process, before any screen, and returns one `Services` value that the
+UI layer holds; the egui bootstrap only reports whether it started. Everything
+platform-specific enters through the `Host` port: the application directories,
+the cookie store (the `WebView` jar on Android, an in-memory jar on the host) and
+the download location (a document tree or path on Android, a directory on the
+host). Libraries receive their collaborators by constructor and never reach for
+a global; the services own the database files, the settings file and the caches
+below the host's directories.
 
 ## Source layout rules
 

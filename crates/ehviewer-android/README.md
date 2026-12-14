@@ -9,6 +9,10 @@ Android platform adapters. The modules that call the platform are
 - `ime`: `AndroidIme`, the SDK editor bridge on winit's `GameActivity` raw
   text hook, driven by `ehviewer_text_input::ime::Session`. Implements
   `ehviewer_ui::diagnostics::ImeProbe` for the diagnostic page only.
+- `environment`: `read` returns the application's files, cache and external
+  files directories and the device's facts: the `WebView` version, API level,
+  display size, heap and RAM sizes, low-RAM flag, file-system block size and
+  default locale.
 - `runtime`: `install` stores the `Runtime` once at startup: the application
   `Context` and its class loader as global references, and the main-thread
   queue of the `AndroidApp`. `Runtime::with_env` runs a closure on any thread
@@ -33,6 +37,9 @@ Android platform adapters. The modules that call the platform are
   spider's `Downloads` under a root directory document: the directory is
   named by the stored name, else `<gid>-<title>` made safe for FAT, and the
   name is stored once the directory exists. Artists go to `DownloadRecords`.
+  `DocumentLocation` is the download manager's `Location` under a root
+  directory document: a directory is the child directory of that name, created
+  on request, and removal deletes it with its content.
   `mime_type` picks the type a created file is given from its extension.
 - `location`: `Location` is a plain directory or a granted tree.
   `choose_tree` takes the persistable grant, checks that the root is a
@@ -50,7 +57,8 @@ Android platform adapters. The modules that call the platform are
   `File`, so a page is written with plain file I/O). `TreePermissions` is
   `Permissions` over `takePersistableUriPermission`,
   `releasePersistableUriPermission` and `getPersistedUriPermissions`.
-  `downloads` builds the `Downloads` of a `Location`.
+  `downloads` builds the `Downloads` of a `Location`; `download_location` builds
+  its download manager `Location`.
 
 - `service`: the foreground service of the downloads. The rules build on
   every target and run in host tests. `Platform` is the trait of the platform

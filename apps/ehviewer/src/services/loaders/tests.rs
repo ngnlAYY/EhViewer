@@ -1,0 +1,137 @@
+use std::fs::File;
+use std::net::TcpListener;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_engine::Engine;
+use ehviewer_http::{Config, MemoryJar, Route};
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_reader::archive::{ArchiveFile, Opening};
+use ehviewer_reader::decode::Device;
+use ehviewer_spider::storage::{DiskCache, HostDownloads};
+use ehviewer_spider::{Gallery, Registry, Services};
+
+use super::Loaders;
+use crate::services::startup::Startup;
+
+fn startup() -> Startup {
+    Startup {
+        read_cache_mib: 640,
+        desktop_site: true,
+        preload_pages: 7,
+        hardware_threshold: 4096,
+        crop_borders: true,
+        japanese_title: false,
+        request_news: false,
+        request_news_time: 0,
+    }
+}
+
+const DEVICE: Device = Device {
+    sdk: 34,
+    screen_width: 1080,
+    screen_height: 2400,
+};
+
+/// A registry whose site requests reach a loopback port nobody listens on.
+fn registry(directory: &std::path::Path) -> Arc<Registry> {
+    let closed = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let mut config = Config::new("140.0.0.0");
+    for host in ["e-hentai.org", "exhentai.org"] {
+        config.routes.push(Route {
+            host: host.to_owned(),
+            origin: format!("http://{closed}"),
+        });
+    }
+    let engine = Engine::new(config, Arc::new(MemoryJar::new())).unwrap();
+    let services = Services {
+        engine,
+        downloads: Arc::new(HostDownloads::new(directory)),
+        image_cache: Arc::new(DiskCache::images(directory.join("images"), 640).unwrap()),
+        info_cache: Arc::new(DiskCache::info(directory.join("info")).unwrap()),
+    };
+    Arc::new(Registry::new(
+        services,
+        ehviewer_spider::Config::new(GallerySite::Public),
+    ))
+}
+
+fn loaders(directory: &std::path::Path) -> Loaders {
+    Loaders::new(registry(directory), &startup(), DEVICE, 256 << 20, 4 << 30)
+}
+
+fn gallery() -> Gallery {
+    Gallery {
+        summary: GalleryItemSummary {
+            gallery_id: 7,
+            title: "gallery".to_owned(),
+            token: "abcdef1234".to_owned(),
+            title_japanese: None,
+            thumbnail_key: String::new(),
+            category: 0,
+            posted: String::new(),
+            uploader: None,
+            disowned: false,
+            rating: 4.5,
+            rated: false,
+            tags: Vec::new(),
+            page_count: 0,
+            thumbnail_width: 0,
+            thumbnail_height: 0,
+            language: None,
+            favorite_slot: -2,
+            favorite_name: None,
+            favorite_note: None,
+        },
+        tag_groups: None,
+    }
+}
+
+#[test]
+fn the_configuration_carries_the_reader_settings() {
+    let directory = tempfile::tempdir().unwrap();
+    let loaders = loaders(directory.path());
+    let config = loaders.config();
+    assert_eq!(config.prefetch_pages, 7);
+    assert_eq!(config.start_page, 0);
+    assert_eq!(config.gallery_id, None);
+    assert_eq!(config.memory.cache_size, 64 << 20);
+}
+
+#[test]
+fn an_unknown_memory_size_still_gives_a_cache() {
+    let directory = tempfile::tempdir().unwrap();
+    let loaders = Loaders::new(registry(directory.path()), &startup(), DEVICE, 0, 0);
+    assert_eq!(loaders.config().memory.cache_size, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gallery_that_cannot_be_reached_fails_to_open() {
+    let directory = tempfile::tempdir().unwrap();
+    let loaders = loaders(directory.path());
+    let opened = tokio::time::timeout(Duration::from_mins(1), loaders.gallery(gallery(), 2))
+        .await
+        .unwrap();
+    assert!(opened.is_err());
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_an_archive_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("notes.txt");
+    std::fs::write(&path, b"not an archive").unwrap();
+    let loaders = loaders(directory.path());
+    let opened = loaders.archive(
+        ArchiveFile {
+            file: File::open(path).unwrap(),
+            name: "notes.txt".to_owned(),
+            gallery: None,
+        },
+        &[],
+    );
+    assert!(matches!(opened, Err(_) | Ok(Opening::PasswordRequired(_))));
+}

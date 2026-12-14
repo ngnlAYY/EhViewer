@@ -1,0 +1,58 @@
+use std::io::Write as _;
+use std::sync::Arc;
+
+use ehviewer_download::Location;
+
+use super::DocumentLocation;
+use crate::documents::DocumentStore;
+use crate::documents::memory::{MemoryStore, ROOT};
+
+fn location() -> (Arc<MemoryStore>, DocumentLocation<MemoryStore>) {
+    let store = Arc::new(MemoryStore::default());
+    (Arc::clone(&store), DocumentLocation::new(store, ROOT))
+}
+
+#[test]
+fn a_missing_directory_is_none_unless_it_is_created() {
+    let (_store, location) = location();
+    assert!(location.directory("1-title", false).unwrap().is_none());
+    let created = location.directory("1-title", true).unwrap().unwrap();
+    created.write_file("001.jpg", b"page").unwrap();
+    let again = location.directory("1-title", false).unwrap().unwrap();
+    assert_eq!(again.read_file("001.jpg").unwrap(), b"page");
+}
+
+#[test]
+fn a_file_of_the_same_name_is_not_a_directory() {
+    let (store, location) = location();
+    let id = store.create_file(ROOT, "1-title", "text/plain").unwrap();
+    store.writer(&id).unwrap().write_all(b"x").unwrap();
+    assert!(location.directory("1-title", false).unwrap().is_none());
+}
+
+#[test]
+fn a_directory_name_is_one_path_component() {
+    let (_store, location) = location();
+    assert!(location.directory("a/b", true).is_err());
+    assert!(location.remove("..").is_err());
+}
+
+#[test]
+fn removal_deletes_the_directory_and_ignores_a_missing_one() {
+    let (store, location) = location();
+    location.directory("1-title", true).unwrap();
+    location.remove("1-title").unwrap();
+    assert!(location.directory("1-title", false).unwrap().is_none());
+    location.remove("1-title").unwrap();
+    assert!(store.children(ROOT).unwrap().is_empty());
+}
+
+#[test]
+fn a_revoked_store_fails_the_calls() {
+    let (store, location) = location();
+    store
+        .revoked
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(location.directory("1-title", false).is_err());
+    assert!(location.remove("1-title").is_err());
+}

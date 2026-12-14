@@ -14,7 +14,7 @@ use jni::{Env, JValue, jni_sig, jni_str};
 pub use permissions::TreePermissions;
 pub use store::ContentStore;
 
-use crate::documents::{DocumentDownloads, DownloadRecords, FileStore};
+use crate::documents::{DocumentDownloads, DocumentLocation, DownloadRecords, FileStore};
 use crate::location::Location;
 use crate::runtime::{Error, Runtime};
 
@@ -39,6 +39,25 @@ pub fn downloads<R: DownloadRecords + 'static>(
             Arc::new(ContentStore::new(runtime)),
             location.root(),
             records,
+        )),
+    }
+}
+
+/// The download directories of a location, as the download manager reads
+/// them: plain paths are read through the file system, a tree through the
+/// content resolver.
+#[must_use]
+pub fn download_location(
+    runtime: &'static Runtime,
+    location: &Location,
+) -> Arc<dyn ehviewer_download::Location> {
+    match location {
+        Location::Directory(_) => {
+            Arc::new(DocumentLocation::new(Arc::new(FileStore), location.root()))
+        }
+        Location::Tree(_) => Arc::new(DocumentLocation::new(
+            Arc::new(ContentStore::new(runtime)),
+            location.root(),
         )),
     }
 }

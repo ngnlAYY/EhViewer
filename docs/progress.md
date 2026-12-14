@@ -406,3 +406,39 @@ One entry per commit, newest last.
   Simplified Chinese and Japanese locales; a foreground start the system
   refuses on API 31 and later is logged and does not crash; the pending intents
   work on API 23 to 37.
+  service after the system kills it; and call `archive::post_archive` when a
+  reader releases the last reference of an archived gallery. Page files of an
+  archived gallery that a reader still held at release stay until then; export
+  and metadata reading are synchronous.
+- N2 slice 10: application services at startup (`apps/ehviewer/src/services`).
+  `Services::start(&dyn Host)` builds, once per process and independent of the
+  UI toolkit, the `Engine` (transport over the host's cookie store, desktop
+  site from the settings), the `Data` services and the download `Library` and
+  `Manager` over two `EhDatabase` writers (`databases/eh.db`, created, migrated
+  and validated on open), the settings file (`datastore/<application
+  id>_preferences.preferences_pb`), the spider `Registry` with the read cache
+  (`image_cache`, the configured size clamped) and the metadata cache, the
+  reader `Loaders` (preload window, decoder options and memory policy from the
+  settings and the device) and `DailyCheck`, the schedule of the daily event
+  check as data; it then empties `cache/temp`. A failing step is a typed
+  `services::Error`. `Host` is the platform port: `Desktop` uses a per-user
+  data directory and a `MemoryJar`; `services::android::Android` uses
+  `ehviewer_android::environment` (new: JNI reads of the directories, WebView
+  version, API level, display, memory, block size and locale), the WebView jar
+  and `saf::download_location`, built on the new `documents::DocumentLocation`,
+  the download manager's `Location` over a document store. The egui bootstrap
+  shows one line that says whether the services started. Tests use temporary
+  directories and a closed loopback port: a first start, a second start over
+  the same files, restored downloads (a running state becomes none), a corrupt
+  database as `Error::Database`, unusable settings, locations and caches, the
+  settings and the schedule. Run twice in the main tree: every gate and lane of
+  the README "Checks", 1806 tests; coverage 338/338 sources at 95% or more;
+  arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs. The JNI reads and the Android location path are compiled and
+  Clippy-checked only. Not done at startup: the startup repairs of settings
+  (tag translations, recent label, orientation, download filter mode), the
+  session restore, the tag database update, `Library::read_metadata_from_local`
+  and running the daily check; the schedule uses UTC as local time, as
+  `ehviewer-data`'s clock does. `Data` and `Library` each read their own
+  `PreferencesFile` handle, so a value one writes after the first read is not
+  seen by the other until restart.

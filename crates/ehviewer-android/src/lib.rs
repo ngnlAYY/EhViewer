@@ -6,10 +6,11 @@
 //! lifecycle, TLS, cookie and storage gates remain separate.
 //!
 //! - `documents` turns a document store into the spider's `Directory` and
-//!   `Downloads`.
+//!   `Downloads` and the download manager's `Location`.
 //! - `location` chooses and checks the download location.
 //! - `records` keeps the download records in the database.
 //! - `runtime` reaches the JVM and the application `Context`.
+//! - `environment` reads the application's directories and the device's facts.
 //! - `trust` gives TLS the platform's trust store.
 //! - `cookies` is the `WebView` cookie manager behind the cookie jar.
 //! - `saf` is the Storage Access Framework behind the document store and the
@@ -20,6 +21,8 @@
 #[cfg(target_os = "android")]
 pub mod cookies;
 pub mod documents;
+#[cfg(target_os = "android")]
+pub mod environment;
 #[cfg(target_os = "android")]
 mod ime;
 pub mod location;

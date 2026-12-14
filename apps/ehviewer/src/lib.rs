@@ -1,11 +1,12 @@
-//! Assembly root of the full Rust application. Not a replacement for the production
-//! application.
+//! The `EhViewer` application: the services every screen uses, the desktop
+//! diagnostics window and the Android entry.
 //!
-//! The bootstrap has no HTTP client, persistence, or credentials; on Android it
-//! prepares TLS trust at startup.
-//! Its core integration is an in-process call to the existing URL parser. The standalone
-//! login interaction reducer freezes behavior, but is not an authentication runtime.
+//! [`services`] builds the database, settings, cookie store, HTTP transport,
+//! data services, spider registry, download queue and reader loaders once per
+//! process. The egui window is a diagnostic page plus one line that reports
+//! whether the services started; it holds no product screen.
 
 mod bootstrap;
+pub mod services;
 
 pub use bootstrap::run;

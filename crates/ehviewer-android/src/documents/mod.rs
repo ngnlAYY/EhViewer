@@ -3,11 +3,13 @@
 //!
 //! A [`DocumentStore`] is the platform: the Storage Access Framework on
 //! Android, the file system for app-private paths. [`DocumentDirectory`] and
-//! [`DocumentDownloads`] implement the spider's storage traits over any store.
+//! [`DocumentDownloads`] implement the spider's storage traits over any store, and
+//! [`DocumentLocation`] the download manager's location.
 
 mod directory;
 mod downloads;
 mod files;
+mod location;
 mod mime;
 
 #[cfg(test)]
@@ -20,6 +22,7 @@ use ehviewer_spider::storage::ReadSeek;
 pub use directory::DocumentDirectory;
 pub use downloads::{DocumentDownloads, DownloadRecords};
 pub use files::FileStore;
+pub use location::DocumentLocation;
 pub use mime::mime_type;
 
 /// What a document is.
