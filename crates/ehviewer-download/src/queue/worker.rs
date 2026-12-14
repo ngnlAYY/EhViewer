@@ -229,6 +229,9 @@ impl Manager {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 fn count(value: usize) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }

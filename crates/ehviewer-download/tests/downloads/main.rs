@@ -8,3 +8,4 @@ mod rig;
 mod server;
 mod service;
 mod site;
+mod speed;

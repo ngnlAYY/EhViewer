@@ -93,6 +93,15 @@ impl Rig {
 
     /// A rig whose settings hold `settings` besides a zero request delay.
     pub async fn with(site: &Site, settings: &[(&str, Value)]) -> Self {
+        Self::tuned(site, settings, |_| {}).await
+    }
+
+    /// A rig as [`Rig::with`] whose spider configuration `tune` adjusts.
+    pub async fn tuned(
+        site: &Site,
+        settings: &[(&str, Value)],
+        tune: impl FnOnce(&mut Config),
+    ) -> Self {
         let server = Server::start(site.handler()).await;
         let temp = tempfile::tempdir().expect("temp dir");
         let mut file = PreferencesFile::new(temp.path().join("settings.preferences_pb"));
@@ -137,6 +146,7 @@ impl Rig {
             speed_window: Duration::from_millis(200),
             speed_sample: Duration::from_millis(50),
         };
+        tune(&mut config);
         let registry = Arc::new(Registry::new(services, config));
         let manager = Manager::new(
             library.clone(),

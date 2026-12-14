@@ -344,3 +344,14 @@ One entry per commit, newest last.
   Run twice in the main tree: every gate and lane of the README "Checks", 1731
   tests; coverage 323/323 sources at 95% or more; arm64 APK built, not
   installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.
+
+- Download tests: deterministic worker coverage. The speed report, a report of
+  an earlier run, a report of a removed download, a ready page and the page
+  counters are unit tests of the worker over a manager on temporary files; the
+  speed ticker is covered by a download whose image is held open mid-body (no
+  minimum speed) until a progress event with a speed arrives, then stopped. No
+  test sleeps for a timing. `worker.rs` 97.88% lines in three coverage runs,
+  `cargo test -p ehviewer-download` five times green. Run twice in the main
+  tree: every gate and lane of the README "Checks", 1737 tests; coverage
+  323/323 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs.
