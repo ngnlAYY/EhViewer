@@ -26,4 +26,5 @@ pub mod quick_searches;
 pub mod reader;
 pub mod search_bar;
 pub mod security;
+pub mod shell;
 pub mod web_view_sign_in;

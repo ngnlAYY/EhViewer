@@ -7,7 +7,10 @@ other crates depend on this one, never the reverse.
 ## Modules
 
 - `contracts`: the page and detail values the network parsers return.
-- `screen`: one stateless step module per screen.
+- `screen`: one stateless step module per screen; `screen::shell` is the
+  application shell (start destination, intents, drawer and side sheet,
+  snackbars, clipboard check, startup checks, window size classes, system
+  bars, Back precedence).
 - Downloads: `download` (queue and progress), `download_catalog`,
   `download_metadata`, `download_startup`, `comic_info`, `comic_info_policy`,
   `spider_info` (the download metadata file), `download_files` (page file

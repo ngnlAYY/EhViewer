@@ -1,0 +1,113 @@
+use super::{Destination, DrawerIcon, DrawerItem, Screen, url_destination};
+use crate::screen::shell::tests::FakeLinks;
+
+#[test]
+fn the_drawer_lists_eight_items_in_order_each_with_its_screen_and_icon() {
+    let screens = DrawerItem::ALL.map(DrawerItem::screen);
+    assert_eq!(
+        screens,
+        [
+            Screen::HomePage,
+            Screen::Subscription,
+            Screen::Whatshot,
+            Screen::Toplist,
+            Screen::Favourites,
+            Screen::History,
+            Screen::Downloads,
+            Screen::Settings,
+        ]
+    );
+    assert_eq!(
+        DrawerItem::ALL.map(DrawerItem::icon),
+        [
+            DrawerIcon::Home,
+            DrawerIcon::Subscriptions,
+            DrawerIcon::Whatshot,
+            DrawerIcon::FormatListNumbered,
+            DrawerIcon::Favorite,
+            DrawerIcon::History,
+            DrawerIcon::Download,
+            DrawerIcon::Settings,
+        ]
+    );
+    for item in DrawerItem::ALL {
+        assert_eq!(item.destination::<()>().screen(), item.screen());
+        assert_eq!(DrawerItem::selected(item.screen()), Some(item));
+    }
+}
+
+#[test]
+fn the_launch_page_indexes_the_drawer_items() {
+    assert_eq!(DrawerItem::from_launch_page(0), Some(DrawerItem::HomePage));
+    assert_eq!(DrawerItem::from_launch_page(7), Some(DrawerItem::Settings));
+    assert_eq!(DrawerItem::from_launch_page(8), None);
+    assert_eq!(DrawerItem::from_launch_page(-1), None);
+}
+
+#[test]
+fn destinations_report_their_screens() {
+    assert_eq!(Destination::<()>::SignIn.screen(), Screen::SignIn);
+    assert_eq!(Destination::GalleryList(()).screen(), Screen::GalleryList);
+    assert_eq!(
+        Destination::<()>::GalleryDetail {
+            gid: 1,
+            token: String::new()
+        }
+        .screen(),
+        Screen::GalleryDetail
+    );
+    assert_eq!(
+        Destination::<()>::Progress {
+            gid: 1,
+            page_token: String::new(),
+            page_index: 0
+        }
+        .screen(),
+        Screen::Progress
+    );
+    assert_eq!(
+        Destination::<()>::ReaderArchive {
+            source: String::new()
+        }
+        .screen(),
+        Screen::Reader
+    );
+    assert_eq!(
+        Destination::<()>::DownloadSettings.screen(),
+        Screen::DownloadSettings
+    );
+    assert_eq!(DrawerItem::selected(Screen::Reader), None);
+}
+
+#[test]
+fn a_url_opens_a_list_before_a_detail_before_a_reader_page() {
+    let url = |url| url_destination(&FakeLinks, url);
+    assert_eq!(
+        url("https://x/list/g/1/aaaaaaaaaa"),
+        Some(Destination::GalleryList(
+            "https://x/list/g/1/aaaaaaaaaa".to_owned()
+        ))
+    );
+    assert_eq!(
+        url("https://x/g/1/aaaaaaaaaa s/bbbbbbbbbb/1-5"),
+        Some(Destination::GalleryDetail {
+            gid: 1,
+            token: "aaaaaaaaaa".to_owned()
+        })
+    );
+    assert_eq!(
+        url("https://x/s/bbbbbbbbbb/2-5"),
+        Some(Destination::Progress {
+            gid: 2,
+            page_token: "bbbbbbbbbb".to_owned(),
+            page_index: 4
+        })
+    );
+}
+
+#[test]
+fn an_empty_or_unknown_url_opens_nothing() {
+    assert_eq!(url_destination(&FakeLinks, ""), None);
+    assert_eq!(url_destination(&FakeLinks, "https://x/other"), None);
+    assert_eq!(url_destination(&FakeLinks, "g/1/aaaaaaaaaa"), None);
+}
