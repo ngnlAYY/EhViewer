@@ -1,4 +1,4 @@
-//! Room's connection settings and DAO transaction shape on synthetic copies.
+//! Connection settings and write transaction shape on synthetic copies.
 
 use super::{JournalMode, Platform, Writer, open};
 use crate::query::{self, Error};
@@ -144,7 +144,7 @@ fn writes_hold_an_immediate_transaction_and_roll_back_on_error() {
         writer.write(Database::Search, |_| Ok(())),
         Err(Error::UnsupportedSchema)
     );
-    // A competing writer makes BEGIN IMMEDIATE fail after Room's busy timeout.
+    // A competing writer makes BEGIN IMMEDIATE fail after the busy timeout.
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     assert_eq!(
         writer.write(Database::Eh, |_| Ok(())),

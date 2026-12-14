@@ -182,7 +182,7 @@ fn amoled_blackens_surfaces_only_when_enabled() {
 }
 
 #[test]
-fn copy_alpha_rounds_as_compose() {
+fn copy_alpha_rounds_each_channel_through_float() {
     let color = Color::from_argb(0xFF12_3456);
     assert_eq!(color.copy_alpha(0.5).argb(), 0x8012_3456);
     assert_eq!(color.copy_alpha(0.9).argb(), 0xE612_3456);

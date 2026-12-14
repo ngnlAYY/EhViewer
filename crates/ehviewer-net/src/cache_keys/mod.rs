@@ -1,126 +1,48 @@
-//! Compatible thumbnail/image cache keys and timed-preview normalization.
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
-use regex_lite::Regex;
-use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
-
+//! Thumbnail and image cache keys, timed-preview normalization and thumbnail
+//! URL reconstruction.
 const THUMB_E: &str = "https://ehgt.org/";
 const THUMB_EX: &str = "https://s.exhentai.org/";
+const THUMB_EX_PATH: &str = "https://s.exhentai.org/t/";
 
-/// Closed V1 cache-key operation.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CacheKeyKind {
-    /// Image key from gallery and page index.
-    Image,
-    /// Strip each historical thumbnail prefix in order.
-    Thumb,
-    /// Normalize a timed v2 preview path.
-    Preview,
-    /// Restore a thumbnail URL for the selected site.
-    Url,
-}
-
-/// Versioned inputs; credentials never enter this boundary.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CacheKeyRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// Complete requested operation.
-    pub kind: CacheKeyKind,
-    /// Raw key or URL for non-image operations.
-    pub input: Option<String>,
-    /// Gallery identity for image operations.
-    pub gid: Option<i64>,
-    /// Zero-based page index for image operations.
-    pub index: Option<i32>,
-    /// Selected E/EX site for URL reconstruction.
-    pub ex_hentai: Option<bool>,
-}
-
-/// Complete key/URL result.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct CacheKeyPlan {
-    /// Requested operation echoed for validation.
-    pub kind: CacheKeyKind,
-    /// Exact compatible key or URL.
-    pub value: String,
-}
-
-/// Plans one complete cache-key transformation.
+/// Cache key of one gallery page image.
 #[must_use]
-pub fn build_envelope(request: &CacheKeyRequest) -> ApiEnvelope<CacheKeyPlan> {
-    let result = plan(request);
-    match result {
-        Ok(value) => ApiEnvelope::ok(
-            1,
-            "cacheKey",
-            CacheKeyPlan {
-                kind: request.kind,
-                value,
-            },
-        ),
-        Err(error) => ApiEnvelope::err(1, "cacheKey", error),
-    }
+pub fn image_key(gid: i64, index: i32) -> String {
+    format!("image:{gid}:{index}")
 }
 
-fn plan(request: &CacheKeyRequest) -> Result<String, RustError> {
-    if request.version != 1 {
-        return Err(invalid());
-    }
-    if request.kind == CacheKeyKind::Image {
-        return Ok(format!(
-            "image:{}:{}",
-            request.gid.ok_or_else(invalid)?,
-            request.index.ok_or_else(invalid)?
-        ));
-    }
-    let input = request
-        .input
-        .as_deref()
-        .filter(|input| input.len() <= 16 * 1024)
-        .ok_or_else(invalid)?;
-    Ok(match request.kind {
-        CacheKeyKind::Image => unreachable!("image operation handled before text input"),
-        CacheKeyKind::Thumb => {
-            let key = input.strip_prefix(THUMB_E).unwrap_or(input);
-            let key = key.strip_prefix("https://s.exhentai.org/t/").unwrap_or(key);
-            key.strip_prefix(THUMB_EX).unwrap_or(key).to_owned()
-        }
-        CacheKeyKind::Preview => {
-            static PATTERN: OnceLock<Regex> = OnceLock::new();
-            let captures = PATTERN
-                .get_or_init(|| {
-                    Regex::new(r"/c([m12]/)[^/]+/(\d+-\d+)").expect("fixed preview pattern")
-                })
-                .captures(input);
-            captures.map_or_else(
-                || format!("${input}"),
-                |captures| format!("${}{}", &captures[1], &captures[2]),
-            )
-        }
-        CacheKeyKind::Url => {
-            let ex_hentai = request.ex_hentai.ok_or_else(invalid)?;
-            if input.starts_with("https:") {
-                input.to_owned()
-            } else {
-                let prefix = if ex_hentai {
-                    if input.ends_with("webp") {
-                        THUMB_EX
-                    } else {
-                        "https://s.exhentai.org/t/"
-                    }
-                } else {
-                    THUMB_E
-                };
-                format!("{prefix}{input}")
-            }
-        }
-    })
+/// Strips each known thumbnail host prefix, in order, from a thumbnail URL.
+#[must_use]
+pub fn thumb_key(url: &str) -> String {
+    let key = url.strip_prefix(THUMB_E).unwrap_or(url);
+    let key = key.strip_prefix(THUMB_EX_PATH).unwrap_or(key);
+    key.strip_prefix(THUMB_EX).unwrap_or(key).to_owned()
 }
-fn invalid() -> RustError {
-    RustError::Error("Invalid cache key input".into())
+
+/// Normalizes a timed v2 preview path to `$<bucket>/<range>`; other inputs
+/// keep their full text after a `$` marker.
+#[must_use]
+pub fn preview_key(url: &str) -> String {
+    let captures = regex!(r"/c([m12]/)[^/]+/(\d+-\d+)").captures(url);
+    captures.map_or_else(
+        || format!("${url}"),
+        |captures| format!("${}{}", &captures[1], &captures[2]),
+    )
+}
+
+/// Restores a thumbnail URL for the selected site from a stored key.
+#[must_use]
+pub fn thumb_url(key: &str, ex_hentai: bool) -> String {
+    if key.starts_with("https:") {
+        return key.to_owned();
+    }
+    let prefix = if !ex_hentai {
+        THUMB_E
+    } else if key.ends_with("webp") {
+        THUMB_EX
+    } else {
+        THUMB_EX_PATH
+    };
+    format!("{prefix}{key}")
 }
 
 #[cfg(test)]

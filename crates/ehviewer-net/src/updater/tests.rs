@@ -1,143 +1,98 @@
 use super::*;
-use ehviewer_domain::update_policy::{
-    EMPTY_ARTIFACTS, EMPTY_RELEASE, EMPTY_WORKFLOWS, UpdateDecision,
-};
 
-fn policy() -> UpdatePolicyRequest {
-    UpdatePolicyRequest {
-        version: 1,
-        operation: UpdateOperation::Check,
-        now_seconds: 0,
-        now_nanos: 0,
-        last_seconds: 0,
-        interval_days: 0,
-        force_check: false,
-        flavor: "default".into(),
-        abis: vec!["arm64-v8a".into()],
-        names: vec![],
-        matches: None,
-        current: "v2".into(),
-        latest: String::new(),
-    }
+fn invalid_text() -> Error {
+    Error::failed(INVALID_RESPONSE)
 }
-fn request(operation: UpdateResponseOperation, json: &str) -> UpdateRequest {
-    UpdateRequest {
-        version: 1,
-        operation,
-        policy: policy(),
-        json: Some(json.into()),
-    }
-}
-fn payload(operation: UpdateResponseOperation, json: &str) -> UpdatePlan {
-    build_envelope(&request(operation, json)).payload.unwrap()
-}
-fn failure(operation: UpdateResponseOperation, json: &str, message: &'static str) {
-    let result = build_envelope(&request(operation, json));
-    assert!(result.payload.is_none());
-    assert_eq!(result.error, Some(update_policy::error(message)));
-}
+
 #[test]
-fn release_selects_before_comparison_even_same_version_and_preserves_downgrade_candidate() {
-    for (version, decision) in [
-        ("v1", UpdateDecision::Candidate),
-        ("v2", UpdateDecision::NoUpdate),
-        ("", UpdateDecision::Candidate),
-    ] {
-        let json = format!(
-            r#"{{"tag_name":"{version}","body":"notes","html_url":"release","assets":[{{"name":"z-default-arm64-v8a","url":"first"}},{{"name":"a-default-arm64-v8a","url":"second"}}]}}"#
-        );
-        let result = payload(UpdateResponseOperation::Release, &json);
-        assert_eq!(result.policy.unwrap().decision, decision);
-        assert_eq!(result.download_link.as_deref(), Some("first"));
-        assert_eq!(result.info.as_deref(), Some("notes"));
-        assert_eq!(result.selected_index, Some(0));
-        assert_eq!(result.source_count, Some(2));
-    }
-    failure(
-        UpdateResponseOperation::Release,
-        r#"{"tag_name":"v2","body":"","html_url":"","assets":[]}"#,
-        EMPTY_RELEASE,
+fn releases_keep_server_order_and_every_asset() {
+    let json = r#"{"tag_name":"v1","body":"notes","html_url":"release","extra":1,"assets":[{"name":"z-default-arm64-v8a","url":"first"},{"name":"a-default-arm64-v8a","url":"second"}]}"#;
+    let release = parse_release(json).unwrap();
+    assert_eq!(release.tag_name, "v1");
+    assert_eq!(release.body, "notes");
+    assert_eq!(release.html_url, "release");
+    assert_eq!(
+        release.assets,
+        [
+            Asset {
+                name: "z-default-arm64-v8a".into(),
+                url: "first".into()
+            },
+            Asset {
+                name: "a-default-arm64-v8a".into(),
+                url: "second".into()
+            },
+        ]
     );
+    let empty = parse_release(r#"{"tag_name":"v2","body":"","html_url":"","assets":[]}"#).unwrap();
+    assert!(empty.assets.is_empty());
 }
+
 #[test]
-fn workflows_preserve_first_run_short_sha_and_absent_runs_error() {
+fn workflow_runs_keep_server_order_and_full_shas() {
     let json = r#"{"workflow_runs":[{"head_sha":"abcdef0123","display_title":"first","artifacts_url":"first-url"},{"head_sha":"other","display_title":"second","artifacts_url":"second-url"}]}"#;
-    let mut r = request(UpdateResponseOperation::Workflow, json);
-    r.policy.current = "abcdef0".into();
-    let result = build_envelope(&r).payload.unwrap();
-    assert_eq!(result.policy.unwrap().decision, UpdateDecision::NoUpdate);
-    assert_eq!(result.workflow_run.unwrap().display_title, "first");
-    r.policy.current.clear();
-    assert_eq!(
-        build_envelope(&r).payload.unwrap().policy.unwrap().decision,
-        UpdateDecision::Candidate
-    );
-    for sha in ["", "abc", "123456😀"] {
-        let json = format!(
-            r#"{{"workflow_runs":[{{"head_sha":"{sha}","display_title":"","artifacts_url":""}}]}}"#
-        );
-        let result = payload(UpdateResponseOperation::Workflow, &json);
-        assert_eq!(
-            result.policy.unwrap().version_units.unwrap(),
-            sha.encode_utf16().take(7).collect::<Vec<_>>()
-        );
-    }
-    failure(
-        UpdateResponseOperation::Workflow,
-        r#"{"workflow_runs":[]}"#,
-        EMPTY_WORKFLOWS,
-    );
-}
-#[test]
-fn artifacts_sort_utf16_stably_and_keep_expired_assets_with_no_match_fallback() {
-    let json = r#"{"artifacts":[{"name":"\ue000","archive_download_url":"last","expired":false},{"name":"😀","archive_download_url":"first","expired":true},{"name":"😀","archive_download_url":"duplicate"}]}"#;
-    let result = payload(UpdateResponseOperation::Artifacts, json);
-    assert_eq!(result.download_link.as_deref(), Some("first"));
-    assert_eq!(result.selected_index, Some(1));
-    assert_eq!(result.policy.unwrap().index, Some(1));
-    let json = r#"{"artifacts":[{"name":"z-default-arm64-v8a","archive_download_url":"last"},{"name":"a-default-arm64-v8a","archive_download_url":"first"}]}"#;
-    assert_eq!(
-        payload(UpdateResponseOperation::Artifacts, json)
-            .download_link
-            .as_deref(),
-        Some("first")
-    );
-    failure(
-        UpdateResponseOperation::Artifacts,
-        r#"{"artifacts":[]}"#,
-        EMPTY_ARTIFACTS,
-    );
-}
-#[test]
-fn repo_and_commits_preserve_display_facts_unknown_fields_and_last_duplicate_wins() {
-    let result = payload(
-        UpdateResponseOperation::Repo,
-        r#"{"default_branch":"ignored","default_branch":"main","token":"not-returned"}"#,
-    );
-    assert_eq!(result.branch.as_deref(), Some("main"));
-    let result = payload(
-        UpdateResponseOperation::Comparison,
-        r#"{"commits":[{"commit":{"message":"title\nbody","author":{"name":"author"},"other":null}}],"ignored":{"anything":true}}"#,
-    );
-    let commits = result.commits.unwrap();
-    assert_eq!(commits[0].commit.message, "title\nbody");
-    assert_eq!(commits[0].commit.author.name, "author");
+    let runs = parse_workflow_runs(json).unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].head_sha, "abcdef0123");
+    assert_eq!(runs[0].display_title, "first");
+    assert_eq!(runs[0].artifacts_url, "first-url");
+    assert_eq!(runs[1].head_sha, "other");
     assert!(
-        payload(UpdateResponseOperation::Comparison, r#"{"commits":[]}"#)
-            .commits
+        parse_workflow_runs(r#"{"workflow_runs":[]}"#)
             .unwrap()
             .is_empty()
     );
 }
+
+#[test]
+fn artifacts_keep_server_order_expired_assets_and_duplicates() {
+    let json = r#"{"artifacts":[{"name":"\ue000","archive_download_url":"last","expired":false},{"name":"😀","archive_download_url":"first","expired":true},{"name":"😀","archive_download_url":"duplicate"}]}"#;
+    let artifacts = parse_artifacts(json).unwrap();
+    let pairs: Vec<_> = artifacts
+        .iter()
+        .map(|artifact| {
+            (
+                artifact.name.as_str(),
+                artifact.archive_download_url.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pairs,
+        [("\u{e000}", "last"), ("😀", "first"), ("😀", "duplicate")]
+    );
+    assert!(parse_artifacts(r#"{"artifacts":[]}"#).unwrap().is_empty());
+}
+
+#[test]
+fn repo_and_commits_keep_display_facts_unknown_fields_and_last_duplicate_wins() {
+    assert_eq!(
+        parse_repo(
+            r#"{"default_branch":"ignored","default_branch":"main","token":"not-returned"}"#
+        )
+        .unwrap(),
+        "main"
+    );
+    let commits = parse_comparison(
+        r#"{"commits":[{"commit":{"message":"title\nbody","author":{"name":"author"},"other":null}}],"ignored":{"anything":true}}"#,
+    )
+    .unwrap();
+    assert_eq!(commits[0].commit.message, "title\nbody");
+    assert_eq!(commits[0].commit.author.name, "author");
+    assert!(parse_comparison(r#"{"commits":[]}"#).unwrap().is_empty());
+}
+
 #[test]
 fn malformed_json_missing_fields_wrong_types_and_deep_ignored_data_are_redacted() {
-    for operation in [
-        UpdateResponseOperation::Repo,
-        UpdateResponseOperation::Release,
-        UpdateResponseOperation::Workflow,
-        UpdateResponseOperation::Artifacts,
-        UpdateResponseOperation::Comparison,
-    ] {
+    type Parser = fn(&str) -> Result<(), Error>;
+    let parsers: [Parser; 5] = [
+        |json| parse_repo(json).map(drop),
+        |json| parse_release(json).map(drop),
+        |json| parse_workflow_runs(json).map(drop),
+        |json| parse_artifacts(json).map(drop),
+        |json| parse_comparison(json).map(drop),
+    ];
+    for parser in parsers {
         for json in [
             "",
             "not-json-secret",
@@ -146,7 +101,7 @@ fn malformed_json_missing_fields_wrong_types_and_deep_ignored_data_are_redacted(
             "{}",
             r#"{"default_branch":1,"assets":null,"artifacts":null,"workflow_runs":null,"commits":null}"#,
         ] {
-            failure(operation, json, INVALID_RESPONSE);
+            assert_eq!(parser(json), Err(invalid_text()));
         }
     }
     let deep = format!(
@@ -154,28 +109,29 @@ fn malformed_json_missing_fields_wrong_types_and_deep_ignored_data_are_redacted(
         "[".repeat(130),
         "]".repeat(130)
     );
-    failure(UpdateResponseOperation::Repo, &deep, INVALID_RESPONSE);
-    failure(
-        UpdateResponseOperation::Release,
-        r#"{"tag_name":"v1","body":"","html_url":"","assets":[{"name":"ok","url":"ok"},{"name":"bad"}]}"#,
-        INVALID_RESPONSE,
+    assert_eq!(parse_repo(&deep), Err(invalid_text()));
+    assert_eq!(
+        parse_release(
+            r#"{"tag_name":"v1","body":"","html_url":"","assets":[{"name":"ok","url":"ok"},{"name":"bad"}]}"#
+        )
+        .map(drop),
+        Err(invalid_text())
     );
 }
+
 #[test]
 fn all_decoded_facts_and_raw_json_have_length_count_budgets() {
     let text = "x".repeat(MAX_TEXT + 1);
-    failure(
-        UpdateResponseOperation::Repo,
-        &format!(r#"{{"default_branch":"{text}"}}"#),
-        INVALID_RESPONSE,
+    assert_eq!(
+        parse_repo(&format!(r#"{{"default_branch":"{text}"}}"#)),
+        Err(invalid_text())
     );
-    failure(
-        UpdateResponseOperation::Repo,
-        &format!(
+    assert_eq!(
+        parse_repo(&format!(
             r#"{{"default_branch":"main","ignored":"{}"}}"#,
             "x".repeat(MAX_JSON)
-        ),
-        INVALID_RESPONSE,
+        )),
+        Err(invalid_text())
     );
     for json in [
         format!(r#"{{"tag_name":"{text}","body":"","html_url":"","assets":[]}}"#),
@@ -188,7 +144,7 @@ fn all_decoded_facts_and_raw_json_have_length_count_budgets() {
             r#"{{"tag_name":"v1","body":"","html_url":"","assets":[{{"name":"","url":"{text}"}}]}}"#
         ),
     ] {
-        failure(UpdateResponseOperation::Release, &json, INVALID_RESPONSE);
+        assert_eq!(parse_release(&json).map(drop), Err(invalid_text()));
     }
     for json in [
         format!(
@@ -201,130 +157,39 @@ fn all_decoded_facts_and_raw_json_have_length_count_budgets() {
             r#"{{"workflow_runs":[{{"head_sha":"","display_title":"","artifacts_url":"{text}"}}]}}"#
         ),
     ] {
-        failure(UpdateResponseOperation::Workflow, &json, INVALID_RESPONSE);
+        assert_eq!(parse_workflow_runs(&json).map(drop), Err(invalid_text()));
     }
     for json in [
         format!(r#"{{"artifacts":[{{"name":"{text}","archive_download_url":""}}]}}"#),
         format!(r#"{{"artifacts":[{{"name":"","archive_download_url":"{text}"}}]}}"#),
     ] {
-        failure(UpdateResponseOperation::Artifacts, &json, INVALID_RESPONSE);
+        assert_eq!(parse_artifacts(&json).map(drop), Err(invalid_text()));
     }
     for json in [
         format!(r#"{{"commits":[{{"commit":{{"message":"{text}","author":{{"name":""}}}}}}]}}"#),
         format!(r#"{{"commits":[{{"commit":{{"message":"","author":{{"name":"{text}"}}}}}}]}}"#),
     ] {
-        failure(UpdateResponseOperation::Comparison, &json, INVALID_RESPONSE);
+        assert_eq!(parse_comparison(&json).map(drop), Err(invalid_text()));
     }
-    for (operation, key, item) in [
-        (
-            UpdateResponseOperation::Release,
-            "assets",
-            r#"{"name":"","url":""}"#,
-        ),
-        (
-            UpdateResponseOperation::Workflow,
-            "workflow_runs",
-            r#"{"head_sha":"","display_title":"","artifacts_url":""}"#,
-        ),
-        (
-            UpdateResponseOperation::Artifacts,
-            "artifacts",
-            r#"{"name":"","archive_download_url":""}"#,
-        ),
-        (
-            UpdateResponseOperation::Comparison,
-            "commits",
-            r#"{"commit":{"message":"","author":{"name":""}}}"#,
-        ),
-    ] {
-        let values = vec![item; MAX_ITEMS + 1].join(",");
-        let prefix = if operation == UpdateResponseOperation::Release {
-            r#""tag_name":"","body":"","html_url":"","#
-        } else {
-            ""
-        };
-        let json = format!("{{{prefix}\"{key}\":[{values}]}}");
-        failure(operation, &json, INVALID_RESPONSE);
-    }
-}
-#[test]
-fn malformed_transport_version_shapes_and_policy_are_typed() {
-    let mut r = request(
-        UpdateResponseOperation::Repo,
-        r#"{"default_branch":"main"}"#,
+    let many = |item: &str| vec![item; MAX_ITEMS + 1].join(",");
+    let release = format!(
+        r#"{{"tag_name":"","body":"","html_url":"","assets":[{}]}}"#,
+        many(r#"{"name":"","url":""}"#)
     );
-    r.version = 2;
-    assert_eq!(
-        build_envelope(&r).error,
-        Some(update_policy::error(update_policy::INVALID_INPUT))
+    assert_eq!(parse_release(&release).map(drop), Err(invalid_text()));
+    let runs = format!(
+        r#"{{"workflow_runs":[{}]}}"#,
+        many(r#"{"head_sha":"","display_title":"","artifacts_url":""}"#)
     );
-    r.version = 1;
-    r.json = None;
-    assert!(build_envelope(&r).error.is_some());
-    // Defense-in-depth parse guard: malformed transport never obtains JSON.
-    assert_eq!(
-        parse::<Repo>(&r).err(),
-        Some(update_policy::error(INVALID_RESPONSE))
+    assert_eq!(parse_workflow_runs(&runs).map(drop), Err(invalid_text()));
+    let artifacts = format!(
+        r#"{{"artifacts":[{}]}}"#,
+        many(r#"{"name":"","archive_download_url":""}"#)
     );
-    assert_eq!(
-        parse::<Release>(&r).err(),
-        Some(update_policy::error(INVALID_RESPONSE))
+    assert_eq!(parse_artifacts(&artifacts).map(drop), Err(invalid_text()));
+    let commits = format!(
+        r#"{{"commits":[{}]}}"#,
+        many(r#"{"commit":{"message":"","author":{"name":""}}}"#)
     );
-    assert_eq!(
-        parse::<Runs>(&r).err(),
-        Some(update_policy::error(INVALID_RESPONSE))
-    );
-    assert_eq!(
-        parse::<Artifacts>(&r).err(),
-        Some(update_policy::error(INVALID_RESPONSE))
-    );
-    assert_eq!(
-        parse::<Comparison>(&r).err(),
-        Some(update_policy::error(INVALID_RESPONSE))
-    );
-    r.operation = UpdateResponseOperation::Policy;
-    r.json = Some("secret".into());
-    assert!(build_envelope(&r).error.is_some());
-    r.json = None;
-    r.policy.version = 2;
-    assert!(build_envelope(&r).error.is_some());
-    r.policy.version = 1;
-    assert_eq!(
-        build_envelope(&r).payload.unwrap().policy.unwrap().decision,
-        UpdateDecision::Skip
-    );
-}
-
-#[test]
-fn shared_exact_cbor_goldens_are_independently_decoded_and_reencoded() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test_data/updater");
-    let mut tested = 0;
-    for entry in std::fs::read_dir(&root).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_str().unwrap();
-        if !name.ends_with("_request.cbor.hex") {
-            continue;
-        }
-        let bytes = unhex(&std::fs::read_to_string(&path).unwrap());
-        let r: UpdateRequest = serde_cbor::from_slice(&bytes).unwrap();
-        assert_eq!(serde_cbor::to_vec(&r).unwrap(), bytes, "{name}");
-        let expected = unhex(
-            &std::fs::read_to_string(root.join(name.replace("_request", "_response"))).unwrap(),
-        );
-        let envelope = build_envelope(&r);
-        assert_eq!(serde_cbor::to_vec(&envelope).unwrap(), expected, "{name}");
-        assert_eq!(
-            serde_cbor::from_slice::<ApiEnvelope<UpdatePlan>>(&expected).unwrap(),
-            envelope
-        );
-        tested += 1;
-    }
-    assert_eq!(tested, 27);
-}
-fn unhex(value: &str) -> Vec<u8> {
-    let value = value.trim();
-    (0..value.len())
-        .step_by(2)
-        .map(|start| u8::from_str_radix(&value[start..start + 2], 16).unwrap())
-        .collect()
+    assert_eq!(parse_comparison(&commits).map(drop), Err(invalid_text()));
 }

@@ -1,32 +1,24 @@
-//! Pure reader-page scheduling and image-fetch decisions.
+//! Reader-page scheduling and image-fetch decisions.
 //!
-//! Android provides the current page states, previous visible page, cache hit,
+//! The caller provides the current page states, previous visible page, cache hit
 //! and one reader command. This module validates that snapshot and emits ordered
-//! actions which preserve the legacy `PageLoader` behavior. [`fetch`] separately
-//! owns the event-driven image-fetch control flow. Neither path owns image objects,
-//! flows, locks, network requests, URLs, tokens, archive handles, or cache storage.
+//! actions. [`fetch`] separately owns the event-driven image-fetch control flow.
+//! Neither path owns image objects, flows, locks, network requests, URLs, tokens,
+//! archive handles or cache storage.
 
 pub mod fetch;
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
-
-/// Protocol version of the reader-scheduling request and response.
-pub const READER_SCHEDULE_API_VERSION: u8 = 1;
-
-/// Stable module identifier used by the reader-scheduling response envelope.
-pub const READER_SCHEDULE_MODULE: &str = "readerSchedule";
-
-/// Maximum page count accepted from the Android reader.
+/// Maximum page count of a reader snapshot, which keeps the page arithmetic
+/// within `i32`.
 pub const MAX_READER_PAGE_COUNT: usize = 100_000;
 
-/// Maximum prefetch distance accepted from Android preferences.
+/// Maximum prefetch distance, which keeps the page arithmetic within `i32`.
 pub const MAX_READER_PREFETCH_PAGE_COUNT: u32 = 1_024;
 
-/// Platform-neutral status of one Android-owned reader page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Status of one reader page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderPageState {
     /// No request is active and the page may be prefetched.
     Queued,
@@ -39,8 +31,7 @@ pub enum ReaderPageState {
 }
 
 /// Complete platform-independent input needed for one scheduling decision.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderScheduleSnapshot {
     /// Page states in stable zero-based index order.
     pub page_states: Vec<ReaderPageState>,
@@ -49,99 +40,79 @@ pub struct ReaderScheduleSnapshot {
 }
 
 /// One reader command applied to a [`ReaderScheduleSnapshot`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderScheduleCommand {
     /// Displays or fetches one page and schedules directional prefetching.
     Request {
-        /// Zero-based page selected by Android.
+        /// Zero-based page selected by the reader.
         index: u32,
-        /// Whether Android holds a decoded image for this page in its memory cache.
+        /// Whether a decoded image for this page is in the memory cache.
         cached: bool,
         /// Number of adjacent pages considered for directional prefetching.
-        #[serde(rename = "prefetchPageCount")]
         prefetch_page_count: u32,
     },
     /// Clears one failed/cached page and requests it with explicit retry options.
     Retry {
-        /// Zero-based page selected by Android.
+        /// Zero-based page selected by the reader.
         index: u32,
         /// Whether the retry must request the original-resolution image.
-        #[serde(rename = "originalImage")]
         original_image: bool,
     },
     /// Clears every cached image and resets every page state.
     Restart,
 }
 
-/// Versioned request sent from Android to the Rust reader scheduler.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReaderScheduleRequest {
-    /// Protocol version; callers must use [`READER_SCHEDULE_API_VERSION`].
-    pub version: u8,
-    /// Complete page-state and navigation snapshot.
-    pub snapshot: ReaderScheduleSnapshot,
-    /// Atomic scheduling command to plan.
-    pub command: ReaderScheduleCommand,
-}
-
-/// One ordered platform action produced by the reader scheduler.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+/// One ordered action produced by the reader scheduler.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReaderScheduleAction {
     /// Records the current request index for the next direction decision.
     SetPrevious {
         /// Zero-based page index.
         index: u32,
     },
-    /// Resets one Android page status to queued.
+    /// Resets one page status to queued.
     ResetOne {
         /// Zero-based page index.
         index: u32,
     },
-    /// Displays the decoded image leased from Android's memory cache.
+    /// Displays the decoded image leased from the memory cache.
     UseCached {
         /// Zero-based page index.
         index: u32,
     },
-    /// Resets every Android page status to queued.
+    /// Resets every page status to queued.
     ResetAll,
-    /// Removes one decoded image from Android's memory cache.
+    /// Removes one decoded image from the memory cache.
     RemoveCache {
         /// Zero-based page index.
         index: u32,
     },
-    /// Evicts every decoded image from Android's memory cache.
+    /// Evicts every decoded image from the memory cache.
     ClearCache,
-    /// Starts one Android-owned page source request.
+    /// Starts one page source request.
     Fetch {
         /// Zero-based page index.
         index: u32,
         /// Whether the platform request must bypass a previous failure/cache entry.
         force: bool,
         /// Whether the platform request must use the original-resolution image.
-        #[serde(rename = "originalImage")]
         original_image: bool,
     },
-    /// Asks Android to prefetch eligible page sources within legacy request bounds.
+    /// Prefetches eligible page sources within the request bounds.
     Prefetch {
         /// Eligible page indices in navigation order.
         pages: Vec<u32>,
-        /// Inclusive lower bound forwarded to the Android prefetch adapter.
-        #[serde(rename = "boundsStart")]
+        /// Inclusive lower bound of the prefetch window.
         bounds_start: i32,
-        /// Inclusive upper bound forwarded to the Android prefetch adapter.
-        #[serde(rename = "boundsEnd")]
+        /// Inclusive upper bound of the prefetch window.
         bounds_end: i32,
     },
 }
 
 /// Deterministic ordered effects for one reader scheduling command.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderSchedulePlan {
-    /// Actions which Android must apply exactly once and in this order.
+    /// Actions to apply exactly once and in this order.
     pub actions: Vec<ReaderScheduleAction>,
 }
 
@@ -152,7 +123,7 @@ pub enum ReaderScheduleError {
     EmptyPages,
     /// A reader snapshot exceeded the supported page-count bound.
     TooManyPages {
-        /// Page count supplied by Android.
+        /// Page count supplied.
         actual: usize,
         /// Maximum accepted page count.
         maximum: usize,
@@ -171,9 +142,9 @@ pub enum ReaderScheduleError {
         /// Number of pages in the snapshot.
         page_count: usize,
     },
-    /// The requested prefetch distance exceeded the defensive wire limit.
+    /// The requested prefetch distance exceeded [`MAX_READER_PREFETCH_PAGE_COUNT`].
     PrefetchPageCountTooLarge {
-        /// Prefetch distance supplied by Android.
+        /// Prefetch distance supplied.
         actual: u32,
         /// Maximum accepted prefetch distance.
         maximum: u32,
@@ -208,18 +179,18 @@ impl fmt::Display for ReaderScheduleError {
 
 impl std::error::Error for ReaderScheduleError {}
 
-/// Validates and plans one reader command without performing platform effects.
+/// Validates and plans one reader command without performing effects.
 ///
 /// Request plans always record the new previous index before displaying/fetching
 /// the page, then emit one prefetch action even when its page list is empty.
-/// Retry and restart deliberately preserve the previous index. The returned action
-/// order matches the existing Android `PageLoader` and must be applied exactly once.
+/// Retry and restart deliberately preserve the previous index. The returned actions
+/// must be applied exactly once and in order.
 ///
 /// # Errors
 ///
 /// Returns [`ReaderScheduleError`] when the page list is empty or too large, when
-/// an index is outside the snapshot, or when the prefetch distance exceeds the
-/// defensive protocol limit.
+/// an index is outside the snapshot, or when the prefetch distance exceeds
+/// [`MAX_READER_PREFETCH_PAGE_COUNT`].
 pub fn plan_reader_schedule(
     snapshot: &ReaderScheduleSnapshot,
     command: ReaderScheduleCommand,
@@ -373,16 +344,9 @@ fn prefetch_candidate(snapshot: &ReaderScheduleSnapshot, candidate: i32) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
-    use serde_json::json;
-
-    use crate::contracts::ApiEnvelope;
-
     use super::{
-        MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT, READER_SCHEDULE_API_VERSION,
-        READER_SCHEDULE_MODULE, ReaderPageState, ReaderScheduleAction, ReaderScheduleCommand,
-        ReaderScheduleError, ReaderSchedulePlan, ReaderScheduleRequest, ReaderScheduleSnapshot,
+        MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT, ReaderPageState,
+        ReaderScheduleAction, ReaderScheduleCommand, ReaderScheduleError, ReaderScheduleSnapshot,
         plan_reader_schedule,
     };
 
@@ -466,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn reverse_request_keeps_navigation_order_and_legacy_bounds() {
+    fn reverse_request_keeps_navigation_order_and_bounds() {
         let snapshot = snapshot(
             &[
                 ReaderPageState::Error,
@@ -539,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn retry_and_restart_preserve_the_legacy_effect_order() {
+    fn retry_and_restart_preserve_the_effect_order() {
         let snapshot = snapshot(&[ReaderPageState::Error, ReaderPageState::Ready], Some(1));
 
         let retry = plan_reader_schedule(
@@ -639,7 +603,7 @@ mod tests {
     }
 
     #[test]
-    fn every_error_has_a_stable_diagnostic_and_source_contract() {
+    fn every_error_has_a_diagnostic_and_no_source() {
         let errors = [
             ReaderScheduleError::EmptyPages,
             ReaderScheduleError::TooManyPages {
@@ -666,67 +630,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn request_and_envelope_have_stable_json_and_cbor_contracts() {
-        let request = ReaderScheduleRequest {
-            version: READER_SCHEDULE_API_VERSION,
-            snapshot: snapshot(&[ReaderPageState::Ready, ReaderPageState::Queued], Some(0)),
-            command: ReaderScheduleCommand::Request {
-                index: 1,
-                cached: false,
-                prefetch_page_count: 3,
-            },
-        };
-        assert_eq!(
-            serde_json::to_value(&request).expect("request should encode as JSON"),
-            json!({
-                "version": 1,
-                "snapshot": {
-                    "pageStates": ["ready", "queued"],
-                    "previousIndex": 0,
-                },
-                "command": {
-                    "kind": "request",
-                    "index": 1,
-                    "cached": false,
-                    "prefetchPageCount": 3,
-                },
-            })
-        );
-        let request_cbor = serde_cbor::to_vec(&request).expect("request should encode as CBOR");
-        assert_eq!(hex(&request_cbor), REQUEST_GOLDEN_CBOR_HEX);
-        assert_eq!(
-            serde_cbor::from_slice::<ReaderScheduleRequest>(&request_cbor)
-                .expect("request should decode from CBOR"),
-            request
-        );
-
-        let plan = ReaderSchedulePlan {
-            actions: vec![
-                ReaderScheduleAction::SetPrevious { index: 1 },
-                ReaderScheduleAction::UseCached { index: 1 },
-                ReaderScheduleAction::Prefetch {
-                    pages: Vec::new(),
-                    bounds_start: -3,
-                    bounds_end: 7,
-                },
-            ],
-        };
-        let envelope = ApiEnvelope::ok(
-            READER_SCHEDULE_API_VERSION,
-            READER_SCHEDULE_MODULE,
-            plan.clone(),
-        );
-        let response_cbor = serde_cbor::to_vec(&envelope).expect("response should encode as CBOR");
-        assert_eq!(hex(&response_cbor), RESPONSE_GOLDEN_CBOR_HEX);
-        assert_eq!(
-            serde_cbor::from_slice::<ApiEnvelope<ReaderSchedulePlan>>(&response_cbor)
-                .expect("response should decode from CBOR")
-                .payload,
-            Some(plan)
-        );
-    }
-
     fn snapshot(
         page_states: &[ReaderPageState],
         previous_index: Option<u32>,
@@ -736,24 +639,4 @@ mod tests {
             previous_index,
         }
     }
-
-    fn hex(bytes: &[u8]) -> String {
-        let mut encoded = String::with_capacity(bytes.len() * 2);
-        for byte in bytes {
-            write!(&mut encoded, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        encoded
-    }
-
-    const REQUEST_GOLDEN_CBOR_HEX: &str = concat!(
-        "a36776657273696f6e0168736e617073686f74a26a706167655374617465738265726561647966",
-        "7175657565646d70726576696f7573496e6465780067636f6d6d616e64a4646b696e6467726571",
-        "7565737465696e6465780166636163686564f471707265666574636850616765436f756e7403",
-    );
-    const RESPONSE_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c656e7265616465725363686564756c65677061796c6f",
-        "6164a167616374696f6e7383a2646b696e646b73657450726576696f757365696e64657801a264",
-        "6b696e646975736543616368656465696e64657801a4646b696e64687072656665746368657061",
-        "676573806b626f756e647353746172742269626f756e6473456e6407656572726f72f6",
-    );
 }

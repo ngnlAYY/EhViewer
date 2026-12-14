@@ -1,48 +1,20 @@
-//! The sign-in flow's decisions around the session lifecycle ([ADR 0011]):
-//! - the requests that follow a sign-in, and which one probes `ExHentai`;
+//! The sign-in flow's decisions around the session lifecycle:
+//! - the pages fetched after a sign-in, and which one probes `ExHentai`;
 //! - the account name and gallery site the sign-in commits;
 //! - when an avatar that fails to load refreshes the profile.
 //!
-//! Credentials and cookies never enter: Android passes what its cookie store
-//! found, and runs the requests. The sign-in form's checks belong to the
-//! sign-in screen's state, and what a `WebView` sign-in page that stopped
-//! loading means to the `WebView` sign-in screen's state (C5).
-//!
-//! [ADR 0011]: ../../../../docs/adr/0011-rust-decides-http.md
-
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::{ApiEnvelope, RustError};
+//! Credentials and cookies never enter: the caller passes what its cookie store
+//! found and runs the fetches. The sign-in form's checks belong to the sign-in
+//! screen's state.
 
 use super::GallerySite;
 
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "signInFlow";
-/// The largest request accepted, in CBOR bytes.
-pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// The avatar status that means the stored avatar URL is stale.
 const AVATAR_MISSING_STATUS: i32 = 404;
 
-/// The V1 operations.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SignInFlowKind {
-    /// The requests to run once a sign-in has the identity cookies.
-    FollowUp,
-    /// What the sign-in commits: needs `username`, `profileName` and
-    /// `probeSucceeded`.
-    Authentication,
-    /// The avatar failed to load: needs `httpStatus` when it was an HTTP
-    /// failure.
-    AvatarFailure,
-}
-
-/// A request that follows a sign-in.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FollowUpRequest {
+/// A page fetched after a sign-in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FollowUpPage {
     /// The forums profile: the display name and avatar.
     Profile,
     /// `news.php`, which sets the `star` cookie the account flows read.
@@ -51,101 +23,60 @@ pub enum FollowUpRequest {
     UserConfig,
 }
 
-/// One request that follows a sign-in. Android runs every step at once and
+/// One fetch that follows a sign-in. The caller runs every step at once and
 /// waits for all of them; a failed step does not fail the sign-in.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FollowUpStep {
-    /// What to request.
-    pub request: FollowUpRequest,
-    /// The site of a `userConfig` request.
+    /// What to fetch.
+    pub page: FollowUpPage,
+    /// The site of a `UserConfig` fetch.
     pub site: Option<GallerySite>,
     /// Whether to flush the cookie store after the request succeeds.
     pub flush_cookies: bool,
-    /// Whether this step's success is `probeSucceeded`: its failure is an
-    /// answer, so Android does not log it.
+    /// Whether this step's success is `probe_succeeded`: its failure is an
+    /// answer, so the caller does not log it.
     pub probe: bool,
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignInFlowRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// The operation.
-    pub kind: SignInFlowKind,
-    /// The name the password sign-in response gave.
-    #[serde(skip_serializing_if = "Option::is_none")]
+/// What a completed sign-in commits.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Authentication {
+    /// The account name to store.
     pub username: Option<String>,
-    /// The profile's display name, when the profile request succeeded.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_name: Option<String>,
-    /// Whether the probe step succeeded.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub probe_succeeded: bool,
-    /// The HTTP status of the failed avatar response.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub http_status: Option<i32>,
-}
-
-/// A V1 result; each kind fills its own fields.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignInFlowPlan {
-    /// The operation, echoed.
-    pub kind: SignInFlowKind,
-    /// `followUp`: the requests to run.
-    pub steps: Vec<FollowUpStep>,
-    /// `authentication`: the account name to store.
-    pub username: Option<String>,
-    /// `authentication`: the gallery site to select.
-    pub site: Option<GallerySite>,
-    /// `avatarFailure`: refresh the profile.
-    pub refresh_profile: bool,
-}
-
-/// Runs one V1 request.
-#[must_use]
-pub fn build_envelope(request: &SignInFlowRequest) -> ApiEnvelope<SignInFlowPlan> {
-    if request.version != API_VERSION {
-        return ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("Invalid sign-in flow request".to_owned()),
-        );
-    }
-    ApiEnvelope::ok(API_VERSION, MODULE, plan(request))
+    /// The gallery site to select.
+    pub site: GallerySite,
 }
 
 fn step(
-    request: FollowUpRequest,
+    page: FollowUpPage,
     site: Option<GallerySite>,
     flush_cookies: bool,
     probe: bool,
 ) -> FollowUpStep {
     FollowUpStep {
-        request,
+        page,
         site,
         flush_cookies,
         probe,
     }
 }
 
-fn follow_up_steps() -> Vec<FollowUpStep> {
+/// The fetches to run once a sign-in has the identity cookies.
+#[must_use]
+pub fn follow_up_steps() -> Vec<FollowUpStep> {
     vec![
-        step(FollowUpRequest::Profile, None, false, false),
-        step(FollowUpRequest::News, None, false, false),
+        step(FollowUpPage::Profile, None, false, false),
+        step(FollowUpPage::News, None, false, false),
         // The public site's cookies, which the image limits read.
         step(
-            FollowUpRequest::UserConfig,
+            FollowUpPage::UserConfig,
             Some(GallerySite::Public),
             true,
             false,
         ),
         // Succeeds only for accounts that can open ExHentai.
         step(
-            FollowUpRequest::UserConfig,
+            FollowUpPage::UserConfig,
             Some(GallerySite::ExHentai),
             true,
             true,
@@ -153,33 +84,31 @@ fn follow_up_steps() -> Vec<FollowUpStep> {
     ]
 }
 
-fn plan(request: &SignInFlowRequest) -> SignInFlowPlan {
-    let mut plan = SignInFlowPlan {
-        kind: request.kind,
-        steps: Vec::new(),
-        username: None,
-        site: None,
-        refresh_profile: false,
-    };
-    match request.kind {
-        SignInFlowKind::FollowUp => plan.steps = follow_up_steps(),
-        SignInFlowKind::Authentication => {
-            // The profile's display name wins over the name the response gave.
-            plan.username = request
-                .profile_name
-                .clone()
-                .or_else(|| request.username.clone());
-            plan.site = Some(if request.probe_succeeded {
-                GallerySite::ExHentai
-            } else {
-                GallerySite::Public
-            });
-        }
-        SignInFlowKind::AvatarFailure => {
-            plan.refresh_profile = request.http_status == Some(AVATAR_MISSING_STATUS);
-        }
+/// What the sign-in commits: `username` is the name the password sign-in
+/// response gave, `profile_name` the profile's display name when the profile
+/// request succeeded, and `probe_succeeded` whether the probe step succeeded.
+#[must_use]
+pub fn authentication(
+    username: Option<&str>,
+    profile_name: Option<&str>,
+    probe_succeeded: bool,
+) -> Authentication {
+    Authentication {
+        // The profile's display name wins over the name the response gave.
+        username: profile_name.or(username).map(str::to_owned),
+        site: if probe_succeeded {
+            GallerySite::ExHentai
+        } else {
+            GallerySite::Public
+        },
     }
-    plan
+}
+
+/// Whether a failed avatar load refreshes the profile: only a missing avatar
+/// (HTTP 404) does.
+#[must_use]
+pub fn refresh_profile_after_avatar_failure(http_status: Option<i32>) -> bool {
+    http_status == Some(AVATAR_MISSING_STATUS)
 }
 
 #[cfg(test)]

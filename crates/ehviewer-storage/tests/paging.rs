@@ -1,4 +1,4 @@
-//! Room `LimitOffsetPagingSource` parity for the lazy gallery lists over
+//! Limit/offset paging of the lazy gallery lists over
 //! synthetic current copies.
 
 use ehviewer_database::schema::{Database, schema};
@@ -30,7 +30,7 @@ fn database_path() -> PathBuf {
     directory.join("copy.db")
 }
 
-/// Original DDL (with Room's FTS content triggers) of `version` plus caller rows.
+/// DDL (with the FTS content triggers) of `version` plus caller rows.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -54,7 +54,7 @@ fn open(path: &Path) -> ReadOnlyCopy {
     inspection::open(path, Database::Eh).unwrap()
 }
 
-/// Tables that are not the original ones, under a valid current identity.
+/// Tables that are not the schema's own, under a valid current identity.
 fn forged(tables: &str) -> ReadOnlyCopy {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -117,7 +117,7 @@ fn titled(copy: &ReadOnlyCopy, list: GalleryList, title: &str) -> Vec<i64> {
 }
 
 #[test]
-fn history_pages_like_limit_offset_paging_source() {
+fn history_pages_by_limit_and_offset() {
     let copy = library();
     let refresh = |key| Load::Refresh { key, load_size: 2 };
     let InitialPage { item_count, page } =
@@ -148,7 +148,7 @@ fn history_pages_like_limit_offset_paging_source() {
         later(&copy, None, refresh(Some(4)), 5),
         (vec![5, 1], Some(3), None, 3, 0)
     );
-    // A stale count still bounds nextKey and itemsAfter like Room.
+    // A stale count still bounds nextKey and itemsAfter.
     assert_eq!(
         later(&copy, None, append(2), 3),
         (vec![3, 5], Some(2), None, 2, 0)
@@ -192,7 +192,7 @@ fn titles_match_with_android_standard_fts_syntax() {
     assert!(!used);
     let copy = library();
     let history = |title| titled(&copy, GalleryList::History, title);
-    // The original wraps the keyword as "*keyword*": a prefix query, ASCII folded.
+    // Search wraps the keyword as "*keyword*": a prefix query, ASCII folded.
     assert_eq!(history("*alpha*"), [2, 3, 1]);
     assert_eq!(history("*アル*"), [4]);
     assert_eq!(history("*alpha OR delta*"), [2, 4, 3, 1]);
@@ -212,7 +212,7 @@ fn titles_match_with_android_standard_fts_syntax() {
 }
 
 #[test]
-fn reads_fail_closed_like_other_dao_queries() {
+fn reads_fail_closed() {
     let load = Load::Refresh {
         key: None,
         load_size: 2,

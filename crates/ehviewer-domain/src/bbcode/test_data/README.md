@@ -1,27 +1,16 @@
-# Frozen edit oracle
+# Edit classification cases
 
-`legacy-diff.tsv` contains 2,704 cases from the pinned production dependency
-`io.github.petertrr:kotlin-multiplatform-diff-jvm:1.3.0`, not a Rust-generated
-expectation. Generator: `scripts/fixtures/BBCodeDiffOracle.java`.
+`diff_cases.tsv` holds 2,401 cases for the edit classifier in `../diff.rs`:
+the expected positions of the Myers diff, including repetition and tie-breaking.
 
-Maven artifacts, SHA-256:
+Columns: source code points, target code points (space-separated hex), plan
+(`O` original, `S` single insertion or deletion, `T` target text); for `S`
+only, source start/end and target start/end. Offsets are byte offsets. Empty
+text is an empty field. The corpus includes repetition, multi-hunk edits,
+replacement, CR/LF, CJK, emoji and NUL.
 
-- JVM jar: `db3d8270f30c0e92a03bd7f7ce99c17ed6dddf197df5b3c4154ad45facf698a8`
-- Sources jar: `827417ea753f65260c5c2c3c06107774d780e14672e54d5142eca308b02324e6`
+A single replacement, like every multi-hunk edit, classifies as the target
+text; only single insertions and deletions yield exact positions.
 
-Compile the generator with that JVM jar and `kotlin-stdlib:2.4.0` on `-cp`, then
-run `BBCodeDiffOracle` with the same classpath. Standard output is the TSV.
-There is no oracle dependency in production, Rust tests, or Gradle tests.
-
-Columns: source UTF-16 hex, target UTF-16 hex, delta count; for one delta only,
-type, source start/end, target start/end. Each code unit is four hex digits;
-empty text is an empty field. Offsets are Java UTF-16, not Unicode scalar indexes.
-The corpus includes repetition/tie-breaking, multi-hunk edits, replacement,
-CR/LF, CJK, emoji, NUL, and isolated high/low surrogates.
-
-One CHANGE delta used to crash `updateSpan` through `unreachable()`. Rust instead
-returns TARGET for this case, as well as existing multi-delta cases. All single
-INSERT/DELETE positions match the old implementation exactly.
-
-Myers path/tie-breaking code was adapted from the pinned Apache-2.0 source,
-including original copyright notices. License: `../LICENSE-APACHE`.
+The Myers path and tie-breaking code is adapted from a third-party diff library
+under Apache-2.0; the license text is in `../LICENSE-APACHE`.

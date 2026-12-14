@@ -1,18 +1,14 @@
-//! Room 2.8.4's trigger-based invalidation tracker on a [`Writer`].
+//! Trigger-based table invalidation tracking on a [`Writer`].
 //!
-//! Ported from room-runtime `TriggerBasedInvalidationTracker`,
-//! `ObservedTableStates` and `ObservedTableVersions` (bytecode). Table ids are the
-//! generated tracker's constructor order (`ehviewer_database::delegate`) and names
-//! resolve case-insensitively
-//! (`Locale.ROOT`); `GALLERIES_FTS` shares `GALLERIES`'s id through the shadow
-//! map, so its triggers sit on `galleries`. Observing a table creates three
-//! `TEMP` triggers that mark `room_table_modification_log`; every DAO write first
-//! syncs triggers and, after it commits, reads and clears the marks. Room's Flow
-//! queries and paging sources collect version bumps of their tables, conflated;
-//! here each [`Subscription`] accumulates the names it observed that changed until
-//! [`take`] drains them. The caller runs its query once when subscribing, which is
-//! Room's initial emission. Like a collector ending, [`unsubscribe`] drops
-//! triggers only at the next sync.
+//! Table ids follow the table order of the database's schema delegate
+//! (`ehviewer_database::delegate`) and names resolve case-insensitively
+//! (`Locale.ROOT` lowercasing); `GALLERIES_FTS` shares `GALLERIES`'s id through the
+//! shadow map, so its triggers sit on `galleries`. Observing a table creates three
+//! `TEMP` triggers that mark `room_table_modification_log`; every write first
+//! syncs triggers and, after it commits, reads and clears the marks. Each
+//! [`Subscription`] accumulates the names it observed that changed, conflated,
+//! until [`take`] drains them. The caller runs its query once when subscribing, which
+//! is the initial result. [`unsubscribe`] drops triggers only at the next sync.
 
 use crate::{query::Error, writer::Writer};
 use ehviewer_database::{delegate::delegate, schema::Database};
@@ -23,24 +19,23 @@ const TRIGGERS: [&str; 3] = ["INSERT", "UPDATE", "DELETE"];
 const INVALIDATED: &str = "SELECT * FROM room_table_modification_log WHERE invalidated = 1";
 const RESET: &str = "UPDATE room_table_modification_log SET invalidated = 0 WHERE invalidated = 1";
 
-/// The tables each original reactive query observes: the generated `createFlow`
-/// and `LimitOffsetPagingSource` arguments (room-compiler 2.8.4 KSP).
+/// The tables each reactive query observes.
 pub mod observed {
-    /// `ProgressDao.getPageFlow`.
+    /// The saved page of one gallery.
     pub const PROGRESS_PAGE: &[&str] = &["PROGRESS"];
-    /// `DownloadsDao.countByLabel`.
+    /// The download counts per label.
     pub const DOWNLOADS_BY_LABEL: &[&str] = &["DOWNLOADS", "DOWNLOAD_LABELS"];
-    /// `DownloadsDao.countByArtist`.
+    /// The download counts per artist.
     pub const DOWNLOADS_BY_ARTIST: &[&str] = &["DOWNLOADS", "DOWNLOAD_ARTISTS"];
-    /// `LocalFavoritesDao.count`.
+    /// The local favorite count.
     pub const LOCAL_FAVORITE_COUNT: &[&str] = &["LOCAL_FAVORITES"];
-    /// `HistoryDao.joinListLazy()`.
+    /// The history page source.
     pub const HISTORY_PAGES: &[&str] = &["HISTORY", "GALLERIES"];
-    /// `HistoryDao.joinListLazy(title)`.
+    /// The history page source filtered by title.
     pub const HISTORY_TITLE_PAGES: &[&str] = &["HISTORY", "GALLERIES", "GALLERIES_FTS"];
-    /// `LocalFavoritesDao.joinListLazy()`.
+    /// The local favorites page source.
     pub const LOCAL_FAVORITE_PAGES: &[&str] = &["LOCAL_FAVORITES", "GALLERIES"];
-    /// `LocalFavoritesDao.joinListLazy(title)`.
+    /// The local favorites page source filtered by title.
     pub const LOCAL_FAVORITE_TITLE_PAGES: &[&str] =
         &["LOCAL_FAVORITES", "GALLERIES", "GALLERIES_FTS"];
 }
@@ -62,8 +57,7 @@ pub struct Invalidation {
 /// Redacted subscription failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SubscribeError {
-    /// A name is not a table of the writer's database (Room's
-    /// `IllegalArgumentException`).
+    /// A name is not a table of the writer's database.
     UnknownTable,
     /// Creating the triggers failed (busy, I/O); nothing was subscribed.
     Unwritable,
@@ -86,11 +80,11 @@ struct Observer {
     changed: Vec<bool>,
 }
 
-/// Per-writer tracker state (`ObservedTableStates` and the observer map).
+/// Per-writer tracker state: the observed table states and the observer map.
 pub(crate) struct Tracker {
     tables: &'static [&'static str],
     shadows: &'static [(&'static str, &'static str)],
-    /// `tablesNames`: shadow-resolved and lowercased, by id.
+    /// Shadow-resolved and lowercased table names, by id.
     tracked: Vec<String>,
     counts: Vec<u64>,
     observed: Vec<bool>,
@@ -101,8 +95,8 @@ pub(crate) struct Tracker {
 
 impl Tracker {
     pub(crate) fn new(database: Database) -> Self {
-        let generated = delegate(database);
-        let (tables, shadows) = (generated.tracked_tables, generated.shadow_tables);
+        let expected = delegate(database);
+        let (tables, shadows) = (expected.tracked_tables, expected.shadow_tables);
         let tracked = tables
             .iter()
             .map(|name| {
@@ -125,7 +119,7 @@ impl Tracker {
         }
     }
 
-    /// `configureConnection`: skipped on a `query_only` connection.
+    /// Skipped on a `query_only` connection.
     pub(crate) fn init(&mut self, connection: &Connection) -> rusqlite::Result<()> {
         let query_only: bool =
             connection.pragma_query_value(None, "query_only", |row| row.get(0))?;
@@ -142,7 +136,7 @@ impl Tracker {
         Ok(())
     }
 
-    /// `tableIdLookup`: constructor ids, then each shadowed name takes its
+    /// Constructor ids, then each shadowed name takes its
     /// shadow's id.
     fn id(&self, name: &str) -> Option<usize> {
         let lower = name.to_lowercase();
@@ -154,7 +148,7 @@ impl Tracker {
             .or_else(|| own(&lower))
     }
 
-    /// `syncTriggers`: one `IMMEDIATE` transaction adding and dropping triggers
+    /// One `IMMEDIATE` transaction adding and dropping triggers
     /// where a table's observed state changed.
     pub(crate) fn sync(&mut self, connection: &Connection) -> Result<(), Error> {
         if !self.needs_sync {
@@ -187,7 +181,7 @@ impl Tracker {
         Ok(())
     }
 
-    /// `startTrackingTable`.
+    /// The statements that start tracking a table.
     fn start(&self, id: usize) -> String {
         let name = &self.tracked[id];
         let mut statements = vec![format!(
@@ -201,7 +195,7 @@ impl Tracker {
         statements.concat()
     }
 
-    /// `stopTrackingTable`; the log row stays.
+    /// The statements that stop tracking a table; the log row stays.
     fn stop(&self, id: usize) -> String {
         let name = &self.tracked[id];
         TRIGGERS
@@ -211,8 +205,8 @@ impl Tracker {
             .concat()
     }
 
-    /// `checkInvalidatedTables` in an `IMMEDIATE` transaction, then the version
-    /// bump each observer collects.
+    /// Reads the invalidated tables in an `IMMEDIATE` transaction, then bumps the
+    /// version each observer collects.
     pub(crate) fn refresh(&mut self, connection: &Connection) -> rusqlite::Result<()> {
         let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
         let ids: Vec<i64> = transaction
@@ -236,9 +230,8 @@ fn unwritable(_: rusqlite::Error) -> Error {
     Error::Unwritable
 }
 
-/// `createFlow`/`addObserver`: validate `tables` (views resolve to themselves,
-/// duplicates by exact name collapse), count them, and create any missing
-/// triggers now.
+/// Validates `tables` (views resolve to themselves, duplicates by exact name
+/// collapse), counts them, and creates any missing triggers now.
 ///
 /// # Errors
 ///
@@ -282,8 +275,8 @@ pub fn subscribe(writer: &mut Writer, tables: &[&str]) -> Result<Subscription, S
     Ok(Subscription(key))
 }
 
-/// The collector ending: stop counting the subscription's tables; triggers no
-/// one observes are dropped at the next sync. Unknown subscriptions are ignored.
+/// Stops counting the subscription's tables; triggers no one observes are
+/// dropped at the next sync. Unknown subscriptions are ignored.
 pub fn unsubscribe(writer: &mut Writer, subscription: Subscription) {
     let (tracker, _) = writer.tracking();
     if let Some(observer) = tracker.observers.remove(&subscription.0) {

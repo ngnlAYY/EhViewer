@@ -6,21 +6,21 @@
       "identity": "7d1cfc4e9a9d506a73eb0520ae414d25",
       "legacy_identity": "5c80fa7b5b5770b4da556a5bfd9b379f",
       "name": "EhDatabase",
-      "provenance": "KSP RoomOpenDelegate(25, ...) in core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_Impl.kt, generated 2026-12-11 from the committed sources; file sha256 b5a51737be6ea77228c65bde58037e387511e37e36dd8073a0e56b7d2d247202",
+      "provenance": "KSP RoomOpenDelegate(25, ...) in core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/EhDatabase_Impl.kt; file sha256 b5a51737be6ea77228c65bde58037e387511e37e36dd8073a0e56b7d2d247202",
       "version": 25
     },
     {
       "identity": "0d05b032b9d5fbd1358d6e5803832535",
       "legacy_identity": "080a37d98549ecf1467a0c29998c3ec6",
       "name": "EhDatabase",
-      "provenance": "Compiled RoomOpenDelegate(24, ...) in the pre-cleanup EhDatabase_Impl$createOpenDelegate$_openDelegate$1.class; file sha256 0aace460a540d413b409df0f92e707c95f6ad2a1e4d7bff70e219a57fce6840f",
+      "provenance": "Compiled RoomOpenDelegate(24, ...) in the EhDatabase_Impl$createOpenDelegate$_openDelegate$1.class; file sha256 0aace460a540d413b409df0f92e707c95f6ad2a1e4d7bff70e219a57fce6840f",
       "version": 24
     },
     {
       "identity": "bf4a5b5f3cb9bc7383488bae14f5d4bd",
       "legacy_identity": "667f0cb80aab28d61b2380951bcb218f",
       "name": "SearchDatabase",
-      "provenance": "KSP RoomOpenDelegate(2, ...) in core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/SearchDatabase_Impl.kt, generated 2026-12-11 from the committed sources; file sha256 9e3c484cf7a7e1f6e152ae8377354d87f2288352199c02c71cf46e13590347de",
+      "provenance": "KSP RoomOpenDelegate(2, ...) in core/data/build/generated/ksp/android/androidMain/kotlin/com/ehviewer/core/database/SearchDatabase_Impl.kt; file sha256 9e3c484cf7a7e1f6e152ae8377354d87f2288352199c02c71cf46e13590347de",
       "version": 2
     }
   ]

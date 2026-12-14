@@ -1,4 +1,4 @@
-//! Read-only inspection against synthetic copies built from retained original DDL.
+//! Read-only inspection against synthetic copies built from supported DDL.
 
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::inspection::{Error, inspect};
@@ -26,7 +26,7 @@ fn scratch(name: &str) -> PathBuf {
     directory
 }
 
-/// Database file with the exact original DDL of `ddl_version`, labelled `version`.
+/// Database file with the exact DDL of `ddl_version`, labelled `version`.
 fn copy(database: Database, ddl_version: u32, version: i64) -> PathBuf {
     let path = scratch("copy").join("copy.db");
     let connection = Connection::open(&path).unwrap();
@@ -71,7 +71,7 @@ fn sidecars(path: &Path) -> Vec<String> {
 }
 
 #[test]
-fn every_retained_version_is_identified_exactly() {
+fn every_supported_version_is_identified_exactly() {
     for database in [Database::Eh, Database::Search] {
         for expected in schemas(database) {
             let path = copy(database, expected.version, i64::from(expected.version));
@@ -146,13 +146,13 @@ fn literal_paths_are_escaped_and_non_utf8_paths_reject() {
 }
 
 #[test]
-fn version_selects_identity_like_room() {
+fn version_selects_the_identity() {
     // Version 24 DDL labelled 25: identity of 24 is not the identity of 25.
     assert_eq!(
         rejected(&copy(Database::Eh, 24, 25), Database::Eh),
         Error::IdentityMismatch
     );
-    // Versions 23 and 25 share one identity; the label decides, as in Room.
+    // Versions 23 and 25 share one identity; the label decides.
     let relabelled = inspect(&copy(Database::Eh, 23, 25), Database::Eh).unwrap();
     assert_eq!(relabelled.version, 25);
     // Namespaces never substitute for each other.
@@ -207,7 +207,7 @@ fn missing_or_malformed_identity_fails_closed() {
         "INSERT INTO room_master_table VALUES (42, '{}')",
         identity.to_ascii_uppercase()
     );
-    // Another version's legacy hash never substitutes; TEXT affinity stores 7 as
+    // Another version's alternate hash never substitutes; TEXT affinity stores 7 as
     // '7'; an untyped column keeps a real number.
     let other = format!(
         "INSERT INTO room_master_table VALUES (42, '{}')",
@@ -227,8 +227,8 @@ fn missing_or_malformed_identity_fails_closed() {
             Error::IdentityMismatch
         );
     }
-    // Room reads the value as text, so exact identity bytes match as TEXT or BLOB,
-    // and its generated legacy identity hash is accepted too.
+    // The value is read as text, so exact identity bytes match as TEXT or BLOB,
+    // and the alternate identity hash is accepted too.
     let legacy = schema(Database::Eh, 25).unwrap().legacy_identity_hash;
     for row in [
         format!("INSERT INTO room_master_table VALUES (42, '{identity}')"),

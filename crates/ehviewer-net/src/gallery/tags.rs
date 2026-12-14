@@ -1,16 +1,16 @@
 //! Shared gallery-tag table parsing.
 //!
 //! Gallery Detail and the tag-vote API expose the same row grammar with two
-//! historical differences. Detail requires non-empty tag text but permits a
+//! differences. Detail requires non-empty tag text but permits a
 //! missing vote marker. Tag-vote responses preserve empty text but require the
-//! first element child that the legacy parser consumed. Keeping that distinction
+//! first element child. Keeping that distinction
 //! explicit prevents reuse from silently tightening or widening either protocol.
 
-use ehviewer_domain::contracts::{
-    GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote, RustError,
-};
+use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
+
 use tl::{HTMLTag, Node, NodeHandle, Parser, VDom};
 
+use super::Error;
 use crate::html::first_element_child;
 use crate::text::unescape;
 
@@ -27,14 +27,14 @@ pub(super) enum TagGrammar {
 pub(super) fn parse_detail(
     dom: &VDom<'_>,
     parser: &Parser<'_>,
-) -> Result<Vec<GalleryTagGroup>, RustError> {
+) -> Result<Vec<GalleryTagGroup>, Error> {
     let table = dom
         .get_element_by_id("taglist")
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
-        .ok_or_else(|| RustError::Error("gallery tag table is missing".to_owned()))?;
+        .ok_or_else(|| Error::Invalid("gallery tag table is missing".to_owned()))?;
     let Some(rows) = table.query_selector(parser, "tr") else {
-        return Err(RustError::Error("gallery tag row query failed".to_owned()));
+        return Err(Error::Invalid("gallery tag row query failed".to_owned()));
     };
     rows.map(|row| parse_group(row, parser, TagGrammar::Detail))
         .collect()
@@ -44,9 +44,9 @@ pub(super) fn parse_detail(
 pub(super) fn parse_vote_response(
     dom: &VDom<'_>,
     parser: &Parser<'_>,
-) -> Result<Vec<GalleryTagGroup>, RustError> {
+) -> Result<Vec<GalleryTagGroup>, Error> {
     let Some(rows) = dom.query_selector("tr") else {
-        return Err(RustError::Error("gallery tag row query failed".to_owned()));
+        return Err(Error::Invalid("gallery tag row query failed".to_owned()));
     };
     rows.filter(|row| row.get(parser).and_then(Node::children).is_some())
         .map(|row| parse_group(row, parser, TagGrammar::VoteResponse))
@@ -57,9 +57,9 @@ fn parse_group(
     row: NodeHandle,
     parser: &Parser<'_>,
     grammar: TagGrammar,
-) -> Result<GalleryTagGroup, RustError> {
+) -> Result<GalleryTagGroup, Error> {
     let Some(children) = row.get(parser).and_then(Node::children) else {
-        return Err(RustError::Error("gallery tag row is malformed".to_owned()));
+        return Err(Error::Invalid("gallery tag row is malformed".to_owned()));
     };
     let mut fields = children
         .top()
@@ -73,10 +73,10 @@ fn parse_group(
                 .strip_suffix(':')
                 .map(str::to_owned)
         })
-        .ok_or_else(|| RustError::Error("gallery tag namespace is malformed".to_owned()))?;
+        .ok_or_else(|| Error::Invalid("gallery tag namespace is malformed".to_owned()))?;
     let tags = fields
         .next()
-        .ok_or_else(|| RustError::Error("gallery tag values are missing".to_owned()))?
+        .ok_or_else(|| Error::Invalid("gallery tag values are missing".to_owned()))?
         .children()
         .top()
         .iter()
@@ -90,13 +90,13 @@ fn parse_tag(
     tag: &HTMLTag<'_>,
     parser: &Parser<'_>,
     grammar: TagGrammar,
-) -> Result<GalleryTag, RustError> {
+) -> Result<GalleryTag, Error> {
     let raw = tag.inner_text(parser);
     let decoded = unescape(&raw)
-        .map_err(|_| RustError::Error("gallery tag contains an invalid entity".to_owned()))?;
+        .map_err(|_| Error::Invalid("gallery tag contains an invalid entity".to_owned()))?;
     let text = decoded.split('|').next().map(str::trim).unwrap_or_default();
     if grammar == TagGrammar::Detail && text.is_empty() {
-        return Err(RustError::Error("gallery tag text is empty".to_owned()));
+        return Err(Error::Invalid("gallery tag text is empty".to_owned()));
     }
     let power = match tag
         .attributes()
@@ -107,14 +107,12 @@ fn parse_tag(
         Some("gtl") => GalleryTagPower::Active,
         Some("gtw") => GalleryTagPower::Weak,
         _ => {
-            return Err(RustError::Error(
-                "gallery tag power is malformed".to_owned(),
-            ));
+            return Err(Error::Invalid("gallery tag power is malformed".to_owned()));
         }
     };
     let vote_child = first_element_child(tag, parser);
     if grammar == TagGrammar::VoteResponse && vote_child.is_none() {
-        return Err(RustError::Error(
+        return Err(Error::Invalid(
             "gallery tag vote marker is missing".to_owned(),
         ));
     }
@@ -135,7 +133,8 @@ fn parse_tag(
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{GalleryTagPower, GalleryTagVote, RustError};
+    use crate::gallery::Error;
+    use ehviewer_domain::contracts::{GalleryTagPower, GalleryTagVote};
     use tl::ParserOptions;
 
     use super::{TagGrammar, parse_detail, parse_group};
@@ -154,7 +153,7 @@ mod tests {
             .expect("missing-table HTML should parse");
         assert_eq!(
             parse_detail(&missing, missing.parser()),
-            Err(RustError::Error("gallery tag table is missing".to_owned()))
+            Err(Error::Invalid("gallery tag table is missing".to_owned()))
         );
     }
 
@@ -193,7 +192,7 @@ mod tests {
         assert!(parse_one(empty_text, TagGrammar::VoteResponse).is_ok());
         assert_eq!(
             parse_one(empty_text, TagGrammar::Detail),
-            Err(RustError::Error("gallery tag text is empty".to_owned()))
+            Err(Error::Invalid("gallery tag text is empty".to_owned()))
         );
 
         let missing_marker =
@@ -201,7 +200,7 @@ mod tests {
         assert!(parse_one(missing_marker, TagGrammar::Detail).is_ok());
         assert_eq!(
             parse_one(missing_marker, TagGrammar::VoteResponse),
-            Err(RustError::Error(
+            Err(Error::Invalid(
                 "gallery tag vote marker is missing".to_owned()
             ))
         );
@@ -235,15 +234,15 @@ mod tests {
     fn parse_one(
         html: &str,
         grammar: TagGrammar,
-    ) -> Result<ehviewer_domain::contracts::GalleryTagGroup, RustError> {
+    ) -> Result<ehviewer_domain::contracts::GalleryTagGroup, Error> {
         let Ok(dom) = tl::parse(html, ParserOptions::default()) else {
-            return Err(RustError::Error("test tag HTML is invalid".to_owned()));
+            return Err(Error::Invalid("test tag HTML is invalid".to_owned()));
         };
         let Some(mut rows) = dom.query_selector("tr") else {
-            return Err(RustError::Error("test tag row is missing".to_owned()));
+            return Err(Error::Invalid("test tag row is missing".to_owned()));
         };
         let Some(row) = rows.next() else {
-            return Err(RustError::Error("test tag row is missing".to_owned()));
+            return Err(Error::Invalid("test tag row is missing".to_owned()));
         };
         parse_group(row, dom.parser(), grammar)
     }

@@ -1,13 +1,10 @@
-//! Download records through the original Room DAO queries.
+//! Download records.
 //!
-//! SQL is verbatim from the Room-generated `DownloadsDao` and
-//! `DownloadDirnameDao` (room-compiler 2.8.4 KSP); rows map by column name like
-//! the generated code. `DownloadsDao.joinList()` is `@Transaction`: one read
-//! transaction runs the main query, then Room's `@Relation` loaders for
-//! `GALLERIES` and `DOWNLOAD_ARTISTS` in batches of 999 sorted keys
-//! (`RelationUtil.recursiveFetchLongSparseArray`, room-runtime 2.8.4). Queries run
-//! only on the current `EhDatabase` version; writes are in `writes`. Errors and
-//! `Debug` never carry stored values.
+//! Rows map by column name. [`download_infos`] runs in one read transaction: the
+//! main query, then the `GALLERIES` and `DOWNLOAD_ARTISTS` rows of the listed
+//! gids in batches of 999 ascending keys. Queries run only on the current
+//! `EhDatabase` version; writes are in `writes`. Errors and `Debug` never carry
+//! stored values.
 
 use crate::{
     library::{self, Gallery},
@@ -28,10 +25,10 @@ const COUNT_BY_ARTIST: &str = "SELECT ARTIST, COUNT(*) AS COUNT FROM DOWNLOADS L
 const DIRNAME_LOAD: &str = "SELECT * FROM DOWNLOAD_DIRNAME WHERE GID = ?";
 const DIRNAME_LIST: &str = "SELECT * FROM DOWNLOAD_DIRNAME";
 
-/// Room's relation batch size (`RelationUtil`, keys in ascending order).
+/// Number of keys per relation query (keys in ascending order).
 const RELATION_BATCH: usize = 999;
 
-/// One `DOWNLOADS` row (`DownloadEntity`; `@Ignore` progress fields excluded).
+/// One `DOWNLOADS` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Download {
     /// `GID`.
@@ -46,20 +43,20 @@ pub struct Download {
     pub label: Option<String>,
 }
 
-/// One `DownloadsDao.joinList()` item (`DownloadInfo`).
+/// One item of [`download_infos`].
 #[derive(Clone, PartialEq)]
 pub struct DownloadInfo {
-    /// `@Relation` `GALLERIES` row; Room throws when it is missing.
+    /// The `GALLERIES` row; a missing row is [`Error::Corrupt`].
     pub gallery: Gallery,
     /// `DIRNAME` from the `LEFT JOIN`.
     pub dirname: Option<String>,
-    /// `@Relation` `DOWNLOAD_ARTISTS` values, in the relation query's row order.
+    /// `DOWNLOAD_ARTISTS` values, in the relation query's row order.
     pub artists: Vec<String>,
-    /// The embedded `DownloadEntity`.
+    /// The `DOWNLOADS` row.
     pub download: Download,
 }
 
-/// One `DOWNLOAD_DIRNAME` row (`DownloadDirname`).
+/// One `DOWNLOAD_DIRNAME` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Dirname {
     /// `GID`.
@@ -68,7 +65,7 @@ pub struct Dirname {
     pub dirname: String,
 }
 
-/// One entry of a `Map<String?, Int>` count query, in insertion order.
+/// One group of a count query, in result order.
 #[derive(Clone, Eq, PartialEq)]
 pub struct GroupCount {
     /// The `LABEL` or `ARTIST` group; `None` for the `NULL` group.
@@ -104,7 +101,7 @@ fn dirname_row(row: &Row<'_>) -> Result<Dirname, Corrupt> {
     })
 }
 
-/// `DownloadsDao.list()`.
+/// All `DOWNLOADS` rows, oldest first.
 ///
 /// # Errors
 ///
@@ -113,7 +110,7 @@ pub fn downloads(store: &Store) -> Result<Vec<Download>, Error> {
     query::rows(store, Database::Eh, DOWNLOAD_LIST, [], download_row)
 }
 
-/// The relation query for one batch: Room's `appendPlaceholders` text.
+/// The relation query for one batch of keys.
 fn relation_sql(prefix: &str, keys: &[i64]) -> String {
     let mut sql = String::from(prefix);
     for index in 0..keys.len() {
@@ -126,7 +123,7 @@ fn relation_sql(prefix: &str, keys: &[i64]) -> String {
     sql
 }
 
-/// `@Relation` results keyed by `GID`.
+/// Relation rows keyed by `GID`.
 struct Relations {
     galleries: HashMap<i64, Gallery>,
     artists: HashMap<i64, Vec<String>>,
@@ -164,12 +161,12 @@ fn relations(connection: &Connection, keys: &[i64]) -> Result<Relations, Error> 
     Ok(Relations { galleries, artists })
 }
 
-/// `DownloadsDao.joinList()`: newest first, with gallery, directory and artists.
+/// Downloads newest first, with gallery, directory name and artists.
 ///
 /// # Errors
 ///
 /// A redacted [`Error`]; a download whose gallery row is missing is
-/// [`Error::Corrupt`] (Room throws). No partial list is returned.
+/// [`Error::Corrupt`]. No partial list is returned.
 pub fn download_infos(store: &Store) -> Result<Vec<DownloadInfo>, Error> {
     let connection = query::current(store, Database::Eh)?;
     let transaction = connection
@@ -210,8 +207,7 @@ fn group_counts(store: &Store, sql: &str, key: &str) -> Result<Vec<GroupCount>, 
             count: room_values::int(row, "COUNT")?,
         })
     })?;
-    // LinkedHashMap: the first row of a key wins and keeps its position. With
-    // strict text keys GROUP BY cannot repeat one; kept to mirror the mapping.
+    // The first row of a key wins and keeps its position.
     let mut seen = HashSet::new();
     Ok(rows
         .into_iter()
@@ -219,7 +215,7 @@ fn group_counts(store: &Store, sql: &str, key: &str) -> Result<Vec<GroupCount>, 
         .collect())
 }
 
-/// One emission of `DownloadsDao.countByLabel()`, in `GROUP BY` order.
+/// Download counts per label, in `GROUP BY` order; the `NULL` label is `None`.
 ///
 /// # Errors
 ///
@@ -228,7 +224,7 @@ pub fn count_by_label(store: &Store) -> Result<Vec<GroupCount>, Error> {
     group_counts(store, COUNT_BY_LABEL, "LABEL")
 }
 
-/// One emission of `DownloadsDao.countByArtist()`: most downloads first.
+/// Download counts per artist: most downloads first.
 ///
 /// # Errors
 ///
@@ -237,7 +233,7 @@ pub fn count_by_artist(store: &Store) -> Result<Vec<GroupCount>, Error> {
     group_counts(store, COUNT_BY_ARTIST, "ARTIST")
 }
 
-/// `DownloadDirnameDao.load(gid)`.
+/// The directory name of one download.
 ///
 /// # Errors
 ///
@@ -246,7 +242,7 @@ pub fn dirname(store: &Store, gid: i64) -> Result<Option<Dirname>, Error> {
     query::first(store, Database::Eh, DIRNAME_LOAD, [gid], dirname_row)
 }
 
-/// `DownloadDirnameDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s scan.
+/// All directory names; there is no `ORDER BY`, so rows follow `SQLite`'s scan.
 ///
 /// # Errors
 ///

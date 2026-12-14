@@ -55,7 +55,7 @@ class SignInBaselineTest(unittest.TestCase):
         self.assertIn(before, content)
         file.write_text(content.replace(before, after, 1), encoding="utf-8")
 
-    def test_canonical_working_tree_export_matches_checked_fixture(self):
+    def test_canonical_export_matches_checked_fixture(self):
         self.assertEqual(
             exporter.build_export(SOURCE_REPO),
             {
@@ -99,7 +99,7 @@ class SignInBaselineTest(unittest.TestCase):
         self.assertIn("password state untouched", steps[1]["on_empty"])
         self.assertEqual(steps[2]["condition"], "password.text.isEmpty()")
         self.assertIn("No trim", self.baseline["interactions"]["validation_note"])
-        # Since C5 slice 1 the screen sends untrimmed emptiness; Rust's reducer checks it.
+        # The screen sends untrimmed emptiness; the Rust reducer checks it.
         source = (self.repo / exporter.SIGNIN).read_text()
         self.assertIn(
             "fun signIn() = controller.submit(username.text.isEmpty(), password.text.isEmpty())",
@@ -526,7 +526,7 @@ class SignInBaselineTest(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data).hexdigest(), source["sha256"])
             self.assertEqual(len(data), source["size_bytes"])
         self.assertNotIn("observed_head", self.build()["provenance"])
-        self.assertIn("working_tree_bytes", self.baseline["provenance"]["source_state"])
+        self.assertIn("original_commit_bytes", self.baseline["provenance"]["source_state"])
 
     def test_original_commit_is_the_only_source(self):
         self.assertRegex(exporter.original.ORIGINAL_COMMIT, "^[0-9a-f]{40}$")

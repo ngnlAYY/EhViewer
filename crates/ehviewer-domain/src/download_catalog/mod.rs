@@ -1,36 +1,27 @@
-//! Pure download-catalog sorting and filtering.
+//! Download-catalog sorting and filtering.
 //!
-//! Android retains Room entities, Compose state, labels, settings persistence,
-//! and list mutation. This module receives immutable display snapshots and
-//! returns only ordered or visible gallery identifiers.
+//! The caller owns database rows, UI state, labels, settings persistence and list
+//! mutation. This module receives immutable display snapshots and returns only
+//! ordered or visible gallery identifiers.
 
 use std::cmp::Ordering;
 
-use serde::{Deserialize, Serialize};
-
-/// Protocol version of download-catalog requests and responses.
-pub const DOWNLOAD_CATALOG_API_VERSION: u8 = 1;
-
-/// Stable module identifier used by download-catalog response envelopes.
-pub const DOWNLOAD_CATALOG_MODULE: &str = "downloadCatalog";
-
-/// Immutable display facts for one Android-owned download row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Immutable display facts for one download row.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadCatalogEntry {
     /// Stable gallery identifier used to project the final order.
     pub gallery_id: i64,
-    /// Optional primary title from the Android-owned row.
+    /// Optional primary title.
     pub title: Option<String>,
-    /// Optional Japanese title from the Android-owned row.
+    /// Optional Japanese title.
     pub title_jpn: Option<String>,
-    /// Legacy signed timestamp used by the catalog ordering.
+    /// Signed timestamp used by the catalog ordering.
     pub time: i64,
-    /// Legacy signed page count used by the catalog ordering.
+    /// Signed page count used by the catalog ordering.
     pub pages: i32,
     /// Optional custom download label.
     pub label: Option<String>,
-    /// Android download-state discriminator.
+    /// Download-state discriminator.
     pub state: i32,
     /// Source-ordered artist values used by artist grouping.
     pub artists: Vec<String>,
@@ -39,22 +30,20 @@ pub struct DownloadCatalogEntry {
 }
 
 /// Primary download sort field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadSortField {
     /// Order by gallery identifier.
     GalleryId,
     /// Order by the selected display title.
     Title,
-    /// Order by the legacy timestamp.
+    /// Order by the timestamp.
     Time,
-    /// Order by page count, with timestamp as the legacy tie-breaker.
+    /// Order by page count, with timestamp as the tie-breaker.
     Pages,
 }
 
 /// Primary download sort direction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadSortOrder {
     /// Keep the primary comparison in ascending order.
     Ascending,
@@ -62,14 +51,9 @@ pub enum DownloadSortOrder {
     Descending,
 }
 
-/// Versioned request for one complete catalog ordering.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadSortRequest {
-    /// Protocol version; callers must use [`DOWNLOAD_CATALOG_API_VERSION`].
-    pub version: u8,
-    /// Complete immutable catalog snapshot.
-    pub entries: Vec<DownloadCatalogEntry>,
+/// How the catalog is ordered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadSort {
     /// Selected primary sort field.
     pub field: DownloadSortField,
     /// Selected primary sort direction.
@@ -80,35 +64,21 @@ pub struct DownloadSortRequest {
     pub prefer_japanese_title: bool,
 }
 
-/// Complete ordered identifier plan.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadSortPlan {
-    /// Gallery identifiers in the complete selected order.
-    pub gallery_ids: Vec<i64>,
-}
-
 /// Download grouping mode used by filtering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadFilterMode {
-    /// Match the Android-owned custom label.
+    /// Match the custom label.
     Custom,
     /// Match an artist value, including the unlabeled sentinel.
     Artist,
 }
 
-/// Versioned request for one complete catalog filter operation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadFilterRequest {
-    /// Protocol version; callers must use [`DOWNLOAD_CATALOG_API_VERSION`].
-    pub version: u8,
-    /// Complete immutable catalog snapshot.
-    pub entries: Vec<DownloadCatalogEntry>,
+/// Which catalog rows are visible.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadFilter {
     /// Selected custom-label or artist grouping mode.
     pub mode: DownloadFilterMode,
-    /// Selected label; null and empty retain their legacy meanings.
+    /// Selected label; `None` matches unlabeled rows (or artist-less rows) and empty matches all.
     pub label: Option<String>,
     /// Required state, or `-1` to accept every state.
     pub state: i32,
@@ -116,62 +86,54 @@ pub struct DownloadFilterRequest {
     pub keyword: String,
 }
 
-/// Visible identifiers in the same stable order as the request snapshot.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadFilterPlan {
-    /// Visible gallery identifiers in request order.
-    pub gallery_ids: Vec<i64>,
+/// Returns the gallery identifiers in one stable complete ordering without
+/// mutating the snapshot.
+#[must_use]
+pub fn sort_download_catalog(entries: &[DownloadCatalogEntry], sort: &DownloadSort) -> Vec<i64> {
+    let mut entries: Vec<&DownloadCatalogEntry> = entries.iter().collect();
+    entries.sort_by(|left, right| compare_entries(left, right, sort));
+    entries.into_iter().map(|entry| entry.gallery_id).collect()
 }
 
-/// Returns one stable complete ordering without mutating the request snapshot.
+/// Returns the visible gallery identifiers in snapshot order without
+/// reordering it.
 #[must_use]
-pub fn sort_download_catalog(request: &DownloadSortRequest) -> DownloadSortPlan {
-    let mut entries: Vec<&DownloadCatalogEntry> = request.entries.iter().collect();
-    entries.sort_by(|left, right| compare_entries(left, right, request));
-    DownloadSortPlan {
-        gallery_ids: entries.into_iter().map(|entry| entry.gallery_id).collect(),
-    }
-}
-
-/// Returns visible identifiers without reordering the request snapshot.
-#[must_use]
-pub fn filter_download_catalog(request: &DownloadFilterRequest) -> DownloadFilterPlan {
-    DownloadFilterPlan {
-        gallery_ids: request
-            .entries
-            .iter()
-            .filter(|entry| matches_filter(entry, request))
-            .map(|entry| entry.gallery_id)
-            .collect(),
-    }
+pub fn filter_download_catalog(
+    entries: &[DownloadCatalogEntry],
+    filter: &DownloadFilter,
+) -> Vec<i64> {
+    entries
+        .iter()
+        .filter(|entry| matches_filter(entry, filter))
+        .map(|entry| entry.gallery_id)
+        .collect()
 }
 
 fn compare_entries(
     left: &DownloadCatalogEntry,
     right: &DownloadCatalogEntry,
-    request: &DownloadSortRequest,
+    sort: &DownloadSort,
 ) -> Ordering {
-    if request.group_by_download_label {
+    if sort.group_by_download_label {
         let grouped = compare_optional_utf16(left.label.as_deref(), right.label.as_deref());
         if grouped != Ordering::Equal {
             return grouped;
         }
     }
 
-    let mut primary = match request.field {
+    let mut primary = match sort.field {
         DownloadSortField::GalleryId => left.gallery_id.cmp(&right.gallery_id),
         DownloadSortField::Title => compare_utf16(
-            suitable_title(left, request.prefer_japanese_title),
-            suitable_title(right, request.prefer_japanese_title),
+            suitable_title(left, sort.prefer_japanese_title),
+            suitable_title(right, sort.prefer_japanese_title),
         ),
         DownloadSortField::Time => left.time.cmp(&right.time),
         DownloadSortField::Pages => left.pages.cmp(&right.pages),
     };
-    if request.order == DownloadSortOrder::Descending {
+    if sort.order == DownloadSortOrder::Descending {
         primary = primary.reverse();
     }
-    if primary == Ordering::Equal && request.field == DownloadSortField::Pages {
+    if primary == Ordering::Equal && sort.field == DownloadSortField::Pages {
         right.time.cmp(&left.time)
     } else {
         primary
@@ -179,7 +141,7 @@ fn compare_entries(
 }
 
 fn suitable_title(entry: &DownloadCatalogEntry, prefer_japanese: bool) -> &str {
-    let (preferred, fallback) = if prefer_japanese {
+    let (preferred, other) = if prefer_japanese {
         (&entry.title_jpn, &entry.title)
     } else {
         (&entry.title, &entry.title_jpn)
@@ -187,7 +149,7 @@ fn suitable_title(entry: &DownloadCatalogEntry, prefer_japanese: bool) -> &str {
     preferred
         .as_deref()
         .filter(|title| !title.is_empty())
-        .or(fallback.as_deref())
+        .or(other.as_deref())
         .unwrap_or("")
 }
 
@@ -204,20 +166,20 @@ fn compare_utf16(left: &str, right: &str) -> Ordering {
     left.encode_utf16().cmp(right.encode_utf16())
 }
 
-fn matches_filter(entry: &DownloadCatalogEntry, request: &DownloadFilterRequest) -> bool {
-    let group_matches = match request.mode {
+fn matches_filter(entry: &DownloadCatalogEntry, filter: &DownloadFilter) -> bool {
+    let group_matches = match filter.mode {
         DownloadFilterMode::Custom => {
-            request.label.as_deref() == Some("") || entry.label == request.label
+            filter.label.as_deref() == Some("") || entry.label == filter.label
         }
-        DownloadFilterMode::Artist => match request.label.as_deref() {
+        DownloadFilterMode::Artist => match filter.label.as_deref() {
             None => entry.artists.is_empty(),
             Some("") => true,
             Some(label) => entry.artists.iter().any(|artist| artist == label),
         },
     };
     group_matches
-        && (request.state == -1 || entry.state == request.state)
-        && entry_matches_keyword(entry, &request.keyword)
+        && (filter.state == -1 || entry.state == filter.state)
+        && entry_matches_keyword(entry, &filter.keyword)
 }
 
 fn entry_matches_keyword(entry: &DownloadCatalogEntry, keyword: &str) -> bool {
@@ -242,9 +204,8 @@ fn contains_ignore_case(value: &str, keyword: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        DOWNLOAD_CATALOG_API_VERSION, DownloadCatalogEntry, DownloadFilterMode,
-        DownloadFilterRequest, DownloadSortField, DownloadSortOrder, DownloadSortRequest,
-        filter_download_catalog, sort_download_catalog,
+        DownloadCatalogEntry, DownloadFilter, DownloadFilterMode, DownloadSort, DownloadSortField,
+        DownloadSortOrder, filter_download_catalog, sort_download_catalog,
     };
 
     #[test]
@@ -255,24 +216,16 @@ mod tests {
             entry(3, 5, 300, None),
             entry(4, 10, 300, Some("a")),
         ];
-        let mut request = DownloadSortRequest {
-            version: DOWNLOAD_CATALOG_API_VERSION,
-            entries,
+        let mut sort = DownloadSort {
             field: DownloadSortField::Pages,
             order: DownloadSortOrder::Ascending,
             group_by_download_label: false,
             prefer_japanese_title: false,
         };
-        assert_eq!(
-            sort_download_catalog(&request).gallery_ids,
-            vec![3, 4, 2, 1]
-        );
+        assert_eq!(sort_download_catalog(&entries, &sort), vec![3, 4, 2, 1]);
 
-        request.group_by_download_label = true;
-        assert_eq!(
-            sort_download_catalog(&request).gallery_ids,
-            vec![3, 4, 2, 1]
-        );
+        sort.group_by_download_label = true;
+        assert_eq!(sort_download_catalog(&entries, &sort), vec![3, 4, 2, 1]);
     }
 
     #[test]
@@ -283,17 +236,15 @@ mod tests {
         let mut second = entry(2, 1, 1, None);
         second.title = Some("a".to_owned());
         let entries = vec![first, second];
-        let mut request = DownloadSortRequest {
-            version: DOWNLOAD_CATALOG_API_VERSION,
-            entries,
+        let mut sort = DownloadSort {
             field: DownloadSortField::Title,
             order: DownloadSortOrder::Ascending,
             group_by_download_label: false,
             prefer_japanese_title: false,
         };
-        assert_eq!(sort_download_catalog(&request).gallery_ids, vec![2, 1]);
-        request.prefer_japanese_title = true;
-        assert_eq!(sort_download_catalog(&request).gallery_ids, vec![2, 1]);
+        assert_eq!(sort_download_catalog(&entries, &sort), vec![2, 1]);
+        sort.prefer_japanese_title = true;
+        assert_eq!(sort_download_catalog(&entries, &sort), vec![2, 1]);
     }
 
     #[test]
@@ -307,25 +258,21 @@ mod tests {
         second.simple_tags = vec!["language:Example".to_owned()];
         let entries = vec![first, second];
 
-        let custom = DownloadFilterRequest {
-            version: DOWNLOAD_CATALOG_API_VERSION,
-            entries: entries.clone(),
+        let custom = DownloadFilter {
             mode: DownloadFilterMode::Custom,
             label: Some("saved".to_owned()),
             state: 3,
             keyword: "example".to_owned(),
         };
-        assert_eq!(filter_download_catalog(&custom).gallery_ids, vec![1]);
+        assert_eq!(filter_download_catalog(&entries, &custom), vec![1]);
 
-        let artist = DownloadFilterRequest {
-            version: DOWNLOAD_CATALOG_API_VERSION,
-            entries,
+        let artist = DownloadFilter {
             mode: DownloadFilterMode::Artist,
             label: None,
             state: -1,
             keyword: "example".to_owned(),
         };
-        assert_eq!(filter_download_catalog(&artist).gallery_ids, vec![2]);
+        assert_eq!(filter_download_catalog(&entries, &artist), vec![2]);
     }
 
     fn entry(gallery_id: i64, pages: i32, time: i64, label: Option<&str>) -> DownloadCatalogEntry {
@@ -340,5 +287,32 @@ mod tests {
             artists: Vec::new(),
             simple_tags: Vec::new(),
         }
+    }
+
+    #[test]
+    fn filters_match_the_artist_label_and_the_japanese_title() {
+        let mut first = entry(1, 1, 1, None);
+        first.artists = vec!["alice".to_owned(), "bob".to_owned()];
+        first.title_jpn = Some("あいう".to_owned());
+        let second = entry(2, 1, 1, None);
+        let entries = vec![first, second];
+        let filter = |label: Option<&str>, keyword: &str| DownloadFilter {
+            mode: DownloadFilterMode::Artist,
+            label: label.map(str::to_owned),
+            state: -1,
+            keyword: keyword.to_owned(),
+        };
+        assert_eq!(
+            filter_download_catalog(&entries, &filter(Some("bob"), "")),
+            vec![1]
+        );
+        assert_eq!(
+            filter_download_catalog(&entries, &filter(Some("carol"), "")),
+            Vec::<i64>::new()
+        );
+        assert_eq!(
+            filter_download_catalog(&entries, &filter(Some(""), "あ")),
+            vec![1]
+        );
     }
 }

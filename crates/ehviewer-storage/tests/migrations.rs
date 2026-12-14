@@ -1,4 +1,4 @@
-//! Room's create and migrate transactions on synthetic copies of every retained version.
+//! Create and migrate transactions on synthetic copies of every supported version.
 
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::{
@@ -37,7 +37,7 @@ fn scratch() -> PathBuf {
     directory.join("copy.db")
 }
 
-/// A copy of `database` at `version` (Room's DDL and identity), then `rows`.
+/// A copy of `database` at `version` (its DDL and identity), then `rows`.
 fn copy(database: Database, version: u32, rows: &str) -> PathBuf {
     let path = scratch();
     let connection = Connection::open(&path).unwrap();
@@ -75,11 +75,11 @@ fn version(path: &Path) -> i64 {
 }
 
 #[test]
-fn every_retained_version_migrates_to_the_current_schema() {
+fn every_supported_version_migrates_to_the_current_schema() {
     for database in [Database::Eh, Database::Search] {
         let current = schemas(database).last().unwrap();
-        for retained in schemas(database) {
-            let path = copy(database, retained.version, "");
+        for supported in schemas(database) {
+            let path = copy(database, supported.version, "");
             open(&path, database).unwrap();
             assert_eq!(version(&path), i64::from(current.version));
             assert!(std::ptr::eq(
@@ -146,7 +146,7 @@ fn rows_from_version_4_take_every_data_step() {
         query::<String>(&path, "SELECT LABEL FROM DOWNLOAD_LABELS ORDER BY POSITION"),
         [["first"], ["later"]]
     );
-    // Schema20to21 rebuilt the index; onPostMigrate keeps it in sync.
+    // Schema20to21 rebuilt the index; the post-migration statements keep it in sync.
     assert_eq!(
         query::<i64>(
             &path,
@@ -242,7 +242,7 @@ fn version_zero_is_created_and_conflicting_tables_are_refused() {
         })
     );
     assert_eq!(version(&conflicting), 0);
-    // Only Room's transaction rolls back; the framework's metadata stays.
+    // Only the open transaction rolls back; the framework's metadata stays.
     assert_eq!(
         query::<String>(&conflicting, "SELECT name FROM sqlite_master ORDER BY name"),
         [["FILTER"], ["android_metadata"]]

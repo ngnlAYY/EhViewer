@@ -1,9 +1,9 @@
 //! Assembly root of the full Rust application. Not a replacement for the production
 //! application.
 //!
-//! The bootstrap has no HTTP client, persistence, credentials, or JNI core routing.
+//! The bootstrap has no HTTP client, persistence, or credentials.
 //! Its core integration is an in-process call to the existing URL parser. The standalone
-//! login interaction reducer freezes original behavior, but is not an authentication runtime.
+//! login interaction reducer freezes behavior, but is not an authentication runtime.
 
 mod bootstrap;
 

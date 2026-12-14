@@ -1,51 +1,21 @@
 //! Pure gallery-catalog URL construction.
 //!
-//! Android retains the mutable, serializable list-navigation state and selects
-//! the active site. This module owns only the remote URL protocol: paths,
-//! ordered query parameters, category inversion, and search-prefix rules. No
-//! cookies, gallery tokens, response bodies, or platform state cross this API.
+//! This module owns the remote URL protocol: paths, ordered query parameters,
+//! category inversion, and search-prefix rules. No cookies, gallery tokens or
+//! response bodies cross this API.
 
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
+use super::{Error, GallerySite};
 use ehviewer_domain::gallery_rules::{CATEGORY_NON_H, invert_category};
-use serde::{Deserialize, Serialize};
 use url::Url;
 
-const PUBLIC_HOST: &str = "e-hentai.org";
-const RESTRICTED_HOST: &str = "exhentai.org";
 const ADVANCED_SEARCH_SH: i32 = 1;
 const ADVANCED_SEARCH_STO: i32 = 2;
 const ADVANCED_SEARCH_SFL: i32 = 4;
 const ADVANCED_SEARCH_SFU: i32 = 8;
 const ADVANCED_SEARCH_SFT: i32 = 16;
 
-/// Current gallery-list URL bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable gallery-list URL module discriminator used by Android adapters.
-pub const MODULE: &str = "galleryListUrl";
-
-/// Gallery site selected by Android settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GalleryListSite {
-    /// Public `e-hentai.org` catalog.
-    Public,
-    /// Restricted `exhentai.org` catalog.
-    ExHentai,
-}
-
-impl GalleryListSite {
-    fn host(self) -> &'static str {
-        match self {
-            Self::Public => PUBLIC_HOST,
-            Self::ExHentai => RESTRICTED_HOST,
-        }
-    }
-}
-
-/// Legacy catalog URL mode represented as a stable wire enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Catalog URL mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GalleryListMode {
     /// Main gallery catalog.
     Normal,
@@ -63,15 +33,12 @@ pub enum GalleryListMode {
     Toplist,
 }
 
-/// Complete sanitized state needed to construct one gallery-list URL.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Complete state needed to construct one gallery-list URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryListUrlRequest {
-    /// Protocol version; callers must use [`API_VERSION`].
-    pub version: u8,
-    /// Gallery host selected by Android.
-    pub site: GalleryListSite,
-    /// Whether Android currently has an authenticated gallery session.
+    /// Gallery host to query.
+    pub site: GallerySite,
+    /// Whether the user currently has an authenticated gallery session.
     pub signed_in: bool,
     /// Catalog mode to construct.
     pub mode: GalleryListMode,
@@ -81,9 +48,9 @@ pub struct GalleryListUrlRequest {
     pub next: Option<String>,
     /// Date/toplist seek cursor, omitted when blank.
     pub seek: Option<String>,
-    /// Legacy range value; emitted only when positive.
+    /// Range value; emitted only when positive.
     pub range: i32,
-    /// Android category bit mask before remote-protocol inversion.
+    /// Category bit mask before remote-protocol inversion.
     pub category: i32,
     /// Search, uploader, tag, or toplist value depending on [`Self::mode`].
     pub keyword: Option<String>,
@@ -91,7 +58,7 @@ pub struct GalleryListUrlRequest {
     pub image_hash: Option<String>,
     /// Already selected `language:*` tag, or `None` when no filter is active.
     pub language_tag: Option<String>,
-    /// Legacy advanced-search option bit mask.
+    /// Advanced-search option bit mask.
     pub advanced_search: i32,
     /// Minimum rating filter; emitted only when positive.
     pub minimum_rating: i32,
@@ -101,37 +68,20 @@ pub struct GalleryListUrlRequest {
     pub page_to: i32,
 }
 
-/// Versioned output payload containing one fully encoded request target.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// One fully encoded request target.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryListUrlPlan {
-    /// HTTPS URL with legacy-compatible path and ordered query parameters.
+    /// HTTPS URL with the catalog path and ordered query parameters.
     pub url: String,
 }
 
-/// Builds a versioned success/error envelope for the Android bridge.
-#[must_use]
-pub fn build_envelope(request: &GalleryListUrlRequest) -> ApiEnvelope<GalleryListUrlPlan> {
-    if request.version != API_VERSION {
-        return ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("unsupported gallery-list URL protocol version".to_owned()),
-        );
-    }
-    match build(request) {
-        Ok(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
-/// Constructs one gallery-list URL without accessing platform or session state.
+/// Constructs one gallery-list URL without accessing session state.
 ///
 /// # Errors
 ///
-/// Returns [`RustError::Error`] when a legacy mode requires a missing keyword or
+/// Returns [`Error::Invalid`] when a mode requires a missing keyword or
 /// image hash. Field values are deliberately excluded from error messages.
-pub fn build(request: &GalleryListUrlRequest) -> Result<GalleryListUrlPlan, RustError> {
+pub fn build(request: &GalleryListUrlRequest) -> Result<GalleryListUrlPlan, Error> {
     let url = match request.mode {
         GalleryListMode::Normal | GalleryListMode::Subscription => {
             build_normal_or_subscription(request)
@@ -168,7 +118,7 @@ fn build_normal_or_subscription(request: &GalleryListUrlRequest) -> Url {
     url
 }
 
-fn build_named_catalog(request: &GalleryListUrlRequest, namespace: &str) -> Result<Url, RustError> {
+fn build_named_catalog(request: &GalleryListUrlRequest, namespace: &str) -> Result<Url, Error> {
     let keyword = required(
         request.keyword.as_deref(),
         "gallery-list URL keyword is missing",
@@ -178,7 +128,7 @@ fn build_named_catalog(request: &GalleryListUrlRequest, namespace: &str) -> Resu
     Ok(url)
 }
 
-fn build_image_search(request: &GalleryListUrlRequest) -> Result<Url, RustError> {
+fn build_image_search(request: &GalleryListUrlRequest) -> Result<Url, Error> {
     let image_hash = required(
         request.image_hash.as_deref(),
         "gallery-list image-search hash is missing",
@@ -188,12 +138,12 @@ fn build_image_search(request: &GalleryListUrlRequest) -> Result<Url, RustError>
     Ok(url)
 }
 
-fn build_toplist(request: &GalleryListUrlRequest) -> Result<Url, RustError> {
+fn build_toplist(request: &GalleryListUrlRequest) -> Result<Url, Error> {
     let toplist = required(
         request.keyword.as_deref(),
         "gallery-list toplist value is missing",
     )?;
-    let mut url = base_url(PUBLIC_HOST, &["toplist.php"]);
+    let mut url = base_url(GallerySite::Public.host(), &["toplist.php"]);
     append(&mut url, "tl", toplist);
     append_non_blank(&mut url, "p", request.seek.as_deref());
     Ok(url)
@@ -276,21 +226,14 @@ fn append(url: &mut Url, name: &str, value: &str) {
     url.query_pairs_mut().append_pair(name, value);
 }
 
-fn required<'a>(value: Option<&'a str>, message: &str) -> Result<&'a str, RustError> {
-    value.ok_or_else(|| RustError::Error(message.to_owned()))
+fn required<'a>(value: Option<&'a str>, message: &str) -> Result<&'a str, Error> {
+    value.ok_or_else(|| Error::Invalid(message.to_owned()))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
-    use ehviewer_domain::contracts::RustError;
-    use serde_json::json;
-
-    use super::{
-        API_VERSION, GalleryListMode, GalleryListSite, GalleryListUrlPlan, GalleryListUrlRequest,
-        MODULE, build, build_envelope,
-    };
+    use super::{GalleryListMode, GalleryListUrlPlan, GalleryListUrlRequest, GallerySite, build};
+    use crate::gallery::Error;
 
     #[test]
     fn normal_mode_preserves_guest_category_search_and_parameter_order() {
@@ -327,7 +270,7 @@ mod tests {
     #[test]
     fn language_prefix_matches_empty_and_explicit_operator_rules() {
         let mut request = normal_request();
-        request.site = GalleryListSite::ExHentai;
+        request.site = GallerySite::ExHentai;
         request.language_tag = Some("language:chinese".to_owned());
         request.keyword = Some(String::new());
         assert_eq!(
@@ -443,7 +386,7 @@ mod tests {
     #[test]
     fn special_modes_preserve_site_path_encoding_and_toplist_host() {
         let mut request = normal_request();
-        request.site = GalleryListSite::ExHentai;
+        request.site = GallerySite::ExHentai;
         request.mode = GalleryListMode::Subscription;
         request.category = 0;
         assert_eq!(
@@ -465,9 +408,7 @@ mod tests {
         request.keyword = Some(String::new());
         request.next = None;
         assert_eq!(
-            build(&request)
-                .expect("an empty tag segment is legacy-valid")
-                .url,
+            build(&request).expect("an empty tag segment is valid").url,
             "https://exhentai.org/tag/"
         );
 
@@ -480,9 +421,7 @@ mod tests {
         request.mode = GalleryListMode::ImageSearch;
         request.image_hash = Some(String::new());
         assert_eq!(
-            build(&request)
-                .expect("an empty image hash is legacy-valid")
-                .url,
+            build(&request).expect("an empty image hash is valid").url,
             "https://exhentai.org/?f_shash="
         );
 
@@ -496,143 +435,55 @@ mod tests {
     }
 
     #[test]
-    fn required_values_and_protocol_version_return_sanitized_errors() {
+    fn required_values_return_sanitized_errors() {
         let mut request = normal_request();
         request.mode = GalleryListMode::Uploader;
         assert_eq!(
             build(&request),
-            Err(RustError::Error(
+            Err(Error::Invalid(
                 "gallery-list URL keyword is missing".to_owned()
             ))
         );
         request.mode = GalleryListMode::Tag;
         assert_eq!(
             build(&request),
-            Err(RustError::Error(
+            Err(Error::Invalid(
                 "gallery-list URL keyword is missing".to_owned()
             ))
         );
         request.mode = GalleryListMode::Toplist;
         assert_eq!(
             build(&request),
-            Err(RustError::Error(
+            Err(Error::Invalid(
                 "gallery-list toplist value is missing".to_owned()
             ))
         );
         request.mode = GalleryListMode::ImageSearch;
         assert_eq!(
             build(&request),
-            Err(RustError::Error(
+            Err(Error::Invalid(
                 "gallery-list image-search hash is missing".to_owned()
-            ))
-        );
-
-        let missing_hash = build_envelope(&request);
-        assert_eq!(
-            missing_hash.error,
-            Some(RustError::Error(
-                "gallery-list image-search hash is missing".to_owned()
-            ))
-        );
-
-        request.version = 2;
-        let envelope = build_envelope(&request);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert_eq!(
-            envelope.error,
-            Some(RustError::Error(
-                "unsupported gallery-list URL protocol version".to_owned()
             ))
         );
     }
 
     #[test]
-    fn request_and_plan_have_stable_json_and_cbor_contracts() {
+    fn tag_mode_builds_the_tag_path_on_the_restricted_site() {
         let mut request = normal_request();
-        request.site = GalleryListSite::ExHentai;
+        request.site = GallerySite::ExHentai;
         request.mode = GalleryListMode::Tag;
         request.keyword = Some("artist:alice".to_owned());
-        let expected_json = json!({
-            "version": 1,
-            "site": "exHentai",
-            "signedIn": true,
-            "mode": "tag",
-            "previous": null,
-            "next": null,
-            "seek": null,
-            "range": 0,
-            "category": -1,
-            "keyword": "artist:alice",
-            "imageHash": null,
-            "languageTag": null,
-            "advancedSearch": -1,
-            "minimumRating": -1,
-            "pageFrom": -1,
-            "pageTo": -1,
-        });
         assert_eq!(
-            serde_json::to_value(&request).expect("request JSON should encode"),
-            expected_json
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&request).expect("V1 request should encode")),
-            "b06776657273696f6e01647369746568657848656e746169687369676e6564496ef5646d6f6465637461676870726576696f7573f6646e657874f6647365656bf66572616e6765006863617465676f727920676b6579776f72646c6172746973743a616c69636569696d61676548617368f66b6c616e6775616765546167f66e616476616e636564536561726368206d6d696e696d756d526174696e6720687061676546726f6d206670616765546f20"
-        );
-
-        let envelope = build_envelope(&request);
-        assert_eq!(
-            envelope.payload,
-            Some(GalleryListUrlPlan {
+            build(&request),
+            Ok(GalleryListUrlPlan {
                 url: "https://exhentai.org/tag/artist:alice".to_owned(),
             })
         );
-        let encoded = serde_cbor::to_vec(&envelope).expect("V1 envelope should encode");
-        assert_eq!(
-            to_hex(&encoded),
-            "a46776657273696f6e01666d6f64756c656e67616c6c6572794c69737455726c677061796c6f6164a16375726c782568747470733a2f2f657868656e7461692e6f72672f7461672f6172746973743a616c696365656572726f72f6"
-        );
-    }
-
-    #[test]
-    fn every_site_and_mode_has_a_stable_wire_discriminant() {
-        assert_eq!(
-            serde_json::to_value(GalleryListSite::Public).expect("site should encode"),
-            json!("public")
-        );
-        assert_eq!(
-            serde_json::to_value(GalleryListSite::ExHentai).expect("site should encode"),
-            json!("exHentai")
-        );
-        let modes = [
-            (GalleryListMode::Normal, "normal"),
-            (GalleryListMode::Uploader, "uploader"),
-            (GalleryListMode::Tag, "tag"),
-            (GalleryListMode::WhatsHot, "whatsHot"),
-            (GalleryListMode::ImageSearch, "imageSearch"),
-            (GalleryListMode::Subscription, "subscription"),
-            (GalleryListMode::Toplist, "toplist"),
-        ];
-        for (mode, expected) in modes {
-            assert_eq!(
-                serde_json::to_value(mode).expect("mode should encode"),
-                json!(expected)
-            );
-        }
-    }
-
-    fn to_hex(bytes: &[u8]) -> String {
-        let mut hex = String::with_capacity(bytes.len() * 2);
-        for byte in bytes {
-            write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        hex
     }
 
     fn normal_request() -> GalleryListUrlRequest {
         GalleryListUrlRequest {
-            version: API_VERSION,
-            site: GalleryListSite::Public,
+            site: GallerySite::Public,
             signed_in: true,
             mode: GalleryListMode::Normal,
             previous: None,

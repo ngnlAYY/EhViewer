@@ -1,4 +1,4 @@
-//! Room DAO parity for download records over synthetic current copies.
+//! Download records over synthetic current copies.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -29,7 +29,7 @@ fn database_path() -> PathBuf {
     directory.join("copy.db")
 }
 
-/// Original DDL of `version` plus caller rows, foreign keys not enforced.
+/// DDL of `version` plus caller rows, foreign keys not enforced.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -57,7 +57,7 @@ fn current(rows: &str) -> ReadOnlyCopy {
     open(&copy_with(25, rows))
 }
 
-/// Tables that are not the original ones, under a valid current identity.
+/// Tables that are not the schema's own, under a valid current identity.
 fn forged(tables: &str) -> ReadOnlyCopy {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -123,7 +123,7 @@ const SAMPLE: &str = "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION) VALUES ('art'
     INSERT INTO DOWNLOAD_ARTISTS (GID,ARTIST) VALUES (1,'zed'),(1,'amy'),(3,'amy'),(9,'nobody');";
 
 #[test]
-fn downloads_follow_dao_order_and_mapping() {
+fn downloads_follow_table_order_and_mapping() {
     let copy = current(SAMPLE);
     assert_eq!(
         downloads::downloads(&copy).unwrap(),
@@ -138,7 +138,7 @@ fn downloads_follow_dao_order_and_mapping() {
 }
 
 #[test]
-fn join_list_loads_relations_like_room() {
+fn join_list_loads_relations() {
     let copy = current(&format!("{}{SAMPLE}", galleries(&[1, 2, 3, 4])));
     let info = |gid, dirname: Option<&str>, artists: &[&str], download| DownloadInfo {
         gallery: gallery(gid),
@@ -196,7 +196,7 @@ fn join_list_batches_relations_by_999_sorted_keys() {
 }
 
 #[test]
-fn a_download_without_its_gallery_fails_like_room() {
+fn a_download_without_its_gallery_is_corrupt() {
     let copy = current(&format!("{}{SAMPLE}", galleries(&[1, 2, 3])));
     assert_eq!(downloads::download_infos(&copy), Err(Error::Corrupt));
     // The plain list has no relation and still reads.
@@ -204,7 +204,7 @@ fn a_download_without_its_gallery_fails_like_room() {
 }
 
 #[test]
-fn counts_follow_the_map_queries() {
+fn counts_follow_the_group_queries() {
     let copy = current(SAMPLE);
     // GROUP BY order: NULL first, then labels; unknown labels still count.
     assert_eq!(
@@ -227,9 +227,9 @@ fn counts_follow_the_map_queries() {
 
 #[test]
 fn untyped_label_groups_fail_closed_instead_of_merging() {
-    // Without TEXT affinity GROUP BY keeps 1 and '1' apart; CursorWindow would
-    // coerce both to "1" and LinkedHashMap would keep the first. Integer keys
-    // are corrupt here, so no merged map is produced.
+    // Without TEXT affinity GROUP BY keeps 1 and '1' apart; reading both as text
+    // would merge them. Integer keys are corrupt here, so no merged list is
+    // produced.
     let copy = forged(
         "CREATE TABLE DOWNLOADS (GID INTEGER PRIMARY KEY, LABEL);
          CREATE TABLE DOWNLOAD_LABELS (LABEL);
@@ -239,7 +239,7 @@ fn untyped_label_groups_fail_closed_instead_of_merging() {
 }
 
 #[test]
-fn dirnames_follow_the_dao() {
+fn dirnames_follow_the_table() {
     let copy = current(SAMPLE);
     let dirname = |gid, dirname: &str| Dirname {
         gid,
@@ -290,7 +290,7 @@ fn queries_run_only_on_the_current_eh_schema() {
 }
 
 #[test]
-fn storage_classes_room_never_writes_fail_closed() {
+fn storage_classes_the_application_never_writes_fail_closed() {
     for rows in [
         "INSERT INTO DOWNLOADS (GID,STATE,LEGACY,TIME) VALUES (1,'x',0,0);",
         "INSERT INTO DOWNLOADS (GID,STATE,LEGACY,TIME,LABEL) VALUES (1,0,0,0,X'00');",

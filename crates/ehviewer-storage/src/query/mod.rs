@@ -1,29 +1,27 @@
-//! Runs Room DAO statements on identified stores of the current schema.
+//! Runs statements on identified stores of the current schema.
 //!
 //! A [`Store`] is an identified connection: a read-only copy from
-//! `inspection` or a Room-configured `writer`. Room runs DAOs only after
-//! migrating, so every query requires the store to be the current version of its
-//! database. Multi-row DAOs return every mapped row
-//! or an error, never a partial list; single-row DAOs map the first row like the
-//! generated `if (_stmt.step())` and leave the caller to pick Room's default.
-//! Errors never carry stored values or paths.
+//! `inspection` or a `writer`. Every query requires the store to be the current
+//! version of its database. Multi-row queries return every mapped row or an
+//! error, never a partial list; single-row queries map the first row and leave
+//! the caller to pick the default for no row. Errors never carry stored values
+//! or paths.
 
 use crate::room_values::Corrupt;
 use ehviewer_database::schema::{Database, Schema, schemas};
 use rusqlite::{Connection, Params, Row, Rows};
 use std::fmt;
 
-/// Redacted failures shared by every DAO reader and writer.
+/// Redacted failures shared by every reader and writer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     /// The store is not the current schema of the database the query targets.
     UnsupportedSchema,
     /// `SQLite` could not run the query (missing table, corrupt page, I/O).
     Unreadable,
-    /// A row does not hold what Room's generated mapping reads.
+    /// A row does not hold what the column mapping reads.
     Corrupt,
-    /// A constraint rejected a write, where Room throws `SQLiteConstraintException`;
-    /// the write's transaction is rolled back.
+    /// A constraint rejected a write; the write's transaction is rolled back.
     Constraint,
     /// `SQLite` could not run or commit a write (busy, read-only, I/O); the
     /// write's transaction is rolled back.
@@ -35,8 +33,8 @@ impl fmt::Display for Error {
         f.write_str(match self {
             Self::UnsupportedSchema => "store is not the current schema of its database",
             Self::Unreadable => "store table is not readable",
-            Self::Corrupt => "store row does not match the original mapping",
-            Self::Constraint => "write violates a constraint of the original schema",
+            Self::Corrupt => "store row does not match the mapping",
+            Self::Constraint => "write violates a constraint of the schema",
             Self::Unwritable => "store cannot be written",
         })
     }
@@ -44,7 +42,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// An identified connection to a Room database; DAO readers run on it.
+/// An identified connection to a database; readers run on it.
 ///
 /// Obtained by dereferencing an `inspection::ReadOnlyCopy` or a `writer::Writer`.
 pub struct Store {
@@ -57,7 +55,7 @@ impl Store {
         Self { connection, schema }
     }
 
-    /// The exact retained descriptor this store was identified as.
+    /// The exact supported descriptor this store was identified as.
     #[must_use]
     pub fn schema(&self) -> &'static Schema {
         self.schema
@@ -110,7 +108,7 @@ pub(crate) fn collect<T>(
     })
 }
 
-/// Every row of a multi-row DAO query, mapped in `SQLite` order.
+/// Every row of a multi-row query, mapped in `SQLite` order.
 pub(crate) fn rows<T>(
     store: &Store,
     database: Database,
@@ -121,8 +119,8 @@ pub(crate) fn rows<T>(
     collect(current(store, database)?, sql, params, map)
 }
 
-/// The first row of `sql` on an already checked connection, like the generated
-/// `if (_stmt.step())`; `None` when the query is empty.
+/// The first row of `sql` on an already checked connection; `None` when the
+/// query is empty.
 pub(crate) fn single<T>(
     connection: &Connection,
     sql: &str,
@@ -138,7 +136,7 @@ pub(crate) fn single<T>(
     })
 }
 
-/// The first row of a single-row DAO query; `None` when the query is empty.
+/// The first row of a single-row query; `None` when the query is empty.
 pub(crate) fn first<T>(
     store: &Store,
     database: Database,

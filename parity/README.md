@@ -1,41 +1,53 @@
-# Original UI contract fixtures
+# Parity lanes
 
-Source-based characterization, **not renderer/device parity acceptance**.
-Current slice freezes `SignInScreen.kt`, relevant resource qualifiers, labels,
-vector/license and theme references. Canonical source inventory carries byte sizes
-and SHA-256 hashes. Unknown guarded Kotlin changes fail closed; review facts before
-updating supported hashes. Resource keys such as `app_waring` retain original spelling.
+Each lane compares part of the Rust application with the original Android
+application (read from `ORIGINAL_COMMIT` through `tools/original.py`) or with
+pinned JVM and AndroidX artifacts, and fails on any drift. Each lane's README
+states what it proves and what it does not. Commands run from the repository
+root; lanes that run Java need `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`.
 
-```sh
-python3 -B parity/tools/export_signin_baseline.py --output parity/fixtures/signin --check
-python3 -B -m unittest discover -s parity/tests
-```
+| Lane | Subject | Check |
+| --- | --- | --- |
+| `fixtures/signin`, `tools` | Source facts of the original sign-in screen | `python3 -B parity/tools/export_signin_baseline.py --output parity/fixtures/signin --check` |
+| `secure-text` | Password masking and reveal rules | `bash parity/secure-text/check_host.sh --coverage` |
+| `datastore-serializer` | DataStore 1.2.1 preference files | `python3 -I parity/datastore-serializer/verify.py` |
+| `jvm-utf8` | JVM decoding of malformed UTF-8 | `python3 -B parity/jvm-utf8/verify.py` |
+| `ktor-cookies` | Ktor 3.5.0 cookie codec | `python3 -I parity/ktor-cookies/verify.py` |
+| `database-schema` | Room schemas and DDL | `bash parity/database-schema/verify.sh` |
+| `room-delegate` | Room open delegates | `python3 -I parity/room-delegate/export.py --check` |
+| `room-migrations` | Room migration steps | `python3 -I parity/room-migrations/export.py --check` |
+| `room-paging` | Room paging 2.8.4 | `python3 -I parity/room-paging/verify.py` |
+| `icu-like` | SQLite ICU `LIKE` | `python3 -B parity/icu-like/verify.py` |
+| `material3-colors` | Material 3 colors | `python3 -B parity/material3-colors/export.py --check` |
 
-`--check`/`--verify` never rewrites fixtures and exits nonzero on drift/missing
-artifacts. Without check, generation is intentional and must follow source review.
-The original application is read from `ORIGINAL_COMMIT` through
-`parity/tools/original.py` (extracted into a temporary directory, never from the
-working tree); the commit read is printed, never embedded into deterministic
-fixtures. `--repo` may name an already extracted tree. The live-evidence
-`baseline.json` was regenerated once with the tool's own export mode after the
-root move; only the Rust reducer path text changed (`native/crates/...` to
-`crates/...`), recorded identities are untouched.
+`python3 -B -m unittest discover -s parity/tests` runs the tests of the sign-in
+exporter, the original-commit reader and the color exporter.
 
-Current baseline includes:
-- compact/medium versus expanded order, different primary-button ordering,
-  resource widths/margins, modifier ordering and inline dp facts;
-- 12 locales / 13 keys, explicit missing/conflicting declarations and fallback
-  candidates; raw XML text/escapes/format markers are preserved;
-- original vector and GPL-3.0-or-later notice/license bytes;
-- username-first exact-emptiness validation, sticky errors, password reveal mode,
-  failure-dialog resources and cancellation behavior;
-- theme defaults, dynamic/wallpaper/fallback branches and expressive motion references.
+## Sign-in baseline
 
-Numeric AndroidX expanded breakpoint remains symbolic until dependency definition
-is resolved with provenance. Android qualifier/locale resolution, Material3
-typography/shapes/ripple/motion, dynamic colors, IME/autofill/accessibility/insets,
-password reveal timing, rasterization and screenshots remain separate gates.
-Do not guess 840dp or treat matching labels as matching UI.
+Source-based characterization, not renderer or device parity acceptance. It
+freezes `SignInScreen.kt`, the resource qualifiers, labels, vector and license
+and the theme references; the canonical source inventory carries byte sizes and
+SHA-256 hashes. Kotlin sources the exporter does not know fail closed; review
+the facts before updating a supported hash. Resource keys such as `app_waring`
+keep the original spelling. `--check` never rewrites fixtures and exits nonzero
+on drift or a missing artifact; without it, generation is intentional and
+follows source review. `--repo` may name an already extracted tree. The commit
+read is printed, never embedded into the fixtures.
 
-Exporter accepts bounded repository XML and rejects DTD/entity declarations.
-Tests mutate only temporary copied source fixtures, never production data.
+The baseline contains:
+
+- compact/medium versus expanded order, button ordering, resource widths and
+  margins, modifier ordering and inline dp facts;
+- 12 locales and 13 keys, with explicit missing and conflicting declarations
+  and fallback candidates; raw XML text, escapes and format markers;
+- the original vector and the GPL-3.0-or-later notice and license bytes;
+- username-first exact-emptiness validation, sticky errors, password reveal
+  mode, failure-dialog resources and cancellation behavior;
+- theme defaults, dynamic and wallpaper branches and expressive motion references.
+
+Android qualifier and locale resolution, Material3 typography, shapes, ripple
+and motion, dynamic colors, IME, autofill, accessibility, insets, password
+reveal timing, rasterization and screenshots are separate gates. Matching
+labels do not mean a matching UI. The exporter reads bounded repository XML and
+rejects DTD and entity declarations; its tests mutate only temporary copies.

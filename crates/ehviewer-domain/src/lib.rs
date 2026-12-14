@@ -1,41 +1,48 @@
-//! Pure domain types and stable contracts for the `EhViewer` Rust application.
+//! Domain rules and shared types of the `EhViewer` application.
 //!
-//! This crate owns business-facing data structures shared by the network,
-//! storage, UI and platform crates. It intentionally has no dependency on a UI
-//! toolkit, platform API, filesystem access or networking; dependencies point
-//! from those adapters toward this crate, never in the opposite direction.
+//! This crate owns business-facing data structures and decisions shared by the
+//! network, storage and UI crates. It has no dependency on a UI toolkit,
+//! platform API, filesystem access or networking; dependencies point from those
+//! crates toward this one.
 //!
-//! [`contracts`] models versioned responses, typed domain failures, and the DTOs
-//! adapters exchange. [`daily`] owns daily-check eligibility,
-//! [`download`] owns the pure queue state machine, [`download_catalog`] owns
-//! catalog sorting/filtering, [`gallery_filter`] owns Gallery list/comment filter
-//! decisions, [`gallery_rules`] owns category and similar-title compatibility,
-//! [`library`] owns persistence-facing plans, [`file_rules`] owns filename
-//! compatibility, [`storage_rules`] owns stale-file retention,
-//! [`text_spans`] owns batched text interval normalization, [`search`] owns query
-//! normalization, [`settings`] owns portable repair rules, [`reader`] plans page
-//! scheduling and deterministic image-fetch transitions, and [`session`] plans
-//! sanitized lifecycle transitions and classifies response failures without
-//! receiving cookie values, credentials, or bodies. [`screen`] owns each original
-//! screen's decisions as stateless steps. Adapters keep services, persistence,
-//! notifications, network workers, credentials, image objects and file handles.
-//! Domain failures describe business outcomes only; an adapter maps transport,
-//! buffer, serialization and panic failures into its own errors.
+//! - [`contracts`]: the page and detail values the network parsers return.
+//! - [`screen`]: each screen's decisions as stateless steps.
+//! - [`download`], [`download_catalog`], [`download_metadata`],
+//!   [`download_startup`]: the download queue, catalog ordering, metadata
+//!   backfill and restart normalization.
+//! - [`spider_info`], [`download_files`], [`thumbnail_flow`],
+//!   [`transfer_speed`]: the download metadata file, page file naming,
+//!   thumbnail phases and rolling transfer speed.
+//! - [`reader`], [`reader_policy`], [`reader_navigation`], [`preview_tokens`]:
+//!   page scheduling, image fetch transitions, reader policy, taps, keys and
+//!   reading modes, and preview token planning.
+//! - [`entry_actions`], [`favorite_batch`]: download and favourite entry
+//!   decisions, and favourite batches across the local and cloud stores.
+//! - [`session`]: lifecycle transitions, sign-in follow-up and the
+//!   classification of failed responses.
+//! - [`library`], [`backup_import`], [`label_rules`], [`list_order`],
+//!   [`quick_search`], [`storage_rules`]: persistence-facing plans.
+//! - [`gallery_filter`], [`gallery_rules`], [`gallery_enrichment`],
+//!   [`catalog_state`], [`search`], [`daily`], [`settings`],
+//!   [`update_policy`]: catalog, search and settings rules.
+//! - [`gallery_actions`], [`comment_display`], [`display_rules`],
+//!   [`preview_paging`]: gallery detail menus, comment links, display labels
+//!   and preview paging.
+//! - [`bbcode`], [`text_spans`], [`file_rules`], [`comic_info`],
+//!   [`comic_info_policy`]: text, file name and archive metadata rules.
+//!
+//! Inputs that violate a rule are reported as [`InvalidInput`] or a
+//! module-specific error enum; the modules never log or echo the input.
 //!
 //! # Example
 //!
 //! ```
-//! use ehviewer_domain::contracts::{ApiEnvelope, GalleryPage};
+//! use ehviewer_domain::download::DownloadState;
 //!
-//! let page = GalleryPage {
-//!     previous: None,
-//!     next: None,
-//!     items: Vec::new(),
-//! };
-//! let response = ApiEnvelope::ok(1, "gallery", page);
-//!
-//! assert!(response.is_ok());
+//! assert_eq!(DownloadState::Waiting.after_process_restart(), DownloadState::None);
 //! ```
+
+mod error;
 
 pub mod backup_import;
 pub mod bbcode;
@@ -62,6 +69,7 @@ pub mod label_rules;
 pub mod library;
 pub mod list_order;
 pub mod preview_paging;
+pub mod preview_tokens;
 pub mod quick_search;
 pub mod reader;
 pub mod reader_navigation;
@@ -76,3 +84,5 @@ pub mod text_spans;
 pub mod thumbnail_flow;
 pub mod transfer_speed;
 pub mod update_policy;
+
+pub use error::InvalidInput;

@@ -3,10 +3,12 @@
 use std::borrow::Cow;
 use std::ops::Index;
 
-use ehviewer_domain::contracts::{ApiEnvelope, GalleryItemSummary, GalleryPage, RustError};
+use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
+
 use ehviewer_domain::gallery_rules::category_value;
 use tl::{Node, Parser, ParserOptions, VDom};
 
+use super::Error;
 use crate::html::{
     child_by_id, first_by_class, first_child_by_class, first_descendant_attr, handle_attr,
     node_attr,
@@ -16,53 +18,35 @@ use crate::text::unescape;
 const EHGT_PREFIX: &str = "https://ehgt.org/";
 const EX_PREFIX: &str = "https://s.exhentai.org/";
 
-/// Current gallery-list bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "galleryList";
-
-/// Parses gallery-list HTML and always returns a versioned success/error
-/// envelope suitable for the V1 JNI boundary.
-#[must_use]
-pub fn parse_envelope(html: &str) -> ApiEnvelope<GalleryPage> {
-    match parse(html) {
-        Ok(page) => ApiEnvelope::ok(API_VERSION, MODULE, page),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
 /// Parses one gallery-list HTML response into the stable domain contract.
 ///
 /// # Errors
 ///
-/// Returns [`RustError::NoWatched`] for the watched-tags empty state,
-/// [`RustError::NoHits`] when no complete gallery entries are present, and
-/// [`RustError::IpBanned`] when the response is not an HTML document.
-/// [`RustError::Error`] represents a malformed document or remote warning.
-pub fn parse(html: &str) -> Result<GalleryPage, RustError> {
+/// Returns [`Error::NoWatched`] for the watched-tags empty state,
+/// [`Error::NoHits`] when no complete gallery entries are present, and
+/// [`Error::IpBanned`] when the response is not an HTML document.
+/// [`Error::Invalid`] represents a malformed document or remote warning.
+pub fn parse(html: &str) -> Result<GalleryPage, Error> {
     let dom = tl::parse(html, ParserOptions::default())
-        .map_err(|error| RustError::Error(format!("invalid gallery-list HTML: {error}")))?;
+        .map_err(|error| Error::Invalid(format!("invalid gallery-list HTML: {error}")))?;
     if dom.version().is_none() {
-        return Err(RustError::IpBanned(html.to_owned()));
+        return Err(Error::IpBanned(html.to_owned()));
     }
     parse_dom(&dom, dom.parser())
 }
 
-/// Parses a pre-built HTML DOM while preserving the legacy JNI parser's single
-/// parse pass.
+/// Parses a pre-built HTML DOM so callers parse the document once.
 ///
 /// # Errors
 ///
-/// Returns the same typed domain failures as [`parse`]. Android/JNI adapters
-/// must map those failures to their versioned boundary representation.
-pub fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPage, RustError> {
+/// Returns the same typed failures as [`parse`].
+pub fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPage, Error> {
     if let Some(warning) = first_by_class(dom, "searchwarn") {
         let text = warning.inner_text(parser);
         return if text.contains("You do not have any watched tags") {
-            Err(RustError::NoWatched)
+            Err(Error::NoWatched)
         } else {
-            Err(RustError::Error(text.into_owned()))
+            Err(Error::Invalid(text.into_owned()))
         };
     }
 
@@ -76,7 +60,7 @@ pub fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPage, Rus
                 .collect::<Vec<_>>()
         })
         .filter(|items| !items.is_empty())
-        .ok_or(RustError::NoHits)?;
+        .ok_or(Error::NoHits)?;
 
     Ok(GalleryPage {
         previous: page_cursor(dom, parser, "uprev", "prev"),
@@ -256,28 +240,13 @@ fn page_cursor(
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{ApiEnvelope, GalleryItemSummary, GalleryPage, RustError};
+    use crate::gallery::Error;
+
     use ehviewer_domain::gallery_rules::category_value;
 
-    use super::{
-        API_VERSION, MODULE, gallery_key, parse, parse_envelope, parse_rating,
-        parse_thumbnail_resolution, thumbnail_key,
-    };
-    use crate::test_support::to_hex;
+    use super::{gallery_key, parse, parse_rating, parse_thumbnail_resolution, thumbnail_key};
 
     const FULL_PAGE: &str = include_str!("../../test_data/gallery_list.html");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c656b67616c6c6572794c697374677061796c6f6164a364",
-        "707265766431302d32646e6578746232306f67616c6c657279496e666f4c69737481b36367696418",
-        "2a657469746c65655469746c6565746f6b656e6a30313233343536373839687469746c654a706e69",
-        "e697a5e69cace8aa9e687468756d624b6579697468756d622e6a70676863617465676f7279046670",
-        "6f737465646a323032362d30382d30326875706c6f616465726875706c6f61646572686469736f77",
-        "6e6564f566726174696e67f94480657261746564f56a73696d706c65546167738163746167657061",
-        "6765730c6a7468756d62576964746818966b7468756d6248656967687418c86e73696d706c654c61",
-        "6e6775616765684a6170616e6573656c6661766f72697465536c6f74006c6661766f726974654e61",
-        "6d65694661766f72697465736c6661766f726974654e6f7465646e6f7465656572726f72f6",
-    );
-
     #[test]
     fn parses_complete_offline_gallery_page() {
         let page = parse(FULL_PAGE).expect("the checked-in gallery page should parse");
@@ -318,64 +287,27 @@ mod tests {
     fn returns_typed_empty_and_warning_errors() {
         assert_eq!(
             parse("<!doctype html><html><body><div class='itg'></div></body></html>"),
-            Err(RustError::NoHits)
+            Err(Error::NoHits)
         );
         assert_eq!(
             parse(
                 "<!doctype html><html><body><p class='searchwarn'>You do not have any watched tags</p></body></html>"
             ),
-            Err(RustError::NoWatched)
+            Err(Error::NoWatched)
         );
         assert_eq!(
             parse(
                 "<!doctype html><html><body><p class='searchwarn'>Invalid query</p></body></html>"
             ),
-            Err(RustError::Error("Invalid query".to_owned()))
+            Err(Error::Invalid("Invalid query".to_owned()))
         );
-        assert_eq!(
-            parse("blocked"),
-            Err(RustError::IpBanned("blocked".to_owned()))
-        );
+        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
     }
 
     #[test]
-    fn wraps_success_and_error_in_the_versioned_envelope() {
-        let success = parse_envelope(FULL_PAGE);
-        assert_eq!(success.version, API_VERSION);
-        assert_eq!(success.module, MODULE);
-        assert!(success.is_ok());
-        assert_eq!(
-            success.payload.as_ref().map(|page| page.items.len()),
-            Some(2)
-        );
-
-        let failure = parse_envelope("blocked");
-        assert_eq!(failure.version, API_VERSION);
-        assert_eq!(failure.module, MODULE);
-        assert!(!failure.is_ok());
-        assert_eq!(
-            failure.error,
-            Some(RustError::IpBanned("blocked".to_owned()))
-        );
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = ApiEnvelope::ok(
-            API_VERSION,
-            MODULE,
-            GalleryPage {
-                previous: Some("10-2".to_owned()),
-                next: Some("20".to_owned()),
-                items: vec![complete_contract_item()],
-            },
-        );
-        let encoded = serde_cbor::to_vec(&envelope).expect("V1 envelope should serialize");
-        assert_eq!(to_hex(&encoded), V1_GOLDEN_CBOR_HEX);
-
-        let decoded: ApiEnvelope<GalleryPage> =
-            serde_cbor::from_slice(&encoded).expect("golden envelope should decode in Rust");
-        assert_eq!(decoded, envelope);
+    fn parses_success_and_reports_a_blocked_response() {
+        assert_eq!(parse(FULL_PAGE).expect("list should parse").items.len(), 2);
+        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
     }
 
     #[test]
@@ -437,29 +369,5 @@ mod tests {
             (200, 150)
         );
         assert_eq!(parse_thumbnail_resolution("unknown"), (0, 0));
-    }
-
-    fn complete_contract_item() -> GalleryItemSummary {
-        GalleryItemSummary {
-            gallery_id: 42,
-            title: "Title".to_owned(),
-            token: "0123456789".to_owned(),
-            title_japanese: Some("日本語".to_owned()),
-            thumbnail_key: "thumb.jpg".to_owned(),
-            category: 4,
-            posted: "2026-08-02".to_owned(),
-            uploader: Some("uploader".to_owned()),
-            disowned: true,
-            rating: 4.5,
-            rated: true,
-            tags: vec!["tag".to_owned()],
-            page_count: 12,
-            thumbnail_width: 150,
-            thumbnail_height: 200,
-            language: Some("Japanese".to_owned()),
-            favorite_slot: 0,
-            favorite_name: Some("Favorites".to_owned()),
-            favorite_note: Some("note".to_owned()),
-        }
     }
 }

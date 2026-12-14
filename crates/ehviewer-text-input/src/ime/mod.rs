@@ -1,6 +1,6 @@
-//! Focused Android text transport, not the original secure-field editing policy.
+//! Focused Android text transport, not secure-field editing policy.
 //!
-//! Native spans are Java UTF-16 offsets; keep them separate from UTF-8 bytes and
+//! Native spans are UTF-16 offsets; keep them separate from UTF-8 bytes and
 //! renderer character cursors. Local lease IDs protect already-tagged callbacks;
 //! they cannot identify an old native event which the SDK delivers after a focus
 //! change without its own session ID. Real focus/IME/device gates remain open.
@@ -166,7 +166,7 @@ pub struct Lease(u64);
 
 /// One complete editor-action callback, with text snapshot at receipt time.
 /// Later local edits cannot change this snapshot. SDK native text/action slots
-/// are not atomic or chronological; this does not prove original submit text.
+/// are not atomic or chronological; this does not prove submit text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionEvent {
     /// Explicit SDK action; caller decides effects.
@@ -341,10 +341,10 @@ mod tests {
     fn full_unicode_buffer_nul_utf16_selection_and_composition_preserved() {
         let text = "a中😀\0e\u{301}";
         let composing = Some(Utf16Span { start: 1, end: 4 });
-        let original = state(text, 4, 1, composing);
-        assert_eq!(original.text(), text);
-        assert_eq!(original.selection(), Utf16Span { start: 4, end: 1 });
-        assert_eq!(original.composing(), composing);
+        let before = state(text, 4, 1, composing);
+        assert_eq!(before.text(), text);
+        assert_eq!(before.selection(), Utf16Span { start: 4, end: 1 });
+        assert_eq!(before.composing(), composing);
         // UTF-16 code-unit transport may represent a mid-surrogate cursor;
         // renderer/secure editing must separately settle that boundary.
         assert!(TextState::new("😀".into(), Utf16Span { start: 1, end: 1 }, None).is_ok());

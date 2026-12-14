@@ -1,214 +1,215 @@
-//! Fixed comment-link and image-URL grammar over raw Java UTF-16.
-//! Platform digit facts retain the running JVM/Android Unicode behavior without
-//! replacing Android's user-pattern regex engine or HTML/Span renderer.
+//! The comment link and image URL grammar.
+//!
+//! A comment shows the `http` and `https` URLs written in its text as links,
+//! and an image URL carries its source and target size in its file name.
+//! Digits are the Unicode decimal digits, so a port or a dimension may be
+//! written in any script's digits.
+
 use regex_lite::Regex;
+use std::fmt;
+use std::ops::Range;
 use std::sync::LazyLock;
 
-/// Maximum UTF-16 units per comment or image source.
-pub const MAX_TEXT: usize = 128 * 1024;
+/// Code points that start each run of ten consecutive Unicode decimal
+/// digits (general category Nd), in ascending order.
+const DIGIT_ZEROS: [u32; 77] = [
+    0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66,
+    0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90,
+    0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10,
+    0x104a0, 0x10d30, 0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0,
+    0x11650, 0x116c0, 0x116d0, 0x116da, 0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50,
+    0x11da0, 0x11de0, 0x11f50, 0x16130, 0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce,
+    0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
+];
 
-/// Fixed, input-free failures for display preprocessing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DisplayError {
-    /// Text or observation budget/shape is invalid.
-    Input,
-    /// A source image dimension does not fit Kotlin's signed Int parser.
-    Number,
+/// The value of a Unicode decimal digit, `None` for any other character.
+#[must_use]
+pub fn decimal_digit(unit: char) -> Option<u8> {
+    let code = u32::from(unit);
+    let run = DIGIT_ZEROS.partition_point(|zero| *zero <= code);
+    let zero = *DIGIT_ZEROS.get(run.checked_sub(1)?)?;
+    u8::try_from(code - zero).ok().filter(|value| *value < 10)
 }
 
-impl DisplayError {
-    /// Sanitized boundary diagnostic.
-    #[must_use]
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::Input => "Invalid comment text observations",
-            Self::Number => "Invalid comment image dimension",
-        }
+/// Parses a signed 64-bit integer: an optional `+` or `-` and at least one
+/// decimal digit of any script, nothing else. `None` when the text is not
+/// such an integer or does not fit.
+#[must_use]
+pub fn parse_integer(text: &str) -> Option<i64> {
+    let (negative, digits) = match text.chars().next()? {
+        '-' => (true, &text[1..]),
+        '+' => (false, &text[1..]),
+        _ => (false, text),
+    };
+    if digits.is_empty() {
+        return None;
     }
-}
-
-fn validate(text: &[u16], digits: &[u8]) -> Result<(), DisplayError> {
-    if text.len() > MAX_TEXT
-        || text.len() != digits.len()
-        || digits
-            .iter()
-            .any(|fact| fact & !31 != 0 || !matches!(fact & 15, 0..=9 | 15))
-    {
-        return Err(DisplayError::Input);
+    let mut value = 0_i64;
+    for unit in digits.chars() {
+        let digit = i64::from(decimal_digit(unit)?);
+        value = value.checked_mul(10)?;
+        value = if negative {
+            value.checked_sub(digit)?
+        } else {
+            value.checked_add(digit)?
+        };
     }
-    Ok(())
+    Some(value)
 }
 
-fn host(unit: u16) -> bool {
-    matches!(unit, 37 | 45 | 48..=57 | 65..=90 | 97..=122)
+fn host(unit: char) -> bool {
+    matches!(unit, '%' | '-' | '0'..='9' | 'A'..='Z' | 'a'..='z')
 }
-fn path(unit: u16) -> bool {
+
+fn path(unit: char) -> bool {
     host(unit)
         || matches!(
             unit,
-            95 | 126
-                | 58
-                | 35
-                | 64
-                | 33
-                | 38
-                | 39
-                | 44
-                | 59
-                | 61
-                | 47
-                | 42
-                | 46
-                | 63
-                | 43
-                | 36
-                | 91
-                | 93
-                | 40
-                | 41
+            '_' | '~'
+                | ':'
+                | '#'
+                | '@'
+                | '!'
+                | '&'
+                | '\''
+                | ','
+                | ';'
+                | '='
+                | '/'
+                | '*'
+                | '.'
+                | '?'
+                | '+'
+                | '$'
+                | '['
+                | ']'
+                | '('
+                | ')'
         )
 }
 
-fn digit_width(text: &[u16], facts: &[u8], index: usize) -> usize {
-    if facts.get(index).is_none_or(|fact| fact & 16 == 0) {
-        return 0;
-    }
-    if (0xd800..=0xdbff).contains(&text[index])
-        && text
-            .get(index + 1)
-            .is_some_and(|unit| (0xdc00..=0xdfff).contains(unit))
-        && facts[index + 1] & 16 != 0
-    {
-        2
-    } else {
-        1
-    }
-}
-
-fn link_end(text: &[u16], facts: &[u8], start: usize) -> Option<usize> {
+/// The end of the link starting at `start`, as an index into `text`.
+fn link_end(text: &[char], start: usize) -> Option<usize> {
+    let at = |index: usize| text.get(index).copied();
     let rest = &text[start..];
-    let prefix = if rest.starts_with(&[104, 116, 116, 112, 58, 47, 47]) {
-        7
-    } else if rest.starts_with(&[104, 116, 116, 112, 115, 58, 47, 47]) {
-        8
-    } else {
-        return None;
-    };
-    let mut end = start + prefix;
-    if !text.get(end).is_some_and(|unit| host(*unit)) {
+    let mut end = start
+        + if rest.starts_with(&['h', 't', 't', 'p', ':', '/', '/']) {
+            7
+        } else if rest.starts_with(&['h', 't', 't', 'p', 's', ':', '/', '/']) {
+            8
+        } else {
+            return None;
+        };
+    if !at(end).is_some_and(host) {
         return None;
     }
-    while text.get(end).is_some_and(|unit| host(*unit)) {
+    while at(end).is_some_and(host) {
         end += 1;
     }
     let mut segments = 0;
-    while text.get(end) == Some(&46) && text.get(end + 1).is_some_and(|unit| host(*unit)) {
+    while at(end) == Some('.') && at(end + 1).is_some_and(host) {
         segments += 1;
         end += 1;
-        while text.get(end).is_some_and(|unit| host(*unit)) {
+        while at(end).is_some_and(host) {
             end += 1;
         }
     }
     if segments == 0 {
         return None;
     }
-    if text.get(end) == Some(&58) {
+    if at(end) == Some(':') {
         let mut port = end + 1;
-        for _ in 0..5 {
-            let width = digit_width(text, facts, port);
-            if width == 0 {
-                break;
-            }
-            port += width;
+        while port < end + 6 && at(port).is_some_and(|unit| decimal_digit(unit).is_some()) {
+            port += 1;
         }
         if port > end + 1 {
             end = port;
         }
     }
-    if text.get(end) == Some(&47) {
+    if at(end) == Some('/') {
         end += 1;
-        while text.get(end).is_some_and(|unit| path(*unit)) {
+        while at(end).is_some_and(path) {
             end += 1;
         }
     }
     Some(end)
 }
 
-/// Return non-overlapping UTF-16 start/end pairs matching the original fixed regex.
-/// Existing `URLSpan` overlap remains an Android observation at application time.
-///
-/// # Errors
-/// Rejects oversized text or malformed digit facts before producing any ranges.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    reason = "positions are bounded by MAX_TEXT, far below i32::MAX"
-)]
-pub fn links(text: &[u16], digits: &[u8]) -> Result<Vec<i32>, DisplayError> {
-    validate(text, digits)?;
+/// The non-overlapping links of `text` as byte ranges, left to right. A
+/// link is `http://` or `https://`, a host of at least two dot-separated
+/// labels, an optional port of one to five digits and an optional path.
+#[must_use]
+pub fn links(text: &str) -> Vec<Range<usize>> {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let units: Vec<char> = chars.iter().map(|(_, unit)| *unit).collect();
+    let byte = |index: usize| chars.get(index).map_or(text.len(), |(offset, _)| *offset);
     let mut result = Vec::new();
     let mut index = 0;
-    while index < text.len() {
-        if let Some(end) = link_end(text, digits, index) {
-            result.extend([index as i32, end as i32]);
+    while index < units.len() {
+        if let Some(end) = link_end(&units, index) {
+            result.push(byte(index)..byte(end));
             index = end;
         } else {
             index += 1;
         }
     }
-    Ok(result)
+    result
 }
 
-fn int_value(text: &[u16], facts: &[u8]) -> Option<i32> {
-    let negative = text.first() == Some(&45);
-    let start = usize::from(negative || text.first() == Some(&43));
-    if start == text.len() {
-        return None;
-    }
-    let limit = if negative {
-        2_147_483_648_u32
-    } else {
-        2_147_483_647
-    };
-    let mut value = 0_u32;
-    for digit in &facts[start..] {
-        let digit = digit & 15;
-        if digit > 9 {
-            return None;
-        }
-        value = value.checked_mul(10)?.checked_add(u32::from(digit))?;
-        if value > limit {
-            return None;
-        }
-    }
-    let signed = i64::from(value) * if negative { -1 } else { 1 };
-    i32::try_from(signed).ok()
+/// A comment image's source and target size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageSize {
+    /// Source width.
+    pub width: i32,
+    /// Source height.
+    pub height: i32,
+    /// Target width.
+    pub target_width: i32,
+    /// Target height: half the target width, rounded toward zero, times
+    /// three, wrapping on overflow.
+    pub target_height: i32,
 }
 
-/// Parse image URL dimensions; FIT scaling remains with the existing Coil renderer.
-/// Returns source width/height and target width/height, or none for the 200x300 default.
+/// The target width of an image whose name carries none.
+const DEFAULT_TARGET_WIDTH: i32 = 200;
+
+/// A source image dimension that does not fit a signed 32-bit integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DimensionOverflow;
+
+impl fmt::Display for DimensionOverflow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("comment image dimension does not fit a 32-bit integer")
+    }
+}
+
+impl std::error::Error for DimensionOverflow {}
+
+/// Reads an image URL's sizes. The grammar is two dash-terminated fields,
+/// the width and height digits separated by dashes, a field up to the next
+/// underscore, then the target width field up to the next dot. A target
+/// that is not a 32-bit integer is 200 wide. `Ok(None)` when the text does
+/// not match the grammar.
 ///
 /// # Errors
-/// Rejects invalid observations and source-number overflow, preserving `NumberFormatException`.
+/// A width or height that does not fit a signed 32-bit integer.
 #[allow(
     clippy::missing_panics_doc,
-    reason = "the fixed compiled grammar always supplies its three declared captures"
+    reason = "the fixed grammar always supplies its three captures"
 )]
-pub fn image_dimensions(text: &[u16], digits: &[u8]) -> Result<Option<[i32; 4]>, DisplayError> {
+pub fn image_size(text: &str) -> Result<Option<ImageSize>, DimensionOverflow> {
     static GRAMMAR: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?:[^-]+-){2}([0-9]+)-([0-9]+)-[^_]+_([^.]+)").expect("fixed image grammar")
     });
-    validate(text, digits)?;
-    // One ASCII byte per original UTF-16 unit preserves capture offsets. Only
-    // the grammar's punctuation and platform-observed digit class matter here.
-    let mapped: String = text
+    let units: Vec<char> = text.chars().collect();
+    // One ASCII character per source character keeps capture offsets as
+    // character indexes; only the grammar's punctuation and the digit class
+    // matter to the match.
+    let mapped: String = units
         .iter()
-        .zip(digits)
-        .map(|(unit, digit)| match *unit {
-            45 => '-',
-            95 => '_',
-            46 => '.',
-            _ if digit & 16 != 0 => '0',
+        .map(|unit| match unit {
+            '-' | '_' | '.' => *unit,
+            _ if decimal_digit(*unit).is_some() => '0',
             _ => 'x',
         })
         .collect();
@@ -217,12 +218,18 @@ pub fn image_dimensions(text: &[u16], digits: &[u8]) -> Result<Option<[i32; 4]>,
     };
     let value = |index| {
         let group = captures.get(index).expect("fixed capture");
-        int_value(&text[group.range()], &digits[group.range()])
+        let field: String = units[group.range()].iter().collect();
+        parse_integer(&field).and_then(|value| i32::try_from(value).ok())
     };
-    let width = value(1).ok_or(DisplayError::Number)?;
-    let height = value(2).ok_or(DisplayError::Number)?;
-    let target = value(3).unwrap_or(200);
-    Ok(Some([width, height, target, (target / 2).wrapping_mul(3)]))
+    let width = value(1).ok_or(DimensionOverflow)?;
+    let height = value(2).ok_or(DimensionOverflow)?;
+    let target_width = value(3).unwrap_or(DEFAULT_TARGET_WIDTH);
+    Ok(Some(ImageSize {
+        width,
+        height,
+        target_width,
+        target_height: (target_width / 2).wrapping_mul(3),
+    }))
 }
 
 #[cfg(test)]

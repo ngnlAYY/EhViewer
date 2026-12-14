@@ -19,7 +19,7 @@ enum Screen {
     #[default]
     Overview,
     InspectLink,
-    OriginalArtwork,
+    SignInArtwork,
     ImeProbe,
 }
 
@@ -53,14 +53,14 @@ impl NativeApp {
             ime.ui(ui);
             return;
         }
-        ui.label("Android runtime required. This is not an original sign-in field.");
+        ui.label("Android runtime required. This is not a sign-in field.");
     }
 
     /// Renders one frame of the diagnostic screens.
     pub fn render(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("EhViewer Rust");
-            ui.label("Bootstrap only — not the migrated product.");
+            ui.label("Diagnostic build only, not the product.");
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.screen, Screen::Overview, "Migration status");
                 ui.selectable_value(
@@ -68,11 +68,7 @@ impl NativeApp {
                     Screen::InspectLink,
                     "Inspect gallery link",
                 );
-                ui.selectable_value(
-                    &mut self.screen,
-                    Screen::OriginalArtwork,
-                    "Original sign-in asset",
-                );
+                ui.selectable_value(&mut self.screen, Screen::SignInArtwork, "Sign-in asset");
                 ui.selectable_value(&mut self.screen, Screen::ImeProbe, "Android IME probe");
             });
             if (self.screen != Screen::ImeProbe || !ui.input(|input| input.focused))
@@ -84,7 +80,7 @@ impl NativeApp {
             egui::ScrollArea::vertical().show(ui, |ui| match self.screen {
                 Screen::Overview => Self::overview(ui),
                 Screen::InspectLink => self.inspector(ui),
-                Screen::OriginalArtwork => Self::original_artwork(ui),
+                Screen::SignInArtwork => Self::sign_in_artwork(ui),
                 Screen::ImeProbe => self.ime_probe(ui),
             });
         });
@@ -92,8 +88,8 @@ impl NativeApp {
 
     fn overview(ui: &mut egui::Ui) {
         ui.heading("Full Rust target");
-        ui.label("This screen and URL inspection execute in Rust, without Compose or JNI business calls.");
-        ui.label("No network access, database writes, credentials, or legacy app data access.");
+        ui.label("This screen and URL inspection execute in Rust, without a foreign runtime.");
+        ui.label("No network access, database writes, credentials, or app data access.");
         ui.separator();
         ui.strong("Not migrated into this application yet:");
         for item in [
@@ -110,11 +106,11 @@ impl NativeApp {
         }
         ui.separator();
         ui.label("Existing Rust parsers and policies are reused, not reimplemented.");
-        ui.label("The production Android app remains unchanged until feature and data-compatibility gates pass.");
+        ui.label("This diagnostic app is not the product application.");
     }
 
-    fn original_artwork(ui: &mut egui::Ui) {
-        ui.heading("Original sign-in vector");
+    fn sign_in_artwork(ui: &mut egui::Ui) {
+        ui.heading("Sign-in vector");
         ui.label("Source-derived geometry and colors. Not a completed sign-in screen or pixel-parity acceptance.");
         let (bounds, _) = ui.allocate_exact_size(
             crate::signin::artwork::intrinsic_size(),
@@ -123,7 +119,7 @@ impl NativeApp {
         if crate::signin::artwork::paint(ui.painter(), bounds).is_err() {
             ui.label("Invalid measured asset bounds; no substitute icon was drawn.");
         }
-        ui.label("Original 108dp viewport, group transform, seven paths and GPL notice retained.");
+        ui.label("108dp viewport, group transform, seven paths and GPL notice retained.");
         ui.label("Formal input controls remain blocked on Android IME/editor actions, secure editing/autofill, fonts and viewport contracts.");
     }
 
@@ -174,9 +170,6 @@ impl NativeApp {
             Some(Inspection::NoMatch) => {
                 ui.label("No match for the selected grammar.");
             }
-            Some(Inspection::Rejected) => {
-                ui.label("Core rejected the input. Nothing was opened.");
-            }
         }
         ui.label("Tokens are not copied into results or diagnostics. Input is not saved.");
     }
@@ -209,7 +202,7 @@ mod tests {
         for screen in [
             Screen::Overview,
             Screen::InspectLink,
-            Screen::OriginalArtwork,
+            Screen::SignInArtwork,
             Screen::ImeProbe,
         ] {
             app.screen = screen;

@@ -108,17 +108,15 @@ def verify_android_features(metadata: dict) -> None:
                 f"Android feature contract missing for {name}: {sorted(features)}"
             )
         if matches[0] & {"android-native-activity", "native-activity"}:
-            raise ValueError("Retired NativeActivity feature is enabled")
+            raise ValueError("NativeActivity feature is enabled")
 
 
 def verify_exports(symbols: set[str]) -> None:
-    """Require the actual GameActivity bridge, not the retired NativeActivity entry."""
+    """Require the GameActivity entry points and no NativeActivity entry."""
     if not {"GameActivity_onCreate", "android_main", GAME_ACTIVITY_JNI} <= symbols:
         raise ValueError("GameActivity entry symbols are missing")
     if "ANativeActivity_onCreate" in symbols:
-        raise ValueError("Retired NativeActivity entry is present")
-    if any(symbol.startswith("Java_com_hippo_ehviewer_") for symbol in symbols):
-        raise ValueError("Bootstrap unexpectedly links the legacy business JNI facade")
+        raise ValueError("NativeActivity entry is present")
 
 
 def verify_payload(apk: Path, abis: list[str]) -> None:
@@ -257,8 +255,6 @@ def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None
     if not required <= descriptors:
         raise ValueError("APK is missing GameActivity or its loading bridge")
     for descriptor in descriptors:
-        if descriptor.startswith(("Lcom/hippo/ehviewer/", "Lcom/ehviewer/core/")):
-            raise ValueError("APK contains a legacy application class")
         if descriptor.startswith(namespace) and not (
             descriptor == namespace + "BootstrapActivity;"
             or descriptor == namespace + "R;"

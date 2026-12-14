@@ -1,53 +1,24 @@
-//! Pure rules around Android-owned library persistence.
+//! Rules around library persistence.
 //!
-//! Android retains Room, Paging, mutable URL builders, dialogs, HTTP, and model
-//! mutation. This module owns FTS query shaping, `QuickSearch` equality and import
-//! planning, and local favorite action planning over sanitized snapshots.
+//! The caller owns the database, paging, URL builders, dialogs, HTTP and model
+//! mutation. This module owns full-text query shaping, `QuickSearch` equality and
+//! import planning, and local favorite action planning over sanitized snapshots.
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::RustError;
-
-/// Protocol version of all library-rule requests and responses.
-pub const LIBRARY_RULE_API_VERSION: u8 = 1;
-
-/// Stable module identifier used by library-rule response envelopes.
-pub const LIBRARY_RULE_MODULE: &str = "libraryRule";
+use crate::InvalidInput;
 
 const NOT_FAVORITED: i32 = -2;
 const LOCAL_FAVORITED: i32 = -1;
 
-/// Versioned input for one Room FTS query string.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DatabaseSearchQueryRequest {
-    /// Protocol version; callers must use [`LIBRARY_RULE_API_VERSION`].
-    pub version: u8,
-    /// Raw Android search text retained inside the FTS wildcard query.
-    pub keyword: String,
-}
-
-/// Complete query passed back to the Android-owned DAO.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DatabaseSearchQueryPlan {
-    /// Complete wildcard query passed to the Android-owned DAO.
-    pub query: String,
-}
-
-/// Shapes the legacy prefix-and-suffix wildcard query without touching Room.
+/// Shapes the prefix-and-suffix wildcard full-text query for a raw search text.
 #[must_use]
-pub fn plan_database_search_query(request: &DatabaseSearchQueryRequest) -> DatabaseSearchQueryPlan {
-    DatabaseSearchQueryPlan {
-        query: format!("*{}*", request.keyword),
-    }
+pub fn database_search_query(keyword: &str) -> String {
+    format!("*{keyword}*")
 }
 
 /// Portable fields participating in `QuickSearch` duplicate detection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuickSearchSnapshot {
     /// Gallery-list mode discriminator.
     pub mode: i32,
@@ -74,46 +45,31 @@ pub fn quick_search_matches(
     saved == Some(current)
 }
 
-/// Versioned names and row count needed to plan one `QuickSearch` import.
+/// Plans exact-name deduplication and contiguous reindexing for one
+/// `QuickSearch` import.
 ///
+/// `current_names` are the exact names already present in the current database,
+/// `imported_names` the exact names read from the imported database in source
+/// order, and `current_count` the current row count, a signed 32-bit value.
 /// Names are user-authored values and must never be included in errors or logs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuickSearchImportRequest {
-    /// Protocol version; callers must use [`LIBRARY_RULE_API_VERSION`].
-    pub version: u8,
-    /// Exact names already present in the Android-owned current database.
-    pub current_names: Vec<String>,
-    /// Exact names read from the imported database in source order.
-    pub imported_names: Vec<String>,
-    /// Current Android row count represented with JVM signed-`Int` semantics.
-    pub current_count: i32,
-}
-
-/// Source-aligned decisions for one Android-owned `QuickSearch` import.
 ///
-/// Each entry corresponds to the imported name at the same index. `None` skips
-/// that row. `Some(position)` tells Android to clear the source Room ID and insert
-/// the row at `position`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuickSearchImportPlan {
-    /// Optional destination positions aligned with imported source order.
-    pub positions: Vec<Option<i32>>,
-}
-
-/// Plans exact-name deduplication and contiguous reindexing for one import.
+/// The result has one entry per imported name, at the same index. `None` skips
+/// that row. `Some(position)` tells the caller to clear the source row ID and
+/// insert the row at `position`.
 ///
 /// Only names present in `current_names` are excluded. Accepted imported names
 /// are deliberately not added to that set, so duplicates within the imported
 /// source remain present and retain source order. Position increments use signed
-/// 32-bit wrapping arithmetic to match JVM `Int` overflow behavior exactly.
+/// 32-bit wrapping arithmetic.
 #[must_use]
-pub fn plan_quick_search_import(request: &QuickSearchImportRequest) -> QuickSearchImportPlan {
-    let current_names: HashSet<&str> = request.current_names.iter().map(String::as_str).collect();
-    let mut next_position = request.current_count;
-    let positions = request
-        .imported_names
+pub fn quick_search_import_positions(
+    current_names: &[String],
+    imported_names: &[String],
+    current_count: i32,
+) -> Vec<Option<i32>> {
+    let current_names: HashSet<&str> = current_names.iter().map(String::as_str).collect();
+    let mut next_position = current_count;
+    imported_names
         .iter()
         .map(|name| {
             if current_names.contains(name.as_str()) {
@@ -124,65 +80,55 @@ pub fn plan_quick_search_import(request: &QuickSearchImportRequest) -> QuickSear
                 Some(position)
             }
         })
-        .collect();
-    QuickSearchImportPlan { positions }
+        .collect()
 }
 
-/// Versioned facts needed to plan one favorite-state transition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalFavoriteMutationRequest {
-    /// Protocol version; callers must use [`LIBRARY_RULE_API_VERSION`].
-    pub version: u8,
-    /// Requested local/cloud slot using the legacy `-2`, `-1`, or `0..=9` values.
-    pub requested_slot: i32,
-    /// Current local/cloud slot using the same legacy value space.
-    pub current_slot: i32,
-    /// Whether the gallery currently has an Android-owned local row.
-    pub local_favorited: bool,
-}
-
-/// Android effect selected before Room or HTTP is touched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// The effect selected before the database or HTTP is touched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalFavoriteAction {
     /// Remove the current remote favorite.
     RemoveCloud,
-    /// Remove the Android-owned local favorite row.
+    /// Remove the local favorite row.
     RemoveLocal,
-    /// Add an Android-owned local favorite row.
+    /// Add a local favorite row.
     AddLocal,
     /// Set the requested remote favorite slot.
     SetCloud,
 }
 
-/// Complete favorite mutation plan applied by Android.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalFavoriteMutationPlan {
-    /// Single Android effect selected before mutation.
+/// Complete favorite mutation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalFavoriteMutation {
+    /// Single effect selected before mutation.
     pub action: LocalFavoriteAction,
     /// Favorite slot projected after the effect.
     pub next_favorite_slot: i32,
     /// Remote slot supplied only for [`LocalFavoriteAction::SetCloud`].
     pub cloud_slot: Option<i32>,
-    /// Legacy added/removed result returned to the caller.
+    /// Whether the gallery counts as added after the effect.
     pub added: bool,
 }
 
-/// Plans exactly one existing local/cloud favorite transition.
+/// Plans exactly one local/cloud favorite transition.
+///
+/// `requested_slot` is the requested local/cloud slot: `-2` (none), `-1`
+/// (local), or `0..=9` (cloud). `current_slot` is the current slot, in the same
+/// value space. `local_favorited` is whether the gallery currently has a local
+/// row.
 ///
 /// # Errors
 ///
-/// Returns a sanitized [`RustError`] when the requested slot is outside
-/// `-2`, `-1`, or `0..=9`.
+/// Returns [`InvalidInput`] when the requested slot is outside `-2`, `-1`,
+/// or `0..=9`.
 pub fn plan_local_favorite_mutation(
-    request: LocalFavoriteMutationRequest,
-) -> Result<LocalFavoriteMutationPlan, RustError> {
-    let plan = match request.requested_slot {
-        NOT_FAVORITED if request.current_slot > LOCAL_FAVORITED => LocalFavoriteMutationPlan {
+    requested_slot: i32,
+    current_slot: i32,
+    local_favorited: bool,
+) -> Result<LocalFavoriteMutation, InvalidInput> {
+    let plan = match requested_slot {
+        NOT_FAVORITED if current_slot > LOCAL_FAVORITED => LocalFavoriteMutation {
             action: LocalFavoriteAction::RemoveCloud,
-            next_favorite_slot: if request.local_favorited {
+            next_favorite_slot: if local_favorited {
                 LOCAL_FAVORITED
             } else {
                 NOT_FAVORITED
@@ -190,147 +136,75 @@ pub fn plan_local_favorite_mutation(
             cloud_slot: None,
             added: false,
         },
-        NOT_FAVORITED => LocalFavoriteMutationPlan {
+        NOT_FAVORITED => LocalFavoriteMutation {
             action: LocalFavoriteAction::RemoveLocal,
             next_favorite_slot: NOT_FAVORITED,
             cloud_slot: None,
             added: false,
         },
-        LOCAL_FAVORITED => LocalFavoriteMutationPlan {
-            action: if request.local_favorited {
+        LOCAL_FAVORITED => LocalFavoriteMutation {
+            action: if local_favorited {
                 LocalFavoriteAction::RemoveLocal
             } else {
                 LocalFavoriteAction::AddLocal
             },
-            next_favorite_slot: match request.current_slot {
+            next_favorite_slot: match current_slot {
                 NOT_FAVORITED => LOCAL_FAVORITED,
                 LOCAL_FAVORITED => NOT_FAVORITED,
                 slot => slot,
             },
             cloud_slot: None,
-            added: !request.local_favorited,
+            added: !local_favorited,
         },
-        slot @ 0..=9 => LocalFavoriteMutationPlan {
+        slot @ 0..=9 => LocalFavoriteMutation {
             action: LocalFavoriteAction::SetCloud,
             next_favorite_slot: slot,
             cloud_slot: Some(slot),
             added: true,
         },
-        _ => {
-            return Err(RustError::Error("Invalid favorite slot!".to_owned()));
-        }
+        _ => return Err(InvalidInput),
     };
     Ok(plan)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
-    use crate::contracts::ApiEnvelope;
-
     use super::{
-        DatabaseSearchQueryRequest, LIBRARY_RULE_API_VERSION, LIBRARY_RULE_MODULE,
-        LocalFavoriteAction, LocalFavoriteMutationRequest, QuickSearchImportPlan,
-        QuickSearchImportRequest, plan_database_search_query, plan_local_favorite_mutation,
-        plan_quick_search_import,
+        LocalFavoriteAction, database_search_query, plan_local_favorite_mutation,
+        quick_search_import_positions,
     };
-
-    const QUICK_SEARCH_IMPORT_REQUEST_GOLDEN: &str = "a46776657273696f6e016c63757272656e744e616d6573816473616d656d696d706f727465644e616d6573836473616d65636e6577636e65776c63757272656e74436f756e7401";
-    const QUICK_SEARCH_IMPORT_RESPONSE_GOLDEN: &str = "a46776657273696f6e01666d6f64756c656b6c69627261727952756c65677061796c6f6164a169706f736974696f6e7383f60102656572726f72f6";
 
     #[test]
     fn shapes_history_and_local_favorite_fts_queries() {
-        let request = DatabaseSearchQueryRequest {
-            version: LIBRARY_RULE_API_VERSION,
-            keyword: "artist name".to_owned(),
-        };
-        assert_eq!(plan_database_search_query(&request).query, "*artist name*");
+        assert_eq!(database_search_query("artist name"), "*artist name*");
     }
 
     #[test]
     fn quick_search_import_compares_only_exact_current_names() {
-        let plan = plan_quick_search_import(&QuickSearchImportRequest {
-            version: LIBRARY_RULE_API_VERSION,
-            current_names: vec!["same".to_owned(), "Case".to_owned(), String::new()],
-            imported_names: vec![
-                "same".to_owned(),
-                "SAME".to_owned(),
-                "new".to_owned(),
-                "new".to_owned(),
-                String::new(),
-                "Case".to_owned(),
-            ],
-            current_count: 3,
-        });
-
-        assert_eq!(
-            plan.positions,
-            vec![None, Some(3), Some(4), Some(5), None, None]
+        let positions = quick_search_import_positions(
+            &names(&["same", "Case", ""]),
+            &names(&["same", "SAME", "new", "new", "", "Case"]),
+            3,
         );
+
+        assert_eq!(positions, vec![None, Some(3), Some(4), Some(5), None, None]);
     }
 
     #[test]
-    fn quick_search_import_positions_wrap_like_jvm_ints() {
-        let plan = plan_quick_search_import(&QuickSearchImportRequest {
-            version: LIBRARY_RULE_API_VERSION,
-            current_names: Vec::new(),
-            imported_names: vec!["one".to_owned(), "two".to_owned(), "three".to_owned()],
-            current_count: i32::MAX,
-        });
+    fn quick_search_import_positions_wrap_at_i32_max() {
+        let positions =
+            quick_search_import_positions(&[], &names(&["one", "two", "three"]), i32::MAX);
 
         assert_eq!(
-            plan.positions,
+            positions,
             vec![Some(i32::MAX), Some(i32::MIN), Some(i32::MIN + 1)]
         );
     }
 
     #[test]
-    fn quick_search_import_wire_is_versioned_and_source_aligned() {
-        let request = QuickSearchImportRequest {
-            version: LIBRARY_RULE_API_VERSION,
-            current_names: vec!["same".to_owned()],
-            imported_names: vec!["same".to_owned(), "new".to_owned(), "new".to_owned()],
-            current_count: 1,
-        };
+    fn quick_search_import_skips_current_names_and_keeps_imported_duplicates() {
         assert_eq!(
-            serde_json::to_value(&request).expect("request should serialize"),
-            serde_json::json!({
-                "version": 1,
-                "currentNames": ["same"],
-                "importedNames": ["same", "new", "new"],
-                "currentCount": 1,
-            })
-        );
-
-        let encoded = serde_cbor::to_vec(&request).expect("request should encode");
-        let response = serde_cbor::to_vec(&ApiEnvelope::ok(
-            LIBRARY_RULE_API_VERSION,
-            LIBRARY_RULE_MODULE,
-            plan_quick_search_import(&request),
-        ))
-        .expect("response should encode");
-        let to_hex = |bytes: &[u8]| {
-            bytes.iter().fold(String::new(), |mut output, byte| {
-                write!(output, "{byte:02x}").expect("writing to a String should succeed");
-                output
-            })
-        };
-        assert_eq!(to_hex(&encoded), QUICK_SEARCH_IMPORT_REQUEST_GOLDEN);
-        assert_eq!(to_hex(&response), QUICK_SEARCH_IMPORT_RESPONSE_GOLDEN);
-        assert_eq!(
-            serde_cbor::from_slice::<QuickSearchImportRequest>(&encoded)
-                .expect("request should decode"),
-            request
-        );
-        assert_eq!(
-            serde_cbor::from_slice::<ApiEnvelope<QuickSearchImportPlan>>(&response)
-                .expect("response should decode")
-                .payload,
-            Some(plan_quick_search_import(&request))
-        );
-        assert_eq!(
-            plan_quick_search_import(&request).positions,
+            quick_search_import_positions(&names(&["same"]), &names(&["same", "new", "new"]), 1),
             vec![None, Some(1), Some(2)]
         );
     }
@@ -373,28 +247,19 @@ mod tests {
 
     #[test]
     fn rejects_invalid_favorite_slots_before_effects() {
-        assert!(
-            plan_local_favorite_mutation(LocalFavoriteMutationRequest {
-                version: LIBRARY_RULE_API_VERSION,
-                requested_slot: 10,
-                current_slot: -2,
-                local_favorited: false,
-            })
-            .is_err()
-        );
+        assert!(plan_local_favorite_mutation(10, -2, false).is_err());
+    }
+
+    fn names(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
     }
 
     fn plan(
         requested_slot: i32,
         current_slot: i32,
         local_favorited: bool,
-    ) -> super::LocalFavoriteMutationPlan {
-        plan_local_favorite_mutation(LocalFavoriteMutationRequest {
-            version: LIBRARY_RULE_API_VERSION,
-            requested_slot,
-            current_slot,
-            local_favorited,
-        })
-        .expect("valid favorite transition")
+    ) -> super::LocalFavoriteMutation {
+        plan_local_favorite_mutation(requested_slot, current_slot, local_favorited)
+            .expect("valid favorite transition")
     }
 }

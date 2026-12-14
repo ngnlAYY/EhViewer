@@ -10,8 +10,8 @@ fn the_oracle_cases_match() {
 }
 
 #[test]
-fn whitespace_is_kotlins_set() {
-    // `Character.isWhitespace` or `Character.isSpaceChar` on the JVM.
+fn whitespace_is_ktors_set() {
+    // Unicode `White_Space` and space separators, plus the ASCII separators.
     let expected: Vec<u32> = (0x09..=0x0d)
         .chain(0x1c..=0x20)
         .chain([0xa0, 0x1680])

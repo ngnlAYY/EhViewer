@@ -1,37 +1,23 @@
 //! Pure favorites-list URL construction.
 //!
-//! Android retains the mutable, serializable favorites navigation state and
-//! local-favorites database path. This module owns only the remote Favorites URL
-//! shape: selected gallery host, category mapping, ordered query parameters, and
-//! percent-encoding. Cookies, credentials, gallery tokens, response bodies, and
-//! Android objects never enter this protocol.
+//! This module owns the remote Favorites URL shape: selected gallery host,
+//! category mapping, ordered query parameters, and percent-encoding. Cookies,
+//! credentials, gallery tokens, and response bodies never enter it.
 
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
 use url::Url;
 
 const FAVORITES_PATH: &str = "favorites.php";
 const FAVORITE_CATEGORY_ALL: i32 = -1;
 
-/// Current favorites-list URL bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable favorites-list URL module discriminator used by Android adapters.
-pub const MODULE: &str = "galleryFavoritesUrl";
-
-/// Gallery site selected by Android settings.
-/// Backwards-compatible source name for the shared gallery site.
+/// Gallery site whose host the URL targets.
 pub use super::GallerySite as FavoritesSite;
 
 /// Complete sanitized state needed to construct one remote favorites-list URL.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FavoritesUrlRequest {
-    /// Protocol version; callers must use [`API_VERSION`].
-    pub version: u8,
-    /// Gallery host selected by Android.
+    /// Gallery host to query.
     pub site: FavoritesSite,
-    /// Legacy favorite category: `-1` means all, `0..=9` means a remote slot,
+    /// Favorite category: `-1` means all, `0..=9` means a remote slot,
     /// and every other value omits the `favcat` parameter.
     pub favorite_category: i32,
     /// Optional favorites search text, omitted when blank.
@@ -44,28 +30,14 @@ pub struct FavoritesUrlRequest {
     pub seek: Option<String>,
 }
 
-/// Versioned output payload containing one fully encoded Favorites request target.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// One fully encoded Favorites request target.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FavoritesUrlPlan {
-    /// HTTPS URL with legacy-compatible path and ordered query parameters.
+    /// HTTPS URL with the favorites path and ordered query parameters.
     pub url: String,
 }
 
-/// Builds a versioned success/error envelope for the Android bridge.
-#[must_use]
-pub fn build_envelope(request: &FavoritesUrlRequest) -> ApiEnvelope<FavoritesUrlPlan> {
-    if request.version != API_VERSION {
-        return ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("unsupported favorites URL protocol version".to_owned()),
-        );
-    }
-    ApiEnvelope::ok(API_VERSION, MODULE, build(request))
-}
-
-/// Constructs one remote favorites-list URL without platform or session access.
+/// Constructs one remote favorites-list URL without session access.
 #[must_use]
 pub fn build(request: &FavoritesUrlRequest) -> FavoritesUrlPlan {
     let mut url = base_url(request.site.host());
@@ -98,15 +70,7 @@ fn append(url: &mut Url, name: &str, value: &str) {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
-    use ehviewer_domain::contracts::RustError;
-    use serde_json::json;
-
-    use super::{
-        API_VERSION, FavoritesSite, FavoritesUrlPlan, FavoritesUrlRequest, MODULE, build,
-        build_envelope,
-    };
+    use super::{FavoritesSite, FavoritesUrlPlan, FavoritesUrlRequest, build};
 
     #[test]
     fn maps_all_remote_and_non_remote_category_values_exactly() {
@@ -165,9 +129,8 @@ mod tests {
     }
 
     #[test]
-    fn request_and_response_have_stable_json_and_cbor_contracts() {
+    fn builds_the_planned_url_for_a_keyword_and_next_cursor() {
         let request = FavoritesUrlRequest {
-            version: API_VERSION,
             site: FavoritesSite::ExHentai,
             favorite_category: 4,
             keyword: Some("translated".to_owned()),
@@ -176,63 +139,16 @@ mod tests {
             seek: None,
         };
         assert_eq!(
-            serde_json::to_value(&request).expect("request JSON should encode"),
-            json!({
-                "version": 1,
-                "site": "exHentai",
-                "favoriteCategory": 4,
-                "keyword": "translated",
-                "previous": null,
-                "next": "20",
-                "seek": null,
-            })
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&request).expect("V1 request should encode")),
-            "a76776657273696f6e01647369746568657848656e746169706661766f7269746543617465676f727904676b6579776f72646a7472616e736c617465646870726576696f7573f6646e657874623230647365656bf6"
-        );
-
-        let envelope = build_envelope(&request);
-        assert_eq!(
-            envelope.payload,
-            Some(FavoritesUrlPlan {
+            build(&request),
+            FavoritesUrlPlan {
                 url: "https://exhentai.org/favorites.php?favcat=4&f_search=translated&next=20"
                     .to_owned(),
-            })
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            "a46776657273696f6e01666d6f64756c657367616c6c6572794661766f726974657355726c677061796c6f6164a16375726c784768747470733a2f2f657868656e7461692e6f72672f6661766f72697465732e7068703f6661766361743d3426665f7365617263683d7472616e736c61746564266e6578743d3230656572726f72f6"
-        );
-    }
-
-    #[test]
-    fn rejects_unsupported_versions_without_echoing_request_fields() {
-        let mut request = request();
-        request.version = 2;
-        request.keyword = Some("private search".to_owned());
-        let envelope = build_envelope(&request);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert_eq!(
-            envelope.error,
-            Some(RustError::Error(
-                "unsupported favorites URL protocol version".to_owned()
-            ))
-        );
-        assert_eq!(
-            serde_json::to_value(FavoritesSite::Public).expect("site should encode"),
-            json!("public")
-        );
-        assert_eq!(
-            serde_json::to_value(FavoritesSite::ExHentai).expect("site should encode"),
-            json!("exHentai")
+            }
         );
     }
 
     fn request() -> FavoritesUrlRequest {
         FavoritesUrlRequest {
-            version: API_VERSION,
             site: FavoritesSite::Public,
             favorite_category: -1,
             keyword: None,
@@ -240,13 +156,5 @@ mod tests {
             next: None,
             seek: None,
         }
-    }
-
-    fn to_hex(bytes: &[u8]) -> String {
-        let mut hex = String::with_capacity(bytes.len() * 2);
-        for byte in bytes {
-            write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        hex
     }
 }

@@ -1,12 +1,6 @@
-use std::fmt::Write as _;
-
-use crate::contracts::ApiEnvelope;
-
 use super::{
-    DOWNLOAD_QUEUE_API_VERSION, DOWNLOAD_QUEUE_MODULE, DownloadCommand, DownloadEntry,
-    DownloadQueueError, DownloadQueuePlan, DownloadQueueRecoveryRequest, DownloadQueueRequest,
-    DownloadQueueSnapshot, DownloadState, DownloadStateChange, recover_download_queue,
-    reduce_download_queue,
+    DownloadCommand, DownloadEntry, DownloadQueueError, DownloadQueuePlan, DownloadQueueSnapshot,
+    DownloadState, DownloadStateChange, recover_download_queue, reduce_download_queue,
 };
 
 fn entry(gallery_id: i64, state: DownloadState) -> DownloadEntry {
@@ -269,54 +263,13 @@ fn restart_normalization_only_resets_volatile_states() {
 }
 
 #[test]
-fn serialized_command_and_plan_keep_stable_camel_case_fields() {
-    let command = DownloadCommand::Finish {
-        gallery_id: 7,
-        failed: true,
-    };
-    assert_eq!(
-        serde_json::to_value(&command).expect("serialize"),
-        serde_json::json!({"kind":"finish","gid":7,"failed":true})
-    );
+fn starting_an_idle_entry_reports_the_worker_to_start() {
     let plan = reduce(
         snapshot(vec![entry(7, DownloadState::None)], vec![], None),
         DownloadCommand::StartOne { gallery_id: 7 },
     );
-    let json = serde_json::to_value(&plan).expect("serialize");
-    assert_eq!(json["startGid"], 7);
-    let request = DownloadQueueRequest {
-        version: DOWNLOAD_QUEUE_API_VERSION,
-        snapshot: snapshot(vec![entry(7, DownloadState::Downloading)], vec![], Some(7)),
-        command: DownloadCommand::StartAll,
-    };
-    let request_bytes = serde_cbor::to_vec(&request).expect("request");
-    let mut request_hex = String::new();
-    for byte in &request_bytes {
-        write!(&mut request_hex, "{byte:02x}").expect("string");
-    }
-    assert_eq!(
-        request_hex,
-        "a36776657273696f6e0168736e617073686f74a367656e747269657381a263676964076573746174656b646f776e6c6f6164696e676777616974696e67806763757272656e740767636f6d6d616e64a1646b696e64687374617274416c6c"
-    );
-    assert_eq!(
-        serde_cbor::from_slice::<DownloadQueueRequest>(&request_bytes).expect("decode"),
-        request
-    );
-    let recovery = DownloadQueueRecoveryRequest {
-        version: DOWNLOAD_QUEUE_API_VERSION,
-        entries: vec![entry(7, DownloadState::Downloading)],
-    };
-    let recovery_bytes = serde_cbor::to_vec(&recovery).expect("recovery");
-    assert_eq!(
-        serde_cbor::from_slice::<DownloadQueueRecoveryRequest>(&recovery_bytes).expect("decode"),
-        recovery
-    );
-    let envelope = ApiEnvelope::ok(DOWNLOAD_QUEUE_API_VERSION, DOWNLOAD_QUEUE_MODULE, plan);
-    let envelope_bytes = serde_cbor::to_vec(&envelope).expect("envelope");
-    assert_eq!(
-        serde_cbor::from_slice::<ApiEnvelope<DownloadQueuePlan>>(&envelope_bytes).expect("decode"),
-        envelope
-    );
+    assert_eq!(plan.start_gallery_id, Some(7));
+    assert_eq!(plan.cancel_gallery_id, None);
 }
 
 #[test]

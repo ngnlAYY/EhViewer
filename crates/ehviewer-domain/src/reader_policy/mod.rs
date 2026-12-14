@@ -1,51 +1,11 @@
-//! Portable reader budgets, completion counters and quota rules.
+//! Reader memory budgets, page completion counters and quota rules.
+//!
+//! Every function is pure; the caller performs the effects the results describe.
 
-use crate::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
+use crate::InvalidInput;
 
-/// V1 closed reader policy inputs. Android owns all effects and exception objects.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum ReaderPolicyRequest {
-    /// Plan budgets once, before decoding can exhaust the Java heap.
-    Memory {
-        /// Java heap limit in bytes.
-        app_max_memory: i64,
-        /// Device RAM, or non-positive when unknown.
-        total_memory: i64,
-    },
-    /// Reduce one page transition under the Android page-state lock.
-    PageTransition {
-        /// Total page count.
-        pages: i32,
-        /// Finished page count before this transition.
-        finished: i32,
-        /// Terminal page count before this transition.
-        downloaded: i32,
-        /// Prior closed page state.
-        old_state: PageState,
-        /// New closed page state.
-        new_state: PageState,
-    },
-    /// Identify the exact known quota placeholder URL without HTTP.
-    Quota {
-        /// Candidate image URL; never included in errors.
-        url: String,
-    },
-    /// Convert the preference level to KiB/second, preserving Float rounding.
-    SpeedLevel {
-        /// Stored exponent; level three disables the watchdog.
-        level: i32,
-    },
-}
-
-/// Closed page states matching the Android `SpiderQueen` integers.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Closed page states.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PageState {
     /// Not requested.
     None,
@@ -58,8 +18,7 @@ pub enum PageState {
 }
 
 /// Listener intent after a page transition.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PageNotification {
     /// No page listener notification.
     None,
@@ -70,8 +29,7 @@ pub enum PageNotification {
 }
 
 /// Gallery completion intent after a page transition.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PageCompletion {
     /// No completion effect.
     None,
@@ -81,57 +39,41 @@ pub enum PageCompletion {
     Failure,
 }
 
-/// Complete V1 result, validated by Kotlin before effects.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum ReaderPolicyPlan {
-    /// Positive cache and decoder budgets.
-    Memory {
-        /// Maximum cache bytes.
-        cache_size: i32,
-        /// Concurrent decoders.
-        decode_concurrency: i32,
-        /// Total decode attempts, including the first.
-        decode_attempts: i32,
-    },
-    /// Updated counters and effects.
-    PageTransition {
-        /// Successfully downloaded pages.
-        finished: i32,
-        /// Terminal pages.
-        downloaded: i32,
-        /// Single-page listener intent.
-        notification: PageNotification,
-        /// Gallery completion intent.
-        completion: PageCompletion,
-    },
-    /// Quota marker decision.
-    Quota {
-        /// Whether Android must throw its quota exception.
-        exceeded: bool,
-    },
-    /// Speed threshold.
-    SpeedLevel {
-        /// KiB/second; zero disables low-speed detection.
-        kib_per_second: i32,
-    },
+/// Positive cache and decoder budgets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryBudget {
+    /// Maximum cache bytes.
+    pub cache_size: i32,
+    /// Concurrent decoders.
+    pub decode_concurrency: i32,
+    /// Total decode attempts, including the first.
+    pub decode_attempts: i32,
+}
+
+/// Updated counters and effects after a page transition.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PageTransition {
+    /// Successfully downloaded pages.
+    pub finished: i32,
+    /// Terminal pages.
+    pub downloaded: i32,
+    /// Single-page listener intent.
+    pub notification: PageNotification,
+    /// Gallery completion intent.
+    pub completion: PageCompletion,
 }
 
 /// Saturates one image's accounting without overflow, retaining oversized pages.
 ///
 /// # Errors
-/// Returns a fixed error for a non-positive cache size.
+/// Returns [`InvalidInput`] for a non-positive cache size.
 #[allow(
     clippy::missing_panics_doc,
     reason = "clamping guarantees the signed conversion"
 )]
-pub fn image_entry_size(allocation_size: i64, cache_size: i32) -> Result<i32, RustError> {
+pub fn image_entry_size(allocation_size: i64, cache_size: i32) -> Result<i32, InvalidInput> {
     if cache_size <= 0 {
-        return Err(invalid());
+        return Err(InvalidInput);
     }
     Ok(
         i32::try_from(allocation_size.clamp(1, i64::from(cache_size)))
@@ -139,105 +81,97 @@ pub fn image_entry_size(allocation_size: i64, cache_size: i32) -> Result<i32, Ru
     )
 }
 
-/// Executes one pure policy request.
+/// Plans budgets once, before decoding can exhaust the heap.
 ///
-/// # Errors
-/// Returns a fixed, input-free error for inconsistent counters or index facts.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "Float-to-Int saturation matches Kotlin roundToInt"
-)]
+/// `app_max_memory` is the heap limit in bytes; `total_memory` is the device
+/// RAM, or non-positive when unknown.
+#[must_use]
 #[allow(
     clippy::missing_panics_doc,
     reason = "clamping guarantees the signed cache conversion"
 )]
-pub fn plan(request: &ReaderPolicyRequest) -> Result<ReaderPolicyPlan, RustError> {
-    Ok(match request {
-        ReaderPolicyRequest::Memory {
-            app_max_memory,
-            total_memory,
-        } => {
-            let heap = (app_max_memory / 4).max(1);
-            let device = if *total_memory > 0 {
-                total_memory / 8
-            } else {
-                heap
-            };
-            ReaderPolicyPlan::Memory {
-                cache_size: i32::try_from(heap.min(device).clamp(1, 128 * 1024 * 1024))
-                    .expect("bounded cache"),
-                decode_concurrency: 2,
-                decode_attempts: 2,
-            }
-        }
-        ReaderPolicyRequest::PageTransition {
-            pages,
-            finished,
-            downloaded,
-            old_state,
-            new_state,
-        } => {
-            if *pages <= 0 || *finished < 0 || finished > downloaded || downloaded > pages {
-                return Err(invalid());
-            }
-            let done = |state| matches!(state, PageState::Finished | PageState::Failed);
-            let finished = finished + i32::from(*new_state == PageState::Finished)
-                - i32::from(*old_state == PageState::Finished);
-            let downloaded = downloaded + i32::from(done(*new_state)) - i32::from(done(*old_state));
-            if finished < 0 || finished > downloaded || downloaded > *pages {
-                return Err(invalid());
-            }
-            ReaderPolicyPlan::PageTransition {
-                finished,
-                downloaded,
-                notification: match new_state {
-                    PageState::Failed => PageNotification::Failure,
-                    PageState::Finished => PageNotification::Success,
-                    _ => PageNotification::None,
-                },
-                completion: if downloaded != *pages {
-                    PageCompletion::None
-                } else if finished == *pages {
-                    PageCompletion::Archive
-                } else {
-                    PageCompletion::Failure
-                },
-            }
-        }
-        ReaderPolicyRequest::Quota { url } => ReaderPolicyPlan::Quota {
-            exceeded: [
-                "https://ehgt.org/g/509.gif",
-                "https://ehgt.org/g/509s.gif",
-                "https://exhentai.org/img/509.gif",
-                "https://exhentai.org/img/509s.gif",
-            ]
-            .contains(&url.as_str()),
+pub fn memory_budget(app_max_memory: i64, total_memory: i64) -> MemoryBudget {
+    let heap = (app_max_memory / 4).max(1);
+    let device = if total_memory > 0 {
+        total_memory / 8
+    } else {
+        heap
+    };
+    MemoryBudget {
+        cache_size: i32::try_from(heap.min(device).clamp(1, 128 * 1024 * 1024))
+            .expect("bounded cache"),
+        decode_concurrency: 2,
+        decode_attempts: 2,
+    }
+}
+
+/// Reduces one page transition.
+///
+/// `pages` is the total page count; `finished` and `downloaded` are the
+/// finished and terminal page counts before this transition.
+///
+/// # Errors
+/// Returns [`InvalidInput`] for inconsistent counters.
+pub fn page_transition(
+    pages: i32,
+    finished: i32,
+    downloaded: i32,
+    old_state: PageState,
+    new_state: PageState,
+) -> Result<PageTransition, InvalidInput> {
+    if pages <= 0 || finished < 0 || finished > downloaded || downloaded > pages {
+        return Err(InvalidInput);
+    }
+    let done = |state| matches!(state, PageState::Finished | PageState::Failed);
+    let finished = finished + i32::from(new_state == PageState::Finished)
+        - i32::from(old_state == PageState::Finished);
+    let downloaded = downloaded + i32::from(done(new_state)) - i32::from(done(old_state));
+    if finished < 0 || finished > downloaded || downloaded > pages {
+        return Err(InvalidInput);
+    }
+    Ok(PageTransition {
+        finished,
+        downloaded,
+        notification: match new_state {
+            PageState::Failed => PageNotification::Failure,
+            PageState::Finished => PageNotification::Success,
+            _ => PageNotification::None,
         },
-        ReaderPolicyRequest::SpeedLevel { level } => ReaderPolicyPlan::SpeedLevel {
-            kib_per_second: if *level == 3 {
-                0
-            } else {
-                2_f32.powi(*level).round() as i32
-            },
+        completion: if downloaded != pages {
+            PageCompletion::None
+        } else if finished == pages {
+            PageCompletion::Archive
+        } else {
+            PageCompletion::Failure
         },
     })
 }
 
-/// Builds the V1 transport envelope, rejecting unsupported versions.
+/// Whether the URL is exactly a known quota placeholder image, decided without
+/// any network access.
 #[must_use]
-pub fn build_envelope(version: u8, request: &ReaderPolicyRequest) -> ApiEnvelope<ReaderPolicyPlan> {
-    match if version == 1 {
-        plan(request)
-    } else {
-        Err(invalid())
-    } {
-        Ok(plan) => ApiEnvelope::ok(1, "readerPolicy", plan),
-        Err(error) => ApiEnvelope::err(1, "readerPolicy", error),
-    }
+pub fn is_quota_placeholder(url: &str) -> bool {
+    [
+        "https://ehgt.org/g/509.gif",
+        "https://ehgt.org/g/509s.gif",
+        "https://exhentai.org/img/509.gif",
+        "https://exhentai.org/img/509s.gif",
+    ]
+    .contains(&url)
 }
 
-fn invalid() -> RustError {
-    RustError::Error("Invalid reader policy input".into())
+/// Converts the stored speed exponent to KiB/second, rounding halves up. Level three disables the low-speed watchdog and yields zero.
+#[must_use]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "float-to-int conversion saturates"
+)]
+pub fn speed_kib_per_second(level: i32) -> i32 {
+    if level == 3 {
+        0
+    } else {
+        2_f32.powi(level).round() as i32
+    }
 }
 
 #[cfg(test)]

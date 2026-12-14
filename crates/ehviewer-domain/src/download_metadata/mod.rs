@@ -1,32 +1,15 @@
-//! Bounded local download metadata observation and persistence policy.
+//! Local download metadata observation and persistence policy.
 //!
-//! Android reads sidecars with the existing Rust ComicInfo/SpiderInfo codecs. Their
-//! decoded tag/artist lists are already canonical; this owner preserves them,
-//! including duplicate artists, rather than projecting or deduplicating them again.
-use crate::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
+//! A refresh runs in two steps. [`plan_reads`] decides which sidecar files to
+//! observe for a batch of download rows; once those observations complete,
+//! [`plan_patches`] decides which rows to patch. The decoded tag and artist
+//! lists are already canonical, so this module preserves them, including
+//! duplicate artists, instead of projecting or deduplicating them again.
 
-/// Maximum rows in either phase.
-pub const MAX_ROWS: usize = 32;
-/// Maximum combined tag/artist strings in one batch.
-pub const MAX_STRINGS: usize = 16_384;
-/// Maximum combined UTF-8 tag/artist bytes in one batch.
-pub const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
-/// Maximum encoded request/response size.
-pub const MAX_WIRE_BYTES: usize = 3 * 1024 * 1024;
+use crate::InvalidInput;
 
-/// Closed two-phase protocol.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Phase {
-    /// Decide which sidecars Android should observe.
-    Observe,
-    /// Decide patches after all requested observations have completed.
-    Patch,
-}
-/// Immutable missing-field facts; no Room entities or gallery identity cross JNI.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Immutable missing-field facts of one download row.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
     /// Current pages; zero alone means missing.
     pub pages: i32,
@@ -34,59 +17,45 @@ pub struct Snapshot {
     pub tags_missing: bool,
     /// Empty relation means missing artists.
     pub artists_missing: bool,
-    /// Android can resolve a download directory.
+    /// A download directory can be resolved.
     pub has_directory: bool,
 }
-/// Facts from the existing `ComicInfo` decoder, without URLs or titles.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+
+/// Facts from the `ComicInfo` decoder, without URLs or titles.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ComicFacts {
-    /// Decoded `PageCount`, including zero/negative counts.
+    /// Decoded `PageCount`, including zero and negative counts.
     pub pages: i32,
-    /// Existing decoder's canonical simple-tag projection.
+    /// The decoder's canonical simple-tag projection.
     pub simple_tags: Option<Vec<String>>,
-    /// Existing decoder's penciller list; duplicates and empty lists are retained.
+    /// The decoder's penciller list; duplicates and empty lists are retained.
     pub penciller: Option<Vec<String>>,
 }
-/// One completed sidecar observation. Missing/unreadable/corrupt all map to None.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+
+/// One completed sidecar observation. Missing, unreadable and corrupt files all
+/// map to `None`.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Observation {
     /// Source snapshot index.
     pub index: usize,
-    /// Decoded `ComicInfo` facts, if available. Omit missing nullable objects to
-    /// match the definite-length Android CBOR encoder's default-field wire.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Decoded `ComicInfo` facts, if available.
     pub comic: Option<ComicFacts>,
-    /// Decoded .ehviewer pages only after `ComicInfo` is missing and pages are zero.
-    /// Identity is deliberately not compared, matching the legacy read path.
+    /// Decoded `.ehviewer` pages, observed only after `ComicInfo` is missing
+    /// and pages are zero. Gallery identity is deliberately not compared.
     pub spider_pages: Option<i32>,
 }
-/// Versioned batch request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Request {
-    /// Exact protocol version.
-    pub version: u8,
-    /// Current phase.
-    pub phase: Phase,
-    /// Pinned Android-owned row snapshots in source order.
-    pub entries: Vec<Snapshot>,
-    /// Empty in Observe; one result per read plan in Patch.
-    pub observations: Vec<Observation>,
-}
-/// Closed observation action: `ComicInfo` first, conditional .ehviewer second.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+
+/// One observation action: `ComicInfo` first, `.ehviewer` second when needed.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReadPlan {
     /// Source snapshot index.
     pub index: usize,
-    /// Read .ehviewer only if `ComicInfo` is missing/unreadable/corrupt.
+    /// Read `.ehviewer` only if `ComicInfo` is missing, unreadable or corrupt.
     pub spider_if_comic_missing: bool,
 }
-/// Field patch plus exact Android persistence intent.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+
+/// Field patch plus the exact persistence intent.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Patch {
     /// Source snapshot index.
     pub index: usize,
@@ -103,61 +72,38 @@ pub struct Patch {
     /// Persist the artist relation even if the decoded list is empty.
     pub persist_artists: bool,
 }
-/// Complete phase result, validated by Android before any effects.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Plan {
-    /// Read actions; empty in Patch.
-    pub reads: Vec<ReadPlan>,
-    /// Patches; empty in Observe. No-op rows are omitted.
-    pub patches: Vec<Patch>,
+
+/// Decides the patches once every requested observation has completed.
+///
+/// `observations` holds one result per read plan, in plan order. No-op rows
+/// are omitted from the result.
+///
+/// # Errors
+/// Returns [`InvalidInput`] when the observations do not match the read plans
+/// (count, index or sidecar priority).
+pub fn plan_patches(
+    entries: &[Snapshot],
+    observations: &[Observation],
+) -> Result<Vec<Patch>, InvalidInput> {
+    let reads = plan_reads(entries);
+    let valid = observations.len() == reads.len()
+        && observations.iter().zip(&reads).all(|(fact, read)| {
+            fact.index == read.index
+                && (fact.spider_pages.is_none()
+                    || (fact.comic.is_none() && read.spider_if_comic_missing))
+        });
+    if !valid {
+        return Err(InvalidInput);
+    }
+    Ok(observations
+        .iter()
+        .filter_map(|fact| patch(&entries[fact.index], fact))
+        .collect())
 }
 
-/// Plan a complete phase with fixed payload-free errors and bounded allocations.
+/// Decides which sidecars to observe, in source order.
 #[must_use]
-pub fn build_envelope(request: &Request) -> ApiEnvelope<Plan> {
-    if request.version != 1 || request.entries.len() > MAX_ROWS {
-        return invalid();
-    }
-    let reads = read_plan(&request.entries);
-    let valid = match request.phase {
-        Phase::Observe => request.observations.is_empty(),
-        Phase::Patch => {
-            request.observations.len() == reads.len()
-                && request.observations.iter().zip(&reads).all(|(fact, read)| {
-                    fact.index == read.index
-                        && (fact.spider_pages.is_none()
-                            || (fact.comic.is_none() && read.spider_if_comic_missing))
-                })
-        }
-    } && within_budget(&request.observations);
-    if !valid {
-        return invalid();
-    }
-    let plan = match request.phase {
-        Phase::Observe => Plan {
-            reads,
-            patches: Vec::new(),
-        },
-        Phase::Patch => Plan {
-            reads: Vec::new(),
-            patches: request
-                .observations
-                .iter()
-                .filter_map(|fact| patch(&request.entries[fact.index], fact))
-                .collect(),
-        },
-    };
-    ApiEnvelope::ok(1, "downloadMetadata", plan)
-}
-fn invalid() -> ApiEnvelope<Plan> {
-    ApiEnvelope::err(
-        1,
-        "downloadMetadata",
-        RustError::Error("Invalid download metadata input".into()),
-    )
-}
-fn read_plan(entries: &[Snapshot]) -> Vec<ReadPlan> {
+pub fn plan_reads(entries: &[Snapshot]) -> Vec<ReadPlan> {
     entries
         .iter()
         .enumerate()
@@ -169,24 +115,6 @@ fn read_plan(entries: &[Snapshot]) -> Vec<ReadPlan> {
             spider_if_comic_missing: entry.pages == 0,
         })
         .collect()
-}
-fn within_budget(observations: &[Observation]) -> bool {
-    let mut count = 0;
-    let mut bytes = 0;
-    for text in observations
-        .iter()
-        .filter_map(|fact| fact.comic.as_ref())
-        .flat_map(|comic| [comic.simple_tags.as_ref(), comic.penciller.as_ref()])
-        .flatten()
-        .flatten()
-    {
-        count += 1;
-        bytes += text.len();
-        if count > MAX_STRINGS || bytes > MAX_TEXT_BYTES {
-            return false;
-        }
-    }
-    true
 }
 fn patch(entry: &Snapshot, fact: &Observation) -> Option<Patch> {
     let mut result = Patch {

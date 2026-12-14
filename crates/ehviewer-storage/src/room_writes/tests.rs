@@ -1,11 +1,11 @@
-//! Adapter results that the original schemas cannot produce on their own.
+//! Adapter results that the schemas cannot produce on their own.
 
 use super::{each, failure, insert_returning_id, one, upsert};
 use crate::query::Error;
 use rusqlite::Connection;
 
 #[test]
-fn ignored_inserts_answer_minus_one_like_insert_and_return_id() {
+fn ignored_inserts_answer_minus_one() {
     let connection = Connection::open_in_memory().unwrap();
     connection
         .execute_batch(
@@ -38,7 +38,7 @@ fn ignored_inserts_answer_minus_one_like_insert_and_return_id() {
 }
 
 #[test]
-fn upsert_updates_only_after_failures_room_reads_as_uniqueness() {
+fn upsert_updates_only_after_failures_read_as_uniqueness() {
     let connection = Connection::open_in_memory().unwrap();
     connection
         .execute_batch(
@@ -73,7 +73,7 @@ fn upsert_updates_only_after_failures_room_reads_as_uniqueness() {
     // SQLITE_CONSTRAINT_PRIMARYKEY (1555): update.
     assert_eq!(run(1, "b", 2, Some(1)), Ok(()));
     assert_eq!(row(&connection, 1), ("b".to_owned(), 100));
-    // SQLITE_CONSTRAINT_UNIQUE (2067) on another column: Room's update matches id 2,
+    // SQLITE_CONSTRAINT_UNIQUE (2067) on another column: the update matches id 2,
     // which does not exist, so nothing changes.
     assert_eq!(run(2, "b", 3, None), Ok(()));
     assert_eq!(row(&connection, 1), ("b".to_owned(), 100));

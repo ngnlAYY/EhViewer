@@ -1,4 +1,4 @@
-//! `EhDB.importDB` on synthetic copies: merge rules, failures and cleanup.
+//! Backup import on synthetic copies: merge rules, failures and cleanup.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -38,12 +38,12 @@ fn directory() -> PathBuf {
     directory
 }
 
-/// A file `name` in `directory` holding `database` at `version` (Room's DDL
+/// A file `name` in `directory` holding `database` at `version` (its DDL
 /// and identity), then `rows`.
 fn copy(directory: &Path, name: &str, database: Database, version: u32, rows: &str) -> PathBuf {
     let path = directory.join(name);
     let connection = Connection::open(&path).unwrap();
-    // Room's copies never enforce foreign keys outside its own connections.
+    // The copies never enforce foreign keys outside the writer.
     connection
         .execute_batch("PRAGMA foreign_keys = OFF; BEGIN")
         .unwrap();
@@ -146,7 +146,7 @@ fn sidecars(scratch: &Path) -> Vec<bool> {
 }
 
 #[test]
-fn backups_merge_like_the_original() {
+fn backups_merge_step_by_step() {
     let directory = directory();
     let live = current(&directory);
     let source = backup(&directory, "");
@@ -213,7 +213,7 @@ fn backups_merge_like_the_original() {
         ),
         [["same:k:0:1"], ["other:o:1:2"]]
     );
-    // addFilter skips a text and mode already present.
+    // A filter whose text and mode are already present is skipped.
     assert_eq!(
         query::<i64>(&live, "SELECT MODE, ENABLE, _id FROM FILTER ORDER BY _id"),
         [[0, 1, 1], [1, 1, 2]]
@@ -224,7 +224,7 @@ fn backups_merge_like_the_original() {
 }
 
 #[test]
-fn older_and_empty_backups_open_like_room() {
+fn older_and_empty_backups_open_through_the_writer() {
     let directory = directory();
     let live = current(&directory);
     let older = copy(
@@ -244,7 +244,7 @@ fn older_and_empty_backups_open_like_room() {
         query::<i64>(&live, "SELECT GID, TIME FROM HISTORY"),
         [[9, 10]]
     );
-    // Room creates an empty file, so nothing is merged.
+    // An empty file is created as an empty database, so nothing is merged.
     let empty = directory.join("empty.db");
     fs::File::create(&empty).unwrap();
     let (imported, outcome) = import(&mut writer, &empty, &scratch);
@@ -294,7 +294,7 @@ fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
     assert_eq!(error.to_string(), Error::UnsupportedSchema.to_string());
     assert!(!scratch.exists());
 
-    // Like `sendTo` before the copy is a resource, a failed copy stays.
+    // A failed copy of the source stays.
     let (_, outcome) = backup::import(
         &mut writer,
         &mut Failing,
@@ -321,26 +321,32 @@ fn failures_keep_earlier_steps_and_delete_the_copy() {
     assert_eq!(error.to_string(), OpenError::NoMigrationPath.to_string());
     assert_eq!(sidecars(&scratch), [false; 4]);
 
-    // A label longer than the planner's 8 KiB of UTF-16 fails after galleries
+    // A new label after a label at the largest position fails after galleries
     // and progress were merged.
-    let long = copy(
+    let last_position = |position: i32| {
+        Connection::open(&live)
+            .unwrap()
+            .execute("UPDATE DOWNLOAD_LABELS SET POSITION = ?1", [position])
+            .unwrap();
+    };
+    last_position(i32::MAX);
+    let full = copy(
         &directory,
-        "long.db",
+        "full.db",
         Database::Eh,
         25,
         &format!(
             "{GALLERY} (2, 't2', 'two', 0, 0, -2);
              INSERT INTO PROGRESS (GID, PAGE) VALUES (2, 7);
-             INSERT INTO DOWNLOAD_LABELS (LABEL, POSITION) VALUES ('{}', 0);",
-            "x".repeat(4097)
+             INSERT INTO DOWNLOAD_LABELS (LABEL, POSITION) VALUES ('new', 0);"
         ),
     );
-    let (imported, outcome) = import(&mut writer, &long, &scratch);
+    let (imported, outcome) = import(&mut writer, &full, &scratch);
     let error = outcome.unwrap_err();
     assert_eq!(error, ImportError::Plan);
     assert_eq!(
         error.to_string(),
-        "backup labels or downloads exceed the import planner"
+        "backup label positions exceed the 32-bit range"
     );
     assert_eq!(imported, Imported::default());
     assert_eq!(
@@ -352,6 +358,7 @@ fn failures_keep_earlier_steps_and_delete_the_copy() {
         [[1]]
     );
     assert_eq!(sidecars(&scratch), [false; 4]);
+    last_position(4);
 
     // A download whose label the backup lacks fails its upsert last; earlier
     // downloads stay, later steps never run.

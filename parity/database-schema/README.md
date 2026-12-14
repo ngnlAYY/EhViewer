@@ -1,66 +1,52 @@
-# Source-bound Room schema contract — host foundation only
+# Room schema lane
 
-## Scope
+Evidence for `ehviewer_database::schema` (`crates/ehviewer-database/src/schema`):
+the exact Room schemas of EhDatabase 4 to 25 and SearchDatabase 1 to 2 (24
+schemas), their identity hashes, legacy identity hashes, entities, setup queries
+and the executable DDL.
 
-Std-only Rust lookup of original retained EhDatabase 4–25 and independent SearchDatabase 1–2: **24 exact schemas** (23 until 2026-12-11; see the EhDatabase 25 section). Missing EhDatabase 1–3 remain unsupported/missing-source gate. No path discovery, file opening, SQLite Rust engine, migration execution, arbitrary caller SQL, settings/backup policy, UI change, Room/device oracle or cutover claim. Existing Rust domain policies remain canonical. Registered public Rust module in diagnostic workspace; product/data consumers remain unchanged.
+## Sources
 
-`ehviewer_database::schema` (`crates/ehviewer-database/src/schema/mod.rs`, originally `native/src/database_schema.rs`) supplies exact lookup, ordered descriptors, exact Room identity and original-source SHA-256, original createSql/setupQueries/entity-level contentSyncTriggers, plus fixed executable DDL. Only `${TABLE_NAME}` substitutes in executable statements. Original quoting/whitespace remains intact. Source fields/primary keys/generated-key flags/FKs/indices/orders/FTS options preserved; omitted notNull means false. SearchDatabase 1's original `date LONG` remains LONG, not guessed INTEGER. SQL FTS4 declarations retain NOT NULL/type flags even though real SQLite virtual-table `table_info` strips both. Diagnostics/Debug never serialize SQL, paths, settings or caller-constructed descriptor strings.
+The original schema JSON (`core/data/schemas/com.ehviewer.core.database.*/N.json`)
+is read from the original commit through `../tools/original.py`.
+`source-hashes.json` binds the exact bytes of every file, and the exporter
+rejects a missing or extra version.
 
-Library adds only `pub mod database_schema;` alongside other approved foundations. No consumers, preferences runtime, Cargo, lockfiles, old schema/Kotlin sources or UI changed. Parent explicitly rebinds current library registration and dependent preference source inventory; original schema/data/SQL fixture bytes remain identical to independently reviewed packet.
+`room-generated-identities.json` records the identity and legacy identity pairs
+that Room generated (`RoomOpenDelegate` in the KSP output and the compiled
+delegate) for EhDatabase 24 and 25 and SearchDatabase 2. The exporter derives
+the legacy identity hash with Room 2.8.4's algorithm (MD5 of the sorted create
+queries and index queries joined by `¯\_(ツ)_/¯`) and requires it to match.
+MD5 is Room's identity function here, not a security claim.
 
-## Exact source and host evidence
+EhDatabase 25 is 24 without `DOWNLOAD_RECOVERY_CANDIDATES`; its identity equals
+version 23's and its normalized descriptors are identical to 23's. Lookup stays
+exact per version.
 
-The original schema JSON (`core/data/schemas/com.ehviewer.core.database.*/N.json`) is no longer in the tree. `export.py` reads it from ORIGINAL_COMMIT through `parity/tools/original.py`; the `source-hashes.json` keys stay original-commit paths. The negative tests materialize those bytes into scratch roots. The lane now lives at the repository root: `build/database-schema/` and `crates/ehviewer-database/` replace the former `native/` paths (2026-12-13 rebind); `artifact-hashes.json` and `artifact-sha256.json` were regenerated for the new paths and the edited exporter. Recorded narrative below describes the earlier layout.
+## Generated files
 
-`source-hashes.json` binds original committed schema bytes. Source-backed audit consulted: artifact `5404c50d-4f37-4fa9-9ff5-0ecc9d65e0a5/reports/database-compatibility.md`. All23 complete JSON files parsed/shape-checked; retained source inventories reject missing/extra versions. Original schema snapshots do **not** implement historical migration transformations.
+`export.py --generate` writes `crates/ehviewer-database/src/schema/data.rs`
+(the descriptors) and `fixtures.json` to `build/database-schema/candidate`.
+`fixtures.json` holds the results of replaying every schema in Python's
+SQLite (`sqlite_version` recorded): `table_info`, `index_list`,
+`index_xinfo`, `foreign_key_list`, `sqlite_master`, integrity and foreign-key
+checks, and for versions 24 and 25 seeded rows that exercise the FTS triggers,
+cascades and constraints. Copy the candidates over the committed files after a
+deliberate change.
 
-`export.py --generate` explicitly writes new candidates under workspace-private `build/database-schema/candidate`, with exclusive creation; never overwrites candidates or frozen evidence. Initial freeze was explicit. `--check` only reads frozen data/fixtures/hashes and fails closed on drift; never refreshes evidence. `artifact-hashes.json` binds exporter, original source inventory, generated Rust data and actual typed fixture results. `artifact-sha256.json` additionally binds owner/tests/scripts/docs/frozen coverage summary and lane lib registration; parent must explicitly rebind registration when integrating other approved lanes.
-
-`fixtures.json`: actual Python stdlib SQLite 3.50.4 **synthetic memory** replay of every schema. Original DDL, explicit indices, setup queries and entity-level triggers execute with foreign_keys ON and explicit user_version. Real table_info, index_list, index_xinfo, foreign_key_list and sqlite_master compare to original declaration/SQL intent; complete catalog including implicit/FTS shadow objects frozen. Integrity check `ok`, foreign_key_check empty for all23. Fresh-schema host SQLite execution is not Room execution.
-
-Current24 synthetic gallery/progress/labels/downloads/artists/FTS rows use true fields and fixed values, signed extrema, nullable TITLE_JPN and default PAGES. Actual MATCH proves insert/new-title+tag update/old-title removal/delete sync. Label rename CASCADE/delete SET NULL, artist+progress DELETE CASCADE, gallery NO ACTION rejection and every seeded unrelated row preservation verified. Typed ordered rows before/intermediate/after operations frozen, not fabricated migration/device results.
-
-`rust_replay.rs` compiles actual Rust descriptors, exports every typed field and fixed DDL without serde, then Python executes emitted statements independently against original JSON replay. Descriptor equality plus actual SQL/catalog/logical-row differential: changed SQL/identity/trigger/FK/index genuinely fails host replay, not merely a self-hash check. Negative tests preserve unchanged descriptor/hash while mutating SQL/setup/triggers in compiled export fixtures; remove insert/update/delete triggers and expect failed real MATCH behavior. Other negatives: malformed/rebound source JSON/shape, empty recovery hash evidence, missing/extra versions, malformed SQL, wrong FK/index/nullability, fixture/data/exporter/manifest drift, read failures, duplicate JSON keys, NaN/UTF8 and recursion errors. Generic CLI diagnostics contain no parser/OS payloads. Parent additionally normalizes helper JSON/read/recursion failures with suppressed parser context and tests fixed categories directly. `user_version` uses a finite statement table built only from retained constant versions after exact integer/namespace membership checks; no caller text is interpolated at execution. These checker changes preserve original SQL, schemas, generated Rust descriptors and frozen SQLite fixture bytes. Parent-focused suite contains 40 Python tests.
-
-## Replay and resource recovery
-
-From repository root:
+## Check
 
 ```sh
 bash parity/database-schema/verify.sh
 ```
 
-Requires already-installed rustc/rustfmt/clippy-driver, three Android std targets, Python stdlib SQLite and matching sysroot LLVM tools. Worker verification invokes no Cargo/dependency resolution/install/download/SDK operation. Cargo jobs limit exported as2; no Cargo invocation needed for this std-only seam. Tests/module/compiled export use actual source files, not copied substitute implementations.
+`verify.sh` builds the schema module with `rustc`, runs `rust_replay.rs` to
+export the descriptors and their DDL, then `export.py --check` compares the
+generated files with the committed ones and executes the Rust-emitted DDL
+against the same catalog and seeded behavior as the original DDL.
+`test_evidence.py` mutates scratch copies (source bytes, SQL, triggers,
+foreign keys, indices, descriptors, replay output) and expects every mutation to
+fail.
 
-Infrastructure caveat: write/edit tool's ambient Pi-lens diagnostics automatically created full Cargo `native/target` artifacts and changed `.pi-lens-probe-home` logs, despite worker never invoking Cargo. Parent notified; existing runtime outputs retained, never moved/deleted/integrated. Parent approved snapshot-only root and native `.cargo/config.toml` with dedicated home scratch target-dir/jobs2/offline. These configs are **build-only, not integration files**. Parent owns ambient/global-cache verification; local config does not prove zero global-cache metadata writes. No zero-global-write guarantee claimed.
-
-Original run lost during `/tmp` ENOSPC. Parent preserved all5 partial authoritative files; resumed worker checked exact recovery size/SHA, rejected empty source-hashes, rebuilt it from original23 hashes matched against preserved pre-edit baseline. Preliminary/lost compile results never count as acceptance. Fresh generated fixture bytes matched preliminary scratch result, then all gates reran. Only generated Rust string-literal framing changed for strict Clippy; frozen SQL/results did not refresh. Exporter binding advanced explicitly for validation/diagnostic hardening. Final outputs under operator-approved dedicated scratch via lane-only `build/database-schema` symlink. Build symlink/config/outputs **not integration artifacts**. Worker-invoked TMPDIR/compiler/profile/test outputs use private scratch; ambient diagnostic outputs described above remain separate infrastructure caveat. No other-owner cleanup.
-
-Owner gate measures actual `crates/ehviewer-database/src/schema/mod.rs` line/function metrics independently at >=95%, rejects empty/duplicate/subthreshold/malformed/read evidence, lexically normalizes compiler `native/tests/../src` spelling. Static generated data contains no executable functions; exact source/fixture/checksum gates cover it. Saved summary comes from actual instrumented tests, not synthetic checker percentages. Strict missing_docs/unsafe_code/rust_2018_idioms/unused_lifetimes and Clippy all+pedantic deny applied to owner, focused tests and export harness; no lint suppression. Three Android metadata compiles apply same lints to std-only schema module. **Metadata ≠ full native UI ABI build/device/runtime acceptance**. Installed rustc 1.97.0-nightly; declared native MSRV1.95 not executed.
-
-## Remaining gates
-
-Missing historical1–3 source; generated Room migration/device oracle for retained historical chains; approved safe locked SQLite Rust dependency and persistent adapter; Android SQLite/FTS ABI+runtime, Room reopens Rust-written database, transactions/crash/WAL/concurrency/reactive invalidation, backup/settings compatibility and original interaction acceptance. No production credentials/data/network/install/launch/publish accessed. Parent review/integration, ambient tool/cache isolation verification and broader Cargo/full native builds remain separate gates.
-
-## Workspace layout move (2026-12-11)
-
-Moved into the `ehviewer-database` crate: `schema/mod.rs` (one change: the `#[path]` attribute on `mod data;` is gone), generated `schema/data.rs` and `tests/schema.rs` (crate imports and fixture paths only). `verify.sh` builds a harness rlib named `ehviewer_database` and passes it with `--extern`; coverage uses its own rlib under `$RUN/coverage`. `rust_replay.rs`, `coverage.py`, `check_artifacts.py`, `test_evidence.py` and `coverage-summary.json` (owner path and hash; counts re-measured 18/18 lines, 5/5 functions) follow the move.
-
-Host drift found while re-running: Python's stdlib SQLite moved from 3.50.4 to 3.55.0. `export.py --generate` then reproduced every catalog/fixture byte except the recorded `sqlite_version`, so `fixtures.json` and `artifact-hashes.json` were re-frozen with 3.55.0. Under 3.15, unclosed `sqlite3` connections raise `ResourceWarning` and failed 21 evidence tests; the replay now closes each connection with `contextlib.closing`. Descriptor bytes are unchanged.
-
-The full lane failed closed on the missing version 25 descriptor; this move was verified with `25.json` temporarily set aside and restored byte-identical. The next section closes that gap.
-
-## EhDatabase 25 (2026-12-11)
-
-The original application's redundancy cleanup (`1647767b6`) removed download recovery and committed Room schema `25.json`: version 24 minus `DOWNLOAD_RECOVERY_CANDIDATES`. Its Room identity `7d1cfc4e9a9d506a73eb0520ae414d25` equals version 23's; the raw JSON differs from 23 only in serializer style (omitted `notNull: false` and empty index/foreign-key arrays), so normalized descriptors and executable DDL are identical. Versions stay distinct: lookup is still exact and never treats 23 and 25 as substitutes.
-
-- `source-hashes.json` binds the exact `25.json` bytes; `export.py` retains EhDatabase 4–25 and runs the seeded logical behavior on 24 and 25 (`BEHAVIOR_VERSIONS`). The check message counts versions instead of hard-coding them.
-- Regenerated with `--generate`: `schema/data.rs` gains one descriptor; `fixtures.json` only adds the version 25 replay (every previous schema result, provenance and `sqlite_version` unchanged); `artifact-hashes.json` follows.
-- `tests/schema.rs` (6 tests) covers exact 4–25 lookup with 26 rejected, current-version keys/FKs/FTS on 25, recovery candidates kept on 24 only, and 25 = 24 minus recovery candidates = 23 by tables, identity and DDL with distinct source hashes. `test_evidence.py` uses 25 as the current source for corruption/drift negatives.
-- No migration, Room reopen or device claim. Room's own 24→25 auto-migration remains the original application's behavior.
-
-## Room legacy identity hash (2026-12-11)
-
-Room accepts either its identity hash or a generated `legacyIdentityHash` in `room_master_table`; only the first is in schema JSON. `export.py` reproduces the legacy hash from the original declarations with the algorithm transcribed from room-compiler 2.8.4 bytecode (`androidx.room.vo.Database`): MD5 hex of UTF-8 text joining, with `¯\_(ツ)_/¯`, every entity `createTableQuery` sorted by table name, then per entity in declaration order each index as `CREATE UNIQUE INDEX`/`CREATE  INDEX` (two spaces) plus its create query after `IF NOT EXISTS`, then views (none here). MD5 is Room's identity function, not a security claim.
-
-`room-generated-identities.json` records the pairs Room actually generated: EhDatabase 25 and SearchDatabase 2 from the KSP `RoomOpenDelegate` of the 2026-12-11 build, EhDatabase 24 from the pre-cleanup compiled delegate (file hashes recorded as provenance; build outputs are not committed). `--check` requires the derived pairs to match every record and a record for each current version, so a new version fails closed until its generated pair is recorded. All three matched on first derivation. Each `Schema` carries `legacy_identity_hash`; `data.rs` gains one field per descriptor, `fixtures.json` is unchanged, and the compiled Rust replay must emit the same legacy hashes. Older versions' legacy hashes are algorithm-derived; Room itself checks identity only at its current version.
+Not covered: Room itself, reopening a Rust-written database, migrations
+(`../room-migrations`) and device behavior.

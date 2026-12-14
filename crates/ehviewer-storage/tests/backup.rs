@@ -1,4 +1,4 @@
-//! `EhDB.exportDB` over synthetic copies of the current `EhDatabase`.
+//! Export of the library database over synthetic copies of the current `EhDatabase`.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{

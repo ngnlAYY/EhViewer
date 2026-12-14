@@ -1,4 +1,4 @@
-//! The gallery list's query: the original `GalleryListScreen.kt`.
+//! The gallery list's query and action buttons.
 //!
 //! A list shows its query in the search field: an uploader's name quoted
 //! after `uploader:`, a tag wrapped as the search bar writes it, nothing on
@@ -21,53 +21,105 @@
 //! pages, and any other list for a date. Last page loads a toplist's last
 //! page, or the oldest galleries of any other list.
 //!
-//! Nothing is kept between steps: each request carries the facts its step
-//! reads. The query, its text and the list stay on Android; the toplist
+//! Nothing is kept between steps: each action carries the facts its step
+//! reads. The query, its text and the list stay with the caller; the toplist
 //! bounds are `ehviewer_domain::catalog_state`'s.
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::catalog_state::valid_toplist_page;
-use crate::contracts::{ApiEnvelope, RustError};
 
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "galleryList";
-/// The largest request accepted, in CBOR bytes: a toplist's keyword comes
-/// from an address, so it gets the room the catalog gives a text.
-pub const MAX_REQUEST_BYTES: usize = 16 * 1024;
-const INVALID_REQUEST: &str = "Invalid gallery list request";
-/// The list modes `ListUrlBuilder` knows, from the home list to the
-/// toplists.
-const LIST_MODES: std::ops::RangeInclusive<i32> = 0..=6;
-const NORMAL: i32 = 0;
-const UPLOADER: i32 = 1;
-const TAG: i32 = 2;
-const WHATS_HOT: i32 = 3;
-const SUBSCRIPTION: i32 = 5;
-const TOPLIST: i32 = 6;
-/// `EhUtils.NONE`: a query without a category.
+/// A query without a category.
 const NO_CATEGORY: i32 = -1;
-/// `ListUrlBuilder`'s advanced search when it is off.
+/// The advanced search bits when it is off.
 const NO_ADVANCED_SEARCH: i32 = -1;
 
-/// What happened on the list, or to an effect Android ran.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GalleryListAction {
-    /// The list shows a query: its `mode`, `keyword` and `category`.
-    QueryShown,
-    /// The list needs its title: the query's `mode`, `keyword`, `toplist`,
-    /// `category` and `advancedSearch`, and whether the home list is named
-    /// after the app (`appName`).
-    TitleShown,
+/// The list's mode, from the home list to the toplists.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Mode {
+    /// The home list (mode 0).
+    Normal,
+    /// An uploader's galleries (mode 1).
+    Uploader,
+    /// A tag's galleries (mode 2).
+    Tag,
+    /// What's hot (mode 3).
+    WhatsHot,
+    /// An image search (mode 4).
+    ImageSearch,
+    /// The subscriptions (mode 5).
+    Subscription,
+    /// A toplist (mode 6).
+    Toplist,
+}
+
+impl Mode {
+    /// The mode a numeric list code names, `None` outside `0..=6`.
+    #[must_use]
+    pub const fn from_code(code: i32) -> Option<Self> {
+        Some(match code {
+            0 => Self::Normal,
+            1 => Self::Uploader,
+            2 => Self::Tag,
+            3 => Self::WhatsHot,
+            4 => Self::ImageSearch,
+            5 => Self::Subscription,
+            6 => Self::Toplist,
+            _ => return None,
+        })
+    }
+}
+
+/// A query's keyword: a missing keyword and an empty one differ.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Keyword {
+    /// An empty keyword.
+    Empty,
+    /// A keyword with text; a toplist's text is the toplist's number.
+    Text(String),
+}
+
+/// What the title is chosen from.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Title {
+    /// The query's mode.
+    pub mode: Mode,
+    /// The query's keyword, `None` when it has none.
+    pub keyword: Option<Keyword>,
+    /// The query's category bits.
+    pub category: i32,
+    /// The query's advanced search bits.
+    pub advanced_search: i32,
+    /// Whether the home list is named after the app.
+    pub app_name: bool,
+}
+
+/// What happened on the list, or to an effect the caller ran.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// The list shows a query.
+    QueryShown {
+        /// The query's mode.
+        mode: Mode,
+        /// The query's keyword, `None` when it has none.
+        keyword: Option<Keyword>,
+        /// The query's category bits.
+        category: i32,
+    },
+    /// The list needs its title.
+    TitleShown(Title),
     /// A toplist was picked in the side sheet.
     ToplistPicked,
     /// A search was applied on a list in `mode`.
-    SearchApplied,
+    SearchApplied {
+        /// The list's mode.
+        mode: Mode,
+    },
     /// The action buttons are built for a list in `mode`.
-    FabShown,
+    FabShown {
+        /// The list's mode.
+        mode: Mode,
+    },
     /// The shuffle button.
     ShuffleTapped,
     /// The refresh button.
@@ -75,67 +127,33 @@ pub enum GalleryListAction {
     /// The list was pulled down at its start.
     ListPulled,
     /// The go-to button, on a list in `mode`.
-    GoToTapped,
-    /// The page dialog's input was confirmed, with its `page` when it is a
-    /// number.
-    PageEntered,
+    GoToTapped {
+        /// The list's mode.
+        mode: Mode,
+    },
+    /// The page dialog's input was confirmed, with the input as a number
+    /// when it is one.
+    PageEntered {
+        /// The input as a number.
+        page: Option<i32>,
+    },
     /// The page dialog closed on `page`.
-    PageChosen,
+    PageChosen {
+        /// The chosen page.
+        page: i32,
+    },
     /// A date was picked.
     DateChosen,
     /// The last-page button, on a list in `mode`.
-    LastPageTapped,
+    LastPageTapped {
+        /// The list's mode.
+        mode: Mode,
+    },
 }
 
-/// Whether a query has a keyword, and whether it has text: the original
-/// treats a missing keyword and an empty one differently.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ListKeyword {
-    /// An empty keyword.
-    Empty,
-    /// A keyword with text.
-    Text,
-}
-
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GalleryListRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: GalleryListAction,
-    /// The list's mode.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<i32>,
-    /// `queryShown`, `titleShown`: the query's keyword, absent when it has
-    /// none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keyword: Option<ListKeyword>,
-    /// `titleShown` on a toplist with a keyword: the keyword, which names
-    /// the toplist.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub toplist: Option<String>,
-    /// `queryShown`, `titleShown`: the query's category bits.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub category: Option<i32>,
-    /// `titleShown`: the query's advanced search bits.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advanced_search: Option<i32>,
-    /// `titleShown`: whether the home list is named after the app.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub app_name: bool,
-    /// `pageEntered`: the input as a number, when it is one;
-    /// `pageChosen`: the page.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<i32>,
-}
-
-/// What Android runs, in order.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GalleryListEffect {
+/// What the caller runs, in order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
     /// Make the query's category the search's.
     RememberCategory,
     /// Show the keyword in the search field.
@@ -204,10 +222,10 @@ pub enum GalleryListEffect {
     ShuffleRange,
     /// Load from the start.
     ResetRange,
-    /// Ask for a toplist page; report `pageEntered` for each input
-    /// confirmed and `pageChosen` once the dialog closes.
+    /// Ask for a toplist page; report [`Action::PageEntered`] for each input
+    /// confirmed and [`Action::PageChosen`] once the dialog closes.
     AskToplistPage,
-    /// Ask for a date; report `dateChosen` once one is picked.
+    /// Ask for a date; report [`Action::DateChosen`] once one is picked.
     PickDate,
     /// Keep the dialog open and say the input is not a number.
     RejectInvalidNumber,
@@ -225,184 +243,157 @@ pub enum GalleryListEffect {
     JumpToOldest,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GalleryListPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<GalleryListEffect>,
+/// An action the list cannot have produced.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// The page dialog closed on a page that is not one of the toplist's.
+    PageOutOfRange(i32),
 }
 
-/// Runs one V1 request.
-#[must_use]
-pub fn build_envelope(request: &GalleryListRequest) -> ApiEnvelope<GalleryListPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PageOutOfRange(page) => write!(f, "page {page} is not a toplist page"),
+        }
     }
 }
 
-/// Whether `request` carries only the facts its action reads.
-fn carries_only_its_facts(request: &GalleryListRequest) -> bool {
-    use GalleryListAction::{
-        FabShown, GoToTapped, LastPageTapped, PageChosen, PageEntered, QueryShown, SearchApplied,
-        TitleShown,
-    };
-    let action = request.action;
-    let mode_read = matches!(
-        action,
-        QueryShown | TitleShown | SearchApplied | FabShown | GoToTapped | LastPageTapped
-    );
-    let query_read = matches!(action, QueryShown | TitleShown);
-    let toplist_read = action == TitleShown
-        && request.mode == Some(TOPLIST)
-        && request.keyword == Some(ListKeyword::Text);
-    request
-        .mode
-        .map_or(!mode_read, |mode| mode_read && LIST_MODES.contains(&mode))
-        && (query_read || request.keyword.is_none())
-        && request.category.is_some() == query_read
-        && request.advanced_search.is_some() == (action == TitleShown)
-        && (action == TitleShown || !request.app_name)
-        && request.toplist.is_some() == toplist_read
-        && (matches!(action, PageEntered | PageChosen) || request.page.is_none())
-}
+impl std::error::Error for Error {}
 
-fn plan(request: &GalleryListRequest) -> Option<GalleryListPlan> {
-    use GalleryListAction as Action;
-    use GalleryListEffect::{
+/// The effects to run for one action, in order.
+///
+/// # Errors
+///
+/// [`Error::PageOutOfRange`] when the page dialog closes on a page that is
+/// not one of the toplist's.
+pub fn update(action: &Action) -> Result<Vec<Effect>, Error> {
+    use Effect::{
         AcceptPage, AskToplistPage, CloseSheet, GoToToplistPage, JumpToLastToplistPage,
         JumpToOldest, LoadToplist, PickDate, RefreshList, RejectInvalidNumber, RejectOutOfRange,
         RememberToplist, ResetRange, SeekDate, ShowFab, ShuffleRange,
     };
-    if request.version != API_VERSION || !carries_only_its_facts(request) {
-        return None;
-    }
-    let effects = match request.action {
-        Action::QueryShown => query_shown(request)?,
-        Action::TitleShown => vec![title(request)?],
-        Action::SearchApplied => search_applied(request.mode?),
-        Action::FabShown => fab_shown(request.mode?),
-        Action::ToplistPicked => {
-            vec![
-                RememberToplist,
-                LoadToplist,
-                RefreshList,
-                ShowFab,
-                CloseSheet,
-            ]
-        }
+    Ok(match action {
+        Action::QueryShown {
+            mode,
+            keyword,
+            category,
+        } => query_shown(*mode, keyword.as_ref(), *category),
+        Action::TitleShown(title) => vec![title_effect(title)],
+        Action::SearchApplied { mode } => search_applied(*mode),
+        Action::FabShown { mode } => fab_shown(*mode),
+        Action::ToplistPicked => vec![
+            RememberToplist,
+            LoadToplist,
+            RefreshList,
+            ShowFab,
+            CloseSheet,
+        ],
         Action::ShuffleTapped => vec![ShuffleRange, RefreshList],
         Action::RefreshTapped | Action::ListPulled => vec![ResetRange, RefreshList],
-        Action::GoToTapped if request.mode? == TOPLIST => vec![AskToplistPage],
-        Action::GoToTapped => vec![PickDate],
-        Action::PageEntered => match request.page {
+        Action::GoToTapped {
+            mode: Mode::Toplist,
+        } => vec![AskToplistPage],
+        Action::GoToTapped { .. } => vec![PickDate],
+        Action::PageEntered { page } => match page {
             None => vec![RejectInvalidNumber],
-            Some(page) if !valid_toplist_page(page) => vec![RejectOutOfRange],
+            Some(page) if !valid_toplist_page(*page) => vec![RejectOutOfRange],
             Some(_) => vec![AcceptPage],
         },
-        Action::PageChosen if valid_toplist_page(request.page?) => {
+        Action::PageChosen { page } if valid_toplist_page(*page) => {
             vec![GoToToplistPage, RefreshList]
         }
-        Action::PageChosen => return None,
+        Action::PageChosen { page } => return Err(Error::PageOutOfRange(*page)),
         Action::DateChosen => vec![SeekDate, RefreshList],
-        Action::LastPageTapped if request.mode? == TOPLIST => {
-            vec![JumpToLastToplistPage, RefreshList]
-        }
-        Action::LastPageTapped => vec![JumpToOldest, RefreshList],
-    };
-    Some(GalleryListPlan { effects })
+        Action::LastPageTapped {
+            mode: Mode::Toplist,
+        } => vec![JumpToLastToplistPage, RefreshList],
+        Action::LastPageTapped { .. } => vec![JumpToOldest, RefreshList],
+    })
 }
 
 /// The search field's text, after the category when the query has one.
-fn query_shown(request: &GalleryListRequest) -> Option<Vec<GalleryListEffect>> {
-    use GalleryListEffect::{
+fn query_shown(mode: Mode, keyword: Option<&Keyword>, category: i32) -> Vec<Effect> {
+    use Effect::{
         ClearSearchField, RememberCategory, ShowKeyword, ShowTagKeyword, ShowUploaderKeyword,
     };
     let mut effects = Vec::with_capacity(2);
-    if request.category? != NO_CATEGORY {
+    if category != NO_CATEGORY {
         effects.push(RememberCategory);
     }
-    effects.push(match (request.keyword, request.mode?) {
-        (None, _) | (Some(_), TOPLIST) => ClearSearchField,
-        (Some(_), UPLOADER) => ShowUploaderKeyword,
-        (Some(_), TAG) => ShowTagKeyword,
+    effects.push(match (keyword, mode) {
+        (None, _) | (Some(_), Mode::Toplist) => ClearSearchField,
+        (Some(_), Mode::Uploader) => ShowUploaderKeyword,
+        (Some(_), Mode::Tag) => ShowTagKeyword,
         (Some(_), _) => ShowKeyword,
     });
-    Some(effects)
+    effects
 }
 
-/// The list's title, in the original's order of checks.
-fn title(request: &GalleryListRequest) -> Option<GalleryListEffect> {
-    use GalleryListEffect::{
+/// The list's title, checked in this order.
+fn title_effect(title: &Title) -> Effect {
+    use Effect::{
         NoTitle, TitleAllTime, TitleAppName, TitleCategory, TitleHomepage, TitleKeyword,
         TitlePastMonth, TitlePastYear, TitleSubscription, TitleTag, TitleUploader, TitleWhatsHot,
         TitleYesterday,
     };
-    let mode = request.mode?;
-    let category = request.category?;
-    if mode == WHATS_HOT {
-        return Some(TitleWhatsHot);
+    if title.mode == Mode::WhatsHot {
+        return TitleWhatsHot;
     }
-    if request.keyword == Some(ListKeyword::Text) {
-        return Some(match mode {
-            TOPLIST => match request.toplist.as_deref()? {
+    if let Some(Keyword::Text(text)) = &title.keyword {
+        return match title.mode {
+            Mode::Toplist => match text.as_str() {
                 "11" => TitleAllTime,
                 "12" => TitlePastYear,
                 "13" => TitlePastMonth,
                 "15" => TitleYesterday,
                 _ => NoTitle,
             },
-            TAG => TitleTag,
-            UPLOADER => TitleUploader,
+            Mode::Tag => TitleTag,
+            Mode::Uploader => TitleUploader,
             _ => TitleKeyword,
-        });
+        };
     }
-    if category == NO_CATEGORY && request.advanced_search? == NO_ADVANCED_SEARCH {
-        return Some(match mode {
-            NORMAL if request.app_name => TitleAppName,
-            NORMAL => TitleHomepage,
-            SUBSCRIPTION => TitleSubscription,
+    if title.category == NO_CATEGORY && title.advanced_search == NO_ADVANCED_SEARCH {
+        return match title.mode {
+            Mode::Normal if title.app_name => TitleAppName,
+            Mode::Normal => TitleHomepage,
+            Mode::Subscription => TitleSubscription,
             _ => NoTitle,
-        });
+        };
     }
-    Some(if category.count_ones() == 1 {
+    if title.category.count_ones() == 1 {
         TitleCategory
     } else {
         NoTitle
-    })
+    }
 }
 
 /// A search from a list in `mode`.
-fn search_applied(mode: i32) -> Vec<GalleryListEffect> {
-    use GalleryListEffect::{
+fn search_applied(mode: Mode) -> Vec<Effect> {
+    use Effect::{
         AwaitSearchBarClosed, NewQuery, NewSubscriptionQuery, OpenList, RefreshList, ReplaceQuery,
     };
-    let query = if mode == SUBSCRIPTION {
+    let query = if mode == Mode::Subscription {
         NewSubscriptionQuery
     } else {
         NewQuery
     };
-    if matches!(mode, TOPLIST | WHATS_HOT) {
+    if matches!(mode, Mode::Toplist | Mode::WhatsHot) {
         vec![query, AwaitSearchBarClosed, OpenList]
     } else {
         vec![query, ReplaceQuery, RefreshList]
     }
 }
 
-/// The action buttons of a list in `mode`, in the original's order.
-fn fab_shown(mode: i32) -> Vec<GalleryListEffect> {
-    use GalleryListEffect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
+/// The action buttons of a list in `mode`.
+fn fab_shown(mode: Mode) -> Vec<Effect> {
+    use Effect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
     let mut effects = Vec::with_capacity(4);
-    if matches!(mode, NORMAL | UPLOADER | TAG) {
+    if matches!(mode, Mode::Normal | Mode::Uploader | Mode::Tag) {
         effects.push(OfferShuffle);
     }
     effects.push(OfferRefresh);
-    if mode != WHATS_HOT {
+    if mode != Mode::WhatsHot {
         effects.extend([OfferGoTo, OfferLastPage]);
     }
     effects

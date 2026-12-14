@@ -1,28 +1,12 @@
-//! The defaults the application's HTTP client gives every exchange
-//! ([ADR 0011]). `ktor/Common.kt` set them with Ktor's `DefaultRequest`, a
-//! `UserAgent` plugin and `HttpTimeout`:
+//! The defaults the application's HTTP client gives every exchange:
 //! - Request headers: Chrome's `Accept` unless the request has one,
 //!   `Accept-Language`, and the Chrome `User-Agent` for the installed
-//!   `WebView`'s major version (the desktop one when "Desktop site" is on).
-//! - The `User-Agent` `WebView` itself sends: always the mobile one, which
-//!   Cloudflare accepts.
+//!   Chrome's major version (the desktop one when "Desktop site" is on).
 //! - Timeouts: 10 s for a whole exchange and none for connecting or reading. A
 //!   speed-tracked transfer has none at all; its own watchdogs time it out.
 //!
-//! Android applies the header edits in the order given, in the request
-//! pipeline's `Before` phase, where `DefaultRequest` ran.
-//!
-//! [ADR 0011]: ../../../../docs/adr/0011-rust-decides-http.md
-
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "httpDefaults";
-/// The largest request accepted, in CBOR bytes.
-pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
+//! The transport applies the header edits in the order given, before any
+//! header the request itself sets later.
 
 /// Chrome's `Accept` for a navigation.
 pub const ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
@@ -45,36 +29,32 @@ const ACCEPT_HEADER: &str = "Accept";
 const ACCEPT_LANGUAGE_HEADER: &str = "Accept-Language";
 const USER_AGENT_HEADER: &str = "User-Agent";
 
-/// Ktor's `HttpTimeoutConfig` values; `None` is `INFINITE_TIMEOUT_MS`.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Timeout values in milliseconds; `None` means no timeout.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Timeouts {
-    /// `requestTimeoutMillis`: the whole exchange.
+    /// The whole exchange.
     pub request_millis: Option<u64>,
-    /// `connectTimeoutMillis`.
+    /// Establishing the connection.
     pub connect_millis: Option<u64>,
-    /// `socketTimeoutMillis`: the longest wait for data.
+    /// The longest wait for data.
     pub socket_millis: Option<u64>,
 }
 
-/// How a [`HeaderEdit`] changes Ktor's `HeadersBuilder`.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// How a [`HeaderEdit`] changes a request's header list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HeaderOp {
-    /// `appendAll(name, values)`: after the values the request already has
+    /// Add the values: after the values the request already has
     /// under the name, or as a new name at the end.
     Append,
-    /// `remove(name)`, then `appendAll(name, values)`: the name moves to the
-    /// end.
+    /// Remove the name, then add the values: the name moves to the end.
     Replace,
-    /// `set(name, value)` with the one value: in place of the values the
+    /// Set the one value: in place of the values the
     /// request has under the name, or as a new name at the end.
     Set,
 }
 
 /// One change to a request's headers.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeaderEdit {
     /// How to apply it.
     pub op: HeaderOp,
@@ -94,20 +74,17 @@ impl HeaderEdit {
     }
 }
 
-/// `substringBefore('.')` of the `WebView` package's `versionName`.
+/// The major version: the text of `chrome_version` before its first dot.
 #[must_use]
-pub fn chrome_major(web_view_version: &str) -> &str {
-    web_view_version
-        .split('.')
-        .next()
-        .unwrap_or(web_view_version)
+pub fn chrome_major(chrome_version: &str) -> &str {
+    chrome_version.split('.').next().unwrap_or(chrome_version)
 }
 
-/// The Chrome `User-Agent` for the `WebView` version: Android's, or Linux
+/// The Chrome `User-Agent` for the Chrome version: the mobile one, or Linux
 /// desktop's when the "Desktop site" setting is on.
 #[must_use]
-pub fn user_agent(web_view_version: &str, desktop_site: bool) -> String {
-    let major = chrome_major(web_view_version);
+pub fn user_agent(chrome_version: &str, desktop_site: bool) -> String {
+    let major = chrome_major(chrome_version);
     if desktop_site {
         format!(
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
@@ -119,18 +96,17 @@ pub fn user_agent(web_view_version: &str, desktop_site: bool) -> String {
     }
 }
 
-/// The edits `DefaultRequest` and then the `UserAgent` plugin made to a
-/// request's headers, in order, given whether the request has an `Accept`
-/// header and its `Accept-Language` values.
+/// The edits that give a request its default headers, in order, given
+/// whether the request has an `Accept` header and its `Accept-Language`
+/// values.
 ///
-/// `DefaultRequest` added `Accept` only when the name was absent and
-/// appended `Accept-Language`. When the request had `Accept-Language`, its
-/// KTOR-6946 step kept the request's values first, moved the name to the end
-/// and added the default only if it was missing. `userAgent()` sets the
-/// header.
+/// `Accept` is added only when absent. `Accept-Language` is appended when the
+/// request has none; otherwise the request's values stay first, the name moves
+/// to the end and the default is added only if missing. The `User-Agent` is
+/// always set.
 #[must_use]
 pub fn request_edits(
-    web_view_version: &str,
+    chrome_version: &str,
     desktop_site: bool,
     has_accept: bool,
     accept_language: Option<&[String]>,
@@ -160,99 +136,9 @@ pub fn request_edits(
     edits.push(HeaderEdit::new(
         HeaderOp::Set,
         USER_AGENT_HEADER,
-        vec![user_agent(web_view_version, desktop_site)],
+        vec![user_agent(chrome_version, desktop_site)],
     ));
     edits
-}
-
-/// The V1 operations.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HttpDefaultsKind {
-    /// [`request_edits`]: needs `webViewVersion`.
-    Request,
-    /// The `User-Agent` `WebView` sends: needs `webViewVersion`.
-    WebView,
-    /// [`CLIENT_TIMEOUTS`].
-    Client,
-    /// [`TRANSFER_TIMEOUTS`].
-    Transfer,
-}
-
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HttpDefaultsRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// The operation.
-    pub kind: HttpDefaultsKind,
-    /// The `WebView` package's `versionName`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub web_view_version: Option<String>,
-    /// The "Desktop site" setting.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub desktop_site: bool,
-    /// Whether the request has an `Accept` header.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub has_accept: bool,
-    /// The request's `Accept-Language` values, when it has the header.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub accept_language: Option<Vec<String>>,
-}
-
-/// A V1 result; the fields the operation does not produce are empty.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HttpDefaultsPlan {
-    /// The operation, echoed.
-    pub kind: HttpDefaultsKind,
-    /// `request`: the header edits, in order.
-    pub edits: Vec<HeaderEdit>,
-    /// `webView`: the `User-Agent`.
-    pub user_agent: Option<String>,
-    /// `client` and `transfer`: the timeouts.
-    pub timeouts: Option<Timeouts>,
-}
-
-/// Runs one V1 request.
-#[must_use]
-pub fn build_envelope(request: &HttpDefaultsRequest) -> ApiEnvelope<HttpDefaultsPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("Invalid HTTP defaults request".to_owned()),
-        ),
-    }
-}
-
-fn plan(request: &HttpDefaultsRequest) -> Option<HttpDefaultsPlan> {
-    if request.version != API_VERSION {
-        return None;
-    }
-    let mut plan = HttpDefaultsPlan {
-        kind: request.kind,
-        edits: Vec::new(),
-        user_agent: None,
-        timeouts: None,
-    };
-    let web_view_version = request.web_view_version.as_deref();
-    match request.kind {
-        HttpDefaultsKind::Request => {
-            plan.edits = request_edits(
-                web_view_version?,
-                request.desktop_site,
-                request.has_accept,
-                request.accept_language.as_deref(),
-            );
-        }
-        HttpDefaultsKind::WebView => plan.user_agent = Some(user_agent(web_view_version?, false)),
-        HttpDefaultsKind::Client => plan.timeouts = Some(CLIENT_TIMEOUTS),
-        HttpDefaultsKind::Transfer => plan.timeouts = Some(TRANSFER_TIMEOUTS),
-    }
-    Some(plan)
 }
 
 #[cfg(test)]

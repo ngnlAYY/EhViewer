@@ -22,7 +22,7 @@ impl eframe::App for Shell {
 /// Returns an eframe error if window creation, graphics initialization, or the
 /// event loop fails. Android also rejects any repeated invocation in one process
 /// (including after a failed first invocation), because eframe caches its event
-/// loop/handler. Restart the prototype process to retry; no Kotlin fallback.
+/// loop/handler. Restart the prototype process to retry.
 pub fn run(options: eframe::NativeOptions) -> eframe::Result {
     #[cfg(target_os = "android")]
     let (options, bridge) = {

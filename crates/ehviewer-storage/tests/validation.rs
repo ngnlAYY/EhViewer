@@ -1,4 +1,4 @@
-//! Room's `checkIdentity` adoption of current copies without `room_master_table`.
+//! Adoption of current copies without `room_master_table`.
 
 use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::{
@@ -144,7 +144,7 @@ fn a_master_table_without_its_row_is_refused_and_older_copies_migrate() {
         OpenError::Inspection(inspection::Error::MissingIdentity)
     );
     assert_eq!(identity(&empty), None);
-    // Room checks no identity before migrating and writes the current one after.
+    // No identity is checked before migrating; the current one is written after.
     let older = copy(Database::Eh, 24, "");
     drop(
         writer::open(
@@ -182,7 +182,7 @@ fn unreadable_schemas_fail_adoption_as_unreadable() {
 
 #[test]
 fn a_busy_adoption_fails_after_the_busy_timeout() {
-    // The framework's metadata is current, so only Room's adoption needs the lock.
+    // The framework's metadata is current, so only the adoption needs the lock.
     let path = copy(
         Database::Search,
         2,

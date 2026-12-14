@@ -13,14 +13,6 @@ fn snapshot(
         has_directory,
     }
 }
-fn request(entries: Vec<Snapshot>) -> Request {
-    Request {
-        version: 1,
-        phase: Phase::Observe,
-        entries,
-        observations: Vec::new(),
-    }
-}
 fn comic(penciller: Option<Vec<String>>) -> ComicFacts {
     ComicFacts {
         pages: -7,
@@ -28,20 +20,16 @@ fn comic(penciller: Option<Vec<String>>) -> ComicFacts {
         penciller,
     }
 }
-fn plan(request: &Request) -> Plan {
-    build_envelope(request).payload.unwrap()
-}
-fn rejected(request: &Request) {
-    let envelope = build_envelope(request);
-    assert!(envelope.payload.is_none());
-    assert_eq!(
-        envelope.error,
-        Some(RustError::Error("Invalid download metadata input".into()))
-    );
+fn observation(index: usize, comic: Option<ComicFacts>, spider_pages: Option<i32>) -> Observation {
+    Observation {
+        index,
+        comic,
+        spider_pages,
+    }
 }
 
-/// Frozen legacy readMetadataFromLocal branches, never used by production.
-fn legacy(entry: &Snapshot, fact: &Observation) -> Option<Patch> {
+/// Reference branches for one row, written independently of the production code.
+fn reference(entry: &Snapshot, fact: &Observation) -> Option<Patch> {
     if !entry.has_directory || !(entry.pages == 0 || entry.tags_missing || entry.artists_missing) {
         return None;
     }
@@ -84,14 +72,14 @@ fn legacy(entry: &Snapshot, fact: &Observation) -> Option<Patch> {
 }
 
 #[test]
-fn all_missing_field_combinations_match_frozen_legacy_including_negative_pages() {
+fn all_missing_field_combinations_match_reference_including_negative_pages() {
     for pages in [i32::MIN, -1, 0, 9, i32::MAX] {
         for tags_missing in [false, true] {
             for artists_missing in [false, true] {
                 for has_directory in [false, true] {
                     let entry = snapshot(pages, tags_missing, artists_missing, has_directory);
-                    let mut req = request(vec![entry.clone()]);
-                    let reads = plan(&req).reads;
+                    let entries = [entry.clone()];
+                    let reads = plan_reads(&entries);
                     let expected_read =
                         has_directory && (pages == 0 || tags_missing || artists_missing);
                     assert_eq!(reads.len(), usize::from(expected_read));
@@ -113,16 +101,10 @@ fn all_missing_field_combinations_match_frozen_legacy_including_negative_pages()
                         for tags in [None, Some(Vec::new()), Some(vec!["group:g".into()])] {
                             let mut comic = comic(penciller.clone());
                             comic.simple_tags = tags;
-                            let fact = Observation {
-                                index: 0,
-                                comic: Some(comic),
-                                spider_pages: None,
-                            };
-                            req.phase = Phase::Patch;
-                            req.observations = vec![fact.clone()];
+                            let fact = observation(0, Some(comic), None);
                             assert_eq!(
-                                plan(&req).patches,
-                                legacy(&entry, &fact).into_iter().collect::<Vec<_>>()
+                                plan_patches(&entries, std::slice::from_ref(&fact)).unwrap(),
+                                reference(&entry, &fact).into_iter().collect::<Vec<_>>()
                             );
                         }
                     }
@@ -130,15 +112,10 @@ fn all_missing_field_combinations_match_frozen_legacy_including_negative_pages()
                         if pages != 0 && spider_pages.is_some() {
                             continue;
                         }
-                        let fact = Observation {
-                            index: 0,
-                            comic: None,
-                            spider_pages,
-                        };
-                        req.observations = vec![fact.clone()];
+                        let fact = observation(0, None, spider_pages);
                         assert_eq!(
-                            plan(&req).patches,
-                            legacy(&entry, &fact).into_iter().collect::<Vec<_>>()
+                            plan_patches(&entries, std::slice::from_ref(&fact)).unwrap(),
+                            reference(&entry, &fact).into_iter().collect::<Vec<_>>()
                         );
                     }
                 }
@@ -147,20 +124,19 @@ fn all_missing_field_combinations_match_frozen_legacy_including_negative_pages()
     }
 }
 #[test]
-fn existing_comic_info_codec_supplies_tags_and_duplicate_artists_without_new_projection() {
+fn comic_info_decoder_supplies_tags_and_duplicate_artists_without_new_projection() {
     let decoded = crate::comic_info::decode_xml(b"<ComicInfo><Writer>g</Writer><Penciller>a, a</Penciller><PageCount>3</PageCount></ComicInfo>").unwrap();
-    let mut req = request(vec![snapshot(0, true, true, true)]);
-    req.phase = Phase::Patch;
-    req.observations = vec![Observation {
-        index: 0,
-        comic: Some(ComicFacts {
+    let entries = [snapshot(0, true, true, true)];
+    let observations = [observation(
+        0,
+        Some(ComicFacts {
             pages: decoded.page_count,
             simple_tags: decoded.simple_tags,
             penciller: decoded.penciller,
         }),
-        spider_pages: None,
-    }];
-    let patch = plan(&req).patches.remove(0);
+        None,
+    )];
+    let patch = plan_patches(&entries, &observations).unwrap().remove(0);
     assert_eq!(
         patch.simple_tags,
         Some(vec!["g".into(), "a".into(), "a".into()])
@@ -168,15 +144,15 @@ fn existing_comic_info_codec_supplies_tags_and_duplicate_artists_without_new_pro
     assert_eq!(patch.artists, Some(vec!["a".into(), "a".into()]));
 }
 #[test]
-fn incomplete_complete_absent_directory_and_noop_observations_remain_stable() {
-    let mut req = request(vec![
+fn incomplete_complete_absent_directory_and_noop_observations_are_stable() {
+    let entries = [
         snapshot(2, false, false, true),
         snapshot(0, true, true, false),
         snapshot(2, false, true, true),
         snapshot(0, false, false, true),
-    ]);
+    ];
     assert_eq!(
-        plan(&req).reads,
+        plan_reads(&entries),
         vec![
             ReadPlan {
                 index: 2,
@@ -188,184 +164,98 @@ fn incomplete_complete_absent_directory_and_noop_observations_remain_stable() {
             }
         ]
     );
-    req.phase = Phase::Patch;
-    req.observations = vec![
-        Observation {
-            index: 2,
-            comic: Some(comic(None)),
-            spider_pages: None,
-        },
-        Observation {
-            index: 3,
-            comic: None,
-            spider_pages: None,
-        },
+    let observations = [
+        observation(2, Some(comic(None)), None),
+        observation(3, None, None),
     ];
-    assert!(plan(&req).patches.is_empty());
-    assert_eq!(
-        plan(&request(Vec::new())),
-        Plan {
-            reads: Vec::new(),
-            patches: Vec::new()
-        }
-    );
-    req.entries.clear();
-    req.observations.clear();
-    assert_eq!(
-        plan(&req),
-        Plan {
-            reads: Vec::new(),
-            patches: Vec::new()
-        }
-    );
+    assert!(plan_patches(&entries, &observations).unwrap().is_empty());
+    assert!(plan_reads(&[]).is_empty());
+    assert!(plan_patches(&[], &[]).unwrap().is_empty());
 }
 #[test]
-fn malformed_version_counts_indices_and_priorities_are_closed_and_redacted() {
-    let base = request(vec![snapshot(0, true, true, true)]);
-    let mut wrong = base.clone();
-    wrong.version = 2;
-    rejected(&wrong);
-    wrong = base.clone();
-    wrong.entries = vec![base.entries[0].clone(); MAX_ROWS + 1];
-    rejected(&wrong);
-    wrong = base.clone();
-    wrong.observations = vec![Observation {
-        index: 0,
-        comic: None,
-        spider_pages: None,
-    }];
-    rejected(&wrong);
-    wrong = base.clone();
-    wrong.phase = Phase::Patch;
-    rejected(&wrong);
-    let fact = Observation {
-        index: 0,
-        comic: Some(comic(Some(vec!["secret".into()]))),
-        spider_pages: Some(9),
+fn mismatched_counts_indices_and_priorities_are_rejected() {
+    let entries = [snapshot(0, true, true, true)];
+    let rejected = |entries: &[Snapshot], observations: &[Observation]| {
+        assert_eq!(plan_patches(entries, observations), Err(InvalidInput));
     };
-    wrong.observations = vec![fact.clone()];
-    rejected(&wrong);
-    wrong.observations = vec![Observation {
-        index: 100,
-        comic: None,
-        spider_pages: None,
-    }];
-    rejected(&wrong);
-    wrong.observations = vec![
-        Observation {
-            index: 0,
-            comic: None,
-            spider_pages: None
-        };
-        2
-    ];
-    rejected(&wrong);
-    wrong.entries[0].pages = 2;
-    wrong.observations = vec![Observation {
-        index: 0,
-        comic: None,
-        spider_pages: Some(9),
-    }];
-    rejected(&wrong);
-    assert!(serde_cbor::from_slice::<Request>(&[0xff]).is_err());
-    assert!(
-        serde_json::from_str::<Request>(
-            r#"{"version":1,"phase":"secret-token","entries":[],"observations":[]}"#
-        )
-        .is_err()
+    rejected(&entries, &[]);
+    rejected(
+        &entries,
+        &[observation(
+            0,
+            Some(comic(Some(vec!["secret".into()]))),
+            Some(9),
+        )],
+    );
+    rejected(&entries, &[observation(100, None, None)]);
+    rejected(
+        &entries,
+        &[observation(0, None, None), observation(0, None, None)],
+    );
+    rejected(
+        &[snapshot(2, true, true, true)],
+        &[observation(0, None, Some(9))],
     );
 }
 #[test]
-fn text_and_string_budgets_have_exact_inclusive_limits() {
-    let mut req = request(vec![snapshot(0, true, true, true); MAX_ROWS]);
-    assert_eq!(plan(&req).reads.len(), MAX_ROWS);
-    req.entries.truncate(1);
-    req.phase = Phase::Patch;
-    req.observations = vec![Observation {
-        index: 0,
-        comic: Some(ComicFacts {
-            pages: 0,
-            simple_tags: Some(vec!["é".repeat(MAX_TEXT_BYTES / 2)]),
-            penciller: None,
-        }),
-        spider_pages: None,
-    }];
-    assert_eq!(plan(&req).patches.len(), 1);
-    req.observations[0]
-        .comic
-        .as_mut()
-        .unwrap()
-        .simple_tags
-        .as_mut()
-        .unwrap()[0]
-        .push('x');
-    rejected(&req);
-    req.observations[0].comic.as_mut().unwrap().simple_tags =
-        Some(vec![String::new(); MAX_STRINGS]);
-    assert_eq!(plan(&req).patches.len(), 1);
-    req.observations[0].comic.as_mut().unwrap().penciller = Some(vec![String::new()]);
-    rejected(&req);
-}
-
-fn golden_requests() -> Vec<(&'static str, Request)> {
-    let observe = request(vec![
+fn mixed_batch_reads_and_patches_only_changed_rows() {
+    let entries = [
         snapshot(3, false, false, true),
         snapshot(0, false, false, true),
         snapshot(9, true, true, true),
         snapshot(4, false, true, true),
         snapshot(0, true, true, false),
-    ]);
-    let mut patch = observe.clone();
-    patch.phase = Phase::Patch;
-    patch.observations = vec![
-        Observation {
-            index: 1,
-            comic: None,
-            spider_pages: Some(6),
-        },
-        Observation {
-            index: 2,
-            comic: Some(comic(Some(vec!["a".into(), "a".into()]))),
-            spider_pages: None,
-        },
-        Observation {
-            index: 3,
-            comic: Some(comic(None)),
-            spider_pages: None,
-        },
     ];
-    let mut noop = patch.clone();
-    noop.observations.iter_mut().for_each(|fact| {
-        fact.comic = None;
-        fact.spider_pages = None;
-    });
-    vec![("observe", observe), ("patch", patch), ("noop", noop)]
-}
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut result, byte| {
-        write!(result, "{byte:02x}").unwrap();
-        result
-    })
-}
-#[test]
-fn shared_exact_cbor_requests_and_envelopes() {
-    for (name, request) in golden_requests() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("test_data");
-        let request_hex = std::fs::read_to_string(
-            root.join(format!("download_metadata_{name}_request.cbor.hex")),
-        )
-        .unwrap();
-        let response_hex = std::fs::read_to_string(
-            root.join(format!("download_metadata_{name}_response.cbor.hex")),
-        )
-        .unwrap();
-        let bytes = serde_cbor::to_vec(&request).unwrap();
-        assert_eq!(hex(&bytes), request_hex.trim());
-        assert_eq!(serde_cbor::from_slice::<Request>(&bytes).unwrap(), request);
-        assert_eq!(
-            hex(&serde_cbor::to_vec(&build_envelope(&request)).unwrap()),
-            response_hex.trim()
-        );
-    }
+    let reads = plan_reads(&entries);
+    assert_eq!(
+        reads,
+        vec![
+            ReadPlan {
+                index: 1,
+                spider_if_comic_missing: true
+            },
+            ReadPlan {
+                index: 2,
+                spider_if_comic_missing: false
+            },
+            ReadPlan {
+                index: 3,
+                spider_if_comic_missing: false
+            },
+        ]
+    );
+    let observations = [
+        observation(1, None, Some(6)),
+        observation(2, Some(comic(Some(vec!["a".into(), "a".into()]))), None),
+        observation(3, Some(comic(None)), None),
+    ];
+    assert_eq!(
+        plan_patches(&entries, &observations).unwrap(),
+        vec![
+            Patch {
+                index: 1,
+                pages: Some(6),
+                update_tags: false,
+                simple_tags: None,
+                artists: None,
+                persist_gallery: true,
+                persist_artists: false,
+            },
+            Patch {
+                index: 2,
+                pages: Some(-7),
+                update_tags: true,
+                simple_tags: Some(vec!["group:g".into(), "artist:a".into()]),
+                artists: Some(vec!["a".into(), "a".into()]),
+                persist_gallery: true,
+                persist_artists: true,
+            },
+        ]
+    );
+    let empty = [
+        observation(1, None, None),
+        observation(2, None, None),
+        observation(3, None, None),
+    ];
+    assert!(plan_patches(&entries, &empty).unwrap().is_empty());
 }

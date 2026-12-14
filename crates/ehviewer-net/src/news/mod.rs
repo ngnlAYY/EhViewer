@@ -1,25 +1,11 @@
 //! News-page event-pane response parsing.
 //!
-//! This module owns only the remote `#eventpane` HTML grammar. Android retains
-//! HTTP, cookies, daily scheduling, notification display, and request-only calls.
+//! This module owns only the remote `#eventpane` HTML grammar.
 
-use ehviewer_domain::contracts::{ApiEnvelope, NewsPage, RustError};
+use ehviewer_domain::contracts::NewsPage;
 use tl::{Parser, ParserOptions, VDom};
 
-/// Current News event-pane bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "news";
-
-/// Parses News HTML into a versioned success or typed-error envelope.
-#[must_use]
-pub fn parse_envelope(html: &str) -> ApiEnvelope<NewsPage> {
-    match parse(html) {
-        Ok(page) => ApiEnvelope::ok(API_VERSION, MODULE, page),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
+use crate::Error;
 
 /// Parses the optional event pane from one News response.
 ///
@@ -28,15 +14,15 @@ pub fn parse_envelope(html: &str) -> ApiEnvelope<NewsPage> {
 ///
 /// # Errors
 ///
-/// Returns [`RustError::IpBanned`] with a fixed, body-free message when the
-/// response is not HTML, and [`RustError::Error`] when the HTML parser rejects
+/// Returns [`Error::IpBanned`] with a fixed, body-free message when the
+/// response is not HTML, and [`Error::Failed`] when the HTML parser rejects
 /// an unsupported input size. No response content is copied into diagnostics.
-pub fn parse(html: &str) -> Result<NewsPage, RustError> {
+pub fn parse(html: &str) -> Result<NewsPage, Error> {
     let Ok(dom) = tl::parse(html, ParserOptions::default().track_ids()) else {
-        return Err(RustError::Error("news response HTML is invalid".to_owned()));
+        return Err(Error::failed("news response HTML is invalid"));
     };
     if dom.version().is_none() {
-        return Err(RustError::IpBanned("news response is not HTML".to_owned()));
+        return Err(Error::IpBanned("news response is not HTML".to_owned()));
     }
 
     Ok(NewsPage {
@@ -53,17 +39,12 @@ pub(crate) fn event_html(dom: &VDom<'_>, parser: &Parser<'_>) -> Option<String> 
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{ApiEnvelope, NewsPage, RustError};
+    use ehviewer_domain::contracts::NewsPage;
 
-    use super::{API_VERSION, MODULE, parse, parse_envelope};
-    use crate::test_support::to_hex;
+    use super::parse;
+    use crate::Error;
 
     const NEWS_PAGE: &str = include_str!("../../test_data/news.html");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c65646e657773677061796c6f6164a1696576656e744874",
-        "6d6c78233c7374726f6e673e4576656e742026616d703b207265776172643c2f7374726f6e673e",
-        "656572726f72f6",
-    );
 
     #[test]
     fn parses_nested_event_markup_from_the_offline_fixture() {
@@ -92,36 +73,11 @@ mod tests {
     #[test]
     fn rejects_non_html_without_copying_the_response_into_the_error() {
         let secret_body = "session=secret-news-body";
+        let error = parse(secret_body).unwrap_err();
         assert_eq!(
-            parse(secret_body),
-            Err(RustError::IpBanned("news response is not HTML".to_owned()))
+            error,
+            Error::IpBanned("news response is not HTML".to_owned())
         );
-
-        let failure = parse_envelope(secret_body);
-        assert_eq!(failure.version, API_VERSION);
-        assert_eq!(failure.module, MODULE);
-        assert_eq!(
-            failure.error,
-            Some(RustError::IpBanned("news response is not HTML".to_owned()))
-        );
-        let error = failure
-            .error
-            .as_ref()
-            .expect("failure envelope should contain an error");
         assert!(!error.to_string().contains(secret_body));
-    }
-
-    #[test]
-    fn wraps_success_and_matches_the_android_cbor_golden_fixture() {
-        let envelope = parse_envelope(NEWS_PAGE);
-        assert!(envelope.is_ok());
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-
-        let encoded = serde_cbor::to_vec(&envelope).expect("news envelope should serialize");
-        assert_eq!(to_hex(&encoded), V1_GOLDEN_CBOR_HEX);
-        let decoded: ApiEnvelope<NewsPage> =
-            serde_cbor::from_slice(&encoded).expect("news golden should decode in Rust");
-        assert_eq!(decoded, envelope);
     }
 }

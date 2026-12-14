@@ -1,67 +1,19 @@
-//! Stable stale-file retention plans.
-use serde::{Deserialize, Serialize};
+//! Stale-file retention plans.
 
-use crate::contracts::{ApiEnvelope, RustError};
-
-/// Stable CBOR module identifier.
-pub const MODULE: &str = "storageRules";
-/// Maximum timestamps per request.
-pub const MAX_ITEMS: usize = 100_000;
-
-/// Closed versioned request.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StorageRequest {
-    /// ABI version.
-    pub version: u8,
-    /// Platform modification timestamps, aligned with the original file array.
-    #[serde(default)]
-    pub modified: Vec<i64>,
-    /// Retained-file count; signed counts retain legacy behavior.
-    #[serde(default)]
-    pub max_items: i32,
-}
-
-/// Complete plan, validated before Android deletes anything.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StoragePlan {
-    /// Original file indices to delete, newest files retained.
-    pub indices: Vec<u32>,
-}
-
-/// Build a fixed-module envelope; input values never appear in failures.
-#[must_use]
-pub fn build_envelope(request: &StorageRequest) -> ApiEnvelope<StoragePlan> {
-    match plan(request) {
-        Ok(plan) => ApiEnvelope::ok(1, MODULE, plan),
-        Err(message) => ApiEnvelope::err(1, MODULE, RustError::Error(message.to_owned())),
-    }
-}
-
-/// Keep the newest files and return stable deletion indices.
+/// Keeps the newest files and returns the indices to delete.
 ///
-/// # Errors
-/// Rejects unknown versions and oversized timestamp arrays.
+/// `modified` holds the platform modification timestamps, aligned with the
+/// file array. Indices are ordered newest first among the deleted files, ties
+/// keep file order, and a non-positive `max_items` deletes every file.
+#[must_use]
 #[allow(
-    clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    reason = "item counts are bounded by 100000 and negative retention counts are clamped before conversion"
+    reason = "negative retention counts are clamped before conversion"
 )]
-pub fn plan(request: &StorageRequest) -> Result<StoragePlan, &'static str> {
-    if request.version != 1 || request.modified.len() > MAX_ITEMS {
-        return Err("Invalid storage rule request");
-    }
-    let mut indices: Vec<_> = (0..request.modified.len() as u32).collect();
-    indices.sort_by(|left, right| {
-        request.modified[*right as usize].cmp(&request.modified[*left as usize])
-    });
-    Ok(StoragePlan {
-        indices: indices
-            .into_iter()
-            .skip(request.max_items.max(0) as usize)
-            .collect(),
-    })
+pub fn plan(modified: &[i64], max_items: i32) -> Vec<usize> {
+    let mut indices: Vec<usize> = (0..modified.len()).collect();
+    indices.sort_by(|&left, &right| modified[right].cmp(&modified[left]));
+    indices.split_off(indices.len().min(max_items.max(0) as usize))
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-theme"
-description = "The original application's Material 3 theme values, independent of any UI toolkit"
+description = "EhViewer's Material 3 theme values, independent of any UI toolkit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

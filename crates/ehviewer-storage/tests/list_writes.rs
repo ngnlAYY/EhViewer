@@ -1,4 +1,4 @@
-//! Room DAO and `EhDB` list writes over synthetic copies of the current `EhDatabase`.
+//! List writes over synthetic copies of the current `EhDatabase`.
 
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::{
@@ -38,7 +38,7 @@ fn database_path() -> PathBuf {
     directory.join("copy.db")
 }
 
-/// Original DDL of `version` plus caller rows.
+/// DDL of `version` plus caller rows.
 fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -135,7 +135,7 @@ fn open_accepts_only_writable_current_copies() {
         writer::open(&garbage, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err(),
         OpenError::Inspection(inspection::Error::Unreadable)
     );
-    // Room finds no migration from SearchDatabase's version 2 to 25.
+    // There is no migration from SearchDatabase's version 2 to 25.
     assert_eq!(
         writer::open(&search, Database::Eh, &platform(JournalMode::Truncate)).unwrap_err(),
         OpenError::NoMigrationPath
@@ -189,7 +189,7 @@ fn journal_switch_waits_for_other_writers_then_fails_to_configure() {
 }
 
 #[test]
-fn quick_search_writes_bind_like_the_generated_adapters() {
+fn quick_search_writes_bind_every_column() {
     let mut writer = current("");
     let first = quick(None, "first", 0);
     assert_eq!(lists::insert_quick_search(&mut writer, &first), Ok(1));
@@ -263,7 +263,7 @@ fn quick_search_writes_bind_like_the_generated_adapters() {
 }
 
 #[test]
-fn filter_writes_and_add_filter_follow_ehdb() {
+fn filter_writes_and_add_filter() {
     let mut writer = current("INSERT INTO FILTER (MODE,TEXT,ENABLE,_id) VALUES (2,'tag',1,5);");
     assert_eq!(
         lists::add_filter(&mut writer, &filter(Some(1), FilterMode::Tag, "tag", false)),
@@ -317,7 +317,7 @@ fn filter_writes_and_add_filter_follow_ehdb() {
         ]
         .map(|(id, mode, text, enable)| (id, mode, text.to_owned(), enable))
     );
-    // A stored row Room cannot map makes `load` throw; `runCatching` inserts anyway.
+    // A stored row that cannot be mapped fails the lookup; the filter is inserted anyway.
     let mut corrupt = current("INSERT INTO FILTER (MODE,TEXT,ENABLE,_id) VALUES (9,'odd',1,3);");
     assert_eq!(
         lists::add_filter(&mut corrupt, &filter(None, FilterMode::Title, "odd", true)),

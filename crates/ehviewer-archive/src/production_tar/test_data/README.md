@@ -6,7 +6,7 @@ logical length 114688. Ownership and mtime forced to zero.
 
 - gnu-sparse.tar: --format=gnu --sparse (includes extended sparse headers).
 - pax-sparse-00/01/10.tar: --format=pax --sparse --sparse-version=0.0/0.1/1.0.
-- images.tar.gz/xz/gz.xz: compressed existing Android archive-v2/images.tar.
+- images.tar.gz/xz/gz.xz: compressed images.tar.
 - mixed.zip.gz/xz: compressed production_zip/test_data/mixed.zip.
 - aes.zip.gz/xz: 7z -tzip -mem=AES256 -psecret; one page.png containing
   archive-v2-page followed by newline. Test-only password, not a credential.

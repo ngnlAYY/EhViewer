@@ -1,47 +1,37 @@
-//! Ordered, Rust-owned tag translation dictionaries and Kotlin-compatible suggestion scoring.
+//! Ordered tag translation dictionaries and suggestion scoring.
 //!
-//! Android retains HTTP, files, locale settings and index publication. Queries return only the
-//! displayed top-N rows; the complete dictionary never crosses the CBOR boundary.
+//! A [`TagIndex`] is built once from the remote dataset or the cached
+//! prefix/name map and then queried; queries return only the displayed top-N
+//! rows.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::io::Read;
 
-use ehviewer_domain::contracts::RustError;
 use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 
-/// Protocol version of tag index operations.
-pub const API_VERSION: u8 = 1;
-/// Stable suggestion envelope discriminator.
-pub const MODULE: &str = "tagTranslation";
-/// Maximum JSON input size accepted by the descriptor adapter.
-pub const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
-/// Maximum number of suggestions returned by one UI query.
-pub const MAX_SUGGESTIONS: usize = 50;
+use crate::Error;
 
-/// Versioned input for one query against an immutable native index.
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SuggestionRequest {
-    /// Contract version.
-    pub version: u8,
+/// One query against an index.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Query {
     /// Exact input including optional search modifiers.
     pub keyword: String,
-    /// Whether matching translated hints is enabled by Android's locale/settings.
+    /// Whether matching translated hints is enabled by the locale and settings.
     pub translate: bool,
-    /// Number of visible rows requested, from zero through fifty.
+    /// Number of visible rows requested.
     pub limit: usize,
 }
 
 /// One scored row in stable source order when scores tie.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TagSuggestion {
     /// Search-ready tag including modifiers and namespace prefix.
     pub tag: String,
     /// Translation shown when translated matching is enabled.
     pub hint: Option<String>,
-    /// Legacy single-precision, UTF-16-length-based score.
+    /// Single-precision score based on UTF-16 lengths.
     pub score: f32,
 }
 
@@ -59,8 +49,8 @@ struct Group {
     positions: HashMap<String, usize>,
 }
 
-// serde_json's default object map sorts keys. Preserve insertion order and last-value-wins
-// duplicates instead, matching Kotlin JsonObject/LinkedHashMap and stable suggestion tie ordering.
+// serde_json's default object map sorts keys. Insertion order and last-value-wins duplicates
+// are kept instead, for a stable suggestion tie ordering.
 struct OrderedMap<T>(Vec<(String, T)>);
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for OrderedMap<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -103,11 +93,11 @@ struct RemoteTag {
 }
 
 impl TagIndex {
-    /// Parses the remote dataset or an existing Kotlin-produced cached prefix/name map.
+    /// Parses the remote dataset, or the cached prefix/name map when `remote` is false.
     ///
     /// # Errors
     /// Returns one body-free error for malformed JSON or an unsupported remote namespace.
-    pub fn parse(reader: impl Read, remote: bool) -> Result<Self, RustError> {
+    pub fn parse(reader: impl Read, remote: bool) -> Result<Self, Error> {
         let groups = if remote {
             let source: RemoteDictionary =
                 serde_json::from_reader(reader).map_err(|_| invalid())?;
@@ -124,7 +114,7 @@ impl TagIndex {
                         .collect();
                     Ok((prefix.to_owned(), tags))
                 })
-                .collect::<Result<Vec<_>, RustError>>()?
+                .collect::<Result<Vec<_>, Error>>()?
         } else {
             let source: OrderedMap<OrderedMap<String>> =
                 serde_json::from_reader(reader).map_err(|_| invalid())?;
@@ -166,33 +156,25 @@ impl TagIndex {
         Ok(index)
     }
 
-    /// Looks up and Kotlin-trims one translation without copying dictionary storage.
+    /// Looks up and trims one translation without copying dictionary storage.
     #[must_use]
     pub fn translation(&self, prefix: &str, tag: &str) -> Option<&str> {
         let group = &self.groups[*self.positions.get(prefix)?];
         let value = group.tags[*group.positions.get(tag)?]
             .1
-            .trim_matches(kotlin_whitespace);
+            .trim_matches(is_trim_whitespace);
         (!value.is_empty()).then_some(value)
     }
 
-    /// Returns the same visible prefix as the legacy complete list, with bounded JNI output.
-    ///
-    /// # Errors
-    /// Rejects unsupported versions, oversized keywords and limits above fifty.
-    pub fn suggest(&self, request: &SuggestionRequest) -> Result<Vec<TagSuggestion>, RustError> {
-        if request.version != API_VERSION
-            || request.keyword.len() > 16 * 1024
-            || request.limit > MAX_SUGGESTIONS
-        {
-            return Err(invalid());
-        }
+    /// Returns the best-scored rows of the query, at most `limit`.
+    #[must_use]
+    pub fn suggest(&self, request: &Query) -> Vec<TagSuggestion> {
         let mut keyword = request.keyword.as_str();
         for prefix in ["-", "~", "tag:", "weak:"] {
             keyword = keyword.strip_prefix(prefix).unwrap_or(keyword);
         }
         if keyword.is_empty() || request.limit == 0 {
-            return Ok(Vec::new());
+            return Vec::new();
         }
         let modifier = &request.keyword[..request.keyword.len() - keyword.len()];
         let (name, tag) = keyword.split_once(':').unwrap_or((keyword, ""));
@@ -227,7 +209,7 @@ impl TagIndex {
             }
         }
         rows.truncate(request.limit);
-        Ok(rows)
+        rows
     }
 }
 
@@ -325,7 +307,7 @@ fn namespace_score(value: &str) -> f32 {
 }
 #[allow(
     clippy::cast_precision_loss,
-    reason = "legacy Kotlin scores convert UTF-16 Int lengths to Float"
+    reason = "scores are single-precision UTF-16 lengths"
 )]
 fn utf16_length(value: &str) -> f32 {
     value.encode_utf16().count() as f32
@@ -349,11 +331,11 @@ fn contains_ignore_case(value: &str, query: &str) -> bool {
         .char_indices()
         .any(|(offset, _)| starts_ignore_case(&value[offset..], query))
 }
-fn kotlin_whitespace(value: char) -> bool {
+fn is_trim_whitespace(value: char) -> bool {
     (value.is_whitespace() && value != '\u{0085}') || matches!(value, '\u{001c}'..='\u{001f}')
 }
-fn invalid() -> RustError {
-    RustError::Error("Invalid tag translation input".to_owned())
+fn invalid() -> Error {
+    Error::failed("Invalid tag translation input")
 }
 
 #[cfg(test)]

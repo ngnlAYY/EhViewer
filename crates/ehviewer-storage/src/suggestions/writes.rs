@@ -1,9 +1,7 @@
-//! `SearchDao` writes on the current `SearchDatabase`.
+//! Search history writes on the current `SearchDatabase`.
 //!
-//! Statements and bindings are verbatim from the generated `SearchDao_Impl`
-//! (room-compiler 2.8.4 KSP), one `BEGIN IMMEDIATE` transaction per DAO call
-//! through `writer`. `SearchDatabase` has no foreign keys and its `onOpen`
-//! leaves them off.
+//! One `BEGIN IMMEDIATE` transaction per call through `writer`. `SearchDatabase`
+//! has no foreign keys and opening leaves them off.
 
 use crate::{
     query::{Error, redacted_debug},
@@ -17,7 +15,7 @@ const SEARCH_INSERT: &str =
 const SEARCH_CLEAR: &str = "DELETE FROM suggestions";
 const SEARCH_DELETE_QUERY: &str = "DELETE FROM suggestions WHERE `query` = ?";
 
-/// One `suggestions` row (`com.ehviewer.core.database.model.Search`).
+/// One `suggestions` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Search {
     /// `date` in epoch milliseconds.
@@ -30,7 +28,7 @@ pub struct Search {
 
 redacted_debug!(Search);
 
-/// `SearchDao.insert(search)`: `INSERT OR ABORT`.
+/// Inserts one search with `INSERT OR ABORT`.
 ///
 /// # Errors
 ///
@@ -45,7 +43,7 @@ pub fn insert_search(writer: &mut Writer, search: &Search) -> Result<(), Error> 
     })
 }
 
-/// `SearchDao.clear()` (the privacy setting's "clear search history").
+/// Deletes every search (the privacy setting "clear search history").
 ///
 /// # Errors
 ///
@@ -56,7 +54,7 @@ pub fn clear_searches(writer: &mut Writer) -> Result<(), Error> {
     })
 }
 
-/// `SearchDao.deleteQuery(query)`: every row with exactly this text.
+/// Deletes every row with exactly this text.
 ///
 /// # Errors
 ///
@@ -67,8 +65,8 @@ pub fn delete_query(writer: &mut Writer, query: &str) -> Result<(), Error> {
     })
 }
 
-/// The storage half of `SearchBarScreen.onApplySearch`: for a non-empty resolved
-/// query, `deleteQuery` then `insert(Search(date, query))`, two transactions.
+/// Records an applied search: for a non-empty query, deletes its rows,
+/// then inserts it at `date`, in two transactions.
 ///
 /// # Errors
 ///

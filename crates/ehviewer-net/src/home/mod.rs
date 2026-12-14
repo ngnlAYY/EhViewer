@@ -2,28 +2,12 @@
 
 use std::sync::LazyLock;
 
-use ehviewer_domain::contracts::{
-    ApiEnvelope, ArchiveFunds, ImageLimits, ImageLimitsReset, RustError, TorrentKey,
-};
+use ehviewer_domain::contracts::{ArchiveFunds, ImageLimits, ImageLimitsReset, TorrentKey};
 use regex_lite::Regex;
 use tl::{Node, ParserOptions};
 
+use crate::Error;
 use crate::html::first_by_class;
-
-/// Current image-limits bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "imageLimits";
-
-/// Stable module discriminator for image-limit reset responses.
-pub const RESET_LIMITS_MODULE: &str = "homeResetLimits";
-
-/// Stable module discriminator for torrent-key responses.
-pub const TORRENT_KEY_MODULE: &str = "homeTorrentKey";
-
-/// Stable module discriminator for account-funds responses.
-pub const FUNDS_MODULE: &str = "homeFunds";
 
 const INSUFFICIENT_FUNDS: &str = "Insufficient funds.";
 
@@ -36,51 +20,15 @@ static FUNDS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
         .expect("funds pattern is a compile-time constant")
 });
 
-/// Parses home-page image limits into a V1 response envelope.
-#[must_use]
-pub fn parse_envelope(html: &str) -> ApiEnvelope<ImageLimits> {
-    match parse(html) {
-        Ok(limits) => ApiEnvelope::ok(API_VERSION, MODULE, limits),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
-/// Parses one image-limit reset response into a V1 response envelope.
-#[must_use]
-pub fn parse_reset_limits_envelope(html: &str) -> ApiEnvelope<ImageLimitsReset> {
-    match parse_reset_limits(html) {
-        Ok(result) => ApiEnvelope::ok(API_VERSION, RESET_LIMITS_MODULE, result),
-        Err(error) => ApiEnvelope::err(API_VERSION, RESET_LIMITS_MODULE, error),
-    }
-}
-
-/// Parses one torrent-key response into a V1 response envelope.
-#[must_use]
-pub fn parse_torrent_key_envelope(html: &str) -> ApiEnvelope<TorrentKey> {
-    match parse_torrent_key(html) {
-        Ok(result) => ApiEnvelope::ok(API_VERSION, TORRENT_KEY_MODULE, result),
-        Err(error) => ApiEnvelope::err(API_VERSION, TORRENT_KEY_MODULE, error),
-    }
-}
-
-/// Parses one account-funds response into a V1 response envelope.
-#[must_use]
-pub fn parse_funds_envelope(html: &str) -> ApiEnvelope<ArchiveFunds> {
-    match parse_funds(html) {
-        Ok(result) => ApiEnvelope::ok(API_VERSION, FUNDS_MODULE, result),
-        Err(error) => ApiEnvelope::err(API_VERSION, FUNDS_MODULE, error),
-    }
-}
-
-/// Detects the exact legacy insufficient-funds marker in a reset response.
+/// Detects the exact insufficient-funds marker in a reset response.
 ///
 /// # Errors
 ///
-/// Returns [`RustError::InsufficientFunds`] only when the case-sensitive marker
-/// occurs. Every other response is accepted, matching the former Kotlin parser.
-pub fn parse_reset_limits(html: &str) -> Result<ImageLimitsReset, RustError> {
+/// Returns [`Error::InsufficientFunds`] only when the case-sensitive marker
+/// occurs. Every other response is accepted.
+pub fn parse_reset_limits(html: &str) -> Result<ImageLimitsReset, Error> {
     if html.contains(INSUFFICIENT_FUNDS) {
-        Err(RustError::InsufficientFunds)
+        Err(Error::InsufficientFunds)
     } else {
         Ok(ImageLimitsReset { accepted: true })
     }
@@ -90,28 +38,27 @@ pub fn parse_reset_limits(html: &str) -> Result<ImageLimitsReset, RustError> {
 ///
 /// # Errors
 ///
-/// Returns a fixed parse failure when the case-sensitive legacy pattern is absent.
-pub fn parse_torrent_key(html: &str) -> Result<TorrentKey, RustError> {
+/// Returns a fixed parse failure when the case-sensitive pattern is absent.
+pub fn parse_torrent_key(html: &str) -> Result<TorrentKey, Error> {
     let key = TORRENT_KEY_REGEX
         .captures(html)
         .and_then(|captures| captures.get(1))
         .map(|capture| capture.as_str().to_owned())
-        .ok_or_else(|| RustError::Error("Parse torrent key error".to_owned()))?;
+        .ok_or_else(|| Error::failed("Parse torrent key error"))?;
     Ok(TorrentKey { key })
 }
 
-/// Parses source-ordered Credits and kGP balances with legacy comma handling.
+/// Parses source-ordered Credits and kGP balances with grouping commas ignored.
 ///
-/// Numeric overflow maps to zero independently for each capture, matching
-/// `ParserUtils.parseInt(..., 0)`. The returned field order remains `(gp, credit)`.
+/// Numeric overflow maps to zero independently for each capture. The returned field order remains `(gp, credit)`.
 ///
 /// # Errors
 ///
-/// Returns a fixed parse failure when the case-sensitive legacy pattern is absent.
-pub fn parse_funds(html: &str) -> Result<ArchiveFunds, RustError> {
+/// Returns a fixed parse failure when the case-sensitive pattern is absent.
+pub fn parse_funds(html: &str) -> Result<ArchiveFunds, Error> {
     let captures = FUNDS_REGEX
         .captures(html)
-        .ok_or_else(|| RustError::Error("Parse funds error".to_owned()))?;
+        .ok_or_else(|| Error::failed("Parse funds error"))?;
     let credit = captures
         .get(1)
         .map_or(0, |capture| parse_grouped_i32(capture.as_str()));
@@ -128,37 +75,31 @@ fn parse_grouped_i32(value: &str) -> i32 {
 /// Parses image-request quota values from the account home page.
 ///
 /// Three numeric `strong` values represent current usage, maximum quota, and
-/// reset cost. A single numeric value is the legacy sentinel shape: exact
+/// reset cost. A single numeric value is a sentinel shape: exact
 /// `No restrictions` text maps to maximum zero, while every other shape maps to
 /// maximum `-1`. Grouping commas are ignored and non-numeric values are skipped.
 ///
 /// # Errors
 ///
-/// Returns [`RustError::Error`] when the response is not HTML, the image-limit
+/// Returns [`Error::Failed`] when the response is not HTML, the image-limit
 /// panel is absent, or the remaining numeric-value count is neither one nor three.
-pub fn parse(html: &str) -> Result<ImageLimits, RustError> {
+pub fn parse(html: &str) -> Result<ImageLimits, Error> {
     let dom = match tl::parse(html, ParserOptions::default()) {
         Ok(dom) => dom,
         Err(error) => {
-            return Err(RustError::Error(format!(
-                "invalid image-limits HTML: {error}"
-            )));
+            return Err(Error::Failed(format!("invalid image-limits HTML: {error}")));
         }
     };
     if dom.version().is_none() {
-        return Err(RustError::Error(
-            "image-limits response is not HTML".to_owned(),
-        ));
+        return Err(Error::failed("image-limits response is not HTML"));
     }
     let parser = dom.parser();
     let panel = first_by_class(&dom, "homebox")
         .and_then(Node::as_tag)
-        .ok_or(RustError::Error("image-limits panel is missing".to_owned()))?;
+        .ok_or_else(|| Error::failed("image-limits panel is missing"))?;
     let values = panel
         .query_selector(parser, "strong")
-        .ok_or(RustError::Error(
-            "image-limits value query failed".to_owned(),
-        ))?
+        .ok_or_else(|| Error::failed("image-limits value query failed"))?
         .filter_map(|handle| {
             handle
                 .get(parser)?
@@ -184,31 +125,18 @@ pub fn parse(html: &str) -> Result<ImageLimits, RustError> {
             },
             reset_cost: 0,
         }),
-        _ => Err(RustError::Error(
-            "image-limits value count is invalid".to_owned(),
-        )),
+        _ => Err(Error::failed("image-limits value count is invalid")),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{ApiEnvelope, ArchiveFunds, ImageLimits, RustError};
+    use ehviewer_domain::contracts::{ArchiveFunds, ImageLimits};
 
-    use super::{
-        API_VERSION, FUNDS_MODULE, INSUFFICIENT_FUNDS, MODULE, RESET_LIMITS_MODULE,
-        TORRENT_KEY_MODULE, parse, parse_envelope, parse_funds, parse_funds_envelope,
-        parse_reset_limits, parse_reset_limits_envelope, parse_torrent_key,
-        parse_torrent_key_envelope,
-    };
-    use crate::test_support::to_hex;
+    use super::{parse, parse_funds, parse_reset_limits, parse_torrent_key};
+    use crate::Error;
 
     const LIMITED_PAGE: &str = include_str!("../../test_data/image_limits.html");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c656b696d6167654c696d697473677061796c6f6164a367",
-        "63757272656e741904d2676d6178696d756d191388697265736574436f7374193039656572726f72",
-        "f6",
-    );
-
     #[test]
     fn parses_grouped_limited_values_from_offline_html() {
         assert_eq!(
@@ -245,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_legacy_numeric_filtering_and_source_order() {
+    fn keeps_numeric_filtering_and_source_order() {
         let page = html(
             "Limits",
             concat!(
@@ -309,47 +237,11 @@ mod tests {
     }
 
     #[test]
-    fn wraps_success_and_error_in_the_versioned_envelope() {
-        let success = parse_envelope(LIMITED_PAGE);
-        assert_eq!(success.version, API_VERSION);
-        assert_eq!(success.module, MODULE);
-        assert_eq!(
-            success.payload.as_ref().map(|limits| limits.maximum),
-            Some(5_000)
-        );
-        assert!(success.is_ok());
-
-        let failure = parse_envelope("<!doctype html><html><body></body></html>");
-        assert_eq!(failure.version, API_VERSION);
-        assert_eq!(failure.module, MODULE);
-        assert!(matches!(failure.error, Some(RustError::Error(_))));
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = ApiEnvelope::ok(
-            API_VERSION,
-            MODULE,
-            ImageLimits {
-                current: 1_234,
-                maximum: 5_000,
-                reset_cost: 12_345,
-            },
-        );
-        let encoded = serde_cbor::to_vec(&envelope).expect("V1 envelope should serialize");
-        assert_eq!(to_hex(&encoded), V1_GOLDEN_CBOR_HEX);
-
-        let decoded: ApiEnvelope<ImageLimits> =
-            serde_cbor::from_slice(&encoded).expect("golden envelope should decode in Rust");
-        assert_eq!(decoded, envelope);
-    }
-
-    #[test]
-    fn parses_reset_torrent_key_and_funds_with_legacy_edge_semantics() {
+    fn parses_reset_torrent_key_and_funds_with_edge_semantics() {
         assert!(parse_reset_limits("reset complete").is_ok());
         assert_eq!(
             parse_reset_limits("prefix Insufficient funds. suffix"),
-            Err(RustError::InsufficientFunds)
+            Err(Error::InsufficientFunds)
         );
         assert!(parse_reset_limits("Insufficient Funds.").is_ok());
 
@@ -379,27 +271,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_case_or_shape_drift_and_versions_each_home_contract() {
+    fn rejects_case_or_shape_drift() {
         assert!(parse_torrent_key("your current key is: <b>key</b>").is_err());
         assert!(parse_funds("Available: 1 credits Available: 2 kGP").is_err());
-
-        let reset = parse_reset_limits_envelope("ok");
-        assert_eq!(reset.module, RESET_LIMITS_MODULE);
-        assert!(reset.is_ok());
-        let reset_failure = parse_reset_limits_envelope(INSUFFICIENT_FUNDS);
-        assert!(matches!(
-            reset_failure.error,
-            Some(RustError::InsufficientFunds)
-        ));
-
-        let key = parse_torrent_key_envelope("Your current key is: <b>abc</b>");
-        assert_eq!(key.module, TORRENT_KEY_MODULE);
-        assert_eq!(key.payload.expect("key payload").key, "abc");
-
-        let funds = parse_funds_envelope("Available: 1 Credits Available: 2 kGP");
-        assert_eq!(funds.module, FUNDS_MODULE);
-        assert_eq!(funds.payload.expect("funds payload").gp, 2);
-        assert_eq!(funds.version, API_VERSION);
     }
 
     fn html(text: &str, values: &str) -> String {

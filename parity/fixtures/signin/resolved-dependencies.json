@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "reference_head": "cd07574903bdf83e79f28975359c34ef98908ad6",
   "date": "2026-10-07",
   "scope": "Original Android debug runtime graph binding only; not density/widget/pixel/device acceptance",
   "reports": [
@@ -8,7 +7,7 @@
       "project": ":core:ui",
       "configuration": "androidRuntimeClasspath",
       "command": "./gradlew --offline --no-daemon --max-workers=2 --console=plain :core:ui:dependencies --configuration androidRuntimeClasspath",
-      "log": "native/build/logs/original-ui-dependencies.log",
+      "log": "original-ui-dependencies.log",
       "log_sha256": "a99913b083593fcffaa0fc3c62a88765339de7e8d850c2ed29092a0d418711c3",
       "unresolved_dependencies": 0,
       "selected": {
@@ -46,7 +45,7 @@
       "project": ":app",
       "configuration": "defaultDebugRuntimeClasspath",
       "command": "./gradlew --offline --no-daemon --max-workers=2 --console=plain :app:dependencies --configuration defaultDebugRuntimeClasspath",
-      "log": "native/build/logs/original-app-dependencies.log",
+      "log": "original-app-dependencies.log",
       "log_sha256": "e59ffa8ac116e2dfb8b0ec904b0bcd176f64afce71b4991fb570534c47020861",
       "unresolved_dependencies": 0,
       "selected": {
@@ -84,7 +83,7 @@
       "project": ":app",
       "configuration": "marshmallowDebugRuntimeClasspath",
       "command": "./gradlew --offline --no-daemon --max-workers=2 --console=plain :app:dependencies --configuration marshmallowDebugRuntimeClasspath",
-      "log": "native/build/logs/original-marshmallow-dependencies.log",
+      "log": "original-marshmallow-dependencies.log",
       "log_sha256": "5702c62c2ec049d0662a41ed0f6cdedf91cd77c139c282419a57c611cfd1dde9",
       "unresolved_dependencies": 0,
       "selected": {
@@ -143,7 +142,7 @@
   ],
   "notes": [
     "Core/ui and default/marshmallow debug runtime graphs resolved offline with no FAILED dependencies. Release runtime not queried.",
-    "Initial :app:resolvableConfigurations failed with java.util.ConcurrentModificationException (no error message); direct configuration dependencies task succeeded.",
-    "Dependencies report resolves graph metadata, not original APK compilation or runtime."
+    "Dependencies report resolves graph metadata, not original APK compilation or runtime.",
+    "The logs are Gradle build outputs and are not committed; their SHA-256 and the selected log lines are recorded."
   ]
 }

@@ -1,208 +1,184 @@
 use super::*;
 
-#[test]
-fn shared_navigation_wire_golden() {
-    let decode = |hex: &str| {
-        hex.trim()
-            .as_bytes()
-            .chunks_exact(2)
-            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
-            .collect::<Vec<_>>()
-    };
-    let input = decode(include_str!(
-        "../../test_data/catalog_state_request.cbor.hex"
-    ));
-    let request: Request = serde_cbor::from_slice(&input).unwrap();
-    assert_eq!(serde_cbor::to_vec(&request).unwrap(), input);
-    assert_eq!(
-        serde_cbor::to_vec(&build_envelope(&request)).unwrap(),
-        decode(include_str!(
-            "../../test_data/catalog_state_response.cbor.hex"
-        ))
-    );
+fn text(s: &str) -> String {
+    s.to_string()
 }
-
-#[allow(
-    clippy::unnecessary_wraps,
-    reason = "fixture helper for nullable protocol fields"
-)]
-fn text(s: &str) -> Option<ByteBuf> {
-    Some(ByteBuf::from(
-        s.encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>(),
-    ))
-}
-fn request(action: Transition) -> Request {
-    Request {
-        version: 1,
-        state: Navigation {
-            previous: text("p"),
-            next: text("n"),
-            seek: text("s"),
-            range: 23,
-        },
-        action,
-        text: None,
-        value: 0,
-        forward: false,
+fn state() -> Navigation {
+    Navigation {
+        previous: Some(text("p")),
+        next: Some(text("n")),
+        seek: Some(text("s")),
+        range: 23,
     }
 }
-fn apply(r: &Request) -> Navigation {
-    build_envelope(r).payload.unwrap()
+
+#[test]
+fn page_replaces_only_the_seek_value() {
+    let before = Navigation {
+        seek: None,
+        ..state()
+    };
+    assert_eq!(
+        before.apply(&Action::Page(i32::MIN)),
+        Navigation {
+            seek: Some(text("2147483647")),
+            ..before
+        }
+    );
 }
 
 #[test]
-fn cursor_range_date_and_page_preserve_legacy_field_ownership() {
-    let mut r = request(Transition::Index);
-    r.text = text("");
+fn cursor_range_date_and_page_own_their_fields() {
+    let prior = state();
+    let index = |cursor, forward| Action::Index { cursor, forward };
     assert_eq!(
-        apply(&r),
+        prior.apply(&index(Some(text("")), false)),
         Navigation {
-            previous: text(""),
+            previous: Some(text("")),
             ..Navigation::default()
         }
     );
-    r.forward = true;
     assert_eq!(
-        apply(&r),
+        prior.apply(&index(Some(text("")), true)),
         Navigation {
-            next: text(""),
+            next: Some(text("")),
             ..Navigation::default()
         }
     );
-    r.text = None;
-    assert_eq!(apply(&r), Navigation::default());
-    r = request(Transition::Range);
-    r.value = i32::MIN;
+    assert_eq!(prior.apply(&index(None, true)), Navigation::default());
     assert_eq!(
-        apply(&r),
+        prior.apply(&Action::Range(i32::MIN)),
         Navigation {
             range: i32::MIN,
             ..Navigation::default()
         }
     );
-    r = request(Transition::Seek);
-    r.text = text("2026-10-29");
+    let date = text("2026-10-29");
     assert_eq!(
-        apply(&r),
+        prior.apply(&Action::Seek(date.clone())),
         Navigation {
-            next: text("2"),
-            seek: r.text.clone(),
+            next: Some(text("2")),
+            seek: Some(date),
             ..Navigation::default()
         }
     );
-    r = request(Transition::Page);
     for (page, seek) in [
         (1, None),
-        (2, text("1")),
-        (0, text("-1")),
-        (i32::MIN, text("2147483647")),
-        (i32::MAX, text("2147483646")),
+        (2, Some(text("1"))),
+        (0, Some(text("-1"))),
+        (i32::MIN, Some(text("2147483647"))),
+        (i32::MAX, Some(text("2147483646"))),
     ] {
-        r.value = page;
         assert_eq!(
-            apply(&r),
+            prior.apply(&Action::Page(page)),
             Navigation {
                 seek,
-                ..r.state.clone()
+                ..prior.clone()
             }
         );
     }
 }
 
 #[test]
-fn saved_progress_uses_last_code_unit_at_sign_and_preserves_surrogates() {
-    let mut r = request(Transition::SavedProgress);
+fn saved_progress_uses_the_text_after_the_last_at_sign() {
+    let prior = state();
     for (name, suffix) in [
         ("name", None),
         ("x@", None),
-        ("@12", text("12")),
-        ("x@12@3", text("3")),
+        ("@12", Some(text("12"))),
+        ("x@12@3", Some(text("3"))),
         ("", None),
     ] {
-        r.text = text(name);
         assert_eq!(
-            apply(&r),
+            prior.apply(&Action::SavedProgress(text(name))),
             Navigation {
                 next: suffix,
-                ..r.state.clone()
+                ..prior.clone()
             }
         );
     }
-    r.text = Some(ByteBuf::from(vec![0, 0xd8, b'@', 0, 0, 0xdc]));
-    assert_eq!(apply(&r).next.unwrap().as_ref(), &[0, 0xdc]);
+    assert_eq!(
+        prior
+            .apply(&Action::SavedProgress("中@😀".to_string()))
+            .next,
+        Some("😀".to_string())
+    );
 }
 
 #[test]
-fn invalid_versions_shapes_text_sizes_and_cbor_reject() {
-    let mut r = request(Transition::Page);
-    r.version = 2;
-    assert!(build_envelope(&r).error.is_some());
-    r.version = 1;
-    r.text = text("sensitive");
-    assert!(build_envelope(&r).error.is_some());
-    r = request(Transition::Index);
-    r.value = 1;
-    assert!(build_envelope(&r).error.is_some());
-    r = request(Transition::Seek);
-    assert!(build_envelope(&r).error.is_some());
-    r.text = text("");
-    r.forward = true;
-    assert!(build_envelope(&r).error.is_some());
-    r.forward = false;
-    for size in [1, MAX_TEXT_BYTES + 2] {
-        r.text = Some(ByteBuf::from(vec![0; size]));
-        assert!(build_envelope(&r).error.is_some());
+fn toplist_pages_are_one_through_two_hundred() {
+    assert_eq!(TOPLIST_PAGES, 200);
+    for page in [-1, 0, i32::MIN, 201, i32::MAX] {
+        assert!(!valid_toplist_page(page));
     }
-    r.text = Some(ByteBuf::from(vec![0; MAX_TEXT_BYTES]));
-    assert!(build_envelope(&r).payload.is_some());
-    let bytes = serde_cbor::to_vec(&r).unwrap();
-    assert_eq!(serde_cbor::from_slice::<Request>(&bytes).unwrap(), r);
-    assert!(serde_cbor::from_slice::<Request>(&[0xff]).is_err());
+    for page in [1, 2, 199, 200] {
+        assert!(valid_toplist_page(page));
+    }
 }
 
 #[test]
-fn numeric_controls_cover_signed_wrap_and_real_validation_boundaries() {
-    assert_eq!(numbers(0, -1, 512).unwrap(), vec![-513]);
-    for (input, output) in [(-1, 0), (0, 0), (1, 0), (5, 4), (i32::MIN, i32::MAX)] {
-        assert_eq!(numbers(1, input, 0).unwrap(), vec![output]);
+fn toggling_flips_one_bit_and_wraps_signed_values() {
+    assert_eq!(toggle(-1, 512), -513);
+    assert_eq!(toggle(0, 4), 4);
+    assert_eq!(toggle(4, 4), 0);
+}
+
+#[test]
+fn rating_index_and_value_convert_with_wrapping_arithmetic() {
+    for (rating, index) in [(-1, 0), (0, 0), (1, 0), (5, 4), (i32::MIN, i32::MAX)] {
+        assert_eq!(rating_index(rating), index);
     }
-    for (input, output) in [(0, 0), (1, 2), (i32::MAX, i32::MIN)] {
-        assert_eq!(numbers(2, input, 0).unwrap(), vec![output]);
+    for (index, rating) in [(0, 0), (1, 2), (i32::MAX, i32::MIN)] {
+        assert_eq!(rating_value(index), rating);
     }
-    for (op, max) in [(3, 1000), (4, 2000)] {
-        for value in [i32::MIN, -1, 0, 1, max, max + 1, i32::MAX] {
-            assert_eq!(numbers(op, value, 0).unwrap(), vec![value.clamp(0, max)]);
-        }
+}
+
+#[test]
+fn page_counts_clamp_to_their_ranges() {
+    for value in [i32::MIN, -1, 0, 1, 1000, 1001, i32::MAX] {
+        assert_eq!(minimum_pages(value), value.clamp(0, 1000));
     }
-    for (min, max, error) in [
-        (1000, 0, 0),
-        (0, 9, 1),
-        (0, 10, 0),
-        (1, 20, 2),
-        (1, 21, 0),
-        (20, 40, 0),
-        (21, 40, 2),
-        (0, -1, 1),
+    for value in [i32::MIN, -1, 0, 1, 2000, 2001, i32::MAX] {
+        assert_eq!(maximum_pages(value), value.clamp(0, 2000));
+    }
+}
+
+#[test]
+fn page_ranges_are_checked_against_half_the_maximum_and_twenty_pages() {
+    use PageRangeError::{MaximumTooSmall, MinimumTooLarge};
+    for (minimum, maximum, error) in [
+        (1000, 0, None),
+        (0, 9, Some(MaximumTooSmall)),
+        (0, 10, None),
+        (1, 20, Some(MinimumTooLarge)),
+        (1, 21, None),
+        (20, 40, None),
+        (21, 40, Some(MinimumTooLarge)),
+        (0, -1, Some(MaximumTooSmall)),
     ] {
-        assert_eq!(numbers(5, min, max).unwrap(), vec![error]);
+        assert_eq!(page_range_error(minimum, maximum), error);
     }
+}
+
+#[test]
+fn toplist_neighbors_stop_at_the_first_and_last_page() {
     for page in [-1, 0, 1, 2, 199, 200, 201, i32::MIN, i32::MAX] {
-        assert_eq!(
-            numbers(6, page, 0).unwrap(),
-            vec![i32::from((1..=200).contains(&page))]
-        );
-        let prev = page.wrapping_sub(1);
+        let previous = page.wrapping_sub(1);
         let next = page.wrapping_add(1);
         assert_eq!(
-            numbers(7, page, 0).unwrap(),
-            vec![i32::from(prev > 0), prev, i32::from(next <= 200), next]
+            toplist_neighbors(page),
+            Neighbors {
+                previous: (previous > 0).then_some(previous),
+                next: (next <= 200).then_some(next),
+            }
         );
-        assert_eq!(numbers(8, page, 0).unwrap(), vec![next]);
+        assert_eq!(display_page(page), next);
     }
-    assert_eq!(numbers(9, 0, 0).unwrap(), vec![200]);
-    assert_eq!(numbers(10, 4, 0).unwrap(), vec![0]);
-    assert_eq!(numbers(10, 0, 0).unwrap(), vec![1]);
-    assert!(numbers(-1, 0, 0).is_err());
+    assert_eq!(
+        toplist_neighbors(1),
+        Neighbors {
+            previous: None,
+            next: Some(2)
+        }
+    );
 }

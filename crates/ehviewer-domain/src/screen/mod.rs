@@ -1,9 +1,6 @@
-//! Screen decisions (C5): each module owns one original screen's decisions as
-//! a stateless step, a versioned request in and the effects out. The original
-//! Compose screens called them through JNI until [ADR 0012] removed that
-//! application from the repository; the Rust UI calls them directly.
-//!
-//! [ADR 0012]: ../../../../docs/adr/0012-rust-application-repository.md
+//! Screen decisions: each module owns one screen's decisions, as a typed
+//! action in and the effects (or a state, a view and effects) out. The UI
+//! calls them directly and runs the effects they return.
 
 pub mod about;
 pub mod advanced;
@@ -29,5 +26,4 @@ pub mod quick_searches;
 pub mod reader;
 pub mod search_bar;
 pub mod security;
-pub mod sign_in;
 pub mod web_view_sign_in;

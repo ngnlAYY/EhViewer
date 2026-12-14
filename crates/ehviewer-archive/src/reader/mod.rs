@@ -1,17 +1,13 @@
-//! Safe ZIP/CBZ reading and opaque-handle lifecycle.
+//! Safe ZIP/CBZ reading.
 //!
-//! The reader preserves the legacy image-extension filter and natural sorting
+//! The reader applies the image-extension filter and natural sorting
 //! semantics while rejecting encrypted entries, unsupported compression, and
 //! unbounded allocations. Every extraction reopens the ZIP view over the owned
 //! seekable source, verifies CRC while copying, and restores the source's prior
 //! seek position before returning.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering as AtomicOrdering};
-use std::sync::{Arc, Mutex};
 
 use flate2::read::DeflateDecoder;
 use rawzip::{
@@ -23,14 +19,14 @@ use thiserror::Error;
 /// Maximum number of central-directory entries accepted by the Rust reader.
 const MAX_ZIP_ARCHIVE_ENTRIES_U64: u64 = 100_000;
 
-/// Maximum uncompressed size of one image returned to Android.
+/// Maximum uncompressed size of one image returned to the caller.
 pub const MAX_ZIP_IMAGE_BYTES: u64 = 512 * 1024 * 1024;
 
 const PLAYABLE_EXTENSIONS: [&str; 11] = [
     "jpeg", "jpg", "png", "gif", "webp", "bmp", "ico", "wbmp", "heic", "heif", "avif",
 ];
 
-/// A deterministic ZIP reader, extraction, or registry failure.
+/// A deterministic ZIP reader or extraction failure.
 #[derive(Debug, Error)]
 pub enum ZipReaderError {
     /// Reading the source's current seek position failed.
@@ -70,7 +66,7 @@ pub enum ZipReaderError {
         #[source]
         source: RawZipError,
     },
-    /// A playable image entry is encrypted and must use the legacy password path.
+    /// A playable image entry is encrypted and must use the password path.
     #[error("ZIP image entry {archive_index} is encrypted")]
     EncryptedEntry {
         /// Physical zero-based central-directory position.
@@ -82,7 +78,7 @@ pub enum ZipReaderError {
         /// Physical zero-based central-directory position.
         archive_index: usize,
     },
-    /// A playable image exceeds the bounded Android allocation policy.
+    /// A playable image exceeds the bounded allocation policy.
     #[error("ZIP image entry {archive_index} is {size} bytes; maximum is {maximum}")]
     EntryTooLarge {
         /// Physical zero-based central-directory position.
@@ -101,7 +97,7 @@ pub enum ZipReaderError {
     /// The archive contains no regular file with a supported image extension.
     #[error("ZIP contains no playable image entries")]
     NoPlayableEntries,
-    /// The Android-facing image index is outside the filtered entry list.
+    /// The image index is outside the filtered entry list.
     #[error("ZIP image index {index} is outside entry count {entry_count}")]
     InvalidEntryIndex {
         /// Requested zero-based filtered image index.
@@ -128,24 +124,6 @@ pub enum ZipReaderError {
         /// Bytes observed before bounded extraction stopped.
         actual: u64,
     },
-    /// The opaque-handle counter cannot issue another positive identifier.
-    #[error("ZIP reader handle space is exhausted")]
-    HandleExhausted,
-    /// A generated handle unexpectedly already exists in the registry.
-    #[error("ZIP reader handle collision")]
-    HandleCollision,
-    /// The requested positive opaque handle is absent or already closed.
-    #[error("unknown ZIP reader handle: {handle}")]
-    UnknownHandle {
-        /// Requested opaque reader handle.
-        handle: i64,
-    },
-    /// The global handle map was poisoned by a panic.
-    #[error("ZIP reader registry is poisoned")]
-    RegistryPoisoned,
-    /// One reader lock was poisoned by a panic.
-    #[error("ZIP reader state is poisoned")]
-    ReaderPoisoned,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -170,7 +148,7 @@ where
 {
     /// Opens and indexes one unencrypted ZIP/CBZ source.
     ///
-    /// `sort_entries` applies the legacy natural comparator to complete entry
+    /// `sort_entries` applies the natural comparator to complete entry
     /// names. Unsupported non-image entries are ignored.
     ///
     /// # Errors
@@ -266,179 +244,6 @@ where
                 index,
                 entry_count: self.entries.len(),
             })
-    }
-}
-
-struct ManagedReader<R> {
-    reader: Mutex<ZipArchiveReader<R>>,
-    closed: AtomicBool,
-}
-
-type SharedReader<R> = Arc<ManagedReader<R>>;
-
-/// Thread-safe positive opaque handles for independent ZIP readers.
-pub struct ZipReaderRegistry<R> {
-    next_handle: AtomicI64,
-    readers: Mutex<HashMap<i64, SharedReader<R>>>,
-}
-
-impl<R> Default for ZipReaderRegistry<R> {
-    fn default() -> Self {
-        Self {
-            next_handle: AtomicI64::new(1),
-            readers: Mutex::new(HashMap::new()),
-        }
-    }
-}
-
-impl<R> ZipReaderRegistry<R>
-where
-    R: Read + Seek + Send,
-{
-    /// Opens a source, indexes it, and returns a new positive opaque handle.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] when opening/indexing fails, handle allocation
-    /// is exhausted, a collision occurs, or the registry is poisoned.
-    pub fn open(&self, source: R, sort_entries: bool) -> Result<i64, ZipReaderError> {
-        let reader = Arc::new(ManagedReader {
-            reader: Mutex::new(ZipArchiveReader::open(source, sort_entries)?),
-            closed: AtomicBool::new(false),
-        });
-        let handle = self.next_handle()?;
-        let mut readers = self
-            .readers
-            .lock()
-            .map_err(|_| ZipReaderError::RegistryPoisoned)?;
-        match readers.entry(handle) {
-            Entry::Vacant(entry) => {
-                entry.insert(reader);
-                Ok(handle)
-            }
-            Entry::Occupied(_) => Err(ZipReaderError::HandleCollision),
-        }
-    }
-
-    /// Returns the filtered image count for an open handle.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] for an unknown handle or poisoned lock.
-    pub fn entry_count(&self, handle: i64) -> Result<usize, ZipReaderError> {
-        self.with_reader(handle, |reader| Ok(reader.entry_count()))
-    }
-
-    /// Returns one filtered image entry's extension as an owned string.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] for an unknown handle, invalid index, or
-    /// poisoned lock.
-    pub fn extension(&self, handle: i64, index: usize) -> Result<String, ZipReaderError> {
-        self.with_reader(handle, |reader| reader.extension(index).map(str::to_owned))
-    }
-
-    /// Returns one image entry's declared uncompressed size.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] for an unknown handle, invalid index, or
-    /// poisoned lock.
-    pub fn entry_size(&self, handle: i64, index: usize) -> Result<u64, ZipReaderError> {
-        self.with_reader(handle, |reader| reader.entry_size(index))
-    }
-
-    /// Extracts one image into owned bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] for handle, index, seek, ZIP, allocation, or
-    /// CRC failures.
-    pub fn extract(&self, handle: i64, index: usize) -> Result<Vec<u8>, ZipReaderError> {
-        self.with_reader(handle, |reader| reader.extract(index))
-    }
-
-    /// Streams one image to a caller-owned writer.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] for handle, index, seek, ZIP, writer, or CRC
-    /// failures.
-    pub fn extract_to<W>(
-        &self,
-        handle: i64,
-        index: usize,
-        writer: &mut W,
-    ) -> Result<u64, ZipReaderError>
-    where
-        W: Write,
-    {
-        self.with_reader(handle, |reader| reader.extract_to(index, writer))
-    }
-
-    /// Idempotently removes a handle and waits for any active extraction.
-    ///
-    /// Returns `true` only when this call removed an open reader. Non-positive or
-    /// already-closed handles return `false`. The closed marker is published
-    /// before waiting, so operations that cloned the handle but remain queued
-    /// behind the active operation fail instead of starting after close begins.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ZipReaderError`] when the registry or reader lock is poisoned.
-    pub fn close(&self, handle: i64) -> Result<bool, ZipReaderError> {
-        if handle <= 0 {
-            return Ok(false);
-        }
-        let reader = self
-            .readers
-            .lock()
-            .map_err(|_| ZipReaderError::RegistryPoisoned)?
-            .remove(&handle);
-        let Some(reader) = reader else {
-            return Ok(false);
-        };
-        reader.closed.store(true, AtomicOrdering::Release);
-        drop(
-            reader
-                .reader
-                .lock()
-                .map_err(|_| ZipReaderError::ReaderPoisoned)?,
-        );
-        Ok(true)
-    }
-
-    fn next_handle(&self) -> Result<i64, ZipReaderError> {
-        self.next_handle
-            .fetch_update(AtomicOrdering::Relaxed, AtomicOrdering::Relaxed, |handle| {
-                handle.checked_add(1).filter(|next| *next > 0)
-            })
-            .map_err(|_| ZipReaderError::HandleExhausted)
-    }
-
-    fn with_reader<T, F>(&self, handle: i64, operation: F) -> Result<T, ZipReaderError>
-    where
-        F: FnOnce(&mut ZipArchiveReader<R>) -> Result<T, ZipReaderError>,
-    {
-        if handle <= 0 {
-            return Err(ZipReaderError::UnknownHandle { handle });
-        }
-        let reader = self
-            .readers
-            .lock()
-            .map_err(|_| ZipReaderError::RegistryPoisoned)?
-            .get(&handle)
-            .cloned()
-            .ok_or(ZipReaderError::UnknownHandle { handle })?;
-        let mut reader_state = reader
-            .reader
-            .lock()
-            .map_err(|_| ZipReaderError::ReaderPoisoned)?;
-        if reader.closed.load(AtomicOrdering::Acquire) {
-            return Err(ZipReaderError::UnknownHandle { handle });
-        }
-        operation(&mut reader_state)
     }
 }
 
@@ -709,18 +514,14 @@ fn byte_at(bytes: &[u8], index: usize) -> u8 {
 mod tests {
     use std::cmp::Ordering;
     use std::io::{self, Cursor, Write};
-    use std::sync::Arc;
-    use std::sync::mpsc::{self, Receiver, Sender};
-    use std::thread;
-    use std::time::{Duration, Instant};
 
     use zip::write::SimpleFileOptions;
     use zip::{CompressionMethod, ZipWriter};
 
     use super::{
         MAX_ZIP_ARCHIVE_ENTRIES_U64, MAX_ZIP_IMAGE_BYTES, PLAYABLE_EXTENSIONS,
-        RawCompressionMethod, ZipArchiveReader, ZipReaderError, ZipReaderRegistry,
-        index_playable_entries, natural_cmp, playable_extension,
+        RawCompressionMethod, ZipArchiveReader, ZipReaderError, index_playable_entries,
+        natural_cmp, playable_extension,
     };
 
     const IMAGE_TWO: &[u8] = b"second-image-payload";
@@ -790,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn indexes_filters_and_naturally_sorts_like_the_legacy_reader() {
+    fn indexes_filters_and_naturally_sorts_by_extension_and_natural_order() {
         let mut cursor = Cursor::new(valid_archive());
         cursor.set_position(3);
         let mut sorted = ZipArchiveReader::open(cursor, true).expect("archive should open");
@@ -887,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn preserves_playable_extensions_and_legacy_natural_comparison() {
+    fn preserves_playable_extensions_and_natural_comparison() {
         for extension in PLAYABLE_EXTENSIONS {
             let name = format!("page.{extension}");
             assert_eq!(playable_extension(name.as_bytes()), Some(extension));
@@ -1090,260 +891,11 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn registry_issues_unique_handles_extracts_and_closes_idempotently() {
-        let registry = ZipReaderRegistry::default();
-        let first = registry
-            .open(Cursor::new(valid_archive()), true)
-            .expect("first reader should open");
-        let second = registry
-            .open(Cursor::new(valid_archive()), false)
-            .expect("second reader should open");
-        assert!(first > 0);
-        assert!(second > first);
-        assert_eq!(registry.entry_count(first).expect("entry count"), 2);
-        assert_eq!(registry.extension(first, 0).expect("extension"), "png");
-        assert_eq!(
-            registry.entry_size(first, 0).expect("entry size"),
-            u64::try_from(IMAGE_TWO.len()).expect("fixture size fits")
-        );
-        assert_eq!(registry.extract(first, 0).expect("image"), IMAGE_TWO);
-        let mut output = Vec::new();
-        registry
-            .extract_to(second, 0, &mut output)
-            .expect("stream extraction");
-        assert_eq!(output, IMAGE_TEN);
-        assert!(registry.close(first).expect("first close"));
-        assert!(!registry.close(first).expect("duplicate close"));
-        assert!(!registry.close(0).expect("invalid close"));
-        assert!(matches!(
-            registry.entry_count(first),
-            Err(ZipReaderError::UnknownHandle { handle }) if handle == first
-        ));
-        assert!(matches!(
-            registry.entry_count(-1),
-            Err(ZipReaderError::UnknownHandle { handle: -1 })
-        ));
-    }
-
-    #[test]
-    fn registry_serializes_concurrent_extraction_per_reader() {
-        let registry = Arc::new(ZipReaderRegistry::default());
-        let handle = registry
-            .open(Cursor::new(valid_archive()), true)
-            .expect("reader should open");
-        let threads: Vec<_> = (0..4)
-            .map(|_| {
-                let registry = Arc::clone(&registry);
-                thread::spawn(move || registry.extract(handle, 0).expect("concurrent extraction"))
-            })
-            .collect();
-        for thread in threads {
-            assert_eq!(thread.join().expect("thread should join"), IMAGE_TWO);
-        }
-        assert!(registry.close(handle).expect("reader should close"));
-    }
-
-    #[test]
-    fn registry_close_waits_for_active_extraction() {
-        let registry = Arc::new(ZipReaderRegistry::default());
-        let handle = registry
-            .open(Cursor::new(valid_archive()), true)
-            .expect("reader should open");
-        let (started_sender, started_receiver) = mpsc::channel();
-        let (release_sender, release_receiver) = mpsc::channel();
-        let extract_registry = Arc::clone(&registry);
-        let extraction = thread::spawn(move || {
-            let mut writer = BlockingWriter {
-                started_sender: Some(started_sender),
-                release_receiver,
-            };
-            let copied = extract_registry
-                .extract_to(handle, 0, &mut writer)
-                .expect("blocking extraction should finish");
-            writer
-                .flush()
-                .expect("blocking writer flush should succeed");
-            copied
-        });
-        started_receiver
-            .recv_timeout(Duration::from_secs(1))
-            .expect("extraction should start");
-
-        let (closed_sender, closed_receiver) = mpsc::channel();
-        let close_registry = Arc::clone(&registry);
-        let close = thread::spawn(move || {
-            closed_sender
-                .send(close_registry.close(handle))
-                .expect("close result should send");
-        });
-        assert!(
-            closed_receiver
-                .recv_timeout(Duration::from_millis(20))
-                .is_err()
-        );
-        release_sender.send(()).expect("extraction should release");
-        assert_eq!(
-            extraction.join().expect("extraction should join"),
-            u64::try_from(IMAGE_TWO.len()).expect("fixture size fits")
-        );
-        assert!(
-            closed_receiver
-                .recv_timeout(Duration::from_secs(1))
-                .expect("close should finish after extraction")
-                .expect("close should succeed")
-        );
-        close.join().expect("close thread should join");
-    }
-
-    #[test]
-    fn registry_close_rejects_operations_queued_before_handle_removal() {
-        let registry = Arc::new(ZipReaderRegistry::default());
-        let handle = registry
-            .open(Cursor::new(valid_archive()), true)
-            .expect("reader should open");
-        let reader = registry
-            .readers
-            .lock()
-            .expect("registry should be healthy")
-            .get(&handle)
-            .cloned()
-            .expect("reader should exist");
-        let active_operation = reader.reader.lock().expect("reader should start healthy");
-
-        let queued_registry = Arc::clone(&registry);
-        let queued = thread::spawn(move || queued_registry.entry_count(handle));
-        let queued_deadline = Instant::now() + Duration::from_secs(1);
-        while Arc::strong_count(&reader) < 3 {
-            assert!(
-                Instant::now() < queued_deadline,
-                "queued operation should clone the reader"
-            );
-            thread::yield_now();
-        }
-
-        let close_registry = Arc::clone(&registry);
-        let close = thread::spawn(move || close_registry.close(handle));
-        let close_deadline = Instant::now() + Duration::from_secs(1);
-        while !reader.closed.load(super::AtomicOrdering::Acquire) {
-            assert!(
-                Instant::now() < close_deadline,
-                "close should mark the reader before waiting"
-            );
-            thread::yield_now();
-        }
-        drop(active_operation);
-
-        assert!(matches!(
-            queued.join().expect("queued operation should join"),
-            Err(ZipReaderError::UnknownHandle { handle: unknown }) if unknown == handle
-        ));
-        assert!(
-            close
-                .join()
-                .expect("close operation should join")
-                .expect("close should succeed")
-        );
-    }
-
-    #[test]
-    fn registry_reports_handle_exhaustion_collision_and_poisoning() {
-        let exhausted = ZipReaderRegistry::default();
-        exhausted
-            .next_handle
-            .store(i64::MAX, super::AtomicOrdering::Relaxed);
-        assert!(matches!(
-            exhausted.open(Cursor::new(valid_archive()), false),
-            Err(ZipReaderError::HandleExhausted)
-        ));
-
-        let collision = ZipReaderRegistry::default();
-        let handle = collision
-            .open(Cursor::new(valid_archive()), false)
-            .expect("reader should open");
-        collision
-            .next_handle
-            .store(handle, super::AtomicOrdering::Relaxed);
-        assert!(matches!(
-            collision.open(Cursor::new(valid_archive()), false),
-            Err(ZipReaderError::HandleCollision)
-        ));
-
-        let poisoned_registry = Arc::new(ZipReaderRegistry::<Cursor<Vec<u8>>>::default());
-        let poison_target = Arc::clone(&poisoned_registry);
-        assert!(
-            thread::spawn(move || {
-                let _guard = poison_target
-                    .readers
-                    .lock()
-                    .expect("lock should start healthy");
-                panic!("poison registry");
-            })
-            .join()
-            .is_err()
-        );
-        assert!(matches!(
-            poisoned_registry.open(Cursor::new(valid_archive()), false),
-            Err(ZipReaderError::RegistryPoisoned)
-        ));
-
-        let poisoned_reader = ZipReaderRegistry::default();
-        let handle = poisoned_reader
-            .open(Cursor::new(valid_archive()), false)
-            .expect("reader should open");
-        let reader = poisoned_reader
-            .readers
-            .lock()
-            .expect("registry should be healthy")
-            .get(&handle)
-            .cloned()
-            .expect("reader should exist");
-        assert!(
-            thread::spawn(move || {
-                let _guard = reader.reader.lock().expect("reader should start healthy");
-                panic!("poison reader");
-            })
-            .join()
-            .is_err()
-        );
-        assert!(matches!(
-            poisoned_reader.entry_count(handle),
-            Err(ZipReaderError::ReaderPoisoned)
-        ));
-        assert!(matches!(
-            poisoned_reader.close(handle),
-            Err(ZipReaderError::ReaderPoisoned)
-        ));
-    }
-
     struct FailingWriter;
 
     impl Write for FailingWriter {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {
             Err(io::Error::other("expected writer failure"))
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    struct BlockingWriter {
-        started_sender: Option<Sender<()>>,
-        release_receiver: Receiver<()>,
-    }
-
-    impl Write for BlockingWriter {
-        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-            if let Some(sender) = self.started_sender.take() {
-                if sender.send(()).is_err() {
-                    return Err(io::Error::other("failed to signal extraction start"));
-                }
-                if self.release_receiver.recv().is_err() {
-                    return Err(io::Error::other("failed to await extraction release"));
-                }
-            }
-            Ok(buffer.len())
         }
 
         fn flush(&mut self) -> io::Result<()> {

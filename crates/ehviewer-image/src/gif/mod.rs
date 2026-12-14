@@ -13,9 +13,9 @@ pub fn is_gif(source: &[u8]) -> bool {
     source.starts_with(GIF87A_HEADER) || source.starts_with(GIF89A_HEADER)
 }
 
-/// Rewrites legacy zero- and one-centisecond frame delays to ten centiseconds.
+/// Rewrites zero- and one-centisecond frame delays to ten centiseconds.
 ///
-/// This preserves the historical workaround's marker grammar: the Graphic
+/// The marker grammar is: the Graphic
 /// Control Extension must be preceded by a zero block terminator, have a zero
 /// terminator of its own, and appear before the first well-formed extension
 /// whose little-endian delay is at least two. Truncated or non-GIF input is a
@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn first_normal_delay_stops_the_historical_scan() {
+    fn first_normal_delay_stops_the_scan() {
         let mut source = [GIF89A_HEADER.as_slice(), FAST_ONE, NORMAL_TWO, FAST_ZERO].concat();
 
         assert_eq!(rewrite_short_frame_delays(&mut source), 1);
@@ -107,15 +107,15 @@ mod tests {
         let full = [GIF89A_HEADER.as_slice(), FAST_ONE].concat();
         for length in 0..full.len() {
             let mut truncated = full[..length].to_vec();
-            let original = truncated.clone();
+            let before = truncated.clone();
             assert_eq!(rewrite_short_frame_delays(&mut truncated), 0);
-            assert_eq!(truncated, original);
+            assert_eq!(truncated, before);
         }
 
         let mut non_gif = [b"NOTGIF".as_slice(), FAST_ONE].concat();
-        let original = non_gif.clone();
+        let before = non_gif.clone();
         assert_eq!(rewrite_short_frame_delays(&mut non_gif), 0);
-        assert_eq!(non_gif, original);
+        assert_eq!(non_gif, before);
     }
 
     #[test]

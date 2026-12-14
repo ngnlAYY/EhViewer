@@ -1,52 +1,78 @@
 use super::*;
 
+fn sources() -> Vec<Category> {
+    [Category::Local, Category::All]
+        .into_iter()
+        .chain((0..=9).map(Category::Cloud))
+        .collect()
+}
+
 #[test]
-fn cross_store_matrix_and_distinct_sentinels() {
-    for source in [i32::MIN, -3, -2, -1, 0, 5, 9, 10, i32::MAX] {
+fn deleting_uses_the_store_the_list_shows() {
+    for source in sources() {
+        let action = if source == Category::Local {
+            Action::DeleteLocal
+        } else {
+            Action::DeleteCloud
+        };
         assert_eq!(
-            plan(0, source, 0).unwrap(),
-            [if source == -2 { 1 } else { 2 }, 1]
+            delete(source),
+            Plan {
+                action,
+                refresh: true
+            }
         );
-        for destination in std::iter::once(-2).chain(0..=9) {
-            let action = if source == destination {
-                0
-            } else if source == -2 {
-                3
-            } else if destination == -2 {
-                4
-            } else {
-                5
-            };
-            assert_eq!(
-                plan(1, source, destination).unwrap(),
-                [action, i32::from(action != 0)]
-            );
-        }
-        assert_eq!(plan(3, source, 0).unwrap(), [i32::from(source == -2), -1]);
     }
 }
 
 #[test]
-fn menu_bounds_and_operation_shapes() {
-    for count in 1..=11 {
-        for index in 0..count {
+fn moving_covers_the_cross_store_matrix() {
+    for source in sources() {
+        for destination in sources() {
+            if destination == Category::All {
+                assert_eq!(move_to(source, destination), Err(InvalidInput));
+                continue;
+            }
+            let action = if source == destination {
+                Action::None
+            } else if source == Category::Local {
+                Action::UploadThenRemoveLocal
+            } else if destination == Category::Local {
+                Action::SaveLocal
+            } else {
+                Action::MoveCloud
+            };
             assert_eq!(
-                plan(2, index, count).unwrap(),
-                [if index == 0 { -2 } else { index - 1 }]
+                move_to(source, destination),
+                Ok(Plan {
+                    action,
+                    refresh: action != Action::None
+                })
             );
         }
     }
-    for (op, left, right) in [
-        (99, 0, 0),
-        (0, 0, 1),
-        (1, 0, -1),
-        (1, 0, 10),
-        (2, -1, 11),
-        (2, 11, 11),
-        (2, 0, 0),
-        (2, 0, 12),
-        (3, 0, 1),
-    ] {
-        assert!(plan(op, left, right).is_err());
+}
+
+#[test]
+fn destination_rows_map_to_local_then_cloud_categories() {
+    for rows in 1..=11 {
+        for row in 0..rows {
+            let expected = if row == 0 {
+                Category::Local
+            } else {
+                Category::Cloud(u8::try_from(row - 1).unwrap())
+            };
+            assert_eq!(destination(row, rows), Ok(expected));
+        }
+        assert_eq!(destination(rows, rows), Err(InvalidInput));
     }
+    assert_eq!(destination(0, 0), Err(InvalidInput));
+    assert_eq!(destination(0, 12), Err(InvalidInput));
+}
+
+#[test]
+fn only_unlisted_favourites_check_the_local_overlay() {
+    assert!(needs_local_overlay(None));
+    assert!(!needs_local_overlay(Some(Slot::Local)));
+    assert!(!needs_local_overlay(Some(Slot::Cloud(4))));
 }

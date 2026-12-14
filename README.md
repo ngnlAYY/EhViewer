@@ -1,33 +1,29 @@
 # EhViewer (Rust)
 
-The `EhViewer` application written in Rust, UI included
-([ADR 0008](docs/adr/0008-full-rust-application.md),
-[ADR 0012](docs/adr/0012-rust-application-repository.md)).
+The EhViewer application written in Rust, UI included
+([ADR 0002](docs/adr/0002-full-rust-application.md),
+[ADR 0003](docs/adr/0003-rust-application-repository.md)).
 
-**Not a feature-complete EhViewer replacement yet.** The shipped application
-is still the original Kotlin one. It was removed from this branch on
-2026-12-14; commit `11c2e80c3` is the last one that carries it, and the parity
-lanes read its sources, resources and screenshot baselines from there
-(`parity/tools/original.py`). Product UI must match the
-[original presentation and interaction contracts](docs/ui-parity.md); stock
-egui controls are not accepted as equivalent Material 3 widgets.
+The UI is currently the egui/`GameActivity` bootstrap: a diagnostic page and
+the sign-in artwork. The final toolkit is decided later. The UI must match the
+original EhViewer Android application pixel for pixel, with its Roborazzi
+screenshot baselines read from commit `11c2e80c3` through
+`parity/tools/original.py`; see [the UI contract](docs/ui-parity.md).
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `apps/ehviewer` | Composition root: library `ehviewer` (`libehviewer.so`) and a desktop binary |
-| `crates/eh_*` | The core: rules and screen decisions (`ehviewer-domain`), the site (`ehviewer-net`), archives, images, codec limits |
-| `crates/ehviewer-*` | Storage, preferences, SignIn, text input, UI and the Android adapter |
-| `android/` | AGP packaging project: the `GameActivity` loader, manifest, Gradle wrapper |
+| `crates/ehviewer-{domain,net,archive,image,codec-limits}` | Rules and screen logic, the site, archives, images, codec limits |
+| `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
+| `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 colors, UI, Android adapter |
+| `android/` | Packaging of the debug bootstrap APK |
 | `vendor/` | Patched upstream crates: winit, zip, lzma-rust2, image-webp |
 | `test_data/` | Offline fixtures several crates share |
 | `parity/` | Evidence lanes bound to the original application |
-| `scripts/` | Gates and tools: layout, naming, coverage, APK build |
-| `docs/` | [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [progress](docs/progress.md), [decisions](docs/adr/), [testing](docs/testing.md) |
-
-Layers, dependency direction and the enforced layout rules are in
-[docs/architecture.md](docs/architecture.md). Each package has its own README.
+| `scripts/` | Gates and tools |
+| `docs/` | [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [progress](docs/progress.md), [decisions](docs/adr/), [testing](docs/testing.md), [style](docs/style.md) |
 
 ## Requirements
 
@@ -66,7 +62,7 @@ python3 -I parity/room-paging/verify.py
 python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
 python3 -B parity/material3-colors/export.py --check   # --fetch downloads its pinned jars once
-# Owner coverage: every owner file at 95% lines and functions
+# Coverage: every production source with code at 95% lines and functions
 python3 -B scripts/check_coverage.py --run
 ```
 
@@ -90,7 +86,7 @@ python3 -B scripts/build_native.py --abi arm64-v8a
 `android/` packages the framework DEX and resources and the thin loader; Gradle
 invokes Cargo through `scripts/build_native.py --compile-only`. Prefab
 GameActivity glue is disabled because android-activity owns its patched glue.
-JNI staging contains exactly the requested ABIs.
+Native library staging contains exactly the requested ABIs.
 
 The builder validates target features, GameActivity exports, ELF ABI headers,
 real DEX class definitions, Maven framework artifact hashes and class
@@ -100,22 +96,16 @@ alignment and signatures are checked before it writes
 `build/android/ehviewer-rust-bootstrap.apk`. Signing uses the local Gradle
 debug key; the APK verifies v1/v2.
 
-Nothing is installed or launched. The ID `moe.tarsin.ehviewer.rust.prototype`
-cannot upgrade the original application; its data stays untouched.
+Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust.prototype`
+cannot upgrade the original application.
 
-## Acceptance still blocked
+## Device gates not yet run
 
-Min SDK 23 / target 37 are build contracts, not device evidence. The bootstrap
-requires OpenGL ES 3. CJK fonts and IME, selection and autofill, TalkBack,
-lifecycle, system bars, predictive Back, touch arbitration, rotation and
-restore, low memory and the original UI screenshots remain unrun on a device.
-
-Android winit's password-purpose and cursor-area calls are no-ops. The raw
-TextEvent/TextAction route reaches only a diagnostic page and bypasses neither
-secure-text/autofill policy nor Android font, bidi and inset gates; native
-text/action slots coalesce, lack focus IDs and are not transactional. Do not
-route credentials or session effects through it, and do not use a stock egui
-password field as the original secure field. See
+Min SDK 23 and target SDK 37 are build settings, not device evidence. The
+bootstrap requires OpenGL ES 3. CJK fonts and IME, selection and autofill,
+TalkBack, lifecycle, system bars, predictive Back, touch, rotation, restore,
+low memory and the screenshot comparison are unrun on a device. Credentials
+never go through the diagnostic text route; see
 [input gates](docs/ui-parity.md#android-input-gates).
 
 ## License

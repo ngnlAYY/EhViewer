@@ -130,7 +130,7 @@ SPEC_BODIES = {
     'Schema24to25': list,
 }
 
-# Schema17to18.migrate, registered with addMigrations in EhDB.
+# Schema17to18.migrate.
 SCHEMA_17_TO_18 = [
     'CREATE TABLE IF NOT EXISTS `_new_GALLERIES` (`GID` INTEGER NOT NULL, `TOKEN` TEXT NOT NULL, '
     '`TITLE` TEXT, `TITLE_JPN` TEXT, `THUMB` TEXT, `CATEGORY` INTEGER NOT NULL, `POSTED` TEXT, '
@@ -219,10 +219,8 @@ def ksp_files() -> dict[str, str] | None:
 def declared() -> set[tuple[str, int, int]]:
     """AutoMigration declarations plus the manual 17->18.
 
-    EhDB registered Schema17to18 with Room until C2 slice 2; since then
-    ehviewer-storage opens both databases and runs it from the Rust data. The
-    class must stay declared; the frozen hash of DatabaseMigrations.kt binds its
-    body.
+    ehviewer-storage runs Schema17to18 from the Rust data. The class must be
+    declared once; the frozen hash of DatabaseMigrations.kt binds its body.
     """
     text = ORIGINAL.read_bytes(str(DECLARATIONS)).decode('utf-8')
     pairs = set()

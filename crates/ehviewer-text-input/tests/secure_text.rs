@@ -1,4 +1,4 @@
-//! Source-bound secure-text regressions; synthetic UTF-16 only, no UI acceptance.
+//! Secure-text regressions; synthetic UTF-16 only, no UI acceptance.
 use ehviewer_text_input::secure_text::{
     Mode, OBFUSCATION_MASK, PlatformShowPassword, PolicyError, Presentation, REVEAL_DURATION_MS,
     SecureText,
@@ -22,7 +22,7 @@ fn presentations(owner: &mut SecureText, text: &[u16], now: u64) -> String {
         .unwrap()
         .iter()
         .map(|span| match span.presentation {
-            Presentation::Original => 'O',
+            Presentation::Plain => 'O',
             Presentation::Mask => 'M',
         })
         .collect()
@@ -30,7 +30,7 @@ fn presentations(owner: &mut SecureText, text: &[u16], now: u64) -> String {
 
 #[test]
 fn pinned_bytecode_case_fixtures() {
-    // Explicit independent fixtures transcribed from frozen bytecode predicates.
+    // Explicit independent fixtures transcribed from the policy predicates.
     // Columns: id, UTF-16 hex, changed range, selection, observation ms, spans.
     for line in include_str!("../../../parity/secure-text/cases.tsv").lines() {
         if line.starts_with('#') || line.is_empty() {
@@ -136,7 +136,7 @@ fn focus_notifications_not_focus_authority() {
     state.on_focus_changed(false);
     assert_eq!(state.hide_deadline_ms(), None);
     assert_eq!(presentations(&mut state, &units("x"), 0), "M");
-    // Source predicate has no focus check. Caller decides whether transform ran.
+    // The policy has no focus check. Caller decides whether transform ran.
     state.apply_input(1, &change(0, 1), 1..1, 1).unwrap();
     assert_eq!(presentations(&mut state, &units("x"), 1), "O");
 }

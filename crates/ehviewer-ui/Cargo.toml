@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-ui"
-description = "egui presentation: diagnostic screens, link inspection and original sign-in artwork"
+description = "egui presentation: diagnostic screens, link inspection and sign-in artwork"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

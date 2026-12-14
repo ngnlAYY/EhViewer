@@ -8,8 +8,7 @@ in.
 
 - `writer`: deterministic, sequential CBZ writing; the crate root validates
   what it writes (`validate_generated_cbz`).
-- `reader`: ZIP/CBZ indexing, sorting and bounded extraction behind opaque
-  handles.
+- `reader`: ZIP/CBZ indexing, sorting and bounded extraction.
 - `production_zip`: the full ZIP codec set, encryption and metadata.
 - `production_tar`: TAR extended and sparse metadata and streamed members.
 - `archive_filters`: bounded seekable views over nested gzip and XZ streams.

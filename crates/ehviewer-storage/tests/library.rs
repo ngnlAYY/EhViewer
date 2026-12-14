@@ -1,4 +1,4 @@
-//! Room DAO parity for gallery library records over synthetic current copies.
+//! Gallery library records over synthetic current copies.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -28,8 +28,8 @@ fn database_path() -> PathBuf {
     directory.join("copy.db")
 }
 
-/// Original DDL of `version` plus caller rows; foreign keys are not enforced so
-/// rows Room's `ON DELETE NO ACTION` could leave behind can be built.
+/// DDL of `version` plus caller rows; foreign keys are not enforced so
+/// rows `ON DELETE NO ACTION` could leave behind can be built.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -57,7 +57,7 @@ fn current(rows: &str) -> ReadOnlyCopy {
     open(&copy_with(25, rows))
 }
 
-/// Tables that are not the original ones, under a valid current identity.
+/// Tables that are not the schema's own, under a valid current identity.
 fn forged(tables: &str) -> ReadOnlyCopy {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -106,7 +106,7 @@ fn tags(parts: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn galleries_map_entity_columns_like_the_generated_dao() {
+fn galleries_map_entity_columns() {
     let copy = current(&format!(
         "INSERT INTO GALLERIES {GALLERY_COLUMNS} VALUES
             (7,'tok','Title','タイトル','thumb/key',4294967298,'2020-01-02 03:04','uploader',4.5,'a, b, c',30,'japanese',-1),
@@ -129,7 +129,7 @@ fn galleries_map_entity_columns_like_the_generated_dao() {
         simple_language: Some("japanese".to_owned()),
         favorite_slot: -1,
     };
-    // An integral RATING reads back as REAL; Double.toFloat() rounds to nearest.
+    // An integral RATING reads back as REAL and narrows to the nearest f32.
     let integral = Gallery {
         rating: 3.0,
         simple_tags: Some(tags(&[""])),
@@ -159,7 +159,7 @@ fn galleries_map_entity_columns_like_the_generated_dao() {
 }
 
 #[test]
-fn history_and_favorites_follow_the_dao_joins() {
+fn history_and_favorites_follow_the_joins() {
     let copy = current(&format!(
         "{}
          INSERT INTO HISTORY (GID,TIME) VALUES (1,30),(2,10),(99,20),(3,-5);
@@ -176,7 +176,7 @@ fn history_and_favorites_follow_the_dao_joins() {
         library::local_favorites(&copy).unwrap(),
         [record(1, 3), record(2, 7)]
     );
-    // COUNT(*) and EXISTS read the table alone, as the DAO queries do.
+    // COUNT(*) and EXISTS read the table alone, as the queries do.
     assert_eq!(library::local_favorite_count(&copy).unwrap(), 3);
     assert!(library::is_local_favorite(&copy, 98).unwrap());
     assert!(library::is_local_favorite(&copy, 2).unwrap());
@@ -208,7 +208,7 @@ fn random_favorite_is_always_a_joined_gallery() {
 }
 
 #[test]
-fn progress_defaults_to_zero_and_wraps_like_kotlin() {
+fn progress_defaults_to_zero_and_wraps_to_32_bits() {
     let copy = current(&format!(
         "{} INSERT INTO PROGRESS (GID,PAGE) VALUES (2,4294967297),(1,12);",
         plain_rows(&[1, 2])
@@ -221,7 +221,7 @@ fn progress_defaults_to_zero_and_wraps_like_kotlin() {
         library::progress(&copy).unwrap(),
         [progress(1, 12), progress(2, 1)]
     );
-    // IFNULL covers a NULL page that the original DDL would refuse.
+    // IFNULL covers a NULL page that DDL would refuse.
     let nullable = forged(
         "CREATE TABLE PROGRESS (GID INTEGER PRIMARY KEY, PAGE INTEGER);
          INSERT INTO PROGRESS VALUES (1, NULL);",
@@ -263,7 +263,7 @@ fn queries_run_only_on_the_current_eh_schema() {
 }
 
 #[test]
-fn storage_classes_room_never_writes_fail_closed() {
+fn storage_classes_the_application_never_writes_fail_closed() {
     for values in [
         "(1,'t',NULL,NULL,NULL,0,NULL,NULL,'high',NULL,0,NULL,0)",
         "(1,'t',NULL,NULL,NULL,0,NULL,NULL,0,X'61',0,NULL,0)",
@@ -307,7 +307,7 @@ fn forged_tables_under_a_valid_identity_fail_closed() {
         Err(Error::Unreadable)
     );
     assert_eq!(library::progress_page(&missing, 1), Err(Error::Unreadable));
-    // A missing mapped column fails like getColumnIndexOrThrow.
+    // A missing mapped column fails the read.
     let narrow = forged(
         "CREATE TABLE GALLERIES (GID INTEGER PRIMARY KEY, TOKEN TEXT);
          INSERT INTO GALLERIES VALUES (1, 't');",

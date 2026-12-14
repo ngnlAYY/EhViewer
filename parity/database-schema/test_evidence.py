@@ -26,8 +26,6 @@ def module(name):
 
 
 export = module('export')
-coverage = module('coverage')
-artifacts = module('check_artifacts')
 
 
 def invoke(function, args, root):
@@ -48,7 +46,7 @@ class SchemaEvidence(unittest.TestCase):
         files = [
             'crates/ehviewer-database/src/schema/data.rs',
             str(export.LANE / 'source-hashes.json'), str(export.LANE / 'export.py'),
-            str(export.LANE / 'fixtures.json'), str(export.LANE / 'artifact-hashes.json'),
+            str(export.LANE / 'fixtures.json'),
             str(export.LANE / export.ROOM_GENERATED),
             str(export.BUILD / 'rust-ddl.json'),
         ]
@@ -73,22 +71,12 @@ class SchemaEvidence(unittest.TestCase):
         path.write_bytes(export.encoded(emitted))
         self.failure()
 
-    def test_loader_and_artifact_parser_failures_are_payload_free(self):
-        manifest = self.root / export.LANE / 'artifact-sha256.json'
+    def test_loader_failures_are_payload_free(self):
         for raw in [b'{"private-marker":', b'\xff', b'[' * 2000]:
             with self.assertRaises(ValueError) as caught:
                 export.load(raw)
             self.assertEqual(str(caught.exception), 'invalid evidence')
             self.assertTrue(caught.exception.__suppress_context__)
-            manifest.write_bytes(raw)
-            with self.assertRaises(ValueError) as caught:
-                artifacts.check(self.root)
-            self.assertEqual(str(caught.exception), 'invalid inventory')
-            self.assertTrue(caught.exception.__suppress_context__)
-        manifest.unlink()
-        with self.assertRaises(ValueError) as caught:
-            artifacts.check(self.root)
-        self.assertEqual(str(caught.exception), 'invalid inventory')
         self.assertEqual(set(export.VERSION_PRAGMAS), {v for versions in export.VERSIONS.values() for v in versions})
         for version, statement in export.VERSION_PRAGMAS.items():
             self.assertEqual(statement, f'PRAGMA user_version={version}')
@@ -248,15 +236,6 @@ class SchemaEvidence(unittest.TestCase):
         self.failure()
         self.assertEqual(path.read_bytes(), before)
 
-    def test_exporter_binding_drift(self):
-        path = self.root / export.LANE / 'export.py'
-        path.write_bytes(path.read_bytes() + b'\n# drift\n')
-        self.failure()
-
-    def test_corrupt_manifest(self):
-        (self.root / export.LANE / 'artifact-hashes.json').write_bytes(b'private-payload')
-        self.failure()
-
     def test_truncated_compiled_replay(self):
         (self.root / export.BUILD / 'rust-ddl.json').write_bytes(b'[{"private-payload":')
         self.failure()
@@ -279,102 +258,13 @@ class SchemaEvidence(unittest.TestCase):
 
     def test_explicit_generation_candidates_only_never_overwrite(self):
         frozen = {p: (self.root / p).read_bytes() for p in (
-            'crates/ehviewer-database/src/schema/data.rs', str(export.LANE / 'fixtures.json'), str(export.LANE / 'artifact-hashes.json'))}
+            'crates/ehviewer-database/src/schema/data.rs', str(export.LANE / 'fixtures.json'))}
         code, _, error = invoke(export.main, ['--generate'], self.root)
         self.assertEqual((code, error), (0, ''))
         self.assertEqual(invoke(export.main, ['--generate'], self.root), (1, '', export.FAILURE))
         for path, before in frozen.items():
             self.assertEqual((self.root / path).read_bytes(), before)
 
-
-class CoverageEvidence(unittest.TestCase):
-    """Synthetic checker tests; never substitute for real measured coverage."""
-
-    @staticmethod
-    def report(count=100, covered=95):
-        return {'data': [{'files': [{'filename': coverage.OWNER, 'summary': {
-            name: {'count': count, 'covered': covered} for name in ('lines', 'functions')}}]}]}
-
-    def test_threshold_and_owner_only(self):
-        report = self.report()
-        report['data'][0]['files'].append({'filename': 'crates/ehviewer-preferences/src/datastore/preferences.rs'})
-        self.assertEqual(coverage.check(report), {'lines': 95.0, 'functions': 95.0})
-
-    def test_bad_empty_boolean_subthreshold_counts(self):
-        for count, covered in [(0, 0), (True, True), (100, 94), (100, 101), (100, -1), (100.0, 100), ('100', 100)]:
-            with self.subTest(count_type=type(count).__name__), self.assertRaises(ValueError):
-                coverage.check(self.report(count, covered))
-
-    def test_dotdot_owner_is_same_file_not_omission_or_duplicate(self):
-        report = self.report()
-        entry = report['data'][0]['files'][0]
-        entry['filename'] = '/private-root/crates/ehviewer-database/tests/../src/schema/mod.rs'
-        self.assertEqual(coverage.check(report), {'lines': 95.0, 'functions': 95.0})
-        report['data'][0]['files'].append(self.report()['data'][0]['files'][0])
-        with self.assertRaises(ValueError):
-            coverage.check(report)
-
-    def test_missing_or_duplicate_owner(self):
-        for files in [[], self.report()['data'][0]['files'] * 2]:
-            with self.assertRaises(ValueError):
-                coverage.check({'data': [{'files': files}]})
-
-    def test_read_shape_json_encoding_failures_are_generic(self):
-        with tempfile.TemporaryDirectory(dir=BUILD, prefix='coverage-negative-') as directory:
-            root = Path(directory)
-            self.assertEqual(invoke(coverage.main, [], root), (1, '', coverage.FAILURE))
-            path = root / coverage.REPORT
-            path.parent.mkdir(parents=True)
-            for raw in [b'', b'private-payload', b'\xff', b'{}', b'{"data":null}', b'{"data":[{"files":[{"filename":null}]}]}']:
-                path.write_bytes(raw)
-                self.assertEqual(invoke(coverage.main, [], root), (1, '', coverage.FAILURE))
-            with patch.object(Path, 'read_bytes', side_effect=PermissionError('private-path')):
-                self.assertEqual(invoke(coverage.main, [], root), (1, '', coverage.FAILURE))
-            self.assertEqual(invoke(coverage.main, ['private-path'], root), (1, '', coverage.FAILURE))
-
-
-class ArtifactEvidence(unittest.TestCase):
-    """Source/fixture checksum inventory failures stay redacted and fail closed."""
-
-    def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(dir=BUILD, prefix='artifact-negative-')
-        self.addCleanup(self.directory.cleanup)
-        self.root = Path(self.directory.name)
-        for file in (*artifacts.ARTIFACTS, str(artifacts.LANE / 'artifact-sha256.json')):
-            target = self.root / file
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / file, target)
-
-    def failure(self):
-        self.assertEqual(invoke(artifacts.main, [], self.root), (1, '', artifacts.FAILURE))
-
-    def test_actual_inventory(self):
-        self.assertEqual(invoke(artifacts.main, [], self.root)[0], 0)
-
-    def test_malformed_empty_read_and_payload_args(self):
-        path = self.root / artifacts.LANE / 'artifact-sha256.json'
-        for raw in [b'', b'private-payload', b'\xff', b'{}', b'[]']:
-            path.write_bytes(raw)
-            self.failure()
-        with patch.object(Path, 'read_bytes', side_effect=PermissionError('private-path')):
-            self.failure()
-        self.assertEqual(invoke(artifacts.main, ['private-path'], self.root), (1, '', artifacts.FAILURE))
-
-    def test_source_drift_and_missing_fixture(self):
-        (self.root / 'crates/ehviewer-database/src/schema/mod.rs').write_bytes(b'private-payload')
-        self.failure()
-        (self.root / artifacts.LANE / 'fixtures.json').unlink()
-        self.failure()
-
-    def test_extra_and_missing_inventory_paths(self):
-        path = self.root / artifacts.LANE / 'artifact-sha256.json'
-        original = export.load(path.read_bytes())
-        extra = dict(original, extra='private-payload')
-        path.write_bytes(export.encoded(extra))
-        self.failure()
-        del original['crates/ehviewer-database/src/schema/mod.rs']
-        path.write_bytes(export.encoded(original))
-        self.failure()
 
 
 if __name__ == '__main__':

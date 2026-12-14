@@ -1,13 +1,12 @@
-//! `EhDB.exportDB`: compact the current `EhDatabase` and copy its file.
+//! Export of the library database and import of a backup copy.
 //!
-//! The original runs `PRAGMA wal_checkpoint(FULL)` and `VACUUM` on Room's writer
-//! connection outside any transaction (`useWriterConnection`), then copies the
-//! main database file (`getDatabasePath("eh.db") sendTo file`). [`export`] does
-//! the same on a writer and streams the file to the caller's sink; choosing and
-//! opening the destination stays with the caller. In WAL mode `VACUUM` writes
-//! into the WAL after that checkpoint, so the copied main file holds the vacuumed
-//! pages only when `VACUUM`'s commit crossed `wal_autocheckpoint`; the rows are
-//! the same either way. [`import`] ports `EhDB.importDB`.
+//! [`export`] runs `PRAGMA wal_checkpoint(FULL)` and `VACUUM` on a writer
+//! outside any transaction, then streams the main database file to the
+//! caller's sink; choosing and opening the destination stays with the caller. In
+//! WAL mode `VACUUM` writes into the WAL after that checkpoint, so the copied
+//! main file holds the vacuumed pages only when `VACUUM`'s commit crossed
+//! `wal_autocheckpoint`; the rows are the same either way. [`import`] merges a
+//! backup copy into the current database.
 
 use crate::{
     query::{self, Error},
@@ -44,7 +43,7 @@ impl fmt::Display for ExportError {
 
 impl std::error::Error for ExportError {}
 
-/// `EhDB.exportDB`: checkpoint the WAL, `VACUUM`, then copy the main file into
+/// Checkpoints the WAL, runs `VACUUM`, then copies the main file into
 /// `sink`. Returns the number of bytes copied.
 ///
 /// # Errors
@@ -54,7 +53,7 @@ impl std::error::Error for ExportError {}
 pub fn export(writer: &mut Writer, sink: &mut impl io::Write) -> Result<u64, ExportError> {
     let connection = query::current(writer, Database::Eh).map_err(ExportError::Store)?;
     let unwritable = |_| ExportError::Store(Error::Unwritable);
-    // The checkpoint answers one row (busy, log, checkpointed); Room ignores it.
+    // The checkpoint answers one row (busy, log, checkpointed) that is not needed.
     connection
         .query_row("PRAGMA wal_checkpoint(FULL)", [], |_| Ok(()))
         .map_err(unwritable)?;

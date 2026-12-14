@@ -1,287 +1,351 @@
 use super::*;
 
 #[test]
+fn entry_reads_progress_only_for_the_unset_gallery_page() {
+    for page in [-1, 0, 8] {
+        for archive in [false, true] {
+            assert_eq!(
+                gallery_entry(page, archive),
+                Entry {
+                    reads_progress: page == -1,
+                    source: if archive {
+                        Source::Archive
+                    } else {
+                        Source::Pages
+                    },
+                }
+            );
+        }
+    }
+    assert_eq!(
+        archive_entry(),
+        Entry {
+            reads_progress: false,
+            source: Source::Archive
+        }
+    );
+    assert_eq!(
+        directory_entry(),
+        Entry {
+            reads_progress: false,
+            source: Source::Directory
+        }
+    );
+}
+
+#[test]
+fn mode_follows_preference_then_webtoon_tags() {
+    let named = [
+        Mode::LeftToRight,
+        Mode::RightToLeft,
+        Mode::Vertical,
+        Mode::Webtoon,
+        Mode::ContinuousVertical,
+    ];
+    for preference in [-1, 0, 1, 2, 3, 4, 5, 6, i32::MAX] {
+        for tags in [
+            &[][..],
+            &[""],
+            &["webtoon"],
+            &["other:webtoon"],
+            &["notwebtoon"],
+            &["Webtoon"],
+            &["webtoon "],
+            &["x", "language:webtoon"],
+        ] {
+            let webtoon = tags.iter().any(|tag| tag.ends_with("webtoon"));
+            let expected = if (1..=5).contains(&preference) {
+                named[usize::try_from(preference - 1).unwrap()]
+            } else if webtoon {
+                Mode::Webtoon
+            } else {
+                Mode::RightToLeft
+            };
+            let mode = mode(preference, tags);
+            assert_eq!(mode, expected);
+            let number = named.iter().position(|m| *m == mode).unwrap() + 1;
+            assert_eq!(mode.is_vertical(), number >= 3);
+            assert_eq!(mode.is_continuous(), number >= 4);
+            assert_eq!(mode.is_right_to_left(), number == 2);
+        }
+    }
+}
+
+#[test]
+fn layout_preference_defaults_by_orientation() {
+    let named = [
+        Layout::LShaped,
+        Layout::Kindlish,
+        Layout::Edge,
+        Layout::RightAndLeft,
+        Layout::Disabled,
+    ];
+    for value in -1..=6 {
+        for vertical in [false, true] {
+            let expected = if (1..=5).contains(&value) {
+                named[usize::try_from(value - 1).unwrap()]
+            } else if vertical {
+                Layout::LShaped
+            } else {
+                Layout::RightAndLeft
+            };
+            assert_eq!(Layout::from_preference(value, vertical), expected);
+        }
+    }
+}
+
+#[test]
 #[allow(
     clippy::case_sensitive_file_extension_comparisons,
-    reason = "matches the existing case-sensitive JVM suffix rule"
+    reason = "the suffix rule is case-sensitive"
 )]
-fn entry_mode_sorting_and_layout_preserve_platform_choices() {
-    for kind in 0..=2 {
-        for page in [-1, 0, 8] {
-            for archive in 0..=1 {
-                let p = plan(0, &[kind, page, archive]).unwrap();
-                assert_eq!(
-                    p,
-                    [
-                        i32::from(kind == 0 && page == -1),
-                        if kind == 2 {
-                            2
-                        } else {
-                            i32::from(kind == 1 || archive == 1)
-                        }
-                    ]
-                );
-            }
-        }
-    }
-    for value in -1..=6 {
-        for vertical in 0..=1 {
-            assert_eq!(
-                plan(10, &[value, vertical]).unwrap(),
-                [if (1..=5).contains(&value) {
-                    value
-                } else if vertical == 1 {
-                    1
-                } else {
-                    4
-                }]
-            );
-        }
-    }
-    for preference in [-1, 0, 1, 2, 3, 4, 5, 6, i32::MAX] {
-        for tag in [
-            "",
-            "webtoon",
-            "other:webtoon",
-            "notwebtoon",
-            "Webtoon",
-            "webtoon ",
-        ] {
-            let mut facts = vec![preference, i32::try_from(tag.len()).unwrap()];
-            facts.extend(tag.encode_utf16().map(i32::from));
-            let expected = if (1..=5).contains(&preference) {
-                preference
-            } else if tag.ends_with("webtoon") {
-                4
-            } else {
-                2
-            };
-            assert_eq!(
-                plan(1, &facts).unwrap(),
-                [
-                    expected,
-                    i32::from(expected >= 3),
-                    i32::from(expected >= 4),
-                    i32::from(expected == 2)
-                ]
-            );
-        }
-    }
-    assert_eq!(plan(1, &[0]).unwrap()[0], 2);
-    for info in 0..=1 {
+fn archive_sorting_depends_on_info_and_the_zip_suffix() {
+    for info in [false, true] {
         for name in ["a.zip", "a.ZIP", "a.cbz", "x.zip ", ""] {
-            let mut facts = vec![info];
-            facts.extend(name.encode_utf16().map(i32::from));
-            assert_eq!(
-                plan(7, &facts).unwrap(),
-                [i32::from(info == 0 || name.ends_with(".zip"))]
-            );
+            assert_eq!(sorts_archive(info, name), !info || name.ends_with(".zip"));
         }
     }
-    for rtl in 0..=1 {
-        for system in 0..=1 {
-            for vertical in 0..=1 {
+}
+
+#[test]
+fn pager_direction_ignores_rtl_when_vertical() {
+    for rtl in [false, true] {
+        for system in [false, true] {
+            for vertical in [false, true] {
                 assert_eq!(
-                    plan(9, &[rtl, system, vertical]).unwrap(),
-                    [
-                        i32::from(vertical == 0 && rtl == 1),
-                        i32::from(vertical == 0 && rtl != system)
-                    ]
+                    pager_direction(rtl, system, vertical),
+                    PagerDirection {
+                        rtl: !vertical && rtl,
+                        reverse_layout: !vertical && rtl != system,
+                    }
                 );
             }
         }
     }
 }
 
+fn rect(left: f32, top: f32, right: f32, bottom: f32) -> Rect {
+    Rect {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
 #[test]
-fn region_edges_and_all_inversions_use_ieee_single_precision() {
-    for preference in 0..=6 {
-        for vertical in [false, true] {
-            for x_invert in [false, true] {
-                for y_invert in [false, true] {
-                    let p = plan(
-                        2,
-                        &[
-                            preference,
-                            i32::from(vertical),
-                            i32::from(x_invert),
-                            i32::from(y_invert),
-                        ],
-                    )
-                    .unwrap();
-                    let base = regions(preference, vertical, false, false);
-                    assert_eq!(p.len(), base.len());
-                    for (result, original) in p.chunks_exact(5).zip(base.chunks_exact(5)) {
-                        assert_eq!(result[0], original[0]);
-                        let x = if x_invert {
-                            [1.0 - float(original[3]), 1.0 - float(original[1])]
-                        } else {
-                            [float(original[1]), float(original[3])]
-                        };
-                        let y = if y_invert {
-                            [1.0 - float(original[4]), 1.0 - float(original[2])]
-                        } else {
-                            [float(original[2]), float(original[4])]
-                        };
-                        assert_eq!(
-                            &result[1..],
-                            &[bits(x[0]), bits(y[0]), bits(x[1]), bits(y[1])]
-                        );
-                    }
-                    for x in [f32::NAN, f32::INFINITY, -1.0, 0.0, 0.33, 0.66, 1.0] {
-                        for y in [-1.0, 0.0, 0.33, 0.66, 1.0, f32::NAN] {
-                            let expected = p
-                                .chunks_exact(5)
-                                .find(|r| {
-                                    x >= float(r[1])
-                                        && x < float(r[3])
-                                        && y >= float(r[2])
-                                        && y < float(r[4])
-                                })
-                                .map_or(0, |r| r[0]);
-                            assert_eq!(hit_region(bits(x), bits(y), &p).unwrap(), expected);
-                        }
+fn regions_mirror_with_ieee_single_precision_and_hit_in_order() {
+    let layouts = [
+        Layout::LShaped,
+        Layout::Kindlish,
+        Layout::Edge,
+        Layout::RightAndLeft,
+        Layout::Disabled,
+    ];
+    for layout in layouts {
+        let base = regions(layout, false, false);
+        for invert_x in [false, true] {
+            for invert_y in [false, true] {
+                let mirrored = regions(layout, invert_x, invert_y);
+                assert_eq!(mirrored.len(), base.len());
+                for (m, b) in mirrored.iter().zip(&base) {
+                    assert_eq!(m.zone, b.zone);
+                    let (left, right) = if invert_x {
+                        (1.0 - b.rect.right, 1.0 - b.rect.left)
+                    } else {
+                        (b.rect.left, b.rect.right)
+                    };
+                    let (top, bottom) = if invert_y {
+                        (1.0 - b.rect.bottom, 1.0 - b.rect.top)
+                    } else {
+                        (b.rect.top, b.rect.bottom)
+                    };
+                    assert_eq!(m.rect, rect(left, top, right, bottom));
+                }
+                for x in [f32::NAN, f32::INFINITY, -1.0, 0.0, 0.33, 0.66, 1.0] {
+                    for y in [-1.0, 0.0, 0.33, 0.66, 1.0, f32::NAN] {
+                        let expected = mirrored
+                            .iter()
+                            .find(|r| {
+                                x >= r.rect.left
+                                    && x < r.rect.right
+                                    && y >= r.rect.top
+                                    && y < r.rect.bottom
+                            })
+                            .map(|r| r.zone);
+                        let result = tap(x, y, &mirrored, false, true).unwrap();
+                        assert_eq!(result.step.is_some(), expected.is_some());
                     }
                 }
             }
         }
     }
     let overlap = [
-        1,
-        bits(0.0),
-        bits(0.0),
-        bits(1.0),
-        bits(1.0),
-        2,
-        bits(0.0),
-        bits(0.0),
-        bits(1.0),
-        bits(1.0),
+        Region {
+            zone: Zone::Previous,
+            rect: rect(0.0, 0.0, 1.0, 1.0),
+        },
+        Region {
+            zone: Zone::Next,
+            rect: rect(0.0, 0.0, 1.0, 1.0),
+        },
     ];
-    assert_eq!(hit_region(bits(0.5), bits(0.5), &overlap).unwrap(), 1);
+    assert_eq!(
+        tap(0.5, 0.5, &overlap, false, true).unwrap().step,
+        Some(Step::Previous)
+    );
 }
 
 #[test]
-fn tap_and_pan_plans_keep_rtl_and_webtoon_distinct() {
-    for hit in 0..=4 {
+fn tap_keeps_rtl_and_webtoon_distinct() {
+    let zones = [Zone::Previous, Zone::Next, Zone::Left, Zone::Right];
+    let outside = tap(0.5, 0.5, &[], false, false).unwrap();
+    assert_eq!(
+        outside,
+        Tap {
+            step: None,
+            pan: None
+        }
+    );
+    for zone in zones {
         for rtl in [false, true] {
             for webtoon in [false, true] {
-                let mut facts = vec![bits(0.5), bits(0.5), i32::from(rtl), i32::from(webtoon)];
-                if hit != 0 {
-                    facts.extend([hit, bits(0.0), bits(0.0), bits(1.0), bits(1.0)]);
-                }
-                let expected = if hit == 0 {
-                    [0, 0]
-                } else if webtoon {
-                    [if hit == 2 || hit == 4 { 2 } else { 1 }, 0]
+                let region = [Region {
+                    zone,
+                    rect: rect(0.0, 0.0, 1.0, 1.0),
+                }];
+                let expected = if webtoon {
+                    Tap {
+                        step: Some(if matches!(zone, Zone::Next | Zone::Right) {
+                            Step::Next
+                        } else {
+                            Step::Previous
+                        }),
+                        pan: None,
+                    }
                 } else {
-                    match hit {
-                        1 => [1, if rtl { 1 } else { 2 }],
-                        2 => [2, if rtl { 2 } else { 1 }],
-                        3 => [if rtl { 2 } else { 1 }, 2],
-                        _ => [if rtl { 1 } else { 2 }, 1],
+                    let (step, pan) = match zone {
+                        Zone::Previous => {
+                            (Step::Previous, if rtl { Side::Left } else { Side::Right })
+                        }
+                        Zone::Next => (Step::Next, if rtl { Side::Right } else { Side::Left }),
+                        Zone::Left => (if rtl { Step::Next } else { Step::Previous }, Side::Right),
+                        Zone::Right => (if rtl { Step::Previous } else { Step::Next }, Side::Left),
+                    };
+                    Tap {
+                        step: Some(step),
+                        pan: Some(pan),
                     }
                 };
-                assert_eq!(plan(3, &facts).unwrap(), expected);
+                assert_eq!(tap(0.5, 0.5, &region, rtl, webtoon).unwrap(), expected);
             }
         }
     }
-    for available in 0..=1 {
-        for remaining in [
-            -1.0,
-            1.0,
-            f32::from_bits(1.0_f32.to_bits() + 1),
-            f32::NAN,
-            f32::INFINITY,
-        ] {
+}
+
+#[test]
+fn tap_rejects_regions_that_are_not_finite() {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let regions = [
+            Region {
+                zone: Zone::Next,
+                rect: rect(0.0, 0.0, 1.0, 1.0),
+            },
+            Region {
+                zone: Zone::Next,
+                rect: rect(0.0, 0.0, bad, 1.0),
+            },
+        ];
+        assert_eq!(tap(0.5, 0.5, &regions, false, false), Err(InvalidInput));
+    }
+}
+
+#[test]
+fn pan_needs_more_than_one_unit_remaining() {
+    assert!(!pans(None));
+    for (remaining, expected) in [
+        (-1.0, false),
+        (1.0, false),
+        (f32::from_bits(1.0_f32.to_bits() + 1), true),
+        (f32::NAN, false),
+        (f32::INFINITY, true),
+    ] {
+        assert_eq!(pans(Some(remaining)), expected);
+    }
+}
+
+#[test]
+fn keys_step_on_press_and_volume_keys_follow_settings() {
+    let keys = [
+        Key::Other,
+        Key::Up,
+        Key::Down,
+        Key::VolumeUp,
+        Key::VolumeDown,
+    ];
+    for key in keys {
+        for down in [false, true] {
+            for volume in [false, true] {
+                for inverted in [false, true] {
+                    let expected = if down {
+                        match key {
+                            Key::Up => Some(Step::Previous),
+                            Key::Down => Some(Step::Next),
+                            Key::VolumeUp if volume => {
+                                Some(if inverted { Step::Next } else { Step::Previous })
+                            }
+                            Key::VolumeDown if volume => {
+                                Some(if inverted { Step::Previous } else { Step::Next })
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    assert_eq!(key_step(key, down, volume, inverted), expected);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn page_target_stops_at_the_ends_and_wraps_at_integer_limits() {
+    for current in [i32::MIN, -1, 0, 1, 8, i32::MAX] {
+        for count in [0, 1, 9, i32::MAX] {
+            let back = current.wrapping_sub(1);
             assert_eq!(
-                plan(4, &[available, bits(remaining)]).unwrap(),
-                [i32::from(available == 1 && remaining > 1.0)]
+                page_target(current, count, Step::Previous),
+                (back >= 0).then_some(back)
+            );
+            let forward = current.wrapping_add(1);
+            assert_eq!(
+                page_target(current, count, Step::Next),
+                (forward < count).then_some(forward)
             );
         }
     }
 }
 
 #[test]
-fn key_page_and_double_tap_boundary_matrices() {
-    for key in 0..=4 {
-        for down in 0..=1 {
-            for volume in 0..=1 {
-                for inverted in 0..=1 {
-                    let expected = if down == 0 {
-                        0
-                    } else if key < 3 {
-                        key
-                    } else if volume == 0 {
-                        0
-                    } else if (key == 3) == (inverted == 0) {
-                        1
-                    } else {
-                        2
-                    };
-                    assert_eq!(plan(5, &[key, down, volume, inverted]).unwrap(), [expected]);
-                }
-            }
+fn double_tap_resets_a_zoomed_page_and_zooms_a_fitted_one() {
+    for enabled in [false, true] {
+        assert_eq!(double_tap(enabled, None), DoubleTap::Ignore);
+        for fraction in [
+            f32::NAN,
+            -1.0,
+            0.05,
+            f32::from_bits(0.05_f32.to_bits() + 1),
+            f32::INFINITY,
+        ] {
+            let expected = if !enabled {
+                DoubleTap::Ignore
+            } else if fraction > 0.05 {
+                DoubleTap::ResetZoom
+            } else {
+                DoubleTap::ZoomIn
+            };
+            assert_eq!(double_tap(enabled, Some(fraction)), expected);
         }
     }
-    for current in [i32::MIN, -1, 0, 1, 8, i32::MAX] {
-        for count in [0, 1, 9, i32::MAX] {
-            for direction in 1..=2 {
-                let target = current.wrapping_add(if direction == 1 { -1 } else { 1 });
-                assert_eq!(
-                    plan(6, &[current, count, direction]).unwrap(),
-                    [
-                        i32::from(if direction == 1 {
-                            target >= 0
-                        } else {
-                            target < count
-                        }),
-                        target
-                    ]
-                );
-            }
-        }
-    }
-    for enabled in 0..=1 {
-        for ready in 0..=1 {
-            for fraction in [
-                f32::NAN,
-                -1.0,
-                0.05,
-                f32::from_bits(0.05_f32.to_bits() + 1),
-                f32::INFINITY,
-            ] {
-                assert_eq!(
-                    plan(8, &[enabled, ready, bits(fraction)]).unwrap(),
-                    [if enabled == 0 || ready == 0 {
-                        0
-                    } else if fraction > 0.05 {
-                        1
-                    } else {
-                        2
-                    }]
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn rejects_invalid_frames_and_units() {
-    for (op, facts) in [
-        (99, vec![]),
-        (0, vec![3, 0, 0]),
-        (0, vec![0, 0, 2]),
-        (1, vec![0, -1]),
-        (1, vec![0, 1]),
-        (1, vec![0, 1, 65_536]),
-        (7, vec![1, -1]),
-        (3, vec![0, 0, 0, 0, 1]),
-        (3, [vec![0; 4], vec![0; 25]].concat()),
-        (3, vec![0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        (3, vec![0, 0, 0, 0, 1, bits(f32::NAN), 0, 0, 0]),
-    ] {
-        assert!(plan(op, &facts).is_err());
-    }
-    assert!(plan(1, &vec![0; MAX_FACTS + 1]).is_err());
 }

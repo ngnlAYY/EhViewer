@@ -2,54 +2,61 @@ use super::*;
 
 #[test]
 fn all_phase_combinations_preserve_write_and_cleanup_conditions() {
-    for a in 0..=1 {
-        for b in 0..=1 {
-            assert_eq!(plan(0, &[a, b]).unwrap(), [i32::from(a == 1 && b == 0)]);
-            assert_eq!(plan(1, &[a]).unwrap(), [1 - a]);
-            assert_eq!(plan(3, &[a]).unwrap(), [a, 0]);
+    for a in [false, true] {
+        for b in [false, true] {
+            assert_eq!(uses_downloaded_thumbnail(a, b), a && !b);
+            assert_eq!(needs_key_update(a), !a);
             assert_eq!(
-                plan(4, &[a, b]).unwrap(),
-                [if a == 1 { 2 } else { 0 }, i32::from(a == 1 && b == 1)]
+                first_action(a),
+                if a {
+                    Action::LocalDecode
+                } else {
+                    Action::RemoteRequest
+                }
+            );
+            let step = after_local(a, b);
+            assert_eq!(
+                step.action,
+                if a {
+                    Action::ReturnResult
+                } else {
+                    Action::RemoteRequest
+                }
+            );
+            assert_eq!(step.delete_old, a && b);
+            assert_eq!(
+                after_remote(a, b),
+                if a && b {
+                    Action::CacheWrite
+                } else {
+                    Action::ReturnResult
+                }
             );
             assert_eq!(
-                plan(5, &[a, b]).unwrap(),
-                [if a == 1 && b == 1 { 3 } else { 2 }, 0]
+                after_cache_write(a),
+                Step {
+                    action: Action::ReturnResult,
+                    delete_old: a
+                }
             );
-            assert_eq!(plan(6, &[a]).unwrap(), [2, a]);
         }
     }
 }
 
 #[test]
-fn last_suffix_preserves_case_spaces_and_java_units() {
-    for (key, start) in [
-        ("", -1),
-        ("nodot", -1),
-        ("a.", -1),
-        ("a.\t　", -1),
-        ("a.jpg", 2),
-        ("a.b.PNG", 4),
-        ("a. x ", 2),
+fn last_suffix_preserves_case_spaces_and_unicode_whitespace() {
+    for (key, suffix) in [
+        ("", None),
+        ("nodot", None),
+        ("a.", None),
+        ("a.\t\u{3000}", None),
+        ("a.\u{a0}\u{3000}", None),
+        ("a.\u{1c}\u{2028}\u{85}", Some("\u{1c}\u{2028}\u{85}")),
+        ("a.jpg", Some("jpg")),
+        ("a.b.PNG", Some("PNG")),
+        ("a. x ", Some(" x ")),
+        ("a.\u{10000}", Some("\u{10000}")),
     ] {
-        let mut facts = vec![i32::try_from(key.encode_utf16().count()).unwrap()];
-        facts.extend(key.encode_utf16().map(i32::from));
-        facts.extend([9, 32, 0x3000]);
-        assert_eq!(plan(2, &facts).unwrap(), [start]);
+        assert_eq!(file_suffix(key), suffix, "{key:?}");
     }
-    assert_eq!(plan(2, &[3, 46, 0xD800, 0xDC00]).unwrap(), [1]);
-}
-
-#[test]
-fn malformed_frames_fail_closed() {
-    for (op, facts) in [
-        (9, vec![]),
-        (0, vec![2, 0]),
-        (2, vec![-1]),
-        (2, vec![3, 46]),
-        (2, vec![1, 65_536]),
-        (2, vec![1, 46, -1]),
-    ] {
-        assert!(plan(op, &facts).is_err());
-    }
-    assert!(plan(2, &vec![0; MAX_FACTS + 1]).is_err());
 }

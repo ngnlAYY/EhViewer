@@ -23,7 +23,7 @@ pub struct AndroidIme {
 }
 
 /// Configure SDK fields explicitly; actionId does not set imeOptions action bits.
-/// Password branch is platform configuration only, not original field acceptance.
+/// Password branch is platform configuration only, not field acceptance.
 fn editor_info(
     password: bool,
     multiline: bool,
@@ -119,7 +119,7 @@ impl AndroidIme {
         }
         shared.session.claim_native_buffer();
         drop(shared);
-        // Diagnostic multiline text only. Do not infer original password defaults.
+        // Diagnostic multiline text only. Do not infer password defaults.
         let (input, options) = editor_info(false, true, TextInputAction::None);
         self.app
             .set_ime_editor_info(input, TextInputAction::None, options);
@@ -209,7 +209,7 @@ impl AndroidIme {
             // Inspect action enum only. No authentication/effect or text logging.
             ui.label(format!("Received SDK editor action: {:?}", event.action));
         }
-        ui.label("No original secure editing, autofill, font/inset or device parity claim. SDK text/action coalescing and stale native focus attribution remain acceptance blockers.");
+        ui.label("No secure editing, autofill, font/inset or device parity claim. SDK text/action coalescing and stale native focus attribution remain acceptance blockers.");
     }
 }
 

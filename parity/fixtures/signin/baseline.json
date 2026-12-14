@@ -234,7 +234,7 @@
       "showCancelButton": false,
       "title_resource": "sign_in_failed"
     },
-    "implementation": "Since C5 slice 1, SignInScreen.kt renders a Rust view and runs Rust effects; these transitions run in crates/ehviewer-signin/src/state through ehviewer_domain::screen::sign_in. Code quoted here is the original source at expected_original_head.",
+    "implementation": "The Rust reducer in crates/ehviewer-signin/src/state runs these transitions. Code quoted here is the original source.",
     "initial_state": {
       "isProgressIndicatorVisible": false,
       "password": "",
@@ -708,12 +708,10 @@
     }
   },
   "provenance": {
-    "expected_original_head": "cd07574903bdf83e79f28975359c34ef98908ad6",
-    "head_policy": "Reference revision is historical; live Git HEAD is reported by CLI only, never embedded in deterministic artifacts",
-    "source_state": "working_tree_bytes (existing user edits included; not claimed clean HEAD tree)"
+    "source_state": "original_commit_bytes (the commit is printed by the CLI, never embedded in deterministic artifacts)"
   },
   "schema_version": 1,
-  "scope": "Canonical working-tree SignIn presentation/interaction source baseline; not a Kotlin runtime bridge or renderer redesign",
+  "scope": "Canonical SignIn presentation and interaction source baseline of the original application; not a renderer parity claim",
   "sources": [
     {
       "path": "LICENSE",

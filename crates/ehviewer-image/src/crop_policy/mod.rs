@@ -1,16 +1,16 @@
-//! Reader border-crop eligibility and acceptance, preserving Kotlin arithmetic.
+//! Reader border-crop eligibility and acceptance.
 use anyhow::{Result, ensure};
 
 /// Resolve one crop, invoking platform observations only when needed.
 ///
 /// Elongated images bypass pixel detection.
-/// Threshold multiplication and rectangle subtraction match JVM Float/Int behavior.
+/// Threshold multiplication and rectangle subtraction use `f32` and `i32` arithmetic.
 ///
 /// # Errors
 /// Propagates dimension/detection errors and rejects non-positive dimensions.
 #[allow(
     clippy::cast_precision_loss,
-    reason = "matches Kotlin Int-to-Float threshold arithmetic"
+    reason = "the threshold is computed in `f32`"
 )]
 pub fn plan_crop(
     dimensions: impl FnOnce() -> Result<(i32, i32)>,

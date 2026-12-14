@@ -1,12 +1,12 @@
-//! Ktor's percent codec and cookie value encodings, with the Kotlin text rules
-//! they rely on.
+//! Ktor's percent codec and cookie value encodings, with the text rules they
+//! rely on.
 
 use super::{CookieEncoding, CookieError, CookieErrorKind, base64};
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-/// Kotlin's `Char.isWhitespace()` on the JVM: `Character.isWhitespace` or
-/// `Character.isSpaceChar`. Unlike Rust's `char::is_whitespace` it includes
+/// Ktor's whitespace set: the Unicode `White_Space` and space-separator
+/// characters plus the ASCII separators. Unlike Rust's `char::is_whitespace` it includes
 /// U+001C to U+001F and excludes U+0085.
 #[must_use]
 pub fn is_whitespace(c: char) -> bool {
@@ -25,13 +25,13 @@ pub fn is_whitespace(c: char) -> bool {
     )
 }
 
-/// Kotlin's `String.trim()`.
+/// Trims Ktor's whitespace from both ends.
 #[must_use]
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_whitespace)
 }
 
-/// Kotlin's `removeSurrounding("\"")`.
+/// Removes one pair of surrounding double quotes.
 pub(crate) fn remove_quotes(text: &str) -> &str {
     if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
         &text[1..text.len() - 1]
@@ -76,7 +76,7 @@ fn hex_digit(unit: u16) -> Option<u8> {
 }
 
 /// `String.decodeURLQueryComponent(plusIsSpace)`. Indexes in messages count
-/// UTF-16 units, as Kotlin's do.
+/// UTF-16 units.
 ///
 /// # Errors
 ///
@@ -163,7 +163,7 @@ pub fn encode_cookie_value(value: &str, encoding: CookieEncoding) -> Result<Stri
 /// # Errors
 ///
 /// `URLDecodeException` for a bad escape in a URI-encoded value, and
-/// `IllegalArgumentException` for a value Kotlin's Base64 refuses.
+/// `IllegalArgumentException` for a value the Base64 decoder refuses.
 pub fn decode_cookie_value(encoded: &str, encoding: CookieEncoding) -> Result<String, CookieError> {
     match encoding {
         CookieEncoding::Raw | CookieEncoding::Dquotes => {

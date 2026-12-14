@@ -1,10 +1,8 @@
 use super::{
-    CLEAR_IGNEOUS, CookieStoreKind, CookieStorePlan, CookieStoreRequest, CookieWrites, SiteCookies,
-    build_envelope, capture_writes, request_header, response_writes, site_cookies,
+    CLEAR_IGNEOUS, CookieWrites, SiteCookies, capture_writes, request_header, response_writes,
+    site_cookies,
 };
 use crate::cookie::{Cookie, CookieError, CookieErrorKind, server};
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
-use std::fmt::Write as _;
 
 const MEMBER: &str = "ipb_member_id=1234567; ipb_pass_hash=0123abcd; igneous=fedc; hath_perks=m1.m2-a5b6c7; cf_clearance=x.y-z";
 
@@ -102,7 +100,7 @@ fn captured_request_cookies_are_stored_raw() {
 }
 
 #[test]
-fn site_reads_follow_ehcookiestore() {
+fn site_reads_follow_the_cookie_names() {
     assert_eq!(
         site_cookies(Some(MEMBER)),
         SiteCookies {
@@ -123,7 +121,7 @@ fn site_reads_follow_ehcookiestore() {
 }
 
 #[test]
-fn clearing_igneous_is_ktors_rendering() {
+fn clearing_igneous_is_the_rendered_expired_cookie() {
     let cookie = Cookie {
         max_age: Some(0),
         domain: Some("exhentai.org".to_owned()),
@@ -135,145 +133,3 @@ fn clearing_igneous_is_ktors_rendering() {
         Ok(CLEAR_IGNEOUS)
     );
 }
-
-fn request(kind: CookieStoreKind) -> CookieStoreRequest {
-    CookieStoreRequest {
-        version: 1,
-        kind,
-        host: None,
-        cookies: None,
-        headers: None,
-    }
-}
-
-fn plan(request: &CookieStoreRequest) -> CookieStorePlan {
-    let envelope = build_envelope(request);
-    assert_eq!(
-        (envelope.version, envelope.module.as_str()),
-        (1, "cookieStore")
-    );
-    envelope.payload.expect("a plan")
-}
-
-#[test]
-fn every_operation_runs_through_the_envelope() {
-    let empty = |kind| CookieStorePlan {
-        kind,
-        header: None,
-        writes: Vec::new(),
-        failure: None,
-        site: None,
-    };
-    assert_eq!(
-        plan(&CookieStoreRequest {
-            host: Some("e-hentai.org".to_owned()),
-            ..request(CookieStoreKind::Request)
-        }),
-        CookieStorePlan {
-            header: Some("nw=1".to_owned()),
-            ..empty(CookieStoreKind::Request)
-        }
-    );
-    assert_eq!(
-        plan(&CookieStoreRequest {
-            headers: Some(strings(&["a=b; Max-Age=x"])),
-            ..request(CookieStoreKind::Response)
-        }),
-        CookieStorePlan {
-            failure: Some(CookieError::new(
-                CookieErrorKind::NumberFormat,
-                "For input string: \"x\""
-            )),
-            ..empty(CookieStoreKind::Response)
-        }
-    );
-    assert_eq!(
-        plan(&CookieStoreRequest {
-            cookies: Some("a=1".to_owned()),
-            ..request(CookieStoreKind::Capture)
-        }),
-        CookieStorePlan {
-            writes: strings(&["a=1; $x-enc=RAW"]),
-            ..empty(CookieStoreKind::Capture)
-        }
-    );
-    assert_eq!(
-        plan(&request(CookieStoreKind::Site)),
-        CookieStorePlan {
-            site: Some(SiteCookies::default()),
-            ..empty(CookieStoreKind::Site)
-        }
-    );
-    assert_eq!(
-        plan(&request(CookieStoreKind::ClearIgneous)),
-        CookieStorePlan {
-            writes: strings(&[CLEAR_IGNEOUS]),
-            ..empty(CookieStoreKind::ClearIgneous)
-        }
-    );
-}
-
-#[test]
-fn invalid_requests_are_refused() {
-    for request in [
-        CookieStoreRequest {
-            version: 2,
-            ..request(CookieStoreKind::ClearIgneous)
-        },
-        request(CookieStoreKind::Request),
-        request(CookieStoreKind::Response),
-        request(CookieStoreKind::Capture),
-    ] {
-        let envelope = build_envelope(&request);
-        assert_eq!(envelope.payload, None);
-        assert_eq!(
-            envelope.error,
-            Some(RustError::Error("Invalid cookie store request".to_owned()))
-        );
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
-}
-
-#[test]
-fn the_wire_matches_the_kotlin_goldens() {
-    let request = CookieStoreRequest {
-        headers: Some(strings(&["a=1", "\u{1c}b=2"])),
-        ..request(CookieStoreKind::Response)
-    };
-    let request_cbor = serde_cbor::to_vec(&request).expect("encodes");
-    assert_eq!(hex(&request_cbor), REQUEST_GOLDEN_CBOR_HEX);
-    assert_eq!(
-        serde_cbor::from_slice::<CookieStoreRequest>(&request_cbor).expect("decodes"),
-        request
-    );
-    let response: ApiEnvelope<CookieStorePlan> = build_envelope(&request);
-    assert_eq!(
-        hex(&serde_cbor::to_vec(&response).expect("encodes")),
-        RESPONSE_GOLDEN_CBOR_HEX
-    );
-    let site_request = CookieStoreRequest {
-        cookies: Some(MEMBER.to_owned()),
-        ..super::tests::request(CookieStoreKind::Site)
-    };
-    assert_eq!(
-        hex(&serde_cbor::to_vec(&site_request).expect("encodes")),
-        SITE_REQUEST_GOLDEN_CBOR_HEX
-    );
-    let site = build_envelope(&site_request);
-    assert_eq!(
-        hex(&serde_cbor::to_vec(&site).expect("encodes")),
-        SITE_GOLDEN_CBOR_HEX
-    );
-}
-
-const REQUEST_GOLDEN_CBOR_HEX: &str =
-    "a36776657273696f6e01646b696e6468726573706f6e736567686561646572738263613d31641c623d32";
-const RESPONSE_GOLDEN_CBOR_HEX: &str = "a46776657273696f6e01666d6f64756c656b636f6f6b696553746f7265677061796c6f6164a5646b696e6468726573706f6e736566686561646572f666777269746573816f613d313b2024782d656e633d524157676661696c757265a2646b696e646f696c6c6567616c417267756d656e74676d657373616765781c436f6f6b6965206e616d65206973206e6f742076616c69643a201c626473697465f6656572726f72f6";
-const SITE_REQUEST_GOLDEN_CBOR_HEX: &str = "a36776657273696f6e01646b696e64647369746567636f6f6b69657378686970625f6d656d6265725f69643d313233343536373b206970625f706173735f686173683d30313233616263643b2069676e656f75733d666564633b20686174685f7065726b733d6d312e6d322d6135623663373b2063665f636c656172616e63653d782e792d7a";
-const SITE_GOLDEN_CBOR_HEX: &str = "a46776657273696f6e01666d6f64756c656b636f6f6b696553746f7265677061796c6f6164a5646b696e64647369746566686561646572f66677726974657380676661696c757265f66473697465a6687369676e6564496ef5686d656d626572496467313233343536376870617373486173686830313233616263646769676e656f7573646665646369686174685065726b73656d312e6d3272636c6f7564666c6172654279706173736564f5656572726f72f6";

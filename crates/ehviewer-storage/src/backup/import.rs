@@ -1,15 +1,13 @@
-//! `EhDB.importDB`: merge a backup copy of `EhDatabase` into the current one.
+//! Merging a backup copy of the library database into the current one.
 //!
-//! The original copies the chosen file to `tmp.db` beside the live database
-//! (`file sendTo dbFile`) and opens it with Room like the live one
-//! (`Schema17to18` registered), so older versions migrate and an empty file is
-//! created. It then merges DAO call by DAO call. Every call is its own
+//! Import copies the chosen file to a scratch path beside the live database
+//! and opens it like the live one, so older schema versions migrate and an
+//! empty file is created. It then merges table by table. Every step is its own
 //! transaction; when one fails, the earlier ones stay. The copy is closed and
-//! its main file deleted afterwards, also after a failure, but not when the copy
-//! itself failed. `DownloadManager` plans labels and downloads with the Rust
-//! backup planner (`ehviewer_domain::backup_import`) against its in-memory lists,
-//! which mirror the `DOWNLOAD_LABELS` and `DOWNLOADS` rows read here. The same
-//! planners run here unchanged, without the JNI transport's byte limits.
+//! its file deleted afterwards, also after a failure, but not when the copy
+//! itself failed. Labels and downloads are planned with
+//! [`ehviewer_domain::backup_import`] against the `DOWNLOAD_LABELS` and
+//! `DOWNLOADS` rows read here.
 
 use crate::{
     downloads::{self, Artist, Download, DownloadInfo},
@@ -20,17 +18,17 @@ use crate::{
 };
 use ehviewer_database::schema::Database;
 use ehviewer_domain::{
-    backup_import::{self, BackupImportPlan, BackupImportRequest, ImportDownload, ImportLabel},
-    library::{LIBRARY_RULE_API_VERSION, QuickSearchImportRequest, plan_quick_search_import},
+    backup_import::{self, ImportDownload, ImportLabel, ImportSnapshot, Merge},
+    library::quick_search_import_positions,
 };
 use std::{fmt, fs, io, path::Path};
 
-/// What the original's `DownloadManager` appends to its in-memory lists.
+/// What an import added to the current database.
 #[derive(Clone, Default, PartialEq)]
 pub struct Imported {
-    /// `addDownloadLabel`: every label inserted, with its new `_id`, in order.
+    /// Every label inserted, with its new `_id`, in order.
     pub labels: Vec<DownloadLabel>,
-    /// `addDownload`: every download whose `DOWNLOADS` row was written, with
+    /// Every download whose `DOWNLOADS` row was written, with
     /// its planned state, in order.
     pub downloads: Vec<DownloadInfo>,
 }
@@ -44,13 +42,12 @@ pub enum ImportError {
     ScratchIsCurrent,
     /// Reading the source or writing the scratch copy failed.
     Copy,
-    /// Room could not open the scratch copy as `EhDatabase`.
+    /// The scratch copy could not be opened as the library database.
     Open(OpenError),
-    /// The current store is not `EhDatabase`, a read of the copy failed, or a
+    /// The current store is not the library database, a read of the copy failed, or a
     /// write of the current database failed.
     Store(Error),
-    /// The backup planner refused the labels or downloads, where the original
-    /// throws `RustFailureException`.
+    /// The new label positions would not fit in 32 bits.
     Plan,
     /// Everything was merged, but the scratch copy could not be deleted.
     Cleanup,
@@ -63,7 +60,7 @@ impl fmt::Display for ImportError {
             Self::Copy => f.write_str("backup could not be copied for import"),
             Self::Open(error) => error.fmt(f),
             Self::Store(error) => error.fmt(f),
-            Self::Plan => f.write_str("backup labels or downloads exceed the import planner"),
+            Self::Plan => f.write_str("backup label positions exceed the 32-bit range"),
             Self::Cleanup => f.write_str("scratch copy could not be deleted"),
         }
     }
@@ -77,22 +74,21 @@ impl From<Error> for ImportError {
     }
 }
 
-/// `EhDB.importDB`: copy `source` to `scratch`, open it as `EhDatabase` with
-/// `platform`, merge it into `writer`, then close and delete the copy.
+/// Copies `source` to `scratch`, opens it as the library database with
+/// `platform`, merges it into `writer`, then closes and deletes the copy.
 ///
-/// The merge order is the original's: galleries and progress (`insertOrIgnore`),
-/// new labels (`DownloadManager.addDownloadLabel`), directory names
-/// (`insertOrIgnore`), downloads oldest first (`DownloadManager.addDownload`:
-/// `putDownloadInfo`, then `putDownloadArtist`), history (`insertOrIgnore`),
-/// quick searches with new names appended (`resolveQuickSearchImport`), local
-/// favorites (`insertOrIgnore`) and filters (`addFilter`).
+/// The merge order is: galleries and progress (insert or ignore), new labels
+/// appended after the current ones, directory names (insert or ignore),
+/// downloads oldest first (the download row, then its artists), history
+/// (insert or ignore), quick searches with new names appended, local favorites
+/// (insert or ignore) and filters.
 ///
 /// Returns what was added to the in-memory download lists so far, together
 /// with the outcome; earlier steps stay written when a later one fails.
 ///
 /// # Errors
 ///
-/// [`ImportError::ScratchIsCurrent`] and a non-`EhDatabase` `writer` fail
+/// [`ImportError::ScratchIsCurrent`] and a `writer` on another database fail
 /// before anything is copied. Later failures are the first one met; a failed
 /// delete of the copy is reported only when everything else succeeded.
 pub fn import(
@@ -112,7 +108,7 @@ pub fn import(
     (imported, outcome)
 }
 
-/// Refuses a store that is not the current `EhDatabase` and a scratch path
+/// Refuses a store that is not the library database and a scratch path
 /// that resolves to the current database file.
 fn start(writer: &Writer, scratch: &Path) -> Result<(), ImportError> {
     let current = query::current(writer, Database::Eh)?
@@ -126,12 +122,12 @@ fn start(writer: &Writer, scratch: &Path) -> Result<(), ImportError> {
     }
 }
 
-/// `file sendTo dbFile`: create or truncate, then copy every byte.
+/// Creates or truncates `scratch`, then copies every byte.
 fn copy(source: &mut impl io::Read, scratch: &Path) -> io::Result<u64> {
     io::copy(source, &mut fs::File::create(scratch)?)
 }
 
-/// `dbFile.delete()` (`deleteRecursively`, no error for a missing file).
+/// Maps a delete of the scratch copy; a missing file is not an error.
 pub(super) fn removed(result: io::Result<()>) -> Result<(), ImportError> {
     match result {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(ImportError::Cleanup),
@@ -139,7 +135,7 @@ pub(super) fn removed(result: io::Result<()>) -> Result<(), ImportError> {
     }
 }
 
-/// The body of `importDB` between opening and releasing the copy.
+/// Merges the opened copy into the current database.
 fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(), ImportError> {
     library::insert_or_ignore_galleries(writer, &library::galleries(old)?)?;
     library::insert_or_ignore_progress(writer, &library::progress(old)?)?;
@@ -184,32 +180,24 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
     Ok(())
 }
 
-/// A Java `String`'s code units as UTF-16LE bytes (`importLabel`).
-fn utf16(text: &str) -> Vec<u8> {
-    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
-}
-
 fn import_label(label: &DownloadLabel) -> ImportLabel {
     ImportLabel {
-        label_utf16: utf16(&label.label).into(),
+        label: label.label.clone(),
         position: label.position,
     }
 }
 
-fn planned(request: &BackupImportRequest) -> Result<BackupImportPlan, ImportError> {
-    backup_import::build_envelope(request)
-        .payload
-        .ok_or(ImportError::Plan)
+fn planned(request: &ImportSnapshot) -> Result<Merge, ImportError> {
+    backup_import::merge(request).map_err(|_| ImportError::Plan)
 }
 
-/// `planDownloadLabelImport`: new names only, appended after the current
-/// positions, each without its old `_id`.
+/// New names only, appended after the current positions, each without its
+/// source `_id`.
 fn plan_labels(
     current: &[DownloadLabel],
     imported: &[DownloadLabel],
 ) -> Result<Vec<DownloadLabel>, ImportError> {
-    let plan = planned(&BackupImportRequest {
-        version: 1,
+    let plan = planned(&ImportSnapshot {
         existing_gids: Vec::new(),
         downloads: Vec::new(),
         current_labels: current.iter().map(import_label).collect(),
@@ -226,14 +214,13 @@ fn plan_labels(
         .collect())
 }
 
-/// `planDownloadImport`: the first download of every gid not already present,
-/// waiting and downloading states reset to none.
+/// The first download of every gid not already present, waiting and
+/// downloading states reset to none.
 fn plan_downloads(
     existing: &[Download],
     imported: &[DownloadInfo],
 ) -> Result<Vec<DownloadInfo>, ImportError> {
-    let plan = planned(&BackupImportRequest {
-        version: 1,
+    let plan = planned(&ImportSnapshot {
         existing_gids: existing.iter().map(|download| download.gid).collect(),
         downloads: imported
             .iter()
@@ -256,20 +243,20 @@ fn plan_downloads(
         .collect())
 }
 
-/// `resolveQuickSearchImport`: names not already present, appended after the
-/// current rows, each without its old `_id`.
+/// Names not already present, appended after the current rows, each without
+/// its source `_id`.
 fn plan_quick_searches(current: &[QuickSearch], imported: Vec<QuickSearch>) -> Vec<QuickSearch> {
-    let names =
-        |searches: &[QuickSearch]| searches.iter().map(|search| search.name.clone()).collect();
-    let plan = plan_quick_search_import(&QuickSearchImportRequest {
-        version: LIBRARY_RULE_API_VERSION,
-        current_names: names(current),
-        imported_names: names(&imported),
-        current_count: i32::try_from(current.len()).unwrap_or(i32::MAX),
-    });
+    let names = |searches: &[QuickSearch]| -> Vec<String> {
+        searches.iter().map(|search| search.name.clone()).collect()
+    };
+    let positions = quick_search_import_positions(
+        &names(current),
+        &names(&imported),
+        i32::try_from(current.len()).unwrap_or(i32::MAX),
+    );
     imported
         .into_iter()
-        .zip(plan.positions)
+        .zip(positions)
         .filter_map(|(search, position)| {
             position.map(|position| QuickSearch {
                 id: None,

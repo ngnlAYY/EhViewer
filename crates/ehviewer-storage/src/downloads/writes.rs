@@ -1,12 +1,11 @@
-//! `DownloadsDao`, `DownloadArtistDao` and `DownloadDirnameDao` writes and the
-//! `EhDB` operations built from them.
+//! Download, artist and directory name writes, and the compound operations built
+//! from them.
 //!
-//! Statements and bindings are verbatim from the generated adapters (room-compiler
-//! 2.8.4 KSP), one `BEGIN IMMEDIATE` transaction per DAO call through
-//! `writer`. Foreign keys are on: a download needs its gallery and a stored
-//! label (`DOWNLOAD_LABELS.LABEL`, `ON UPDATE CASCADE ON DELETE SET NULL`),
-//! artists need their download and go with it (`ON DELETE CASCADE`), and a
-//! download keeps its gallery (`NO ACTION`). `DOWNLOAD_DIRNAME` has no key.
+//! One `BEGIN IMMEDIATE` transaction per single write through `writer`. Foreign
+//! keys are on: a download needs its gallery and a stored label
+//! (`DOWNLOAD_LABELS.LABEL`, `ON UPDATE CASCADE ON DELETE SET NULL`), artists need
+//! their download and go with it (`ON DELETE CASCADE`), and a download keeps its
+//! gallery (`NO ACTION`). `DOWNLOAD_DIRNAME` has no key.
 
 use super::{Dirname, Download, DownloadInfo};
 use crate::{
@@ -35,7 +34,7 @@ const DIRNAME_UPSERT_UPDATE: &str =
     "UPDATE `DOWNLOAD_DIRNAME` SET `GID` = ?,`DIRNAME` = ? WHERE `GID` = ?";
 const DIRNAME_DELETE_BY_KEY: &str = "DELETE FROM DOWNLOAD_DIRNAME WHERE GID = ?";
 
-/// One `DOWNLOAD_ARTISTS` row (`com.ehviewer.core.database.model.DownloadArtist`).
+/// One `DOWNLOAD_ARTISTS` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Artist {
     /// `GID`.
@@ -46,7 +45,7 @@ pub struct Artist {
 
 redacted_debug!(Artist);
 
-/// `bind` of every `DownloadEntity` adapter.
+/// Binds a download for insertion.
 fn download_values(download: &Download) -> (i64, i64, i64, i64, Option<&str>) {
     (
         download.gid,
@@ -74,8 +73,7 @@ fn eh(
     writer.write(Database::Eh, body)
 }
 
-/// `DownloadsDao.update(downloadInfo)` (`EhDB.updateDownloadInfo` maps each
-/// `DownloadInfo` to its entity): every row or none.
+/// Updates every download by `GID`: every row or none.
 ///
 /// # Errors
 ///
@@ -91,7 +89,7 @@ pub fn update_downloads(writer: &mut Writer, downloads: &[Download]) -> Result<(
     })
 }
 
-/// `DownloadsDao.insert(downloadInfo)`: `INSERT OR ABORT`, every row or none.
+/// Inserts downloads with `INSERT OR ABORT`: every row or none.
 ///
 /// # Errors
 ///
@@ -107,7 +105,7 @@ pub fn insert_downloads(writer: &mut Writer, downloads: &[Download]) -> Result<(
     })
 }
 
-/// `DownloadsDao.upsert(t)`.
+/// Inserts a download or updates it when its `GID` exists.
 ///
 /// # Errors
 ///
@@ -123,7 +121,7 @@ pub fn upsert_download(writer: &mut Writer, download: &Download) -> Result<(), E
     })
 }
 
-/// `DownloadsDao.delete(downloadInfo)`: by `GID`; its artists cascade.
+/// Deletes a download by `GID`; its artists cascade.
 ///
 /// # Errors
 ///
@@ -132,7 +130,7 @@ pub fn delete_download(writer: &mut Writer, download: &Download) -> Result<(), E
     delete_downloads(writer, std::slice::from_ref(download))
 }
 
-/// `DownloadsDao.delete(downloadInfo: List)`: every row or none.
+/// Deletes downloads by `GID`: every row or none.
 ///
 /// # Errors
 ///
@@ -147,7 +145,7 @@ pub fn delete_downloads(writer: &mut Writer, downloads: &[Download]) -> Result<(
     })
 }
 
-/// `EhDB.putDownloadInfo`: `putGalleryInfo`, then `DownloadsDao.upsert`.
+/// Upserts the gallery, then the download.
 ///
 /// # Errors
 ///
@@ -157,8 +155,7 @@ pub fn put_download_info(writer: &mut Writer, info: &DownloadInfo) -> Result<(),
     upsert_download(writer, &info.download)
 }
 
-/// `EhDB.removeDownloadInfo(downloadInfo)`: `DownloadsDao.delete`, then
-/// `deleteGalleryInfo` (`runCatching`).
+/// Deletes the download, then its gallery, ignoring a failed gallery delete.
 ///
 /// # Errors
 ///
@@ -169,8 +166,7 @@ pub fn remove_download_info(writer: &mut Writer, info: &DownloadInfo) -> Result<
     Ok(())
 }
 
-/// `EhDB.removeDownloadInfo(downloadInfo: List)`: one [`remove_download_info`]
-/// per download.
+/// One [`remove_download_info`] per download.
 ///
 /// # Errors
 ///
@@ -181,7 +177,7 @@ pub fn remove_download_infos(writer: &mut Writer, infos: &[DownloadInfo]) -> Res
         .try_for_each(|info| remove_download_info(writer, info))
 }
 
-/// `DownloadArtistDao.insertOrIgnore(downloadArtists)`.
+/// Inserts artists, skipping existing pairs.
 ///
 /// # Errors
 ///
@@ -199,7 +195,7 @@ pub fn insert_or_ignore_artists(writer: &mut Writer, artists: &[Artist]) -> Resu
     })
 }
 
-/// `DownloadArtistDao.deleteByGid(gid)`.
+/// Deletes the artists of `gid`.
 ///
 /// # Errors
 ///
@@ -210,8 +206,8 @@ pub fn delete_artists_by_gid(writer: &mut Writer, gid: i64) -> Result<(), Error>
     })
 }
 
-/// `EhDB.putDownloadArtist`: unless `artists` is empty, `deleteByGid(gid)`, then
-/// `insertOrIgnore(artists)` with each artist's own `GID`.
+/// Unless `artists` is empty, deletes the artists of `gid`, then
+/// inserts each artist with its own `GID`.
 ///
 /// # Errors
 ///
@@ -228,7 +224,7 @@ pub fn put_download_artists(
     insert_or_ignore_artists(writer, artists)
 }
 
-/// `DownloadDirnameDao.upsert` (`EhDB.putDownloadDirname`).
+/// Inserts a directory name or updates it.
 ///
 /// # Errors
 ///
@@ -244,7 +240,7 @@ pub fn put_dirname(writer: &mut Writer, dirname: &Dirname) -> Result<(), Error> 
     })
 }
 
-/// `DownloadDirnameDao.insertOrIgnore(downloadDirnameList)`.
+/// Inserts directory names, skipping existing `GID`s.
 ///
 /// # Errors
 ///
@@ -259,7 +255,7 @@ pub fn insert_or_ignore_dirnames(writer: &mut Writer, dirnames: &[Dirname]) -> R
     })
 }
 
-/// `DownloadDirnameDao.deleteByKey(gid)` (`EhDB.removeDownloadDirname`).
+/// Deletes the directory name of `gid`.
 ///
 /// # Errors
 ///

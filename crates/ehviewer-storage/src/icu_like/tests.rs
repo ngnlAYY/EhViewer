@@ -179,7 +179,7 @@ fn hex(text: &str) -> Vec<u8> {
 /// Cases produced by `parity/icu-like/verify.py` from `SQLite` 3.55.0's
 /// own `icuLikeCompare` linked against ICU 76.
 #[test]
-fn port_matches_the_c_icu_like_compare() {
+fn matches_the_c_icu_like_compare() {
     let mut count = 0;
     for line in include_str!("cases.txt")
         .lines()

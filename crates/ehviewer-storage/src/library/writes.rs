@@ -1,14 +1,11 @@
-//! `GalleryDao`, `HistoryDao`, `LocalFavoritesDao` and `ProgressDao` writes and
-//! the `EhDB` operations built from them.
+//! Gallery, history, local favorite and progress writes, and the compound
+//! operations built from them.
 //!
-//! Statements and bindings are verbatim from the generated adapters (room-compiler
-//! 2.8.4 KSP); every DAO call is one `BEGIN IMMEDIATE` transaction through
-//! `writer`, and an `EhDB` operation made of several calls keeps one
-//! transaction per call, so a later failure leaves earlier calls committed like
-//! the original. Foreign keys are on: `HISTORY`, `LOCAL_FAVORITES` and
-//! `DOWNLOADS` keep their gallery (`NO ACTION`) and `PROGRESS` follows it
-//! (`ON DELETE CASCADE`). Times are supplied by the caller where the original
-//! reads `Clock.System`.
+//! Every single-table write is one `BEGIN IMMEDIATE` transaction through
+//! `writer`, and a compound operation keeps one transaction per step, so a later
+//! failure leaves earlier steps committed. Foreign keys are on: `HISTORY`,
+//! `LOCAL_FAVORITES` and `DOWNLOADS` keep their gallery (`NO ACTION`) and
+//! `PROGRESS` follows it (`ON DELETE CASCADE`). Times are supplied by the caller.
 
 use super::{Gallery, Progress, SIMPLE_TAGS_SEPARATOR, TimeRecord};
 use crate::{query::Error, room_writes, writer::Writer};
@@ -40,7 +37,7 @@ const PROGRESS_UPSERT_INSERT: &str = "INSERT INTO `PROGRESS` (`GID`,`PAGE`) VALU
 const PROGRESS_UPSERT_UPDATE: &str = "UPDATE `PROGRESS` SET `GID` = ?,`PAGE` = ? WHERE `GID` = ?";
 const PROGRESS_DELETE_ALL: &str = "DELETE FROM PROGRESS";
 
-/// The thirteen `GalleryEntity` columns in adapter order.
+/// The thirteen `GALLERIES` columns in binding order.
 type GalleryValues<'a> = (
     i64,
     &'a str,
@@ -75,8 +72,7 @@ type GalleryUpdate<'a> = (
     i64,
 );
 
-/// `bind` of every `GalleryEntity` adapter: `rating.toDouble()` and
-/// `SimpleTagsConverter.toString` (`joinToString()`).
+/// Binds a gallery: `rating` as a double and `SIMPLE_TAGS` joined with `", "`.
 fn gallery_values(gallery: &Gallery) -> GalleryValues<'_> {
     (
         gallery.gid,
@@ -155,7 +151,7 @@ fn eh<T>(
     writer.write(Database::Eh, body)
 }
 
-/// `GalleryDao.insertOrIgnore(galleryInfoList)`: existing `GID`s are skipped;
+/// Inserts galleries, skipping existing `GID`s;
 /// any other failure writes nothing.
 ///
 /// # Errors
@@ -171,7 +167,7 @@ pub fn insert_or_ignore_galleries(writer: &mut Writer, galleries: &[Gallery]) ->
     })
 }
 
-/// `GalleryDao.update(galleryInfo)`: by `GID`; a missing row changes nothing.
+/// Updates a gallery by `GID`; a missing row changes nothing.
 ///
 /// # Errors
 ///
@@ -180,7 +176,7 @@ pub fn update_gallery(writer: &mut Writer, gallery: &Gallery) -> Result<(), Erro
     update_galleries(writer, std::slice::from_ref(gallery))
 }
 
-/// `GalleryDao.update(galleryInfoList)` (`EhDB.updateGalleryInfo`): every row or none.
+/// Updates every gallery by `GID`: every row or none.
 ///
 /// # Errors
 ///
@@ -195,7 +191,7 @@ pub fn update_galleries(writer: &mut Writer, galleries: &[Gallery]) -> Result<()
     })
 }
 
-/// `GalleryDao.upsert(galleryInfo)` (`EhDB.putGalleryInfo`).
+/// Inserts a gallery or updates it when its `GID` exists.
 ///
 /// # Errors
 ///
@@ -210,7 +206,7 @@ pub fn put_gallery(writer: &mut Writer, gallery: &Gallery) -> Result<(), Error> 
     })
 }
 
-/// `GalleryDao.delete(galleryInfo)`: by `GID`.
+/// Deletes a gallery by `GID`.
 ///
 /// # Errors
 ///
@@ -222,7 +218,7 @@ pub fn delete_gallery(writer: &mut Writer, gallery: &Gallery) -> Result<(), Erro
     })
 }
 
-/// `GalleryDao.deleteByKey(gid)`.
+/// Deletes the gallery with `gid`.
 ///
 /// # Errors
 ///
@@ -233,16 +229,16 @@ pub fn delete_gallery_by_key(writer: &mut Writer, gid: i64) -> Result<(), Error>
     })
 }
 
-/// `EhDB.deleteGalleryInfo`: `runCatching { delete }`, so a gallery another
-/// table still references (or any other failure) is silently kept.
+/// Deletes a gallery and ignores any failure, so a gallery another
+/// table still references is silently kept.
 pub(crate) fn try_delete_gallery(writer: &mut Writer, gid: i64) {
     let _kept = eh(writer, |connection| {
         room_writes::one(connection, GALLERY_DELETE, [gid])
     });
 }
 
-/// `EhDB.updateFavoriteSlot`: `GalleryDao.load`, then `update` with the new
-/// slot when the gallery exists.
+/// Sets the favorite slot of a gallery: loads it, then updates it with the new
+/// slot when it exists.
 ///
 /// # Errors
 ///
@@ -260,7 +256,7 @@ pub fn update_favorite_slot(writer: &mut Writer, gid: i64, slot: i32) -> Result<
     }
 }
 
-/// `HistoryDao.insertOrIgnore(historyInfoList)`.
+/// Inserts history rows, skipping existing `GID`s.
 ///
 /// # Errors
 ///
@@ -276,7 +272,7 @@ pub fn insert_or_ignore_history(writer: &mut Writer, records: &[TimeRecord]) -> 
     })
 }
 
-/// `HistoryDao.upsert(historyInfo)`.
+/// Inserts a history row or updates its time.
 ///
 /// # Errors
 ///
@@ -291,7 +287,7 @@ pub fn upsert_history(writer: &mut Writer, record: &TimeRecord) -> Result<(), Er
     })
 }
 
-/// `HistoryDao.deleteByKey(gid)`.
+/// Deletes the history row of `gid`.
 ///
 /// # Errors
 ///
@@ -302,7 +298,7 @@ pub fn delete_history_by_key(writer: &mut Writer, gid: i64) -> Result<(), Error>
     })
 }
 
-/// `HistoryDao.deleteAll()`.
+/// Deletes every history row.
 ///
 /// # Errors
 ///
@@ -313,7 +309,7 @@ pub fn delete_all_history(writer: &mut Writer) -> Result<(), Error> {
     })
 }
 
-/// `EhDB.putHistoryInfo`: `putGalleryInfo`, then `HistoryDao.upsert` at `time`.
+/// Upserts the gallery, then the history row at `time`.
 ///
 /// # Errors
 ///
@@ -329,7 +325,7 @@ pub fn put_history(writer: &mut Writer, gallery: &Gallery, time: i64) -> Result<
     )
 }
 
-/// `EhDB.deleteHistoryInfo`: `deleteByKey`, then `deleteGalleryInfo`.
+/// Deletes the history row of `gid`, then its gallery (a gallery that is still referenced stays).
 ///
 /// # Errors
 ///
@@ -340,8 +336,8 @@ pub fn delete_history(writer: &mut Writer, gid: i64) -> Result<(), Error> {
     Ok(())
 }
 
-/// `EhDB.clearHistoryInfo`: `HistoryDao.list()`, `deleteAll()`, then
-/// `runCatching { GalleryDao.deleteByKey }` for each listed gallery.
+/// Lists the history, deletes every row, then deletes each listed gallery,
+/// ignoring failures.
 ///
 /// # Errors
 ///
@@ -355,7 +351,7 @@ pub fn clear_history(writer: &mut Writer) -> Result<(), Error> {
     Ok(())
 }
 
-/// `LocalFavoritesDao.insertOrIgnore(localFavorites)`.
+/// Inserts local favorites, skipping existing `GID`s.
 ///
 /// # Errors
 ///
@@ -373,7 +369,7 @@ pub fn insert_or_ignore_local_favorites(
     })
 }
 
-/// `LocalFavoritesDao.upsert(t)`.
+/// Inserts a local favorite or updates its time.
 ///
 /// # Errors
 ///
@@ -388,7 +384,7 @@ pub fn upsert_local_favorite(writer: &mut Writer, record: &TimeRecord) -> Result
     })
 }
 
-/// `LocalFavoritesDao.deleteByKey(gid)`.
+/// Deletes the local favorite of `gid`.
 ///
 /// # Errors
 ///
@@ -399,8 +395,7 @@ pub fn delete_local_favorite_by_key(writer: &mut Writer, gid: i64) -> Result<(),
     })
 }
 
-/// `EhDB.putLocalFavorites(galleryInfo)`: `putGalleryInfo`, then
-/// `LocalFavoritesDao.upsert` at `time`.
+/// Upserts the gallery, then the local favorite at `time`.
 ///
 /// # Errors
 ///
@@ -416,8 +411,7 @@ pub fn put_local_favorite(writer: &mut Writer, gallery: &Gallery, time: i64) -> 
     )
 }
 
-/// `EhDB.putLocalFavorites(galleryInfoList)`: one [`put_local_favorite`] per
-/// gallery, each at a fresh `now()` like `LocalFavoriteInfo`'s default.
+/// One [`put_local_favorite`] per gallery, each at a fresh `now()`.
 ///
 /// # Errors
 ///
@@ -432,8 +426,8 @@ pub fn put_local_favorites(
         .try_for_each(|gallery| put_local_favorite(writer, gallery, now()))
 }
 
-/// `EhDB.removeLocalFavorites(galleryInfo)`: `deleteByKey`, then
-/// `deleteGalleryInfo`.
+/// Deletes the local favorite of `gid`, then its gallery (a gallery that is still
+/// referenced stays).
 ///
 /// # Errors
 ///
@@ -444,8 +438,7 @@ pub fn remove_local_favorite(writer: &mut Writer, gid: i64) -> Result<(), Error>
     Ok(())
 }
 
-/// `EhDB.removeLocalFavorites(galleryInfoList)`: one [`remove_local_favorite`]
-/// per gallery.
+/// One [`remove_local_favorite`] per gid.
 ///
 /// # Errors
 ///
@@ -455,7 +448,7 @@ pub fn remove_local_favorites(writer: &mut Writer, gids: &[i64]) -> Result<(), E
         .try_for_each(|&gid| remove_local_favorite(writer, gid))
 }
 
-/// `ProgressDao.insertOrIgnore(progress)`.
+/// Inserts progress rows, skipping existing `GID`s.
 ///
 /// # Errors
 ///
@@ -470,7 +463,7 @@ pub fn insert_or_ignore_progress(writer: &mut Writer, progress: &[Progress]) -> 
     })
 }
 
-/// `ProgressDao.upsert(progress)` (`EhDB.putReadProgress`).
+/// Inserts a reading progress or updates its page.
 ///
 /// # Errors
 ///
@@ -485,7 +478,7 @@ pub fn put_read_progress(writer: &mut Writer, progress: &Progress) -> Result<(),
     })
 }
 
-/// `ProgressDao.deleteAll()` (`EhDB.clearProgressInfo`).
+/// Deletes every progress row.
 ///
 /// # Errors
 ///

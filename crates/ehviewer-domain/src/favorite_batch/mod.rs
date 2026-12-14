@@ -1,55 +1,108 @@
-//! Cross-store favorite entry choices; HTTP, Room and refresh execution stay Android-owned.
+//! Choices for favourites that cross the local and cloud stores.
+//!
+//! Deleting or moving the selected galleries of a favourites list is one
+//! action that depends on the list's category and, for a move, the
+//! destination; the destination menu's rows map to categories here. HTTP, the
+//! database and the refresh stay with the caller.
 
-/// Fixed V1 intent codes shared with the Android executor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(i32)]
+use crate::InvalidInput;
+use crate::entry_actions::Slot;
+use crate::screen::favorites::Category;
+
+/// What a batch does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
     /// Same source and destination: no work and no refresh.
-    None = 0,
+    None,
     /// Delete only the local records.
-    DeleteLocal = 1,
-    /// Delete cloud records using the existing bulk HTTP planner.
-    DeleteCloud = 2,
-    /// Upload every record first, then remove local records after complete success.
-    UploadThenRemoveLocal = 3,
-    /// Save a local copy, retaining cloud records.
-    SaveLocal = 4,
+    DeleteLocal,
+    /// Delete the cloud records with the bulk request.
+    DeleteCloud,
+    /// Upload every record first, then remove the local records once all of
+    /// them succeeded.
+    UploadThenRemoveLocal,
+    /// Save a local copy and keep the cloud records.
+    SaveLocal,
     /// Move between cloud categories.
-    MoveCloud = 5,
+    MoveCloud,
 }
 
-/// V1 primitive contract: delete, move, menu selection, or local-overlay eligibility.
-/// Delete/move return `[action, refresh]`; selection returns one category;
-/// overlay returns `[queryLocalPresence, slotToSetIfPresent]`.
-///
-/// # Errors
-/// Rejects unknown operations and invalid destination/menu observations.
-pub fn plan(operation: i32, left: i32, right: i32) -> Result<Vec<i32>, &'static str> {
-    match operation {
-        0 if right == 0 => Ok(intent(if left == -2 {
-            Action::DeleteLocal
-        } else {
-            Action::DeleteCloud
-        })),
-        1 if right == -2 || (0..=9).contains(&right) => Ok(intent(if left == right {
-            Action::None
-        } else if left == -2 {
-            Action::UploadThenRemoveLocal
-        } else if right == -2 {
-            Action::SaveLocal
-        } else {
-            Action::MoveCloud
-        })),
-        2 if (1..=11).contains(&right) && (0..right).contains(&left) => {
-            Ok(vec![if left == 0 { -2 } else { left - 1 }])
+/// A batch's action and whether the list reloads afterwards.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Plan {
+    /// What to run.
+    pub action: Action,
+    /// Whether the list reloads once the action ran.
+    pub refresh: bool,
+}
+
+impl Plan {
+    fn of(action: Action) -> Self {
+        Self {
+            action,
+            refresh: action != Action::None,
         }
-        3 if right == 0 => Ok(vec![i32::from(left == -2), -1]),
-        _ => Err("Invalid favorite batch input"),
     }
 }
 
-fn intent(action: Action) -> Vec<i32> {
-    vec![action as i32, i32::from(action != Action::None)]
+/// Plans deleting the selection from a list of `source`: the local records
+/// for the local favourites, the cloud records for any cloud list.
+#[must_use]
+pub fn delete(source: Category) -> Plan {
+    Plan::of(if source == Category::Local {
+        Action::DeleteLocal
+    } else {
+        Action::DeleteCloud
+    })
+}
+
+/// Plans moving the selection from a list of `source` to `destination`.
+///
+/// # Errors
+/// Returns [`InvalidInput`] when `destination` is every cloud favourite,
+/// which is not a place to move to.
+pub fn move_to(source: Category, destination: Category) -> Result<Plan, InvalidInput> {
+    if destination == Category::All {
+        return Err(InvalidInput);
+    }
+    Ok(Plan::of(if source == destination {
+        Action::None
+    } else if source == Category::Local {
+        Action::UploadThenRemoveLocal
+    } else if destination == Category::Local {
+        Action::SaveLocal
+    } else {
+        Action::MoveCloud
+    }))
+}
+
+/// Maps the row picked in the destination menu to a category: row `0` is
+/// the local favourites and row `n` the cloud category `n - 1`. `rows` is
+/// the number of rows the menu shows, from the local row alone to all
+/// eleven.
+///
+/// # Errors
+/// Returns [`InvalidInput`] when `rows` is not `1..=11` or `row` is not
+/// one of them.
+pub fn destination(row: usize, rows: usize) -> Result<Category, InvalidInput> {
+    if !(1..=11).contains(&rows) || row >= rows {
+        return Err(InvalidInput);
+    }
+    match row {
+        0 => Ok(Category::Local),
+        n => u8::try_from(n - 1)
+            .map(Category::Cloud)
+            .map_err(|_| InvalidInput),
+    }
+}
+
+/// Whether a gallery listed with this favourite slot should be looked up in
+/// the local favourites. A gallery the site does not list as a favourite
+/// (`None`) may still be a local one; when it is, its slot becomes
+/// [`Slot::Local`].
+#[must_use]
+pub fn needs_local_overlay(slot: Option<Slot>) -> bool {
+    slot.is_none()
 }
 
 #[cfg(test)]

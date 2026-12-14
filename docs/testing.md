@@ -1,46 +1,34 @@
-# Test and coverage policy
+# Testing
 
-The policy for the Rust application.
+## Layers
+
+- Unit tests live in `<module>/tests.rs` beside the code; integration tests
+  live in `crates/<name>/tests/` and import the crate by name.
+- Tests are offline, deterministic and parallel-safe. They make no network
+  requests. Fixtures shared by several crates live in `test_data/`.
+- Test names describe behaviour.
+- Screen logic is tested through its typed API: construct a state, apply
+  actions, assert the effects and the view.
+- Parity lanes under `parity/` check behaviour against the original
+  application's sources, JVM oracles and frozen records.
+- Credentials never appear in test output or logs.
 
 ## Coverage
 
-Every owner, one module or file that owns a rule, has its own gate: at least
-95% line coverage and 95% function coverage of that file. A crate or workspace
-average never compensates for an under-tested owner.
+Every production source file that defines a function or has coverage records
+must reach at least 95% line and 95% function coverage on its own. Test-only
+modules are not measured, and `scripts/check_coverage.py` lists the few
+device-only or drawing files it exempts, each with its reason:
 
-- `scripts/check_coverage.py --run` produces one `cargo llvm-cov --workspace
-  --lib --tests` report and checks every owner in its `OWNERS` list against
-  it; its tests check that every owner exists and is listed once.
-- Lanes with std-only harnesses (secure-text, jvm-utf8, database-schema)
-  measure their owners themselves.
+```sh
+python3 -B scripts/check_coverage.py --run
+```
 
-A new owner adds itself to `OWNERS` in the commit that adds it.
+## Before a commit
 
-## Test layers
+The commands are in the README. Every gate runs, the unit tests twice (the
+second time uncached). A gate that was not run, and every failed attempt, is
+recorded in [progress](progress.md). Every device run needs fresh permission.
 
-1. Unit tests beside each module (`<module>/tests.rs` or a `tests` module):
-   offline, deterministic and parallel-safe. They carry the coverage proof.
-2. Integration tests in `crates/<name>/tests/`, importing the crate by name.
-3. Wire tables and golden fixtures (`test_data/`, `crates/*/test_data/`): the
-   recorded answers of the original application (screen requests, CBOR
-   envelopes, parsed pages). A changed answer is a behaviour change and is
-   recorded as one.
-4. Parity lanes (`parity/`): oracles built from the original application at
-   `ORIGINAL_COMMIT` or from its pinned libraries (Room, DataStore, Ktor, the
-   JDK). They bind their sources by hash; moving a bound source rebinds its lane
-   in the same commit.
-5. UI and device evidence: pixel and interaction comparison with the original
-   screenshots (Roborazzi baselines at `ORIGINAL_COMMIT`) and device runs. A
-   device run needs fresh permission per slice; compiling or packaging an APK
-   is not device evidence.
-
-Tests never reach the network. Scratch files stay in the crate's ignored
-`fixtures/` directories or a temporary directory.
-
-## Before every commit
-
-Run every check in the README's "Checks" section: format, layout and naming,
-Python gate tests, Clippy (host and the three Android ABIs), rustdoc, every
-parity lane and every coverage gate. Run the unit tests (`cargo test
---workspace` and the Python tests) twice, the second time uncached. Record
-any gate that was not run, and failed attempts, in the progress log.
+`ehviewer-preferences` tests replay a JVM oracle:
+`python3 -B parity/jvm-utf8/verify.py` writes it first.

@@ -1,4 +1,4 @@
-//! Deterministic regressions against `SignInScreen.kt`, plus Rust callback correlation guards.
+//! Deterministic sign-in interaction regressions and callback correlation guards.
 
 use ehviewer_signin::state::{
     FieldEmptiness, JobId, JobPhase, LoginAction, LoginEffect, LoginParts, LoginState, LoginView,
@@ -77,7 +77,7 @@ fn sign_in_screen_fresh_defaults() {
 }
 
 #[test]
-fn sign_in_screen_validation_matrix_preserves_original_branch_order() {
+fn sign_in_screen_validation_matrix_preserves_branch_order() {
     for old_username_error in [false, true] {
         for old_password_error in [false, true] {
             for username_empty in [false, true] {
@@ -173,7 +173,7 @@ fn sign_in_screen_error_icon_hides_toggle_without_resetting_visibility() {
     let _ = submit(&mut state, fields(false, false));
     assert!(!state.view().password_hidden);
     assert_eq!(state.view().password_icon, PasswordIcon::VisibilityOff);
-    // Busy does not disable the original visibility control.
+    // Busy does not disable visibility control.
     assert!(
         state
             .apply(LoginAction::TogglePasswordVisibility)

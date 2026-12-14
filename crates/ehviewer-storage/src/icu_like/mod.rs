@@ -1,6 +1,6 @@
 //! ICU `like()` as Android's platform `SQLite` registers it (`SQLITE_ENABLE_ICU`).
 //!
-//! Ported from `icuLikeFunc`/`icuLikeCompare` in `ext/icu/icu.c` of the bundled
+//! Implements `icuLikeFunc`/`icuLikeCompare` of `ext/icu/icu.c` in the bundled
 //! `SQLite` 3.55.0 amalgamation. Characters are read like
 //! `SQLITE_ICU_READ_UTF8` (overlong, surrogate and U+FFFE/U+FFFF results become
 //! U+FFFD), compared after Unicode 16.0.0 simple case folding
@@ -51,7 +51,7 @@ fn operand(value: ValueRef<'_>) -> rusqlite::Result<Option<Cow<'_, [u8]>>> {
         ValueRef::Null => Ok(None),
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) => Ok(Some(Cow::Borrowed(bytes))),
         ValueRef::Integer(number) => Ok(Some(Cow::Owned(number.to_string().into_bytes()))),
-        ValueRef::Real(_) => Err(failure("ICU LIKE port does not format REAL operands")),
+        ValueRef::Real(_) => Err(failure("ICU LIKE does not format REAL operands")),
     }
 }
 

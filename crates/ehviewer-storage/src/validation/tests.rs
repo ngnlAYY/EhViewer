@@ -1,8 +1,8 @@
-//! Room's comparison rules on hand-made values and on real `PRAGMA` output.
+//! Schema comparison rules on hand-made values and on real `PRAGMA` output.
 
 use super::{
-    Affinity, IndexInfo, Mismatch, affinity, default_value_equals, fts_options, kotlin_whitespace,
-    same_set, surrounded, validate,
+    Affinity, IndexInfo, Mismatch, affinity, default_value_equals, fts_options, same_set,
+    surrounded, text_whitespace, validate,
 };
 use ehviewer_database::schema::{Database, schemas};
 use rusqlite::Connection;
@@ -26,7 +26,7 @@ fn index(name: &str, columns: &[&str]) -> IndexInfo {
 }
 
 #[test]
-fn affinity_follows_room_not_sqlite() {
+fn affinity_follows_the_declared_type_rules_not_sqlite() {
     for (column_type, expected) in [
         ("INTEGER", Affinity::Integer),
         ("bigint", Affinity::Integer),
@@ -60,12 +60,12 @@ fn defaults_lose_one_layer_of_parentheses_on_the_entity_side_only() {
     assert!(!default_value_equals("0", Some("(0)")));
     assert!(!default_value_equals("((0))", Some("0")));
     assert!(!default_value_equals("(0)", None));
-    assert!(kotlin_whitespace('\u{1c}') && kotlin_whitespace('\u{3000}'));
-    assert!(!kotlin_whitespace('\u{85}') && !kotlin_whitespace('a'));
+    assert!(text_whitespace('\u{1c}') && text_whitespace('\u{3000}'));
+    assert!(!text_whitespace('\u{85}') && !text_whitespace('a'));
 }
 
 #[test]
-fn fts_options_parse_like_room() {
+fn fts_options_are_parsed_from_the_create_statement() {
     let options = |statement: &str| {
         fts_options(statement).map(|parsed| {
             parsed
@@ -148,7 +148,7 @@ fn current_schemas_validate_and_the_first_difference_is_named() {
         assert_eq!(validate(&current(database, ""), database).unwrap(), Ok(()));
     }
     let mismatch = |extra: &str| validate(&current(Database::Eh, extra), Database::Eh).unwrap();
-    // Accepted like Room: another declared type of the same affinity, a renamed
+    // Accepted: another declared type of the same affinity, a renamed
     // default-prefixed index, extra non-`CREATE INDEX` indices and triggers.
     assert_eq!(
         mismatch(

@@ -1,53 +1,35 @@
 //! Pure parsing for gallery torrent-list responses.
 //!
-//! The table grammar and per-row skip behavior intentionally follow the legacy
-//! parser. The cross-layer contract is narrower and safer: raw `onclick` URLs
-//! never leave Rust. A row is returned only when its final path segment is exactly
-//! a 40-hex info hash followed by `.torrent`; the hash is canonicalized to lowercase.
-//! Android retains HTTP, gallery/tracker tokens, magnet construction, intents,
-//! clipboard fallback, and UI.
+//! The table grammar and per-row skip behavior are strict: raw `onclick` URLs
+//! never leave this module. A row is returned only when its final path segment
+//! is exactly a 40-hex info hash followed by `.torrent`; the hash is
+//! canonicalized to lowercase.
 
-use ehviewer_domain::contracts::{ApiEnvelope, RustError, TorrentEntry, TorrentListPage};
+use ehviewer_domain::contracts::{TorrentEntry, TorrentListPage};
 use tl::ParserOptions;
 
+use crate::Error;
 use crate::text::unescape;
-
-/// Current torrent-list parser protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "torrentList";
-
-/// Parses one gallery torrent response into a V1 envelope.
-#[must_use]
-pub fn parse_envelope(html: &str) -> ApiEnvelope<TorrentListPage> {
-    match parse(html) {
-        Ok(page) => ApiEnvelope::ok(API_VERSION, MODULE, page),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
 
 /// Parses torrent tables while omitting expunged, malformed, or unsafe rows.
 ///
-/// Empty and non-HTML text preserve the legacy empty-list success behavior.
+/// Empty and non-HTML text are successful empty lists.
 ///
 /// # Errors
 ///
-/// Returns [`RustError::Error`] only when the HTML parser or source-controlled
+/// Returns [`Error::Failed`] only when the HTML parser or source-controlled
 /// table selector cannot be constructed. Error text never includes response data.
-pub fn parse(html: &str) -> Result<TorrentListPage, RustError> {
+pub fn parse(html: &str) -> Result<TorrentListPage, Error> {
     let dom = match tl::parse(html, ParserOptions::default()) {
         Ok(dom) => dom,
         Err(error) => {
-            return Err(RustError::Error(format!(
-                "invalid torrent-list HTML: {error}"
-            )));
+            return Err(Error::Failed(format!("invalid torrent-list HTML: {error}")));
         }
     };
     let parser = dom.parser();
-    let tables = dom.query_selector("table").ok_or(RustError::Error(
-        "torrent-list table query failed".to_owned(),
-    ))?;
+    let Some(tables) = dom.query_selector("table") else {
+        return Err(Error::failed("torrent-list table query failed"));
+    };
     let torrents = tables
         .filter_map(|handle| handle.get(parser))
         .filter_map(|table| parse_table(&table.inner_html(parser)))
@@ -87,8 +69,7 @@ fn extract_info_hash(raw_url: &str) -> Option<String> {
 mod tests {
     use ehviewer_domain::contracts::{TorrentEntry, TorrentListPage};
 
-    use super::{API_VERSION, MODULE, extract_info_hash, parse, parse_envelope};
-    use crate::test_support::to_hex;
+    use super::{extract_info_hash, parse};
 
     const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
     const UPPER_HASH: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -174,27 +155,12 @@ mod tests {
     fn empty_and_non_html_inputs_are_successful_empty_pages() {
         for input in ["", "not html", "<div>no tables</div>"] {
             assert_eq!(
-                parse(input).expect("legacy empty shape should succeed"),
+                parse(input).expect("empty input should succeed"),
                 TorrentListPage {
                     torrents: Vec::new()
                 }
             );
         }
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = parse_envelope(&row(" style=\"color:red\"", "7", "8", "9", HASH, "Name"));
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert_eq!(
-            envelope.payload.as_ref().map(|page| page.torrents.len()),
-            Some(1)
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            "a46776657273696f6e01666d6f64756c656b746f7272656e744c697374677061796c6f6164a168746f7272656e747381a9686f75746461746564f566706f737465646a323032362d30382d30336473697a6567312e35204d6942657365656473076570656572730869646f776e6c6f616473096875706c6f616465726875706c6f6164657268696e666f48617368782830313233343536373839616263646566303132333435363738396162636465663031323334353637646e616d65644e616d65656572726f72f6"
-        );
     }
 
     fn row(

@@ -1,7 +1,7 @@
-//! Original sign-in vector geometry, generated from the reviewed Android asset.
+//! Sign-in vector geometry, generated from the reviewed vector asset.
 //!
-//! Geometry and paint order preserve original paths, colors, round caps and
-//! viewport/group transforms. This does not establish Android-versus-egui
+//! Geometry and paint order preserve paths, colors, round caps and
+//! viewport/group transforms. This does not establish pixel equality with the platform renderer
 //! antialiasing or pixel equality; those remain screenshot/device gates.
 
 use egui::{Color32, Pos2, Rect, Shape, Stroke, Vec2};
@@ -22,27 +22,27 @@ pub(super) enum SourceCommand {
     Close,
 }
 
-/// Original opaque round-capped stroke after viewport/group transformation.
+/// Opaque round-capped stroke after viewport/group transformation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtworkStroke {
-    /// Original path start in logical image coordinates.
+    /// Path start in logical image coordinates.
     pub from: Pos2,
-    /// Original path end in logical image coordinates.
+    /// Path end in logical image coordinates.
     pub to: Pos2,
-    /// Transformed Android stroke width, not a default widget border.
+    /// Transformed stroke width, not a default widget border.
     pub width: f32,
-    /// Original RGB value.
+    /// RGB value.
     pub color: Color32,
 }
 
-/// Ready-to-paint original asset geometry, never a placeholder icon.
+/// Ready-to-paint asset geometry, never a placeholder icon.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Artwork {
-    /// Original ordered stroke paths.
+    /// Ordered stroke paths.
     pub strokes: Vec<ArtworkStroke>,
-    /// Single convex closed contour in original final-layer draw order.
+    /// Single convex closed contour in final-layer draw order.
     pub fill: Vec<Pos2>,
-    /// Original final-path fill color.
+    /// Final-path fill color.
     pub fill_color: Color32,
     /// Source viewport fit inside caller's measured Image bounds.
     pub viewport: Rect,
@@ -52,19 +52,19 @@ pub struct Artwork {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidArtworkBounds;
 
-/// Reviewed original XML content identity used by generator and source gate.
+/// Reviewed XML content identity used by generator and source gate.
 #[must_use]
 pub const fn source_sha256() -> &'static str {
     data::SOURCE_SHA256
 }
 
-/// Android vector's intrinsic sign-in image size, in logical dp.
+/// The vector's intrinsic sign-in image size, in logical dp.
 #[must_use]
 pub const fn intrinsic_size() -> Vec2 {
     Vec2::new(data::VIEWPORT[0], data::VIEWPORT[1])
 }
 
-/// Fit original vector to measured image bounds using centered ContentScale.Fit.
+/// Fit vector to measured image bounds using centered ContentScale.Fit.
 ///
 /// # Errors
 /// Rejects nonfinite/empty/inverted or excessive allocations before generating
@@ -135,17 +135,17 @@ pub fn geometry(bounds: Rect) -> Result<Artwork, InvalidArtworkBounds> {
     })
 }
 
-/// Paint source-derived asset only; no UI controls, authentication or OS effects.
+/// Paint the vector asset only; no UI controls, authentication or OS effects.
 ///
 /// # Errors
-/// Same measured-image restrictions as [`geometry`]. Android Skia rasterization
+/// Same measured-image restrictions as [`geometry`]. Skia rasterization
 /// and egui antialiasing are not asserted equivalent by successful painting.
 pub fn paint(painter: &egui::Painter, bounds: Rect) -> Result<(), InvalidArtworkBounds> {
     let artwork = geometry(bounds)?;
     let painter = painter.with_clip_rect(bounds);
     for stroke in artwork.strokes {
         // Generic paths avoid line-segment pixel snapping. Explicit round caps
-        // preserve the Android strokeLineCap, independent of default stroke caps.
+        // preserve the vector's strokeLineCap, independent of default stroke caps.
         painter.add(egui::epaint::PathShape::line(
             vec![stroke.from, stroke.to],
             Stroke::new(stroke.width, stroke.color),
@@ -153,7 +153,7 @@ pub fn paint(painter: &egui::Painter, bounds: Rect) -> Result<(), InvalidArtwork
         painter.circle_filled(stroke.from, stroke.width * 0.5, stroke.color);
         painter.circle_filled(stroke.to, stroke.width * 0.5, stroke.color);
     }
-    // Original final path has one convex contour, so evenOdd has no holes.
+    // Final path has one convex contour, so evenOdd has no holes.
     painter.add(Shape::convex_polygon(
         artwork.fill,
         artwork.fill_color,
@@ -242,7 +242,7 @@ mod tests {
         let mut vertices = 0;
         for primitive in primitives {
             let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive else {
-                panic!("Original logo contour unexpectedly requires a paint callback");
+                panic!("Logo contour unexpectedly requires a paint callback");
             };
             assert!(mesh.is_valid());
             vertices += mesh.vertices.len();
@@ -265,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn paints_original_strokes_and_fill_without_platform_commands() {
+    fn paints_strokes_and_fill_without_platform_commands() {
         let context = egui::Context::default();
         let mut output = context.run_ui(egui::RawInput::default(), |ui| {
             let painter = ui.painter();

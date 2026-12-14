@@ -114,23 +114,23 @@ fn updates_start_from_the_file_not_the_cache() {
 }
 
 #[test]
-fn shared_preferences_migration_adds_only_absent_keys() {
-    let dir = Scratch::new("migrate");
+fn importing_adds_only_absent_keys() {
+    let dir = Scratch::new("import");
     let path = dir.path("settings.preferences_pb");
     let mut file = PreferencesFile::new(&path);
     assert!(update(&mut file, &preferences(&[("a", Value::Integer(1))])).expect("seed"));
-    let initialize = |file: &mut PreferencesFile, legacy| {
+    let initialize = |file: &mut PreferencesFile, imported| {
         let current = file.read()?;
-        file.initialize(&current, legacy)
+        file.initialize(&current, imported)
     };
-    let legacy = || {
+    let imported = || {
         vec![
             ("c".to_owned(), Value::String("three".to_owned())),
             ("a".to_owned(), Value::Integer(9)),
             ("b".to_owned(), Value::FloatBits(0x3f80_0000)),
         ]
     };
-    assert!(initialize(&mut file, legacy()).expect("migrated"));
+    assert!(initialize(&mut file, imported()).expect("merged"));
     let expected = preferences(&[
         ("a", Value::Integer(1)),
         ("c", Value::String("three".to_owned())),
@@ -138,8 +138,8 @@ fn shared_preferences_migration_adds_only_absent_keys() {
     ]);
     assert_eq!(fs::read(&path).expect("file"), expected.encode());
     assert_eq!((file.version(), file.cached()), (2, Some(&expected)));
-    assert!(!initialize(&mut file, legacy()).expect("nothing new"));
-    assert!(!initialize(&mut file, Vec::new()).expect("no migration"));
+    assert!(!initialize(&mut file, imported()).expect("nothing new"));
+    assert!(!initialize(&mut file, Vec::new()).expect("nothing to merge"));
     assert_eq!((file.version(), file.cached()), (2, Some(&expected)));
 }
 
@@ -244,15 +244,15 @@ fn a_failed_rename_keeps_the_new_value_cached() {
 
 #[test]
 fn a_failed_initialization_write_caches_nothing_even_after_the_rename() {
-    let dir = Scratch::new("migrate-rename");
+    let dir = Scratch::new("import-rename");
     let path = dir.path("settings.preferences_pb");
     let mut file = PreferencesFile::new(&path);
     assert!(file.data().expect("absent").is_empty());
     fs::create_dir(&path).expect("directory in the way");
     fs::write(path.join("child"), []).expect("non-empty");
-    let legacy = vec![("a".to_owned(), Value::Integer(1))];
+    let imported = vec![("a".to_owned(), Value::Integer(1))];
     assert!(matches!(
-        file.initialize(&Preferences::default(), legacy),
+        file.initialize(&Preferences::default(), imported),
         Err(Error::Io(_))
     ));
     assert_eq!(file.version(), 1);

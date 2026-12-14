@@ -1,5 +1,5 @@
 //! Update artifacts: one regular, unencrypted APK, extracted to a caller-owned sink.
-//! Member names never become filesystem paths. Installation remains Android-owned.
+//! Member names never become filesystem paths. Installation belongs to the platform.
 use crate::production_zip::{self, ProductionZipError, ZipMember, ZipScan};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use thiserror::Error;

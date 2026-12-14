@@ -1,29 +1,8 @@
 use super::*;
 
 #[test]
-fn exact_shared_cbor_goldens_match_kotlin() {
-    use std::fmt::Write as _;
-    let input = EnrichmentRequest {
-        version: 1,
-        kind: EnrichmentKind::Language,
-        title: Some("[ENG]".into()),
-        tags: None,
-        facts: None,
-    };
-    let hex = |bytes: Vec<u8>| {
-        bytes.iter().fold(String::new(), |mut result, byte| {
-            write!(result, "{byte:02x}").unwrap();
-            result
-        })
-    };
-    assert_eq!(
-        hex(serde_cbor::to_vec(&input).unwrap()),
-        include_str!("../../test_data/gallery_enrichment_request.cbor.hex").trim()
-    );
-    assert_eq!(
-        hex(serde_cbor::to_vec(&build_envelope(&input)).unwrap()),
-        include_str!("../../test_data/gallery_enrichment_response.cbor.hex").trim()
-    );
+fn a_title_tag_marks_the_language() {
+    assert_eq!(infer_language(Some("[ENG]"), None), Some("EN".into()));
 }
 
 #[test]
@@ -107,7 +86,7 @@ fn tags_and_all_title_rules_preserve_order_and_unicode_case() {
     assert_eq!(infer_language(Some("[İTALIAN]"), None), Some("IT".into()));
 }
 #[test]
-fn eligibility_exhausts_all_boolean_combinations_and_invalid_shapes() {
+fn eligibility_exhausts_all_boolean_combinations() {
     for flags in 0..64 {
         let facts = MetadataFacts {
             filter: flags & 1 != 0,
@@ -120,44 +99,6 @@ fn eligibility_exhausts_all_boolean_combinations_and_invalid_shapes() {
         let expected = (facts.filter && facts.needs_tags && !facts.has_tags)
             || (facts.show_pages && !facts.has_pages)
             || facts.has_rated;
-        let request = EnrichmentRequest {
-            version: 1,
-            kind: EnrichmentKind::MetadataNeeded,
-            title: None,
-            tags: None,
-            facts: Some(facts),
-        };
-        assert_eq!(
-            build_envelope(&request).payload.unwrap().needs_metadata,
-            Some(expected)
-        );
+        assert_eq!(facts.needs_metadata(), expected);
     }
-    let mut request = EnrichmentRequest {
-        version: 1,
-        kind: EnrichmentKind::Language,
-        title: None,
-        tags: None,
-        facts: None,
-    };
-    assert_eq!(build_envelope(&request).payload.unwrap().language, None);
-    request.version = 2;
-    assert!(build_envelope(&request).error.is_some());
-    request.version = 1;
-    request.kind = EnrichmentKind::MetadataNeeded;
-    assert!(build_envelope(&request).error.is_some());
-    request.title = Some("private-title".into());
-    assert!(build_envelope(&request).error.is_some());
-    request.kind = EnrichmentKind::Language;
-    request.facts = Some(MetadataFacts {
-        filter: false,
-        needs_tags: false,
-        has_tags: false,
-        show_pages: false,
-        has_pages: false,
-        has_rated: false,
-    });
-    assert_eq!(
-        build_envelope(&request).error.unwrap(),
-        RustError::Error("Invalid gallery enrichment shape".into())
-    );
 }

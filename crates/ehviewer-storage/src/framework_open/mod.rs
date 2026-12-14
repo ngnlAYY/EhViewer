@@ -1,22 +1,18 @@
-//! What Android's `SQLiteConnection.open` does to a primary (read-write)
-//! connection beyond the pragmas `writer` applies, from AOSP
-//! `frameworks/base` (unchanged in these steps from API 26 to current
-//! `main`): `setPageSize`, `setJournalSizeLimit`,
-//! `setAutoCheckpointInterval` and `setLocaleFromConfiguration`, plus the
-//! platform build's `SQLITE_DEFAULT_AUTOVACUUM=1` for a file without pages.
+//! The steps Android's `SQLiteConnection.open` takes on a primary (read-write)
+//! connection beyond the pragmas `writer` applies: the page size, the journal
+//! size limit, the auto-checkpoint interval and the locale, plus the platform
+//! build's `SQLITE_DEFAULT_AUTOVACUUM=1` for a file without pages.
 //!
-//! `AndroidSQLiteDriver` opens with `SQLiteDatabase.openOrCreateDatabase`,
-//! so `NO_LOCALIZED_COLLATORS` is never set and every database gets
-//! `android_metadata`. The `LOCALIZED` and `UNICODE` ICU collators are not
-//! registered: no Room schema or DAO statement names them, so the
+//! Every database gets `android_metadata`. The `LOCALIZED` and `UNICODE` ICU
+//! collators are not registered: no schema or statement names them, so the
 //! `REINDEX LOCALIZED` after a locale change has nothing to rebuild and is
 //! skipped.
 
 use rusqlite::{Connection, Transaction, TransactionBehavior, types::ValueRef};
 
-/// `config.xml` `db_journal_size_limit` (AOSP default).
+/// The journal size limit (`db_journal_size_limit` in AOSP `config.xml`).
 pub(crate) const JOURNAL_SIZE_LIMIT: i64 = 524_288;
-/// `config.xml` `db_wal_autocheckpoint` (AOSP default; at least 1).
+/// The WAL auto-checkpoint interval (`db_wal_autocheckpoint` in AOSP `config.xml`; at least 1).
 pub(crate) const WAL_AUTOCHECKPOINT: i64 = 100;
 
 const METADATA_CREATE: &str = "CREATE TABLE IF NOT EXISTS android_metadata (locale TEXT)";
@@ -25,7 +21,7 @@ const METADATA_LOCALE: &str =
 const METADATA_DELETE: &str = "DELETE FROM android_metadata";
 const METADATA_INSERT: &str = "INSERT INTO android_metadata (locale) VALUES(?)";
 
-/// `setPageSize`: set the device's page size when it differs (effective only
+/// Sets the device's page size when it differs (effective only
 /// for a new file or a later `VACUUM` outside WAL). A file without pages then
 /// gets the platform build's auto-vacuum default before anything creates
 /// page 1.
@@ -41,7 +37,7 @@ pub(crate) fn pages(connection: &Connection, page_size: i64) -> rusqlite::Result
     Ok(())
 }
 
-/// `setJournalSizeLimit` and `setAutoCheckpointInterval`: each set when it
+/// Sets the journal size limit and the auto-checkpoint interval, each when it
 /// differs.
 pub(crate) fn limits(connection: &Connection) -> rusqlite::Result<()> {
     for (name, wanted) in [
@@ -56,8 +52,8 @@ pub(crate) fn limits(connection: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// `setLocaleFromConfiguration`: ensure `android_metadata`, then, unless its
-/// greatest `locale` already reads as `locale` (`executeForString`), replace
+/// Ensures `android_metadata`, then, unless its
+/// greatest `locale` already reads as `locale`, replaces
 /// its rows with `locale` in one transaction.
 pub(crate) fn locale(connection: &Connection, locale: &str) -> rusqlite::Result<()> {
     connection.execute_batch(METADATA_CREATE)?;

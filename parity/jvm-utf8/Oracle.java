@@ -39,7 +39,7 @@ public final class Oracle {
         out.writeShort(canonical.length); out.write(canonical);
         count++;
     }
-    private static void checkOld(Path directory) throws Exception {
+    private static void checkInputs(Path directory) throws Exception {
         for (String name : new String[]{"invalid-utf8", "invalid-set"}) {
             byte[] input = Files.readAllBytes(directory.resolve(name + ".input.bin"));
             byte[] frozen = Files.readAllBytes(directory.resolve(name + ".jvm.bin"));
@@ -51,8 +51,8 @@ public final class Oracle {
         catch (androidx.datastore.preferences.protobuf.InvalidProtocolBufferException ignored) { rejected = true; }
         if (!rejected) throw new IllegalStateException();
     }
-    private static void generate(Path output, Path old) throws Exception {
-        checkOld(old);
+    private static void generate(Path output, Path inputs) throws Exception {
+        checkInputs(inputs);
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(output)))) {
             out.writeInt(0x4a553031); // JU01; records end with 0xff sentinel plus count.
             record(out, new byte[0]);

@@ -1,20 +1,12 @@
-//! Pure runtime progress planning for one active Android download.
+//! Runtime progress planning for one active download.
 //!
-//! Android retains workers, transfer maps, persistence, and listeners. This module
-//! only projects immutable counters and transfer observations into a snapshot.
-
-use serde::{Deserialize, Serialize};
+//! The caller owns workers, transfer maps, persistence and listeners. This
+//! module projects immutable counters and transfer observations into a snapshot.
 
 use super::DownloadState;
 
-/// Protocol version for the download-progress contract.
-pub const DOWNLOAD_PROGRESS_API_VERSION: u8 = 1;
-/// Stable module identifier for download-progress responses.
-pub const DOWNLOAD_PROGRESS_MODULE: &str = "downloadProgress";
-
 /// Immutable runtime download counters and estimates.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadProgressSnapshot {
     /// Current download lifecycle state.
     pub state: DownloadState,
@@ -28,13 +20,12 @@ pub struct DownloadProgressSnapshot {
     pub downloaded: i32,
     /// Total page count, or `-1` before page metadata arrives.
     pub total: i32,
-    /// Legacy page counter maintained with signed wrapping arithmetic.
-    pub legacy: i32,
+    /// Unfinished-page counter maintained with signed wrapping arithmetic.
+    pub page_counter: i32,
 }
 
 /// One active transfer observation used for ETA projection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiveDownloadTransfer {
     /// Expected transfer byte length.
     pub content_length: i64,
@@ -43,12 +34,7 @@ pub struct ActiveDownloadTransfer {
 }
 
 /// One deterministic progress command.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DownloadProgressCommand {
     /// Resets runtime counters when a worker starts.
     Reset,
@@ -86,27 +72,14 @@ pub enum DownloadProgressCommand {
     },
 }
 
-/// Versioned progress request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadProgressRequest {
-    /// Protocol version; callers must use [`DOWNLOAD_PROGRESS_API_VERSION`].
-    pub version: u8,
-    /// Snapshot before applying the command.
-    pub snapshot: DownloadProgressSnapshot,
-    /// Progress command to apply.
-    pub command: DownloadProgressCommand,
-}
-
 /// Deterministic progress result.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadProgressPlan {
     /// Snapshot after applying the command.
     pub snapshot: DownloadProgressSnapshot,
 }
 
-/// Plans one progress command with JVM-compatible signed overflow semantics.
+/// Plans one progress command with signed wrapping overflow semantics.
 #[must_use]
 pub fn plan_download_progress(
     mut snapshot: DownloadProgressSnapshot,
@@ -120,7 +93,7 @@ pub fn plan_download_progress(
             snapshot.total = -1;
             snapshot.finished = 0;
             snapshot.downloaded = 0;
-            snapshot.legacy = -1;
+            snapshot.page_counter = -1;
         }
         DownloadProgressCommand::SetPages { total } => snapshot.total = total,
         DownloadProgressCommand::SetPageResult {
@@ -144,8 +117,8 @@ pub fn plan_download_progress(
             } else if transfers.is_empty() {
                 snapshot.remaining_milliseconds
             } else {
-                // Kotlin's collection size is an Int; retain JVM low-bit conversion for
-                // pathological host-only vectors while keeping ordinary sizes exact.
+                // The transfer count is used as a 32-bit signed value; oversized
+                // vectors keep the low-bit conversion while ordinary sizes stay exact.
                 #[allow(clippy::manual_unwrap_or)]
                 let count = match i64::try_from(transfers.len()) {
                     Ok(value) => value,
@@ -186,7 +159,7 @@ pub fn plan_download_progress(
             snapshot.finished = finished;
             snapshot.downloaded = downloaded;
             snapshot.total = total;
-            snapshot.legacy = total.wrapping_sub(finished);
+            snapshot.page_counter = total.wrapping_sub(finished);
             snapshot.state = if failed {
                 DownloadState::Failed
             } else {

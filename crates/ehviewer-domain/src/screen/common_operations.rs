@@ -1,4 +1,4 @@
-//! The gallery actions every list shares: the original `CommonOperations.kt`.
+//! The gallery actions every list shares.
 //!
 //! A long press offers the gallery's actions, in this order: read; delete
 //! the download when the gallery is downloaded, else download it; remove it
@@ -7,7 +7,7 @@
 //! visit, then opens the reader. Adding or removing a favourite says
 //! whether it worked once the change ran; a dismissed chooser says nothing.
 //!
-//! A download first asks for the notification permission where Android
+//! A download first asks for the notification permission where the platform
 //! asks for it, whatever the answer, then sorts the galleries into those
 //! already in the download list and new ones. The ones already listed
 //! resume. With no new gallery it only says the galleries were added;
@@ -31,28 +31,66 @@
 //! A move asks for a label and moves the downloads to it; a gallery whose
 //! download is gone by then stays as it is.
 //!
-//! Nothing is kept between steps: each request carries the facts its step
-//! reads. The galleries, labels, settings and dialogs stay on Android.
+//! Nothing is kept between steps: each action carries the facts its step
+//! reads. The galleries, labels, settings and dialogs stay with the caller.
 
-use serde::{Deserialize, Serialize};
+/// Where a favourite change goes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Placement {
+    /// The slot that decided; nothing is asked.
+    Decided,
+    /// Ask where to put the gallery.
+    Ask {
+        /// Whether to load the gallery's note first.
+        fetch_note: bool,
+    },
+}
 
-use crate::contracts::{ApiEnvelope, RustError};
+/// How the new galleries pick their label.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LabelStart {
+    /// Ask for a label.
+    Ask,
+    /// Start without a label.
+    Unlabelled,
+    /// Start in the default label.
+    Default,
+}
 
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "commonOperations";
-/// The largest request accepted, in CBOR bytes: a request is a few flags.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid common operations request";
+/// What a removal removes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Removal {
+    /// One download, with its files when the box was checked.
+    One,
+    /// Several downloads.
+    Range {
+        /// Whether the box to delete the files too was checked.
+        remove_files: bool,
+    },
+}
 
-/// What happened, or what an effect Android ran found.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum OperationsAction {
-    /// A gallery was long-pressed: whether it is `downloaded` and whether
-    /// it is `favorited`.
-    MenuOpened,
+/// What a label change moves.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Moving {
+    /// One download.
+    One {
+        /// Whether its download is still listed.
+        found: bool,
+    },
+    /// Several downloads.
+    Range,
+}
+
+/// What happened, or what an effect the caller ran found.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// A gallery was long-pressed.
+    MenuOpened {
+        /// Whether the gallery is downloaded.
+        downloaded: bool,
+        /// Whether the gallery is a favourite.
+        favorited: bool,
+    },
     /// Read was picked.
     ReadPicked,
     /// Download was picked.
@@ -65,106 +103,47 @@ pub enum OperationsAction {
     UnfavouritePicked,
     /// Move was picked.
     MovePicked,
-    /// A favourite change from the menu ran: whether it was `adding` and
-    /// whether it `failed`.
-    FavouriteChanged,
-    /// Galleries are to be downloaded; `notifications` says whether
-    /// Android asks for the notification permission.
-    DownloadRequested,
-    /// The galleries were sorted: whether some are already listed
-    /// (`existing`) and whether some are new (`added`).
-    EntriesSorted,
-    /// The default label was checked: whether the new galleries start
-    /// without asking (`direct`) and, if so, whether in the default label
-    /// (`useDefault`).
-    LabelChecked,
-    /// A label was picked; `remember` says whether the box was checked.
-    LabelPicked,
-    /// A favourite change was asked for: whether to ask where to put the
-    /// gallery (`chooser`) and, if so, whether to load its note first
-    /// (`fetchNote`).
-    FavouriteRequested,
+    /// A favourite change from the menu ran.
+    FavouriteChanged {
+        /// Whether the change added the gallery.
+        adding: bool,
+        /// Whether the change failed.
+        failed: bool,
+    },
+    /// Galleries are to be downloaded.
+    DownloadRequested {
+        /// Whether the platform asks for the notification permission.
+        notifications: bool,
+    },
+    /// The galleries were sorted.
+    EntriesSorted {
+        /// Whether some galleries are already listed.
+        existing: bool,
+        /// Whether some galleries are new.
+        added: bool,
+    },
+    /// The default label was checked.
+    LabelChecked(LabelStart),
+    /// A label was picked.
+    LabelPicked {
+        /// Whether the box to remember the label was checked.
+        remember: bool,
+    },
+    /// A favourite change was asked for.
+    FavouriteRequested(Placement),
     /// A removal was asked for.
     RemoveRequested,
-    /// The removal was confirmed: whether it removes several downloads
-    /// (`range`) and, if so, whether the box to delete the files was
-    /// checked (`removeFiles`).
-    RemovalConfirmed,
+    /// The removal was confirmed.
+    RemovalConfirmed(Removal),
     /// A move was asked for.
     MoveRequested,
-    /// A label was chosen: whether several downloads move (`range`) and,
-    /// for one, whether its download is still listed (`found`).
-    LabelChosen,
+    /// A label was chosen.
+    LabelChosen(Moving),
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Each flag is a fact only some actions carry."
-)]
-pub struct OperationsRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: OperationsAction,
-    /// `menuOpened`: whether the gallery is downloaded.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub downloaded: bool,
-    /// `menuOpened`: whether the gallery is a favourite.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub favorited: bool,
-    /// `favouriteChanged`: whether the change added the gallery.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub adding: bool,
-    /// `favouriteChanged`: whether the change failed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub failed: bool,
-    /// `downloadRequested`: whether Android asks for the notification
-    /// permission.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub notifications: bool,
-    /// `entriesSorted`: whether some galleries are already listed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub existing: bool,
-    /// `entriesSorted`: whether some galleries are new.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub added: bool,
-    /// `labelChecked`: whether the new galleries start without asking.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub direct: bool,
-    /// `labelChecked` with `direct`: whether they start in the default
-    /// label.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub use_default: bool,
-    /// `labelPicked`: whether the box to remember the label was checked.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub remember: bool,
-    /// `favouriteRequested`: whether to ask where to put the gallery.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub chooser: bool,
-    /// `favouriteRequested` with `chooser`: whether to load the note
-    /// first.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fetch_note: bool,
-    /// `removalConfirmed`, `labelChosen`: whether several downloads
-    /// change.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub range: bool,
-    /// `removalConfirmed` with `range`: whether the files go too.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub remove_files: bool,
-    /// `labelChosen` without `range`: whether the download is still
-    /// listed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub found: bool,
-}
-
-/// What Android runs, in order.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum OperationsEffect {
+/// What the caller runs, in order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
     /// Offer to read the gallery.
     OfferRead,
     /// Offer to download it.
@@ -184,16 +163,16 @@ pub enum OperationsEffect {
     RecordVisit,
     /// Open the reader.
     OpenReader,
-    /// Download the gallery: report `downloadRequested`.
+    /// Download the gallery: report `DownloadRequested`.
     StartDownload,
-    /// Remove its download: report `removeRequested`.
+    /// Remove its download: report `RemoveRequested`.
     RemoveDownload,
-    /// Change its favourite: report `favouriteRequested`, then
-    /// `favouriteChanged`.
+    /// Change its favourite: report `FavouriteRequested`, then
+    /// `FavouriteChanged`.
     AddFavourite,
-    /// Remove it from the favourites; report `favouriteChanged`.
+    /// Remove it from the favourites; report `FavouriteChanged`.
     RemoveFavourite,
-    /// Move its download: report `moveRequested`.
+    /// Move its download: report `MoveRequested`.
     MoveDownload,
     /// Say the gallery was added to the favourites.
     SayFavourited,
@@ -205,11 +184,11 @@ pub enum OperationsEffect {
     SayUnfavouriteFailed,
     /// Ask for the notification permission; go on whatever the answer.
     AskNotifications,
-    /// Sort the galleries into listed and new ones; report `entriesSorted`.
+    /// Sort the galleries into listed and new ones; report `EntriesSorted`.
     SortEntries,
     /// Resume the galleries already listed.
     ResumeExisting,
-    /// Check the default label; report `labelChecked`.
+    /// Check the default label; report `LabelChecked`.
     CheckLabel,
     /// Say the galleries were added to the download list.
     SayAdded,
@@ -217,7 +196,7 @@ pub enum OperationsEffect {
     StartWithDefault,
     /// Start the new galleries without a label.
     StartUnlabelled,
-    /// Ask for a label, with a box to remember it; report `labelPicked`.
+    /// Ask for a label, with a box to remember it; report `LabelPicked`.
     AskLabel,
     /// Start the new galleries in the label picked.
     StartWithPicked,
@@ -233,7 +212,7 @@ pub enum OperationsEffect {
     ApplyPicked,
     /// Apply the slot that decided, without a note.
     ApplyChosen,
-    /// Ask to confirm the removal; report `removalConfirmed`.
+    /// Ask to confirm the removal; report `RemovalConfirmed`.
     ConfirmRemove,
     /// Remember whether the box to delete the files was checked.
     RememberRemoveFiles,
@@ -243,129 +222,87 @@ pub enum OperationsEffect {
     DeleteRange,
     /// Delete the downloads' files.
     DeleteFiles,
-    /// Ask for a label; report `labelChosen`.
+    /// Ask for a label; report `LabelChosen`.
     PickLabel,
     /// Move the downloads to the label chosen.
     ChangeLabel,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OperationsPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<OperationsEffect>,
-}
-
-/// Runs one V1 request.
+/// The effects the caller runs for one action, in order.
 #[must_use]
-pub fn build_envelope(request: &OperationsRequest) -> ApiEnvelope<OperationsPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
-    }
-}
-
-/// Whether `request` carries only the facts its action reads.
-fn carries_only_its_facts(request: &OperationsRequest) -> bool {
-    use OperationsAction::{
-        DownloadRequested, EntriesSorted, FavouriteChanged, FavouriteRequested, LabelChecked,
-        LabelChosen, LabelPicked, MenuOpened, RemovalConfirmed,
-    };
-    let action = request.action;
-    (action == MenuOpened || !(request.downloaded || request.favorited))
-        && (action == FavouriteChanged || !(request.adding || request.failed))
-        && (action == DownloadRequested || !request.notifications)
-        && (action == EntriesSorted || !(request.existing || request.added))
-        && (action == LabelChecked || !request.direct)
-        && (request.direct || !request.use_default)
-        && (action == LabelPicked || !request.remember)
-        && (action == FavouriteRequested || !request.chooser)
-        && (request.chooser || !request.fetch_note)
-        && (matches!(action, RemovalConfirmed | LabelChosen) || !request.range)
-        && ((action == RemovalConfirmed && request.range) || !request.remove_files)
-        && ((action == LabelChosen && !request.range) || !request.found)
-}
-
-fn plan(request: &OperationsRequest) -> Option<OperationsPlan> {
-    use OperationsAction as Action;
-    use OperationsEffect::{
+pub fn plan(action: Action) -> Vec<Effect> {
+    use Effect::{
         AddFavourite, AskLabel, ChangeLabel, ConfirmRemove, DeleteDownload, DeleteFiles,
         DeleteRange, ForgetLabel, MoveDownload, OpenReader, PickLabel, RecordVisit, RememberLabel,
         RememberRemoveFiles, RemoveDownload, RemoveFavourite, SayAdded, SayFavouriteFailed,
         SayFavourited, SayUnfavouriteFailed, SayUnfavourited, StartDownload, StartUnlabelled,
         StartWithDefault, StartWithPicked,
     };
-    if request.version != API_VERSION || !carries_only_its_facts(request) {
-        return None;
-    }
-    let effects = match request.action {
-        Action::MenuOpened => menu(request),
+    match action {
+        Action::MenuOpened {
+            downloaded,
+            favorited,
+        } => menu(downloaded, favorited),
         Action::ReadPicked => vec![RecordVisit, OpenReader],
         Action::DownloadPicked => vec![StartDownload],
         Action::DeletePicked => vec![RemoveDownload],
         Action::FavouritePicked => vec![AddFavourite],
         Action::UnfavouritePicked => vec![RemoveFavourite],
         Action::MovePicked => vec![MoveDownload],
-        Action::FavouriteChanged => vec![match (request.adding, request.failed) {
+        Action::FavouriteChanged { adding, failed } => vec![match (adding, failed) {
             (true, false) => SayFavourited,
             (true, true) => SayFavouriteFailed,
             (false, false) => SayUnfavourited,
             (false, true) => SayUnfavouriteFailed,
         }],
-        Action::DownloadRequested => download_requested(request),
-        Action::EntriesSorted => entries_sorted(request),
-        Action::LabelChecked if request.use_default => vec![StartWithDefault, SayAdded],
-        Action::LabelChecked if request.direct => vec![StartUnlabelled, SayAdded],
-        Action::LabelChecked => vec![AskLabel],
-        Action::LabelPicked => vec![
+        Action::DownloadRequested { notifications } => download_requested(notifications),
+        Action::EntriesSorted { existing, added } => entries_sorted(existing, added),
+        Action::LabelChecked(LabelStart::Default) => vec![StartWithDefault, SayAdded],
+        Action::LabelChecked(LabelStart::Unlabelled) => vec![StartUnlabelled, SayAdded],
+        Action::LabelChecked(LabelStart::Ask) => vec![AskLabel],
+        Action::LabelPicked { remember } => vec![
             StartWithPicked,
-            if request.remember {
-                RememberLabel
-            } else {
-                ForgetLabel
-            },
+            if remember { RememberLabel } else { ForgetLabel },
             SayAdded,
         ],
-        Action::FavouriteRequested => favourite_requested(request),
+        Action::FavouriteRequested(placement) => favourite_requested(placement),
         Action::RemoveRequested => vec![ConfirmRemove],
-        Action::RemovalConfirmed if request.remove_files => {
+        Action::RemovalConfirmed(Removal::Range { remove_files: true }) => {
             vec![RememberRemoveFiles, DeleteRange, DeleteFiles]
         }
-        Action::RemovalConfirmed if request.range => vec![RememberRemoveFiles, DeleteRange],
-        Action::RemovalConfirmed => vec![RememberRemoveFiles, DeleteDownload],
+        Action::RemovalConfirmed(Removal::Range {
+            remove_files: false,
+        }) => {
+            vec![RememberRemoveFiles, DeleteRange]
+        }
+        Action::RemovalConfirmed(Removal::One) => vec![RememberRemoveFiles, DeleteDownload],
         Action::MoveRequested => vec![PickLabel],
         // A gallery whose download is gone stays as it is.
-        Action::LabelChosen if !request.range && !request.found => Vec::new(),
-        Action::LabelChosen => vec![ChangeLabel],
-    };
-    Some(OperationsPlan { effects })
+        Action::LabelChosen(Moving::One { found: false }) => Vec::new(),
+        Action::LabelChosen(Moving::One { found: true } | Moving::Range) => vec![ChangeLabel],
+    }
 }
 
 /// The long-press menu.
-fn menu(request: &OperationsRequest) -> Vec<OperationsEffect> {
-    use OperationsEffect::{
+fn menu(downloaded: bool, favorited: bool) -> Vec<Effect> {
+    use Effect::{
         OfferDelete, OfferDownload, OfferFavourite, OfferMove, OfferRead, OfferUnfavourite,
         PickAction,
     };
     let mut effects = vec![
         OfferRead,
-        if request.downloaded {
+        if downloaded {
             OfferDelete
         } else {
             OfferDownload
         },
-        if request.favorited {
+        if favorited {
             OfferUnfavourite
         } else {
             OfferFavourite
         },
     ];
-    if request.downloaded {
+    if downloaded {
         effects.push(OfferMove);
     }
     effects.push(PickAction);
@@ -373,10 +310,10 @@ fn menu(request: &OperationsRequest) -> Vec<OperationsEffect> {
 }
 
 /// The permission, then the sort.
-fn download_requested(request: &OperationsRequest) -> Vec<OperationsEffect> {
-    use OperationsEffect::{AskNotifications, SortEntries};
+fn download_requested(notifications: bool) -> Vec<Effect> {
+    use Effect::{AskNotifications, SortEntries};
     let mut effects = Vec::with_capacity(2);
-    if request.notifications {
+    if notifications {
         effects.push(AskNotifications);
     }
     effects.push(SortEntries);
@@ -384,24 +321,24 @@ fn download_requested(request: &OperationsRequest) -> Vec<OperationsEffect> {
 }
 
 /// The listed galleries resume; new ones need a label.
-fn entries_sorted(request: &OperationsRequest) -> Vec<OperationsEffect> {
-    use OperationsEffect::{CheckLabel, ResumeExisting, SayAdded};
+fn entries_sorted(existing: bool, added: bool) -> Vec<Effect> {
+    use Effect::{CheckLabel, ResumeExisting, SayAdded};
     let mut effects = Vec::with_capacity(2);
-    if request.existing {
+    if existing {
         effects.push(ResumeExisting);
     }
-    effects.push(if request.added { CheckLabel } else { SayAdded });
+    effects.push(if added { CheckLabel } else { SayAdded });
     effects
 }
 
 /// The chooser, with the note loaded first when asked.
-fn favourite_requested(request: &OperationsRequest) -> Vec<OperationsEffect> {
-    use OperationsEffect::{ApplyChosen, ApplyPicked, AskSlot, FetchNote};
-    if !request.chooser {
+fn favourite_requested(placement: Placement) -> Vec<Effect> {
+    use Effect::{ApplyChosen, ApplyPicked, AskSlot, FetchNote};
+    let Placement::Ask { fetch_note } = placement else {
         return vec![ApplyChosen];
-    }
+    };
     let mut effects = Vec::with_capacity(3);
-    if request.fetch_note {
+    if fetch_note {
         effects.push(FetchNote);
     }
     effects.extend([AskSlot, ApplyPicked]);

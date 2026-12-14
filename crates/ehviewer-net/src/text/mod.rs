@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use quick_xml::escape::{EscapeError, resolve_xml_entity, unescape_with};
 
-const LEGACY_ENTITIES: [(&str, &str); 7] = [
+const ENTITIES: [(&str, &str); 7] = [
     ("&amp;", "&"),
     ("&lt;", "<"),
     ("&gt;", ">"),
@@ -16,16 +16,17 @@ pub(crate) fn unescape(raw: &str) -> Result<Cow<'_, str>, EscapeError> {
     unescape_with(raw, resolve_entity)
 }
 
-/// Reproduces the former Kotlin `unescapeXml` replacement set in one pass.
+/// Decodes the seven entities the site uses (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#039;`, `&nbsp;`, `&times;`)
+/// in one pass.
 ///
 /// Unknown entities stay unchanged, and replacement output is never scanned again.
-pub(crate) fn unescape_legacy_entities(input: &str) -> String {
+pub(crate) fn unescape_site_entities(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     let mut remainder = input;
     while let Some(offset) = remainder.find('&') {
         output.push_str(&remainder[..offset]);
         remainder = &remainder[offset..];
-        if let Some((entity, replacement)) = LEGACY_ENTITIES
+        if let Some((entity, replacement)) = ENTITIES
             .iter()
             .find(|(entity, _)| remainder.starts_with(entity))
         {

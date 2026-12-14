@@ -1,7 +1,7 @@
-//! Original Room database compatibility: frozen schema and FTS descriptors and
-//! Room's generated open delegates.
+//! Room database descriptors: schema and FTS descriptors, Room's open
+//! delegates and its migrations, all as data.
 //!
-//! No `SQLite` engine, migration or application database path yet.
+//! No `SQLite` engine and no application database path.
 
 pub mod delegate;
 pub mod migrations;

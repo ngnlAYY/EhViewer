@@ -113,7 +113,7 @@ impl<'a> Reader<'a> {
         Ok(tag)
     }
 
-    /// A length prefix, read as Java's signed `int`.
+    /// A length prefix, read as a signed 32-bit integer.
     fn length(&mut self) -> Result<usize, Error> {
         let length = i32::from_le_bytes(self.varint32()?.to_le_bytes());
         usize::try_from(length).map_err(|_| Error::Unparsable)

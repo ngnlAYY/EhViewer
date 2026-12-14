@@ -19,7 +19,7 @@ from pathlib import Path
 
 LANE = Path(__file__).resolve().parent
 ROOT = LANE.parents[1]
-GOLDENS = ROOT / "parity/preferences/goldens"
+INPUTS = LANE / "inputs"
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
 
 # Cache-relative path, SHA-256 and, for AARs, the SHA-256 of their classes.jar.
@@ -110,7 +110,7 @@ def main() -> int:
         output = scratch / "cases.tsv"
         subprocess.run(
             [tool("java"), "-XX:-UsePerfData", "-cp", os.pathsep.join([str(classes), jars]),
-             "SerializerOracle", str(GOLDENS), str(output)],
+             "SerializerOracle", str(INPUTS), str(output)],
             check=True,
             stderr=subprocess.DEVNULL,
         )

@@ -1,4 +1,4 @@
-//! What Android's `SQLiteConnection.open` leaves in a file: page layout for
+//! What the framework's open steps leave in a file: page layout for
 //! new files and `android_metadata`.
 
 use ehviewer_database::schema::{Database, schema, schemas};

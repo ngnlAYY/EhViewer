@@ -61,7 +61,6 @@ SUPPORTED_KOTLIN = {
     UI_THEME: "0e06ce3b3af4a60b16048b4d87b181519ad8817e92ab6c2667bafc1feab331aa",
     COLLECTOR: "b26f215334eb65625985c0c6fc791d1927198729bc9c68ffbba434510d6bbcbf",
 }
-EXPECTED_HEAD = "cd07574903bdf83e79f28975359c34ef98908ad6"
 
 
 class BaselineError(ValueError):
@@ -427,7 +426,7 @@ def interaction_facts(sources):
         raise BaselineError("Cannot extract canonical URL_REGISTER literal")
     return {
         "source": sources.ref(SIGNIN, "fun signIn()"),
-        "implementation": "Since C5 slice 1, SignInScreen.kt renders a Rust view and runs Rust effects; these transitions run in crates/ehviewer-signin/src/state through ehviewer_domain::screen::sign_in. Code quoted here is the original source at expected_original_head.",
+        "implementation": "The Rust reducer in crates/ehviewer-signin/src/state runs these transitions. Code quoted here is the original source.",
         "initial_state": {
             "isProgressIndicatorVisible": False,
             "showUsernameError": False,
@@ -615,11 +614,9 @@ def build_export(repo):
         )
     baseline = {
         "schema_version": 1,
-        "scope": "Canonical working-tree SignIn presentation/interaction source baseline; not a Kotlin runtime bridge or renderer redesign",
+        "scope": "Canonical SignIn presentation and interaction source baseline of the original application; not a renderer parity claim",
         "provenance": {
-            "expected_original_head": EXPECTED_HEAD,
-            "head_policy": "Reference revision is historical; live Git HEAD is reported by CLI only, never embedded in deterministic artifacts",
-            "source_state": "working_tree_bytes (existing user edits included; not claimed clean HEAD tree)",
+            "source_state": "original_commit_bytes (the commit is printed by the CLI, never embedded in deterministic artifacts)",
         },
         "layout": layout,
         "dimensions": dimensions,

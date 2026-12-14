@@ -7,10 +7,10 @@ Platform-neutral text input policy. No egui, no Android, no workspace dependenci
 - `ime`: full-buffer UTF-16 selection/composition transport, callback leases,
   ordered local action snapshots, bounded fail-closed queue, redacted `Debug`,
   and `OneShotRuntime` (one `run()` per process). Inline regressions.
-- `secure_text`: pinned Compose secure-text metadata policy (1500ms reveal,
+- `secure_text`: secure-text metadata policy (1500ms reveal,
   UTF-16/codepoint quirks, mode/focus rules). Regressions: `tests/secure_text.rs`.
 
-## Evidence and gates
+## Checks
 
 - Owner coverage ≥95% lines and functions for `src/ime/mod.rs`.
 - `bash parity/secure-text/check_host.sh --coverage` compiles

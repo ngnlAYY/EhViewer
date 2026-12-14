@@ -42,7 +42,7 @@ fn raw(tag: u8, name: &str, data: &[u8], declared: Option<u64>) -> Vec<u8> {
 }
 
 #[test]
-fn pax_global_local_delete_size_and_legacy_metadata() {
+fn pax_global_local_delete_size_and_metadata() {
     let mut bytes = raw(b'g', "global", &pax(&[("path", "global.png")]), None);
     bytes.extend(raw(
         b'x',
@@ -50,7 +50,7 @@ fn pax_global_local_delete_size_and_legacy_metadata() {
         &pax(&[("path", "本地.png"), ("size", "4")]),
         None,
     ));
-    bytes.extend(raw(b'0', "fallback.png", b"page", Some(0)));
+    bytes.extend(raw(b'0', "second.png", b"page", Some(0)));
     bytes.extend(raw(b'g', "delete", &pax(&[("path", "")]), None));
     bytes.extend(raw(b'K', "longlink", b"../target\0", None));
     bytes.extend(raw(b'0', "other.png", b"data", None));

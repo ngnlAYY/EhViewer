@@ -1,6 +1,6 @@
 //! Safe, host-testable CBZ writing, validation, and bounded ZIP/CBZ reading.
 //!
-//! This crate deliberately owns no Android, JNI, path, database, or download
+//! This crate deliberately owns no platform, path, database, or download
 //! lifecycle behavior. [`writer`] emits the exact generated Stored-ZIP shape,
 //! this module validates it, and [`reader`] indexes and extracts the supported
 //! unencrypted Stored/Deflate ZIP subset behind bounded, host-testable APIs.
@@ -24,7 +24,7 @@ pub mod archive_filters;
 pub mod production_tar;
 /// Full production ZIP codecs, encryption, metadata and bounded extraction.
 pub mod production_zip;
-/// Safe ZIP/CBZ reader metadata, extraction, sorting, and opaque-handle lifecycle.
+/// Safe ZIP/CBZ reader metadata, extraction and sorting.
 pub mod reader;
 /// Update ZIP selection and bounded extraction, separate from comic archives.
 pub mod update_package;

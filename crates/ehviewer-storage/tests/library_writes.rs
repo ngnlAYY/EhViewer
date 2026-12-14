@@ -1,4 +1,4 @@
-//! Room DAO and `EhDB` library writes over synthetic copies of the current `EhDatabase`.
+//! Library writes over synthetic copies of the current `EhDatabase`.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -109,14 +109,14 @@ fn titled_history(writer: &Writer, title: &str) -> Vec<i64> {
 }
 
 #[test]
-fn gallery_upsert_binds_like_room_and_keeps_full_text_in_sync() {
+fn gallery_upsert_binds_every_column_and_keeps_full_text_in_sync() {
     let mut writer = current();
     let first = gallery(1, "alpha");
     library::put_gallery(&mut writer, &first).unwrap();
     assert_eq!(library::gallery(&writer, 1).unwrap().unwrap(), first);
     library::put_history(&mut writer, &first, 10).unwrap();
     assert_eq!(titled_history(&writer, "alpha"), [1]);
-    // The existing GID takes Room's update path, which the FTS triggers follow.
+    // The existing GID takes the update path, which the FTS triggers follow.
     let renamed = Gallery {
         title: Some("beta".to_owned()),
         simple_tags: None,
@@ -140,7 +140,7 @@ fn gallery_upsert_binds_like_room_and_keeps_full_text_in_sync() {
 }
 
 #[test]
-fn gallery_inserts_updates_and_deletes_follow_the_generated_statements() {
+fn gallery_inserts_updates_and_deletes_bind_every_column() {
     let mut writer = current();
     library::insert_or_ignore_galleries(&mut writer, &[gallery(1, "one"), gallery(2, "two")])
         .unwrap();
@@ -188,7 +188,7 @@ fn gallery_inserts_updates_and_deletes_follow_the_generated_statements() {
 }
 
 #[test]
-fn history_operations_keep_referenced_galleries_like_ehdb() {
+fn history_operations_keep_referenced_galleries() {
     let mut writer = current();
     assert_eq!(
         library::upsert_history(&mut writer, &record(1, 1)),
@@ -207,7 +207,7 @@ fn history_operations_keep_referenced_galleries_like_ehdb() {
         pairs(library::history(&writer).unwrap()),
         [(2, 20), (3, 30), (1, 40)]
     );
-    // Gallery 2 is also a local favorite, so deleteGalleryInfo keeps it.
+    // Gallery 2 is also a local favorite, so the gallery delete keeps it.
     library::upsert_local_favorite(&mut writer, &record(2, 1)).unwrap();
     library::put_read_progress(&mut writer, &Progress { gid: 3, page: 5 }).unwrap();
     library::delete_history(&mut writer, 2).unwrap();
@@ -225,7 +225,7 @@ fn history_operations_keep_referenced_galleries_like_ehdb() {
 }
 
 #[test]
-fn local_favorites_and_progress_follow_ehdb() {
+fn local_favorites_and_progress_operations() {
     let mut writer = current();
     let mut clock = 100;
     library::put_local_favorites(&mut writer, &[gallery(1, "a"), gallery(2, "b")], || {

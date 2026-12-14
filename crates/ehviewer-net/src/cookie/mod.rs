@@ -1,14 +1,10 @@
-//! Ktor 3.5.0's cookie codec from `io.ktor.http`, ported so that Rust makes the
-//! cookie decisions [ADR 0011] gives it.
+//! Ktor 3.5.0's cookie codec from `io.ktor.http`, reproduced exactly.
 //!
-//! The application's Ktor client hands cookies to `WebView`'s `CookieManager`
-//! through `HttpCookies`. For each request it parses the `CookieManager`
-//! string and renders a `Cookie` header. For each response it splits and
-//! parses every `Set-Cookie` header and renders it again for `CookieManager`.
-//! These functions keep Ktor's results and the JVM exceptions it throws;
-//! `parity/ktor-cookies` compares them with the pinned Ktor jars.
-//!
-//! [ADR 0011]: ../../../../docs/adr/0011-rust-decides-http.md
+//! For each request the stored cookie string is parsed and a `Cookie` header
+//! rendered. For each response every `Set-Cookie` header is split and parsed
+//! and rendered again for the cookie store. The functions keep Ktor's results
+//! and the errors it raises; `parity/ktor-cookies` compares them with the
+//! pinned Ktor jars.
 
 mod base64;
 pub mod client;
@@ -22,8 +18,6 @@ pub mod store;
 mod tests;
 
 use std::fmt;
-
-use serde::{Deserialize, Serialize};
 
 /// `io.ktor.http.CookieEncoding`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -120,22 +114,21 @@ impl Cookie {
     }
 }
 
-/// The JVM exception class Ktor throws.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// The class of the error Ktor raises.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CookieErrorKind {
-    /// `java.lang.IllegalArgumentException`.
+    /// `IllegalArgumentException`.
     IllegalArgument,
-    /// `java.util.NoSuchElementException`.
+    /// `NoSuchElementException`.
     NoSuchElement,
-    /// `java.lang.NumberFormatException`.
+    /// `NumberFormatException`.
     NumberFormat,
-    /// `io.ktor.http.URLDecodeException`.
+    /// `URLDecodeException`.
     UrlDecode,
 }
 
 impl CookieErrorKind {
-    /// The exception's simple class name.
+    /// The simple class name.
     #[must_use]
     pub const fn class_name(self) -> &'static str {
         match self {
@@ -147,12 +140,12 @@ impl CookieErrorKind {
     }
 }
 
-/// An exception Ktor throws, by class and message.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// An error Ktor raises, by class and message.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CookieError {
-    /// The exception class.
+    /// The error class.
     pub kind: CookieErrorKind,
-    /// The exception message.
+    /// The error message.
     pub message: String,
 }
 

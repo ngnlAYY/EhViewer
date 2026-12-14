@@ -85,7 +85,7 @@ fn named(tables: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn names_resolve_like_the_generated_trackers() {
+fn names_resolve_case_insensitively_and_shadows_share_an_id() {
     let eh = Tracker::new(Database::Eh);
     assert_eq!(
         eh.tracked,
@@ -151,7 +151,7 @@ fn triggers_follow_subscriptions_and_drop_at_the_next_sync() {
     unsubscribe(&mut writer, second);
     writer.write(Database::Eh, |_| Ok(())).unwrap();
     assert!(triggers(&mut writer).is_empty());
-    // Like Room, stopping keeps the log rows.
+    // Stopping keeps the log rows.
     assert_eq!(logged(&mut writer), [(0, 0), (6, 0)]);
     assert!(take(&mut writer).is_empty());
     cleanup(&path, writer);

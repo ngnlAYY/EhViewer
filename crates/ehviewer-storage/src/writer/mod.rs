@@ -1,10 +1,10 @@
-//! Room-configured writable connections to identified copies.
+//! Writable connections to identified copies, configured the way Android and Room
+//! configure a database.
 //!
-//! [`open`] decides what Room must write from `user_version` and, at the
+//! [`open`] decides what must be written from `user_version` and, at the
 //! current version, the identity exactly like `inspection`, without writing. It
-//! then applies what Android's platform `SQLite` and Room 2.8.4 do before any DAO
-//! runs (room-runtime `RoomConnectionManager`, the generated delegate and
-//! `TriggerBasedInvalidationTracker`, from bytecode):
+//! then applies what Android's platform `SQLite` and Room do before any statement
+//! runs:
 //!
 //! 1. The framework's page size and, for a file without pages, the platform
 //!    build's auto-vacuum default (`framework_open`).
@@ -13,24 +13,22 @@
 //!    `legacy_alter_table` on (`SQLITE_DEFAULT_LEGACY_ALTER_TABLE`),
 //!    `secure_delete` on (`SQLITE_SECURE_DELETE`) and the framework's 2,500 ms
 //!    busy timeout.
-//! 3. Room: `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
+//! 3. `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
 //!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
 //! 4. The framework's `journal_size_limit` and `wal_autocheckpoint`, then
-//!    `android_metadata` with the device locale (`framework_open`). Android
-//!    does these before Room reads the version; here they follow the plan, so
-//!    a copy Room would refuse stays untouched.
-//! 5. `configureDatabase` and `checkIdentity` (`room_open`): version 0 is
-//!    created, another version migrates along Room's path, and a current copy
-//!    without `room_master_table` is adopted, each in one `BEGIN EXCLUSIVE`
-//!    transaction ending in schema validation (`validation`).
-//! 6. `onOpen`: `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the
-//!    invalidation tracker's setup (`invalidation`).
+//!    `android_metadata` with the device locale (`framework_open`). These follow
+//!    the plan, so a copy that cannot be opened stays untouched.
+//! 5. The open-time writes (`room_open`): version 0 is created, another version
+//!    migrates along the registered path, and a current copy without
+//!    `room_master_table` is adopted, each in one `BEGIN EXCLUSIVE` transaction
+//!    ending in schema validation (`validation`).
+//! 6. `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the invalidation
+//!    tracker's setup (`invalidation`).
 //!
-//! Every DAO write syncs the tracker's triggers,
-//! runs in its own `BEGIN IMMEDIATE` transaction like
-//! `performSuspending(db, false, true)`, rolls back on any error and, once
-//! committed, refreshes the tracker. Callers pass copies; nothing here discovers
-//! application paths or live data.
+//! Every write syncs the tracker's triggers, runs in its own `BEGIN IMMEDIATE`
+//! transaction, rolls back on any error and, once committed, refreshes the
+//! tracker. Callers pass copies; nothing here discovers application paths or live
+//! data.
 
 use crate::{
     framework_open, icu_like,
@@ -44,17 +42,17 @@ use ehviewer_database::{delegate::delegate, schema::Database};
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::{fmt, ops::Deref, path::Path};
 
-/// Android's `SQLiteDatabase` busy timeout before Room raises it.
+/// Android's `SQLiteDatabase` busy timeout before it is raised.
 const PLATFORM_BUSY_TIMEOUT_MS: i64 = 2_500;
-/// `RoomConnectionManager.configureBusyTimeout`.
+/// The raised busy timeout.
 const ROOM_BUSY_TIMEOUT_MS: i64 = 3_000;
 
-/// Room's resolved journal mode (`RoomDatabase.JournalMode.AUTOMATIC`).
+/// The journal mode resolved for the device.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum JournalMode {
     /// WAL with `synchronous = NORMAL`: every device that is not low-RAM.
     WriteAheadLogging,
-    /// TRUNCATE with `synchronous = FULL`: `ActivityManager.isLowRamDevice()`.
+    /// TRUNCATE with `synchronous = FULL`: low-RAM devices.
     Truncate,
 }
 
@@ -70,12 +68,12 @@ impl JournalMode {
 /// What Android reads from the device when it opens a database.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Platform {
-    /// Room's journal mode for this device.
+    /// The journal mode for this device.
     pub journal: JournalMode,
-    /// `SQLiteGlobal.getDefaultPageSize()`: `StatFs("/data").getBlockSize()`
+    /// The page size: the `/data` block size
     /// unless `debug.sqlite.pagesize` overrides it.
     pub page_size: i64,
-    /// `Locale.getDefault().toString()` when the database opens (`en_US`,
+    /// The default locale text when the database opens (`en_US`,
     /// `zh_CN_#Hans`, …), kept in `android_metadata`.
     pub locale: String,
 }
@@ -85,24 +83,24 @@ pub struct Platform {
 pub enum OpenError {
     /// The file could not be opened for writing (missing, permission or path).
     Open,
-    /// The copy is not an identified Room database, as `inspection` reports it.
+    /// The copy is not an identified database, as `inspection` reports it.
     Inspection(inspection::Error),
     /// The file opened read-only (permissions or a read-only file system).
     ReadOnly,
-    /// A pragma Room or the platform sets could not be applied.
+    /// A pragma could not be applied.
     Configure,
     /// No registered migration path leads from `user_version` to the current
-    /// version (Room's "A migration from … was required but not found").
+    /// version.
     NoMigrationPath,
     /// A migration statement failed; everything rolled back.
     MigrationFailed,
-    /// A migration's `foreignKeyCheck` found violations in this table; everything
+    /// A migration's `PRAGMA foreign_key_check` found violations in this table; everything
     /// rolled back.
     ForeignKeyViolation(&'static str),
-    /// Room's schema validation failed after creating, migrating or for a copy
+    /// Schema validation failed after creating, migrating or for a copy
     /// without `room_master_table`; everything rolled back.
     InvalidSchema(Mismatch),
-    /// A write Room makes while opening failed (busy or I/O); it rolled back.
+    /// A write made while opening failed (busy or I/O); it rolled back.
     Unwritable,
 }
 
@@ -134,8 +132,8 @@ impl From<inspection::Error> for OpenError {
     }
 }
 
-/// A Room-configured writable connection; DAO readers take the [`Store`] it
-/// dereferences to and DAO writers take it mutably.
+/// A configured writable connection; readers take the [`Store`] it
+/// dereferences to and writers take it mutably.
 pub struct Writer {
     store: Store,
     tracker: Tracker,
@@ -156,7 +154,7 @@ impl fmt::Debug for Writer {
 }
 
 impl Writer {
-    /// One DAO write method: a `BEGIN IMMEDIATE` transaction committed when
+    /// One write: a `BEGIN IMMEDIATE` transaction committed when
     /// `body` succeeds and rolled back otherwise.
     pub(crate) fn write<T>(
         &mut self,
@@ -169,8 +167,8 @@ impl Writer {
             .map_err(room_writes::failure)?;
         let value = body(&transaction)?;
         transaction.commit().map_err(room_writes::failure)?;
-        // Room refreshes asynchronously and drops a failed refresh; the marks
-        // stay set, so the next refresh reports them.
+        // A failed refresh is dropped; the marks stay set, so the next refresh
+        // reports them.
         let _pending = self.tracker.refresh(connection);
         Ok(value)
     }
@@ -212,17 +210,17 @@ fn configure(connection: &Connection, journal: JournalMode) -> Result<(), OpenEr
     pragma(connection, "synchronous", &synchronous)
 }
 
-/// Open a caller-supplied copy for DAO reads and writes, configured like the
+/// Opens a caller-supplied copy for reads and writes, configured like the
 /// framework and Room on `platform`.
 ///
-/// Never creates a missing file; an existing empty one is created like Room's
-/// `onCreate`. Nothing is written before the plan is decided; then the journal
+/// Never creates a missing file; an existing empty one is created. Nothing is
+/// written before the plan is decided; then the journal
 /// mode may create `-wal`/`-shm` sidecars.
 ///
 /// # Errors
 ///
 /// A redacted [`OpenError`]: the copy is not identified, has no migration path,
-/// is not writable, rejects a pragma, or fails creating, migrating or Room's
+/// is not writable, rejects a pragma, or fails creating, migrating or
 /// schema validation (all rolled back).
 pub fn open(path: &Path, database: Database, platform: &Platform) -> Result<Writer, OpenError> {
     if !standard_fts_syntax() {

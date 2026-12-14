@@ -131,7 +131,7 @@ fn preserves_position_success_errors_and_self_extracting_prefixes() {
 }
 
 #[test]
-fn retains_duplicate_names_and_original_source_order() {
+fn retains_duplicate_names_and_source_order() {
     let bytes = raw_stored_zip(&[(b"same.png", b"first"), (b"same.png", b"second")]);
     let entries = members(&bytes);
     assert_eq!(entries.len(), 2);
@@ -187,7 +187,7 @@ fn verifies_aes_authentication_tag_before_password_acceptance() {
 
 #[test]
 fn honors_crc_valid_infozip_unicode_path_extra() {
-    let name = b"legacy.png";
+    let name = b"plain.png";
     let mut bytes = raw_stored_zip(&[(name, PAGE)]);
     let central = bytes
         .windows(4)

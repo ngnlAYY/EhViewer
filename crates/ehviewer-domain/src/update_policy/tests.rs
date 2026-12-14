@@ -1,247 +1,182 @@
 use super::*;
 
-fn request(operation: UpdateOperation) -> UpdatePolicyRequest {
-    UpdatePolicyRequest {
-        version: 1,
-        operation,
-        now_seconds: 0,
-        now_nanos: 0,
-        last_seconds: 0,
-        interval_days: 0,
-        force_check: false,
-        flavor: "default".into(),
-        abis: vec!["arm64-v8a".into()],
-        names: vec![],
-        matches: None,
-        current: String::new(),
-        latest: String::new(),
-    }
+const BUILD: Build<'static, &str> = Build {
+    flavor: "default",
+    abis: &["arm64-v8a"],
+};
+
+fn at(seconds: i64, nanos: u32) -> Instant {
+    Instant { seconds, nanos }
 }
+
+fn due(now: Instant, last: i64, days: i32, force: bool) -> bool {
+    check_due(now, last, days, force).unwrap()
+}
+
 #[test]
 fn clock_preserves_force_zero_interval_strict_boundary_regression_and_saturation() {
-    let mut r = request(UpdateOperation::Check);
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Skip);
-    r.force_check = true;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Check);
-    r.force_check = false;
-    r.interval_days = 1;
-    r.now_seconds = 86_400;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Skip);
-    r.now_nanos = 1;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Check);
-    r.now_seconds = -1;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Skip);
-    r.interval_days = -1;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Check);
+    assert!(!due(at(0, 0), 0, 0, false));
+    assert!(due(at(0, 0), 0, 0, true));
+    assert!(!due(at(86_400, 0), 0, 1, false));
+    assert!(due(at(86_400, 1), 0, 1, false));
+    assert!(!due(at(-1, 1), 0, 1, false));
+    assert!(due(at(-1, 1), 0, -1, false));
     for last in [i64::MAX, MAX_SECOND] {
-        r.last_seconds = last;
-        r.interval_days = i32::MAX;
-        r.now_seconds = MAX_SECOND;
-        r.now_nanos = 999_999_999;
-        assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Skip);
+        assert!(!due(at(MAX_SECOND, 999_999_999), last, i32::MAX, false));
     }
-    r.last_seconds = i64::MIN;
-    r.interval_days = i32::MIN;
-    r.now_seconds = MIN_SECOND;
-    r.now_nanos = 0;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Skip);
-    r.now_nanos = 1;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Check);
-    r.last_seconds = i64::MAX;
-    r.interval_days = -1;
-    r.now_seconds = MAX_SECOND - 86_400;
-    r.now_nanos = 999_999_999;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Skip);
-    r.now_seconds += 1;
-    assert_eq!(plan(&r).unwrap().decision, UpdateDecision::Check);
+    assert!(!due(at(MIN_SECOND, 0), i64::MIN, i32::MIN, false));
+    assert!(due(at(MIN_SECOND, 1), i64::MIN, i32::MIN, false));
+    assert!(!due(
+        at(MAX_SECOND - 86_400, 999_999_999),
+        i64::MAX,
+        -1,
+        false
+    ));
+    assert!(due(
+        at(MAX_SECOND - 86_400 + 1, 999_999_999),
+        i64::MAX,
+        -1,
+        false
+    ));
 }
+
+#[test]
+fn clock_outside_the_supported_instants_is_rejected() {
+    for now in [
+        at(0, 1_000_000_000),
+        at(MIN_SECOND - 1, 0),
+        at(MAX_SECOND + 1, 0),
+    ] {
+        assert_eq!(check_due(now, 0, 1, false), Err(Error::InvalidClock));
+    }
+}
+
 #[test]
 fn abi_only_uses_first_supported_entry_and_case_sensitive_substrings() {
-    let mut r = request(UpdateOperation::Match);
     for abi in ["arm64-v8a", "x86_64", "armeabi-v7a", "x86", "unknown", ""] {
-        r.abis = vec![abi.into(), "arm64-v8a".into()];
+        let abis = [abi, "arm64-v8a"];
+        let mut build = Build {
+            flavor: "default",
+            abis: &abis[..],
+        };
         let binary_abi = if matches!(abi, "arm64-v8a" | "x86_64" | "armeabi-v7a") {
             abi
         } else {
             "universal"
         };
-        r.names = vec![format!("prefix-default-{binary_abi}-suffix")];
-        assert_eq!(plan(&r).unwrap().matched, Some(true));
-        r.names = vec![format!("Default-{binary_abi}")];
-        assert_eq!(plan(&r).unwrap().matched, Some(false));
-        r.flavor.clear();
-        assert_eq!(plan(&r).unwrap().matched, Some(true));
-        r.flavor = "default".into();
+        assert!(build.matches(&format!("prefix-default-{binary_abi}-suffix")));
+        assert!(!build.matches(&format!("Default-{binary_abi}")));
+        build.flavor = "";
+        assert!(build.matches(&format!("Default-{binary_abi}")));
     }
-    r.abis.clear();
-    r.names = vec!["default-universal".into()];
-    assert_eq!(plan(&r).unwrap().matched, Some(true));
-    r.abis = vec!["unknown".into(), "arm64-v8a".into()];
-    r.names = vec!["default-arm64-v8a".into()];
-    assert_eq!(plan(&r).unwrap().matched, Some(false));
+    let none: [&str; 0] = [];
+    let build = Build {
+        flavor: "default",
+        abis: &none[..],
+    };
+    assert!(build.matches("default-universal"));
+    let unknown_first = Build {
+        flavor: "default",
+        abis: &["unknown", "arm64-v8a"][..],
+    };
+    assert!(!unknown_first.matches("default-arm64-v8a"));
 }
+
 #[test]
 fn selections_preserve_source_order_stable_utf16_sort_and_first_item_fallback() {
-    let mut r = request(UpdateOperation::SelectRelease);
-    r.names = vec!["z-default-arm64-v8a".into(), "a-default-arm64-v8a".into()];
-    assert_eq!(plan(&r).unwrap().index, Some(0));
-    r.operation = UpdateOperation::SelectArtifacts;
-    assert_eq!(plan(&r).unwrap().index, Some(1));
-    r.flavor = "missing".into();
-    assert_eq!(plan(&r).unwrap().index, Some(1));
-    r.operation = UpdateOperation::SelectRelease;
-    assert_eq!(plan(&r).unwrap().index, Some(0));
-    r.names = vec!["\u{e000}".into(), "😀".into(), "😀".into(), "a".into()];
-    r.operation = UpdateOperation::PrepareArtifacts;
-    assert_eq!(plan(&r).unwrap().order, Some(vec![3, 1, 2, 0]));
-    r.operation = UpdateOperation::PrepareRelease;
-    assert_eq!(plan(&r).unwrap().order, Some(vec![0, 1, 2, 3]));
-    r.operation = UpdateOperation::SelectWorkflow;
-    assert_eq!(plan(&r).unwrap().index, Some(0));
+    let names = ["z-default-arm64-v8a", "a-default-arm64-v8a"];
+    assert_eq!(select_release(&names, &BUILD), Ok(0));
+    assert_eq!(select_artifact(&names, &BUILD), Ok(1));
+    let missing = Build {
+        flavor: "missing",
+        abis: &["arm64-v8a"],
+    };
+    assert_eq!(select_artifact(&names, &missing), Ok(1));
+    assert_eq!(select_release(&names, &missing), Ok(0));
+
+    let units = ["\u{e000}", "😀", "😀", "a"];
+    assert_eq!(artifact_order(&units), Ok(vec![3, 1, 2, 0]));
+    assert_eq!(release_order(units.len()), Ok(vec![0, 1, 2, 3]));
+    assert_eq!(select_workflow(units.len()), Ok(0));
 }
+
 #[test]
 fn custom_predicates_require_continuous_lazy_prefix_and_terminal_true_or_full_false() {
-    let mut r = request(UpdateOperation::SelectArtifacts);
-    r.names = vec!["z".into(), "a".into(), "m".into()];
-    for (values, index) in [
+    let order = artifact_order(&["z", "a", "m"]).unwrap();
+    for (observed, index) in [
         (vec![true], 1),
         (vec![false, true], 2),
         (vec![false, false, true], 0),
         (vec![false, false, false], 1),
     ] {
-        r.matches = Some(values);
-        assert_eq!(plan(&r).unwrap().index, Some(index));
+        assert_eq!(select_observed(&order, &observed), Ok(index));
     }
-    for values in [
+    for observed in [
         vec![],
         vec![false],
         vec![true, false],
         vec![true, true],
         vec![false; 4],
     ] {
-        r.matches = Some(values);
-        assert_eq!(plan(&r).unwrap_err(), error(INVALID_INPUT));
-    }
-    r.matches = Some(vec![true]);
-    for operation in [
-        UpdateOperation::PrepareRelease,
-        UpdateOperation::PrepareArtifacts,
-        UpdateOperation::SelectWorkflow,
-        UpdateOperation::Match,
-    ] {
-        r.operation = operation;
-        assert_eq!(plan(&r).unwrap_err(), error(INVALID_INPUT));
+        assert_eq!(
+            select_observed(&order, &observed),
+            Err(Error::InvalidObservations)
+        );
     }
 }
+
 #[test]
 fn comparisons_are_string_inequality_with_utf16_sha_take_seven() {
-    let mut r = request(UpdateOperation::CompareRelease);
-    for (current, latest, decision) in [
-        ("v2", "v1", UpdateDecision::Candidate),
-        ("", "", UpdateDecision::NoUpdate),
-        ("1", "1", UpdateDecision::NoUpdate),
-        ("v1", "1", UpdateDecision::Candidate),
+    for (current, latest, comparison) in [
+        ("v2", "v1", Comparison::Candidate),
+        ("", "", Comparison::NoUpdate),
+        ("1", "1", Comparison::NoUpdate),
+        ("v1", "1", Comparison::Candidate),
     ] {
-        r.current = current.into();
-        r.latest = latest.into();
-        assert_eq!(plan(&r).unwrap().decision, decision);
+        assert_eq!(compare_release(current, latest), comparison);
     }
-    r.operation = UpdateOperation::CompareWorkflow;
-    for (current, latest, decision) in [
-        ("abcdef0", "abcdef012345", UpdateDecision::NoUpdate),
-        ("abc", "abc", UpdateDecision::NoUpdate),
-        ("", "", UpdateDecision::NoUpdate),
-        ("abcdef01", "abcdef012345", UpdateDecision::Candidate),
+    for (current, latest, comparison) in [
+        ("abcdef0", "abcdef012345", Comparison::NoUpdate),
+        ("abc", "abc", Comparison::NoUpdate),
+        ("", "", Comparison::NoUpdate),
+        ("abcdef01", "abcdef012345", Comparison::Candidate),
+        ("123456", "123456😀", Comparison::Candidate),
+        ("123456😀", "123456😀", Comparison::Candidate),
     ] {
-        r.current = current.into();
-        r.latest = latest.into();
-        assert_eq!(plan(&r).unwrap().decision, decision);
-        assert_eq!(
-            plan(&r).unwrap().version_units.unwrap(),
-            latest.encode_utf16().take(7).collect::<Vec<_>>()
-        );
+        assert_eq!(compare_workflow(current, latest), comparison);
     }
-    r.latest = "123456😀".into();
+}
+
+#[test]
+fn empty_lists_report_their_own_errors_and_never_become_no_update() {
+    let none: [&str; 0] = [];
+    assert_eq!(select_release(&none, &BUILD), Err(Error::EmptyRelease));
+    assert_eq!(release_order(0), Err(Error::EmptyRelease));
+    assert_eq!(select_artifact(&none, &BUILD), Err(Error::EmptyArtifacts));
+    assert_eq!(artifact_order(&none), Err(Error::EmptyArtifacts));
+    assert_eq!(select_workflow(0), Err(Error::EmptyWorkflows));
+}
+
+#[test]
+fn every_error_has_its_own_message() {
+    let messages: Vec<String> = [
+        Error::InvalidClock,
+        Error::InvalidObservations,
+        Error::EmptyRelease,
+        Error::EmptyArtifacts,
+        Error::EmptyWorkflows,
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect();
     assert_eq!(
-        plan(&r).unwrap().version_units.unwrap(),
-        vec![49, 50, 51, 52, 53, 54, 0xd83d]
+        messages,
+        [
+            "Invalid update clock",
+            "Invalid update predicate observations",
+            "No update release assets available",
+            "No update workflow artifacts available",
+            "No successful update workflow runs available",
+        ]
     );
-}
-#[test]
-fn empty_lists_keep_repaired_errors_and_never_become_no_update() {
-    for (operation, message) in [
-        (UpdateOperation::SelectRelease, EMPTY_RELEASE),
-        (UpdateOperation::PrepareRelease, EMPTY_RELEASE),
-        (UpdateOperation::SelectArtifacts, EMPTY_ARTIFACTS),
-        (UpdateOperation::PrepareArtifacts, EMPTY_ARTIFACTS),
-        (UpdateOperation::SelectWorkflow, EMPTY_WORKFLOWS),
-    ] {
-        assert_eq!(plan(&request(operation)).unwrap_err(), error(message));
-    }
-}
-#[test]
-fn malformed_budget_version_and_enum_errors_are_fixed_and_roundtrips_cover_every_operation() {
-    let base = request(UpdateOperation::Check);
-    let mut wrong = base.clone();
-    wrong.version = 2;
-    assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    let mut wrong = base.clone();
-    wrong.now_nanos = 1_000_000_000;
-    assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    for second in [MIN_SECOND - 1, MAX_SECOND + 1] {
-        let mut wrong = base.clone();
-        wrong.now_seconds = second;
-        assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    }
-    let mut wrong = base.clone();
-    wrong.names = vec![String::new(); MAX_ITEMS + 1];
-    assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    let mut wrong = base.clone();
-    wrong.abis = vec![String::new(); 33];
-    assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    for field in 0..5 {
-        let mut wrong = base.clone();
-        let text = "secret".repeat(MAX_TEXT);
-        match field {
-            0 => wrong.flavor = text,
-            1 => wrong.current = text,
-            2 => wrong.latest = text,
-            3 => wrong.names = vec![text],
-            _ => wrong.abis = vec![text],
-        }
-        assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    }
-    let mut wrong = request(UpdateOperation::Match);
-    assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    wrong.names = vec!["a".into(), "b".into()];
-    assert_eq!(plan(&wrong).unwrap_err(), error(INVALID_INPUT));
-    let operations = [
-        UpdateOperation::Check,
-        UpdateOperation::Match,
-        UpdateOperation::PrepareRelease,
-        UpdateOperation::PrepareArtifacts,
-        UpdateOperation::SelectRelease,
-        UpdateOperation::SelectArtifacts,
-        UpdateOperation::SelectWorkflow,
-        UpdateOperation::CompareRelease,
-        UpdateOperation::CompareWorkflow,
-    ];
-    for operation in operations {
-        let mut r = request(operation);
-        r.names = vec!["default-arm64-v8a".into()];
-        let p = plan(&r).unwrap();
-        assert_eq!(
-            serde_cbor::from_slice::<UpdatePolicyRequest>(&serde_cbor::to_vec(&r).unwrap())
-                .unwrap(),
-            r
-        );
-        assert_eq!(
-            serde_cbor::from_slice::<UpdatePolicyPlan>(&serde_cbor::to_vec(&p).unwrap()).unwrap(),
-            p
-        );
-    }
-    let value = serde_json::to_string(&base)
-        .unwrap()
-        .replace("\"check\"", "\"secret-invalid-enum\"");
-    assert!(serde_json::from_str::<UpdatePolicyRequest>(&value).is_err());
 }

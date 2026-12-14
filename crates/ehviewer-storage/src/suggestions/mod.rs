@@ -1,16 +1,14 @@
-//! Search suggestions through the original Room `SearchDao` queries.
+//! Search suggestions on the current `SearchDatabase` version.
 //!
-//! SQL is verbatim from the Room-generated `SearchDao` (room-compiler 2.8.4 KSP)
-//! and runs only on the current `SearchDatabase` version. `rawSuggestions` uses
-//! `LIKE`, which every storage connection evaluates like Android's ICU-enabled
-//! platform `SQLite` (Unicode simple case folding); `%` and `_` in the prefix
-//! stay wildcards, as in the original. Writes are in `writes`. Errors and
-//! `Debug` never carry stored values.
+//! [`matching`] uses `LIKE`, which every storage connection evaluates like Android's
+//! ICU-enabled platform `SQLite` (Unicode simple case folding); `%` and `_` in the
+//! prefix stay wildcards. Writes are in `writes`. Errors and `Debug` never carry
+//! stored values.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
     room_values,
-    validation::kotlin_whitespace,
+    validation::text_whitespace,
 };
 use ehviewer_database::schema::Database;
 
@@ -37,7 +35,7 @@ fn rows(store: &Store, sql: &str, params: impl rusqlite::Params) -> Result<Vec<S
     })
 }
 
-/// `SearchDao.rawSuggestions(prefix, limit)`; a negative limit is unbounded.
+/// Distinct queries starting with `prefix`; a negative limit is unbounded.
 ///
 /// # Errors
 ///
@@ -46,7 +44,7 @@ pub fn matching(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestio
     rows(store, MATCHING, (prefix, i64::from(limit)))
 }
 
-/// `SearchDao.list(limit)`; a negative limit is unbounded.
+/// The most recent distinct queries; a negative limit is unbounded.
 ///
 /// # Errors
 ///
@@ -55,14 +53,14 @@ pub fn recent(store: &Store, limit: i32) -> Result<Vec<Suggestion>, Error> {
     rows(store, RECENT, [i64::from(limit)])
 }
 
-/// `SearchDao.suggestions(prefix, limit)`, the search bar's extension:
-/// [`recent`] when `prefix` is blank (Kotlin `isBlank`), else [`matching`].
+/// The suggestions of the search bar:
+/// [`recent`] when `prefix` is blank (all whitespace), else [`matching`].
 ///
 /// # Errors
 ///
 /// As the query it runs.
 pub fn suggestions(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestion>, Error> {
-    if prefix.chars().all(kotlin_whitespace) {
+    if prefix.chars().all(text_whitespace) {
         recent(store, limit)
     } else {
         matching(store, prefix, limit)

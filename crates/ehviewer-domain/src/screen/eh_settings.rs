@@ -1,4 +1,4 @@
-//! The EH settings screen's steps: the original `EhScreen.kt`.
+//! The EH settings screen's steps.
 //!
 //! The account row asks whether to sign out and shows the identity cookies;
 //! when `ExHentai`'s cookie is set, the dialog's other button clears it
@@ -7,23 +7,12 @@
 //! summary names the stored slot. The news time row picks an hour and a
 //! minute of the stored time and stores the picked one, without seconds.
 //!
-//! The other rows are preferences that `Settings` backs (C3). The screen
-//! keeps nothing between taps, so each answer depends only on the facts its
-//! action carries. The cookies stay in Android; only whether `ExHentai`'s is
+//! The other rows are preferences that `Settings` backs. The screen keeps
+//! nothing between taps, so each answer depends only on the facts its action
+//! carries. The cookies stay with the caller; only whether `ExHentai`'s is
 //! set crosses.
 
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::{ApiEnvelope, RustError};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "ehScreen";
-/// The largest request accepted, in CBOR bytes: a version, an action and a
-/// few numbers.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid EH screen request";
+use std::fmt;
 
 /// The cloud favourite slots.
 const FAVORITE_SLOTS: i32 = 10;
@@ -34,277 +23,202 @@ const FIXED_ROWS: i32 = 2;
 const SECONDS_PER_HOUR: i32 = 3600;
 const SECONDS_PER_MINUTE: i32 = 60;
 
-/// What happened on the screen, or to an effect Android ran.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EhScreenAction {
-    /// The default favourites row shows the stored `slot`.
-    FavSlotShown,
-    /// The account row; `igneous` says whether `ExHentai`'s cookie is set.
-    AccountTapped,
+/// What happened on the screen, or to an effect the caller ran.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// The default favourites row shows the stored slot.
+    FavSlotShown {
+        /// The stored default favourites slot.
+        slot: i32,
+    },
+    /// The account row.
+    AccountTapped {
+        /// Whether `ExHentai`'s cookie is set.
+        igneous: bool,
+    },
     /// The user confirmed signing out.
     SignOutConfirmed,
     /// The dialog's button that clears `ExHentai`'s cookie.
     IgneousCleared,
-    /// The default favourites row, with the stored `slot` and `signedIn`.
-    FavSlotTapped,
-    /// The picker's row at `index`.
-    FavSlotPicked,
-    /// The news time row, with the stored `secondOfDay`.
-    NewsTimeTapped,
-    /// The picked `hour` and `minute`.
-    NewsTimePicked,
-}
-
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EhScreenRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: EhScreenAction,
-    /// `favSlotShown`, `favSlotTapped`: the stored default favourites slot.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<i32>,
-    /// `favSlotTapped`: whether the user is signed in.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub signed_in: bool,
-    /// `accountTapped`: whether `ExHentai`'s cookie is set.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub igneous: bool,
-    /// `favSlotPicked`: the picked row.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index: Option<i32>,
-    /// `newsTimeTapped`: the stored time.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub second_of_day: Option<i32>,
-    /// `newsTimePicked`: the picked hour.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hour: Option<i32>,
-    /// `newsTimePicked`: the picked minute.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minute: Option<i32>,
+    /// The default favourites row.
+    FavSlotTapped {
+        /// The stored default favourites slot.
+        slot: i32,
+        /// Whether the user is signed in.
+        signed_in: bool,
+    },
+    /// The picker's row.
+    FavSlotPicked {
+        /// The picked row.
+        index: i32,
+    },
+    /// The news time row.
+    NewsTimeTapped {
+        /// The stored time, in seconds of the day.
+        second_of_day: i32,
+    },
+    /// A time was picked.
+    NewsTimePicked {
+        /// The picked hour.
+        hour: i32,
+        /// The picked minute.
+        minute: i32,
+    },
 }
 
 /// What the default favourites row's summary says.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FavSlotSummaryKind {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FavSlotSummary {
     /// Local favourites.
     Local,
-    /// The name of the cloud slot `slot`.
-    Slot,
+    /// The name of this cloud slot.
+    Slot(i32),
     /// The warning about favourite notes, for any other value, "disabled"
     /// included.
     Warning,
 }
 
-/// The default favourites row's summary.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FavSlotSummary {
-    /// What it says.
-    pub kind: FavSlotSummaryKind,
-    /// `slot`: the cloud slot it names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<i32>,
-}
-
-/// What Android runs.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EhScreenEffectKind {
-    /// Ask whether to sign out, showing the identity cookies, with the button
-    /// that clears `ExHentai`'s cookie when `clearIgneous`; report
-    /// `signOutConfirmed` or `igneousCleared`.
-    ConfirmSignOut,
+/// What the caller runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
+    /// Ask whether to sign out, showing the identity cookies; report
+    /// `SignOutConfirmed` or `IgneousCleared`.
+    ConfirmSignOut {
+        /// Whether to offer the button that clears `ExHentai`'s cookie.
+        clear_igneous: bool,
+    },
     /// Sign out.
     SignOut,
     /// Clear `ExHentai`'s cookie.
     ClearIgneous,
     /// Pick from "disabled", local favourites and the first `favorites`
-    /// cloud slots, the row at `selected` checked; report `favSlotPicked`.
-    PickFavSlot,
+    /// cloud slots; report `FavSlotPicked`.
+    PickFavSlot {
+        /// How many cloud slots to list.
+        favorites: i32,
+        /// The checked row, which may be none of them.
+        selected: i32,
+    },
     /// Store `slot` as the default favourites slot.
-    StoreFavSlot,
+    StoreFavSlot {
+        /// The slot.
+        slot: i32,
+    },
     /// Pick a time, starting at `hour` and `minute`; report
-    /// `newsTimePicked`.
-    PickNewsTime,
-    /// Store `secondOfDay` as the news time.
-    StoreNewsTime,
+    /// `NewsTimePicked`.
+    PickNewsTime {
+        /// The hour to start at.
+        hour: i32,
+        /// The minute to start at.
+        minute: i32,
+    },
+    /// Store `second_of_day` as the news time.
+    StoreNewsTime {
+        /// The time, in seconds of the day.
+        second_of_day: i32,
+    },
 }
 
-/// One effect.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EhScreenEffect {
-    /// What to run.
-    pub kind: EhScreenEffectKind,
-    /// `confirmSignOut`: whether to offer clearing `ExHentai`'s cookie.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub clear_igneous: bool,
-    /// `pickFavSlot`: how many cloud slots to list.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub favorites: Option<i32>,
-    /// `pickFavSlot`: the checked row, which may be none of them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub selected: Option<i32>,
-    /// `storeFavSlot`: the slot.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<i32>,
-    /// `pickNewsTime`: the hour.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hour: Option<i32>,
-    /// `pickNewsTime`: the minute.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minute: Option<i32>,
-    /// `storeNewsTime`: the time.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub second_of_day: Option<i32>,
-}
-
-/// A V1 answer.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EhScreenPlan {
-    /// `favSlotShown`: the row's summary.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+/// What one action answers.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Plan {
+    /// `FavSlotShown`: the row's summary.
     pub fav_slot: Option<FavSlotSummary>,
-    /// What Android runs, in order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub effects: Vec<EhScreenEffect>,
+    /// What the caller runs, in order.
+    pub effects: Vec<Effect>,
 }
 
-/// Runs one V1 request.
-#[must_use]
-pub fn build_envelope(request: &EhScreenRequest) -> ApiEnvelope<EhScreenPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
+/// A value the platform or the user reported is out of range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// The picker has no such row.
+    FavSlotRow(i32),
+    /// Not a time of day, in seconds.
+    SecondOfDay(i32),
+    /// Not a time of day, in hours and minutes.
+    Time {
+        /// The hour.
+        hour: i32,
+        /// The minute.
+        minute: i32,
+    },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FavSlotRow(index) => write!(f, "no favourites picker row {index}"),
+            Self::SecondOfDay(second) => write!(f, "{second} is not a second of the day"),
+            Self::Time { hour, minute } => write!(f, "{hour}:{minute} is not a time of day"),
+        }
     }
 }
 
-/// Whether `request` carries exactly the fields its action reads.
-fn carries_only_its_fields(request: &EhScreenRequest) -> bool {
-    use EhScreenAction::{
-        AccountTapped, FavSlotPicked, FavSlotShown, FavSlotTapped, IgneousCleared, NewsTimePicked,
-        NewsTimeTapped, SignOutConfirmed,
-    };
-    let fields = (
-        request.slot.is_some(),
-        request.index.is_some(),
-        request.second_of_day.is_some(),
-        request.hour.is_some(),
-        request.minute.is_some(),
-    );
-    (request.action == AccountTapped || !request.igneous)
-        && (request.action == FavSlotTapped || !request.signed_in)
-        && match request.action {
-            FavSlotShown | FavSlotTapped => fields == (true, false, false, false, false),
-            AccountTapped | SignOutConfirmed | IgneousCleared => {
-                fields == (false, false, false, false, false)
-            }
-            FavSlotPicked => fields == (false, true, false, false, false),
-            NewsTimeTapped => fields == (false, false, true, false, false),
-            NewsTimePicked => fields == (false, false, false, true, true),
-        }
-}
+impl std::error::Error for Error {}
 
-/// The original's `when`: local favourites, a cloud slot (`0..9`, both
-/// ends included) or the warning.
-fn summary(slot: i32) -> FavSlotSummary {
+/// Local favourites, a cloud slot (`0..9`, both ends included) or the
+/// warning.
+const fn summary(slot: i32) -> FavSlotSummary {
     match slot {
-        LOCAL_SLOT => FavSlotSummary {
-            kind: FavSlotSummaryKind::Local,
-            slot: None,
-        },
-        0..FAVORITE_SLOTS => FavSlotSummary {
-            kind: FavSlotSummaryKind::Slot,
-            slot: Some(slot),
-        },
-        _ => FavSlotSummary {
-            kind: FavSlotSummaryKind::Warning,
-            slot: None,
-        },
+        LOCAL_SLOT => FavSlotSummary::Local,
+        0..FAVORITE_SLOTS => FavSlotSummary::Slot(slot),
+        _ => FavSlotSummary::Warning,
     }
 }
 
-/// An effect without fields; the effects with some fill them in.
-const fn effect(kind: EhScreenEffectKind) -> EhScreenEffect {
-    EhScreenEffect {
-        kind,
-        clear_igneous: false,
-        favorites: None,
-        selected: None,
-        slot: None,
-        hour: None,
-        minute: None,
-        second_of_day: None,
-    }
-}
-
-fn plan(request: &EhScreenRequest) -> Option<EhScreenPlan> {
-    if request.version != API_VERSION || !carries_only_its_fields(request) {
-        return None;
-    }
-    let mut plan = EhScreenPlan::default();
-    let next = match request.action {
-        EhScreenAction::FavSlotShown => {
-            plan.fav_slot = Some(summary(request.slot?));
-            None
+/// The answer to one action.
+///
+/// # Errors
+///
+/// Fails when a picked row or time is out of range.
+pub fn plan(action: Action) -> Result<Plan, Error> {
+    let effect = match action {
+        Action::FavSlotShown { slot } => {
+            return Ok(Plan {
+                fav_slot: Some(summary(slot)),
+                effects: Vec::new(),
+            });
         }
-        EhScreenAction::AccountTapped => Some(EhScreenEffect {
-            clear_igneous: request.igneous,
-            ..effect(EhScreenEffectKind::ConfirmSignOut)
-        }),
-        EhScreenAction::SignOutConfirmed => Some(effect(EhScreenEffectKind::SignOut)),
-        EhScreenAction::IgneousCleared => Some(effect(EhScreenEffectKind::ClearIgneous)),
-        EhScreenAction::FavSlotTapped => Some(EhScreenEffect {
-            favorites: Some(if request.signed_in { FAVORITE_SLOTS } else { 0 }),
-            // Kotlin's `Int` addition, which wraps.
-            selected: Some(request.slot?.wrapping_add(FIXED_ROWS)),
-            ..effect(EhScreenEffectKind::PickFavSlot)
-        }),
-        EhScreenAction::FavSlotPicked => {
-            let index = request.index?;
+        Action::AccountTapped { igneous } => Effect::ConfirmSignOut {
+            clear_igneous: igneous,
+        },
+        Action::SignOutConfirmed => Effect::SignOut,
+        Action::IgneousCleared => Effect::ClearIgneous,
+        Action::FavSlotTapped { slot, signed_in } => Effect::PickFavSlot {
+            favorites: if signed_in { FAVORITE_SLOTS } else { 0 },
+            // The sum wraps: a slot the list does not have checks no row.
+            selected: slot.wrapping_add(FIXED_ROWS),
+        },
+        Action::FavSlotPicked { index } => {
             if !(0..FIXED_ROWS + FAVORITE_SLOTS).contains(&index) {
-                return None;
+                return Err(Error::FavSlotRow(index));
             }
-            Some(EhScreenEffect {
-                slot: Some(index - FIXED_ROWS),
-                ..effect(EhScreenEffectKind::StoreFavSlot)
-            })
-        }
-        EhScreenAction::NewsTimeTapped => {
-            // `LocalTime.fromSecondOfDay` takes a time of day only.
-            let second = request.second_of_day?;
-            if !(0..24 * SECONDS_PER_HOUR).contains(&second) {
-                return None;
+            Effect::StoreFavSlot {
+                slot: index - FIXED_ROWS,
             }
-            Some(EhScreenEffect {
-                hour: Some(second / SECONDS_PER_HOUR),
-                minute: Some(second % SECONDS_PER_HOUR / SECONDS_PER_MINUTE),
-                ..effect(EhScreenEffectKind::PickNewsTime)
-            })
         }
-        EhScreenAction::NewsTimePicked => {
-            let (hour, minute) = (request.hour?, request.minute?);
+        Action::NewsTimeTapped { second_of_day } => {
+            if !(0..24 * SECONDS_PER_HOUR).contains(&second_of_day) {
+                return Err(Error::SecondOfDay(second_of_day));
+            }
+            Effect::PickNewsTime {
+                hour: second_of_day / SECONDS_PER_HOUR,
+                minute: second_of_day % SECONDS_PER_HOUR / SECONDS_PER_MINUTE,
+            }
+        }
+        Action::NewsTimePicked { hour, minute } => {
             if !(0..24).contains(&hour) || !(0..60).contains(&minute) {
-                return None;
+                return Err(Error::Time { hour, minute });
             }
-            Some(EhScreenEffect {
-                second_of_day: Some(hour * SECONDS_PER_HOUR + minute * SECONDS_PER_MINUTE),
-                ..effect(EhScreenEffectKind::StoreNewsTime)
-            })
+            Effect::StoreNewsTime {
+                second_of_day: hour * SECONDS_PER_HOUR + minute * SECONDS_PER_MINUTE,
+            }
         }
     };
-    plan.effects.extend(next);
-    Some(plan)
+    Ok(Plan {
+        fav_slot: None,
+        effects: vec![effect],
+    })
 }
 
 #[cfg(test)]

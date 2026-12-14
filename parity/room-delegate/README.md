@@ -3,7 +3,7 @@
 Binds `ehviewer_database::delegate` to Room's generated open delegates.
 
 room-compiler 2.8.4 writes `EhDatabase_Impl.kt` and `SearchDatabase_Impl.kt`
-into `core/data/build/generated/ksp/android/androidMain/` of a build of ORIGINAL_COMMIT (the original application is no longer in the tree, see `parity/tools/original.py`). Their
+into `core/data/build/generated/ksp/android/androidMain/` of a build of ORIGINAL_COMMIT (see `parity/tools/original.py`). Their
 `createOpenDelegate` holds what `RoomConnectionManager` runs while opening:
 the version and identity hashes, `createAllTables`, `onCreate`, `onOpen`,
 `onPreMigrate`, `onPostMigrate` and `onValidateSchema` with the expected

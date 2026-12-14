@@ -1,4 +1,4 @@
-//! Pure original `SignIn` behavior: interaction reducer and logical-dp layout.
+//! Pure `SignIn` behavior: interaction reducer and logical-dp layout.
 //!
 //! std-only. No credentials, HTTP, cookies or session authority.
 

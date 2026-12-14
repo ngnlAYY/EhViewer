@@ -1,36 +1,34 @@
-//! `DataStore` Preferences 1.2.1's file format, as `PreferencesSerializer` reads and writes it.
+//! The `DataStore` Preferences 1.2.1 file format: a protobuf message of key and
+//! value entries.
 //!
-//! Reading follows the pinned serializer over protobuf-lite's stream parser
-//! (`PreferenceMap.parseFrom(InputStream)`): map entries keep the position of
-//! their key's first occurrence and the last value (`LinkedHashMap.put`), map keys
-//! must be UTF-8 while string values and set members decode with the JVM's
-//! replacement rules, unknown fields are skipped, and an entry whose effective
-//! value has no known member is `CorruptionException("Value not set.")`. The
-//! stream parser's tolerances are reproduced: a map entry or nested message may
-//! stop at the end of input before its limit, a tag read at the end of a map
-//! entry is ignored, and a stray end-group tag ends the top-level message.
-//! Writing emits entries in insertion order (`MutablePreferences`'s
-//! `LinkedHashMap`), each with its key and value, so a document the JVM wrote is
-//! reproduced byte for byte. [`Preferences`] equality is `MutablePreferences.equals`,
-//! which `DataStore` uses to skip writes. `parity/datastore-serializer`
-//! records the oracle cases the tests replay.
+//! Reading follows protobuf-lite's stream parser: map entries keep the position
+//! of their key's first occurrence and the last value, map keys must be UTF-8
+//! while string values and set members decode with replacement (malformed bytes
+//! become U+FFFD), unknown fields are skipped, and an entry whose effective value
+//! has no known member is "Value not set". The stream parser's tolerances apply:
+//! a map entry or nested message may stop at the end of input before its limit, a
+//! tag read at the end of a map entry is ignored, and a stray end-group tag ends
+//! the top-level message. Writing emits entries in insertion order, each with its
+//! key and value, so a document written by the same format is reproduced byte for
+//! byte. [`Preferences`] equality compares the entries, which `DataStore` uses to
+//! skip writes. `parity/datastore-serializer` records the oracle cases the tests
+//! replay.
 //!
 //! Bounds are protobuf-lite's: unknown groups nest at most 99 deep where a message
 //! keeps them and 100 deep where a map entry skips them. The one bound of this
 //! crate's own is the replacement decoder's one MiB for a string value or set
-//! member that is not UTF-8, which the JVM, writing only UTF-8, never produces.
+//! member that is not UTF-8, which the format's writer never produces.
 
 use super::wire;
 use std::fmt;
 /// Why a document could not be read; never contains keys, values or paths.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// `CorruptionException("Unable to parse preferences proto.")`: truncated or
-    /// malformed wire data, a non-UTF-8 map key, or groups nested too deep.
+    /// Truncated or malformed encoded data, a non-UTF-8 map key, or groups nested too deep.
     Unparsable,
-    /// `CorruptionException("Value not set.")`: an effective value with no known member.
+    /// An effective value with no known member.
     ValueNotSet,
-    /// A string that is not UTF-8 and is longer than the JVM replacement
+    /// A string that is not UTF-8 and is longer than the replacement
     /// decoder's one-MiB bound.
     LimitExceeded,
 }
@@ -47,7 +45,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A string set in first-occurrence order, like Kotlin's `toSet()`.
+/// A string set in first-occurrence order, with duplicates dropped.
 ///
 /// Equality ignores order, like `Set.equals`.
 #[derive(Clone, Default)]
@@ -113,7 +111,7 @@ impl PreferenceSet {
 
 /// A typed preference value. Float and double keep their raw bits.
 ///
-/// Equality is Kotlin's `areEqual` on the boxed values: types must match,
+/// Equality compares the boxed values: types must match,
 /// floats and doubles compare like `Float.equals`/`Double.equals` (all NaNs
 /// equal, `0.0 != -0.0`), byte arrays by content and sets ignoring order.
 #[derive(Clone)]
@@ -182,7 +180,7 @@ impl PartialEq for Value {
 
 impl Eq for Value {}
 
-/// Preferences in insertion order; equality ignores order (`MutablePreferences.equals`).
+/// Preferences in insertion order; equality ignores order.
 #[derive(Clone, Default)]
 pub struct Preferences {
     entries: Vec<(String, Value)>,
@@ -206,7 +204,7 @@ impl PartialEq for Preferences {
 
 impl Eq for Preferences {}
 
-/// `LinkedHashMap.put` for each pair: a repeated key keeps its first position.
+/// Inserts each pair: a repeated key keeps its first position.
 impl FromIterator<(String, Value)> for Preferences {
     fn from_iter<I: IntoIterator<Item = (String, Value)>>(pairs: I) -> Self {
         let mut preferences = Self::default();
@@ -255,7 +253,7 @@ impl Preferences {
             .map(|(key, value)| (key.as_str(), value))
     }
 
-    /// `MutablePreferences.set`: a present key keeps its position, a new one goes last.
+    /// Sets a value: a present key keeps its position, a new one goes last.
     pub fn set(&mut self, key: String, value: Value) {
         match self
             .entries
@@ -267,7 +265,7 @@ impl Preferences {
         }
     }
 
-    /// `MutablePreferences.remove`: returns the removed value.
+    /// Removes a key and returns the removed value.
     pub fn remove(&mut self, key: &str) -> Option<Value> {
         let index = self
             .entries

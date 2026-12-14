@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer"
-description = "Assembly root of the full Rust EhViewer application (Android entry and desktop diagnostics)"
+description = "The EhViewer application: Android entry point and desktop diagnostics"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

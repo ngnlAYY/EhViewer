@@ -1,4 +1,4 @@
-//! Room `SearchDao` parity over synthetic current `SearchDatabase` copies.
+//! Search suggestions over synthetic current `SearchDatabase` copies.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -75,7 +75,7 @@ fn recent_lists_distinct_queries_newest_first() {
 }
 
 #[test]
-fn blank_prefixes_list_recent_queries_like_kotlin_is_blank() {
+fn blank_prefixes_list_recent_queries() {
     let copy = current(SAMPLE);
     for blank in ["", " ", "\u{3000}\t", "\u{1f}"] {
         assert_eq!(
@@ -83,7 +83,7 @@ fn blank_prefixes_list_recent_queries_like_kotlin_is_blank() {
             ["ΣΟΦΙΑ", "Äpfel"]
         );
     }
-    // NEL is not Kotlin whitespace: it stays a prefix and matches nothing.
+    // NEL is not whitespace: it stays a prefix and matches nothing.
     assert!(
         suggestions::suggestions(&copy, "\u{85}", 2)
             .unwrap()
@@ -116,7 +116,7 @@ fn matching_uses_android_icu_like() {
             .unwrap()
             .is_empty()
     );
-    // The prefix is not escaped: '%' and '_' stay wildcards like the original.
+    // The prefix is not escaped: '%' and '_' stay wildcards.
     assert_eq!(
         texts(&suggestions::matching(&copy, "_ANANA", 10).unwrap()),
         ["banana"]
@@ -149,7 +149,7 @@ fn queries_run_only_on_the_current_search_schema() {
 }
 
 #[test]
-fn storage_classes_room_never_writes_fail_closed() {
+fn storage_classes_the_application_never_writes_fail_closed() {
     let blob = current("INSERT INTO suggestions (date, query) VALUES (1, X'61');");
     assert_eq!(suggestions::recent(&blob, 10), Err(Error::Corrupt));
     // ICU LIKE reads the BLOB as text, so the row is selected and then rejected.

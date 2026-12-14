@@ -1,14 +1,14 @@
-//! Bounded `OpenJDK` UTF8 replacement decoding, frozen by synthetic JVM replay.
+//! Bounded `OpenJDK` UTF8 replacement decoding, replayed against a pinned JDK.
 //!
 //! Matches cached `DataStore` 1.2.1 generated value/set parsing on pinned host
-//! JDK, not Android libcore/device execution. Map keys must remain strict UTF8.
+//! JDK, not a device runtime. Map keys must remain strict UTF8.
 //! Unlike Rust's lossy conversion, one complete UTF8-encoded surrogate consumes
 //! three bytes and produces one replacement character. Incomplete or interrupted
 //! sequences consume only their valid prefix; invalid range bytes are retried.
 
 use std::fmt;
 
-/// Hard input ceiling; caller must also enforce whole-document wire budgets.
+/// Hard input ceiling; caller must also enforce whole-document byte budgets.
 pub const MAX_INPUT_BYTES: usize = 1_048_576;
 /// Hard canonical UTF8 output ceiling, including replacement expansion.
 pub const MAX_OUTPUT_BYTES: usize = 1_048_576;
@@ -31,7 +31,7 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// Canonical UTF8 with Java-equivalent UTF16 units; debug output is redacted.
+/// Canonical UTF8 with UTF16 units of the JDK decoder; debug output is redacted.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Decoded(String);
 impl fmt::Debug for Decoded {
@@ -62,7 +62,7 @@ impl Decoded {
 ///
 /// # Errors
 /// Returns redacted `LimitExceeded` or `AllocationFailed`. Caller still owns
-/// document-wide accounting, unknown-wire retention, and ordered-set dedup.
+/// document-wide accounting, unknown-field retention, and ordered-set dedup.
 pub fn decode(input: &[u8], output_limit: usize) -> Result<Decoded, Error> {
     if input.len() > MAX_INPUT_BYTES || output_limit > MAX_OUTPUT_BYTES {
         return Err(Error::LimitExceeded);

@@ -1,4 +1,4 @@
-//! Room's invalidation tracker driven by DAO and `EhDB` writes on synthetic copies.
+//! The invalidation tracker driven by writes on synthetic copies.
 
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::{

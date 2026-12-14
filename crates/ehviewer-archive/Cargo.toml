@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Safe CBZ writing, validation, and bounded ZIP reading for the EhViewer Rust-first core"
+description = "Safe CBZ writing, validation and bounded ZIP reading for EhViewer"
 publish = false
 
 [dependencies]

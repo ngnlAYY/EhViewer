@@ -10,9 +10,9 @@ premultiplied blend, background disposal and one zero-duration later frame.
 Timestamps: 13,50,50,79,86,105. RGBA files store concatenated complete canvases.
 JSON records SHA-256 and timestamps. Rust tests require byte-exact results.
 
-animated.sha256 stores one SHA-256 for each of the existing 400x400 ten-frame
+animated.sha256 stores one SHA-256 for each of the 400x400 ten-frame
 fixture's complete premultiplied canvases. The input remains at
 test_data/animated.webp.hex.
 
 Encoded files are generated test inputs; oracle outputs are not C library source.
-Actual ARM64/Android Bitmap copying and performance remain separate device tests.
+Bitmap copying and performance on device are not covered here.

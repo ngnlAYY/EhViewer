@@ -1,200 +1,79 @@
 use super::{
-    FollowUpRequest, FollowUpStep, SignInFlowKind, SignInFlowPlan, SignInFlowRequest,
-    build_envelope,
+    Authentication, FollowUpPage, FollowUpStep, authentication, follow_up_steps,
+    refresh_profile_after_avatar_failure,
 };
-use crate::contracts::RustError;
 use crate::session::GallerySite;
-use std::fmt::Write as _;
-
-fn request(kind: SignInFlowKind) -> SignInFlowRequest {
-    SignInFlowRequest {
-        version: 1,
-        kind,
-        username: None,
-        profile_name: None,
-        probe_succeeded: false,
-        http_status: None,
-    }
-}
-
-fn plan(request: &SignInFlowRequest) -> SignInFlowPlan {
-    let envelope = build_envelope(request);
-    assert_eq!(
-        (envelope.version, envelope.module.as_str()),
-        (1, "signInFlow")
-    );
-    let plan = envelope.payload.expect("a plan");
-    assert_eq!(plan.kind, request.kind);
-    plan
-}
 
 #[test]
 fn the_follow_up_reads_the_profile_news_and_both_settings_pages() {
-    let plan = plan(&request(SignInFlowKind::FollowUp));
-    let step = |request, site, flush_cookies, probe| FollowUpStep {
-        request,
+    let step = |page, site, flush_cookies, probe| FollowUpStep {
+        page,
         site,
         flush_cookies,
         probe,
     };
+    let steps = follow_up_steps();
     assert_eq!(
-        plan.steps,
+        steps,
         vec![
-            step(FollowUpRequest::Profile, None, false, false),
-            step(FollowUpRequest::News, None, false, false),
+            step(FollowUpPage::Profile, None, false, false),
+            step(FollowUpPage::News, None, false, false),
             step(
-                FollowUpRequest::UserConfig,
+                FollowUpPage::UserConfig,
                 Some(GallerySite::Public),
                 true,
                 false
             ),
             step(
-                FollowUpRequest::UserConfig,
+                FollowUpPage::UserConfig,
                 Some(GallerySite::ExHentai),
                 true,
                 true
             ),
         ]
     );
-    assert_eq!(plan.steps.iter().filter(|step| step.probe).count(), 1);
-    assert_eq!(
-        (plan.username, plan.site, plan.refresh_profile),
-        (None, None, false)
-    );
+    assert_eq!(steps.iter().filter(|step| step.probe).count(), 1);
 }
 
 #[test]
 fn the_profile_name_wins_and_the_probe_picks_the_site() {
-    let authentication = |username: Option<&str>, profile_name: Option<&str>, probe_succeeded| {
-        plan(&SignInFlowRequest {
-            username: username.map(str::to_owned),
-            profile_name: profile_name.map(str::to_owned),
-            probe_succeeded,
-            ..request(SignInFlowKind::Authentication)
-        })
+    let committed = |username: Option<&str>, profile_name: Option<&str>, probe_succeeded| {
+        authentication(username, profile_name, probe_succeeded)
     };
-    let committed = authentication(Some("identity"), Some("profile"), true);
+    let expected = |username: Option<&str>, site| Authentication {
+        username: username.map(str::to_owned),
+        site,
+    };
     assert_eq!(
-        (committed.username, committed.site),
-        (Some("profile".to_owned()), Some(GallerySite::ExHentai))
+        committed(Some("identity"), Some("profile"), true),
+        expected(Some("profile"), GallerySite::ExHentai)
     );
-    let password = authentication(Some("identity"), None, false);
     assert_eq!(
-        (password.username, password.site),
-        (Some("identity".to_owned()), Some(GallerySite::Public))
+        committed(Some("identity"), None, false),
+        expected(Some("identity"), GallerySite::Public)
     );
-    let web_view = authentication(None, Some(""), false);
-    assert_eq!(web_view.username, Some(String::new()));
-    let anonymous = authentication(None, None, true);
     assert_eq!(
-        (anonymous.username, anonymous.site),
-        (None, Some(GallerySite::ExHentai))
+        committed(None, Some("profile"), false),
+        expected(Some("profile"), GallerySite::Public)
     );
-    assert!(anonymous.steps.is_empty());
+    assert_eq!(
+        committed(None, Some(""), false),
+        expected(Some(""), GallerySite::Public)
+    );
+    assert_eq!(
+        committed(None, None, false),
+        expected(None, GallerySite::Public)
+    );
+    assert_eq!(
+        committed(None, None, true),
+        expected(None, GallerySite::ExHentai)
+    );
 }
 
 #[test]
 fn only_a_missing_avatar_refreshes_the_profile() {
-    let failure = |http_status| {
-        plan(&SignInFlowRequest {
-            http_status,
-            ..request(SignInFlowKind::AvatarFailure)
-        })
-        .refresh_profile
-    };
-    assert!(failure(Some(404)));
+    assert!(refresh_profile_after_avatar_failure(Some(404)));
     for http_status in [None, Some(200), Some(403), Some(410), Some(500)] {
-        assert!(!failure(http_status));
+        assert!(!refresh_profile_after_avatar_failure(http_status));
     }
-}
-
-#[test]
-fn other_versions_are_refused() {
-    let envelope = build_envelope(&SignInFlowRequest {
-        version: 2,
-        ..request(SignInFlowKind::FollowUp)
-    });
-    assert_eq!(envelope.payload, None);
-    assert_eq!(
-        envelope.error,
-        Some(RustError::Error("Invalid sign-in flow request".to_owned()))
-    );
-}
-
-#[test]
-fn missing_facts_decode_as_absent() {
-    let mut bytes = Vec::new();
-    // {"version": 1, "kind": "avatarFailure"}
-    bytes.extend_from_slice(&[0xa2, 0x67]);
-    bytes.extend_from_slice(b"version");
-    bytes.extend_from_slice(&[0x01, 0x64]);
-    bytes.extend_from_slice(b"kind");
-    bytes.push(0x6d);
-    bytes.extend_from_slice(b"avatarFailure");
-    let decoded: SignInFlowRequest = serde_cbor::from_slice(&bytes).expect("decodes");
-    assert_eq!(decoded, request(SignInFlowKind::AvatarFailure));
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
-}
-
-/// The requests the Kotlin tests send, by name. The Kotlin fake native call
-/// answers each with this table's response, so both sides encode alike.
-fn wire_cases() -> Vec<(&'static str, SignInFlowRequest)> {
-    let authentication =
-        |username: Option<&str>, profile_name: Option<&str>, probe_succeeded| SignInFlowRequest {
-            username: username.map(str::to_owned),
-            profile_name: profile_name.map(str::to_owned),
-            probe_succeeded,
-            ..request(SignInFlowKind::Authentication)
-        };
-    let avatar = |http_status| SignInFlowRequest {
-        http_status,
-        ..request(SignInFlowKind::AvatarFailure)
-    };
-    vec![
-        ("followUp", request(SignInFlowKind::FollowUp)),
-        (
-            "authentication",
-            authentication(Some("identity"), Some("profile"), true),
-        ),
-        (
-            "authenticationPassword",
-            authentication(Some("identity"), None, false),
-        ),
-        (
-            "authenticationWebView",
-            authentication(None, Some("profile"), false),
-        ),
-        ("authenticationNone", authentication(None, None, false)),
-        ("avatarMissing", avatar(Some(404))),
-        ("avatarServer", avatar(Some(500))),
-        ("avatarOther", avatar(None)),
-    ]
-}
-
-#[test]
-fn the_wire_table_is_the_rust_answer_to_each_kotlin_request() {
-    let mut table = String::new();
-    for (name, request) in wire_cases() {
-        let request_cbor = serde_cbor::to_vec(&request).expect("encodes");
-        assert_eq!(
-            serde_cbor::from_slice::<SignInFlowRequest>(&request_cbor).expect("decodes"),
-            request
-        );
-        let response = serde_cbor::to_vec(&build_envelope(&request)).expect("encodes");
-        let _ = writeln!(table, "{name}\t{}\t{}", hex(&request_cbor), hex(&response));
-    }
-    let committed = include_str!("../../../test_data/sign_in_flow_wire.tsv");
-    if table != committed {
-        eprintln!("{table}");
-    }
-    assert!(
-        table == committed,
-        "the wire table differs; the expected one is above"
-    );
 }

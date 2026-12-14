@@ -1,45 +1,30 @@
 //! Gallery-comment vote API response parsing.
 //!
-//! Android retains API credentials, gallery and comment identifiers, submitted
-//! vote direction, HTTP/session state, comment refresh, and UI messaging. Rust
-//! receives only response JSON and emits the three numeric fields already decoded
-//! by the legacy Kotlin serializer.
+//! The module takes only the response JSON and returns its three numeric fields;
+//! credentials, identifiers, HTTP and session state stay with the caller.
 
-use ehviewer_domain::contracts::{ApiEnvelope, GalleryCommentVote, RustError};
+use ehviewer_domain::contracts::GalleryCommentVote;
+
 use serde_json::{Map, Value};
 
-use super::legacy_i64;
+use super::Error;
+use super::lenient_i64;
 
 const INVALID_RESPONSE: &str = "Gallery comment vote response is invalid";
 
-/// Current gallery-comment-vote bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "galleryCommentVote";
-
-/// Parses one gallery-comment-vote API response into a versioned envelope.
-#[must_use]
-pub fn parse_envelope(input: &str) -> ApiEnvelope<GalleryCommentVote> {
-    match parse(input) {
-        Ok(result) => ApiEnvelope::ok(API_VERSION, MODULE, result),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
 /// Parses the updated comment identifier, score, and vote state.
 ///
-/// Compatibility follows the frozen Kotlin serializer: all three source fields
+/// All three source fields
 /// are required signed integers or quoted integer strings, unknown fields are
 /// ignored, and duplicate fields use their final JSON value. No positivity,
 /// vote-direction, score, or request-identity policy is imposed here.
 ///
 /// # Errors
 ///
-/// Returns one fixed [`RustError::Error`] for malformed JSON, a non-object root,
-/// missing/null/wrong fields, or values outside the matching Kotlin integer width.
+/// Returns one fixed [`Error::Invalid`] for malformed JSON, a non-object root,
+/// missing/null/wrong fields, or values outside the matching integer width.
 /// Response text and remote error fields are never included in the failure.
-pub fn parse(input: &str) -> Result<GalleryCommentVote, RustError> {
+pub fn parse(input: &str) -> Result<GalleryCommentVote, Error> {
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(input) else {
         return Err(invalid_response());
     };
@@ -56,31 +41,25 @@ pub fn parse(input: &str) -> Result<GalleryCommentVote, RustError> {
 }
 
 fn signed_i64(object: &Map<String, Value>, field: &str) -> Option<i64> {
-    object.get(field).and_then(legacy_i64)
+    object.get(field).and_then(lenient_i64)
 }
 
 fn signed_i32(object: &Map<String, Value>, field: &str) -> Option<i32> {
     signed_i64(object, field).and_then(|value| i32::try_from(value).ok())
 }
 
-fn invalid_response() -> RustError {
-    RustError::Error(INVALID_RESPONSE.to_owned())
+fn invalid_response() -> Error {
+    Error::Invalid(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{GalleryCommentVote, RustError};
+    use crate::gallery::Error;
+    use ehviewer_domain::contracts::GalleryCommentVote;
 
-    use super::{API_VERSION, INVALID_RESPONSE, MODULE, parse, parse_envelope};
-    use crate::test_support::to_hex;
+    use super::{INVALID_RESPONSE, parse};
 
     const RESPONSE: &str = include_str!("../../test_data/gallery_comment_vote.json");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c657267616c6c657279436f6d6d656e74566f7465",
-        "677061796c6f6164a36269641b0000011f71fb04cb6573636f72652664766f746501656572",
-        "726f72f6",
-    );
-
     #[test]
     fn parses_the_offline_fixture_and_ignores_unknown_fields() {
         assert_eq!(
@@ -104,17 +83,17 @@ mod tests {
             let input =
                 format!(r#"{{"comment_id":{id},"comment_score":{score},"comment_vote":{vote}}}"#);
             assert_eq!(
-                parse(&input).expect("legacy-compatible signed fields should parse"),
+                parse(&input).expect("signed fields should parse"),
                 GalleryCommentVote { id, score, vote }
             );
         }
     }
 
     #[test]
-    fn accepts_quoted_numeric_fields_like_the_legacy_kotlin_serializer() {
+    fn accepts_quoted_numeric_fields() {
         assert_eq!(
             parse(r#"{"comment_id":"-1","comment_score":"-7","comment_vote":"0"}"#)
-                .expect("quoted legacy numeric fields should parse"),
+                .expect("quoted numeric fields should parse"),
             GalleryCommentVote {
                 id: -1,
                 score: -7,
@@ -172,34 +151,8 @@ mod tests {
         ];
         for input in inputs {
             let error = parse(&input).expect_err("invalid comment-vote response should fail");
-            assert_eq!(error, RustError::Error(INVALID_RESPONSE.to_owned()));
+            assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
             assert!(!error.to_string().contains(secret));
         }
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = parse_envelope(RESPONSE);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert_eq!(
-            envelope.payload,
-            Some(GalleryCommentVote {
-                id: 1_234_567_890_123,
-                score: -7,
-                vote: 1,
-            })
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            V1_GOLDEN_CBOR_HEX
-        );
-
-        let failure = parse_envelope("not JSON");
-        assert_eq!(failure.payload, None);
-        assert_eq!(
-            failure.error,
-            Some(RustError::Error(INVALID_RESPONSE.to_owned()))
-        );
     }
 }

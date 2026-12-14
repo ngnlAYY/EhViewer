@@ -1,4 +1,4 @@
-//! Room `SearchDao` writes over synthetic copies of the current `SearchDatabase`.
+//! Search history writes over synthetic copies of the current `SearchDatabase`.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -55,7 +55,7 @@ fn recent(writer: &Writer) -> Vec<String> {
 }
 
 #[test]
-fn search_history_writes_follow_search_dao_and_the_search_bar() {
+fn search_history_writes_and_the_search_bar_sequence() {
     let mut writer = open(Database::Search, 2);
     let search = |date: i64, query: &str, id: Option<i32>| Search {
         date,

@@ -1,208 +1,185 @@
-//! Scalar-only `ComicInfo` refresh and archive preparation policy; effects remain Android-owned.
-use crate::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
+//! `ComicInfo` refresh and archive preparation policy.
+//!
+//! The policy decides, from scalar observations only, which metadata action to
+//! perform next. XML, titles, tokens, paths and credentials never enter it; the
+//! caller performs every effect.
 
-/// Legacy archive validation error retained by the Kotlin adapter.
-pub const INVALID_PAGES: &str = "Archive expected page count must be positive";
-/// Legacy required-directory error retained by the Kotlin adapter.
-pub const MISSING_DIRECTORY: &str = "Required value was null.";
+use std::fmt;
 
-/// Closed production operations.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ComicInfoOperation {
-    /// Validate expected pages, inspect metadata, then keep/create/rewrite it.
-    Prepare,
-    /// Prefer known gallery pages; inspect metadata only when required.
-    ResolveExport,
-    /// Optional metadata refresh, followed by fresh XML and artist persistence.
-    Write,
-}
-/// Android's read observation. Failed/malformed reads retain the legacy missing semantics.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ComicInfoMetadataState {
-    /// No filesystem/XML observation has been requested yet.
+/// What the caller learned about the stored `ComicInfo` XML.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Metadata {
+    /// The XML has not been read yet.
     Unread,
-    /// No decodable metadata is available.
+    /// No decodable metadata is available, including failed or malformed reads.
     Missing,
-    /// Existing metadata was decoded; page count may be nonpositive.
-    Present,
+    /// Existing metadata was decoded; its page count may be nonpositive.
+    Present {
+        /// Page count recorded in the XML.
+        pages: i32,
+    },
 }
-/// Fixed-size V1 observations. No XML, gallery title, token, path or credentials cross this API.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ComicInfoPolicyRequest {
-    /// Contract version.
-    pub version: u8,
-    /// Operation being planned.
-    pub operation: ComicInfoOperation,
-    /// Whether the Android download directory is available.
-    pub has_directory: bool,
-    /// Whether the gallery already has detailed metadata.
-    pub detailed_gallery: bool,
-    /// Direct-write caller's refresh preference.
-    pub fetch_metadata: bool,
-    /// Current gallery page count, without filtering negative/zero observations.
-    pub gallery_pages: i32,
-    /// Pinned operation page count; present only for preparation.
-    pub expected_pages: Option<i32>,
-    /// Current XML read observation.
-    pub metadata_state: ComicInfoMetadataState,
-    /// Existing XML page count, present exactly when metadata state is Present.
-    pub metadata_pages: Option<i32>,
-}
-/// Closed Android execution actions.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ComicInfoAction {
-    /// No directory: perform no metadata/network/database effects.
+
+/// What the caller does next.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// No directory: perform no metadata, network or database effects.
     Skip,
-    /// Observe XML once and request a final plan; never apply partial effects.
+    /// Observe the XML once and request a final step; apply no partial effects.
     ReadMetadata,
     /// Apply the resolved positive gallery page count.
     ResolvePages,
-    /// Build/write fresh XML and synchronize download artists after successful write.
+    /// Write fresh XML and synchronize download artists after a successful write.
     Create,
-    /// Copy only `PageCount` in existing XML; do not regenerate fields or artists.
+    /// Copy only `PageCount` into the existing XML; do not regenerate fields or artists.
     Rewrite,
-    /// Keep existing XML and apply the pinned gallery page count.
+    /// Keep the existing XML and apply the pinned gallery page count.
     Keep,
 }
-/// Network failure policy; cancellation always propagates in the Android executor.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ComicInfoFetchMode {
+
+/// How a metadata network failure is handled; cancellation always propagates.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FetchMode {
     /// No metadata network request.
     None,
     /// Direct metadata refresh: every failure propagates.
     Propagate,
-    /// Archive preparation: log ordinary exceptions and continue; cancellation propagates.
+    /// Archive preparation: log ordinary failures and continue.
     Continue,
 }
-/// Complete plan, containing no mutable metadata object or platform resource.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ComicInfoPolicyPlan {
-    /// Closed action.
-    pub action: ComicInfoAction,
-    /// Positive count to apply after network effects; absent for reads/direct writes.
+
+/// The complete next step.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Step {
+    /// The action to perform.
+    pub action: Action,
+    /// Positive count to apply after network effects; absent for reads and direct writes.
     pub page_count: Option<i32>,
     /// Whether and how to execute a metadata request before persistence.
-    pub fetch_mode: ComicInfoFetchMode,
+    pub fetch_mode: FetchMode,
 }
 
-/// Decide the complete next operation with fixed errors and constant work/allocation.
+/// Why no step exists.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// The expected or resolved page count is not positive.
+    InvalidPages,
+    /// A required download directory is missing.
+    MissingDirectory,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidPages => "Archive expected page count must be positive",
+            Self::MissingDirectory => "Required value was null.",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Validates the expected pages, inspects the metadata, then keeps, creates or
+/// rewrites it.
+///
+/// `expected_pages` is the page count pinned for the operation and must be
+/// positive; `metadata` is the current XML read observation.
+///
+/// # Errors
+/// Returns [`Error::InvalidPages`] when `expected_pages` is not positive and
+/// [`Error::MissingDirectory`] when there is no download directory.
+pub fn prepare(
+    has_directory: bool,
+    detailed_gallery: bool,
+    expected_pages: i32,
+    metadata: Metadata,
+) -> Result<Step, Error> {
+    if expected_pages <= 0 {
+        return Err(Error::InvalidPages);
+    }
+    let pages = expected_pages;
+    if !has_directory {
+        return Err(Error::MissingDirectory);
+    }
+    Ok(match metadata {
+        Metadata::Unread => step(Action::ReadMetadata, None, FetchMode::None),
+        Metadata::Missing => step(
+            Action::Create,
+            Some(pages),
+            if detailed_gallery {
+                FetchMode::None
+            } else {
+                FetchMode::Continue
+            },
+        ),
+        Metadata::Present { pages: stored } => step(
+            if stored == pages {
+                Action::Keep
+            } else {
+                Action::Rewrite
+            },
+            Some(pages),
+            FetchMode::None,
+        ),
+    })
+}
+
+/// Prefers the known gallery pages and inspects the metadata only when
+/// required.
+///
+/// `gallery_pages` is the current gallery page count, unfiltered.
+///
+/// # Errors
+/// Returns [`Error::InvalidPages`] when no positive page count is available.
+pub fn resolve_export(
+    has_directory: bool,
+    gallery_pages: i32,
+    metadata: Metadata,
+) -> Result<Step, Error> {
+    if gallery_pages > 0 {
+        return Ok(step(
+            Action::ResolvePages,
+            Some(gallery_pages),
+            FetchMode::None,
+        ));
+    }
+    if !has_directory {
+        return Err(Error::InvalidPages);
+    }
+    match metadata {
+        Metadata::Unread => Ok(step(Action::ReadMetadata, None, FetchMode::None)),
+        Metadata::Present { pages } if pages > 0 => {
+            Ok(step(Action::ResolvePages, Some(pages), FetchMode::None))
+        }
+        Metadata::Missing | Metadata::Present { .. } => Err(Error::InvalidPages),
+    }
+}
+
+/// Plans an optional metadata refresh, followed by fresh XML and artist
+/// persistence; `fetch_metadata` is the caller's refresh preference.
 #[must_use]
-pub fn build_envelope(request: &ComicInfoPolicyRequest) -> ApiEnvelope<ComicInfoPolicyPlan> {
-    if request.version != 1
-        || (request.metadata_state == ComicInfoMetadataState::Present)
-            != request.metadata_pages.is_some()
-        || (request.operation == ComicInfoOperation::Prepare) != request.expected_pages.is_some()
-    {
-        return ApiEnvelope::err(
-            1,
-            "comicInfoPolicy",
-            error("Invalid ComicInfo policy input"),
-        );
-    }
-    let result = match request.operation {
-        ComicInfoOperation::Prepare => prepare(request),
-        ComicInfoOperation::ResolveExport => resolve_export(request),
-        ComicInfoOperation::Write => Ok(plan(
-            if request.has_directory {
-                ComicInfoAction::Create
-            } else {
-                ComicInfoAction::Skip
-            },
-            None,
-            if request.has_directory && !request.detailed_gallery && request.fetch_metadata {
-                ComicInfoFetchMode::Propagate
-            } else {
-                ComicInfoFetchMode::None
-            },
-        )),
-    };
-    match result {
-        Ok(value) => ApiEnvelope::ok(1, "comicInfoPolicy", value),
-        Err(value) => ApiEnvelope::err(1, "comicInfoPolicy", value),
-    }
+pub fn write(has_directory: bool, detailed_gallery: bool, fetch_metadata: bool) -> Step {
+    step(
+        if has_directory {
+            Action::Create
+        } else {
+            Action::Skip
+        },
+        None,
+        if has_directory && !detailed_gallery && fetch_metadata {
+            FetchMode::Propagate
+        } else {
+            FetchMode::None
+        },
+    )
 }
-fn prepare(request: &ComicInfoPolicyRequest) -> Result<ComicInfoPolicyPlan, RustError> {
-    let pages = request
-        .expected_pages
-        .filter(|&pages| pages > 0)
-        .ok_or_else(|| error(INVALID_PAGES))?;
-    if !request.has_directory {
-        return Err(error(MISSING_DIRECTORY));
-    }
-    match request.metadata_state {
-        ComicInfoMetadataState::Unread => Ok(plan(
-            ComicInfoAction::ReadMetadata,
-            None,
-            ComicInfoFetchMode::None,
-        )),
-        ComicInfoMetadataState::Missing => Ok(plan(
-            ComicInfoAction::Create,
-            Some(pages),
-            if request.detailed_gallery {
-                ComicInfoFetchMode::None
-            } else {
-                ComicInfoFetchMode::Continue
-            },
-        )),
-        ComicInfoMetadataState::Present => Ok(plan(
-            if request.metadata_pages == Some(pages) {
-                ComicInfoAction::Keep
-            } else {
-                ComicInfoAction::Rewrite
-            },
-            Some(pages),
-            ComicInfoFetchMode::None,
-        )),
-    }
-}
-fn resolve_export(request: &ComicInfoPolicyRequest) -> Result<ComicInfoPolicyPlan, RustError> {
-    if request.gallery_pages > 0 {
-        return Ok(plan(
-            ComicInfoAction::ResolvePages,
-            Some(request.gallery_pages),
-            ComicInfoFetchMode::None,
-        ));
-    }
-    if !request.has_directory {
-        return Err(error(INVALID_PAGES));
-    }
-    if request.metadata_state == ComicInfoMetadataState::Unread {
-        return Ok(plan(
-            ComicInfoAction::ReadMetadata,
-            None,
-            ComicInfoFetchMode::None,
-        ));
-    }
-    let pages = request
-        .metadata_pages
-        .filter(|&pages| pages > 0)
-        .ok_or_else(|| error(INVALID_PAGES))?;
-    Ok(plan(
-        ComicInfoAction::ResolvePages,
-        Some(pages),
-        ComicInfoFetchMode::None,
-    ))
-}
-fn plan(
-    action: ComicInfoAction,
-    page_count: Option<i32>,
-    fetch_mode: ComicInfoFetchMode,
-) -> ComicInfoPolicyPlan {
-    ComicInfoPolicyPlan {
+
+fn step(action: Action, page_count: Option<i32>, fetch_mode: FetchMode) -> Step {
+    Step {
         action,
         page_count,
         fetch_mode,
     }
-}
-fn error(message: &str) -> RustError {
-    RustError::Error(message.into())
 }
 
 #[cfg(test)]

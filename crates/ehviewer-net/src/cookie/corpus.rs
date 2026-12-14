@@ -8,12 +8,12 @@ use super::{Cookie, CookieEncoding, CookieError, client, codec, date, server};
 
 const CASES: &str = include_str!("../../test_data/ktor_cookies.tsv");
 
-/// Cases where the port answers as Android does, or returns where Ktor never
-/// does, instead of as Ktor on the host JDK: operation, escaped input and the
-/// port's escaped outputs.
+/// Cases where the port deliberately answers differently from the oracle, or
+/// returns where Ktor never does: operation, escaped input and the port's
+/// escaped outputs.
 const KNOWN: &[(&str, &str, &[&str])] = &[
-    // ART's UTF-8 decoder replaces each maximal subpart of an encoded surrogate
-    // with its own U+FFFD; the host JDK replaces the sequence with one.
+    // Each maximal subpart of an encoded surrogate becomes its own U+FFFD; the
+    // oracle replaces the sequence with one.
     ("decode", "%ED%A0%80", &[r"ok:\uFFFD\uFFFD\uFFFD"]),
     ("decode", "%ED%BF%BF", &[r"ok:\uFFFD\uFFFD\uFFFD"]),
     ("decode", "%ED%A0", &[r"ok:\uFFFD\uFFFD"]),
@@ -24,8 +24,7 @@ const KNOWN: &[(&str, &str, &[&str])] = &[
         r"%a\uD83D\uDE00",
         &[r"err:URLDecodeException:Wrong HEX escape: %a\uFFFD, in %a\uD83D\uDE00, at 0"],
     ),
-    // Android's ICU regex reads `\s` as Unicode White_Space; the host JDK's is
-    // ASCII.
+    // `\s` is read as Unicode White_Space; the oracle's is ASCII.
     ("client", r"\u00A0a=1", &["a", "1", "=>", "ok:a=1"]),
     ("client", r"a\u00A0=1", &["a", "1", "=>", "ok:a=1"]),
     (
@@ -295,7 +294,7 @@ pub(super) fn replay(owned: impl Fn(&str) -> bool) -> usize {
         if let Some(index) = known {
             used[index] = true;
             if expected == oracle {
-                failures.push(format!("no longer differs: {oracle}"));
+                failures.push(format!("now matches the oracle: {oracle}"));
             }
         }
         if actual != expected {

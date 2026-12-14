@@ -1,29 +1,23 @@
 //! Gallery List metadata API response parsing.
 //!
-//! Android retains request construction, credentials, HTTP/session state, batching,
-//! response-to-object matching, date presentation, language derivation, and mutation.
-//! Rust receives only response JSON and emits normalized metadata in source order.
+//! The module takes only the response JSON and emits normalized metadata in
+//! source order; request construction, credentials, batching and HTTP stay with
+//! the caller.
 
-use ehviewer_domain::contracts::{
-    ApiEnvelope, GalleryMetadataBatch, GalleryMetadataItem, RustError,
-};
+use ehviewer_domain::contracts::{GalleryMetadataBatch, GalleryMetadataItem};
+
 use ehviewer_domain::gallery_rules::category_value;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{legacy_f64, legacy_i64};
-use crate::text::unescape_legacy_entities;
+use super::Error;
+use super::{lenient_f64, lenient_i64};
+use crate::text::unescape_site_entities;
 
 const INVALID_RESPONSE: &str = "Gallery metadata response is invalid";
 const EHGT_THUMBNAIL_PREFIX: &str = "https://ehgt.org/";
 const EX_V1_THUMBNAIL_PREFIX: &str = "https://s.exhentai.org/t/";
 const EX_THUMBNAIL_PREFIX: &str = "https://s.exhentai.org/";
-/// Current Gallery List metadata bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "galleryMetadata";
-
 #[derive(Deserialize)]
 struct MetadataResponse {
     #[serde(rename = "gmetadata")]
@@ -44,43 +38,34 @@ struct RawMetadataItem {
     tags: Vec<String>,
 }
 
-/// Parses one `gdata` response into a versioned, body-free-error envelope.
-#[must_use]
-pub fn parse_envelope(input: &str) -> ApiEnvelope<GalleryMetadataBatch> {
-    match parse(input) {
-        Ok(batch) => ApiEnvelope::ok(API_VERSION, MODULE, batch),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
 /// Parses and normalizes a complete Gallery List metadata response.
 ///
-/// Compatibility follows the frozen Kotlin serializer: unknown fields are ignored,
+/// Unknown fields are ignored,
 /// duplicate JSON fields use their final value, API numeric strings are accepted, nullable
 /// or missing uploaders become `None`, item order and duplicate gallery identifiers are
-/// preserved, and all required fields must decode before Android mutates any list entry.
-/// Only the seven entities recognized by the legacy `unescapeXml` helper are decoded.
+/// preserved, and all required fields must decode before any entry is produced.
+/// Only the seven entities recognized by `unescape_site_entities` are decoded.
 ///
 /// # Errors
 ///
-/// Returns one fixed [`RustError::Error`] for malformed JSON, an invalid root or item
+/// Returns one fixed [`Error::Invalid`] for malformed JSON, an invalid root or item
 /// shape, integer overflow, or a rating not representable as a finite `f32`. Response
 /// text and gallery capabilities are never copied into the error.
-pub fn parse(input: &str) -> Result<GalleryMetadataBatch, RustError> {
+pub fn parse(input: &str) -> Result<GalleryMetadataBatch, Error> {
     let value = serde_json::from_str::<Value>(input).map_err(|_| invalid_response())?;
     let response =
         serde_json::from_value::<MetadataResponse>(value).map_err(|_| invalid_response())?;
     let mut items = Vec::with_capacity(response.items.len());
     for raw in response.items {
-        let Some(posted) = legacy_i64(&raw.posted) else {
+        let Some(posted) = lenient_i64(&raw.posted) else {
             return Err(invalid_response());
         };
         let Some(page_count) =
-            legacy_i64(&raw.filecount).and_then(|count| i32::try_from(count).ok())
+            lenient_i64(&raw.filecount).and_then(|count| i32::try_from(count).ok())
         else {
             return Err(invalid_response());
         };
-        let Some(rating) = legacy_f64(&raw.rating) else {
+        let Some(rating) = lenient_f64(&raw.rating) else {
             return Err(invalid_response());
         };
         #[allow(clippy::cast_possible_truncation)]
@@ -90,11 +75,11 @@ pub fn parse(input: &str) -> Result<GalleryMetadataBatch, RustError> {
         }
         items.push(GalleryMetadataItem {
             gallery_id: raw.gid,
-            title: unescape_legacy_entities(&raw.title),
-            title_japanese: unescape_legacy_entities(&raw.title_jpn),
+            title: unescape_site_entities(&raw.title),
+            title_japanese: unescape_site_entities(&raw.title_jpn),
             category: category_value(&raw.category.to_ascii_lowercase()),
             thumbnail_key: metadata_thumbnail_key(&raw.thumb),
-            uploader: raw.uploader.map(|value| unescape_legacy_entities(&value)),
+            uploader: raw.uploader.map(|value| unescape_site_entities(&value)),
             posted,
             rating,
             tags: raw.tags,
@@ -104,8 +89,8 @@ pub fn parse(input: &str) -> Result<GalleryMetadataBatch, RustError> {
     Ok(GalleryMetadataBatch { items })
 }
 
-fn invalid_response() -> RustError {
-    RustError::Error(INVALID_RESPONSE.to_owned())
+fn invalid_response() -> Error {
+    Error::Invalid(INVALID_RESPONSE.to_owned())
 }
 
 fn metadata_thumbnail_key(url: &str) -> String {
@@ -118,28 +103,13 @@ fn metadata_thumbnail_key(url: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{GalleryMetadataBatch, GalleryMetadataItem, RustError};
+    use crate::gallery::Error;
+    use ehviewer_domain::contracts::{GalleryMetadataBatch, GalleryMetadataItem};
 
-    use super::{API_VERSION, INVALID_RESPONSE, MODULE, parse, parse_envelope};
-    use crate::test_support::to_hex;
-    use crate::text::unescape_legacy_entities;
+    use super::{INVALID_RESPONSE, parse};
+    use crate::text::unescape_site_entities;
 
     const RESPONSE: &str = include_str!("../../test_data/gallery_metadata.json");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c656f67616c6c6572794d657461646174",
-        "61677061796c6f6164a1656974656d7382aa636769641865657469746c65781a52",
-        "6f636b202620526f6c6c2026756e6b6e6f776e3b20266c743b687469746c654a",
-        "706e75e697a5e69cac203ce789b9e99b863e2022e4b880226863617465676f72",
-        "7908687468756d624b65796861622f632e6a70676875706c6f6164657276416c",
-        "6963652027412720c39720266d7973746572793b66706f737465641a6553f100",
-        "66726174696e67f944c06a73696d706c655461677382706c616e67756167653a",
-        "656e676c6973686d6172746973743a73616d706c656570616765730caa63676964",
-        "26657469746c6560687469746c654a706e606863617465676f7279190800687468",
-        "756d624b6579676b65792e6a70676875706c6f61646572f666706f7374656420",
-        "66726174696e67f980006a73696d706c6554616773806570616765733a7fffffff",
-        "656572726f72f6",
-    );
-
     #[test]
     fn parses_and_normalizes_the_offline_fixture() {
         let batch = parse(RESPONSE).expect("checked-in gallery metadata should parse");
@@ -219,9 +189,7 @@ mod tests {
     #[test]
     fn preserves_the_exact_known_entity_category_and_thumbnail_rules() {
         assert_eq!(
-            unescape_legacy_entities(
-                "&amp;&lt;&gt;&quot;&#039;&nbsp;&times;&unknown;&amp;lt; plain"
-            ),
+            unescape_site_entities("&amp;&lt;&gt;&quot;&#039;&nbsp;&times;&unknown;&amp;lt; plain"),
             "&<>\"' ×&unknown;&lt; plain"
         );
         let cases = [
@@ -300,13 +268,13 @@ mod tests {
         ];
         for input in inputs {
             let error = parse(&input).expect_err("invalid gallery metadata should fail");
-            assert_eq!(error, RustError::Error(INVALID_RESPONSE.to_owned()));
+            assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
             assert!(!error.to_string().contains(secret));
         }
     }
 
     #[test]
-    fn accepts_legacy_quoted_numeric_ratings() {
+    fn accepts_quoted_numeric_ratings() {
         let input = format!(
             r#"{{"gmetadata":[{}]}}"#,
             raw_item(1, "title", "misc", "thumb", "null", r#""4.5""#, 1),
@@ -316,28 +284,6 @@ mod tests {
             .items
             .remove(0);
         assert_eq!(item.rating.to_bits(), 4.5_f32.to_bits());
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = parse_envelope(RESPONSE);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert_eq!(
-            envelope.payload.as_ref().map(|batch| batch.items.len()),
-            Some(2)
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            V1_GOLDEN_CBOR_HEX
-        );
-
-        let failure = parse_envelope("not JSON");
-        assert_eq!(failure.payload, None);
-        assert_eq!(
-            failure.error,
-            Some(RustError::Error(INVALID_RESPONSE.to_owned()))
-        );
     }
 
     fn raw_item(

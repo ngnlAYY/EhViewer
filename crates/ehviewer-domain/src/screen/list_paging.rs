@@ -1,5 +1,4 @@
-//! A gallery list's paging: the original `GalleryListViewModel.kt`'s page
-//! source.
+//! A gallery list's paging: the page source's decisions.
 //!
 //! A toplist is paged by number. A load with a key goes to the page the key
 //! numbers; the first load, which has none, stays on the query's page; the
@@ -10,55 +9,28 @@
 //! starts before it and one without loads the query as it is; the loaded
 //! page brings the links to the pages around it.
 //!
-//! Nothing is kept between loads: each request carries the kind of load,
-//! whether it has a key and whether the list is paged by number. The key,
-//! the query and the galleries stay on Android.
+//! Nothing is kept between loads: the plan depends only on the kind of load
+//! and on whether the list is paged by number. The key, the query and the
+//! galleries stay with the caller.
 
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::{ApiEnvelope, RustError};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "listPaging";
-/// The largest request accepted, in CBOR bytes: a request is a few flags.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid list paging request";
-
-/// The paging library's kinds of load.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ListLoad {
-    /// The first load, or a reload.
-    Refresh,
+/// The paging library's kinds of load. A load before or after a page always
+/// has a key: a page number, or the gallery the page starts or ends with.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Load {
+    /// The first load, or a reload; `keyed` says whether it has a key.
+    Refresh {
+        /// Whether the load has a key.
+        keyed: bool,
+    },
     /// A load before the first page loaded.
     Prepend,
     /// A load after the last page loaded.
     Append,
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ListPagingRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// The kind of load.
-    pub load: ListLoad,
-    /// Whether the load has a key: a page number, or the gallery a page
-    /// starts or ends with.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub keyed: bool,
-    /// Whether the list is paged by number, as a toplist is.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub numbered: bool,
-}
-
-/// What Android runs, in order.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ListPagingEffect {
+/// What the caller runs, in order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
     /// Move the query to the page the key numbers.
     GoToPage,
     /// Move the query to the galleries before the key.
@@ -72,43 +44,20 @@ pub enum ListPagingEffect {
     LoadLinkedPage,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ListPagingPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<ListPagingEffect>,
-}
-
-/// Plans one V1 load.
+/// Plans one load; `numbered` says whether the list is paged by number, as a
+/// toplist is.
 #[must_use]
-pub fn build_envelope(request: &ListPagingRequest) -> ApiEnvelope<ListPagingPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
+pub fn plan(load: Load, numbered: bool) -> Vec<Effect> {
+    use Effect::{GoToPage, IndexAfter, IndexBefore, LoadLinkedPage, LoadNumberedPage};
+    match (numbered, load) {
+        (true, Load::Refresh { keyed: false }) => vec![LoadNumberedPage],
+        (true, _) => vec![GoToPage, LoadNumberedPage],
+        (false, Load::Refresh { keyed: true } | Load::Prepend) => {
+            vec![IndexBefore, LoadLinkedPage]
+        }
+        (false, Load::Append) => vec![IndexAfter, LoadLinkedPage],
+        (false, Load::Refresh { keyed: false }) => vec![LoadLinkedPage],
     }
-}
-
-fn plan(request: &ListPagingRequest) -> Option<ListPagingPlan> {
-    use ListLoad::{Append, Prepend, Refresh};
-    use ListPagingEffect::{GoToPage, IndexAfter, IndexBefore, LoadLinkedPage, LoadNumberedPage};
-    if request.version != API_VERSION {
-        return None;
-    }
-    let effects = match (request.numbered, request.load, request.keyed) {
-        // The paging library keys every load before or after a page.
-        (_, Prepend | Append, false) => return None,
-        (true, _, true) => vec![GoToPage, LoadNumberedPage],
-        (true, Refresh, false) => vec![LoadNumberedPage],
-        (false, Refresh | Prepend, true) => vec![IndexBefore, LoadLinkedPage],
-        (false, Append, true) => vec![IndexAfter, LoadLinkedPage],
-        (false, Refresh, false) => vec![LoadLinkedPage],
-    };
-    Some(ListPagingPlan { effects })
 }
 
 #[cfg(test)]

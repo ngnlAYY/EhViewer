@@ -1,4 +1,4 @@
-//! Production ZIP decoding without libarchive, filesystem paths or Android objects.
+//! Production ZIP decoding without libarchive, filesystem paths or platform objects.
 //! Central-directory limits are checked before the codec builds its metadata table.
 //! Every member index, including duplicate names, remains stable. Password checking
 //! drains one encrypted regular member through CRC/authentication before acceptance.
@@ -26,7 +26,7 @@ const COPY_BUFFER_BYTES: usize = 64 * 1024;
 pub struct ZipMember {
     /// Physical central-directory position, not a deduplicated name lookup.
     pub index: usize,
-    /// UTF-8 pathname, matching the previous Android default charset.
+    /// UTF-8 pathname, as the platform default charset decodes it.
     pub name: String,
     /// Declared uncompressed size.
     pub size: u64,
@@ -60,7 +60,7 @@ pub enum ProductionZipError {
     /// Metadata or decoded bytes exceed application resource limits.
     #[error("ZIP resource limit exceeded")]
     Limit,
-    /// The member no longer matches the previously scanned identity.
+    /// The member does not match the scanned identity.
     #[error("ZIP member changed between scan and extraction")]
     ChangedMember,
     /// Actual decoded length differs from its header.

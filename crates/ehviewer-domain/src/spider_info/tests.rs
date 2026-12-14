@@ -1,5 +1,7 @@
 use super::*;
 
+const SAMPLE_HEX: &str = "a5636769640765746f6b656e6a30313233343536373839657061676573036970546f6b656e4d6170a20061610261626e70726576696577506572506167651828";
+
 fn info() -> SpiderInfo {
     SpiderInfo {
         gid: 7,
@@ -9,17 +11,32 @@ fn info() -> SpiderInfo {
         preview_per_page: 40,
     }
 }
+
+fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
 #[test]
-fn complete_current_codec_defaults_unknown_fields_and_indefinite_maps() {
+fn file_sample_round_trips_byte_for_byte() {
+    let bytes = unhex(SAMPLE_HEX);
+    assert_eq!(SpiderInfo::from_cbor(&bytes).unwrap(), info());
+    assert_eq!(info().to_cbor(), bytes);
+}
+
+#[test]
+fn cbor_defaults_unknown_fields_and_indefinite_maps() {
     let info = info();
-    let bytes = encode(&info).unwrap();
-    assert_eq!(decode(&bytes, false).unwrap(), info);
+    let bytes = info.to_cbor();
+    assert_eq!(SpiderInfo::from_cbor(&bytes).unwrap(), info);
     let value = serde_json::json!({"gid":7,"token":"x","pages":3,"future":"ignored"});
     let bytes = serde_cbor::to_vec(&value).unwrap();
-    let decoded = decode(&bytes, true).unwrap();
+    let decoded = SpiderInfo::from_file(&bytes).unwrap();
     assert_eq!(decoded.p_token_map, BTreeMap::new());
     assert_eq!(decoded.preview_per_page, -1);
-    let bytes = encode(&decoded).unwrap();
+    let bytes = decoded.to_cbor();
     let value: serde_cbor::Value = serde_cbor::from_slice(&bytes).unwrap();
     let serde_cbor::Value::Map(map) = value else {
         panic!("storage map")
@@ -28,67 +45,37 @@ fn complete_current_codec_defaults_unknown_fields_and_indefinite_maps() {
     let mut indefinite = vec![0xbf];
     indefinite.extend(&bytes[1..]);
     indefinite.push(0xff);
-    assert_eq!(decode(&indefinite, false).unwrap(), decoded);
-    let wire = serde_json::json!({"gid":7,"token":"x","pages":3,"pTokenMap":"not a map"});
-    assert!(decode(&serde_cbor::to_vec(&wire).unwrap(), false).is_err());
+    assert_eq!(SpiderInfo::from_cbor(&indefinite).unwrap(), decoded);
+    let wrong = serde_json::json!({"gid":7,"token":"x","pages":3,"pTokenMap":"not a map"});
+    assert!(SpiderInfo::from_cbor(&serde_cbor::to_vec(&wrong).unwrap()).is_err());
 }
+
 #[test]
-fn legacy_partial_rows_duplicates_and_strict_newlines() {
+fn text_form_partial_rows_duplicates_and_strict_newlines() {
     let text = b"v2\n0\n7\n0123456789\nread\n1\n40\n3\n0 old\n0 new\nignore\n empty index\n1 \n2 kept\nbad fail\n1 ignored\n";
-    let decoded = decode(text, true).unwrap();
+    let decoded = SpiderInfo::from_file(text).unwrap();
     assert_eq!(
         decoded.p_token_map,
         BTreeMap::from([(0, "new".into()), (2, "kept".into())])
     );
     assert_eq!(decoded.preview_per_page, 40);
-    assert!(decode(text, false).is_err());
+    assert!(SpiderInfo::from_cbor(text).is_err());
     let crlf = String::from_utf8(text.to_vec())
         .unwrap()
         .replace('\n', "\r\n");
-    assert_eq!(decode(crlf.as_bytes(), true).unwrap(), decoded);
-    assert!(decode(b"v\nx\n7\nx\nx\nx\n-1\n3", true).is_err());
-    assert!(decode(b"v\nx\nbad\nx\nx\nx\n-1\n3\n", true).is_err());
-    assert!(decode(b"v\nx\n7\nx\nx\nx\nbad\n3\n", true).is_err());
-    assert!(decode(b"v\nx\n7\nx\nx\nx\n-1\nbad\n", true).is_err());
-    let decoded = decode(b"v\nx\n7\nx\nx\nx\n-1\n3\n2 last", true).unwrap();
+    assert_eq!(SpiderInfo::from_file(crlf.as_bytes()).unwrap(), decoded);
+    assert!(SpiderInfo::from_file(b"v\nx\n7\nx\nx\nx\n-1\n3").is_err());
+    assert!(SpiderInfo::from_file(b"v\nx\nbad\nx\nx\nx\n-1\n3\n").is_err());
+    assert!(SpiderInfo::from_file(b"v\nx\n7\nx\nx\nx\nbad\n3\n").is_err());
+    assert!(SpiderInfo::from_file(b"v\nx\n7\nx\nx\nx\n-1\nbad\n").is_err());
+    let decoded = SpiderInfo::from_file(b"v\nx\n7\nx\nx\nx\n-1\n3\n2 last").unwrap();
     assert!(decoded.p_token_map.is_empty());
 }
+
 #[test]
-fn bounds_errors_and_full_wire_results() {
-    for bytes in [vec![], vec![0xff], vec![0xff; MAX_BYTES + 1], vec![b'x']] {
-        assert!(decode(&bytes, true).is_err());
+fn malformed_files_are_rejected() {
+    for bytes in [vec![], vec![0xff], vec![b'x'], vec![0xff, 0xfe, b'\n']] {
+        assert!(SpiderInfo::from_file(&bytes).is_err());
     }
-    let mut oversized = info();
-    oversized.token = "x".repeat(MAX_BYTES);
-    assert!(encode(&oversized).is_err());
-    for request in [
-        SpiderInfoRequest::Encode { info: info() },
-        SpiderInfoRequest::Decode {
-            bytes: encode(&info()).unwrap().into(),
-            allow_legacy: true,
-        },
-    ] {
-        let result = build_envelope(1, &request);
-        assert!(result.is_ok());
-        assert!(!build_envelope(2, &request).is_ok());
-        assert_eq!(
-            serde_cbor::from_slice::<ApiEnvelope<SpiderInfoPlan>>(
-                &serde_cbor::to_vec(&result).unwrap()
-            )
-            .unwrap(),
-            result
-        );
-        let _: SpiderInfoRequest =
-            serde_cbor::from_slice(&serde_cbor::to_vec(&request).unwrap()).unwrap();
-    }
-    assert!(
-        !build_envelope(
-            1,
-            &SpiderInfoRequest::Decode {
-                bytes: vec![0xff].into(),
-                allow_legacy: true
-            }
-        )
-        .is_ok()
-    );
+    assert_eq!(Malformed.to_string(), "malformed download metadata");
 }

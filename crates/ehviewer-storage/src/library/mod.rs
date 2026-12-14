@@ -1,11 +1,10 @@
-//! Gallery library records through the original Room DAO queries.
+//! Gallery library records.
 //!
-//! SQL is verbatim from the Room-generated `GalleryDao`, `HistoryDao`,
-//! `LocalFavoritesDao` and `ProgressDao` (room-compiler 2.8.4 KSP) and rows map
-//! by column name like the generated code, including `SimpleTagsConverter`.
-//! Queries run only on the current `EhDatabase` version. Paging and full-text
-//! search queries are not covered here; writes are in `writes`. Errors and
-//! `Debug` never carry stored values.
+//! Rows map by column name; `SIMPLE_TAGS` splits on `", "` and `RATING` is read
+//! as a double and narrowed to `f32`. Queries run only on the current
+//! `EhDatabase` version. Paging and full-text search queries are not here (see
+//! `paging`); writes are in `writes`. Errors and `Debug` never carry stored
+//! values.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -26,10 +25,10 @@ const LOCAL_FAVORITE_CONTAINS: &str = "SELECT EXISTS(SELECT * FROM LOCAL_FAVORIT
 const PROGRESS_PAGE: &str = "SELECT IFNULL(PAGE, 0) FROM PROGRESS WHERE GID = ?";
 const PROGRESS_LIST: &str = "SELECT * FROM PROGRESS";
 
-/// `SimpleTagsConverter.fromString`: Kotlin `split(", ")`, keeping empty parts.
+/// Splits `SIMPLE_TAGS` on `", "`, keeping empty parts.
 const SIMPLE_TAGS_SEPARATOR: &str = ", ";
 
-/// One `GALLERIES` row (`com.ehviewer.core.database.model.GalleryEntity`).
+/// One `GALLERIES` row.
 #[derive(Clone, PartialEq)]
 pub struct Gallery {
     /// `GID`.
@@ -40,7 +39,7 @@ pub struct Gallery {
     pub title: Option<String>,
     /// `TITLE_JPN`.
     pub title_jpn: Option<String>,
-    /// `THUMB` (`thumbKey`).
+    /// `THUMB`.
     pub thumb_key: Option<String>,
     /// `CATEGORY`.
     pub category: i32,
@@ -48,9 +47,9 @@ pub struct Gallery {
     pub posted: Option<String>,
     /// `UPLOADER`.
     pub uploader: Option<String>,
-    /// `RATING`: `getDouble(..).toFloat()`.
+    /// `RATING`, read as a double and narrowed to `f32`.
     pub rating: f32,
-    /// `SIMPLE_TAGS` through `SimpleTagsConverter`.
+    /// `SIMPLE_TAGS`, split on `", "`.
     pub simple_tags: Option<Vec<String>>,
     /// `PAGES`.
     pub pages: i32,
@@ -60,7 +59,7 @@ pub struct Gallery {
     pub favorite_slot: i32,
 }
 
-/// One `HISTORY` or `LOCAL_FAVORITES` row (`TimeInfo`).
+/// One `HISTORY` or `LOCAL_FAVORITES` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct TimeRecord {
     /// `GID`.
@@ -69,7 +68,7 @@ pub struct TimeRecord {
     pub time: i64,
 }
 
-/// One `PROGRESS` row (`com.ehviewer.core.database.model.ProgressInfo`).
+/// One `PROGRESS` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Progress {
     /// `GID`.
@@ -91,7 +90,7 @@ pub use writes::{
     update_galleries, update_gallery, upsert_history, upsert_local_favorite,
 };
 
-/// `GalleryEntity` mapping, shared with the download relation loader.
+/// Maps a `GALLERIES` row, shared with the download relation loader.
 pub(crate) fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
     Ok(Gallery {
         gid: room_values::long(row, "GID")?,
@@ -138,7 +137,7 @@ fn first<T>(
     query::first(store, Database::Eh, sql, params, map)
 }
 
-/// `GalleryDao.load(gid)`.
+/// The gallery with `gid`, if stored.
 ///
 /// # Errors
 ///
@@ -147,7 +146,7 @@ pub fn gallery(store: &Store, gid: i64) -> Result<Option<Gallery>, Error> {
     first(store, GALLERY_LOAD, [gid], gallery_row)
 }
 
-/// `GalleryDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s table scan.
+/// All galleries; there is no `ORDER BY`, so rows follow `SQLite`'s table scan.
 ///
 /// # Errors
 ///
@@ -156,7 +155,7 @@ pub fn galleries(store: &Store) -> Result<Vec<Gallery>, Error> {
     rows(store, GALLERY_LIST, gallery_row)
 }
 
-/// `HistoryDao.list()`: history rows whose gallery exists, by `TIME`.
+/// History rows whose gallery exists, by `TIME`.
 ///
 /// # Errors
 ///
@@ -165,7 +164,7 @@ pub fn history(store: &Store) -> Result<Vec<TimeRecord>, Error> {
     rows(store, HISTORY_LIST, time_row)
 }
 
-/// `LocalFavoritesDao.list()`: favorites whose gallery exists, by `TIME`.
+/// Local favorites whose gallery exists, by `TIME`.
 ///
 /// # Errors
 ///
@@ -174,7 +173,7 @@ pub fn local_favorites(store: &Store) -> Result<Vec<TimeRecord>, Error> {
     rows(store, LOCAL_FAVORITE_LIST, time_row)
 }
 
-/// One emission of `LocalFavoritesDao.count()`: every row, joined or not.
+/// The number of `LOCAL_FAVORITES` rows, joined or not.
 ///
 /// # Errors
 ///
@@ -186,7 +185,7 @@ pub fn local_favorite_count(store: &Store) -> Result<i32, Error> {
     .map(Option::unwrap_or_default)
 }
 
-/// `LocalFavoritesDao.contains(gid)`.
+/// Whether `gid` is a local favorite.
 ///
 /// # Errors
 ///
@@ -198,7 +197,7 @@ pub fn is_local_favorite(store: &Store, gid: i64) -> Result<bool, Error> {
     .map(Option::unwrap_or_default)
 }
 
-/// `LocalFavoritesDao.random()`: one favorited gallery chosen by `RANDOM()`.
+/// One favorited gallery chosen by `RANDOM()`.
 ///
 /// # Errors
 ///
@@ -207,7 +206,7 @@ pub fn random_local_favorite(store: &Store) -> Result<Option<Gallery>, Error> {
     first(store, LOCAL_FAVORITE_RANDOM, [], gallery_row)
 }
 
-/// `ProgressDao.getPage(gid)`; Room returns 0 when no row exists.
+/// The saved page of `gid`; `0` when no row exists.
 ///
 /// # Errors
 ///
@@ -217,7 +216,7 @@ pub fn progress_page(store: &Store, gid: i64) -> Result<i32, Error> {
         .map(Option::unwrap_or_default)
 }
 
-/// `ProgressDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s table scan.
+/// All `PROGRESS` rows; there is no `ORDER BY`, so rows follow `SQLite`'s table scan.
 ///
 /// # Errors
 ///

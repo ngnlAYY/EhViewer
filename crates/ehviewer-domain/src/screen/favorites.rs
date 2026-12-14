@@ -1,4 +1,5 @@
-//! The favourites' query: the original `FavoritesScreen.kt`.
+//! The favourites screen's decisions: the list's query, its category sheet,
+//! its action buttons, batches on a selection and its paging.
 //!
 //! The list is named after its category: a cloud category by the name the
 //! site gave it, the local favourites, or all cloud favourites; a keyword
@@ -34,48 +35,74 @@
 //! they are paged; each page it loads remembers the categories' names and
 //! counts.
 //!
-//! Nothing is kept between steps: each request carries the facts its step
-//! reads. The names, the query, the favourites and the list stay on
-//! Android.
+//! Nothing is kept between steps: each action carries the facts its step
+//! reads. The names, the query, the favourites and the list stay with the
+//! caller.
 
-use std::ops::RangeInclusive;
+/// A favourites category, as the site numbers it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Category {
+    /// The local favourites.
+    Local,
+    /// Every cloud favourite.
+    All,
+    /// One of the site's ten cloud categories, `0..=9`.
+    Cloud(u8),
+}
 
-use serde::{Deserialize, Serialize};
+impl Category {
+    /// The category the number names: `-2` for the local favourites, `-1`
+    /// for every cloud favourite and `0..=9` for a cloud category.
+    #[must_use]
+    pub fn from_id(id: i32) -> Option<Self> {
+        match id {
+            -2 => Some(Self::Local),
+            -1 => Some(Self::All),
+            0..=9 => u8::try_from(id).ok().map(Self::Cloud),
+            _ => None,
+        }
+    }
 
-use crate::contracts::{ApiEnvelope, RustError};
+    /// The category's number.
+    #[must_use]
+    pub fn id(self) -> i32 {
+        match self {
+            Self::Local => -2,
+            Self::All => -1,
+            Self::Cloud(index) => i32::from(index),
+        }
+    }
+}
 
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "favoritesScreen";
-/// The largest request accepted, in CBOR bytes: a request is a few flags
-/// and a category.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid favourites request";
-/// `FavListUrlBuilder.FAV_CAT_LOCAL`: the local favourites.
-const LOCAL: i32 = -2;
-/// `FavListUrlBuilder.FAV_CAT_ALL`: every cloud favourite.
-const ALL: i32 = -1;
-/// The site's ten cloud categories.
-const CLOUD_CATEGORIES: RangeInclusive<i32> = 0..=9;
-
-/// What happened on the favourites, or to an effect Android ran.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FavoritesAction {
-    /// The list shows a query: its `category`, and whether it has a keyword
-    /// (`keyed`).
-    QueryShown,
-    /// The category sheet is built; `signedIn` says whether the user is.
-    SheetShown,
+/// What happened on the favourites, or to an effect the caller ran.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// The list shows a query.
+    QueryShown {
+        /// The list's category.
+        category: Category,
+        /// Whether the query has a keyword.
+        keyed: bool,
+    },
+    /// The category sheet is built.
+    SheetShown {
+        /// Whether the user is signed in.
+        signed_in: bool,
+    },
     /// A category was picked in the sheet.
     CategoryPicked,
     /// A search was applied.
     SearchApplied,
-    /// The search bar opened or closed (`expanded`).
-    SearchBarToggled,
+    /// The search bar opened or closed.
+    SearchBarToggled {
+        /// Whether the search bar opened.
+        expanded: bool,
+    },
     /// The action buttons are built for a list in `category`.
-    FabShown,
+    FabShown {
+        /// The list's category.
+        category: Category,
+    },
     /// The shuffle button.
     ShuffleTapped,
     /// The go-to button.
@@ -96,59 +123,41 @@ pub enum FavoritesAction {
     DeleteTapped,
     /// The delete was confirmed.
     DeleteConfirmed,
-    /// The delete's batch was planned; `refresh` says whether it reloads
-    /// the list.
-    DeletePlanned,
-    /// The move button; `signedIn` says whether the user is.
-    MoveTapped,
+    /// The delete's batch was planned.
+    DeletePlanned {
+        /// Whether the batch reloads the list.
+        refresh: bool,
+    },
+    /// The move button.
+    MoveTapped {
+        /// Whether the user is signed in.
+        signed_in: bool,
+    },
     /// A destination was picked.
     DestinationPicked,
-    /// The move's batch was planned; `refresh` says whether it reloads the
-    /// list, which it does unless it changes nothing.
-    MovePlanned,
+    /// The move's batch was planned.
+    MovePlanned {
+        /// Whether the batch reloads the list, which it does unless it
+        /// changes nothing.
+        refresh: bool,
+    },
     /// The list's pages are set up for `category`.
-    PagerShown,
-    /// The local favourites' pages load again; `keyed` says whether the
-    /// query has a keyword that is not blank.
-    LocalSourceCreated,
+    PagerShown {
+        /// The list's category.
+        category: Category,
+    },
+    /// The local favourites' pages load again.
+    LocalSourceCreated {
+        /// Whether the query has a keyword that is not blank.
+        keyed: bool,
+    },
     /// A cloud page loaded.
     CloudPageLoaded,
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Each flag is a fact only some actions carry."
-)]
-pub struct FavoritesRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: FavoritesAction,
-    /// `queryShown`, `fabShown`, `pagerShown`: the list's category.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub category: Option<i32>,
-    /// `queryShown`, `localSourceCreated`: whether the query has a keyword
-    /// that is not blank.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub keyed: bool,
-    /// `sheetShown`, `moveTapped`: whether the user is signed in.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub signed_in: bool,
-    /// `searchBarToggled`: whether the search bar opened.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub expanded: bool,
-    /// `deletePlanned`, `movePlanned`: whether the batch reloads the list.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub refresh: bool,
-}
-
-/// What Android runs, in order.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FavoritesEffect {
+/// What the caller runs, in order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
     /// Bring the search bar back into view.
     ShowSearchBar,
     /// Name the list "Local favorites".
@@ -197,7 +206,7 @@ pub enum FavoritesEffect {
     OfferLastPage,
     /// Open a random local favourite, when there is one.
     OpenRandomLocal,
-    /// Ask for a date; report `dateChosen` once one is picked.
+    /// Ask for a date; report `DateChosen` once one is picked.
     PickDate,
     /// Load the list from the picked date.
     SeekDate,
@@ -217,16 +226,16 @@ pub enum FavoritesEffect {
     TakeSelection,
     /// Download the taken galleries.
     DownloadSelection,
-    /// Ask to delete the taken galleries; report `deleteConfirmed` once
+    /// Ask to delete the taken galleries; report `DeleteConfirmed` once
     /// confirmed.
     ConfirmDelete,
     /// Plan the delete's batch for the list's category; report
-    /// `deletePlanned`.
+    /// `DeletePlanned`.
     PlanDelete,
-    /// Ask which of the listed rows to move to; report `destinationPicked`.
+    /// Ask which of the listed rows to move to; report `DestinationPicked`.
     PickDestination,
     /// Plan the move's batch from the list's category to the picked one;
-    /// report `movePlanned`.
+    /// report `MovePlanned`.
     PlanMove,
     /// Run the planned batch on the taken galleries; a failure shows and
     /// the steps go on.
@@ -246,47 +255,10 @@ pub enum FavoritesEffect {
     RememberCategories,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FavoritesPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<FavoritesEffect>,
-}
-
-/// Runs one V1 request.
+/// The effects the caller runs for one action, in order.
 #[must_use]
-pub fn build_envelope(request: &FavoritesRequest) -> ApiEnvelope<FavoritesPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
-    }
-}
-
-/// Whether `request` carries only the facts its action reads.
-fn carries_only_its_facts(request: &FavoritesRequest) -> bool {
-    use FavoritesAction::{
-        DeletePlanned, FabShown, LocalSourceCreated, MovePlanned, MoveTapped, PagerShown,
-        QueryShown, SearchBarToggled, SheetShown,
-    };
-    let action = request.action;
-    let category_read = matches!(action, QueryShown | FabShown | PagerShown);
-    request.category.map_or(!category_read, |category| {
-        category_read
-            && (category == LOCAL || category == ALL || CLOUD_CATEGORIES.contains(&category))
-    }) && (matches!(action, QueryShown | LocalSourceCreated) || !request.keyed)
-        && (matches!(action, SheetShown | MoveTapped) || !request.signed_in)
-        && (action == SearchBarToggled || !request.expanded)
-        && (matches!(action, DeletePlanned | MovePlanned) || !request.refresh)
-}
-
-fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
-    use FavoritesAction as Action;
-    use FavoritesEffect::{
+pub fn plan(action: Action) -> Vec<Effect> {
+    use Effect::{
         ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, DropRepeatedGalleries,
         HideFab, JumpToOldest, ListCategories, ListCloud, ListLocal, LoadAllLocal, LoadCategory,
         LoadLocalMatches, OfferDelete, OfferDownload, OfferMove, OfferSelectAll, OpenRandomLocal,
@@ -294,13 +266,10 @@ fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
         RememberCategories, RememberCategory, ResetPosition, RunBatch, SearchCategory, SeekDate,
         ShowFab, TakeSelection,
     };
-    if request.version != API_VERSION || !carries_only_its_facts(request) {
-        return None;
-    }
-    let effects = match request.action {
-        Action::QueryShown => query_shown(request.category?, request.keyed),
-        Action::SheetShown if request.signed_in => vec![ListLocal, ListCloud, ListCategories],
-        Action::SheetShown => vec![ListLocal],
+    match action {
+        Action::QueryShown { category, keyed } => query_shown(category, keyed),
+        Action::SheetShown { signed_in: true } => vec![ListLocal, ListCloud, ListCategories],
+        Action::SheetShown { signed_in: false } => vec![ListLocal],
         Action::CategoryPicked => {
             vec![
                 LoadCategory,
@@ -311,9 +280,9 @@ fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
             ]
         }
         Action::SearchApplied => vec![SearchCategory, RefreshList],
-        Action::SearchBarToggled if request.expanded => vec![HideFab, ClearSelection],
-        Action::SearchBarToggled => vec![ShowFab],
-        Action::FabShown => fab_shown(request.category?),
+        Action::SearchBarToggled { expanded: true } => vec![HideFab, ClearSelection],
+        Action::SearchBarToggled { expanded: false } => vec![ShowFab],
+        Action::FabShown { category } => fab_shown(category),
         Action::ShuffleTapped => vec![OpenRandomLocal],
         Action::GoToTapped => vec![PickDate],
         Action::DateChosen => vec![SeekDate, RefreshList],
@@ -323,51 +292,52 @@ fn plan(request: &FavoritesRequest) -> Option<FavoritesPlan> {
         Action::DownloadTapped => vec![TakeSelection, DownloadSelection],
         Action::DeleteTapped => vec![TakeSelection, ConfirmDelete],
         Action::DeleteConfirmed => vec![PlanDelete],
-        Action::DeletePlanned | Action::MovePlanned if request.refresh => {
+        Action::DeletePlanned { refresh: true } | Action::MovePlanned { refresh: true } => {
             vec![RunBatch, RefreshList]
         }
-        Action::DeletePlanned => vec![RunBatch],
-        Action::MoveTapped if request.signed_in => {
+        Action::DeletePlanned { refresh: false } => vec![RunBatch],
+        Action::MoveTapped { signed_in: true } => {
             vec![ListLocal, ListCategories, PickDestination]
         }
-        Action::MoveTapped => vec![ListLocal, PickDestination],
+        Action::MoveTapped { signed_in: false } => vec![ListLocal, PickDestination],
         Action::DestinationPicked => vec![TakeSelection, PlanMove],
         // A move that changes nothing runs nothing.
-        Action::MovePlanned => Vec::new(),
-        Action::PagerShown if request.category? == LOCAL => vec![PageLocal],
-        Action::PagerShown => vec![PageCloud, DropRepeatedGalleries],
-        Action::LocalSourceCreated if request.keyed => vec![LoadLocalMatches],
-        Action::LocalSourceCreated => vec![LoadAllLocal],
+        Action::MovePlanned { refresh: false } => Vec::new(),
+        Action::PagerShown {
+            category: Category::Local,
+        } => vec![PageLocal],
+        Action::PagerShown { .. } => vec![PageCloud, DropRepeatedGalleries],
+        Action::LocalSourceCreated { keyed: true } => vec![LoadLocalMatches],
+        Action::LocalSourceCreated { keyed: false } => vec![LoadAllLocal],
         Action::CloudPageLoaded => vec![RememberCategories],
-    };
-    Some(FavoritesPlan { effects })
+    }
 }
 
 /// How a list in `category` shows its query, `keyed` or not.
-fn query_shown(category: i32, keyed: bool) -> Vec<FavoritesEffect> {
-    use FavoritesEffect::{
+fn query_shown(category: Category, keyed: bool) -> Vec<Effect> {
+    use Effect::{
         KeepPlaceOnRefresh, NameCategory, NameCloud, NameLocal, SearchLocally, ShowSearchBar,
         TitleName, TitleNameKeyword,
     };
     let title = if keyed { TitleNameKeyword } else { TitleName };
     match category {
-        LOCAL => vec![
+        Category::Local => vec![
             ShowSearchBar,
             NameLocal,
             title,
             SearchLocally,
             KeepPlaceOnRefresh,
         ],
-        ALL => vec![NameCloud, title],
-        _ => vec![NameCategory, title],
+        Category::All => vec![NameCloud, title],
+        Category::Cloud(_) => vec![NameCategory, title],
     }
 }
 
-/// The action buttons of a list in `category`, in the original's order.
-fn fab_shown(category: i32) -> Vec<FavoritesEffect> {
-    use FavoritesEffect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
+/// The action buttons of a list in `category`, in order.
+fn fab_shown(category: Category) -> Vec<Effect> {
+    use Effect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
     let mut effects = Vec::with_capacity(4);
-    if category == LOCAL {
+    if category == Category::Local {
         effects.push(OfferShuffle);
     }
     effects.extend([OfferGoTo, OfferRefresh, OfferLastPage]);

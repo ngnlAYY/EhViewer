@@ -1,34 +1,20 @@
 //! Gallery-rating API response parsing.
 //!
-//! Android retains API credentials, the gallery identifier/token, request rating
-//! conversion, HTTP/session state, and UI mutation. Rust receives only the response
-//! JSON and emits the two numeric fields already consumed by Android.
+//! The module takes only the response JSON and returns the two numeric fields;
+//! credentials, request conversion and HTTP stay with the caller.
 
-use ehviewer_domain::contracts::{ApiEnvelope, GalleryRating, RustError};
+use ehviewer_domain::contracts::GalleryRating;
+
 use serde_json::Value;
 
-use super::{legacy_f64, legacy_i64};
+use super::Error;
+use super::{lenient_f64, lenient_i64};
 
 const INVALID_RESPONSE: &str = "Gallery rating response is invalid";
 
-/// Current gallery-rating bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "galleryRate";
-
-/// Parses one gallery-rating API response into a versioned envelope.
-#[must_use]
-pub fn parse_envelope(input: &str) -> ApiEnvelope<GalleryRating> {
-    match parse(input) {
-        Ok(rating) => ApiEnvelope::ok(API_VERSION, MODULE, rating),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
 /// Parses the updated average rating and rating count.
 ///
-/// Compatibility follows the frozen Kotlin serializer: unknown fields are ignored,
+/// Unknown fields are ignored,
 /// duplicate fields use the final JSON value, and numeric strings are accepted.
 /// The average accepts any finite value representable as `f32`, while the count
 /// accepts the complete signed 32-bit range. No gallery-specific rating or count
@@ -36,20 +22,20 @@ pub fn parse_envelope(input: &str) -> ApiEnvelope<GalleryRating> {
 ///
 /// # Errors
 ///
-/// Returns a fixed [`RustError::Error`] for malformed JSON, a non-object root,
+/// Returns a fixed [`Error::Invalid`] for malformed JSON, a non-object root,
 /// missing/null/wrong fields, a non-finite `f32` conversion, or a count outside the
 /// signed 32-bit range. Response text is never included in the error.
-pub fn parse(input: &str) -> Result<GalleryRating, RustError> {
+pub fn parse(input: &str) -> Result<GalleryRating, Error> {
     let Ok(value) = serde_json::from_str::<Value>(input) else {
         return Err(invalid_response());
     };
     let Some(object) = value.as_object() else {
         return Err(invalid_response());
     };
-    let Some(rating) = object.get("rating_avg").and_then(legacy_f64) else {
+    let Some(rating) = object.get("rating_avg").and_then(lenient_f64) else {
         return Err(invalid_response());
     };
-    // The frozen Kotlin decoder intentionally narrows JSON numbers to `Float`.
+    // The rating is intentionally narrowed to `f32`.
     #[allow(clippy::cast_possible_truncation)]
     let rating = rating as f32;
     if !rating.is_finite() {
@@ -57,7 +43,7 @@ pub fn parse(input: &str) -> Result<GalleryRating, RustError> {
     }
     let Some(rating_count) = object
         .get("rating_cnt")
-        .and_then(legacy_i64)
+        .and_then(lenient_i64)
         .and_then(|count| i32::try_from(count).ok())
     else {
         return Err(invalid_response());
@@ -68,24 +54,18 @@ pub fn parse(input: &str) -> Result<GalleryRating, RustError> {
     })
 }
 
-fn invalid_response() -> RustError {
-    RustError::Error(INVALID_RESPONSE.to_owned())
+fn invalid_response() -> Error {
+    Error::Invalid(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{GalleryRating, RustError};
+    use crate::gallery::Error;
+    use ehviewer_domain::contracts::GalleryRating;
 
-    use super::{API_VERSION, INVALID_RESPONSE, MODULE, parse, parse_envelope};
-    use crate::test_support::to_hex;
+    use super::{INVALID_RESPONSE, parse};
 
     const RESPONSE: &str = include_str!("../../test_data/gallery_rate.json");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c656b67616c6c6572795261746567706179",
-        "6c6f6164a266726174696e67f944c06b726174696e67436f756e74188065657272",
-        "6f72f6",
-    );
-
     #[test]
     fn parses_the_offline_fixture_and_ignores_unknown_fields() {
         assert_eq!(
@@ -108,17 +88,17 @@ mod tests {
         ];
         for (source_rating, source_count, expected_bits) in cases {
             let input = format!(r#"{{"rating_avg":{source_rating},"rating_cnt":{source_count}}}"#);
-            let parsed = parse(&input).expect("legacy-compatible rating should parse");
+            let parsed = parse(&input).expect("rating should parse");
             assert_eq!(parsed.rating.to_bits(), expected_bits);
             assert_eq!(parsed.rating_count, source_count);
         }
     }
 
     #[test]
-    fn accepts_quoted_numeric_fields_like_the_legacy_kotlin_serializer() {
+    fn accepts_quoted_numeric_fields() {
         assert_eq!(
             parse(r#"{"rating_avg":"4.5","rating_cnt":"-7"}"#)
-                .expect("quoted legacy numeric fields should parse"),
+                .expect("quoted numeric fields should parse"),
             GalleryRating {
                 rating: 4.5,
                 rating_count: -7,
@@ -159,33 +139,8 @@ mod tests {
         ];
         for input in inputs {
             let error = parse(&input).expect_err("invalid gallery rating should fail");
-            assert_eq!(error, RustError::Error(INVALID_RESPONSE.to_owned()));
+            assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
             assert!(!error.to_string().contains(secret));
         }
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = parse_envelope(RESPONSE);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert_eq!(
-            envelope.payload,
-            Some(GalleryRating {
-                rating: 4.75,
-                rating_count: 128,
-            })
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            V1_GOLDEN_CBOR_HEX
-        );
-
-        let failure = parse_envelope("not JSON");
-        assert_eq!(failure.payload, None);
-        assert_eq!(
-            failure.error,
-            Some(RustError::Error(INVALID_RESPONSE.to_owned()))
-        );
     }
 }

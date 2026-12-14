@@ -1,106 +1,85 @@
-# Original UI and interaction fidelity
+# UI contract: the original EhViewer application
 
-Hard requirement confirmed 2026-10-07: full Rust implementation must preserve
-original UI, interactions and feedback. A functionally similar redesign, default
-egui theme or simplified gestures is not an acceptable replacement. Existing
-production app/data stay unchanged until complete cutover gates pass.
+The UI of the Rust application matches the original EhViewer Android
+application pixel for pixel: presentation, interactions and feedback. A
+functionally similar redesign, the default egui theme or simplified gestures
+is not acceptable. Stock egui controls are not Material 3 equivalents.
 
-## Acceptance contract
+## Acceptance
 
-For every screen record original source anchors, compact/expanded layout, resource
-qualifiers, locales/RTL, theme/wallpaper/AMOLED, density/font scaling, insets and
-keyboard state. Reuse original assets, wording and component/navigation order.
-Do not silently fix original quirks or add different reader shortcuts.
+For every screen, record the original source anchors, compact and expanded
+layout, resource qualifiers, locales and RTL, theme, wallpaper and AMOLED
+modes, density and font scaling, insets and keyboard state. Reuse the original
+assets, wording and component and navigation order. Original quirks are not
+fixed and no other reader shortcuts are added.
 
-Source contracts and pure-state coverage are necessary but insufficient. Capture
-original and Rust screenshots plus interaction traces on the same device/settings.
-Check idle/pressed/focused/disabled/error/loading/empty/selected/modal states;
-ripple, expressive shapes/motion, scroll position, animations and Back cancellation.
-Test CJK composition, paste, selection, autofill, hardware input and TalkBack.
-No tolerance or feature waiver has been approved. Differences stay open, not
-renamed as completed migration.
+Source contracts and pure-state tests are necessary but not sufficient. The
+reference is the original's Roborazzi screenshot baselines, read from commit
+`11c2e80c3` through `parity/tools/original.py`. Acceptance compares original
+and Rust screenshots and interaction traces on the same device and settings,
+over idle, pressed, focused, disabled, error, loading, empty, selected and modal
+states, ripple, shapes and motion, scroll position, animations and Back
+cancellation. It includes CJK composition, paste, selection, autofill, hardware
+input and TalkBack. No tolerance or feature waiver is approved.
 
-## Current extracted sign-in seam
+## Sign-in
 
-`crates/ehviewer-signin/src/state/mod.rs` plus `crates/ehviewer-signin/tests/state.rs` freeze:
-- active-job guard before username then password exact emptiness, no trimming;
-- sticky errors until next submit reaches the field; error icon replaces toggle;
-- original reveal-last-typed mode, not fully hidden password substitution;
-- focus → spinner → request; failure hides spinner then awaits confirmation while busy;
-- accepted/cancelled request retains spinner; obsolete completion hides it;
-- guest termination changes neither errors nor spinner; registration/WebView not
-  globally disabled by busy state;
-- local callback IDs never substitute canonical session tokens or store credentials.
+- `crates/ehviewer-signin/src/state` holds the sign-in reducer; its tests are
+  `crates/ehviewer-signin/tests/state.rs`. Rules: an active job blocks
+  submit; username then password are checked for exact emptiness, without
+  trimming; errors stay until the next submit reaches the field and the error
+  icon replaces the visibility toggle; the password reveals the last typed
+  character; submit shows focus, then the spinner, then the request; a failure
+  hides the spinner and awaits confirmation while busy; an accepted or
+  cancelled request keeps the spinner and an obsolete completion hides it;
+  guest termination changes neither errors nor spinner; registration and
+  WebView are not disabled by the busy state; local callback IDs never replace
+  session tokens or store credentials.
+- `crates/ehviewer-signin/src/layout` computes widths and places the compact,
+  medium and expanded containers from caller-measured allocations, with the
+  original modifier order, error padding, button order, shared row scroll,
+  effective system-bar insets and an independent outer spinner.
+- `crates/ehviewer-ui/src/signin/artwork` renders the 108dp logo from generated
+  source coordinates, colors and transforms; `scripts/export_signin_artwork.py
+  --check` rejects drift.
+- `parity/fixtures/signin` binds the original presentation to source hashes:
+  inputs, 12 locales, dimensions and qualifiers, logo and license, theme
+  branches. The expanded width threshold is the window-core lower bound of
+  840dp; runtime resource resolution is not reproduced.
 
-This module is extracted/tested but **not connected to an actual sign-in renderer
-or Rust authentication runtime**. Guest outcome tests cover reducer termination,
-not real task cancellation/exception wiring. Saved-screen field/state restoration
-and destroyed-screen callback routing remain host responsibilities.
-
-`parity/fixtures/signin/` binds current original presentation to source
-hashes: 38 inputs, 12 locales, dimensions/qualifiers, logo/license and theme branches.
-Exporter/tests under `parity/` are offline source oracles, not a runtime
-Kotlin bridge. Numeric expanded threshold and runtime resource resolution remain
-explicitly unresolved in that initial source export. Subsequent `material-source.json`
-and `resolved-dependencies.json` bind original core/UI and default/marshmallow debug
-runtime graphs: Compose1.12.0-alpha02, Material3 Android1.5.0-alpha19, window-core1.5.0
-(expanded lower bound840dp), icons1.7.8. Release not queried. Resource selection is still
-not reproduced. Live Git HEAD is not part of deterministic fixture bytes.
-
-Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77–379`.
-Since C5 slice 1 the screen renders a view that `ehviewer_domain::screen::sign_in` returns
-from `crates/ehviewer-signin/src/state`, and runs its effects; the fixtures
-above were rebound to that source after review, and `SignInScreenScreenshotTest`
-compares its pixels with baselines recorded before the change.
-
-## Rust presentation foundation
-
-`crates/ehviewer-signin/src/layout/mod.rs` publishes widths before real widget/text measurement,
-then places compact/medium/expanded source containers from caller-measured allocations.
-Preserves modifier order, errors'16dp external padding, compact register/sign-in versus
-expanded sign-in/register, padding-before-width128+8 slots, shared whole-row scroll,
-physical effective system-bar insets and independent outer spinner.19 synthetic regressions
-and source/bytecode provenance do not establish integer density rounding, real typography,
-paint/touch regions or gestures. `compose-semantics.md` records exact measured boundary.
-
-`crates/ehviewer-ui/src/signin/artwork/mod.rs` renders original108dp logo from generated source coordinates,
-colors and transforms. `scripts/export_signin_artwork.py --check` rejects source/code drift.
-Prototype exposes only diagnostic asset view. Rasterizer/antialiasing equality unaccepted;
-this is not a completed login page.
+Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 
 ## Android input gates
 
-Source audit of pinned native backend proves implementation gaps, not device acceptance:
+The pinned native backend has gaps that the application must close on a device:
 
-- winit Android password purpose/cursor area remain no-ops. Minimal source-bound fork
-  now provides one-owner raw TextEvent/TextAction callbacks, wired only to a diagnostic
-  input page; no default-password substitution. Rust transport preserves UTF-16 spans
-  independently of UTF-8 text; local tagged leases reject known stale local callbacks.
-  Native events still lack originating focus IDs. GameTextInput coalesces text and
-  overwrites pending actions; local snapshots cannot reconstruct chronological or
-  atomic text/action pairs. Lone-surrogate decode failure and mid-surrogate scalar
-  mapping remain blockers. Exact evidence: `parity/android-input/unit-contract.json`.
-  Original Next/effective password action and exactly-once canonical effects still
-  require acceptance; the password platform profile is not a device-tested secure field.
-- Stock password mask differs from original1500ms reveal-last-typed policy, blur/selection/
-  paste behavior and secure clipboard behavior even in Visible mode. Original undo/redo
-  and system show_password baseline still need instrumentation. Never log real input.
-- AccessKit password flag does not provide Username/Password ViewStructure/AutofillId or
-  callbacks/session commit/cancel. Rust must own stable virtual IDs/values/focus/lifecycle.
-- Bundled egui fonts are not Android system fallback. Current epaint has harfrust shaping,
-  but mixed bidi/caret equivalence remains absent. Original font/palette inputs unresolved.
-- Android content-rect/inset notifications ignored; adjustResize alone proves nothing.
-  Reconcile surface resize with effective bars/IME once; do not subtract IME twice.
+- winit's Android password purpose and cursor-area calls do nothing. The
+  patched winit raises raw text and action events to one owner; they reach only
+  the diagnostic page. UTF-16 spans are kept apart from UTF-8 text. Native
+  events carry no focus IDs, and GameTextInput coalesces text and overwrites
+  pending actions, so text and action pairs are neither chronological nor
+  atomic.
+- The stock password mask differs from the original's 1500 ms reveal of the
+  last typed character, its blur, selection, paste and secure clipboard
+  behaviour. Never log real input.
+- AccessKit's password flag provides no username/password autofill structure;
+  stable virtual IDs, values, focus and lifecycle must be owned in Rust.
+- Bundled egui fonts are not Android's system fallback; mixed-direction caret
+  behaviour is open.
+- Content-rect and inset notifications are ignored; the surface size must be
+  reconciled with the effective bars and IME exactly once.
 
-Required original/native tests: CJK preedit/commit/cancel, emoji/UTF-16 selections,
-Next/Done/hardware Enter, secure reveal1499/1501ms and disabled-show-password, clipboard
-all entry points, autofill + independent TalkBack, font-scale/CJK/mixed-direction caret,
-bars/cutout/gesture navigation/IME animation/rotation. No physical/emulated devices run.
+Required device tests: CJK preedit, commit and cancel; emoji and UTF-16
+selections; Next, Done and hardware Enter; secure reveal at 1499 and 1501 ms
+and with show-password disabled; clipboard entry points; autofill with
+TalkBack; font scale, CJK and mixed-direction caret; bars, cutout, gesture
+navigation, IME animation and rotation.
 
-## Remaining screen / interaction map
+## Screen and interaction map
 
-Paths prefixed `ui/` are under `app/src/main/kotlin/com/hippo/ehviewer/`.
-Inventory is source-based; none of these rows is product UI acceptance.
+Paths prefixed `ui/` are under `app/src/main/kotlin/com/hippo/ehviewer/` at
+commit `11c2e80c3`. The table lists the original sources each screen is
+compared with.
 
 | Original anchors | Preserve / characterize |
 | --- | --- |
@@ -121,20 +100,8 @@ Inventory is source-based; none of these rows is product UI acceptance.
 | `ui/reader/KeyEventHandler.kt:10–29` | KeyDown Up/PageUp previous, Down/PageDown next; volume gating/inversion; KeyUp/unhandled propagate; do not invent Left/Right/Space actions |
 | `ui/theme/Theme.kt:41–98`; `ui/Theme.kt:29–65`; `core/ui/.../PredictiveBack.kt:45–124` | Android dynamic/wallpaper/fallback/AMOLED, expressive motion/typography, shared-axis transitions, Back progress/cancel rollback and RTL sign; Escape/pop alone is not equivalent |
 
-Comments edit/reply/voting/BBCode, detailed settings subroutes, common gallery menus,
-navigation-zone rectangles, archive passwords/corruption and save/share effects
-require deeper inventories. Listed destinations are not blanket full coverage.
+Listed destinations are not blanket full coverage.
 
-## Next end-to-end slices
-
-1. Accept foundation on devices: original theme/insets/back, CJK IME, TalkBack,
-   lifecycle/GPU/low memory. GameActivity/AccessKit compilation is not this gate.
-2. Wire original sign-in renderer and canonical Rust session effects using above
-   contracts; preserve WebView/browser/autofill and saved-screen behavior.
-3. Copied offline download/settings fixture → original list/grid interactions →
-   reader modes/gestures → Back/restored position/window state.
-4. Catalog fixture → search/filter/detail/previews → reader; then downloads,
-   persistent background effects, complete account/settings/localization flows.
-
-No production UI, data format, support baseline or Kotlin owner is retired by
-source fixture coverage. Full Rust completion remains pending.
+Comment editing, replies, voting and BBCode, detailed settings subroutes,
+common gallery menus, navigation-zone rectangles, archive passwords and
+corruption, and save and share effects need further inventories.

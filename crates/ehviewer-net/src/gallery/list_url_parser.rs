@@ -1,15 +1,13 @@
-//! Gallery-list state interpretation from sanitized URL components.
+//! Gallery-list state interpretation from URL components.
 //!
-//! Android retains Ktor URL syntax parsing and the exact legacy host gate. It
-//! sends only the first two meaningful path segments plus the first decoded value
-//! of relevant query fields, so ignored path suffixes and unrelated parameters do
-//! not cross JNI. This module owns mode/category/toplist classification, numeric
-//! defaults, advanced-search flags, and the resulting platform-neutral builder
-//! state. Input values are never logged or copied into errors.
+//! The caller splits a gallery URL into at most the first two meaningful path
+//! segments plus the first decoded value of each relevant query field. This
+//! module owns mode/category/toplist classification, numeric defaults,
+//! advanced-search flags, and the resulting list-builder state. Input values are
+//! never logged or copied into errors.
 
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
+use super::Error;
 use ehviewer_domain::gallery_rules::{CATEGORY_UNKNOWN, category_from_alias, invert_category};
-use serde::{Deserialize, Serialize};
 
 const MODE_NORMAL: i32 = 0;
 const MODE_UPLOADER: i32 = 1;
@@ -23,15 +21,8 @@ const ADVANCED_SEARCH_SFL: i32 = 4;
 const ADVANCED_SEARCH_SFU: i32 = 8;
 const ADVANCED_SEARCH_SFT: i32 = 16;
 
-/// Current sanitized gallery-list URL parser protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android parser adapter.
-pub const MODULE: &str = "galleryListUrlParser";
-
-/// First decoded values of the URL query fields consumed by the legacy parser.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// First decoded values of the URL query fields consumed by the parser.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryListUrlParameters {
     /// `f_shash`; presence, including an empty value, selects image-search mode at the root.
     pub image_hash: Option<String>,
@@ -43,7 +34,7 @@ pub struct GalleryListUrlParameters {
     pub seek: Option<String>,
     /// `range` text parsed as a signed 32-bit integer, defaulting to zero.
     pub range: Option<String>,
-    /// `f_cats` remote exclusion mask, inverted into the Android category mask.
+    /// `f_cats` remote exclusion mask, inverted into the category mask.
     pub excluded_categories: Option<String>,
     /// `f_search` raw search expression.
     pub search: Option<String>,
@@ -71,31 +62,19 @@ pub struct GalleryListUrlParameters {
     pub toplist_page: Option<String>,
 }
 
-/// Sanitized output of Android's URL syntax and exact-host preflight.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// URL components relevant to gallery-list state.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryListUrlSnapshot {
-    /// At most the first two meaningful, once-decoded Ktor path segments.
+    /// At most the first two meaningful, once-decoded path segments.
     pub segments: Vec<String>,
     /// First decoded values for only the query fields relevant to Gallery List state.
     pub parameters: GalleryListUrlParameters,
 }
 
-/// Versioned request consumed by the sanitized Gallery List URL parser.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GalleryListUrlParseRequest {
-    /// Protocol version; callers must use [`API_VERSION`].
-    pub version: u8,
-    /// URL facts already restricted by Android's syntax and exact-host gate.
-    pub snapshot: GalleryListUrlSnapshot,
-}
-
-/// Complete platform-neutral state of the existing Kotlin `ListUrlBuilder`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Complete list-builder state described by a gallery URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryListUrlState {
-    /// Legacy integer mode discriminant.
+    /// Integer mode discriminant.
     pub mode: i32,
     /// Previous-page cursor.
     pub previous: Option<String>,
@@ -105,7 +84,7 @@ pub struct GalleryListUrlState {
     pub seek: Option<String>,
     /// Parsed range, defaulting to zero.
     pub range: i32,
-    /// Android category mask, or `-1` when absent/invalid.
+    /// Category mask, or `-1` when absent/invalid.
     pub category: i32,
     /// Search, uploader, tag, or toplist value.
     pub keyword: Option<String>,
@@ -123,42 +102,18 @@ pub struct GalleryListUrlState {
     pub page_to: i32,
 }
 
-/// V1 parse payload; `state` is absent when the legacy parser would reject the URL shape.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GalleryListUrlParsePlan {
-    /// Parsed builder state, or `None` for an unsupported path/toplist/category.
-    pub state: Option<GalleryListUrlState>,
-}
-
-/// Parses one sanitized snapshot into a versioned success/error envelope.
-#[must_use]
-pub fn parse_envelope(
-    request: &GalleryListUrlParseRequest,
-) -> ApiEnvelope<GalleryListUrlParsePlan> {
-    if request.version != API_VERSION {
-        return ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("unsupported gallery-list URL parser protocol version".to_owned()),
-        );
-    }
-    match parse(&request.snapshot) {
-        Ok(state) => ApiEnvelope::ok(API_VERSION, MODULE, GalleryListUrlParsePlan { state }),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
-/// Interprets sanitized Ktor URL components as legacy Gallery List builder state.
+/// Interprets URL components as gallery-list builder state.
+///
+/// Returns `None` when the path, toplist or category is unsupported.
 ///
 /// # Errors
 ///
-/// Returns [`RustError::Error`] for a forged snapshot with more than two segments
+/// Returns [`Error::Invalid`] for a snapshot with more than two segments
 /// or an invalid second-stage percent escape in an uploader/tag value. Error text
 /// never includes the path or query value.
-pub fn parse(snapshot: &GalleryListUrlSnapshot) -> Result<Option<GalleryListUrlState>, RustError> {
+pub fn parse(snapshot: &GalleryListUrlSnapshot) -> Result<Option<GalleryListUrlState>, Error> {
     if snapshot.segments.len() > 2 {
-        return Err(RustError::Error(
+        return Err(Error::Invalid(
             "gallery-list URL snapshot has too many path segments".to_owned(),
         ));
     }
@@ -270,7 +225,7 @@ fn parse_toplist(parameters: &GalleryListUrlParameters) -> Option<GalleryListUrl
     })
 }
 
-fn decode_query_component(value: &str) -> Result<String, RustError> {
+fn decode_query_component(value: &str) -> Result<String, Error> {
     let mut decoded = String::with_capacity(value.len());
     let mut index = 0;
     while index < value.len() {
@@ -308,8 +263,8 @@ fn decode_query_component(value: &str) -> Result<String, RustError> {
     Ok(decoded)
 }
 
-fn invalid_path_value<T>() -> Result<T, RustError> {
-    Err(RustError::Error(
+fn invalid_path_value<T>() -> Result<T, Error> {
+    Err(Error::Invalid(
         "invalid encoded gallery-list path value".to_owned(),
     ))
 }
@@ -331,15 +286,8 @@ fn parse_i32(value: Option<&str>, default: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
-    use ehviewer_domain::contracts::RustError;
-    use serde_json::json;
-
-    use super::{
-        API_VERSION, GalleryListUrlParameters, GalleryListUrlParsePlan, GalleryListUrlParseRequest,
-        GalleryListUrlSnapshot, GalleryListUrlState, MODULE, parse, parse_envelope,
-    };
+    use super::{GalleryListUrlParameters, GalleryListUrlSnapshot, GalleryListUrlState, parse};
+    use crate::gallery::Error;
 
     #[test]
     fn parses_root_image_search_and_complete_advanced_parameters() {
@@ -434,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_named_paths_with_the_legacy_second_decode() {
+    fn parses_named_paths_with_the_second_decode() {
         let mut snapshot = snapshot();
         snapshot.segments = vec!["uploader".to_owned(), "alice+%2520%E6%97%A5".to_owned()];
         snapshot.parameters.search = Some("ignored replacement".to_owned());
@@ -453,7 +401,7 @@ mod tests {
 
         snapshot.segments = vec!["tag".to_owned(), "%FF".to_owned()];
         let state = parse(&snapshot)
-            .expect("invalid UTF-8 bytes use Ktor replacement semantics")
+            .expect("invalid UTF-8 bytes are replaced")
             .expect("tag should be supported");
         assert_eq!(state.keyword.as_deref(), Some("�"));
 
@@ -465,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_legacy_toplists_and_category_aliases() {
+    fn accepts_only_supported_toplists_and_category_aliases() {
         for toplist in ["11", "12", "13", "15"] {
             let mut snapshot = snapshot();
             snapshot.segments = vec!["toplist.php".to_owned()];
@@ -532,7 +480,7 @@ mod tests {
         ];
         assert_eq!(
             parse(&snapshot),
-            Err(RustError::Error(
+            Err(Error::Invalid(
                 "gallery-list URL snapshot has too many path segments".to_owned()
             ))
         );
@@ -541,7 +489,7 @@ mod tests {
             snapshot.segments = vec!["tag".to_owned(), invalid.to_owned()];
             assert_eq!(
                 parse(&snapshot),
-                Err(RustError::Error(
+                Err(Error::Invalid(
                     "invalid encoded gallery-list path value".to_owned()
                 ))
             );
@@ -549,96 +497,38 @@ mod tests {
     }
 
     #[test]
-    fn request_and_response_have_stable_json_and_cbor_contracts() {
-        let request = GalleryListUrlParseRequest {
-            version: API_VERSION,
-            snapshot: GalleryListUrlSnapshot {
-                segments: vec!["tag".to_owned(), "artist%3Aalice".to_owned()],
-                parameters: parameters(),
-            },
+    fn tag_path_decodes_the_keyword_into_state() {
+        let snapshot = GalleryListUrlSnapshot {
+            segments: vec!["tag".to_owned(), "artist%3Aalice".to_owned()],
+            parameters: parameters(),
         };
         assert_eq!(
-            serde_json::to_value(&request).expect("request JSON should encode"),
-            json!({
-                "version": 1,
-                "snapshot": {
-                    "segments": ["tag", "artist%3Aalice"],
-                    "parameters": {
-                        "imageHash": null,
-                        "previous": null,
-                        "next": null,
-                        "seek": null,
-                        "range": null,
-                        "excludedCategories": null,
-                        "search": null,
-                        "advancedSearch": null,
-                        "searchName": null,
-                        "searchTags": null,
-                        "searchDescription": null,
-                        "searchTorrentFilenames": null,
-                        "searchLowPowerTags": null,
-                        "minimumRating": null,
-                        "pageFrom": null,
-                        "pageTo": null,
-                        "toplist": null,
-                        "toplistPage": null,
-                    }
-                }
-            })
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&request).expect("V1 request should encode")),
-            "a26776657273696f6e0168736e617073686f74a2687365676d656e747382637461676e617274697374253341616c6963656a706172616d6574657273b269696d61676548617368f66870726576696f7573f6646e657874f6647365656bf66572616e6765f6726578636c7564656443617465676f72696573f666736561726368f66e616476616e636564536561726368f66a7365617263684e616d65f66a73656172636854616773f6717365617263684465736372697074696f6ef676736561726368546f7272656e7446696c656e616d6573f6727365617263684c6f77506f77657254616773f66d6d696e696d756d526174696e67f6687061676546726f6df66670616765546ff667746f706c697374f66b746f706c69737450616765f6"
-        );
-
-        let envelope = parse_envelope(&request);
-        assert_eq!(
-            envelope.payload,
-            Some(GalleryListUrlParsePlan {
-                state: Some(GalleryListUrlState {
-                    mode: 2,
-                    previous: None,
-                    next: None,
-                    seek: None,
-                    range: 0,
-                    category: -1,
-                    keyword: Some("artist:alice".to_owned()),
-                    image_hash: None,
-                    language: -1,
-                    advanced_search: -1,
-                    minimum_rating: -1,
-                    page_from: -1,
-                    page_to: -1,
-                })
-            })
-        );
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            "a46776657273696f6e01666d6f64756c657467616c6c6572794c69737455726c506172736572677061796c6f6164a1657374617465ad646d6f6465026870726576696f7573f6646e657874f6647365656bf66572616e6765006863617465676f727920676b6579776f72646c6172746973743a616c69636569696d61676548617368f6686c616e6775616765206e616476616e636564536561726368206d6d696e696d756d526174696e6720687061676546726f6d206670616765546f20656572726f72f6"
+            parse(&snapshot),
+            Ok(Some(GalleryListUrlState {
+                mode: 2,
+                previous: None,
+                next: None,
+                seek: None,
+                range: 0,
+                category: -1,
+                keyword: Some("artist:alice".to_owned()),
+                image_hash: None,
+                language: -1,
+                advanced_search: -1,
+                minimum_rating: -1,
+                page_from: -1,
+                page_to: -1,
+            }))
         );
     }
 
     #[test]
-    fn envelope_contains_version_and_sanitized_errors() {
-        let mut request = GalleryListUrlParseRequest {
-            version: 2,
-            snapshot: snapshot(),
-        };
-        let envelope = parse_envelope(&request);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
+    fn invalid_path_escapes_return_a_sanitized_error() {
+        let mut snapshot = snapshot();
+        snapshot.segments = vec!["tag".to_owned(), "%GG".to_owned()];
         assert_eq!(
-            envelope.error,
-            Some(RustError::Error(
-                "unsupported gallery-list URL parser protocol version".to_owned()
-            ))
-        );
-
-        request.version = API_VERSION;
-        request.snapshot.segments = vec!["tag".to_owned(), "%GG".to_owned()];
-        assert_eq!(
-            parse_envelope(&request).error,
-            Some(RustError::Error(
+            parse(&snapshot),
+            Err(Error::Invalid(
                 "invalid encoded gallery-list path value".to_owned()
             ))
         );
@@ -672,13 +562,5 @@ mod tests {
             toplist: None,
             toplist_page: None,
         }
-    }
-
-    fn to_hex(bytes: &[u8]) -> String {
-        let mut hex = String::with_capacity(bytes.len() * 2);
-        for byte in bytes {
-            write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        hex
     }
 }

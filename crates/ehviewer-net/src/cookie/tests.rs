@@ -57,7 +57,7 @@ fn a_new_cookie_has_ktor_defaults() {
 }
 
 #[test]
-fn errors_name_the_jvm_exception() {
+fn errors_name_the_exception_class() {
     for (kind, class) in [
         (CookieErrorKind::IllegalArgument, "IllegalArgumentException"),
         (CookieErrorKind::NoSuchElement, "NoSuchElementException"),

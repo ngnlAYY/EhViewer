@@ -1,24 +1,25 @@
 # ehviewer-net
 
-What the site looks like from the client: URL shapes, request building, HTML
-and JSON parsing, cookies and the HTTP decisions around an exchange. Parsers
-take bytes or text, so everything runs on the host against offline fixtures.
-Depends on `ehviewer-domain` for its output contracts.
+What the site looks like from the client: URL shapes, request plans, HTML and
+JSON parsing, cookies and the HTTP decisions around an exchange. Parsers take
+bytes or text, so everything runs on the host against offline fixtures.
+Depends on `ehviewer-domain` for the page types it produces.
 
 ## Modules
 
 - `gallery`, `home`, `news`, `torrent`, `user_config`, `tag_translation`,
-  `reader`, `updater`: page and API parsers and their request shapes.
-- `auth`: sign-in requests and their answers, without credentials leaving
-  the caller.
-- `cookie`: the cookie jar rules, replayed against a Ktor oracle corpus
-  (`parity/ktor-cookies`).
-- `exchange`, `engine_decision`, `http_defaults`, `cache_keys`: what to
-  send, which engine runs it, and how answers are cached.
+  `reader`, `updater`: page and API parsers and their request shapes. Parsers
+  return the domain page type or an [`Error`].
+- `auth`: sign-in and profile response parsing; credentials never enter it.
+- `cookie`: Ktor's cookie codec and the cookie-store steps, replayed against
+  the oracle corpus `test_data/ktor_cookies.tsv` (`parity/ktor-cookies`).
+- `exchange`, `engine_decision`, `http_defaults`, `cache_keys`: the request
+  plan of each exchange, the decisions made on its response, the default
+  headers and timeouts, and the image and thumbnail cache keys.
 - Private: `html`, `text` (parsing helpers), `test_support`.
 
-## Evidence and gates
+## Checks
 
-Fixtures are real pages recorded offline in `test_data/`; tests never reach
-the network. Each owner has an independent 95% line and function gate in
-`scripts/check_*_coverage.py`.
+Fixtures are pages recorded offline in `test_data/`; tests never reach the
+network. The coverage gate requires 95% line and function coverage per owner
+file.

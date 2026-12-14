@@ -1,18 +1,15 @@
-//! Room's `LimitOffsetPagingSource` for the lazy gallery lists.
+//! Limit/offset paging sources for the lazy gallery lists.
 //!
-//! `HistoryDao.joinListLazy()`, `joinListLazy(title)` and the `LocalFavoritesDao`
-//! pair return room-paging 2.8.4 `LimitOffsetPagingSource`s over verbatim SQL.
-//! This ports `RoomPagingUtil` (`getLimit`, `getOffset`, `queryDatabase`,
-//! `queryItemCount`, `getClippedRefreshKey`) and the `CommonLimitOffsetImpl`
-//! split: the first load counts and reads in one deferred read transaction, and
-//! later loads reuse the count the caller kept. `Int` arithmetic wraps like the
-//! JVM and `SQLite` applies `LIMIT`/`OFFSET` (a negative limit is unbounded, a
-//! negative offset is zero). The room-paging lane proves every case against the
-//! pinned jars.
+//! The history and local favorites lists, with and without a `GALLERIES_FTS MATCH`
+//! title, page over verbatim SQL with room-paging's limit/offset arithmetic
+//! (`getLimit`, `getOffset`, the item count and the clipped refresh key): the
+//! first load counts and reads in one deferred read transaction, and later loads
+//! reuse the count the caller kept. `i32` arithmetic wraps and `SQLite` applies
+//! `LIMIT`/`OFFSET` (a negative limit is unbounded, a negative offset is zero).
+//! the `parity/room-paging` lane checks every case against the pinned jars.
 //!
-//! Room also answers `LoadResult.Invalid` once its `InvalidationTracker` saw a
-//! write to the source tables. Copies are read-only, so that belongs to change
-//! notifications: a caller that writes must start a new initial load. Errors and
+//! Invalidating a source after a write belongs to change notifications
+//! (`invalidation`): a caller that writes must start a new initial load. Errors and
 //! `Debug` never carry stored values or the search text.
 
 use crate::{
@@ -26,7 +23,7 @@ use std::fmt;
 
 const HISTORY: &str =
     "SELECT GALLERIES.* FROM HISTORY JOIN GALLERIES USING(GID) ORDER BY TIME DESC";
-/// `trimMargin()` of the DAO's multi-line `@Query`, newline and indent included.
+/// The title query keeps the newline and indent of its multi-line source.
 const HISTORY_TITLE: &str = "SELECT GALLERIES.* FROM HISTORY JOIN GALLERIES USING(GID)
         JOIN GALLERIES_FTS ON GALLERIES.rowid = docid WHERE GALLERIES_FTS MATCH ? ORDER BY TIME DESC";
 const LOCAL_FAVORITES: &str =
@@ -37,9 +34,9 @@ const LOCAL_FAVORITES_TITLE: &str = "SELECT GALLERIES.* FROM LOCAL_FAVORITES JOI
 /// A lazy gallery list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GalleryList {
-    /// `HistoryDao.joinListLazy`: viewed galleries, newest first.
+    /// Viewed galleries, newest first.
     History,
-    /// `LocalFavoritesDao.joinListLazy`: local favorites, newest first.
+    /// Local favorites, newest first.
     LocalFavorites,
 }
 
@@ -55,24 +52,24 @@ impl GalleryList {
     }
 }
 
-/// `PagingSource.LoadParams<Int>`; the placeholder flag never reaches Room.
+/// The parameters of one load.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Load {
-    /// `LoadParams.Refresh`; Room reads a missing key as 0.
+    /// The initial load; a missing key reads as 0.
     Refresh {
         /// `key`.
         key: Option<i32>,
         /// `loadSize`.
         load_size: i32,
     },
-    /// `LoadParams.Prepend`.
+    /// A load before the key.
     Prepend {
         /// `key`.
         key: i32,
         /// `loadSize`.
         load_size: i32,
     },
-    /// `LoadParams.Append`.
+    /// A load after the key.
     Append {
         /// `key`.
         key: i32,
@@ -81,16 +78,16 @@ pub enum Load {
     },
 }
 
-/// `PagingSource.LoadResult.Page<Int, T>`.
+/// One loaded page.
 #[derive(Clone, PartialEq)]
 pub struct Page<T> {
-    /// `data`, in query order.
+    /// The rows, in query order.
     pub data: Vec<T>,
-    /// `prevKey`.
+    /// The key of the previous page, if any.
     pub prev_key: Option<i32>,
-    /// `nextKey`.
+    /// The key of the next page, if any.
     pub next_key: Option<i32>,
-    /// `itemsBefore`: the offset; `i32::MIN` is Paging's `COUNT_UNDEFINED`.
+    /// The offset; `i32::MIN` means undefined.
     pub items_before: i32,
     /// `itemsAfter`.
     pub items_after: i32,
@@ -120,10 +117,9 @@ pub struct InitialPage<T> {
 /// Redacted paging failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// The store, the query or a row failed like any DAO read.
+    /// The store, the query or a row failed like any read.
     Read(query::Error),
-    /// `LoadResult.Page` rejects a negative `itemsBefore` and Room's `load` turns
-    /// that into `LoadResult.Error`; only negative keys reach it.
+    /// A negative `itemsBefore` is rejected; only negative keys reach it.
     NegativeItemsBefore,
 }
 
@@ -144,7 +140,7 @@ impl From<query::Error> for Error {
     }
 }
 
-/// `getLimit` and `getOffset` for `key = params.key ?: 0`.
+/// The limit and offset for `key` (`0` when absent).
 fn window(load: Load, item_count: i32) -> (i32, i32) {
     match load {
         Load::Prepend { key, load_size } => (
@@ -164,14 +160,14 @@ fn window(load: Load, item_count: i32) -> (i32, i32) {
     }
 }
 
-/// `queryItemCount`: `if (step()) getInt(0) else 0`.
+/// The row count of the source: the first column of the first row, else 0.
 fn count(connection: &Connection, source: &str, params: impl Params) -> Result<i32, Error> {
     let sql = format!("SELECT COUNT(*) FROM ( {source} )");
     let count = query::single(connection, &sql, params, |row| room_values::int(row, 0))?;
     Ok(count.unwrap_or_default())
 }
 
-/// `queryDatabase` with the generated `convertRows` reading each row through `map`.
+/// Reads one page, mapping each row through `map`.
 fn page<T>(
     connection: &Connection,
     source: &str,
@@ -183,7 +179,7 @@ fn page<T>(
     let (limit, offset) = window(load, item_count);
     let sql = format!("SELECT * FROM ( {source} ) LIMIT {limit} OFFSET {offset}");
     let data = query::collect(connection, &sql, params, map)?;
-    // A JVM list never holds more than `Int.MAX_VALUE` rows.
+    // A list never holds more than `i32::MAX` rows.
     let size = i32::try_from(data.len()).unwrap_or(i32::MAX);
     let next_position = offset.wrapping_add(size);
     if offset < 0 && offset != i32::MIN {
@@ -199,7 +195,7 @@ fn page<T>(
     })
 }
 
-/// The first load of `list` (`CommonLimitOffsetImpl.initialLoad`): count and page
+/// The first load of `list`: count and page
 /// in one deferred read transaction.
 ///
 /// `title` is the whole `GALLERIES_FTS MATCH` argument the caller built, parsed
@@ -232,7 +228,7 @@ pub fn initial_load(
     Ok(InitialPage { item_count, page })
 }
 
-/// A later load of `list` (`CommonLimitOffsetImpl.nonInitialLoad`) with the
+/// A later load of `list` with the
 /// `item_count` of its initial load.
 ///
 /// # Errors
@@ -257,7 +253,7 @@ pub fn non_initial_load(
     )
 }
 
-/// `LimitOffsetPagingSource.getRefreshKey` (`getClippedRefreshKey`): start
+/// The refresh key: start
 /// half an initial load before the anchor, never before 0.
 #[must_use]
 pub fn refresh_key(anchor_position: Option<i32>, initial_load_size: i32) -> Option<i32> {

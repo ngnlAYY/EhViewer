@@ -123,8 +123,8 @@ impl PreferencesFile {
         self.cache.as_ref()
     }
 
-    /// `InitDataStore` with `SharedPreferencesMigration` for all keys, starting
-    /// from `current`, what [`Self::read`] returned: appends each legacy entry
+    /// Initialization from imported entries, starting from `current`, what
+    /// [`Self::read`] returned: appends each imported entry
     /// whose key `current` lacks, in the given order, and writes the result
     /// without caching it unless it equals `current`. Then the result is cached
     /// as initialization ends. A failure leaves nothing cached, since
@@ -135,10 +135,10 @@ impl PreferencesFile {
     pub fn initialize(
         &mut self,
         current: &Preferences,
-        legacy: impl IntoIterator<Item = (String, Value)>,
+        imported: impl IntoIterator<Item = (String, Value)>,
     ) -> Result<bool, Error> {
         let mut next = current.clone();
-        for (key, value) in legacy {
+        for (key, value) in imported {
             if current.get(&key).is_none() {
                 next.set(key, value);
             }

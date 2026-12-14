@@ -1,19 +1,8 @@
 use super::*;
 
-mod legacy;
-
-fn request() -> StorageRequest {
-    StorageRequest {
-        version: 1,
-        modified: vec![],
-        max_items: 0,
-    }
-}
-
 #[test]
 fn retention_is_stable_signed_and_never_subtracts_overflowing_timestamps() {
-    let mut req = request();
-    req.modified = vec![i64::MIN, 10, i64::MAX, 10, -1, 0];
+    let modified = vec![i64::MIN, 10, i64::MAX, 10, -1, 0];
     for (limit, expected) in [
         (2, vec![3, 5, 4, 0]),
         (0, vec![2, 1, 3, 5, 4, 0]),
@@ -21,33 +10,24 @@ fn retention_is_stable_signed_and_never_subtracts_overflowing_timestamps() {
         (6, vec![]),
         (i32::MAX, vec![]),
     ] {
-        req.max_items = limit;
-        assert_eq!(plan(&req).unwrap().indices, expected);
+        assert_eq!(plan(&modified, limit), expected);
     }
-    req.modified.clear();
-    assert!(plan(&req).unwrap().indices.is_empty());
+    assert!(plan(&[], 0).is_empty());
 }
 
 #[test]
-fn wire_roundtrips_and_empty_requests_are_valid() {
-    let req = request();
-    let encoded = serde_cbor::to_vec(&req).unwrap();
-    let decoded: StorageRequest = serde_cbor::from_slice(&encoded).unwrap();
-    let envelope = build_envelope(&decoded);
-    assert!(envelope.is_ok());
-    let encoded = serde_cbor::to_vec(&envelope).unwrap();
-    assert_eq!(
-        serde_cbor::from_slice::<ApiEnvelope<StoragePlan>>(&encoded).unwrap(),
-        envelope
-    );
+fn extreme_timestamps_with_duplicates_keep_file_order() {
+    assert_eq!(plan(&[i64::MIN, 10, i64::MAX, 10, 0], 2), vec![3, 4, 0]);
 }
 
 #[test]
-fn version_and_resource_ceilings_are_enforced() {
-    let mut bad = request();
-    bad.version = 2;
-    assert!(build_envelope(&bad).error.is_some());
-    let mut bad = request();
-    bad.modified = vec![0; MAX_ITEMS + 1];
-    assert!(plan(&bad).is_err());
+fn recorded_retention_cases_match() {
+    for (case, line) in include_str!("retention_cases.jsonl").lines().enumerate() {
+        let value: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(value["operation"], "cleanup", "case {case}");
+        let expected: Vec<usize> = serde_json::from_value(value["expected"].clone()).unwrap();
+        let modified: Vec<i64> = serde_json::from_value(value["modified"].clone()).unwrap();
+        let max_items: i32 = serde_json::from_value(value["maxItems"].clone()).unwrap();
+        assert_eq!(plan(&modified, max_items), expected, "case {case}");
+    }
 }

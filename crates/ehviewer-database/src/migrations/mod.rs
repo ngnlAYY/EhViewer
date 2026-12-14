@@ -1,13 +1,11 @@
-//! Room 2.8.4 migrations of the original databases, as data, and Room's path
-//! search.
+//! The registered migrations of the databases, as data, and the migration path search.
 //!
-//! [`migrations`] lists every registered migration: the KSP-generated
-//! auto-migrations (`*_AutoMigration_*_Impl.migrate`, with their
-//! `AutoMigrationSpec.onPostMigrate` bodies expanded where the generated code
-//! calls them) and the manual `Schema17to18` that `EhDB` registers with
-//! `addMigrations`. [`path`] is `MigrationContainer.findMigrationPath`.
-//! `parity/room-migrations` extracts the data and binds it to its
-//! sources. Nothing here runs SQL.
+//! [`migrations`] lists every registered migration: the schema-version
+//! auto-migrations, with their post-migration statements expanded where a
+//! migration runs them, and the manual `Schema17to18`. [`path`] finds the
+//! migration path from a stored version to the current one, following the rules
+//! Room applies when it opens a database. The `parity/room-migrations` lane
+//! generates the data and `--check` rejects drift. Nothing here runs SQL.
 
 use crate::schema::Database;
 use std::fmt;
@@ -16,20 +14,20 @@ mod data;
 
 /// One statement of a migration, in order.
 pub enum Step {
-    /// `execSQL`.
+    /// A SQL statement.
     Sql(&'static str),
-    /// `DBUtil.foreignKeyCheck` of one table: `PRAGMA foreign_key_check`, failing
+    /// `PRAGMA foreign_key_check` of one table, failing
     /// on any row.
     ForeignKeyCheck(&'static str),
 }
 
 /// One registered migration.
 pub struct Migration {
-    /// `startVersion`.
+    /// The version the migration starts from.
     pub from: u32,
-    /// `endVersion`.
+    /// The version the migration ends at.
     pub to: u32,
-    /// `migrate`, in order.
+    /// The statements, in order.
     pub steps: &'static [Step],
 }
 
@@ -55,7 +53,7 @@ pub fn migrations(database: Database) -> &'static [Migration] {
     }
 }
 
-/// `MigrationContainer.findMigrationPath(from, to)`: from each version, the
+/// The path from `from` to `to`: from each version, the
 /// migration reaching furthest without passing `to` (upgrades take the highest
 /// end version, downgrades the lowest). Empty when `from == to`; `None` when
 /// some version has no such migration.

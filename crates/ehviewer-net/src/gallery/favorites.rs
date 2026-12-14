@@ -1,57 +1,42 @@
 //! Remote Favorites-page response parsing.
 //!
-//! This module owns only the category panel and Gallery List HTML grammar. Android
-//! retains HTTP, cookies, local favorites, paging state, database enrichment, and
-//! every favorite mutation. The same response parser may consume a completed batch
-//! mutation response, but it never executes or replays that mutation.
+//! This module owns the category panel and Gallery List HTML grammar. HTTP,
+//! cookies, local favorites and paging state stay with the caller. The same
+//! parser reads a completed batch mutation response without replaying it.
 
-use ehviewer_domain::contracts::{ApiEnvelope, GalleryFavoritesPage, RustError};
+use ehviewer_domain::contracts::GalleryFavoritesPage;
+
 use tl::{Parser, ParserOptions, VDom};
 
+use super::Error;
 use super::list;
 use crate::text::unescape;
 
 const INVALID_RESPONSE: &str = "Gallery favorites response is invalid";
 
-/// Current Gallery Favorites bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "galleryFavorites";
-
-/// Parses one remote Favorites response into a versioned envelope.
-#[must_use]
-pub fn parse_envelope(html: &str) -> ApiEnvelope<GalleryFavoritesPage> {
-    match parse(html) {
-        Ok(result) => ApiEnvelope::ok(API_VERSION, MODULE, result),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
-
 /// Parses category names/counts and the shared Gallery List page.
 ///
-/// Compatibility preserves the frozen root parser's unusual category behavior:
-/// `.fp` rows are filtered in source order, ordinal 10 is always skipped, names
+/// Category rows follow the site's unusual layout: `.fp` rows are filtered in source order, ordinal 10 is always skipped, names
 /// are XML-unescaped then trimmed, counts use strict signed-`i32` parsing, and the
 /// filtered result must contain exactly ten pairs. Missing direct children are
-/// treated as an invalid response instead of repeating the legacy indexing panic.
+/// treated as an invalid response.
 ///
 /// # Errors
 ///
-/// Returns a fixed [`RustError::Error`] when the HTML or category panel is invalid.
-/// Non-HTML responses and Gallery List states preserve the existing typed errors
+/// Returns a fixed [`Error::Invalid`] when the HTML or category panel is invalid.
+/// Non-HTML responses and Gallery List states preserve the typed errors
 /// from [`list::parse`]. Source HTML is never copied into the fixed category error.
-pub fn parse(html: &str) -> Result<GalleryFavoritesPage, RustError> {
+pub fn parse(html: &str) -> Result<GalleryFavoritesPage, Error> {
     let Ok(dom) = tl::parse(html, ParserOptions::default()) else {
         return Err(invalid_response());
     };
     if dom.version().is_none() {
-        return Err(RustError::IpBanned(html.to_owned()));
+        return Err(Error::IpBanned(html.to_owned()));
     }
     parse_dom(&dom, dom.parser())
 }
 
-fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryFavoritesPage, RustError> {
+fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryFavoritesPage, Error> {
     let pairs = dom
         .get_elements_by_class_name("fp")
         .enumerate()
@@ -84,39 +69,18 @@ fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryFavoritesPage
     })
 }
 
-fn invalid_response() -> RustError {
-    RustError::Error(INVALID_RESPONSE.to_owned())
+fn invalid_response() -> Error {
+    Error::Invalid(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{GalleryFavoritesPage, RustError};
+    use crate::gallery::Error;
 
-    use super::{API_VERSION, INVALID_RESPONSE, MODULE, parse, parse_envelope};
-    use crate::test_support::to_hex;
+    use super::{INVALID_RESPONSE, parse};
 
     const RESPONSE: &str = include_str!("../../test_data/gallery_favorites.html");
     const LIST_RESPONSE: &str = include_str!("../../test_data/gallery_list.html");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c657067616c6c6572794661766f7269746573677061796c6f6164a36a63617465",
-        "676f726965738a6b4661766f726974657320306f4661766f72697465732026204f6e65704661766f726974657320c397",
-        "2054776f6b4661766f726974657320336b4661766f726974657320346b4661766f726974657320356b4661766f726974",
-        "657320366b4661766f726974657320376b4661766f726974657320386b4661766f7269746573203966636f756e74738a",
-        "000102030405060708096470616765a364707265766431302d32646e6578746232306f67616c6c657279496e666f4c69",
-        "737482b3636769641a0001e240657469746c656c5469746c652026204d6f726565746f6b656e6a616263646566313233",
-        "34687469746c654a706ef6687468756d624b65796e73616d706c652f6f6e652e6a70676863617465676f72790466706f",
-        "7374656470323032362d30382d30322031323a30306875706c6f616465726b416c696365202620426f62686469736f77",
-        "6e6564f466726174696e67f94100657261746564f56a73696d706c655461677382706c616e67756167653a656e676c69",
-        "73686d6172746973743a73616d706c656570616765730c6a7468756d62576964746818966b7468756d62486569676874",
-        "18c86e73696d706c654c616e6775616765f66c6661766f72697465536c6f74006c6661766f726974654e616d656a5265",
-        "6164206c617465726c6661766f726974654e6f7465694b65657020c3972032b3636769641a0009fbf1657469746c6567",
-        "4d696e696d616c65746f6b656e6a30313233343536373839687469746c654a706ef6687468756d624b65796e73616d70",
-        "6c652f74776f2e6a70676863617465676f727919080066706f73746564606875706c6f616465726a284469736f776e65",
-        "6429686469736f776e6564f566726174696e67f9bc00657261746564f46a73696d706c65546167738065706167657300",
-        "6a7468756d625769647468006b7468756d62486569676874006e73696d706c654c616e6775616765f66c6661766f7269",
-        "7465536c6f74216c6661766f726974654e616d65f66c6661766f726974654e6f7465f6656572726f72f6",
-    );
-
     #[test]
     fn parses_the_offline_fixture_and_reuses_the_gallery_list_contract() {
         let result = parse(RESPONSE).expect("checked-in Favorites HTML should parse");
@@ -171,7 +135,7 @@ mod tests {
         rows.push(category_row("Always skipped", "10"));
         rows.push(category_row("Late replacement", "11"));
         let result = parse(&response(&rows, list_body()))
-            .expect("legacy filtering should accept a valid row after ordinal ten");
+            .expect("filtering should accept a valid row after ordinal ten");
         assert_eq!(
             result.categories.first().map(String::as_str),
             Some("Category 1")
@@ -204,7 +168,7 @@ mod tests {
         for rows in invalid_rows {
             let html = response(&rows, &format!("{secret}{}", list_body()));
             let error = parse(&html).expect_err("invalid Favorites categories should fail");
-            assert_eq!(error, RustError::Error(INVALID_RESPONSE.to_owned()));
+            assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
             assert!(!error.to_string().contains(secret));
         }
     }
@@ -214,14 +178,14 @@ mod tests {
         let rows = valid_rows();
         let no_hits = parse(&response(&rows, ""))
             .expect_err("valid categories without gallery rows should report no hits");
-        assert_eq!(no_hits, RustError::NoHits);
+        assert_eq!(no_hits, Error::NoHits);
 
         let no_watched = parse(&response(
             &rows,
             "<div class=\"searchwarn\">You do not have any watched tags</div>",
         ))
         .expect_err("watched-tag warning should retain its typed error");
-        assert_eq!(no_watched, RustError::NoWatched);
+        assert_eq!(no_watched, Error::NoWatched);
 
         let warning = parse(&response(
             &rows,
@@ -230,35 +194,10 @@ mod tests {
         .expect_err("other remote warnings should retain their text");
         assert_eq!(
             warning,
-            RustError::Error("Remote favorites warning".to_owned())
+            Error::Invalid("Remote favorites warning".to_owned())
         );
 
-        assert_eq!(
-            parse("blocked"),
-            Err(RustError::IpBanned("blocked".to_owned()))
-        );
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = parse_envelope(RESPONSE);
-        assert_eq!(envelope.version, API_VERSION);
-        assert_eq!(envelope.module, MODULE);
-        assert!(matches!(
-            envelope.payload,
-            Some(GalleryFavoritesPage { .. })
-        ));
-        assert_eq!(
-            to_hex(&serde_cbor::to_vec(&envelope).expect("V1 response should encode")),
-            V1_GOLDEN_CBOR_HEX
-        );
-
-        let failure = parse_envelope(&response(&valid_rows()[..9], list_body()));
-        assert_eq!(failure.payload, None);
-        assert_eq!(
-            failure.error,
-            Some(RustError::Error(INVALID_RESPONSE.to_owned()))
-        );
+        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
     }
 
     fn valid_rows() -> Vec<String> {

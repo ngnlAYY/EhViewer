@@ -1,4 +1,4 @@
-//! The gallery comments: the original `GalleryCommentsScreen.kt`.
+//! The gallery comments' decisions.
 //!
 //! The reply button shows while the user is signed in and no comment is
 //! being written. Below the comments the list leaves room for the composer
@@ -13,7 +13,7 @@
 //! and says the comment was posted, or edited; one that failed keeps the
 //! draft and says so, with the reason.
 //!
-//! Tapping a comment offers its actions (`ehviewer_domain::gallery_actions` lists
+//! Tapping a comment offers its actions ([`crate::gallery_actions::comment_menu`] lists
 //! them) and runs the one picked: copy the text; block the commenter (only
 //! a comment with an author) once confirmed, which stores the filter, hides
 //! their comments and says so; edit, which loads the comment into the draft
@@ -28,51 +28,60 @@
 //! when it is one of this gallery's pages, else the app's screen for it,
 //! else the browser.
 //!
-//! Nothing is kept between steps: each request carries the facts its step
-//! reads. The comments, the draft and the gallery stay on Android.
+//! Nothing is kept between steps: each action carries the facts its step
+//! reads. The comments, the draft and the gallery stay with the caller.
 
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::{ApiEnvelope, RustError};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "galleryCommentsScreen";
-/// The largest request accepted, in CBOR bytes: a request is a few flags.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid gallery comments request";
-
-/// What happened on the comments, or to an effect Android ran.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CommentsAction {
-    /// The screen shows: whether the user is `signedIn`, a comment is being
-    /// written (`commenting`) and older comments can load (`hasMore`).
-    ScreenShown,
-    /// The reply button; `editing` says whether the draft is an edit.
-    ReplyTapped,
+/// What happened on the comments, or to an effect the caller ran.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// The screen shows.
+    ScreenShown {
+        /// Whether the user is signed in.
+        signed_in: bool,
+        /// Whether a comment is being written.
+        commenting: bool,
+        /// Whether older comments can load.
+        has_more: bool,
+    },
+    /// The reply button.
+    ReplyTapped {
+        /// Whether the draft is an edit.
+        editing: bool,
+    },
     /// Back was pressed while the composer was open.
     ComposerDismissed,
     /// The send button.
     SendTapped,
-    /// The post ran: whether the draft was an edit (`editing`) and whether
-    /// the post `failed`.
-    CommentPosted,
+    /// The post ran.
+    CommentPosted {
+        /// Whether the draft was an edit.
+        editing: bool,
+        /// Whether the post failed.
+        failed: bool,
+    },
     /// A comment was tapped.
     CommentTapped,
     /// Copy was picked.
     CopyPicked,
     /// Block was picked; `named` says whether the comment has an author.
-    BlockPicked,
+    BlockPicked {
+        /// Whether the comment has an author.
+        named: bool,
+    },
     /// Edit was picked.
     EditPicked,
     /// A vote, or withdrawing one, was picked.
     VotePicked,
-    /// The vote ran; `failed` says whether it did.
-    VoteCast,
-    /// The comments reloaded after a vote; `failed` says whether they did.
-    VoteReloaded,
+    /// The vote ran.
+    VoteCast {
+        /// Whether it failed.
+        failed: bool,
+    },
+    /// The comments reloaded after a vote.
+    VoteReloaded {
+        /// Whether the reload failed.
+        failed: bool,
+    },
     /// The vote details were picked.
     VoteStatusPicked,
     /// The more button.
@@ -81,58 +90,29 @@ pub enum CommentsAction {
     Pulled,
     /// An author's name was tapped.
     AuthorTapped,
-    /// A link was tapped: whether it anchors a comment (`anchor`) and, if
-    /// so, whether that comment is listed (`found`).
-    LinkTapped,
+    /// A link was tapped.
+    LinkTapped(Link),
     /// The link is not one of this gallery's pages.
     ReaderDeclined,
     /// No screen of the app opens the link.
     AppDeclined,
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Each flag is a fact only some actions carry."
-)]
-pub struct CommentsRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: CommentsAction,
-    /// `screenShown`: whether the user is signed in.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub signed_in: bool,
-    /// `screenShown`: whether a comment is being written.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub commenting: bool,
-    /// `screenShown`: whether older comments can load.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub has_more: bool,
-    /// `replyTapped`, `commentPosted`: whether the draft is an edit.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub editing: bool,
-    /// `commentPosted`, `voteCast`, `voteReloaded`: whether the step
-    /// failed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub failed: bool,
-    /// `blockPicked`: whether the comment has an author.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub named: bool,
-    /// `linkTapped`: whether the link anchors a comment.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub anchor: bool,
-    /// `linkTapped` with `anchor`: whether the anchored comment is listed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub found: bool,
+/// What a tapped link points at.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Link {
+    /// A link that anchors no comment.
+    Other,
+    /// A link that anchors a comment.
+    Anchor {
+        /// Whether that comment is listed.
+        found: bool,
+    },
 }
 
-/// What Android runs, in order.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CommentsEffect {
+/// What the caller runs, in order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
     /// Show the reply button.
     OfferReply,
     /// Leave room below the comments for the open composer.
@@ -147,7 +127,7 @@ pub enum CommentsEffect {
     CloseComposer,
     /// Clear the focus.
     ClearFocus,
-    /// Post the draft, as an edit when it is one; report `commentPosted`.
+    /// Post the draft, as an edit when it is one; report [`Action::CommentPosted`].
     PostComment,
     /// Show the comments the post got back.
     ShowComments,
@@ -173,9 +153,9 @@ pub enum CommentsEffect {
     SayFilterAdded,
     /// Load the comment into the draft, which then edits it.
     LoadDraft,
-    /// Cast the picked vote; report `voteCast`.
+    /// Cast the picked vote; report [`Action::VoteCast`].
     CastVote,
-    /// Reload every comment and show them; report `voteReloaded`.
+    /// Reload every comment and show them; report [`Action::VoteReloaded`].
     ReloadAfterVote,
     /// Say what the vote did.
     SayVoted,
@@ -198,53 +178,19 @@ pub enum CommentsEffect {
     /// Scroll to the anchored comment.
     ScrollToComment,
     /// Open the reader at the link's page when it is one of this gallery's;
-    /// otherwise report `readerDeclined`.
+    /// otherwise report [`Action::ReaderDeclined`].
     OpenInReader,
-    /// Open the app's screen for the link; report `appDeclined` when none
+    /// Open the app's screen for the link; report [`Action::AppDeclined`] when none
     /// does.
     OpenInApp,
     /// Open the link in the browser.
     OpenInBrowser,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommentsPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<CommentsEffect>,
-}
-
-/// Runs one V1 request.
+/// The effects to run for one action, in order.
 #[must_use]
-pub fn build_envelope(request: &CommentsRequest) -> ApiEnvelope<CommentsPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
-    }
-}
-
-/// Whether `request` carries only the facts its action reads.
-fn carries_only_its_facts(request: &CommentsRequest) -> bool {
-    use CommentsAction::{
-        BlockPicked, CommentPosted, LinkTapped, ReplyTapped, ScreenShown, VoteCast, VoteReloaded,
-    };
-    let action = request.action;
-    (action == ScreenShown || !(request.signed_in || request.commenting || request.has_more))
-        && (matches!(action, ReplyTapped | CommentPosted) || !request.editing)
-        && (matches!(action, CommentPosted | VoteCast | VoteReloaded) || !request.failed)
-        && (action == BlockPicked || !request.named)
-        && (action == LinkTapped || !request.anchor)
-        && (request.anchor || !request.found)
-}
-
-fn plan(request: &CommentsRequest) -> Option<CommentsPlan> {
-    use CommentsAction as Action;
-    use CommentsEffect::{
+pub fn update(action: Action) -> Vec<Effect> {
+    use Effect::{
         CastVote, ClearDraft, ClearFocus, CloseComposer, ConfirmBlock, CopyText, HideCommenter,
         HideLoadingMore, HideRefreshing, ListUploads, LoadDraft, OpenComposer, OpenInApp,
         OpenInBrowser, OpenInReader, PickAction, PostComment, ReloadAfterVote, ReloadAll,
@@ -252,16 +198,17 @@ fn plan(request: &CommentsRequest) -> Option<CommentsPlan> {
         SayVoteFailed, SayVoted, ScrollToComment, ShowComments, ShowLoadingMore, ShowRefreshing,
         ShowVoteStatus,
     };
-    if request.version != API_VERSION || !carries_only_its_facts(request) {
-        return None;
-    }
-    let effects = match request.action {
-        Action::ScreenShown => screen_shown(request),
-        Action::ReplyTapped if request.editing => vec![ClearDraft, OpenComposer],
-        Action::ReplyTapped => vec![OpenComposer],
+    match action {
+        Action::ScreenShown {
+            signed_in,
+            commenting,
+            has_more,
+        } => screen_shown(signed_in, commenting, has_more),
+        Action::ReplyTapped { editing: true } => vec![ClearDraft, OpenComposer],
+        Action::ReplyTapped { editing: false } => vec![OpenComposer],
         Action::ComposerDismissed => vec![CloseComposer],
         Action::SendTapped => vec![CloseComposer, ClearFocus, PostComment],
-        Action::CommentPosted => match (request.failed, request.editing) {
+        Action::CommentPosted { editing, failed } => match (failed, editing) {
             (true, true) => vec![SayEditFailed],
             (true, false) => vec![SayPostFailed],
             (false, true) => vec![ClearDraft, ShowComments, SayEdited],
@@ -269,40 +216,41 @@ fn plan(request: &CommentsRequest) -> Option<CommentsPlan> {
         },
         Action::CommentTapped => vec![PickAction],
         Action::CopyPicked => vec![CopyText],
-        Action::BlockPicked if request.named => {
+        Action::BlockPicked { named: true } => {
             vec![ConfirmBlock, RememberFilter, HideCommenter, SayFilterAdded]
         }
-        // A comment without an author has no one to block.
-        Action::BlockPicked => Vec::new(),
         Action::EditPicked => vec![LoadDraft, OpenComposer],
         Action::VotePicked => vec![CastVote],
-        Action::VoteCast | Action::VoteReloaded if request.failed => vec![SayVoteFailed],
-        Action::VoteCast => vec![ReloadAfterVote],
-        Action::VoteReloaded => vec![SayVoted],
+        Action::VoteCast { failed: true } | Action::VoteReloaded { failed: true } => {
+            vec![SayVoteFailed]
+        }
+        Action::VoteCast { failed: false } => vec![ReloadAfterVote],
+        Action::VoteReloaded { failed: false } => vec![SayVoted],
         Action::VoteStatusPicked => vec![ShowVoteStatus],
         Action::MoreTapped => vec![ShowLoadingMore, ReloadAll, HideLoadingMore],
         Action::Pulled => vec![ShowRefreshing, ReloadAll, HideRefreshing],
         Action::AuthorTapped => vec![ListUploads],
-        Action::LinkTapped if request.found => vec![ScrollToComment],
-        // An anchor to a comment that is not listed goes nowhere.
-        Action::LinkTapped if request.anchor => Vec::new(),
-        Action::LinkTapped => vec![OpenInReader],
+        Action::LinkTapped(Link::Anchor { found: true }) => vec![ScrollToComment],
+        Action::LinkTapped(Link::Other) => vec![OpenInReader],
         Action::ReaderDeclined => vec![OpenInApp],
         Action::AppDeclined => vec![OpenInBrowser],
-    };
-    Some(CommentsPlan { effects })
+        // A comment without an author has no one to block, and an anchor to
+        // a comment that is not listed goes nowhere.
+        Action::BlockPicked { named: false }
+        | Action::LinkTapped(Link::Anchor { found: false }) => Vec::new(),
+    }
 }
 
 /// The reply button and the room below the comments.
-fn screen_shown(request: &CommentsRequest) -> Vec<CommentsEffect> {
-    use CommentsEffect::{OfferReply, PadForComposer, PadMinimum};
+fn screen_shown(signed_in: bool, commenting: bool, has_more: bool) -> Vec<Effect> {
+    use Effect::{OfferReply, PadForComposer, PadMinimum};
     let mut effects = Vec::with_capacity(2);
-    if request.signed_in && !request.commenting {
+    if signed_in && !commenting {
         effects.push(OfferReply);
     }
-    if request.commenting {
+    if commenting {
         effects.push(PadForComposer);
-    } else if !request.has_more {
+    } else if !has_more {
         effects.push(PadMinimum);
     }
     effects

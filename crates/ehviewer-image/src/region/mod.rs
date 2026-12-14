@@ -1,6 +1,6 @@
 //! Safe byte-row copying for cropped image regions.
 //!
-//! Android bitmap and hardware-buffer adapters validate their native handles,
+//! Bitmap and hardware-buffer adapters validate their native handles,
 //! expose bounded byte slices, and delegate the actual row/stride arithmetic to
 //! this module. This keeps pointer ownership outside the host-testable crate.
 

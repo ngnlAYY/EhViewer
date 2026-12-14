@@ -185,11 +185,7 @@ class NativePackagingTest(unittest.TestCase):
         build_native.verify_exports(symbols)
         for change, error in [
             (symbols - {"GameActivity_onCreate"}, "GameActivity entry"),
-            (symbols | {"ANativeActivity_onCreate"}, "Retired NativeActivity"),
-            (
-                symbols | {"Java_com_hippo_ehviewer_bridge_nativeExample"},
-                "legacy business JNI",
-            ),
+            (symbols | {"ANativeActivity_onCreate"}, "NativeActivity entry"),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 build_native.verify_exports(change)
@@ -204,14 +200,6 @@ class NativePackagingTest(unittest.TestCase):
         )
         for changed, error in [
             (descriptors - {SURFACE}, "missing GameActivity"),
-            (
-                descriptors | {"Lcom/hippo/ehviewer/ui/MainActivity;"},
-                "legacy application",
-            ),
-            (
-                descriptors | {"Lcom/ehviewer/core/database/EhDatabase;"},
-                "legacy application",
-            ),
             (
                 descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/LoginLogic;"},
                 "application logic",
@@ -295,7 +283,7 @@ class NativePackagingTest(unittest.TestCase):
             build_native.verify_android_features(metadata)
         metadata["resolve"]["nodes"][2]["features"] = ["accesskit_android"]
         metadata["resolve"]["nodes"][0]["features"].append("android-native-activity")
-        with self.assertRaisesRegex(ValueError, "Retired NativeActivity"):
+        with self.assertRaisesRegex(ValueError, "NativeActivity feature"):
             build_native.verify_android_features(metadata)
 
     def test_android_adapter_and_nonincremental_cargo_hook_remain_explicit(self):

@@ -1,9 +1,9 @@
-//! Pinned Compose secure-text obfuscation policy, not a password widget.
+//! Secure-text obfuscation policy, not a password widget.
 //!
-//! Evidence: `parity/secure-text`. Caller owns text, focus notifications,
+//! Caller owns text, focus notifications,
 //! applied change ranges and timer-signal consumption. No IME, clipboard, undo,
-//! keyboard-action or autofill authority lives here. Only edits for which Compose
-//! runs its password input transformation may call [`SecureText::apply_input`].
+//! keyboard-action or autofill authority lives here. Only edits that pass through the
+//! password input transformation may call [`SecureText::apply_input`].
 
 use std::{fmt, ops::Range};
 
@@ -12,12 +12,12 @@ pub const OBFUSCATION_MASK: char = '\u{2022}';
 /// Pinned delay, measured from consumption of a changed-index hide signal.
 pub const REVEAL_DURATION_MS: u64 = 1500;
 
-/// Compose presentation mode; original sign-in toggles the first two variants.
+/// Presentation mode; sign-in toggles the first two variants.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode {
     /// Mask except eligible last typed index until its hide deadline.
     RevealLastTyped,
-    /// Render original codepoints, including after blur.
+    /// Render codepoints, including after blur.
     Visible,
     /// Mask every codepoint.
     Hidden,
@@ -63,8 +63,8 @@ pub enum PolicyError {
 /// What renderer may draw for a source span. Contains no credential characters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Presentation {
-    /// Draw caller-owned original UTF-16 span.
-    Original,
+    /// Draw caller-owned UTF-16 span.
+    Plain,
     /// Draw [`OBFUSCATION_MASK`] instead of caller-owned source span.
     Mask,
 }
@@ -76,7 +76,7 @@ pub struct RenderSpan {
     pub source_utf16: Range<usize>,
     /// Range in visual UTF-16 output (mask consumes one unit).
     pub visual_utf16: Range<usize>,
-    /// Original span or mask instruction; not actual rendered text.
+    /// Span or mask instruction; not actual rendered text.
     pub presentation: Presentation,
 }
 
@@ -135,7 +135,7 @@ impl SecureText {
 
     /// Receives authoritative focus notification, not a focus request.
     ///
-    /// Source attaches blur hiding only when reveal is enabled. Visible mode
+    /// Blur hides only when reveal is enabled. Visible mode
     /// remains visible after blur; this helper must not substitute fully-hidden UI.
     pub fn on_focus_changed(&mut self, is_focused: bool) {
         if self.reveal_enabled() && !is_focused {
@@ -145,11 +145,11 @@ impl SecureText {
 
     /// Applies post-transformation metadata, with caller-injected monotonic time.
     ///
-    /// `changes` contains new-buffer UTF-16 ranges, not original ranges. Reversed
+    /// `changes` contains new-buffer UTF-16 ranges, not old-buffer ranges. Reversed
     /// ranges use their absolute length/minimum, matching `TextRange`. Single-unit
-    /// paste, replacement and composition are not special-cased by pinned source.
+    /// paste, replacement and composition are not special-cased.
     /// Selection-only edits need an empty change list. Programmatic changes that
-    /// bypass Compose input transformation must not call this method.
+    /// bypass the input transformation must not call this method.
     ///
     /// When index changes, `now_ms` models timer-signal consumption, not raw IME
     /// arrival. Runtime scheduling/coalescing equivalence remains an external gate.
@@ -248,14 +248,14 @@ impl SecureText {
                     .get(source + 1)
                     .is_some_and(|unit| (0xdc00..=0xdfff).contains(unit));
             let width = if pair { 2 } else { 1 };
-            let original = self.mode == Mode::Visible
+            let plain = self.mode == Mode::Visible
                 || (self.reveal_enabled() && self.reveal_index == Some(spans.len()));
-            let visual_width = if original { width } else { 1 };
+            let visual_width = if plain { width } else { 1 };
             spans.push(RenderSpan {
                 source_utf16: source..source + width,
                 visual_utf16: visual..visual + visual_width,
-                presentation: if original {
-                    Presentation::Original
+                presentation: if plain {
+                    Presentation::Plain
                 } else {
                     Presentation::Mask
                 },

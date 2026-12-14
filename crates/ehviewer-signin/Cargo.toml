@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-signin"
-description = "Pure original sign-in interaction reducer and logical layout"
+description = "Sign-in interaction reducer and logical layout"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

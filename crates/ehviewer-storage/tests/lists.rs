@@ -1,4 +1,4 @@
-//! Room DAO list parity over synthetic copies of the current `EhDatabase`.
+//! List queries over synthetic copies of the current `EhDatabase`.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -28,7 +28,7 @@ fn database_path() -> PathBuf {
     directory.join("copy.db")
 }
 
-/// Original DDL of `version` plus caller rows.
+/// DDL of `version` plus caller rows.
 fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -45,7 +45,7 @@ fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
     path
 }
 
-/// Tables that are not the original ones, under a valid current identity.
+/// Tables that are not the schema's own, under a valid current identity.
 fn forged(tables: &str) -> ReadOnlyCopy {
     let path = database_path();
     let connection = Connection::open(&path).unwrap();
@@ -91,7 +91,7 @@ fn quick(id: i64, name: &str, keyword: Option<&str>, values: [i32; 7]) -> QuickS
 }
 
 #[test]
-fn quick_searches_follow_dao_order_and_kotlin_int_mapping() {
+fn quick_searches_follow_table_order_and_int_mapping() {
     let path = copy_with(
         Database::Eh,
         25,
@@ -111,7 +111,7 @@ fn quick_searches_follow_dao_order_and_kotlin_int_mapping() {
             quick(12, "tie-a", Some(""), [0, 0, 0, 0, 1, -1, 1]),
             quick(13, "tie-b", None, [0, 0, 0, 0, 0, 0, 1]),
             quick(10, "third", None, [1, 2, 3, 4, 5, 6, 2]),
-            // ORDER BY sees the stored value; Kotlin toInt() wraps it afterwards.
+            // ORDER BY sees the stored value; the 32-bit mapping wraps it afterwards.
             quick(14, "wrapped", None, [0, 0, 0, 0, 0, 0, i32::MIN]),
         ]
     );
@@ -121,7 +121,7 @@ fn quick_searches_follow_dao_order_and_kotlin_int_mapping() {
 }
 
 #[test]
-fn filters_map_mode_ordinals_and_enable_like_room() {
+fn filters_map_mode_ordinals_and_enable() {
     let copy = current(
         "INSERT INTO FILTER (MODE,TEXT,ENABLE,_id) VALUES
             (0,'title',1,1),
@@ -148,7 +148,7 @@ fn filters_map_mode_ordinals_and_enable_like_room() {
             filter(FilterMode::Commenter, "commenter", true, 6),
         ]
     );
-    // FilterMode.entries[mode] throws in Room; no partial list here.
+    // An unknown mode ordinal is corrupt; no partial list is returned.
     for mode in ["6", "-1", "4294967302"] {
         let copy = current(&format!(
             "INSERT INTO FILTER (MODE,TEXT,ENABLE) VALUES (0,'ok',1),({mode},'bad',1);"
@@ -158,7 +158,7 @@ fn filters_map_mode_ordinals_and_enable_like_room() {
 }
 
 #[test]
-fn offset_pages_bind_limit_then_offset_like_the_dao() {
+fn offset_pages_bind_limit_then_offset() {
     let copy = current(
         "INSERT INTO QUICK_SEARCH (_id,NAME,MODE,CATEGORY,KEYWORD,ADVANCE_SEARCH,MIN_RATING,PAGE_FROM,PAGE_TO,POSITION) VALUES
             (1,'a',0,0,NULL,0,0,0,0,0),(2,'b',0,0,NULL,0,0,0,0,1),
@@ -209,7 +209,7 @@ fn filter_load_matches_text_and_raw_mode_exactly() {
             id: Some(id),
         })
     };
-    // The first row in table-scan order wins, like the generated `if (_stmt.step())`.
+    // The first row in table-scan order wins.
     assert_eq!(
         lists::filter(&copy, "tag:x", 2).unwrap(),
         filter(FilterMode::Tag, "tag:x", 1)
@@ -221,13 +221,13 @@ fn filter_load_matches_text_and_raw_mode_exactly() {
         lists::filter(&copy, "Tag:X", 0).unwrap(),
         filter(FilterMode::Title, "Tag:X", 3)
     );
-    // A stored 2^32+2 is not the bound 2, although Kotlin would read it as Tag.
+    // A stored 2^32+2 is not the bound 2, although a 32-bit read would see Tag.
     assert_eq!(lists::filter(&copy, "wrapped", 2).unwrap(), None);
     assert_eq!(lists::filter(&copy, "bad", 9), Err(Error::Corrupt));
 }
 
 #[test]
-fn download_labels_follow_dao_order() {
+fn download_labels_follow_table_order() {
     let copy = current(
         "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('b',1,5),('a',0,7),('c',2,1);",
     );
@@ -310,7 +310,7 @@ fn queries_run_only_on_the_current_eh_schema() {
         lists::quick_searches(&search),
         Err(Error::UnsupportedSchema)
     );
-    // Version 23 declarations labelled 25 are the current schema, as in Room.
+    // Version 23 declarations labelled 25 are the current schema.
     let relabelled = copy_with(Database::Eh, 23, "");
     let connection = Connection::open(&relabelled).unwrap();
     connection.pragma_update(None, "user_version", 25).unwrap();
@@ -319,7 +319,7 @@ fn queries_run_only_on_the_current_eh_schema() {
 }
 
 #[test]
-fn storage_classes_room_never_writes_fail_closed() {
+fn storage_classes_the_application_never_writes_fail_closed() {
     let columns =
         "(_id,NAME,MODE,CATEGORY,KEYWORD,ADVANCE_SEARCH,MIN_RATING,PAGE_FROM,PAGE_TO,POSITION)";
     for values in [
@@ -345,14 +345,14 @@ fn forged_tables_under_a_valid_identity_fail_closed() {
         lists::download_labels(&forged("CREATE TABLE other (x INTEGER);")),
         Err(Error::Unreadable)
     );
-    // A missing ORDER BY column fails at prepare, as Room's statement would.
+    // A missing ORDER BY column fails at prepare.
     assert_eq!(
         lists::download_labels(&forged(
             "CREATE TABLE DOWNLOAD_LABELS (LABEL TEXT, _id INTEGER PRIMARY KEY);"
         )),
         Err(Error::Unreadable)
     );
-    // A missing mapped column fails like getColumnIndexOrThrow.
+    // A missing mapped column fails the read.
     assert_eq!(
         lists::download_labels(&forged(
             "CREATE TABLE DOWNLOAD_LABELS (POSITION INTEGER, _id INTEGER PRIMARY KEY);

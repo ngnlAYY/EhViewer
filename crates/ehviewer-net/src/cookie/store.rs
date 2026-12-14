@@ -1,26 +1,15 @@
-//! The application's cookie storage, `EhCookieStore`, with the `HttpCookies`
-//! plugin steps around it ([ADR 0011]).
+//! The application's cookie storage and the cookie steps around the HTTP
+//! client's requests and responses.
 //!
-//! Cookies stay in `WebView`'s `CookieManager`. Android reads
-//! `CookieManager.getCookie(url)` and passes the string here, and hands each
-//! string these functions return to `CookieManager.setCookie(url, header)`.
-//!
-//! [ADR 0011]: ../../../../docs/adr/0011-rust-decides-http.md
-
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
+//! Cookies live in the platform's cookie store. The caller reads the stored
+//! cookie string for a URL and passes it here, and writes each header these
+//! functions return back to the store for that URL.
 
 use super::{Cookie, CookieEncoding, CookieError, client, codec, server};
 
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "cookieStore";
-/// The largest request accepted, in CBOR bytes.
-pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
-/// The `Set-Cookie` header `EhCookieStore.clearIgneous` writes for
-/// `https://exhentai.org`: Ktor's rendering of an empty URI-encoded `igneous`
-/// with `Max-Age=0`, `Domain=exhentai.org` and `Path=/`.
+/// The `Set-Cookie` header that clears `igneous` for `https://exhentai.org`:
+/// the rendering of an empty URI-encoded `igneous` with `Max-Age=0`,
+/// `Domain=exhentai.org` and `Path=/`.
 pub const CLEAR_IGNEOUS: &str =
     "igneous=; Max-Age=0; Domain=exhentai.org; Path=/; $x-enc=URI_ENCODING";
 
@@ -33,42 +22,39 @@ const CLOUDFLARE_CLEARANCE: &str = "cf_clearance";
 /// See <https://github.com/Ehviewer-Overhauled/Ehviewer/issues/873>.
 const UTMP: &str = "__utmp";
 
-/// What `EhCookieStore` reads from one site's `CookieManager` string.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// What the store reads from one site's stored cookie string.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SiteCookies {
-    /// `hasSignedIn`: both `ipb_member_id` and `ipb_pass_hash` are present.
+    /// Both `ipb_member_id` and `ipb_pass_hash` are present.
     pub signed_in: bool,
-    /// `ipb_member_id`, which `getUserId` returns.
+    /// `ipb_member_id`, the user id.
     pub member_id: Option<String>,
     /// `ipb_pass_hash`.
     pub pass_hash: Option<String>,
     /// `igneous`.
     pub igneous: Option<String>,
-    /// `getHathPerks`: `hath_perks` up to its first `-`.
+    /// `hath_perks` up to its first `-`.
     pub hath_perks: Option<String>,
-    /// `isCloudflareBypassed`: `cf_clearance` is present.
+    /// `cf_clearance` is present.
     pub cloudflare_bypassed: bool,
 }
 
-/// The `CookieManager.setCookie` calls for one step, in order, and the
-/// exception Ktor throws after them.
+/// The cookie-store writes for one step, in order, and the error raised
+/// after them.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CookieWrites {
     /// The headers to set for the step's URL.
     pub headers: Vec<String>,
-    /// The exception, thrown once the headers are set.
+    /// The error, raised once the headers are set.
     pub failure: Option<CookieError>,
 }
 
-/// `sendCookiesWith` over `EhCookieStore.get`: the `Cookie` header for a
-/// request to `host`, or `None` to remove it. `stored` is
-/// `CookieManager.getCookie` for the request URL.
+/// The `Cookie` header for a request to `host`, or `None` to send none.
+/// `stored` is the stored cookie string for the request URL.
 ///
-/// Every stored cookie is a URI-encoded `Cookie(name, value)`, and a request to
-/// e-hentai.org also sends `nw=1`, which skips the content warning.
-/// `renderCookieHeader` of a URI-encoded cookie is `name=` and
-/// `encodeURLParameter(value, spaceToPlus = true)`, which cannot fail.
+/// Every stored cookie is sent URI-encoded as `name=value` (spaces as `+`,
+/// which cannot fail), and a request to e-hentai.org also sends `nw=1`, which
+/// skips the content warning.
 #[must_use]
 pub fn request_header(host: &str, stored: Option<&str>) -> Option<String> {
     let mut cookies = stored.map_or_else(Vec::new, |stored| {
@@ -86,9 +72,8 @@ pub fn request_header(host: &str, stored: Option<&str>) -> Option<String> {
     })
 }
 
-/// `saveCookiesFrom` over `EhCookieStore.addCookie`: every `Set-Cookie` header
-/// of a response is split and parsed, then each cookie but `__utmp` is
-/// rendered for the request URL.
+/// The writes for a response: every `Set-Cookie` header is split and parsed,
+/// then each cookie but `__utmp` is rendered for the request URL.
 ///
 /// A parse failure stops the step before any write; a rendering failure stops
 /// it after the cookies before it are written.
@@ -108,8 +93,8 @@ pub fn response_writes(set_cookie: &[String]) -> CookieWrites {
     }
 }
 
-/// `captureHeaderCookies`: a `Cookie` header a request already carries is
-/// stored as `RAW` cookies before `sendCookiesWith` replaces it.
+/// The writes for a `Cookie` header a request already carries: its cookies
+/// are stored as `RAW` cookies before the stored cookies replace the header.
 #[must_use]
 pub fn capture_writes(header: &str) -> CookieWrites {
     store(
@@ -122,7 +107,7 @@ pub fn capture_writes(header: &str) -> CookieWrites {
     )
 }
 
-/// `EhCookieStore.addCookie` for each cookie, until a rendering fails.
+/// Renders each cookie for the store, until a rendering fails.
 fn store(cookies: impl IntoIterator<Item = Cookie>) -> CookieWrites {
     let mut writes = CookieWrites::default();
     for cookie in cookies.into_iter().filter(|cookie| cookie.name != UTMP) {
@@ -137,9 +122,8 @@ fn store(cookies: impl IntoIterator<Item = Cookie>) -> CookieWrites {
     writes
 }
 
-/// `CookieManager.getCookies` (`parseClientCookiesHeader` of the stored
-/// string) and the reads `EhCookieStore` makes of it; `None` when
-/// `CookieManager` has no cookie for the URL.
+/// The reads the store makes of one site's stored cookie string, or of none
+/// when the store has no cookie for the URL.
 #[must_use]
 pub fn site_cookies(stored: Option<&str>) -> SiteCookies {
     let cookies = stored.map_or_else(Vec::new, |stored| {
@@ -160,105 +144,6 @@ pub fn site_cookies(stored: Option<&str>) -> SiteCookies {
             .map(|perks| perks.split('-').next().unwrap_or_default().to_owned()),
         cloudflare_bypassed: get(CLOUDFLARE_CLEARANCE).is_some(),
     }
-}
-
-/// The V1 operations.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CookieStoreKind {
-    /// [`request_header`]: needs `host`; `cookies` is the stored string.
-    Request,
-    /// [`response_writes`]: needs `headers`.
-    Response,
-    /// [`capture_writes`]: needs `cookies`, the request's `Cookie` header.
-    Capture,
-    /// [`site_cookies`]: `cookies` is the stored string.
-    Site,
-    /// [`CLEAR_IGNEOUS`] as the one write.
-    ClearIgneous,
-}
-
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CookieStoreRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// The operation.
-    pub kind: CookieStoreKind,
-    /// The request URL's host.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    /// A `CookieManager` string (`None` when it has none for the URL) or, for
-    /// `capture`, the request's `Cookie` header.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cookies: Option<String>,
-    /// A response's `Set-Cookie` headers.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub headers: Option<Vec<String>>,
-}
-
-/// A V1 result; the fields the operation does not produce are empty.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CookieStorePlan {
-    /// The operation, echoed.
-    pub kind: CookieStoreKind,
-    /// `request`: the `Cookie` header, or `None` to remove it.
-    pub header: Option<String>,
-    /// `response`, `capture` and `clearIgneous`: the `CookieManager.setCookie`
-    /// headers, in order.
-    pub writes: Vec<String>,
-    /// `response` and `capture`: the exception to throw after the writes.
-    pub failure: Option<CookieError>,
-    /// `site`: what `EhCookieStore` reads.
-    pub site: Option<SiteCookies>,
-}
-
-/// Runs one V1 request.
-#[must_use]
-pub fn build_envelope(request: &CookieStoreRequest) -> ApiEnvelope<CookieStorePlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("Invalid cookie store request".to_owned()),
-        ),
-    }
-}
-
-fn plan(request: &CookieStoreRequest) -> Option<CookieStorePlan> {
-    if request.version != API_VERSION {
-        return None;
-    }
-    let mut plan = CookieStorePlan {
-        kind: request.kind,
-        header: None,
-        writes: Vec::new(),
-        failure: None,
-        site: None,
-    };
-    let cookies = request.cookies.as_deref();
-    let writes = match request.kind {
-        CookieStoreKind::Request => {
-            plan.header = request_header(request.host.as_deref()?, cookies);
-            return Some(plan);
-        }
-        CookieStoreKind::Site => {
-            plan.site = Some(site_cookies(cookies));
-            return Some(plan);
-        }
-        CookieStoreKind::Response => response_writes(request.headers.as_deref()?),
-        CookieStoreKind::Capture => capture_writes(cookies?),
-        CookieStoreKind::ClearIgneous => CookieWrites {
-            headers: vec![CLEAR_IGNEOUS.to_owned()],
-            failure: None,
-        },
-    };
-    plan.writes = writes.headers;
-    plan.failure = writes.failure;
-    Some(plan)
 }
 
 #[cfg(test)]

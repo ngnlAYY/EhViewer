@@ -51,5 +51,5 @@ SQL on an in-memory SQLite table, so the oracle's simulated rows and SQLite's
   transaction; later loads reuse the count) come from javap evidence. Integration
   tests on Room-shaped copies cover them; the oracle does not run them.
 - `LoadResult.Invalid` after an `InvalidationTracker` notification is not
-  ported. Copies are read-only; change notifications are a later C1 slice.
+  ported. Copies are read-only.
 - No device run.

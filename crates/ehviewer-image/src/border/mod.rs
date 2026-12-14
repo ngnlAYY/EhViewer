@@ -7,7 +7,7 @@ use crate::pixel::{CustomPixel, ImageConsumer};
 
 const FILLED_RATIO_DENOMINATOR: usize = 800;
 const FILLED_RATIO_ROUNDING: usize = FILLED_RATIO_DENOMINATOR / 2;
-// These retain the legacy 75% threshold after its float-to-u8 conversion.
+// The 75% threshold after its float-to-u8 conversion.
 const BLACK_THRESHOLD: u8 = 191;
 const WHITE_THRESHOLD: u8 = 63;
 
@@ -74,7 +74,7 @@ fn detect_border_lines<'pixel, P: CustomPixel + 'pixel>(
 
 /// Detects the content rectangle after uniform black or white borders are removed.
 ///
-/// The result is `[left, top, right, bottom]` in pixels. Android keeps the full
+/// The result is `[left, top, right, bottom]` in pixels. The caller keeps the full
 /// image when the returned rectangle is too small, so ambiguous edges return the
 /// uncropped coordinate on that side.
 #[derive(Debug, Clone, Copy, Default)]
@@ -92,15 +92,15 @@ impl ImageConsumer<[i32; 4]> for DetectBorder {
         let left = detect_border_lines(columns.clone(), height);
         let right = detect_border_lines(columns.rev(), height);
 
-        let width = i32::try_from(width).context("image width exceeds the JNI coordinate range")?;
+        let width = i32::try_from(width).context("image width exceeds the i32 coordinate range")?;
         let height =
-            i32::try_from(height).context("image height exceeds the JNI coordinate range")?;
-        let left = i32::try_from(left).context("left border exceeds the JNI coordinate range")?;
-        let top = i32::try_from(top).context("top border exceeds the JNI coordinate range")?;
+            i32::try_from(height).context("image height exceeds the i32 coordinate range")?;
+        let left = i32::try_from(left).context("left border exceeds the i32 coordinate range")?;
+        let top = i32::try_from(top).context("top border exceeds the i32 coordinate range")?;
         let right =
-            i32::try_from(right).context("right border exceeds the JNI coordinate range")?;
+            i32::try_from(right).context("right border exceeds the i32 coordinate range")?;
         let bottom =
-            i32::try_from(bottom).context("bottom border exceeds the JNI coordinate range")?;
+            i32::try_from(bottom).context("bottom border exceeds the i32 coordinate range")?;
         Ok([left, top, width - right, height - bottom])
     }
 }

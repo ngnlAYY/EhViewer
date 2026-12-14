@@ -1,11 +1,11 @@
-//! Focused source-backed schema contracts; no persistent engine or device claims.
+//! Focused schema regressions; no persistent engine or device claims.
 #![deny(missing_docs, unsafe_code, rust_2018_idioms, unused_lifetimes)]
 #![deny(clippy::all, clippy::pedantic)]
 
 use ehviewer_database::schema::{Column, Database, Entity, Error, Schema, schema, schemas};
 
 const EH_IDENTITIES: &[&str] = &[
-    "f5752deda842dccabded1cdbf1c78384", // Original 4 and 5 share identity, not version.
+    "f5752deda842dccabded1cdbf1c78384", // Version 4 and 5 share identity, not version.
     "f5752deda842dccabded1cdbf1c78384",
     "e45f4380ef769c127604cb2a502a942b",
     "9563c2017be4341dc1bada115426df77",
@@ -26,7 +26,7 @@ const EH_IDENTITIES: &[&str] = &[
     "f61ae3beef3739c0de7db945d2c9a4a4",
     "7d1cfc4e9a9d506a73eb0520ae414d25",
     "0d05b032b9d5fbd1358d6e5803832535",
-    "7d1cfc4e9a9d506a73eb0520ae414d25", // Original 25 restores the 23 identity.
+    "7d1cfc4e9a9d506a73eb0520ae414d25", // Version 25 restores the 23 identity.
 ];
 
 fn entity<'a>(value: &'a Schema, table: &str) -> &'a Entity {
@@ -46,7 +46,7 @@ fn column<'a>(value: &'a Entity, name: &str) -> &'a Column {
 }
 
 #[test]
-fn exact_original_versions_identities_and_no_nearest_fallback() {
+fn exact_versions_identities_and_no_nearest_fallback() {
     let eh = schemas(Database::Eh);
     assert_eq!(eh.len(), 22);
     for (index, version) in (4..=25).enumerate() {
@@ -93,7 +93,7 @@ fn exact_original_versions_identities_and_no_nearest_fallback() {
 }
 
 #[test]
-fn all_original_ddl_only_substitutes_table_name_and_keeps_order() {
+fn all_ddl_only_substitutes_table_name_and_keeps_order() {
     for database in [Database::Eh, Database::Search] {
         for value in schemas(database) {
             let mut expected = Vec::new();
@@ -154,7 +154,7 @@ fn all_original_ddl_only_substitutes_table_name_and_keeps_order() {
 }
 
 #[test]
-fn original_search_long_and_nullability_are_not_normalized() {
+fn search_long_and_nullability_are_not_normalized() {
     let first = schema(Database::Search, 1).unwrap();
     let second = schema(Database::Search, 2).unwrap();
     assert_eq!(
@@ -188,7 +188,7 @@ fn original_search_long_and_nullability_are_not_normalized() {
 }
 
 #[test]
-fn original_current_keys_indices_actions_and_fts_triggers() {
+fn current_keys_indices_actions_and_fts_triggers() {
     let current = schema(Database::Eh, 25).unwrap();
     let labels = entity(current, "DOWNLOAD_LABELS");
     assert_eq!(labels.primary_key.columns, &["_id"]);

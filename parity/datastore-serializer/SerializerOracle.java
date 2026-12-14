@@ -148,11 +148,11 @@ public final class SerializerOracle {
     private static String s(String text) { return hex(text); }
 
     public static void main(String[] args) throws Exception {
-        Path goldens = Path.of(args[0]);
+        Path directory = Path.of(args[0]);
         Path output = Path.of(args[1]);
         var out = new StringBuilder("# name\tinput\tops\tread\tentries\treencoded\tequal\twritten\n");
-        // Every proto-level golden input, read and then forced to write by one edit.
-        try (var files = Files.list(goldens)) {
+        // Every input file, read and then forced to write by one edit.
+        try (var files = Files.list(directory)) {
             var inputs = files.filter(p -> p.getFileName().toString().endsWith(".input.bin")).sorted().toList();
             for (var path : inputs) {
                 var name = path.getFileName().toString().replace(".input.bin", "");

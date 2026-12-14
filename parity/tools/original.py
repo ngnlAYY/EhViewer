@@ -1,8 +1,7 @@
-"""The original Kotlin application, read from the commit that last carried it.
+"""The original Android application, read from the commit that carries it.
 
-The repository no longer contains the original application (ADR 0012). Lanes
-and exporters that bind its sources read them from `ORIGINAL_COMMIT` through
-Git, never from the working tree, so a bound source cannot drift.
+Lanes and exporters that bind its sources read them from `ORIGINAL_COMMIT`
+through Git, never from the working tree, so a bound source cannot drift.
 """
 
 from __future__ import annotations
@@ -14,8 +13,8 @@ from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# The last commit with app/, core/ and the Gradle build of the original
-# application. A clone needs this commit (CI checks out the full history).
+# The commit with app/, core/ and the Gradle build of the original application.
+# A clone needs this commit (CI checks out the full history).
 ORIGINAL_COMMIT = "11c2e80c35a805be571d7fa0cdc7080082be9ae3"
 
 

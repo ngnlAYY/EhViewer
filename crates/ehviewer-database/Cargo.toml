@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-database"
-description = "Original Room schema and FTS descriptors"
+description = "Room schemas, migrations and FTS descriptors of the EhViewer databases"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

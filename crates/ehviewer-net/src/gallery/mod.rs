@@ -41,6 +41,7 @@ pub mod archive_request;
 pub mod comment_vote;
 pub mod comments;
 pub mod detail;
+mod error;
 pub mod favorite_mutation;
 pub mod favorite_note;
 pub mod favorites;
@@ -58,9 +59,11 @@ pub mod tag_vote;
 mod tags;
 pub mod token;
 
+pub use error::Error;
+
 /// Reads a signed integer from either a JSON number or the quoted numeric form
-/// accepted by the legacy Kotlin serializer.
-fn legacy_i64(value: &Value) -> Option<i64> {
+/// accepted by the response APIs.
+fn lenient_i64(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number.as_i64(),
         Value::String(text) => text.parse().ok(),
@@ -69,8 +72,8 @@ fn legacy_i64(value: &Value) -> Option<i64> {
 }
 
 /// Reads a floating-point value from either a JSON number or the quoted numeric
-/// form accepted by the legacy Kotlin serializer.
-fn legacy_f64(value: &Value) -> Option<f64> {
+/// form accepted by the response APIs.
+fn lenient_f64(value: &Value) -> Option<f64> {
     match value {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => text.parse().ok(),

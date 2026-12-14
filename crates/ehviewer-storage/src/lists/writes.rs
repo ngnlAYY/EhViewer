@@ -1,8 +1,6 @@
-//! `QuickSearchDao`, `FilterDao` and `DownloadLabelDao` writes and the `EhDB`
-//! operations built from them, bound exactly like the generated adapters
-//! (room-compiler 2.8.4 KSP). Each DAO method is one `BEGIN IMMEDIATE`
-//! transaction through `writer`; an `EhDB` operation made of several DAO calls
-//! keeps one transaction per call, like the original.
+//! Quick search, filter and download label writes and the compound operations
+//! built from them. Each single write is one `BEGIN IMMEDIATE` transaction
+//! through `writer`; a compound operation keeps one transaction per step.
 
 use super::{DownloadLabel, Filter, QuickSearch};
 use crate::{query::Error, room_writes, writer::Writer};
@@ -39,7 +37,7 @@ type QuickSearchValues<'a> = (
     i64,
 );
 
-/// `__insertAdapterOfQuickSearch.bind`.
+/// Binds a quick search for insertion.
 fn quick_search_values(search: &QuickSearch) -> QuickSearchValues<'_> {
     (
         search.id,
@@ -55,7 +53,7 @@ fn quick_search_values(search: &QuickSearch) -> QuickSearchValues<'_> {
     )
 }
 
-/// `__updateAdapterOfQuickSearch.bind`: every column, then `_id` again.
+/// Binds every column, then `_id` again.
 fn quick_search_update(search: &QuickSearch) -> impl rusqlite::Params + '_ {
     let (id, name, mode, category, keyword, advance, rating, from, to, position) =
         quick_search_values(search);
@@ -64,7 +62,7 @@ fn quick_search_update(search: &QuickSearch) -> impl rusqlite::Params + '_ {
     )
 }
 
-/// `QuickSearchDao.insert(quickSearch)`: the new row id, or `-1` if none changed.
+/// Inserts one quick search: the new row id, or `-1` if none changed.
 ///
 /// # Errors
 ///
@@ -79,7 +77,7 @@ pub fn insert_quick_search(writer: &mut Writer, search: &QuickSearch) -> Result<
     })
 }
 
-/// `QuickSearchDao.insert(quickSearchList)`: every row or none.
+/// Inserts quick searches: every row or none.
 ///
 /// # Errors
 ///
@@ -94,7 +92,7 @@ pub fn insert_quick_searches(writer: &mut Writer, searches: &[QuickSearch]) -> R
     })
 }
 
-/// `QuickSearchDao.delete(quickSearch)`: by `_id`; a missing id deletes nothing.
+/// Deletes a quick search by `_id`; a missing id deletes nothing.
 ///
 /// # Errors
 ///
@@ -105,7 +103,7 @@ pub fn delete_quick_search(writer: &mut Writer, search: &QuickSearch) -> Result<
     })
 }
 
-/// `QuickSearchDao.update(quickSearchList)`: each row by its `_id`.
+/// Updates each quick search by its `_id`.
 ///
 /// # Errors
 ///
@@ -120,7 +118,7 @@ pub fn update_quick_searches(writer: &mut Writer, searches: &[QuickSearch]) -> R
     })
 }
 
-/// `QuickSearchDao.fill(position)`: close the gap after `position`.
+/// Closes the gap after `position`.
 ///
 /// # Errors
 ///
@@ -131,7 +129,7 @@ pub fn fill_quick_search_positions(writer: &mut Writer, position: i32) -> Result
     })
 }
 
-/// `EhDB.deleteQuickSearch`: delete, then fill its position, in two transactions.
+/// Deletes a quick search, then closes its position gap, in two transactions.
 ///
 /// # Errors
 ///
@@ -141,7 +139,7 @@ pub fn remove_quick_search(writer: &mut Writer, search: &QuickSearch) -> Result<
     fill_quick_search_positions(writer, search.position)
 }
 
-/// `__insertAdapterOfFilter.bind`.
+/// Binds a filter for insertion.
 fn filter_values(filter: &Filter) -> (i64, &str, i64, Option<i64>) {
     (
         filter.mode.field(),
@@ -151,7 +149,7 @@ fn filter_values(filter: &Filter) -> (i64, &str, i64, Option<i64>) {
     )
 }
 
-/// `FilterDao.insert(t)`: the new row id, or `-1` if none changed.
+/// Inserts one filter: the new row id, or `-1` if none changed.
 ///
 /// # Errors
 ///
@@ -162,7 +160,7 @@ pub fn insert_filter(writer: &mut Writer, filter: &Filter) -> Result<i64, Error>
     })
 }
 
-/// `FilterDao.insert(filters)`: every row or none.
+/// Inserts filters: every row or none.
 ///
 /// # Errors
 ///
@@ -173,7 +171,7 @@ pub fn insert_filters(writer: &mut Writer, filters: &[Filter]) -> Result<(), Err
     })
 }
 
-/// `FilterDao.delete(filter)` (`EhDB.deleteFilter`): by `_id`.
+/// Deletes a filter by `_id`.
 ///
 /// # Errors
 ///
@@ -184,7 +182,7 @@ pub fn delete_filter(writer: &mut Writer, filter: &Filter) -> Result<(), Error> 
     })
 }
 
-/// `FilterDao.update(filter)` (`EhDB.updateFilter`): by `_id`.
+/// Updates a filter by `_id`.
 ///
 /// # Errors
 ///
@@ -200,8 +198,8 @@ pub fn update_filter(writer: &mut Writer, filter: &Filter) -> Result<(), Error> 
     })
 }
 
-/// `EhDB.addFilter`: insert unless `FilterDao.load(text, mode)` finds a row; any
-/// load failure counts as no row, like `runCatching`. Returns the inserted
+/// Inserts a filter unless one with its text and mode exists; a failed lookup
+/// counts as no row. Returns the inserted
 /// filter with its new id, or `None` when one already existed.
 ///
 /// # Errors
@@ -223,17 +221,17 @@ pub fn add_filter(writer: &mut Writer, filter: &Filter) -> Result<Option<Filter>
     }))
 }
 
-/// `__insertAdapterOfDownloadLabel.bind`.
+/// Binds a download label for insertion.
 fn download_label_values(label: &DownloadLabel) -> (&str, i64, Option<i64>) {
     (&label.label, i64::from(label.position), label.id)
 }
 
-/// `__updateAdapterOfDownloadLabel.bind`: every column, then `_id` again.
+/// Binds every column, then `_id` again.
 fn download_label_update(label: &DownloadLabel) -> (&str, i64, Option<i64>, Option<i64>) {
     (&label.label, i64::from(label.position), label.id, label.id)
 }
 
-/// `DownloadLabelDao.insert(downloadLabel)`: the new row id, or `-1` if none changed.
+/// Inserts one download label: the new row id, or `-1` if none changed.
 ///
 /// # Errors
 ///
@@ -249,7 +247,7 @@ pub fn insert_download_label(writer: &mut Writer, label: &DownloadLabel) -> Resu
     })
 }
 
-/// `DownloadLabelDao.insert(downloadLabels)`: every row or none.
+/// Inserts download labels: every row or none.
 ///
 /// # Errors
 ///
@@ -264,7 +262,7 @@ pub fn insert_download_labels(writer: &mut Writer, labels: &[DownloadLabel]) -> 
     })
 }
 
-/// `DownloadLabelDao.delete(downloadLabel)`: by `_id`.
+/// Deletes a download label by `_id`.
 ///
 /// # Errors
 ///
@@ -275,8 +273,7 @@ pub fn delete_download_label(writer: &mut Writer, label: &DownloadLabel) -> Resu
     })
 }
 
-/// `DownloadLabelDao.update(downloadLabels)` (and the single-row `update`):
-/// each row by its `_id`.
+/// Updates each download label by its `_id`.
 ///
 /// # Errors
 ///
@@ -291,7 +288,7 @@ pub fn update_download_labels(writer: &mut Writer, labels: &[DownloadLabel]) -> 
     })
 }
 
-/// `DownloadLabelDao.fill(position)`: close the gap after `position`.
+/// Closes the gap after `position`.
 ///
 /// # Errors
 ///
@@ -302,7 +299,7 @@ pub fn fill_download_label_positions(writer: &mut Writer, position: i32) -> Resu
     })
 }
 
-/// `EhDB.addDownloadLabel`: insert without the caller's id and return the label
+/// Inserts a label without the caller's id and returns the label
 /// with the new one.
 ///
 /// # Errors
@@ -323,7 +320,7 @@ pub fn add_download_label(
     })
 }
 
-/// `EhDB.removeDownloadLabel`: delete, then fill its position, in two transactions.
+/// Deletes a download label, then closes its position gap, in two transactions.
 ///
 /// # Errors
 ///

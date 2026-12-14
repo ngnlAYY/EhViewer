@@ -1,65 +1,36 @@
 //! List movement and local position changes, independent of UI rows and SQL positions.
-use crate::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
 
-/// Maximum rows observed in one list.
+use crate::InvalidInput;
+
+/// Maximum rows in one list.
 pub const MAX_ITEMS: usize = 100_000;
-/// Encoded transport budget.
-pub const MAX_BYTES: i32 = 2 * 1024 * 1024;
 
-/// Phase of a list edit.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Action {
-    /// Translate UI slots to one remove/insert pair.
-    Move,
-    /// Reindex only the interval between the original and final drag slots.
-    Finish,
-    /// Decrement the original positions of the suffix after deletion.
-    Delete,
-}
-
-/// Fresh facts for a single synchronous list phase.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Request {
-    /// Must equal one.
-    pub version: u8,
-    /// Operation to plan.
-    pub action: Action,
-    /// Number of current data rows, excluding UI headers.
-    pub count: i32,
-    /// Source slot, or minus one for an inactive Finish.
+/// A move expressed in data-row slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Move {
+    /// Source row slot.
     pub from: i32,
-    /// Destination slot, zero for Delete.
+    /// Destination row slot.
     pub to: i32,
-    /// UI header count for Move; zero for other operations.
-    pub headers: i32,
-    /// Current signed positions, populated only for Delete.
-    pub positions: Vec<i32>,
 }
 
-/// Complete list intent; callers validate it before touching any row.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Plan {
-    /// Move source, otherwise absent.
-    pub from: Option<i32>,
-    /// Move destination, otherwise absent.
-    pub to: Option<i32>,
+/// Rows whose stored position changes; callers apply it only after checking it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reindex {
     /// Stable source slots to update.
     pub indices: Vec<i32>,
     /// Corresponding new position values.
     pub positions: Vec<i32>,
 }
 
-/// Shared suffix rule used by labels and quick searches.
+/// Shared suffix rule used by labels and quick searches: every row after the
+/// deleted slot moves up by one position.
 ///
 /// # Errors
-/// Rejects invalid slots or oversized snapshots before producing an intent.
-pub fn delete_positions(positions: &[i32], removed: i32) -> Result<Plan, &'static str> {
+/// Returns [`InvalidInput`] for an invalid slot or more than [`MAX_ITEMS`] rows.
+pub fn delete_positions(positions: &[i32], removed: i32) -> Result<Reindex, InvalidInput> {
     if positions.len() > MAX_ITEMS || !usize::try_from(removed).is_ok_and(|i| i < positions.len()) {
-        return Err("Invalid list deletion input");
+        return Err(InvalidInput);
     }
     let (indices, positions) = positions
         .iter()
@@ -67,60 +38,61 @@ pub fn delete_positions(positions: &[i32], removed: i32) -> Result<Plan, &'stati
         .filter(|(_, i)| *i > removed)
         .map(|(position, i)| (i, position.wrapping_sub(1)))
         .unzip();
-    Ok(Plan {
-        from: None,
-        to: None,
+    Ok(Reindex { indices, positions })
+}
+
+/// Translates UI slots to data-row slots by removing the header rows.
+///
+/// `count` is the number of data rows, excluding UI headers.
+///
+/// # Errors
+/// Returns [`InvalidInput`] for a row count outside `0..=MAX_ITEMS`, negative
+/// headers, or slots outside the rows.
+pub fn move_slots(count: i32, from: i32, to: i32, headers: i32) -> Result<Move, InvalidInput> {
+    let (from, to) = slots(count, from, to, headers)?;
+    Ok(Move { from, to })
+}
+
+/// Reindexes only the interval between the original and final drag slots.
+///
+/// `from` is minus one for an inactive drag. An inactive drag and a return to
+/// the starting slot change nothing.
+///
+/// # Errors
+/// Returns [`InvalidInput`] for a row count outside `0..=MAX_ITEMS` or slots
+/// outside the rows.
+pub fn finish_drag(count: i32, from: i32, to: i32) -> Result<Reindex, InvalidInput> {
+    check_count(count)?;
+    if from == -1 || from == to {
+        return Ok(Reindex::default());
+    }
+    let (from, to) = slots(count, from, to, 0)?;
+    let indices: Vec<i32> = (from.min(to)..=from.max(to)).collect();
+    Ok(Reindex {
+        positions: indices.clone(),
         indices,
-        positions,
     })
 }
 
-/// Plans one move, drag completion or deletion without effects.
-#[must_use]
-pub fn build_envelope(request: &Request) -> ApiEnvelope<Plan> {
-    match plan(request) {
-        Ok(plan) => ApiEnvelope::ok(1, "listOrder", plan),
-        Err(message) => ApiEnvelope::err(1, "listOrder", RustError::Error(message.into())),
+fn check_count(count: i32) -> Result<(), InvalidInput> {
+    if usize::try_from(count).is_ok_and(|n| n <= MAX_ITEMS) {
+        Ok(())
+    } else {
+        Err(InvalidInput)
     }
 }
 
-fn plan(r: &Request) -> Result<Plan, &'static str> {
-    let invalid = "Invalid list order input";
-    if r.version != 1 || !usize::try_from(r.count).is_ok_and(|n| n <= MAX_ITEMS) {
-        return Err(invalid);
+fn slots(count: i32, from: i32, to: i32, headers: i32) -> Result<(i32, i32), InvalidInput> {
+    check_count(count)?;
+    if headers < 0 {
+        return Err(InvalidInput);
     }
-    if r.action == Action::Delete {
-        if r.to != 0 || r.headers != 0 || usize::try_from(r.count).ok() != Some(r.positions.len()) {
-            return Err(invalid);
-        }
-        return delete_positions(&r.positions, r.from);
+    let from = from.checked_sub(headers).ok_or(InvalidInput)?;
+    let to = to.checked_sub(headers).ok_or(InvalidInput)?;
+    if !(0..count).contains(&from) || !(0..count).contains(&to) {
+        return Err(InvalidInput);
     }
-    if !r.positions.is_empty() || r.headers < 0 || (r.action == Action::Finish && r.headers != 0) {
-        return Err(invalid);
-    }
-    let mut plan = Plan {
-        from: None,
-        to: None,
-        indices: vec![],
-        positions: vec![],
-    };
-    // The original drag callback ignores an inactive drag and a return to its starting slot.
-    if r.action == Action::Finish && (r.from == -1 || r.from == r.to) {
-        return Ok(plan);
-    }
-    let from = r.from.checked_sub(r.headers).ok_or(invalid)?;
-    let to = r.to.checked_sub(r.headers).ok_or(invalid)?;
-    if !(0..r.count).contains(&from) || !(0..r.count).contains(&to) {
-        return Err(invalid);
-    }
-    if r.action == Action::Move {
-        plan.from = Some(from);
-        plan.to = Some(to);
-    } else {
-        plan.indices = (from.min(to)..=from.max(to)).collect();
-        plan.positions.clone_from(&plan.indices);
-    }
-    Ok(plan)
+    Ok((from, to))
 }
 
 #[cfg(test)]

@@ -74,15 +74,15 @@ fn riff(chunks: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn static_metadata_in_place_rgb_expansion_and_legacy_zero_timestamp() {
+fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
     for bytes in [
         include_bytes!("test_data/lossless-blend.webp").as_slice(),
         include_bytes!("test_data/lossy-alpha.webp").as_slice(),
     ] {
-        let original = AnimationDecoder::new(bytes).unwrap();
-        let frame = &original.frames[0];
+        let animation = AnimationDecoder::new(bytes).unwrap();
+        let frame = &animation.frames[0];
         let mut source = FrameSource::new(
-            &original.data[frame.payload.clone()],
+            &animation.data[frame.payload.clone()],
             frame.width,
             frame.height,
         )
@@ -100,7 +100,7 @@ fn static_metadata_in_place_rgb_expansion_and_legacy_zero_timestamp() {
         assert_eq!(decoder.info().frame_count, 1);
         assert_eq!(decoder.info().loop_count, 1);
         assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err());
-        let raw = riff(&original.data[frame.payload.clone()]);
+        let raw = riff(&animation.data[frame.payload.clone()]);
         assert!(AnimationDecoder::new(&raw).is_ok());
     }
     let unknown = chunk(*b"JUNK", b"ignored");

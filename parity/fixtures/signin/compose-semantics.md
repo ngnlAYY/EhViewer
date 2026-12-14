@@ -2,8 +2,7 @@
 
 ## Original source, read-only
 
-Reference HEAD inspected: `cd07574903bdf83e79f28975359c34ef98908ad6`.
-Working-tree bytes used, not claimed clean HEAD bytes. Baseline JSON fully parsed:
+The original application is read from ORIGINAL_COMMIT. Baseline JSON:
 `parity/fixtures/signin/baseline.json` (38 sources, 12 locales).
 
 | Rule / derived quantity | Original anchor |
@@ -28,26 +27,22 @@ Working-tree bytes used, not claimed clean HEAD bytes. Baseline JSON fully parse
 All Kotlin anchors above use `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt` unless qualified otherwise.
 Tests use synthetic widget allocations; their56/60/40/etc heights are NOT source Material metrics.
 
-## Dependency binding gate — debug runtime graphs resolved
+## Dependency binding
 
 `gradle/libs.versions.toml:19,78` selects `androidx.compose:compose-bom-alpha:2026.05.00`;
-foundation alias at79 is unversioned. Cached Compose source JARs absent. No lockfile,
-resolved original dependency graph, or cached BOM POM found to bind original selection
-conclusively to cached binaries. No Gradle resolution, installation or network attempted.
-
-Supervisor approved local AAR extraction + `javap` as **conditional** evidence.
-Original worker handoff left cache binding conditional. Parent subsequently ran offline
-`:core:ui:dependencies --configuration androidRuntimeClasspath` and both
-`:app:dependencies --configuration defaultDebugRuntimeClasspath` / `marshmallowDebugRuntimeClasspath`.
-All three reports contain zero FAILED dependencies and select these exact characterized versions.
-`resolved-dependencies.json` records command/configuration, input/log hashes and selected versions.
-Material3 Android 1.5.0-alpha19, window-core1.5.0 and icons1.7.8 were also bound. Release not queried.
-This resolves debug-graph binding, not widget, density, renderer or device parity. Historical scout
-notes above describe their earlier read-only boundary, not current parent verification.
+the foundation alias at 79 is unversioned. Offline runs of
+`:core:ui:dependencies --configuration androidRuntimeClasspath` and
+`:app:dependencies` for `defaultDebugRuntimeClasspath` and
+`marshmallowDebugRuntimeClasspath` report zero FAILED dependencies and select the
+versions characterized below. `resolved-dependencies.json` records the
+command, configuration, log hash and selected versions. Material3 Android
+1.5.0-alpha19, window-core 1.5.0 and icons 1.7.8 are bound the same way. The
+release variant is not queried. This binds the debug graphs, not widget,
+density, renderer or device parity.
 
 ## Cached artifacts actually characterized
 
-Under `/home/ngnl/.gradle/caches/modules-2/files-2.1/`:
+Under the Gradle cache `caches/modules-2/files-2.1/`:
 
 | Coordinate / AAR path suffix | SHA-256 of actual AAR |
 |---|---|
@@ -58,7 +53,6 @@ Under `/home/ngnl/.gradle/caches/modules-2/files-2.1/`:
 
 Extracted ONLY `classes.jar` into isolated cwd with Python `zipfile.ZipFile(aar).read('classes.jar')`.
 Inspected using `javap -classpath <isolated classes.jar> -c -p <class>`.
-Scratch binaries/raw disassembly subsequently removed; no dependency/vendored code shipped.
 
 ### Key classes, methods and bytecode offsets
 

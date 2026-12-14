@@ -5,8 +5,8 @@
 //! identity hashes, `createAllTables`, the `onOpen`/`onPreMigrate`/
 //! `onPostMigrate` steps, `onValidateSchema`'s expected `TableInfo` and
 //! `FtsTableInfo` in generated order, and the tracked tables with their shadow
-//! map. `parity/room-delegate` extracts it verbatim from the KSP output
-//! and binds it to that output's SHA-256. Nothing here runs SQL.
+//! map. `parity/room-delegate` generates the data and `--check` rejects drift.
+//! Nothing here runs SQL.
 
 use crate::schema::Database;
 use std::fmt;

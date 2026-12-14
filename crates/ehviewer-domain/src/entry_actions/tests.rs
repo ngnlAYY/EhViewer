@@ -3,92 +3,130 @@ use super::*;
 #[test]
 fn partitions_every_boolean_pattern_stably_including_repeated_selections() {
     for bits in 0_u32..256 {
-        let facts: Vec<_> = (0..8).map(|i| bits & (1 << i) != 0).collect();
-        let result = plan(0, 0, 0, &facts).unwrap();
-        let expected: Vec<_> = (0..8)
-            .filter(|&i| facts[i])
-            .chain((0..8).filter(|&i| !facts[i]))
-            .map(|v| i32::try_from(v).unwrap())
-            .collect();
-        assert_eq!(result[0], i32::try_from(bits.count_ones()).unwrap());
-        assert_eq!(&result[1..], expected);
+        let listed: Vec<_> = (0..8).map(|i| bits & (1 << i) != 0).collect();
+        let result = partition(&listed);
+        let existing: Vec<_> = (0..8).filter(|&i| listed[i]).collect();
+        let new: Vec<_> = (0..8).filter(|&i| !listed[i]).collect();
+        assert_eq!(result.existing.len(), bits.count_ones() as usize);
+        assert_eq!(result.existing, existing);
+        assert_eq!(result.new, new);
     }
-    assert_eq!(plan(0, 0, 0, &[]).unwrap(), [0]);
     assert_eq!(
-        plan(0, 0, 0, &vec![true; MAX_FACTS]).unwrap().len(),
-        MAX_FACTS + 1
+        partition(&[]),
+        Partition {
+            existing: vec![],
+            new: vec![]
+        }
     );
-    assert!(plan(0, 0, 0, &vec![false; MAX_FACTS + 1]).is_err());
+    assert_eq!(partition(&[true; 1000]).existing.len(), 1000);
 }
 
 #[test]
-fn default_choice_matches_the_original_sequential_fallbacks() {
+fn default_start_follows_force_default_and_label_availability() {
     for bits in 0_u32..32 {
-        let facts: Vec<_> = (0..5).map(|i| bits & (1 << i) != 0).collect();
-        let mut direct = facts[0];
+        let force = bits & 1 != 0;
+        let has_default = bits & 2 != 0;
+        let default_null = bits & 4 != 0;
+        let default_exists = bits & 8 != 0;
+        let has_labels = bits & 16 != 0;
+        let default = if !has_default {
+            DefaultLabel::Unset
+        } else if default_null {
+            DefaultLabel::Unlabeled
+        } else {
+            DefaultLabel::Label {
+                exists: default_exists,
+            }
+        };
+        let mut direct = force;
         let mut used = false;
-        if !direct && facts[1] {
-            direct = facts[2] || facts[3];
+        if !direct && has_default {
+            direct = default_null || default_exists;
             used = direct;
         }
-        if !direct && facts[4] {
+        if !direct && !has_labels {
             direct = true;
             used = false;
         }
-        assert_eq!(
-            plan(1, 0, 0, &facts).unwrap(),
-            [i32::from(direct), i32::from(used)]
-        );
+        let expected = match (direct, used) {
+            (false, _) => Start::Ask,
+            (true, true) => Start::Default,
+            (true, false) => Start::Unlabeled,
+        };
+        assert_eq!(default_start(force, default, has_labels), expected);
     }
 }
 
 #[test]
-fn favorites_preserve_raw_defaults_and_capture_menu_basis() {
-    for signed in [false, true] {
-        for missing in [false, true] {
-            for current in [-9, -2, -1, 0, 9, 10] {
-                for default in [i32::MIN, -2, -1, 0, 9, i32::MAX] {
-                    let result = plan(2, current, default, &[signed, missing]).unwrap();
-                    if !signed {
-                        assert_eq!(result, [0, 0, 0, -1]);
-                    } else if default == -2 {
-                        assert_eq!(
-                            result[..3],
-                            [
-                                1,
-                                i32::from(current != -2),
-                                i32::from(current >= 0 && missing)
-                            ]
-                        );
-                    } else {
-                        assert_eq!(result, [0, 0, 0, if current == -2 { default } else { -2 }]);
-                    }
+fn favorite_entry_asks_only_when_signed_in_without_a_default_slot() {
+    let currents = [
+        None,
+        Some(Slot::Local),
+        Some(Slot::Cloud(0)),
+        Some(Slot::Cloud(9)),
+    ];
+    for missing in [false, true] {
+        for current in currents {
+            assert_eq!(
+                favorite_entry(false, current, None, missing),
+                FavoriteEntry::Decided(Some(Slot::Local))
+            );
+            assert_eq!(
+                favorite_entry(false, current, Some(Slot::Cloud(3)), missing),
+                FavoriteEntry::Decided(Some(Slot::Local))
+            );
+            assert_eq!(
+                favorite_entry(true, current, None, missing),
+                FavoriteEntry::Ask {
+                    remove_row: current.is_some(),
+                    fetch_note: matches!(current, Some(Slot::Cloud(_))) && missing,
                 }
+            );
+            for default in [Slot::Local, Slot::Cloud(0), Slot::Cloud(9)] {
+                assert_eq!(
+                    favorite_entry(true, current, Some(default), missing),
+                    FavoriteEntry::Decided(if current.is_some() {
+                        None
+                    } else {
+                        Some(default)
+                    })
+                );
             }
         }
     }
-    for (remove, count) in [(false, 11), (true, 12)] {
-        for slot in 0..count {
-            assert_eq!(
-                plan(3, slot, 0, &[remove]).unwrap(),
-                [slot - if remove { 2 } else { 1 }]
-            );
+}
+
+#[test]
+fn favorite_selection_maps_menu_rows_to_slots() {
+    for (remove_row, rows) in [(false, 11_usize), (true, 12)] {
+        for row in 0..rows {
+            let expected = match row.checked_sub(usize::from(remove_row)) {
+                None => None,
+                Some(0) => Some(Slot::Local),
+                Some(n) => Some(Slot::Cloud(u8::try_from(n - 1).unwrap())),
+            };
+            assert_eq!(favorite_selection(row, remove_row), Ok(expected));
         }
-        assert!(plan(3, -1, 0, &[remove]).is_err());
-        assert!(plan(3, count, 0, &[remove]).is_err());
+        assert_eq!(favorite_selection(rows, remove_row), Err(InvalidInput));
     }
-    for slot in 0..=3 {
-        assert_eq!(plan(4, slot, 3, &[]).unwrap(), [slot - 1]);
+}
+
+#[test]
+fn label_selection_maps_row_zero_to_the_default() {
+    for row in 0..=3 {
+        assert_eq!(label_selection(row, 3), Ok(row.checked_sub(1)));
     }
-    assert_eq!(plan(4, 0, 0, &[]).unwrap(), [-1]);
-    for (op, left, right, facts) in [
-        (9, 0, 0, vec![]),
-        (1, 0, 0, vec![]),
-        (2, 0, 0, vec![true]),
-        (3, 0, 0, vec![]),
-        (4, 0, -1, vec![]),
-        (4, 4, 3, vec![]),
-    ] {
-        assert!(plan(op, left, right, &facts).is_err());
+    assert_eq!(label_selection(0, 0), Ok(None));
+    assert_eq!(label_selection(1, 0), Err(InvalidInput));
+    assert_eq!(label_selection(4, 3), Err(InvalidInput));
+}
+
+#[test]
+fn slot_ids_round_trip_and_reject_other_numbers() {
+    for id in -1..=9 {
+        assert_eq!(Slot::from_id(id).unwrap().id(), id);
+    }
+    for id in [i32::MIN, -3, -2, 10, i32::MAX] {
+        assert_eq!(Slot::from_id(id), None);
     }
 }

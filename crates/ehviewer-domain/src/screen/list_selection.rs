@@ -1,5 +1,5 @@
-//! A list's selection: the original `FavoritesScreen.kt` and
-//! `DownloadsScreen.kt`, which select their galleries the same way.
+//! A list's selection, shared by the favourites and the downloads, which
+//! select their galleries the same way.
 //!
 //! A long press selects an item. While any item is selected, a tap selects
 //! or deselects the item tapped; otherwise it opens the item. Select all
@@ -9,62 +9,46 @@
 //! it, the menu offers what acts on the selection in place of the list's own
 //! actions, and the drawer cannot be swiped open.
 //!
-//! Nothing is kept between steps: each request carries whether any item is
+//! Nothing is kept between steps: each action carries whether any item is
 //! selected and whether the tapped one is. The items and the selection stay
-//! on Android.
+//! with the caller.
 
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::{ApiEnvelope, RustError};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "listSelection";
-/// The largest request accepted, in CBOR bytes: a request is a few flags.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid list selection request";
+/// What a tap found on the list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tap {
+    /// No item is selected.
+    NotSelecting,
+    /// Items are selected; `checked` says whether the tapped one is.
+    Selecting {
+        /// Whether the tapped item is selected.
+        checked: bool,
+    },
+}
 
 /// What happened on the list.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SelectionAction {
-    /// An item was tapped: `selecting` says whether any item is selected
-    /// and `checked` whether this one is.
-    ItemTapped,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    /// An item was tapped.
+    ItemTapped(Tap),
     /// An item was long-pressed.
     ItemLongPressed,
     /// The select-all button.
     SelectAllTapped,
-    /// The main action button opened or closed its menu (`expanded`).
-    MenuToggled,
-    /// The list shows, with items `selecting` or not.
-    SelectionShown,
+    /// The main action button opened or closed its menu.
+    MenuToggled {
+        /// Whether the menu opened.
+        expanded: bool,
+    },
+    /// The list shows.
+    SelectionShown {
+        /// Whether any item is selected.
+        selecting: bool,
+    },
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SelectionRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: SelectionAction,
-    /// `itemTapped`, `selectionShown`: whether any item is selected.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub selecting: bool,
-    /// `itemTapped` while selecting: whether the tapped item is selected.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub checked: bool,
-    /// `menuToggled`: whether the menu opened.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub expanded: bool,
-}
-
-/// What Android runs, in order.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SelectionEffect {
+/// What the caller runs, in order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
     /// Select the item.
     CheckItem,
     /// Deselect the item.
@@ -90,59 +74,27 @@ pub enum SelectionEffect {
     LockDrawer,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SelectionPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<SelectionEffect>,
-}
-
-/// Runs one V1 request.
+/// The effects the caller runs for one action.
 #[must_use]
-pub fn build_envelope(request: &SelectionRequest) -> ApiEnvelope<SelectionPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
-    }
-}
-
-/// Whether `request` carries only the facts its action reads; an item is
-/// only selected while the list is selecting.
-fn carries_only_its_facts(request: &SelectionRequest) -> bool {
-    use SelectionAction::{ItemTapped, MenuToggled, SelectionShown};
-    let action = request.action;
-    (matches!(action, ItemTapped | SelectionShown) || !request.selecting)
-        && (action == ItemTapped && request.selecting || !request.checked)
-        && (action == MenuToggled || !request.expanded)
-}
-
-fn plan(request: &SelectionRequest) -> Option<SelectionPlan> {
-    use SelectionAction as Action;
-    use SelectionEffect::{
+pub fn plan(action: Action) -> Vec<Effect> {
+    use Effect::{
         CheckItem, CheckLoaded, ClearSelection, CloseMenu, LockDrawer, OfferListActions,
         OfferSelectionActions, OpenItem, OpenMenu, PinMenu, UncheckItem,
     };
-    if request.version != API_VERSION || !carries_only_its_facts(request) {
-        return None;
-    }
-    let effects = match request.action {
-        Action::ItemTapped if !request.selecting => vec![OpenItem],
-        Action::ItemTapped if request.checked => vec![UncheckItem],
-        Action::ItemTapped | Action::ItemLongPressed => vec![CheckItem],
+    match action {
+        Action::ItemTapped(Tap::NotSelecting) => vec![OpenItem],
+        Action::ItemTapped(Tap::Selecting { checked: true }) => vec![UncheckItem],
+        Action::ItemTapped(Tap::Selecting { checked: false }) | Action::ItemLongPressed => {
+            vec![CheckItem]
+        }
         Action::SelectAllTapped => vec![CheckLoaded],
-        Action::MenuToggled if request.expanded => vec![OpenMenu, ClearSelection],
-        Action::MenuToggled => vec![CloseMenu, ClearSelection],
-        Action::SelectionShown if request.selecting => {
+        Action::MenuToggled { expanded: true } => vec![OpenMenu, ClearSelection],
+        Action::MenuToggled { expanded: false } => vec![CloseMenu, ClearSelection],
+        Action::SelectionShown { selecting: true } => {
             vec![PinMenu, OfferSelectionActions, LockDrawer]
         }
-        Action::SelectionShown => vec![OfferListActions],
-    };
-    Some(SelectionPlan { effects })
+        Action::SelectionShown { selecting: false } => vec![OfferListActions],
+    }
 }
 
 #[cfg(test)]

@@ -1,34 +1,27 @@
-# Secure-text source seam
+# Secure-text evidence
 
-Implemented metadata owner, not formal password widget or original UI acceptance.
-No app, Android, winit, Cargo or IME wiring. `pub mod secure_text` exposes owner for
-integration tests only; current renderer does not use it.
+Evidence for `crates/ehviewer-text-input/src/secure_text`, the password field's
+masking and reveal-last-typed rules. It proves predicates over supplied
+post-transformation metadata, not formal password widget semantics.
 
 ## Evidence binding
 
-Immutable source snapshot: `858529fe3`. `source-binding.json` binds original
-`SignInScreen.kt`, existing Material/resolved-dependency manifests, unchanged
-Cargo files, cached AARs, their `classes.jar`, individual class bytes and complete
-`javap -c -p -constants` class disassembly. All cache access read-only. All 17
-bound classes use `sections: null` (whole class), not fragile line slices.
-Existing AAR/jar/class identities unchanged; added mode and delegated codepoint
-helper classes come from the same exact bound Foundation AAR. Source versions:
+`source-binding.json` binds the original `SignInScreen.kt` (read from
+ORIGINAL_COMMIT through `parity/tools/original.py`), the signin fixtures
+`material-source.json` and `resolved-dependencies.json`, `cases.tsv`, the cached
+AARs, their `classes.jar`, individual class bytes and the complete
+`javap -c -p -constants` disassembly of each class (`oracle/`). All 17 bound
+classes use `sections: null` (whole class), not line slices. Cache access is
+read-only. Library versions:
 
 - Foundation Android `1.12.0-alpha02`.
 - Material3 Android `1.5.0-alpha19`.
-- UI text Android `1.12.0-alpha02` (TextRange units/predicates).
+- UI text Android `1.12.0-alpha02` (TextRange units and predicates).
 
-Cached source jars absent. Bytecode provides pinned source oracle; no online or
-newer dependency substitution. `cases.tsv` holds 18 independently transcribed
-source fixtures; Rust tests read expected masks/original-span instructions.
-These fixtures do not execute Compose/JVM/Android. They prove predicates for
-**supplied post-transformation metadata**, not IME-generated change lists.
-
-C5 slice 1 rebound three inputs after review: `SignInScreen.kt` now renders
-state from Rust, and still sets RevealLastTyped hidden and Visible shown modes, the
-Password keyboard and `onKeyboardAction` sign-in; `material-source.json` moved its
-SignIn line ranges; `Cargo.lock` records `ehviewer-domain`'s new path dependency
-on `ehviewer-signin`. Class and AAR identities are unchanged.
+Cached source jars are absent, so bytecode is the pinned oracle. `cases.tsv`
+holds 18 independently transcribed fixtures; the Rust tests read the expected
+masks and original-span instructions. The fixtures do not execute
+Compose, the JVM or Android.
 
 ## Frozen facts and discovery anchors
 
@@ -107,8 +100,7 @@ edits that bypass transformation must not be relabeled as user edits.
 Time passed on a newly revealed index models consumption of its hide signal,
 not arrival of physical key/IME event. Current owner deadline determines hiding;
 a stale callback merely advances time and cannot clear newer unexpired reveal.
-No focus request, timer generation, channel, event coalescer or bridge authority
-added. Runtime must establish correspondence before connecting this helper.
+The owner has no focus request, timer generation, channel or event coalescer.
 
 Invalid metadata, regressing clocks or overflowing deadlines return errors and
 clear transient reveal. Last valid clock retained after regression. Error does
@@ -122,15 +114,13 @@ bounds paths exercised. Owner coverage includes this missed guard.
 - Formal password-widget semantics and rendering/pixel/interaction fidelity.
 - IME applied-edit classification, original-range/coalescing/composition ownership,
   programmatic edit notification, selection delivery, focus and timer-consumption
-  scheduling. Current bridge integration not attempted.
+  scheduling.
 - Effective Done/default keyboard action/options, undo/redo and accessibility
   edit actions. Only original Password option/signIn callback fact frozen.
 - Global clipboard, paste/import, drag/drop and every copy/cut escape path. Pinned
   preview/toolbar restrictions insufficient to declare all clipboard policy.
   Helper exposes no clipboard/edit permission API or allow-by-default decision.
 - Android setting observer lifecycle/IO and platform exception delivery.
-- Parent reports full 67-test suite, Clippy and three Android ABI APK builds
-  passed. Not rerun here; these build gates do not prove widget/device semantics.
 - Device/runtime oracle and original UI acceptance. Host helper does not meet them.
 
 ## Reproduce
@@ -149,19 +139,7 @@ JSON and invalid section bounds/content. Section selection rejects noninteger
 (including boolean), reversed, zero, negative, out-of-range, empty or
 instruction-free ranges before hashing; every selected range must contain
 bytecode. Null means whole class; empty list never means whole class. Missing or
-malformed JSON raises redacted DriftError with suppressed original exception,
-carrying parent parser fix. Source-version changes require manual evidence
+malformed JSON raises redacted DriftError with the original exception suppressed.
+Source-version changes require manual evidence
 re-review; checker cannot update fixtures or fetch artifacts. Javap formatting
 changes also fail closed.
-
-## Workspace layout move (2026-12-11)
-
-Owner bytes moved unchanged to `crates/ehviewer-text-input/src/secure_text/mod.rs`; tests to `crates/ehviewer-text-input/tests/secure_text.rs` (crate import and fixture paths only). `check_host.sh` compiles the owner as a harness rlib named `ehviewer_text_input` and passes it with `--extern`. `source-binding.json` rebinds the workspace `Cargo.toml` and `Cargo.lock`; pinned class/AAR evidence is unchanged. Re-run: 98.50% owner lines, 100% functions.
-
-Commit `e07cb268b` resynchronized `Cargo.lock` without re-running this lane, which left the lock hash stale; this move rebinds it.
-
-C3 slice 1 (2026-12-12) removed the `rustix` workspace dependency, which changed `Cargo.toml` and `Cargo.lock`; both hashes are rebound and the lane passes (98.50% owner lines, 100% functions).
-
-## Repository root move (2026-12-13)
-
-The former `native/` workspace is the repository root: scripts read `parity/secure-text`, `crates/ehviewer-text-input` and private `build/secure-text`, and `Cargo.toml`/`Cargo.lock` are bound at the root (hashes rebound; the `native/Cargo.*` mentions above name the old location). The original application is no longer in the tree: `check_source.py` reads `SignInScreen.kt` from `ORIGINAL_COMMIT` through `parity/tools/original.py` (inputs under `app/`, `core/`, `gradle/`, `build-logic/`); `signin` fixtures are bound at `parity/fixtures/signin`. AAR and class identities are unchanged.

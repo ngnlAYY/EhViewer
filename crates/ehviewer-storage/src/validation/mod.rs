@@ -1,23 +1,24 @@
-//! Room 2.8.4's schema validation (`onValidateSchema`) on a connection.
+//! Schema validation of a connection against the expected tables of the current
+//! schema delegate.
 //!
-//! Ported from room-runtime `SchemaInfoUtilKt`, `TableInfoKt` and
-//! `FtsTableInfoKt` (bytecode). Each expected table of the generated delegate is
-//! read back with Room's `PRAGMA` queries and compared the way Room's
-//! `equals` does, in generated order; the first mismatch is reported.
+//! Each expected table is read back with `PRAGMA` queries and compared by the
+//! rules of Room's schema validation (the `parity/room-delegate` lane), in
+//! delegate order; the first mismatch is
+//! reported.
 //!
 //! - Columns compare by name, primary-key membership (not position), `NOT NULL`,
 //!   the entity's default (only when it declares one, one layer of surrounding
-//!   parentheses stripped from the entity side) and the affinity Room derives
-//!   from the declared type (`Locale.ROOT` uppercase, `INT`, then
-//!   `CHAR`/`CLOB`/`TEXT`, `BLOB`, `REAL`/`FLOA`/`DOUB`, else `NUMERIC`).
+//!   parentheses stripped from the entity side) and the affinity derived from
+//!   the declared type (uppercase, `INT`, then `CHAR`/`CLOB`/`TEXT`, `BLOB`,
+//!   `REAL`/`FLOA`/`DOUB`, else `NUMERIC`).
 //! - Foreign keys and indices compare as sets; only `CREATE INDEX` indices
 //!   (`origin = 'c'`) are read, partial ones included, and every name starting
 //!   with `index_` equals every other, so same-shaped `index_` indices collapse.
 //! - FTS tables compare their column names and the options parsed from the
 //!   `CREATE` statement in `sqlite_master`.
 //!
-//! Room's message dumps both table descriptions; here only the table and entity
-//! are reported. Statements Room's parser would throw on are mismatches.
+//! A mismatch names only the table and entity. An FTS statement without a closing
+//! parenthesis or with a NULL `sql` is a mismatch.
 
 use crate::room_values::low_bits;
 use ehviewer_database::{
@@ -27,7 +28,7 @@ use ehviewer_database::{
 use rusqlite::Connection;
 use std::fmt;
 
-/// `SchemaInfoUtilKt.FTS_OPTIONS`.
+/// The FTS option names read from the `CREATE` statement.
 const FTS_OPTIONS: [&str; 9] = [
     "tokenize=",
     "compress=",
@@ -39,16 +40,15 @@ const FTS_OPTIONS: [&str; 9] = [
     "prefix=",
     "uncompress=",
 ];
-/// `TableInfo.Index.DEFAULT_PREFIX`.
+/// The name prefix of indices created without an explicit name.
 const DEFAULT_PREFIX: &str = "index_";
 
-/// The first expected table a database does not match, as Room's validation
-/// message names it.
+/// The first expected table a database does not match.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Mismatch {
     /// Table name.
     pub table: &'static str,
-    /// Entity class.
+    /// Entity name.
     pub entity: &'static str,
 }
 
@@ -64,7 +64,7 @@ impl fmt::Display for Mismatch {
 
 impl std::error::Error for Mismatch {}
 
-/// `findAffinity`'s result.
+/// The affinity of a declared type.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Affinity {
     Numeric,
@@ -95,8 +95,8 @@ pub(crate) fn affinity(column_type: &str) -> Affinity {
     }
 }
 
-/// Kotlin `Char.isWhitespace`: Java `isWhitespace` or `isSpaceChar`.
-pub(crate) fn kotlin_whitespace(c: char) -> bool {
+/// Whitespace as the trim removes it: Unicode white space or space separators (not NEL).
+pub(crate) fn text_whitespace(c: char) -> bool {
     matches!(
         c,
         '\t'..='\r'
@@ -112,7 +112,7 @@ pub(crate) fn kotlin_whitespace(c: char) -> bool {
     )
 }
 
-/// `containsSurroundingParenthesis`: no quote awareness.
+/// Whether the default is wrapped in one pair of parentheses; no quote awareness.
 pub(crate) fn surrounded(value: &str) -> bool {
     if !value.starts_with('(') {
         return false;
@@ -131,16 +131,16 @@ pub(crate) fn surrounded(value: &str) -> bool {
     depth == 0
 }
 
-/// `defaultValueEquals(current, other)`: only `current` loses its parentheses.
+/// Whether two defaults are equal: only `current` loses its parentheses.
 pub(crate) fn default_value_equals(current: &str, other: Option<&str>) -> bool {
     if other == Some(current) {
         return true;
     }
     surrounded(current)
-        && other == Some(current[1..current.len() - 1].trim_matches(kotlin_whitespace))
+        && other == Some(current[1..current.len() - 1].trim_matches(text_whitespace))
 }
 
-/// `parseFtsOptions`; `None` where Room's `substring` throws.
+/// Parses the FTS options; `None` where the statement has no closing parenthesis.
 pub(crate) fn fts_options(statement: &str) -> Option<Vec<String>> {
     if statement.is_empty() {
         return Some(Vec::new());
@@ -162,7 +162,7 @@ pub(crate) fn fts_options(statement: &str) -> Option<Vec<String>> {
             _ => {}
         }
     }
-    parts.push(arguments[last..].trim_matches(kotlin_whitespace));
+    parts.push(arguments[last..].trim_matches(text_whitespace));
     let mut options: Vec<String> = Vec::new();
     for part in parts {
         if FTS_OPTIONS.iter().any(|option| part.starts_with(option))
@@ -200,7 +200,7 @@ pub(crate) struct IndexInfo {
 }
 
 impl IndexInfo {
-    /// `Index.equals` within a hashed set: `index_` names are interchangeable.
+    /// Index equality within a set: `index_` names are interchangeable.
     pub(crate) fn same(&self, other: &Self) -> bool {
         self.unique == other.unique
             && self.columns == other.columns
@@ -213,7 +213,7 @@ impl IndexInfo {
     }
 }
 
-/// `Set.equals` after each side collapsed its duplicates.
+/// Set equality after each side collapsed its duplicates.
 pub(crate) fn same_set<T>(expected: &[T], found: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
     let distinct = |items: &[T]| -> Vec<usize> {
         let mut kept: Vec<usize> = Vec::new();
@@ -422,7 +422,7 @@ fn fts_matches(connection: &Connection, expected: &FtsTableInfo) -> rusqlite::Re
     })
 }
 
-/// `onValidateSchema` of `database`'s generated delegate: `Ok(Err(..))` names
+/// Validates `database` against its expected tables: `Ok(Err(..))` names
 /// the first expected table that differs.
 pub(crate) fn validate(
     connection: &Connection,

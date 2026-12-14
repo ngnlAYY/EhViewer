@@ -1,8 +1,6 @@
-//! Token-free presentation of the existing portable navigation parser.
+//! Token-free view of the gallery navigation parser.
 
-use ehviewer_net::gallery::navigation::{
-    API_VERSION, GalleryNavigationKind, GalleryNavigationRequest, GalleryNavigationTarget, parse,
-};
+use ehviewer_net::gallery::navigation::{GalleryNavigation, GalleryNavigationTarget, parse};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Grammar {
@@ -16,30 +14,19 @@ pub(crate) enum Inspection {
     Detail { gid: i64 },
     Page { gid: i64, page_index: i32 },
     NoMatch,
-    Rejected,
 }
 
 pub(crate) fn inspect(input: &str, grammar: Grammar) -> Inspection {
-    let request = GalleryNavigationRequest {
-        version: API_VERSION,
-        target: match grammar {
-            Grammar::Detail => GalleryNavigationTarget::Detail,
-            Grammar::Page => GalleryNavigationTarget::Page,
-        },
-        input: input.to_owned(),
-        strict: true,
+    let target = match grammar {
+        Grammar::Detail => GalleryNavigationTarget::Detail,
+        Grammar::Page => GalleryNavigationTarget::Page,
     };
-    // Call the canonical owner. No JNI/CBOR, copied regex, or second algorithm.
-    let Ok(plan) = parse(&request) else {
-        return Inspection::Rejected;
-    };
-    match (plan.kind, plan.gid, plan.page_index) {
-        (GalleryNavigationKind::Detail, Some(gid), None) => Inspection::Detail { gid },
-        (GalleryNavigationKind::Page, Some(gid), Some(page_index)) => {
-            Inspection::Page { gid, page_index }
-        }
-        (GalleryNavigationKind::None, None, None) => Inspection::NoMatch,
-        _ => Inspection::Rejected,
+    match parse(target, input, true) {
+        Some(GalleryNavigation::Detail { gid, .. }) => Inspection::Detail { gid },
+        Some(GalleryNavigation::Page {
+            gid, page_index, ..
+        }) => Inspection::Page { gid, page_index },
+        None => Inspection::NoMatch,
     }
 }
 
@@ -48,7 +35,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn detail_and_mpv_reuse_the_core_without_retaining_tokens() {
+    fn detail_and_mpv_links_keep_no_token() {
         for input in [
             "https://e-hentai.org/g/42/0123456789",
             "http://exhentai.org/mpv/42/0123456789",
@@ -60,7 +47,7 @@ mod tests {
     }
 
     #[test]
-    fn page_index_and_legacy_zero_sentinel_are_preserved() {
+    fn page_numbers_become_zero_based_indices() {
         for (suffix, expected) in [("1", 0), ("12", 11), ("0", -1)] {
             let input = format!("https://e-hentai.org/s/0123456789/42-{suffix}");
             assert_eq!(
@@ -89,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn inspector_does_not_reinterpret_the_legacy_substring_contract() {
+    fn links_inside_surrounding_text_match() {
         assert_eq!(
             inspect(
                 "prefix https://e-hentai.org/g/42/0123456789 suffix",
@@ -97,13 +84,5 @@ mod tests {
             ),
             Inspection::Detail { gid: 42 },
         );
-    }
-
-    #[test]
-    fn oversized_input_is_rejected_with_no_input_in_the_result() {
-        let input = format!("private-input-{}", "x".repeat(16 * 1024));
-        let result = inspect(&input, Grammar::Detail);
-        assert_eq!(result, Inspection::Rejected);
-        assert_eq!(format!("{result:?}"), "Rejected");
     }
 }

@@ -1,33 +1,18 @@
 //! Rich gallery-detail response parsing.
 
 use ehviewer_domain::contracts::{
-    ApiEnvelope, GalleryDetail, GalleryDetailPage, GalleryItemSummary, GalleryVersionSummary,
-    RustError,
+    GalleryDetail, GalleryDetailPage, GalleryItemSummary, GalleryVersionSummary,
 };
+
 use ehviewer_domain::gallery_rules::category_value;
 use tl::{HTMLTag, Node, NodeHandle, Parser, ParserOptions, VDom};
 
+use super::Error;
 use super::{comments, preview, tags};
 use crate::gallery::list::{gallery_key, thumbnail_key};
 use crate::html::first_element_child;
 use crate::news;
 use crate::text::unescape;
-
-/// Current rich gallery-detail bridge protocol version.
-pub const API_VERSION: u8 = 1;
-
-/// Stable module discriminator used by the Android bridge.
-pub const MODULE: &str = "galleryDetail";
-
-/// Parses rich gallery-detail HTML and always returns a versioned success/error
-/// envelope suitable for the V1 JNI boundary.
-#[must_use]
-pub fn parse_envelope(html: &str) -> ApiEnvelope<GalleryDetailPage> {
-    match parse(html) {
-        Ok(page) => ApiEnvelope::ok(API_VERSION, MODULE, page),
-        Err(error) => ApiEnvelope::err(API_VERSION, MODULE, error),
-    }
-}
 
 /// Parses one rich gallery-detail response, including tags, comments, previews,
 /// and optional event-pane HTML.
@@ -38,22 +23,22 @@ pub fn parse_envelope(html: &str) -> ApiEnvelope<GalleryDetailPage> {
 ///
 /// # Errors
 ///
-/// Returns [`RustError::GalleryUnavailable`] for the remote unavailable panel,
-/// [`RustError::IpBanned`] when the response is not HTML, and
-/// [`RustError::Error`] for malformed required detail, tag, comment, or preview
+/// Returns [`Error::GalleryUnavailable`] for the remote unavailable panel,
+/// [`Error::IpBanned`] when the response is not HTML, and
+/// [`Error::Invalid`] for malformed required detail, tag, comment, or preview
 /// markup.
-pub fn parse(html: &str) -> Result<GalleryDetailPage, RustError> {
+pub fn parse(html: &str) -> Result<GalleryDetailPage, Error> {
     let options = ParserOptions::default().track_ids();
     let mut dom = match tl::parse(html, options) {
         Ok(dom) => dom,
         Err(error) => {
-            return Err(RustError::Error(format!(
+            return Err(Error::Invalid(format!(
                 "invalid gallery-detail HTML: {error}"
             )));
         }
     };
     if dom.version().is_none() {
-        return Err(RustError::IpBanned(html.to_owned()));
+        return Err(Error::IpBanned(html.to_owned()));
     }
 
     let (detail, tag_groups, previews, event_html) = {
@@ -68,7 +53,7 @@ pub fn parse(html: &str) -> Result<GalleryDetailPage, RustError> {
         (detail, tag_groups, previews, event_html)
     };
     if detail.gallery_info.page_count != previews.total {
-        return Err(RustError::Error(
+        return Err(Error::Invalid(
             "gallery detail and preview page counts do not match".to_owned(),
         ));
     }
@@ -83,16 +68,12 @@ pub fn parse(html: &str) -> Result<GalleryDetailPage, RustError> {
     })
 }
 
-fn parse_metadata(
-    dom: &VDom<'_>,
-    parser: &Parser<'_>,
-    html: &str,
-) -> Result<GalleryDetail, RustError> {
+fn parse_metadata(dom: &VDom<'_>, parser: &Parser<'_>, html: &str) -> Result<GalleryDetail, Error> {
     let script = regex!(
         r#"var gid = (\d+);\s*var token = "([a-f0-9]+)";\s*var apiuid = ([-\d]+);\s*var apikey = "([a-f0-9]+)";\s*var average_rating = ([.\d]+);"#,
     )
     .captures(html)
-    .ok_or_else(|| RustError::Error("gallery detail script metadata is malformed".to_owned()))?;
+    .ok_or_else(|| Error::Invalid("gallery detail script metadata is malformed".to_owned()))?;
     let mut detail = GalleryDetail {
         gallery_info: empty_gallery_info(),
         api_uid: parse_number(&script[3], "gallery API user identifier")?,
@@ -121,25 +102,25 @@ fn parse_metadata(
     Ok(detail)
 }
 
-fn parse_torrent_count(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, RustError> {
+fn parse_torrent_count(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, Error> {
     let controls = required_tag(dom, parser, "gd5", "gallery download controls")?;
     let torrent = controls
         .query_selector(parser, "a[onclick]")
         .and_then(|mut matches| matches.nth(1))
         .and_then(|handle| handle.get(parser))
-        .ok_or(RustError::Error(
+        .ok_or(Error::Invalid(
             "gallery torrent control is missing".to_owned(),
         ))?;
     let text = torrent.inner_text(parser);
     let captures = regex!(r"[^(]+\(([^)]+)")
         .captures(&text)
-        .ok_or(RustError::Error(
+        .ok_or(Error::Invalid(
             "gallery torrent count is malformed".to_owned(),
         ))?;
     parse_number(&captures[1], "gallery torrent count")
 }
 
-fn parse_thumbnail(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<String, RustError> {
+fn parse_thumbnail(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<String, Error> {
     let container = required_tag(dom, parser, "gd1", "gallery thumbnail container")?;
     let style = first_element_child(container, parser)
         .and_then(|thumbnail| {
@@ -149,12 +130,12 @@ fn parse_thumbnail(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<String, RustEr
                 .flatten()
                 .and_then(|value| value.try_as_utf8_str())
         })
-        .ok_or(RustError::Error(
+        .ok_or(Error::Invalid(
             "gallery thumbnail style is missing".to_owned(),
         ))?;
     let captures = regex!(r"[^(]+\(([^)]+)")
         .captures(style)
-        .ok_or(RustError::Error(
+        .ok_or(Error::Invalid(
             "gallery thumbnail style is malformed".to_owned(),
         ))?;
     Ok(thumbnail_key(&captures[1]))
@@ -164,12 +145,12 @@ fn parse_titles_category_and_uploader(
     detail: &mut GalleryDetail,
     dom: &VDom<'_>,
     parser: &Parser<'_>,
-) -> Result<(), RustError> {
+) -> Result<(), Error> {
     let title = required_text(dom, parser, "gn", "gallery title")?;
     detail.gallery_info.title = match unescape(&title) {
         Ok(title) => title.into_owned(),
         Err(_) => {
-            return Err(RustError::Error(
+            return Err(Error::Invalid(
                 "gallery title contains an invalid entity".to_owned(),
             ));
         }
@@ -204,11 +185,11 @@ fn parse_detail_rows(
     detail: &mut GalleryDetail,
     dom: &VDom<'_>,
     parser: &Parser<'_>,
-) -> Result<(), RustError> {
+) -> Result<(), Error> {
     let table = required_tag(dom, parser, "gdd", "gallery detail table")?;
-    let rows = table.query_selector(parser, "tr").ok_or(RustError::Error(
-        "gallery detail row query failed".to_owned(),
-    ))?;
+    let rows = table
+        .query_selector(parser, "tr")
+        .ok_or(Error::Invalid("gallery detail row query failed".to_owned()))?;
     for row in rows {
         apply_detail_row(detail, row, parser);
     }
@@ -280,7 +261,7 @@ fn parse_favorite(
     detail: &mut GalleryDetail,
     dom: &VDom<'_>,
     parser: &Parser<'_>,
-) -> Result<(), RustError> {
+) -> Result<(), Error> {
     let favorite = required_tag(dom, parser, "fav", "gallery favorite control")?;
     let Some(slot) = first_element_child(favorite, parser) else {
         return Ok(());
@@ -306,14 +287,14 @@ fn parse_favorite(
     Ok(())
 }
 
-fn parse_favorite_slot(style: &str) -> Result<Option<i32>, RustError> {
+fn parse_favorite_slot(style: &str) -> Result<Option<i32>, Error> {
     let Some(captures) = regex!(r"background-position:\s*\d+px\s*-\s*(\d+)px").captures(style)
     else {
         return Ok(None);
     };
     let position: i32 = parse_number(&captures[1], "gallery favorite slot")?;
     if position < 2 {
-        return Err(RustError::Error(
+        return Err(Error::Invalid(
             "gallery favorite slot is malformed".to_owned(),
         ));
     }
@@ -346,11 +327,11 @@ fn required_tag<'a>(
     parser: &'a Parser<'_>,
     element_id: &str,
     description: &str,
-) -> Result<&'a HTMLTag<'a>, RustError> {
+) -> Result<&'a HTMLTag<'a>, Error> {
     dom.get_element_by_id(element_id)
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
-        .ok_or_else(|| RustError::Error(format!("{description} is missing")))
+        .ok_or_else(|| Error::Invalid(format!("{description} is missing")))
 }
 
 fn required_text<'a>(
@@ -358,20 +339,20 @@ fn required_text<'a>(
     parser: &'a Parser<'_>,
     element_id: &str,
     description: &str,
-) -> Result<std::borrow::Cow<'a, str>, RustError> {
+) -> Result<std::borrow::Cow<'a, str>, Error> {
     dom.get_element_by_id(element_id)
         .and_then(|handle| handle.get(parser))
         .map(|node| node.inner_text(parser))
-        .ok_or_else(|| RustError::Error(format!("{description} is missing")))
+        .ok_or_else(|| Error::Invalid(format!("{description} is missing")))
 }
 
-fn parse_number<T>(value: &str, description: &str) -> Result<T, RustError>
+fn parse_number<T>(value: &str, description: &str) -> Result<T, Error>
 where
     T: std::str::FromStr,
 {
     match value.parse() {
         Ok(value) => Ok(value),
-        Err(_) => Err(RustError::Error(format!("{description} is malformed"))),
+        Err(_) => Err(Error::Invalid(format!("{description} is malformed"))),
     }
 }
 
@@ -401,32 +382,12 @@ fn empty_gallery_info() -> GalleryItemSummary {
 
 #[cfg(test)]
 mod tests {
-    use ehviewer_domain::contracts::{
-        ApiEnvelope, GalleryCommentsPage, GalleryDetail, GalleryDetailPage, GalleryItemSummary,
-        GalleryPreview, GalleryPreviewPage, GalleryTagPower, GalleryTagVote, RustError,
-    };
+    use crate::gallery::Error;
+    use ehviewer_domain::contracts::{GalleryTagPower, GalleryTagVote};
 
-    use super::{API_VERSION, MODULE, parse, parse_envelope, parse_favorite_slot};
-    use crate::test_support::to_hex;
+    use super::{parse, parse_favorite_slot};
 
     const FULL_PAGE: &str = include_str!("../../test_data/gallery_detail.html");
-    const V1_GOLDEN_CBOR_HEX: &str = concat!(
-        "a46776657273696f6e01666d6f64756c656d67616c6c65727944657461696c677061796c6f6164a5",
-        "6664657461696cab6b67616c6c657279496e666fb363676964182a657469746c65655469746c6565",
-        "746f6b656e6a30313233343536373839687469746c654a706ef6687468756d624b6579697468756d",
-        "622e6a70676863617465676f72790466706f73746564606875706c6f61646572f6686469736f776e",
-        "6564f466726174696e67f94480657261746564f46a73696d706c655461677380657061676573016a",
-        "7468756d625769647468006b7468756d62486569676874006e73696d706c654c616e6775616765f6",
-        "6c6661766f72697465536c6f74216c6661766f726974654e616d65f66c6661766f726974654e6f74",
-        "65f66661706955696420666170694b6579676170692d6b65796c746f7272656e74436f756e740066",
-        "706172656e74f66d6e6577657256657273696f6e73806776697369626c65f6686c616e6775616765",
-        "f66473697a65f66d6661766f72697465436f756e74006b726174696e67436f756e74006974616747",
-        "726f7570738068636f6d6d656e7473a268636f6d6d656e747380676861734d6f7265f46870726576",
-        "69657773a268707265766965777381a7646b696e646276316375726c6b707265766965772e6a7067",
-        "68706f736974696f6e006670546f6b656e65746f6b656e676f666673657458f669636c6970576964",
-        "7468f66a636c6970486569676874f665746f74616c01696576656e7448746d6cf6656572726f72f6",
-    );
-
     #[test]
     fn parses_complete_rich_gallery_detail_from_offline_html() {
         let page = parse(FULL_PAGE).expect("the checked-in gallery detail should parse");
@@ -554,96 +515,21 @@ mod tests {
                 .to_string()
                 .contains("do not match")
         );
-        assert_eq!(
-            parse("blocked"),
-            Err(RustError::IpBanned("blocked".to_owned()))
-        );
+        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
         assert_eq!(
             parse(
                 "<!doctype html><html><body><div class='d'>Gallery removed by uploader</div></body></html>"
             ),
-            Err(RustError::GalleryUnavailable(
+            Err(Error::GalleryUnavailable(
                 "Gallery removed by uploader".to_owned()
             ))
         );
     }
 
     #[test]
-    fn wraps_success_and_error_in_the_versioned_envelope() {
-        let success = parse_envelope(FULL_PAGE);
-        assert_eq!(success.version, API_VERSION);
-        assert_eq!(success.module, MODULE);
-        assert_eq!(
-            success
-                .payload
-                .as_ref()
-                .map(|page| page.detail.gallery_info.gallery_id),
-            Some(42)
-        );
-        assert!(success.is_ok());
-
-        let failure = parse_envelope("blocked");
-        assert_eq!(failure.version, API_VERSION);
-        assert_eq!(failure.module, MODULE);
-        assert_eq!(
-            failure.error,
-            Some(RustError::IpBanned("blocked".to_owned()))
-        );
-    }
-
-    #[test]
-    fn versioned_contract_matches_the_android_cbor_golden_fixture() {
-        let envelope = ApiEnvelope::ok(API_VERSION, MODULE, minimal_contract_page());
-        let encoded = serde_cbor::to_vec(&envelope).expect("V1 envelope should serialize");
-        assert_eq!(to_hex(&encoded), V1_GOLDEN_CBOR_HEX);
-
-        let decoded: ApiEnvelope<GalleryDetailPage> =
-            serde_cbor::from_slice(&encoded).expect("golden envelope should decode in Rust");
-        assert_eq!(decoded, envelope);
-    }
-
-    fn minimal_contract_page() -> GalleryDetailPage {
-        GalleryDetailPage {
-            detail: GalleryDetail {
-                gallery_info: GalleryItemSummary {
-                    gallery_id: 42,
-                    title: "Title".to_owned(),
-                    token: "0123456789".to_owned(),
-                    title_japanese: None,
-                    thumbnail_key: "thumb.jpg".to_owned(),
-                    category: 4,
-                    posted: String::new(),
-                    uploader: None,
-                    disowned: false,
-                    rating: 4.5,
-                    rated: false,
-                    tags: Vec::new(),
-                    page_count: 1,
-                    thumbnail_width: 0,
-                    thumbnail_height: 0,
-                    language: None,
-                    favorite_slot: -2,
-                    favorite_name: None,
-                    favorite_note: None,
-                },
-                api_uid: -1,
-                api_key: Some("api-key".to_owned()),
-                torrent_count: 0,
-                parent: None,
-                newer_versions: Vec::new(),
-                visible: None,
-                language: None,
-                size: None,
-                favorite_count: 0,
-                rating_count: 0,
-            },
-            tag_groups: Vec::new(),
-            comments: GalleryCommentsPage::default(),
-            previews: GalleryPreviewPage {
-                previews: vec![GalleryPreview::v1("preview.jpg", 0, "token")],
-                total: 1,
-            },
-            event_html: None,
-        }
+    fn parses_success_and_reports_a_blocked_response() {
+        let page = parse(FULL_PAGE).expect("detail page should parse");
+        assert_eq!(page.detail.gallery_info.gallery_id, 42);
+        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
     }
 }

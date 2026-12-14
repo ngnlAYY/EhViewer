@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "reference_head": "cd07574903bdf83e79f28975359c34ef98908ad6",
   "scope": "Source-token evidence bound to resolved original Android debug runtime graphs; not renderer acceptance",
   "resolution": {
     "material3": "1.5.0-alpha19 selected in core/UI and default/marshmallow debug Android runtime graphs; resolved-dependencies.json records evidence",
@@ -320,7 +319,7 @@
     },
     {
       "contract": "Fields; error Info replaces password visibility; fields stay enabled during request",
-      "coordinate": "repo working tree (rebound in C5 slice 1; contract reviewed)",
+      "coordinate": "original application source",
       "lines": [
         128,
         185
@@ -330,7 +329,7 @@
     },
     {
       "contract": "Compact layout; weighted buttons; underline links",
-      "coordinate": "repo working tree (rebound in C5 slice 1; contract reviewed)",
+      "coordinate": "original application source",
       "lines": [
         187,
         273
@@ -340,7 +339,7 @@
     },
     {
       "contract": "Expanded layout;128dp buttons; centered spinner overlay",
-      "coordinate": "repo working tree (rebound in C5 slice 1; contract reviewed)",
+      "coordinate": "original application source",
       "lines": [
         274,
         379

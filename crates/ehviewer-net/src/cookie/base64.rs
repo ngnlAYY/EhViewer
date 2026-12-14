@@ -1,5 +1,5 @@
-//! `kotlin.io.encoding.Base64.Default` from Kotlin 2.4.0, the codec of Ktor's
-//! `BASE64_ENCODING` cookies: standard alphabet, padding required.
+//! The Base64 codec of Ktor's `BASE64_ENCODING` cookies: standard alphabet,
+//! padding required.
 
 use super::{CookieError, CookieErrorKind};
 
@@ -45,8 +45,8 @@ fn illegal(message: String) -> CookieError {
     CookieError::new(CookieErrorKind::IllegalArgument, message)
 }
 
-/// `Base64.decode(text)`. On the JVM a `String` reaches the decoder through
-/// ISO-8859-1, so every code point above U+00FF becomes one `?`.
+/// Decodes `text`. The text reaches the decoder through ISO-8859-1, so every
+/// code point above U+00FF becomes one `?`.
 pub(super) fn decode(text: &str) -> Result<Vec<u8>, CookieError> {
     let source: Vec<u8> = text
         .chars()

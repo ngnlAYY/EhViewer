@@ -1,5 +1,4 @@
-//! The account button's steps and the image limits it shows: the original
-//! `AvatarIcon.kt`.
+//! The account button's steps and the image limits it shows.
 //!
 //! Signed in, a click refreshes the image limits and shows them in a dialog
 //! while they load. A refresh drops a failed answer first, so the dialog
@@ -10,42 +9,35 @@
 //! resets them and refreshes. As a guest, a click asks to sign in and then
 //! signs out, which leads to the sign-in screen.
 //!
-//! The loaded limits stay in Android's shared flow, as the original kept
-//! them; each request carries the facts its step reads.
+//! The loaded limits stay in the caller's shared flow; each action carries
+//! the facts its step reads.
 
-use serde::{Deserialize, Serialize};
-
-use crate::contracts::{ApiEnvelope, RustError};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "imageLimits";
-/// The largest request accepted, in CBOR bytes: a version, an action and
-/// five numbers.
-pub const MAX_REQUEST_BYTES: usize = 1024;
-const INVALID_REQUEST: &str = "Invalid image limits request";
-
-/// What happened to the account button, or to an effect Android ran.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ImageLimitsAction {
+/// What happened to the account button, or to an effect the caller ran.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
     /// The signed-in button.
     Tapped,
     /// The guest button.
     GuestTapped,
     /// A refresh reached the shared limits; `failed` says the shown answer
     /// is a failure.
-    RefreshStarted,
-    /// The limits loaded, with `limits` and `funds`.
-    Fetched,
+    RefreshStarted {
+        /// Whether the shown answer is a failure.
+        failed: bool,
+    },
+    /// The limits loaded.
+    Fetched {
+        /// The limits.
+        limits: Limits,
+        /// The funds.
+        funds: Funds,
+    },
     /// The dialog's reset button.
     ResetTapped,
 }
 
 /// The account's image limits, as the home page shows them.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     /// Images viewed.
     pub current: i32,
@@ -56,8 +48,7 @@ pub struct Limits {
 }
 
 /// The account's funds.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Funds {
     /// Gallery points.
     pub gp: i32,
@@ -65,37 +56,18 @@ pub struct Funds {
     pub credit: i32,
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageLimitsRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// What happened.
-    pub action: ImageLimitsAction,
-    /// `refreshStarted`: whether the shown answer is a failure.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub failed: bool,
-    /// `fetched`: the limits.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limits: Option<Limits>,
-    /// `fetched`: the funds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub funds: Option<Funds>,
-}
-
-/// What Android runs.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ImageLimitsEffectKind {
-    /// Ask the shared limits to refresh; they report `refreshStarted`.
+/// What the caller runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Effect {
+    /// Ask the shared limits to refresh; they report
+    /// [`Action::RefreshStarted`].
     RefreshLimits,
     /// Show the limits dialog until it is dismissed.
     ShowLimits,
     /// Drop the shown answer, so the dialog shows the spinner.
     ClearLimits,
-    /// Load the limits and funds; report `fetched`, or keep the failure's
-    /// text.
+    /// Load the limits and funds; report [`Action::Fetched`], or keep the
+    /// failure's text.
     FetchLimits,
     /// Pay for a reset of the limits.
     ResetLimits,
@@ -105,10 +77,9 @@ pub enum ImageLimitsEffectKind {
     SignOut,
 }
 
-/// What the original's dialog says about the limits.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LimitsSummary {
+/// What the dialog says about the limits.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Summary {
     /// The maximum is `-1`.
     Restricted,
     /// The maximum is `0`.
@@ -118,13 +89,12 @@ pub enum LimitsSummary {
 }
 
 /// What the dialog renders for loaded limits.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageLimitsView {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct View {
     /// Whether the meter of images viewed shows: the maximum is positive.
     pub meter: bool,
     /// What the dialog says about the limits.
-    pub summary: LimitsSummary,
+    pub summary: Summary,
     /// Images viewed.
     pub current: i32,
     /// The limit.
@@ -134,78 +104,59 @@ pub struct ImageLimitsView {
     /// Credits.
     pub credit: i32,
     /// What a reset costs, present only when it costs anything.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset_cost: Option<i32>,
 }
 
-/// A V1 answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageLimitsPlan {
-    /// What Android runs, in order.
-    pub effects: Vec<ImageLimitsEffectKind>,
-    /// `fetched`: what the dialog renders.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<ImageLimitsView>,
+impl View {
+    /// The dialog's reading of loaded limits.
+    #[must_use]
+    pub const fn new(limits: Limits, funds: Funds) -> Self {
+        Self {
+            meter: limits.maximum > 0,
+            summary: match limits.maximum {
+                -1 => Summary::Restricted,
+                0 => Summary::Normal,
+                _ => Summary::Count,
+            },
+            current: limits.current,
+            maximum: limits.maximum,
+            gp: funds.gp,
+            credit: funds.credit,
+            reset_cost: if limits.reset_cost > 0 {
+                Some(limits.reset_cost)
+            } else {
+                None
+            },
+        }
+    }
 }
 
-/// Runs one V1 request.
+/// The answer to one action.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
+    /// What the caller runs, in order.
+    pub effects: Vec<Effect>,
+    /// After [`Action::Fetched`]: what the dialog renders.
+    pub view: Option<View>,
+}
+
+/// Plans one action.
 #[must_use]
-pub fn build_envelope(request: &ImageLimitsRequest) -> ApiEnvelope<ImageLimitsPlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error(INVALID_REQUEST.to_owned()),
-        ),
-    }
-}
-
-/// The original dialog's reading of loaded limits.
-const fn view(limits: Limits, funds: Funds) -> ImageLimitsView {
-    ImageLimitsView {
-        meter: limits.maximum > 0,
-        summary: match limits.maximum {
-            -1 => LimitsSummary::Restricted,
-            0 => LimitsSummary::Normal,
-            _ => LimitsSummary::Count,
-        },
-        current: limits.current,
-        maximum: limits.maximum,
-        gp: funds.gp,
-        credit: funds.credit,
-        reset_cost: if limits.reset_cost > 0 {
-            Some(limits.reset_cost)
-        } else {
-            None
-        },
-    }
-}
-
-fn plan(request: &ImageLimitsRequest) -> Option<ImageLimitsPlan> {
-    use ImageLimitsAction as Action;
-    use ImageLimitsEffectKind::{
+pub fn update(action: Action) -> Plan {
+    use Effect::{
         ClearLimits, ConfirmSignIn, FetchLimits, RefreshLimits, ResetLimits, ShowLimits, SignOut,
     };
-    let fetched = request.action == Action::Fetched;
-    if request.version != API_VERSION
-        || (request.action != Action::RefreshStarted && request.failed)
-        || (!fetched && (request.limits.is_some() || request.funds.is_some()))
-    {
-        return None;
-    }
-    let (effects, view) = match request.action {
+    let (effects, view) = match action {
         Action::Tapped => (vec![RefreshLimits, ShowLimits], None),
         Action::GuestTapped => (vec![ConfirmSignIn, SignOut], None),
         // Only a failure is dropped; loaded limits stay, dimmed, until the
         // new ones arrive.
-        Action::RefreshStarted if request.failed => (vec![ClearLimits, FetchLimits], None),
-        Action::RefreshStarted => (vec![FetchLimits], None),
-        Action::Fetched => (vec![], Some(view(request.limits?, request.funds?))),
+        Action::RefreshStarted { failed: true } => (vec![ClearLimits, FetchLimits], None),
+        Action::RefreshStarted { failed: false } => (vec![FetchLimits], None),
+        Action::Fetched { limits, funds } => (vec![], Some(View::new(limits, funds))),
         Action::ResetTapped => (vec![ClearLimits, ResetLimits, RefreshLimits], None),
     };
-    Some(ImageLimitsPlan { effects, view })
+    Plan { effects, view }
 }
 
 #[cfg(test)]

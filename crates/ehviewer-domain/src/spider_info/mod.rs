@@ -1,28 +1,42 @@
-//! Bounded current-CBOR and legacy `SpiderInfo` codecs.
+//! The download metadata file of a gallery directory.
+//!
+//! The file records the gallery id and token, the page count, the preview
+//! page size and the page token of every page that is known. It is a CBOR
+//! map with the fields `gid`, `token`, `pages`, `pTokenMap` and
+//! `previewPerPage`; the token map and the preview size are omitted when
+//! empty or unknown. Directories written earlier hold the same data in a
+//! line-based text form, which [`SpiderInfo::from_file`] reads as well.
 
-pub mod preview_tokens;
-use crate::contracts::{ApiEnvelope, RustError};
 use serde::{Deserialize, Serialize};
-use serde_bytes::ByteBuf;
 use std::collections::BTreeMap;
 
-/// Maximum metadata snapshot retained at this boundary.
-pub const MAX_BYTES: usize = 512 * 1024;
+/// The metadata file is malformed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Malformed;
 
-/// Complete reader metadata; token rows are preserved even before all pages are known.
+impl std::fmt::Display for Malformed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("malformed download metadata")
+    }
+}
+
+impl std::error::Error for Malformed {}
+
+/// Reader metadata of one gallery; token rows are kept even before all pages
+/// are known.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpiderInfo {
-    /// Gallery ID, unchanged from the stored format.
+    /// Gallery id.
     pub gid: i64,
-    /// Public gallery token, never included in diagnostics.
+    /// Public gallery token.
     pub token: String,
     /// Declared page count.
     pub pages: i32,
-    /// Complete zero-based page-token map; absent means empty.
+    /// Zero-based page-token map; absent in the file means empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub p_token_map: BTreeMap<i32, String>,
-    /// Preview page size; absent means minus one.
+    /// Preview page size; absent in the file means minus one.
     #[serde(
         default = "unknown_preview_size",
         skip_serializing_if = "is_unknown_preview_size"
@@ -30,51 +44,10 @@ pub struct SpiderInfo {
     pub preview_per_page: i32,
 }
 
-/// Versioned complete codec operation.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum SpiderInfoRequest {
-    /// Decode current CBOR, optionally recognizing the legacy file grammar.
-    Decode {
-        /// Bounded source bytes.
-        bytes: ByteBuf,
-        /// Compatibility enabled for on-disk files, disabled for the current cache.
-        allow_legacy: bool,
-    },
-    /// Encode the same unversioned storage map read by prior Android releases.
-    Encode {
-        /// Complete snapshot copied under Android's token-map lock.
-        info: SpiderInfo,
-    },
-}
-
-/// V1 codec result.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum SpiderInfoPlan {
-    /// Entire decoded snapshot.
-    Decode {
-        /// Complete reader metadata.
-        info: SpiderInfo,
-    },
-    /// Compatible encoded storage bytes.
-    Encode {
-        /// Bounded CBOR map, not an envelope.
-        bytes: ByteBuf,
-    },
-}
-
 const fn unknown_preview_size() -> i32 {
     -1
 }
+
 #[allow(
     clippy::trivially_copy_pass_by_ref,
     reason = "serde skip predicate requires a reference"
@@ -83,34 +56,49 @@ fn is_unknown_preview_size(value: &i32) -> bool {
     *value == -1
 }
 
-/// Decodes one bounded snapshot without hiding native failures.
-///
-/// # Errors
-/// Returns fixed, input-free errors for oversize or malformed storage.
-pub fn decode(bytes: &[u8], allow_legacy: bool) -> Result<SpiderInfo, RustError> {
-    bounded(bytes)?;
-    serde_cbor::from_slice(bytes)
-        .ok()
-        .or_else(|| allow_legacy.then(|| legacy(bytes)).flatten())
-        .ok_or_else(invalid)
+impl SpiderInfo {
+    /// Encodes the metadata file with every token row.
+    #[must_use]
+    #[allow(
+        clippy::missing_panics_doc,
+        reason = "the struct holds only primitive fields, which always serialize"
+    )]
+    pub fn to_cbor(&self) -> Vec<u8> {
+        serde_cbor::to_vec(self).expect("SpiderInfo primitives serialize infallibly")
+    }
+
+    /// Decodes the CBOR form. Unknown fields are ignored and indefinite
+    /// length maps are accepted.
+    ///
+    /// # Errors
+    /// Returns [`Malformed`] when `bytes` is not a metadata map.
+    pub fn from_cbor(bytes: &[u8]) -> Result<Self, Malformed> {
+        serde_cbor::from_slice(bytes).map_err(|_| Malformed)
+    }
+
+    /// Decodes a metadata file of a download directory: the CBOR form, or
+    /// else the line-based text form.
+    ///
+    /// The text form has one value per line (lines end in `\n` or `\r\n`; an
+    /// unterminated last line does not count): the third line is the gallery
+    /// id, the fourth the token, the seventh the preview page size and the
+    /// eighth the page count; the first, second, fifth and sixth are not
+    /// read. Every following line is `<index> <token>`. Lines without a
+    /// space and rows with an empty index or token are skipped, a later row
+    /// replaces an earlier one with the same index, and the first row whose
+    /// index is not a number ends the list.
+    ///
+    /// # Errors
+    /// Returns [`Malformed`] when neither form matches.
+    pub fn from_file(bytes: &[u8]) -> Result<Self, Malformed> {
+        Self::from_cbor(bytes)
+            .ok()
+            .or_else(|| from_text(bytes))
+            .ok_or(Malformed)
+    }
 }
 
-/// Encodes all token rows using the prior field names and default omission rules.
-///
-/// # Errors
-/// Rejects malformed serialization or encoded snapshots beyond the metadata cap.
-#[allow(
-    clippy::missing_panics_doc,
-    reason = "closed storage struct has only infallible CBOR primitive serializers"
-)]
-pub fn encode(info: &SpiderInfo) -> Result<Vec<u8>, RustError> {
-    let bytes =
-        serde_cbor::to_vec(info).expect("SpiderInfo storage primitives serialize infallibly");
-    bounded(&bytes)?;
-    Ok(bytes)
-}
-
-fn legacy(bytes: &[u8]) -> Option<SpiderInfo> {
+fn from_text(bytes: &[u8]) -> Option<SpiderInfo> {
     let text = std::str::from_utf8(bytes).ok()?;
     let mut lines = text
         .split_inclusive('\n')
@@ -149,45 +137,6 @@ fn legacy(bytes: &[u8]) -> Option<SpiderInfo> {
         }
     }
     Some(info)
-}
-
-fn bounded(bytes: &[u8]) -> Result<(), RustError> {
-    if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        Err(invalid())
-    } else {
-        Ok(())
-    }
-}
-fn invalid() -> RustError {
-    RustError::Error("Invalid SpiderInfo metadata".into())
-}
-
-/// Produces the complete V1 codec envelope.
-#[must_use]
-#[allow(
-    clippy::if_not_else,
-    reason = "reject unsupported wire versions before codec work"
-)]
-pub fn build_envelope(version: u8, request: &SpiderInfoRequest) -> ApiEnvelope<SpiderInfoPlan> {
-    let result = if version != 1 {
-        Err(invalid())
-    } else {
-        match request {
-            SpiderInfoRequest::Decode {
-                bytes,
-                allow_legacy,
-            } => decode(bytes, *allow_legacy).map(|info| SpiderInfoPlan::Decode { info }),
-            SpiderInfoRequest::Encode { info } => {
-                encode(info).map(|bytes| SpiderInfoPlan::Encode {
-                    bytes: bytes.into(),
-                })
-            }
-        }
-    };
-    match result {
-        Ok(plan) => ApiEnvelope::ok(1, "spiderInfo", plan),
-        Err(error) => ApiEnvelope::err(1, "spiderInfo", error),
-    }
 }
 
 #[cfg(test)]

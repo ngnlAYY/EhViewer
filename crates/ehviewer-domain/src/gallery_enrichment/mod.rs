@@ -1,32 +1,14 @@
-//! Portable short-language inference and Gallery metadata enrichment eligibility.
-//! Android retains settings, model mutation and HTTP.
+//! Short-language inference and gallery metadata enrichment eligibility.
 
-use crate::contracts::{ApiEnvelope, RustError};
 use regex_lite::Regex;
-use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
-/// V1 enrichment protocol version.
-pub const API_VERSION: u8 = 1;
-/// Stable enrichment envelope discriminator.
-pub const MODULE: &str = "galleryEnrichment";
-
-/// Pure enrichment operation.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EnrichmentKind {
-    /// Infer a display language from tags, then the title.
-    Language,
-    /// Decide whether Gallery List needs an extra metadata request.
-    MetadataNeeded,
-}
-
-/// Android-observed eligibility facts; no settings or filters run in Rust.
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Eligibility facts for the extra metadata request; no settings or filters
+/// run here.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "independent Android-observed eligibility facts, not mutable lifecycle state"
+    reason = "independent eligibility facts, not mutable lifecycle state"
 )]
 pub struct MetadataFacts {
     /// Whether post-enrichment filtering is requested.
@@ -43,35 +25,14 @@ pub struct MetadataFacts {
     pub has_rated: bool,
 }
 
-/// V1 inference/eligibility input; absent optional fields retain their meaning.
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnrichmentRequest {
-    /// Contract version.
-    pub version: u8,
-    /// Selected operation.
-    pub kind: EnrichmentKind,
-    /// Optional title used only when no recognized tag supplies a language.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Source-ordered, case-sensitive tags.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tags: Option<Vec<String>>,
-    /// Platform eligibility snapshot for the metadata operation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub facts: Option<MetadataFacts>,
-}
-
-/// Exactly one operation result; unknown language is a successful null value.
-#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnrichmentPlan {
-    /// Operation echoed for strict Android validation.
-    pub kind: EnrichmentKind,
-    /// Recognized display language or null.
-    pub language: Option<String>,
-    /// Eligibility result, populated only for metadata requests.
-    pub needs_metadata: Option<bool>,
+impl MetadataFacts {
+    /// Whether the gallery list needs an extra metadata request.
+    #[must_use]
+    pub const fn needs_metadata(&self) -> bool {
+        (self.filter && self.needs_tags && !self.has_tags)
+            || (self.show_pages && !self.has_pages)
+            || self.has_rated
+    }
 }
 
 const CODES: [&str; 14] = [
@@ -113,7 +74,8 @@ static TITLE_PATTERNS: LazyLock<[Regex; 14]> = LazyLock::new(|| {
     PATTERNS.map(|pattern| Regex::new(pattern).expect("source-controlled language pattern"))
 });
 
-/// Infers tags in source order, then title patterns in the historical language priority order.
+/// Infers a display language: the first recognized `language:` tag in source
+/// order, then the first matching title pattern in language priority order.
 #[must_use]
 pub fn infer_language(title: Option<&str>, tags: Option<&[String]>) -> Option<String> {
     if let Some(tags) = tags {
@@ -127,7 +89,7 @@ pub fn infer_language(title: Option<&str>, tags: Option<&[String]>) -> Option<St
         }
     }
     let title = title?;
-    // regex-lite has ASCII-only case folding. Apply Java-compatible simple Unicode folding first.
+    // regex-lite folds case for ASCII only, so apply simple Unicode case folding first.
     let title: String = title
         .chars()
         .map(|value| {
@@ -141,55 +103,6 @@ pub fn infer_language(title: Option<&str>, tags: Option<&[String]>) -> Option<St
         .iter()
         .position(|pattern| pattern.is_match(&title))
         .map(|index| CODES[index].to_owned())
-}
-
-/// Builds one versioned result without credentials, effects or fallback.
-#[must_use]
-pub fn build_envelope(request: &EnrichmentRequest) -> ApiEnvelope<EnrichmentPlan> {
-    if request.version != API_VERSION {
-        return ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("Unsupported gallery enrichment version".to_owned()),
-        );
-    }
-    match request.kind {
-        EnrichmentKind::Language if request.facts.is_none() => ApiEnvelope::ok(
-            API_VERSION,
-            MODULE,
-            EnrichmentPlan {
-                kind: request.kind,
-                language: infer_language(request.title.as_deref(), request.tags.as_deref()),
-                needs_metadata: None,
-            },
-        ),
-        EnrichmentKind::MetadataNeeded if request.title.is_none() && request.tags.is_none() => {
-            let Some(facts) = &request.facts else {
-                return invalid();
-            };
-            ApiEnvelope::ok(
-                API_VERSION,
-                MODULE,
-                EnrichmentPlan {
-                    kind: request.kind,
-                    language: None,
-                    needs_metadata: Some(
-                        (facts.filter && facts.needs_tags && !facts.has_tags)
-                            || (facts.show_pages && !facts.has_pages)
-                            || facts.has_rated,
-                    ),
-                },
-            )
-        }
-        _ => invalid(),
-    }
-}
-fn invalid() -> ApiEnvelope<EnrichmentPlan> {
-    ApiEnvelope::err(
-        API_VERSION,
-        MODULE,
-        RustError::Error("Invalid gallery enrichment shape".to_owned()),
-    )
 }
 
 #[cfg(test)]

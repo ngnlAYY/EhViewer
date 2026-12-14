@@ -1,4 +1,4 @@
-//! Room DAO and `EhDB` download writes over synthetic copies of the current `EhDatabase`.
+//! Download writes over synthetic copies of the current `EhDatabase`.
 
 use ehviewer_database::schema::{Database, schema};
 use ehviewer_storage::{
@@ -154,7 +154,7 @@ fn put_download_info_upserts_and_follows_the_label_foreign_key() {
 }
 
 #[test]
-fn download_dao_writes_bind_like_the_generated_adapters() {
+fn download_writes_bind_every_column() {
     let mut writer = current();
     library::insert_or_ignore_galleries(&mut writer, &[gallery(1), gallery(2), gallery(3)])
         .unwrap();
@@ -218,13 +218,13 @@ fn download_dao_writes_bind_like_the_generated_adapters() {
     )
     .unwrap();
     downloads::delete_download(&mut writer, &download(2, 0, 0, None)).unwrap();
-    // Artists cascade with their download; galleries stay for the DAO calls.
+    // Artists cascade with their download; galleries stay.
     assert_eq!(artists(&writer), [(3, vec!["c".to_owned()])]);
     assert_eq!(library::galleries(&writer).unwrap().len(), 3);
 }
 
 #[test]
-fn ehdb_download_operations_keep_their_call_sequence() {
+fn download_operations_keep_their_step_sequence() {
     let mut writer = current();
     for gid in 1..=3 {
         downloads::put_download_info(&mut writer, &info(gid, 0, gid, None)).unwrap();
@@ -253,7 +253,7 @@ fn ehdb_download_operations_keep_their_call_sequence() {
     downloads::remove_download_infos(&mut writer, &[info(2, 0, 0, None), info(3, 0, 0, None)])
         .unwrap();
     assert!(rows(&writer).is_empty());
-    // Gallery 2 is still in history, so deleteGalleryInfo keeps it.
+    // Gallery 2 is still in history, so the gallery delete keeps it.
     let galleries: Vec<_> = library::galleries(&writer)
         .unwrap()
         .into_iter()

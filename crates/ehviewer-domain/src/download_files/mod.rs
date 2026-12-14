@@ -1,84 +1,73 @@
-//! Download page naming, fixed URL hash grammar and post-archive selection.
-//! Android supplies locale zero-digit and ICU filename-match observations.
+//! Download page naming, the fixed URL hash grammar and post-archive page
+//! selection.
 
-/// Maximum extension code units.
-pub const MAX_EXTENSION: usize = 4096;
-/// Maximum URL code units.
-pub const MAX_URL: usize = 16 * 1024;
-/// Maximum observed cleanup entries.
-pub const MAX_FILES: usize = 100_000;
+use crate::InvalidInput;
 
-/// Formats the wrapped one-based page with the platform locale's decimal digits.
+/// Formats the wrapped one-based page file name: the index plus one in the
+/// digits that start at `zero_digit`, padded to eight characters including
+/// the sign, a dot and `extension`.
+///
+/// The index addition wraps at the 32-bit limit, so `i32::MAX` names page
+/// `-2147483648`.
 ///
 /// # Errors
-/// Rejects oversized extensions or an impossible contiguous decimal digit range.
+/// Returns [`InvalidInput`] when the ten digits from `zero_digit` are not all
+/// valid characters.
 pub fn page_filename(
     index: i32,
-    zero_digit: u16,
-    extension: &[u16],
-) -> Result<Vec<u16>, &'static str> {
-    if extension.len() > MAX_EXTENSION || zero_digit > u16::MAX - 9 {
-        return Err("Invalid download filename input");
-    }
+    zero_digit: char,
+    extension: &str,
+) -> Result<String, InvalidInput> {
+    let zero = u32::from(zero_digit);
+    let digit = |value: u32| char::from_u32(zero + value).ok_or(InvalidInput);
+    digit(9)?;
     let number = index.wrapping_add(1);
     let digits = number.unsigned_abs().to_string();
     let negative = usize::from(number < 0);
-    let mut name = Vec::with_capacity(extension.len() + 12);
+    let mut name = String::with_capacity(extension.len() + 12);
     if number < 0 {
-        name.push(u16::from(b'-'));
+        name.push('-');
     }
     name.extend(std::iter::repeat_n(
         zero_digit,
         8_usize.saturating_sub(digits.len() + negative),
     ));
-    name.extend(
-        digits
-            .bytes()
-            .map(|digit| zero_digit + u16::from(digit - b'0')),
-    );
-    name.push(u16::from(b'.'));
-    name.extend_from_slice(extension);
+    for byte in digits.bytes() {
+        name.push(digit(u32::from(byte - b'0'))?);
+    }
+    name.push('.');
+    name.push_str(extension);
     Ok(name)
 }
 
-/// Finds the first `/h/` followed by forty lowercase hexadecimal code units.
-/// Extra following characters are deliberately not an end-of-match constraint.
+/// Finds the first `/h/` followed by forty lowercase hexadecimal digits.
 ///
-/// # Errors
-/// Rejects oversized URLs before searching. URLs never appear in errors.
-pub fn expected_image_hash(url: &[u16]) -> Result<Option<String>, &'static str> {
-    if url.len() > MAX_URL {
-        return Err("Download URL exceeds limit");
-    }
-    let found = url.windows(43).find(|window| {
-        window[..3] == [47, 104, 47]
-            && window[3..]
-                .iter()
-                .all(|unit| (48..=57).contains(unit) || (97..=102).contains(unit))
-    });
-    Ok(found.map(|window| {
-        window[3..]
-            .iter()
-            .map(|unit| char::from(unit.to_le_bytes()[0]))
-            .collect()
-    }))
+/// Characters after the forty digits are not part of the match, and the
+/// match is not tied to a host.
+#[must_use]
+pub fn expected_image_hash(url: &str) -> Option<String> {
+    url.as_bytes()
+        .windows(43)
+        .find(|window| {
+            window.starts_with(b"/h/")
+                && window[3..]
+                    .iter()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .map(|window| window[3..].iter().map(|byte| char::from(*byte)).collect())
 }
 
-/// Selects source-aligned file slots from Android ICU observations in one batch.
-/// Filesystem authorization, lifecycle and deletion stay with Android.
+/// Selects the page slots whose file name matched, in slot order.
 ///
-/// # Errors
-/// Rejects an oversized snapshot before returning any deletion intent.
-pub fn post_archive_pages(matches: &[bool]) -> Result<Vec<i32>, &'static str> {
-    if matches.len() > MAX_FILES {
-        return Err("Download cleanup exceeds limit");
-    }
-    Ok(matches
+/// The caller reports one flag per slot; deleting the files stays with it.
+#[must_use]
+pub fn post_archive_pages(matches: &[bool]) -> Vec<usize> {
+    matches
         .iter()
-        .zip(0_i32..)
-        .filter(|(matched, _)| **matched)
-        .map(|(_, index)| index)
-        .collect())
+        .enumerate()
+        .filter(|(_, matched)| **matched)
+        .map(|(index, _)| index)
+        .collect()
 }
 
 #[cfg(test)]

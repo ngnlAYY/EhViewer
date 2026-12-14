@@ -1,51 +1,10 @@
-use super::{
-    Credential, ExchangeField, ExchangeKind, ExchangePlan, ExchangeRequest, Method, build_envelope,
-};
-use crate::gallery::GallerySite;
-use ehviewer_domain::contracts::RustError;
-use std::fmt::Write as _;
+use super::*;
 
-fn request(kind: ExchangeKind, site: GallerySite) -> ExchangeRequest {
-    ExchangeRequest {
-        version: 1,
-        kind,
-        site,
-        url: None,
-        referer: None,
-        location: None,
-        gid: 0,
-        token: String::new(),
-    }
-}
-
-fn with_url(kind: ExchangeKind, url: &str) -> ExchangeRequest {
-    ExchangeRequest {
-        url: Some(url.to_owned()),
-        ..request(kind, GallerySite::Public)
-    }
-}
-
-fn gallery(kind: ExchangeKind, site: GallerySite) -> ExchangeRequest {
-    ExchangeRequest {
-        gid: 12,
-        token: "abc".to_owned(),
-        ..request(kind, site)
-    }
-}
-
-fn plan(request: &ExchangeRequest) -> ExchangePlan {
-    let envelope = build_envelope(request);
-    assert_eq!(
-        (envelope.version, envelope.module.as_str()),
-        (1, "exchange")
-    );
-    let plan = envelope.payload.expect("a plan");
-    assert_eq!(plan.kind, request.kind);
-    plan
-}
+const PUBLIC: GallerySite = GallerySite::Public;
+const EX: GallerySite = GallerySite::ExHentai;
 
 /// Method, URL, `Referer`, `Origin`, redirects and attempts.
-fn shape(plan: &ExchangePlan) -> (Method, &str, Option<&str>, Option<&str>, bool, u8) {
+fn shape(plan: &Plan) -> (Method, &str, Option<&str>, Option<&str>, bool, u8) {
     (
         plan.method,
         plan.url.as_str(),
@@ -56,24 +15,28 @@ fn shape(plan: &ExchangePlan) -> (Method, &str, Option<&str>, Option<&str>, bool
     )
 }
 
+fn url_exchange(make: fn(String) -> Exchange, url: &str) -> Exchange {
+    make(url.to_owned())
+}
+
 #[test]
-fn fixed_pages_are_the_ehurl_constants() {
-    for site in [GallerySite::Public, GallerySite::ExHentai] {
-        for (kind, url, referer) in [
-            (ExchangeKind::Home, "https://e-hentai.org/home.php", None),
+fn fixed_pages_are_the_site_constants() {
+    for site in [PUBLIC, EX] {
+        for (exchange, url, referer) in [
+            (Exchange::Home, "https://e-hentai.org/home.php", None),
             (
-                ExchangeKind::Funds,
+                Exchange::Funds,
                 "https://e-hentai.org/exchange.php?t=gp",
                 None,
             ),
             (
-                ExchangeKind::News,
+                Exchange::News,
                 "https://e-hentai.org/news.php",
                 Some("https://e-hentai.org"),
             ),
-            (ExchangeKind::Forums, "https://forums.e-hentai.org/", None),
+            (Exchange::Forums, "https://forums.e-hentai.org/", None),
         ] {
-            let plan = plan(&request(kind, site));
+            let plan = exchange.plan(site);
             assert_eq!(shape(&plan), (Method::Get, url, referer, None, true, 1));
             assert!(plan.form.is_empty());
         }
@@ -83,21 +46,18 @@ fn fixed_pages_are_the_ehurl_constants() {
 #[test]
 fn pages_read_by_url_send_the_site_referer() {
     for (site, origin) in [
-        (GallerySite::Public, "https://e-hentai.org"),
-        (GallerySite::ExHentai, "https://exhentai.org"),
+        (PUBLIC, "https://e-hentai.org"),
+        (EX, "https://exhentai.org"),
     ] {
-        for kind in [
-            ExchangeKind::GalleryList,
-            ExchangeKind::GalleryDetail,
-            ExchangeKind::Previews,
-            ExchangeKind::Favorites,
+        for make in [
+            (|url| Exchange::GalleryList { url }) as fn(String) -> Exchange,
+            |url| Exchange::GalleryDetail { url },
+            |url| Exchange::Previews { url },
+            |url| Exchange::Favorites { url },
         ] {
-            let request = ExchangeRequest {
-                site,
-                ..with_url(kind, "https://x.test/a?b=c d")
-            };
+            let plan = url_exchange(make, "https://x.test/a?b=c d").plan(site);
             assert_eq!(
-                shape(&plan(&request)),
+                shape(&plan),
                 (
                     Method::Get,
                     "https://x.test/a?b=c d",
@@ -113,11 +73,16 @@ fn pages_read_by_url_send_the_site_referer() {
 
 #[test]
 fn gallery_popups_and_pages_refer_to_the_detail_page() {
+    let gid = 12;
+    let token = || "abc".to_owned();
     assert_eq!(
-        shape(&plan(&gallery(
-            ExchangeKind::MultiPageViewer,
-            GallerySite::ExHentai
-        ))),
+        shape(
+            &Exchange::MultiPageViewer {
+                gid,
+                token: token()
+            }
+            .plan(EX)
+        ),
         (
             Method::Get,
             "https://exhentai.org/mpv/12/abc",
@@ -128,10 +93,13 @@ fn gallery_popups_and_pages_refer_to_the_detail_page() {
         )
     );
     assert_eq!(
-        shape(&plan(&gallery(
-            ExchangeKind::TorrentList,
-            GallerySite::Public
-        ))),
+        shape(
+            &Exchange::TorrentList {
+                gid,
+                token: token()
+            }
+            .plan(PUBLIC)
+        ),
         (
             Method::Get,
             "https://e-hentai.org/gallerytorrents.php?gid=12&t=abc",
@@ -142,10 +110,13 @@ fn gallery_popups_and_pages_refer_to_the_detail_page() {
         )
     );
     assert_eq!(
-        shape(&plan(&gallery(
-            ExchangeKind::FavoriteNote,
-            GallerySite::ExHentai
-        ))),
+        shape(
+            &Exchange::FavoriteNote {
+                gid,
+                token: token()
+            }
+            .plan(EX)
+        ),
         (
             Method::Get,
             "https://exhentai.org/gallerypopups.php?gid=12&t=abc&act=addfav",
@@ -155,12 +126,13 @@ fn gallery_popups_and_pages_refer_to_the_detail_page() {
             1
         )
     );
-    let page = ExchangeRequest {
-        url: Some("https://e-hentai.org/s/def/12-1".to_owned()),
-        ..gallery(ExchangeKind::GalleryPage, GallerySite::Public)
+    let page = Exchange::GalleryPage {
+        url: "https://e-hentai.org/s/def/12-1".to_owned(),
+        gid,
+        token: token(),
     };
     assert_eq!(
-        shape(&plan(&page)),
+        shape(&page.plan(PUBLIC)),
         (
             Method::Get,
             "https://e-hentai.org/s/def/12-1",
@@ -175,10 +147,12 @@ fn gallery_popups_and_pages_refer_to_the_detail_page() {
 #[test]
 fn the_profile_and_user_config_pages() {
     assert_eq!(
-        shape(&plan(&with_url(
-            ExchangeKind::Profile,
-            "https://forums.e-hentai.org/p"
-        ))),
+        shape(
+            &Exchange::Profile {
+                url: "https://forums.e-hentai.org/p".to_owned()
+            }
+            .plan(PUBLIC)
+        ),
         (
             Method::Get,
             "https://forums.e-hentai.org/p",
@@ -189,10 +163,7 @@ fn the_profile_and_user_config_pages() {
         )
     );
     assert_eq!(
-        shape(&plan(&request(
-            ExchangeKind::UserConfig,
-            GallerySite::Public
-        ))),
+        shape(&Exchange::UserConfig.plan(PUBLIC)),
         (
             Method::Get,
             "https://e-hentai.org/uconfig.php",
@@ -203,10 +174,7 @@ fn the_profile_and_user_config_pages() {
         )
     );
     assert_eq!(
-        shape(&plan(&request(
-            ExchangeKind::UserConfig,
-            GallerySite::ExHentai
-        ))),
+        shape(&Exchange::UserConfig.plan(EX)),
         (
             Method::Get,
             "https://exhentai.org/uconfig.php",
@@ -219,8 +187,8 @@ fn the_profile_and_user_config_pages() {
 }
 
 #[test]
-fn sign_in_marks_the_credentials_for_android() {
-    let plan = plan(&request(ExchangeKind::SignIn, GallerySite::ExHentai));
+fn sign_in_marks_the_credentials_for_the_transport() {
+    let plan = Exchange::SignIn.plan(EX);
     assert_eq!(
         shape(&plan),
         (
@@ -232,38 +200,25 @@ fn sign_in_marks_the_credentials_for_android() {
             1
         )
     );
-    let field = |name: &str, value: &str| ExchangeField {
-        name: name.to_owned(),
-        value: value.to_owned(),
-        credential: None,
-    };
-    let credential = |name: &str, credential| ExchangeField {
-        name: name.to_owned(),
-        value: String::new(),
-        credential: Some(credential),
-    };
     assert_eq!(
         plan.form,
         vec![
-            field(
+            Field::text(
                 "referer",
                 "https://forums.e-hentai.org/index.php?act=Login&CODE=00"
             ),
-            field("b", ""),
-            field("bt", ""),
-            credential("UserName", Credential::Username),
-            credential("PassWord", Credential::Password),
-            field("CookieDate", "1"),
+            Field::text("b", ""),
+            Field::text("bt", ""),
+            Field::new("UserName", FieldValue::Username),
+            Field::new("PassWord", FieldValue::Password),
+            Field::text("CookieDate", "1"),
         ]
     );
 }
 
 #[test]
 fn resetting_the_quota_posts_to_home() {
-    let plan = plan(&request(
-        ExchangeKind::ResetImageLimits,
-        GallerySite::ExHentai,
-    ));
+    let plan = Exchange::ResetImageLimits.plan(EX);
     assert_eq!(
         shape(&plan),
         (
@@ -277,25 +232,18 @@ fn resetting_the_quota_posts_to_home() {
     );
     assert_eq!(
         plan.form,
-        vec![ExchangeField {
-            name: "reset_imagelimit".to_owned(),
-            value: "Reset Quota".to_owned(),
-            credential: None,
-        }]
+        vec![Field::text("reset_imagelimit", "Reset Quota")]
     );
 }
 
 #[test]
-fn original_images_and_comment_results() {
-    let image = ExchangeRequest {
+fn original_images_do_not_follow_redirects() {
+    let image = Exchange::OriginalImage {
+        url: "https://e-hentai.org/fullimg/1".to_owned(),
         referer: Some("https://e-hentai.org/s/a/1-1".to_owned()),
-        ..with_url(
-            ExchangeKind::OriginalImage,
-            "https://e-hentai.org/fullimg/1",
-        )
     };
     assert_eq!(
-        shape(&plan(&image)),
+        shape(&image.plan(PUBLIC)),
         (
             Method::Get,
             "https://e-hentai.org/fullimg/1",
@@ -305,25 +253,30 @@ fn original_images_and_comment_results() {
             1
         )
     );
-    assert_eq!(
-        plan(&with_url(
-            ExchangeKind::OriginalImage,
-            "https://e-hentai.org/fullimg/1"
-        ))
-        .referer,
-        None
-    );
+    let bare = Exchange::OriginalImage {
+        url: "https://e-hentai.org/fullimg/1".to_owned(),
+        referer: None,
+    };
+    assert_eq!(bare.plan(PUBLIC).referer, None);
+}
+
+#[test]
+fn comment_results_follow_the_location_or_the_posted_url() {
     let posted = "https://e-hentai.org/g/12/abc/";
-    assert_eq!(
-        shape(&plan(&with_url(ExchangeKind::CommentResult, posted))),
-        (Method::Get, posted, Some(posted), None, true, 1)
-    );
-    let moved = ExchangeRequest {
-        location: Some("https://e-hentai.org/g/12/abc/?hc=1".to_owned()),
-        ..with_url(ExchangeKind::CommentResult, posted)
+    let stayed = Exchange::CommentResult {
+        url: posted.to_owned(),
+        location: None,
     };
     assert_eq!(
-        shape(&plan(&moved)),
+        shape(&stayed.plan(PUBLIC)),
+        (Method::Get, posted, Some(posted), None, true, 1)
+    );
+    let moved = Exchange::CommentResult {
+        url: posted.to_owned(),
+        location: Some("https://e-hentai.org/g/12/abc/?hc=1".to_owned()),
+    };
+    assert_eq!(
+        shape(&moved.plan(PUBLIC)),
         (
             Method::Get,
             "https://e-hentai.org/g/12/abc/?hc=1",
@@ -332,166 +285,5 @@ fn original_images_and_comment_results() {
             true,
             1
         )
-    );
-}
-
-#[test]
-fn invalid_requests_are_refused() {
-    let mut requests = vec![ExchangeRequest {
-        version: 2,
-        ..request(ExchangeKind::Home, GallerySite::Public)
-    }];
-    for kind in [
-        ExchangeKind::OriginalImage,
-        ExchangeKind::Profile,
-        ExchangeKind::GalleryPage,
-        ExchangeKind::GalleryList,
-        ExchangeKind::GalleryDetail,
-        ExchangeKind::Previews,
-        ExchangeKind::Favorites,
-        ExchangeKind::CommentResult,
-    ] {
-        requests.push(request(kind, GallerySite::Public));
-    }
-    for request in requests {
-        let envelope = build_envelope(&request);
-        assert_eq!(envelope.payload, None);
-        assert_eq!(
-            envelope.error,
-            Some(RustError::Error("Invalid exchange request".to_owned()))
-        );
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
-}
-
-/// The requests the Kotlin tests send, by name. The Kotlin fake native call
-/// answers each with this table's response, so both sides encode alike.
-fn wire_cases() -> Vec<(&'static str, ExchangeRequest)> {
-    let public = GallerySite::Public;
-    let ex = GallerySite::ExHentai;
-    let site = |site, request: ExchangeRequest| ExchangeRequest { site, ..request };
-    vec![
-        (
-            "originalImage",
-            ExchangeRequest {
-                referer: Some("https://e-hentai.org/s/abc/12-1".to_owned()),
-                ..with_url(
-                    ExchangeKind::OriginalImage,
-                    "https://e-hentai.org/fullimg/12/1/x/a.jpg",
-                )
-            },
-        ),
-        (
-            "multiPageViewer",
-            gallery(ExchangeKind::MultiPageViewer, public),
-        ),
-        (
-            "multiPageViewerEx",
-            gallery(ExchangeKind::MultiPageViewer, ex),
-        ),
-        ("torrentList", gallery(ExchangeKind::TorrentList, public)),
-        ("home", request(ExchangeKind::Home, public)),
-        ("funds", request(ExchangeKind::Funds, public)),
-        ("news", request(ExchangeKind::News, public)),
-        ("forums", request(ExchangeKind::Forums, public)),
-        (
-            "profile",
-            with_url(
-                ExchangeKind::Profile,
-                "https://forums.e-hentai.org/index.php?showuser=1",
-            ),
-        ),
-        ("userConfig", request(ExchangeKind::UserConfig, public)),
-        ("userConfigEx", request(ExchangeKind::UserConfig, ex)),
-        (
-            "galleryPage",
-            ExchangeRequest {
-                url: Some("https://e-hentai.org/s/def/12-1".to_owned()),
-                ..gallery(ExchangeKind::GalleryPage, public)
-            },
-        ),
-        (
-            "galleryList",
-            with_url(
-                ExchangeKind::GalleryList,
-                "https://e-hentai.org/?f_search=a+b",
-            ),
-        ),
-        (
-            "galleryListEx",
-            site(
-                ex,
-                with_url(ExchangeKind::GalleryList, "https://exhentai.org/"),
-            ),
-        ),
-        (
-            "galleryDetail",
-            with_url(
-                ExchangeKind::GalleryDetail,
-                "https://e-hentai.org/g/12/abc/",
-            ),
-        ),
-        (
-            "previews",
-            with_url(ExchangeKind::Previews, "https://e-hentai.org/g/12/abc/?p=1"),
-        ),
-        (
-            "favorites",
-            with_url(
-                ExchangeKind::Favorites,
-                "https://e-hentai.org/favorites.php",
-            ),
-        ),
-        ("favoriteNote", gallery(ExchangeKind::FavoriteNote, public)),
-        ("signIn", request(ExchangeKind::SignIn, public)),
-        (
-            "resetImageLimits",
-            request(ExchangeKind::ResetImageLimits, public),
-        ),
-        (
-            "commentResult",
-            with_url(
-                ExchangeKind::CommentResult,
-                "https://e-hentai.org/g/12/abc/",
-            ),
-        ),
-        (
-            "commentResultMoved",
-            ExchangeRequest {
-                location: Some("https://e-hentai.org/g/12/abc/?hc=1".to_owned()),
-                ..with_url(
-                    ExchangeKind::CommentResult,
-                    "https://e-hentai.org/g/12/abc/",
-                )
-            },
-        ),
-    ]
-}
-
-#[test]
-fn the_wire_table_is_the_rust_answer_to_each_kotlin_request() {
-    let mut table = String::new();
-    for (name, request) in wire_cases() {
-        let request_cbor = serde_cbor::to_vec(&request).expect("encodes");
-        assert_eq!(
-            serde_cbor::from_slice::<ExchangeRequest>(&request_cbor).expect("decodes"),
-            request
-        );
-        let response = serde_cbor::to_vec(&build_envelope(&request)).expect("encodes");
-        let _ = writeln!(table, "{name}\t{}\t{}", hex(&request_cbor), hex(&response));
-    }
-    let committed = include_str!("../../test_data/exchange_wire.tsv");
-    if table != committed {
-        eprintln!("{table}");
-    }
-    assert!(
-        table == committed,
-        "the wire table differs; the expected one is above"
     );
 }

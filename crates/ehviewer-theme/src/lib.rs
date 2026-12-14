@@ -1,4 +1,4 @@
-//! The original application's Material 3 theme values (N1).
+//! The application's Material 3 theme values.
 //!
 //! Plain data and the rules that select it, independent of any UI toolkit: a
 //! renderer maps these values onto its own drawing types. Platform values such

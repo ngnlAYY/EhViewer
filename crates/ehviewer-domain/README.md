@@ -1,35 +1,41 @@
 # ehviewer-domain
 
-The application's rules as plain Rust: versioned contracts, pure state machines
-and planners. No UI toolkit, platform API, filesystem, network or credentials;
-adapters depend on this crate, never the reverse.
+The application's rules as plain Rust: shared types, pure state machines and
+planners. No UI toolkit, platform API, filesystem, network or credentials; the
+other crates depend on this one, never the reverse.
 
 ## Modules
 
-- Contracts and failures: `contracts` (versioned DTOs and typed domain
-  failures), `settings` (portable repair rules), `session` (sanitized
-  lifecycle plans and response classification without cookies, credentials or
-  bodies).
-- Galleries and lists: `gallery_rules`, `gallery_filter`, `gallery_actions`,
-  `gallery_enrichment`, `entry_actions`, `list_order`, `label_rules`,
-  `favorite_batch`, `quick_search`, `search`, `catalog_state`,
-  `comment_display`, `bbcode`, `text_spans`, `display_rules`,
-  `thumbnail_flow`, `preview_paging`, `spider_info`.
-- Downloads and files: `download` (queue state machine), `download_catalog`,
-  `download_files`, `download_metadata`, `download_startup`,
-  `transfer_speed`, `file_rules`, `storage_rules`, `library`,
-  `backup_import`, `comic_info`, `comic_info_policy`.
-- Reader: `reader` (page scheduling and image-fetch transitions),
-  `reader_navigation`, `reader_policy`.
-- Other: `daily` (daily-check eligibility), `update_policy`.
-- `screen`: one stateless step module per original screen. Each takes a
-  versioned request (an action plus the facts it reads) and answers the
-  effects the screen runs, in CBOR. The wire tables in `test_data/` record
-  the answer to every request the original screen could send.
+- `contracts`: the page and detail values the network parsers return.
+- `screen`: one stateless step module per screen.
+- Downloads: `download` (queue and progress), `download_catalog`,
+  `download_metadata`, `download_startup`, `comic_info`, `comic_info_policy`,
+  `spider_info` (the download metadata file), `download_files` (page file
+  names, URL hash, archive page selection), `thumbnail_flow`,
+  `transfer_speed`.
+- Reader: `reader` (page scheduling and image fetch), `reader_policy`,
+  `reader_navigation` (open source, reading mode, taps, keys), `preview_tokens`.
+- Entries: `entry_actions` (download partition and default label, favourite
+  entry and menu rows), `favorite_batch` (delete and move across stores).
+- Session: `session` (lifecycle plans, sign-in follow-up, failure
+  classification).
+- Library: `library`, `backup_import`, `label_rules`, `list_order`,
+  `quick_search`, `storage_rules`.
+- Catalog and settings: `gallery_filter`, `gallery_rules`,
+  `gallery_enrichment`, `catalog_state`, `search`, `daily`, `settings`,
+  `update_policy`.
+- Gallery display: `gallery_actions` (comment and tag menus, vote feedback,
+  comment anchors), `comment_display` (comment links, image sizes),
+  `display_rules` (rating buckets, archive labels, download sort flags),
+  `preview_paging` (detail preview windows).
+- Text and files: `bbcode`, `text_spans`, `file_rules`.
 
-## Evidence and gates
+Rule violations in the input are reported as `InvalidInput` or a
+module-specific error enum.
 
-Unit tests live beside each module (`<module>/tests.rs`); integration tests in
-`tests/`; offline fixtures in `test_data/` and the repository's
-`test_data/`. Each owner has an independent 95% line and function gate in
-`scripts/check_*_coverage.py`.
+## Tests
+
+Unit tests sit beside each module in `tests.rs`. They are offline and
+deterministic. Fixture tables used by tests live in `test_data/` next to the
+module that reads them. Every coverage owner needs 95% line and function
+coverage (`scripts/check_coverage.py`).

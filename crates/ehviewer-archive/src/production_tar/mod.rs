@@ -48,12 +48,12 @@ pub enum TarError {
     /// Unrecognized sparse format cannot be treated as an image payload.
     #[error("TAR sparse format is unsupported")]
     UnsupportedSparse,
-    /// Header identity no longer matches the scanned view.
+    /// Header identity does not match the scanned view.
     #[error("TAR member changed between scan and extraction")]
     ChangedMember,
 }
 
-/// Recognize a complete checksummed TAR header, including signed legacy checksums.
+/// Recognize a complete checksummed TAR header, including signed checksums.
 #[must_use]
 pub fn recognizes_header(bytes: &[u8]) -> bool {
     if bytes.len() != 512 {

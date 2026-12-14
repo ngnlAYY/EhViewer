@@ -2,52 +2,42 @@
 //!
 //! This module owns only the pure state transitions from cache selection through
 //! token acquisition, page-source retries, original-image resolution, and the
-//! terminal page result. Android retains every effect: cache and file access,
+//! terminal page result. The caller retains every effect: cache and file access,
 //! locks, throttling, network calls, URLs and tokens, localized errors, listeners,
 //! and coroutine cancellation.
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
-
-/// Protocol version of the reader-image fetch request and response.
-pub const READER_FETCH_API_VERSION: u8 = 1;
-
-/// Stable module identifier used by reader-image fetch response envelopes.
-pub const READER_FETCH_MODULE: &str = "readerFetch";
-
 /// Largest zero-based image attempt accepted by the reducer.
 pub const MAX_READER_FETCH_ATTEMPT: u8 = 2;
 
 /// Closed phase of one reader-image fetch operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchPhase {
     /// No reducer event has been applied.
     Initial,
-    /// Android must check its cache before any copy or file effect occurs.
+    /// Check the cache before any copy or file effect occurs.
     CheckingCache,
-    /// Android must acquire the current and previous page tokens and throttle.
+    /// Acquire the current and previous page tokens and throttle.
     AcquiringTokens,
-    /// Android is fetching page metadata from the selected source.
+    /// Page metadata is being fetched from the selected source.
     FetchingPage,
-    /// Android is resolving the original image target.
+    /// The original image target is being resolved.
     ResolvingOriginal,
-    /// Android is downloading the selected original or resized image.
+    /// The selected original or resized image is being downloaded.
     DownloadingImage,
-    /// Android has captured an outer failure and must classify its display value.
+    /// An outer failure was captured and its display value must be classified.
     ClassifyingOuterFailure,
     /// The page completed successfully.
     Finished,
-    /// The page completed with a retained Android-owned display error.
+    /// The page completed with a retained display error.
     Failed,
     /// Image download cancellation was cleaned up and must be rethrown.
     Cancelled,
 }
 
 /// Closed page-metadata source selected for one attempt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchPageSource {
     /// Fetch gallery page HTML.
     Html,
@@ -56,8 +46,7 @@ pub enum ReaderFetchPageSource {
 }
 
 /// Closed image target selected after page metadata is available.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchImageTarget {
     /// Resolve and download the original-resolution image.
     Original,
@@ -65,9 +54,8 @@ pub enum ReaderFetchImageTarget {
     Resized,
 }
 
-/// Android-classified image-download failure kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Caller-classified image-download failure kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchImageFailure {
     /// Retryable image failure, including an image-location `FatalException`.
     Recoverable,
@@ -77,21 +65,19 @@ pub enum ReaderFetchImageFailure {
     Cancellation,
 }
 
-/// Android-owned display-error source used when publishing a failed page state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// The display-error source used when publishing a failed page state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchErrorSource {
-    /// Localized token-acquisition failure message retained by Android.
+    /// Localized token-acquisition failure message retained by the caller.
     PTokenMessage,
-    /// Previously retained or just-captured Android display error.
+    /// Retained or just-captured display error.
     Retained,
 }
 
 /// Complete sanitized state for one deterministic reader-image fetch operation.
-// These independent booleans are frozen V1 wire facts, not interchangeable binary states.
+// These independent booleans are separate facts, not interchangeable binary states.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderFetchState {
     /// Current closed control-flow phase.
     pub phase: ReaderFetchPhase,
@@ -99,20 +85,20 @@ pub struct ReaderFetchState {
     pub attempt: u8,
     /// Whether all later page metadata must use HTML.
     pub force_html: bool,
-    /// Stable Android request input which bypasses the cache when true.
+    /// Stable request input which bypasses the cache when true.
     pub force: bool,
-    /// Stable Android request input which consumes attempt zero without downloading.
+    /// Stable request input which consumes attempt zero without downloading.
     pub skip_hath: bool,
-    /// Stable Android request input selecting original images when available.
+    /// Stable request input selecting original images when available.
     pub original_requested: bool,
-    /// Whether Android currently retains a usable API show key.
+    /// Whether a usable API show key is currently retained.
     pub show_key_available: bool,
     /// Selected source, present exactly while [`ReaderFetchPhase::FetchingPage`].
     pub page_source: Option<ReaderFetchPageSource>,
 }
 
 impl ReaderFetchState {
-    /// Creates the only valid initial state for one Android request.
+    /// Creates the only valid initial state for one request.
     #[must_use]
     pub const fn initial(force: bool, skip_hath: bool, original_requested: bool) -> Self {
         Self {
@@ -128,9 +114,8 @@ impl ReaderFetchState {
     }
 }
 
-/// One closed Android observation applied to a [`ReaderFetchState`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+/// One closed observation applied to a [`ReaderFetchState`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchEvent {
     /// Starts one operation before any cache evaluation.
     Start,
@@ -140,8 +125,7 @@ pub enum ReaderFetchEvent {
     CacheMiss,
     /// Reports acquired tokens and the current shared show-key availability.
     TokensReady {
-        /// Whether Android holds a usable show key after token acquisition.
-        #[serde(rename = "showKeyAvailable")]
+        /// Whether a usable show key is held after token acquisition.
         show_key_available: bool,
     },
     /// Reports that the current page token could not be acquired.
@@ -150,27 +134,23 @@ pub enum ReaderFetchEvent {
     PageReady {
         /// Source which produced this result; it must equal the requested source.
         source: ReaderFetchPageSource,
-        /// Whether Android retains an original-image location.
-        #[serde(rename = "originAvailable")]
+        /// Whether an original-image location is retained.
         origin_available: bool,
-        /// Whether Android retains an H@H skip key.
-        #[serde(rename = "skipKeyAvailable")]
+        /// Whether an H@H skip key is retained.
         skip_key_available: bool,
-        /// Whether Android retains a usable show key after this page result.
-        #[serde(rename = "showKeyAvailable")]
+        /// Whether a usable show key is retained after this page result.
         show_key_available: bool,
     },
     /// Reports a recoverable API failure which must not replace display error state.
     ApiRecoverableFailure,
-    /// Reports a non-cancellation outer failure after Android classifies fatality.
+    /// Reports a non-cancellation outer failure after the caller classifies fatality.
     OuterFailureRaised {
-        /// Whether Android must notify its fatal listener before capturing the error.
+        /// Whether the caller must notify its fatal listener before capturing the error.
         fatal: bool,
     },
     /// Reports whether the captured outer display value is the exact invalid-page case.
     OuterFailureClassified {
-        /// Whether Android must invalidate the current page token.
-        #[serde(rename = "invalidPage")]
+        /// Whether the caller must invalidate the current page token.
         invalid_page: bool,
     },
     /// Reports successful original-image URL resolution.
@@ -179,24 +159,23 @@ pub enum ReaderFetchEvent {
     ImageSucceeded,
     /// Reports one closed image-download failure kind.
     ImageFailed {
-        /// Android-classified failure without exception text.
+        /// Caller-classified failure without exception text.
         failure: ReaderFetchImageFailure,
     },
 }
 
-/// One ordered Android effect emitted by the reducer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+/// One ordered effect emitted by the reducer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchAction {
     /// Evaluate the cache shortcut after implementation selection.
     CheckCache,
-    /// Acquire tokens and perform the Android-owned FIFO throttle.
+    /// Acquire tokens and perform the FIFO throttle.
     AcquireTokens,
     /// Publish the page as downloading.
     SetDownloading,
     /// Publish the page as successfully finished.
     SetFinished,
-    /// Publish the page as failed with one Android-owned display source.
+    /// Publish the page as failed with one display source.
     SetFailed {
         /// Display-error source; no error text crosses this boundary.
         error: ReaderFetchErrorSource,
@@ -206,48 +185,34 @@ pub enum ReaderFetchAction {
         /// HTML or API source selected by the reducer.
         source: ReaderFetchPageSource,
     },
-    /// Resolve the Android-owned original image location.
+    /// Resolve the original image location.
     ResolveOriginal {
-        /// Whether Android must append its retained skip key before resolution.
-        #[serde(rename = "appendSkipKey")]
+        /// Whether the caller must append its retained skip key before resolution.
         append_skip_key: bool,
     },
-    /// Download one Android-owned image target.
+    /// Download one image target.
     DownloadImage {
         /// Original or resized target selected by the reducer.
         target: ReaderFetchImageTarget,
     },
     /// Remove cache and temporary file intermediates before failure handling.
     RemoveIntermediateFiles,
-    /// Capture the current Android exception's display value without crossing JNI.
+    /// Capture the current exception's display value.
     CaptureCurrentError,
-    /// Notify Android's fatal listener.
+    /// Notify the caller's fatal listener.
     NotifyFatal,
     /// Remove the current page token after exact invalid-page classification.
     InvalidateToken,
-    /// Rethrow Android coroutine cancellation after cleanup.
+    /// Rethrow the cancellation after cleanup.
     RethrowCancellation,
 }
 
-/// Versioned request for one reducer transition.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReaderFetchRequest {
-    /// Protocol version; callers must use [`READER_FETCH_API_VERSION`].
-    pub version: u8,
-    /// Complete reducer state before the event.
-    pub state: ReaderFetchState,
-    /// One closed Android observation.
-    pub event: ReaderFetchEvent,
-}
-
-/// Deterministic next state and exact ordered Android effects.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Deterministic next state and exact ordered effects.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderFetchPlan {
     /// Complete reducer state after the event.
     pub state: ReaderFetchState,
-    /// Effects which Android must apply once and in order.
+    /// Effects to apply once and in order.
     pub actions: Vec<ReaderFetchAction>,
 }
 
@@ -290,7 +255,7 @@ impl std::error::Error for ReaderFetchError {}
 
 /// Applies one event to a sanitized reader-image fetch state.
 ///
-/// The returned actions preserve legacy ordering. The function performs no IO,
+/// The returned actions are in application order. The function performs no IO,
 /// retains no platform data, and never receives a page index, gallery identifier,
 /// URL, token, path, body, cookie, exception, or display string.
 ///
@@ -299,7 +264,7 @@ impl std::error::Error for ReaderFetchError {}
 /// Returns [`ReaderFetchError`] for an invalid state shape, an attempt outside
 /// `0..=2`, a terminal or otherwise unsupported transition, or a page-source
 /// mismatch.
-// Keeping the frozen transition table in one exhaustive match makes ordering auditable.
+// Keeping the transition table in one exhaustive match makes ordering auditable.
 #[allow(clippy::too_many_lines)]
 pub fn plan_reader_fetch(
     mut state: ReaderFetchState,

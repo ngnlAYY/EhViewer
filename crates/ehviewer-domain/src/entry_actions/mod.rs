@@ -1,84 +1,188 @@
-//! Download/favorite entry decisions; permissions, settings, dialogs and effects stay Android-owned.
+//! Download and favourite entry decisions.
+//!
+//! Before galleries download they are split into those already in the
+//! download list and new ones, and the default label decides whether the new
+//! ones start at once or ask for a label. A favourite change either has its
+//! slot decided or asks for one in a menu whose rows are mapped back to
+//! slots here. Permissions, settings, dialogs and effects stay with the
+//! caller.
 
-/// Largest partition observation, including repeated gallery selections.
-pub const MAX_FACTS: usize = 100_000;
+use crate::InvalidInput;
 
-/// Plans one phase using opaque platform observations.
-/// 0: stable partition (count followed by existing/new slots); 1: default download
-/// (direct, use default); 2: favorite entry (chooser, remove row, fetch note, slot);
-/// 3: favorite selection; 4: label menu selection (minus one means default).
+/// Where a favourite lives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Slot {
+    /// The local favourites.
+    Local,
+    /// One of the site's ten cloud categories, `0..=9`.
+    Cloud(u8),
+}
+
+impl Slot {
+    /// The slot the number names: `-1` for the local favourites and `0..=9`
+    /// for a cloud category. `-2`, which means no slot, and every other number
+    /// name none.
+    #[must_use]
+    pub fn from_id(id: i32) -> Option<Self> {
+        match id {
+            -1 => Some(Self::Local),
+            0..=9 => u8::try_from(id).ok().map(Self::Cloud),
+            _ => None,
+        }
+    }
+
+    /// The slot's number.
+    #[must_use]
+    pub fn id(self) -> i32 {
+        match self {
+            Self::Local => -1,
+            Self::Cloud(index) => i32::from(index),
+        }
+    }
+}
+
+/// Galleries split by whether the download list already holds them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Partition {
+    /// Positions of the galleries already listed, in their original order.
+    pub existing: Vec<usize>,
+    /// Positions of the new galleries, in their original order.
+    pub new: Vec<usize>,
+}
+
+/// Splits galleries into listed and new ones, keeping each group's order.
+/// `listed[i]` says whether the gallery at position `i` is already in the
+/// download list; a gallery selected twice appears twice.
+#[must_use]
+pub fn partition(listed: &[bool]) -> Partition {
+    let (existing, new) = (0..listed.len()).partition(|&position| listed[position]);
+    Partition { existing, new }
+}
+
+/// What the default label says about a download.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DefaultLabel {
+    /// No default is set.
+    Unset,
+    /// The default is to start without a label.
+    Unlabeled,
+    /// The default is a label, which may have been deleted.
+    Label {
+        /// Whether the label still exists.
+        exists: bool,
+    },
+}
+
+/// How new downloads pick their label.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Start {
+    /// Ask which label to use.
+    Ask,
+    /// Start in the default label.
+    Default,
+    /// Start without a label.
+    Unlabeled,
+}
+
+/// Decides how new downloads pick their label.
+///
+/// A forced download starts without a label. Otherwise a usable default
+/// starts them in it (the default of no label, or a label that exists), and
+/// when there are no labels to pick from they start without one. In every
+/// other case the label is asked for.
+#[must_use]
+pub fn default_start(force: bool, default: DefaultLabel, has_labels: bool) -> Start {
+    let usable = !force
+        && match default {
+            DefaultLabel::Unset => false,
+            DefaultLabel::Unlabeled => true,
+            DefaultLabel::Label { exists } => exists,
+        };
+    if usable {
+        Start::Default
+    } else if force || !has_labels {
+        Start::Unlabeled
+    } else {
+        Start::Ask
+    }
+}
+
+/// How a favourite change finds its slot.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FavoriteEntry {
+    /// The slot decided; nothing is asked. `None` removes the favourite.
+    Decided(Option<Slot>),
+    /// Ask where to put the gallery.
+    Ask {
+        /// Whether the menu offers removing the favourite.
+        remove_row: bool,
+        /// Whether to load the gallery's note first.
+        fetch_note: bool,
+    },
+}
+
+/// Decides how a favourite change finds its slot.
+///
+/// `current` is where the gallery is a favourite now (`None` when it is
+/// not) and `default` is the slot the user always picks (`None` to ask).
+/// Signed out, only the local favourites exist. A favourite is removed when
+/// the change is not asked about; otherwise the default slot applies. The
+/// note is loaded first for a cloud favourite whose note is missing.
+#[must_use]
+pub fn favorite_entry(
+    signed_in: bool,
+    current: Option<Slot>,
+    default: Option<Slot>,
+    note_missing: bool,
+) -> FavoriteEntry {
+    if !signed_in {
+        return FavoriteEntry::Decided(Some(Slot::Local));
+    }
+    match default {
+        None => FavoriteEntry::Ask {
+            remove_row: current.is_some(),
+            fetch_note: matches!(current, Some(Slot::Cloud(_))) && note_missing,
+        },
+        Some(_) if current.is_some() => FavoriteEntry::Decided(None),
+        Some(slot) => FavoriteEntry::Decided(Some(slot)),
+    }
+}
+
+/// Maps the row picked in the favourite menu to a slot.
+///
+/// The menu lists the optional remove row (which gives `None`), the local
+/// favourites and the ten cloud categories.
 ///
 /// # Errors
-/// Rejects unknown operations, inconsistent flag counts and invalid menu selections.
-pub fn plan(
-    operation: i32,
-    left: i32,
-    right: i32,
-    facts: &[bool],
-) -> Result<Vec<i32>, &'static str> {
-    if facts.len() > MAX_FACTS {
-        return Err("Entry observations exceed limit");
+/// Returns [`InvalidInput`] when `row` is outside the menu.
+pub fn favorite_selection(row: usize, remove_row: bool) -> Result<Option<Slot>, InvalidInput> {
+    let row = if remove_row {
+        match row {
+            0 => return Ok(None),
+            _ => row - 1,
+        }
+    } else {
+        row
+    };
+    match row {
+        0 => Ok(Some(Slot::Local)),
+        1..=10 => u8::try_from(row - 1)
+            .map(|index| Some(Slot::Cloud(index)))
+            .map_err(|_| InvalidInput),
+        _ => Err(InvalidInput),
     }
-    match (operation, facts) {
-        (0, facts) => {
-            let existing: Vec<i32> = facts
-                .iter()
-                .zip(0_i32..)
-                .filter(|(v, _)| **v)
-                .map(|(_, i)| i)
-                .collect();
-            let count =
-                i32::try_from(existing.len()).map_err(|_| "Entry observations exceed limit")?;
-            Ok(std::iter::once(count)
-                .chain(existing)
-                .chain(
-                    facts
-                        .iter()
-                        .zip(0_i32..)
-                        .filter(|(v, _)| !**v)
-                        .map(|(_, i)| i),
-                )
-                .collect())
-        }
-        (
-            1,
-            [
-                force,
-                has_default,
-                default_null,
-                default_exists,
-                empty_labels,
-            ],
-        ) => {
-            let use_default = !force && *has_default && (*default_null || *default_exists);
-            Ok(vec![
-                i32::from(*force || use_default || *empty_labels),
-                i32::from(use_default),
-            ])
-        }
-        (2, [signed_in, note_missing]) => {
-            let favorited = left != -2;
-            let chooser = *signed_in && right == -2;
-            let slot = if !signed_in {
-                -1
-            } else if favorited {
-                -2
-            } else {
-                right
-            };
-            Ok(vec![
-                i32::from(chooser),
-                i32::from(chooser && favorited),
-                i32::from(chooser && left >= 0 && *note_missing),
-                slot,
-            ])
-        }
-        (3, [remove_row]) if (0..if *remove_row { 12 } else { 11 }).contains(&left) => {
-            Ok(vec![left - if *remove_row { 2 } else { 1 }])
-        }
-        (4, []) if right >= 0 && (0..=right).contains(&left) => Ok(vec![left - 1]),
-        _ => Err("Invalid entry action input"),
+}
+
+/// Maps the row picked in the label menu to a label: row `0` is the default
+/// (`None`) and row `n` is the label at position `n - 1`.
+///
+/// # Errors
+/// Returns [`InvalidInput`] when `row` is beyond `labels`.
+pub fn label_selection(row: usize, labels: usize) -> Result<Option<usize>, InvalidInput> {
+    if row > labels {
+        return Err(InvalidInput);
     }
+    Ok(row.checked_sub(1))
 }
 
 #[cfg(test)]

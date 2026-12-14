@@ -1,49 +1,43 @@
-//! Source-anchored `SignIn` placement, in continuous logical dp, not rendered pixels.
+//! `SignIn` screen placement, in continuous logical dp, not rendered pixels.
 //!
-//! Source: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt`
-//! lines 152..400 (working-tree baseline at reference HEAD
-//! `cd07574903bdf83e79f28975359c34ef98908ad6`). Compact and medium both use
-//! `!windowSizeClass.isExpanded`; no numeric breakpoint is inferred.
+//! Compact and medium both use `!windowSizeClass.isExpanded`; no numeric breakpoint is inferred.
 //!
 //! Measurement boundary: first call [`measurement_constraints`], measure widgets
 //! at those widths, then call [`layout`]. Heights include actual widget layout
-//! allocation, not guessed Material minimums. Warning measurements exclude source
+//! allocation, not guessed Material minimums. Warning measurements exclude
 //! modifier padding. Field measurements include supporting area/internal gaps;
 //! supporting text offset is unknown, so this module emits no supporting-text rect.
 //! Insets are effective physical system-bar padding after ancestor consumption.
 //!
-//! Constraint semantics characterized from cached `AndroidX` Compose 1.12.0-alpha02
-//! bytecode; see `parity/fixtures/signin/compose-semantics.md`. Original debug runtime
-//! graphs bind those versions in `resolved-dependencies.json`. This is a logical
-//! layout model, not a Compose measurement engine or proof of device parity.
+//! This is a logical layout model, not a measurement engine or proof of device parity.
 //! Density rounding, integer weight remainders/alignment, painted/touch bounds,
 //! typography, resource resolution, IME, gestures and rendering remain caller gates.
 
-// All inline constants below anchor to SignInScreen.kt, not Material tokens.
-const FIELD_BOTTOM_PADDING: f64 = 16.0; // lines 158,177: thenIf(!showError).padding(bottom)
-const WARNING_TOP_PADDING: [f64; 2] = [24.0, 12.0]; // lines 229,238: compact only
-const BUTTON_PADDING: f64 = 4.0; // lines 252,259,265,349,356,366,380
-const ROW_GAP: f64 = 8.0; // line 266: compact secondary spacedBy; lines 344,361: spacers
-const EXPANDED_BUTTON_WIDTH: f64 = 128.0; // lines 349,356,366,380: padding BEFORE width
-const EXPANDED_WARNING_MAX: f64 = 360.0; // lines 330,335
+// Inline constants are sign-in screen dimensions, not Material tokens.
+const FIELD_BOTTOM_PADDING: f64 = 16.0; // thenIf(!showError).padding(bottom)
+const WARNING_TOP_PADDING: [f64; 2] = [24.0, 12.0]; // compact only
+const BUTTON_PADDING: f64 = 4.0;
+const ROW_GAP: f64 = 8.0; // compact secondary spacedBy; spacers
+const EXPANDED_BUTTON_WIDTH: f64 = 128.0; // padding BEFORE width
+const EXPANDED_WARNING_MAX: f64 = 360.0;
 
 /// Width class supplied by caller; resource qualifiers are independent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidthClass {
-    /// Original compact class uses vertical Column.
+    /// Compact class uses vertical Column.
     Compact,
-    /// Original medium class also uses vertical Column.
+    /// Medium class also uses vertical Column.
     Medium,
-    /// Original expanded class uses one horizontally split, vertically scrolling Row.
+    /// Expanded class uses one horizontally split, vertically scrolling Row.
     Expanded,
 }
 
-/// Layout direction inherited by original Compose containers.
+/// Layout direction inherited by containers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     /// Logical start lies at physical left.
     Ltr,
-    /// Logical start lies at physical right; source composition order is unchanged.
+    /// Logical start lies at physical right; composition order is unchanged.
     Rtl,
 }
 
@@ -59,14 +53,14 @@ pub struct Dimensions {
 }
 
 impl Dimensions {
-    /// `values/dimens.xml` lines 19,22,23: 480,16,260 dp.
+    /// 480,16,260 dp.
     pub const DEFAULT: Self = Self {
         keyline_margin: 16.0,
         single_max_width: 260.0,
         caption_width: 480.0,
     };
 
-    /// `values-sw600dp/dimens.xml` lines 19,20: 24,480 dp; caption inherits 480.
+    /// 24,480 dp; caption inherits 480.
     /// This preset does not select the expanded width class.
     pub const SW600: Self = Self {
         keyline_margin: 24.0,
@@ -114,7 +108,7 @@ pub struct Insets {
 /// Container inputs; supplied rather than inferred from a device or breakpoint.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
-    /// Allocated outer unscrolled Box size; source scrolling child fills this size.
+    /// Allocated outer unscrolled Box size; scrolling child fills this size.
     pub viewport: Size,
     /// Explicit caller-selected width class.
     pub width_class: WidthClass,
@@ -126,8 +120,7 @@ pub struct Input {
     pub insets: Insets,
     /// Requested nonnegative vertical scroll; clamped to computed shared range.
     pub scroll: f64,
-    /// Positive intrinsic painter size. Original vector is 108×108 dp
-    /// (`app/src/main/res/drawable/ic_launcher_foreground.xml` lines 19,20).
+    /// Positive intrinsic painter size; the sign-in vector is 108×108 dp.
     pub intrinsic_logo: Size,
     /// Actual measured spinner allocation when visible; `None` when hidden.
     /// Must fit outer Box constraints. No Material spinner size is assumed.
@@ -135,7 +128,7 @@ pub struct Input {
 }
 
 /// Constraints published before caller performs text/widget measurement.
-/// Vertical children have unbounded maximum height under original vertical scroll.
+/// Vertical children have unbounded maximum height under vertical scroll.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeasurementConstraints {
     /// Exact available body width after system bars and outer keyline padding.
@@ -144,7 +137,7 @@ pub struct MeasurementConstraints {
     pub field_width: f64,
     /// Warning maximum width; actual caller-measured text can be narrower.
     pub warning_max_width: f64,
-    /// Button widget widths in source order (primary pair, then webview/guest).
+    /// Button widget widths in order (primary pair, then webview/guest).
     pub button_widths: [f64; 4],
     /// Expanded caption allocation including caption padding; absent otherwise.
     pub caption_width: Option<f64>,
@@ -158,9 +151,9 @@ pub struct MeasurementConstraints {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FieldMetrics {
     /// Complete widget height including supporting area and internal gaps if shown;
-    /// excludes source's optional 16dp external bottom padding.
+    /// excludes the optional 16dp external bottom padding.
     pub height: f64,
-    /// Canonical original `showUsernameError` / `showPasswordError` state.
+    /// Canonical `showUsernameError` / `showPasswordError` state.
     pub show_error: bool,
     /// Measured supporting text height, for validation/provenance only.
     /// Must be `Some` exactly when error shown, and cannot exceed widget height.
@@ -175,24 +168,24 @@ pub struct Metrics {
     pub username: FieldMetrics,
     /// Password field allocation.
     pub password: FieldMetrics,
-    /// Warning text sizes in source order, excluding source top padding (24/12
+    /// Warning text sizes in order, excluding top padding (24/12
     /// compact, none expanded). Width must not exceed published cap.
     pub warnings: [Size; 2],
-    /// Full widget heights at published button widths in source order;
-    /// includes actual Material layout allocation, excludes source modifier padding.
+    /// Full widget heights at published button widths in order;
+    /// includes actual Material layout allocation, excludes modifier padding.
     pub button_heights: [f64; 4],
 }
 
-/// Original action identity; model changes no interactions.
+/// Action identity; model changes no interactions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    /// Open original registration URL.
+    /// Open registration URL.
     Register,
-    /// Run original sign-in action.
+    /// Run sign-in action.
     SignIn,
-    /// Navigate original `WebView` sign-in destination.
+    /// Navigate `WebView` sign-in destination.
     WebView,
-    /// Run original guest-mode action.
+    /// Run guest-mode action.
     Guest,
 }
 
@@ -205,14 +198,14 @@ pub struct FieldPlacement {
     pub slot: Rect,
 }
 
-/// Button allocation and source horizontal padding slot.
+/// Button allocation and horizontal padding slot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonPlacement {
-    /// Original action; array stays in source composition order, including RTL.
+    /// Action; array stays in composition order, including RTL.
     pub action: Action,
     /// Widget allocation at caller-measured height.
     pub widget: Rect,
-    /// Source padding wrapper allocation; compact secondary buttons have no wrapper.
+    /// Padding wrapper allocation; compact secondary buttons have no wrapper.
     pub slot: Rect,
 }
 
@@ -226,15 +219,15 @@ pub struct Plan {
     pub viewport: Rect,
     /// Whole shared scrolling content including system bars and outer keyline padding.
     pub scroll_content: Rect,
-    /// Original scrolling Column/Row, excluding outer keyline/system-bar padding.
+    /// Scrolling Column/Row, excluding outer keyline/system-bar padding.
     pub body: Rect,
     /// Expanded caption Column including its own keyline padding.
     pub caption: Option<Rect>,
-    /// Expanded form Column; absent in compact/medium (no such source container).
+    /// Expanded form Column; absent in compact/medium (no such screen container).
     pub form: Option<Rect>,
     /// Image allocation excluding logo padding.
     pub logo: Rect,
-    /// Image plus source keyline padding.
+    /// Image plus keyline padding.
     pub logo_slot: Rect,
     /// Username widget and external padding.
     pub username: FieldPlacement,
@@ -246,7 +239,7 @@ pub struct Plan {
     pub primary_row: Rect,
     /// Secondary Row including compact-only horizontal 4dp padding.
     pub secondary_row: Rect,
-    /// Source composition order: compact register/sign-in, expanded sign-in/register,
+    /// Composition order: compact register/sign-in, expanded sign-in/register,
     /// then webview/guest. RTL alters physical placement, not array order.
     pub buttons: [ButtonPlacement; 4],
     /// Outer-Box-centered measured spinner when visible.
@@ -328,7 +321,7 @@ fn expanded_slots(width: f64) -> [f64; 2] {
     [first, second]
 }
 
-/// Publish source-faithful logical-dp widths before caller measures wrapping.
+/// Publish logical-dp widths before caller measures wrapping.
 /// `width` clamps to incoming constraints; `widthIn` is a cap, not a forced width.
 /// Expanded caption consumes width first; form fills the remainder, even if zero.
 ///
@@ -545,7 +538,7 @@ fn compact_plan(
         metrics.warnings[1].width,
         metrics.warnings[1].height,
     );
-    // Source line 246 Spacer(keyline), then line 249 Row.padding(top=keyline).
+    // Spacer(keyline), then Row.padding(top=keyline).
     let primary = rect(
         0.0,
         second.y + second.height + keyline,
@@ -647,7 +640,7 @@ fn expanded_plan(
 }
 
 // This private constructor keeps branch-specific geometry visibly adjacent to its
-// source order. It contains no additional layout decisions.
+// composition order. It contains no additional layout decisions.
 #[allow(clippy::too_many_arguments)]
 fn base_plan(
     constraints: MeasurementConstraints,
@@ -800,7 +793,7 @@ fn place(
     }
 }
 
-/// Place original compact/medium Column or shared expanded Row, using supplied
+/// Place compact/medium Column or shared expanded Row, using supplied
 /// measurements. Returned content rects are translated by one clamped scroll;
 /// spinner is centered in unscrolled outer Box. No device or gesture proof implied.
 ///

@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-preferences"
-description = "DataStore Preferences 1.2.1 format, single-process file store and JVM UTF-8 decoder"
+description = "DataStore Preferences 1.2.1 file format and single-process file store"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

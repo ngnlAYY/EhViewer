@@ -1,10 +1,10 @@
-//! The generated delegates agree with the retained schemas.
+//! The generated delegates agree with the supported schemas.
 
 use super::{Expected, delegate};
 use crate::schema::{Database, schemas};
 
 #[test]
-fn delegates_describe_the_current_retained_versions() {
+fn delegates_describe_the_current_supported_versions() {
     for database in [Database::Eh, Database::Search] {
         let generated = delegate(database);
         let current = schemas(database).last().unwrap();
@@ -12,10 +12,10 @@ fn delegates_describe_the_current_retained_versions() {
         assert_eq!(generated.identity_hash, current.identity_hash);
         assert_eq!(generated.legacy_identity_hash, current.legacy_identity_hash);
         let mut created = generated.create_all_tables.to_vec();
-        let mut retained = current.ddl.to_vec();
+        let mut supported = current.ddl.to_vec();
         created.sort_unstable();
-        retained.sort_unstable();
-        assert_eq!(created, retained);
+        supported.sort_unstable();
+        assert_eq!(created, supported);
         let names: Vec<_> = generated.expected.iter().map(Expected::name).collect();
         assert_eq!(names, generated.tracked_tables);
         for statement in generated.post_migrate {

@@ -17,14 +17,14 @@ pub const MAX_FRAMES: usize = 100_000;
 /// Conservative cumulative third-party decode allocation budget, excluding caller buffers.
 pub const MAX_CODEC_BYTES: usize = 64 * 1024 * 1024;
 
-/// Metadata packed by the unchanged JNI boundary.
+/// Image metadata in the ranges the platform bitmap APIs use.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ImageInfo {
     /// Canvas width in pixels.
     pub width: u32,
     /// Canvas height in pixels.
     pub height: u32,
-    /// Original WebP loop count; zero means infinite.
+    /// WebP loop count; zero means infinite.
     pub loop_count: u32,
     /// Frames in one loop.
     pub frame_count: u32,
@@ -89,10 +89,10 @@ impl AnimationDecoder {
     }
 
     /// Decode the next frame; restart on explicit reset or exhaustion.
-    /// Callback failure keeps the consumed frame's state, matching the previous JNI contract.
+    /// Callback failure keeps the consumed frame's state, so a later call continues from it.
     ///
     /// # Errors
-    /// Returns codec, memory, timestamp or callback errors without fallback.
+    /// Returns codec, memory, timestamp or callback errors.
     pub fn next_frame<R>(
         &mut self,
         reset: bool,
@@ -160,7 +160,7 @@ impl AnimationDecoder {
         self.timestamp = self
             .timestamp
             .checked_add(i32::try_from(frame.duration)?)
-            .context("WebP timestamp exceeds JNI range")?;
+            .context("WebP timestamp exceeds the i32 range")?;
         self.next += 1;
         ensure!(self.timestamp > 0, "WebP frame timestamp must be positive");
         consume(&self.canvas, self.info, self.timestamp)
@@ -269,7 +269,7 @@ fn index(data: &[u8]) -> Result<(ImageInfo, Vec<Frame>)> {
         .context("WebP animation duration overflow")?;
     ensure!(
         i32::try_from(total).is_ok(),
-        "WebP animation duration exceeds JNI range"
+        "WebP animation duration exceeds the i32 range"
     );
     Ok((
         ImageInfo {

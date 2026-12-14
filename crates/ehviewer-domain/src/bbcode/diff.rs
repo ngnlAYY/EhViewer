@@ -1,8 +1,12 @@
 // Copyright 2021 Peter Trifanov.
 // Copyright 2009-2017 java-diff-utils.
 // SPDX-License-Identifier: Apache-2.0
-// Adapted Myers path/tie-breaking from kotlin-multiplatform-diff-jvm 1.3.0.
-//! Bounded legacy-compatible UTF-16 edit classification, without text logging.
+//! Bounded Myers-diff edit classification over characters.
+//!
+//! The classifier follows a fixed Myers path and tie-breaking order, so equal
+//! texts always yield the same positions. The search stops after
+//! `MAX_WORK` comparisons or `MAX_NODES` path nodes, which keeps the cost of
+//! heavily different texts bounded; an exhausted search keeps the new text.
 
 use super::TextEdit;
 
@@ -11,15 +15,20 @@ const MAX_WORK: usize = 1_000_000;
 const MAX_NODES: usize = 100_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum EditResult {
+/// How the incoming text relates to the original text.
+pub enum EditPlan {
+    /// The texts are equal: reuse the original.
     Original,
+    /// Keep the incoming text for complex or replacement edits, or when the
+    /// bounded search is exhausted.
     Target,
+    /// Apply one insertion or deletion, retaining the original text outside it.
     Splice(TextEdit),
 }
 
 struct Node {
-    i: i32,
-    j: i32,
+    i: isize,
+    j: isize,
     snake: bool,
     bootstrap: bool,
     previous: Option<usize>,
@@ -31,8 +40,8 @@ struct Arena {
 impl Arena {
     fn push(
         &mut self,
-        i: i32,
-        j: i32,
+        i: isize,
+        j: isize,
         snake: bool,
         bootstrap: bool,
         previous: Option<usize>,
@@ -72,15 +81,49 @@ impl Arena {
     }
 }
 
-pub(super) fn classify(source: &[u16], target: &[u16]) -> EditResult {
-    bounded(source, target, MAX_WORK, MAX_NODES)
-}
-fn bounded(source: &[u16], target: &[u16], mut work: usize, max_nodes: usize) -> EditResult {
+/// Classifies the change from `source` to `target`; edit positions are byte
+/// offsets into the texts.
+pub(super) fn classify(source: &str, target: &str) -> EditPlan {
     if source == target {
-        return EditResult::Original;
+        return EditPlan::Original;
     }
-    let source_size = i32::try_from(source.len()).expect("bounded source length");
-    let target_size = i32::try_from(target.len()).expect("bounded target length");
+    let (source_chars, source_offsets) = decompose(source);
+    let (target_chars, target_offsets) = decompose(target);
+    match bounded(&source_chars, &target_chars, MAX_WORK, MAX_NODES) {
+        Outcome::Original => EditPlan::Original,
+        Outcome::Target => EditPlan::Target,
+        Outcome::Splice([source_start, source_end, target_start, target_end]) => {
+            EditPlan::Splice(TextEdit {
+                source_start: source_offsets[source_start],
+                source_end: source_offsets[source_end],
+                target_start: target_offsets[target_start],
+                target_end: target_offsets[target_end],
+            })
+        }
+    }
+}
+
+/// Characters of `text` and the byte offset of each character boundary.
+fn decompose(text: &str) -> (Vec<char>, Vec<usize>) {
+    let mut offsets: Vec<usize> = text.char_indices().map(|(offset, _)| offset).collect();
+    let chars = text.chars().collect();
+    offsets.push(text.len());
+    (chars, offsets)
+}
+
+enum Outcome {
+    Original,
+    Target,
+    /// Source start/end and target start/end, in characters.
+    Splice([usize; 4]),
+}
+
+fn bounded(source: &[char], target: &[char], mut work: usize, max_nodes: usize) -> Outcome {
+    if source == target {
+        return Outcome::Original;
+    }
+    let source_size = isize::try_from(source.len()).expect("text length fits isize");
+    let target_size = isize::try_from(target.len()).expect("text length fits isize");
     let max = source_size + target_size + 1;
     let middle = max;
     let mut diagonal = vec![NONE; usize::try_from(1 + 2 * max).expect("bounded diagonal")];
@@ -89,13 +132,13 @@ fn bounded(source: &[u16], target: &[u16], mut work: usize, max_nodes: usize) ->
         limit: max_nodes,
     };
     let Some(seed) = arena.push(0, -1, true, true, None) else {
-        return EditResult::Target;
+        return Outcome::Target;
     };
     diagonal[usize::try_from(middle + 1).unwrap()] = seed;
     for d in 0..max {
         for k in (-d..=d).step_by(2) {
             if work == 0 {
-                return EditResult::Target;
+                return Outcome::Target;
             }
             work -= 1;
             let index = usize::try_from(middle + k).unwrap();
@@ -106,16 +149,16 @@ fn bounded(source: &[u16], target: &[u16], mut work: usize, max_nodes: usize) ->
             } else {
                 minus
             };
-            let mut i = arena.nodes[previous].i + i32::from(previous == minus);
+            let mut i = arena.nodes[previous].i + isize::from(previous == minus);
             let mut j = i - k;
             diagonal[index - 1] = NONE;
             let Some(mut node) = arena.push(i, j, false, false, Some(previous)) else {
-                return EditResult::Target;
+                return Outcome::Target;
             };
             let start = i;
             while i < source_size && j < target_size {
                 if work == 0 {
-                    return EditResult::Target;
+                    return Outcome::Target;
                 }
                 work -= 1;
                 if source[usize::try_from(i).unwrap()] != target[usize::try_from(j).unwrap()] {
@@ -126,7 +169,7 @@ fn bounded(source: &[u16], target: &[u16], mut work: usize, max_nodes: usize) ->
             }
             if i != start {
                 let Some(snake) = arena.push(i, j, true, false, Some(node)) else {
-                    return EditResult::Target;
+                    return Outcome::Target;
                 };
                 node = snake;
             }
@@ -137,10 +180,10 @@ fn bounded(source: &[u16], target: &[u16], mut work: usize, max_nodes: usize) ->
         }
         diagonal[usize::try_from(middle + d - 1).unwrap()] = NONE;
     }
-    EditResult::Target
+    Outcome::Target
 }
 
-fn revision(arena: &Arena, finish: usize) -> EditResult {
+fn revision(arena: &Arena, finish: usize) -> Outcome {
     let mut cursor = if arena.nodes[finish].snake {
         arena.nodes[finish].previous
     } else {
@@ -157,48 +200,47 @@ fn revision(arena: &Arena, finish: usize) -> EditResult {
             break;
         }
         if edit.is_some() || node.snake || (node.i != anchor.i && node.j != anchor.j) {
-            return EditResult::Target;
+            return Outcome::Target;
         }
-        edit = Some(TextEdit {
-            source_start: u32::try_from(anchor.i).unwrap(),
-            source_end: u32::try_from(node.i).unwrap(),
-            target_start: u32::try_from(anchor.j).unwrap(),
-            target_end: u32::try_from(node.j).unwrap(),
-        });
+        edit = Some([
+            usize::try_from(anchor.i).unwrap(),
+            usize::try_from(node.i).unwrap(),
+            usize::try_from(anchor.j).unwrap(),
+            usize::try_from(node.j).unwrap(),
+        ]);
         cursor = if anchor.snake {
             anchor.previous
         } else {
             Some(previous)
         };
     }
-    edit.map_or(EditResult::Original, EditResult::Splice)
+    edit.map_or(Outcome::Original, Outcome::Splice)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn units(hex: &str) -> Vec<u16> {
-        hex.as_bytes()
-            .chunks_exact(4)
-            .map(|p| u16::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+    fn text(codepoints: &str) -> String {
+        codepoints
+            .split(' ')
+            .filter(|c| !c.is_empty())
+            .map(|c| char::from_u32(u32::from_str_radix(c, 16).unwrap()).unwrap())
             .collect()
     }
     #[test]
-    fn pinned_legacy_diff_positions_are_exact_including_surrogates_and_repetitions() {
-        for line in include_str!("test_data/legacy-diff.tsv").lines() {
+    fn diff_positions_are_exact_including_astral_characters_and_repetitions() {
+        for line in include_str!("test_data/diff_cases.tsv").lines() {
             let fields = line.split('\t').collect::<Vec<_>>();
-            let actual = classify(&units(fields[0]), &units(fields[1]));
-            let expected = if fields[2] == "0" {
-                EditResult::Original
-            } else if fields[2] == "1" && matches!(fields[3], "INSERT" | "DELETE") {
-                EditResult::Splice(TextEdit {
-                    source_start: fields[4].parse().unwrap(),
-                    source_end: fields[5].parse().unwrap(),
-                    target_start: fields[6].parse().unwrap(),
-                    target_end: fields[7].parse().unwrap(),
-                })
-            } else {
-                EditResult::Target
+            let actual = classify(&text(fields[0]), &text(fields[1]));
+            let expected = match fields[2] {
+                "O" => EditPlan::Original,
+                "S" => EditPlan::Splice(TextEdit {
+                    source_start: fields[3].parse().unwrap(),
+                    source_end: fields[4].parse().unwrap(),
+                    target_start: fields[5].parse().unwrap(),
+                    target_end: fields[6].parse().unwrap(),
+                }),
+                _ => EditPlan::Target,
             };
             assert_eq!(actual, expected, "{line}");
         }
@@ -206,12 +248,12 @@ mod tests {
     #[test]
     fn resource_exhaustion_returns_target_not_a_partial_edit() {
         for (work, nodes) in [(0, 1), (100, 0), (100, 1), (100, 2), (1, 100)] {
-            assert_eq!(
-                bounded(&[1, 2, 3], &[4, 5, 6], work, nodes),
-                EditResult::Target
-            );
+            assert!(matches!(
+                bounded(&['a', 'b', 'c'], &['d', 'e', 'f'], work, nodes),
+                Outcome::Target
+            ));
         }
-        assert_eq!(bounded(&[1], &[1], 0, 0), EditResult::Original);
+        assert!(matches!(bounded(&['a'], &['a'], 0, 0), Outcome::Original));
         let arena = Arena {
             nodes: vec![
                 Node {

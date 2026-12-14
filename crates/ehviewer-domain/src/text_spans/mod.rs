@@ -1,55 +1,46 @@
-//! Batched UTF-16 text-span normalization; Compose styles and text remain Android-owned.
-use crate::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
+//! Text-span normalization over byte offsets.
 
-const MAX_SPANS: usize = 100_000;
-const MAX_TEXT_LENGTH: u32 = i32::MAX as u32;
+use crate::InvalidInput;
 
-/// One observed half-open UTF-16 span, potentially carrying multiple recognized styles.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// One observed half-open span of a text, potentially carrying multiple
+/// recognized styles. Offsets are byte offsets on character boundaries.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TextSpan {
-    /// Inclusive UTF-16 start.
-    pub start: u32,
-    /// Exclusive UTF-16 end.
-    pub end: u32,
+    /// Inclusive start offset.
+    pub start: usize,
+    /// Exclusive end offset.
+    pub end: usize,
     /// Bold, italic, underline and strikethrough bits (1, 2, 4 and 8).
     pub flags: u8,
 }
 
-/// Bounded V1 observation; no comment text crosses JNI.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TextSpansRequest {
-    /// Contract version.
-    pub version: u8,
-    /// Java text length in UTF-16 units.
-    pub text_length: u32,
-    /// All original spans in source order, including unsupported/empty observations.
-    pub spans: Vec<TextSpan>,
+/// Checks that every span is ordered, lies within `text` on character
+/// boundaries and carries only the four recognized flag bits.
+pub(crate) fn validate(text: &str, spans: &[TextSpan]) -> Result<(), InvalidInput> {
+    let valid = spans.iter().all(|s| {
+        s.start <= s.end
+            && s.end <= text.len()
+            && text.is_char_boundary(s.start)
+            && text.is_char_boundary(s.end)
+            && s.flags <= 15
+    });
+    if valid { Ok(()) } else { Err(InvalidInput) }
 }
 
-/// Normalizes each style independently, preserving the old style-group order.
-#[must_use]
-pub fn build_envelope(request: &TextSpansRequest) -> ApiEnvelope<Vec<TextSpan>> {
-    if request.version != 1
-        || request.text_length > MAX_TEXT_LENGTH
-        || request.spans.len() > MAX_SPANS
-        || request
-            .spans
-            .iter()
-            .any(|s| s.start > s.end || s.end > request.text_length || s.flags > 15)
-    {
-        return ApiEnvelope::err(
-            1,
-            "textSpans",
-            RustError::Error("Invalid text spans input".into()),
-        );
-    }
+/// Normalizes each style independently, in the style order bold, italic,
+/// underline, strikethrough.
+///
+/// `spans` are all spans of `text` in source order, including empty and
+/// unrecognized ones. Overlapping and touching spans of one style merge.
+///
+/// # Errors
+/// Returns [`InvalidInput`] for a reversed or out-of-text span, a span bound
+/// inside a character, or flags outside the four recognized bits.
+pub fn normalize(text: &str, spans: &[TextSpan]) -> Result<Vec<TextSpan>, InvalidInput> {
+    validate(text, spans)?;
     let mut output = Vec::new();
     for flag in [1, 2, 4, 8] {
-        let mut group = request
-            .spans
+        let mut group = spans
             .iter()
             .filter(|s| s.flags & flag != 0 && s.start != s.end)
             .copied()
@@ -74,7 +65,7 @@ pub fn build_envelope(request: &TextSpansRequest) -> ApiEnvelope<Vec<TextSpan>> 
             output.push(previous);
         }
     }
-    ApiEnvelope::ok(1, "textSpans", output)
+    Ok(output)
 }
 
 #[cfg(test)]

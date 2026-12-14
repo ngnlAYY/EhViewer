@@ -27,7 +27,7 @@ def read_input(root, path):
 
 
 class DriftError(Exception):
-    """Source binding no longer matches; messages contain no source values."""
+    """Source binding differs from the pinned evidence; messages contain no source values."""
 
 
 def digest(data):

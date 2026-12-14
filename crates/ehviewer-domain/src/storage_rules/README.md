@@ -1,21 +1,10 @@
-# Legacy storage retention reference
+# Storage retention rules
 
-`legacy_oracle.jsonl` freezes 512 deterministic JDK reference cases for stable
-newest-first file retention. Inputs include duplicate timestamps, signed extreme
-timestamps, empty arrays and zero/negative retention counts.
+`retention_cases.jsonl` holds 512 deterministic cases for newest-first file
+retention. Inputs include duplicate timestamps, signed extreme timestamps,
+empty arrays and zero or negative retention counts. Each line has the
+timestamps, the retention count and the expected deletion indices: a stable
+descending sort by modification timestamp, then every index at or past the
+retention count.
 
-Reference generator reproduces the retired Kotlin operation via the JDK
-comparator: stable descending modification timestamps followed by
-`index >= maxFiles`. It uses only generated observations, no production paths
-or user data. It is never loaded by Android or normal tests.
-
-Regenerate/verify from repository root (JDK 17+):
-
-```sh
-mkdir -p /tmp/eh-storage-oracle
-javac -d /tmp/eh-storage-oracle scripts/fixtures/StorageRulesDiffOracle.java
-java -cp /tmp/eh-storage-oracle StorageRulesDiffOracle \
-  | cmp crates/ehviewer-domain/src/storage_rules/legacy_oracle.jsonl -
-```
-
-Rust consumes frozen results under `storage_rules::tests::legacy`.
+`storage_rules::tests` replays every case.

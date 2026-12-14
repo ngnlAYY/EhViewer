@@ -1,5 +1,5 @@
-//! Ktor's cookie dates: `String.fromCookieToGmtDate()` (the RFC 6265 parser,
-//! then the HTTP date formats) and `GMTDate.toHttpDate()`.
+//! Cookie dates: the RFC 6265 date parser, the HTTP date formats tried when it
+//! fails, and the HTTP date text of a GMT date.
 
 use super::codec::trim;
 
@@ -7,7 +7,7 @@ const WEEK_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
-/// `HTTP_DATE_FORMATS`, tried in order by `fromHttpToGmtDate`.
+/// The HTTP date patterns, tried in order.
 const HTTP_DATE_FORMATS: [&str; 11] = [
     "***, dd MMM YYYY hh:mm:ss zzz",
     "****, dd-MMM-YYYY hh:mm:ss zzz",
@@ -29,7 +29,7 @@ const GREGORIAN_CUTOVER: i64 = 577_736;
 const EPOCH_OFFSET: i64 = 719_163;
 const DAY_MILLIS: i64 = 86_400_000;
 
-/// `io.ktor.util.date.GMTDate`, as far as `toHttpDate` reads it.
+/// A GMT date with the fields the HTTP date text reads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GmtDate {
     seconds: i64,
@@ -44,13 +44,12 @@ pub struct GmtDate {
 }
 
 impl GmtDate {
-    /// `GMTDate(seconds, minutes, hours, dayOfMonth, month, year)`: a lenient GMT
-    /// `GregorianCalendar` takes the fields, so out-of-range values roll over.
+    /// Builds a date from the fields, interpreted by a lenient GMT calendar, so
+    /// out-of-range values roll over.
     ///
-    /// As in `GregorianCalendar.computeTime`, a year before 1582 is Julian, and a
-    /// later one is Gregorian unless that lands before the cutover. The
-    /// millisecond count wraps as a Java `long` does, which only the HTTP date
-    /// fallback's unbounded years reach.
+    /// A year before 1582 is Julian, and a later one is Gregorian unless that lands
+    /// before the cutover. The millisecond count wraps as a 64-bit signed integer
+    /// does, which only the HTTP date parser's unbounded years reach.
     fn from_fields(fields: [i32; 5], month: usize) -> Self {
         let [seconds, minutes, hours, day, year] = fields.map(i64::from);
         let month = i64::try_from(month).unwrap_or(0) + 1;
@@ -95,7 +94,7 @@ impl GmtDate {
         }
     }
 
-    /// `GMTDate.toHttpDate()`, for example `Sun, 06 Nov 1994 08:49:37 GMT`.
+    /// The HTTP date text, for example `Sun, 06 Nov 1994 08:49:37 GMT`.
     #[must_use]
     pub fn to_http_date(&self) -> String {
         format!(
@@ -111,7 +110,7 @@ impl GmtDate {
     }
 }
 
-/// Kotlin's `toString().padStart(width, '0')`.
+/// Left-pads the decimal text with zeros to `width`.
 fn pad(value: i64, width: usize) -> String {
     let text = value.to_string();
     format!("{}{text}", "0".repeat(width.saturating_sub(text.len())))
@@ -171,12 +170,12 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// `String.fromCookieToGmtDate()`, as `parseServerSetCookieHeader` uses it:
-/// `None` where Ktor's `runCatching` yields `null`.
+/// Parses a cookie date as an RFC 6265 date, else as one of the HTTP date
+/// formats; `None` for an unparseable date.
 ///
-/// Ktor's RFC 6265 lexer never moves past a character above U+00FF (it is
-/// neither a delimiter nor a non-delimiter), so such a date never returns
-/// there. Here it is `None`, as every other unparseable date is.
+/// The RFC 6265 lexer never moves past a character above U+00FF (it is
+/// neither a delimiter nor a non-delimiter), so such a date is `None`, as every
+/// other unparseable date is.
 #[must_use]
 pub fn from_cookie_to_gmt_date(value: &str) -> Option<GmtDate> {
     let text = trim(value);
@@ -264,7 +263,7 @@ fn handle_token(fields: &mut CookieFields, token: &[char]) {
 }
 
 /// At least `min` and at most `max` ASCII digits from `start`: the value and
-/// the index after them. Whatever follows is not checked, as in Ktor.
+/// the index after them. Whatever follows is not checked.
 fn digits(token: &[char], start: usize, min: usize, max: usize) -> Option<(i32, usize)> {
     let count = token[start.min(token.len())..]
         .iter()
@@ -315,11 +314,11 @@ struct HttpFields {
     year: Option<i32>,
 }
 
-/// `GMTDateParser(pattern).parse(text)`; `None` for `InvalidDateStringException`.
+/// Parses `chars` with an HTTP date pattern; `None` when it does not match.
 ///
 /// Chunks are cut at the pattern's positions. Every pattern's last field
 /// follows a single space, which the trimmed text cannot end with, so the last
-/// chunk is never empty (Ktor skips an empty one) and a pattern that matches
+/// chunk is never empty (an empty one would be skipped) and a pattern that matches
 /// sets every field.
 fn http_date(pattern: &str, chars: &[char]) -> Option<GmtDate> {
     let pattern: Vec<char> = pattern.chars().collect();
@@ -350,10 +349,10 @@ fn http_date(pattern: &str, chars: &[char]) -> Option<GmtDate> {
     ))
 }
 
-/// `GMTDateParser.handleToken`.
+/// Stores one chunk in the field its pattern letter names.
 fn http_token(fields: &mut HttpFields, kind: char, chunk: &[char]) -> Option<()> {
     let text: String = chunk.iter().collect();
-    // Kotlin's `toInt()` is `Integer.parseInt`; below U+0100 its digits are ASCII.
+    // Below U+0100 the digits are ASCII.
     let number = || text.parse::<i32>().ok();
     match kind {
         's' => fields.seconds = Some(number()?),

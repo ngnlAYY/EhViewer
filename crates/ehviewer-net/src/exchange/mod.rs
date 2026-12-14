@@ -1,27 +1,15 @@
-//! The plans of the exchanges `EhEngine` makes outside the gallery API
-//! ([ADR 0011]): page reads by URL, the multi-page viewer, the torrent and
-//! favorite-note popups, the home, funds, news, forums, profile and settings
-//! pages, sign-in, the quota reset, the original-image request and the page
-//! read after a comment.
+//! The plans of the exchanges the HTTP engine makes outside the gallery API:
+//! page reads by URL, the multi-page viewer, the torrent and favorite-note
+//! popups, the home, funds, news, forums, profile and settings pages,
+//! sign-in, the quota reset, the original-image request and the page read
+//! after a comment.
 //!
-//! Android executes each plan with the client that follows redirects or the
-//! one that does not, and fills the sign-in fields marked for the user's name
-//! and password, which never reach Rust.
-//!
-//! [ADR 0011]: ../../../../docs/adr/0011-rust-decides-http.md
-
-use ehviewer_domain::contracts::{ApiEnvelope, RustError};
-use serde::{Deserialize, Serialize};
+//! The transport executes each [`Plan`] with the client that follows
+//! redirects or the one that does not, and fills the sign-in fields marked
+//! for the user's name and password, which never enter this module.
 
 use crate::gallery::GallerySite;
 use crate::gallery::request::{RequestKind, gallery_url};
-
-/// The V1 contract version.
-pub const API_VERSION: u8 = 1;
-/// The envelope's module name.
-pub const MODULE: &str = "exchange";
-/// The largest request accepted, in CBOR bytes.
-pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 
 const PUBLIC_ORIGIN: &str = "https://e-hentai.org";
 const HOME: &str = "https://e-hentai.org/home.php";
@@ -32,17 +20,31 @@ const FORUMS_ORIGIN: &str = "https://forums.e-hentai.org";
 const SIGN_IN: &str = "https://forums.e-hentai.org/index.php?act=Login&CODE=01";
 const SIGN_IN_REFERER: &str = "https://forums.e-hentai.org/index.php?act=Login&CODE=00";
 
-/// The V1 operations, one per `EhEngine` request.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ExchangeKind {
-    /// `getOriginalImageUrl`: `url` with the caller's `referer`, without
+/// One exchange, with the inputs its request is built from.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Exchange {
+    /// The original image at `url`, with the caller's `referer`, without
     /// following redirects.
-    OriginalImage,
-    /// `getPTokenListFromMpv`: the multi-page viewer.
-    MultiPageViewer,
-    /// `getTorrentList`: the torrent popup.
-    TorrentList,
+    OriginalImage {
+        /// The image URL.
+        url: String,
+        /// The caller's `Referer`.
+        referer: Option<String>,
+    },
+    /// The multi-page viewer of a gallery.
+    MultiPageViewer {
+        /// The gallery id.
+        gid: i64,
+        /// The gallery token.
+        token: String,
+    },
+    /// The torrent popup of a gallery.
+    TorrentList {
+        /// The gallery id.
+        gid: i64,
+        /// The gallery token.
+        token: String,
+    },
     /// `home.php`, for the image limits and the torrent key.
     Home,
     /// The GP exchange page, for the funds.
@@ -51,34 +53,65 @@ pub enum ExchangeKind {
     News,
     /// The forums index, where the profile URL is.
     Forums,
-    /// `getProfile`: the profile page at `url`.
-    Profile,
-    /// `getUConfig`: the site's `uconfig.php`.
+    /// The profile page at `url`.
+    Profile {
+        /// The profile URL.
+        url: String,
+    },
+    /// The site's `uconfig.php`.
     UserConfig,
-    /// `getGalleryPage`: the reader page at `url`.
-    GalleryPage,
-    /// `getGalleryList`: the list at `url`.
-    GalleryList,
-    /// `getGalleryDetail`: the detail page at `url`.
-    GalleryDetail,
-    /// `getPreviewList`: the preview page at `url`.
-    Previews,
-    /// `getFavorites`: the favorites page at `url`.
-    Favorites,
-    /// `getFavoriteNote`: the add-favorites popup.
-    FavoriteNote,
-    /// `signIn`: the forums login form.
+    /// The reader page at `url` of a gallery.
+    GalleryPage {
+        /// The page URL.
+        url: String,
+        /// The gallery id.
+        gid: i64,
+        /// The gallery token.
+        token: String,
+    },
+    /// The gallery list at `url`.
+    GalleryList {
+        /// The list URL.
+        url: String,
+    },
+    /// The detail page at `url`.
+    GalleryDetail {
+        /// The detail URL.
+        url: String,
+    },
+    /// The preview page at `url`.
+    Previews {
+        /// The preview page URL.
+        url: String,
+    },
+    /// The favorites page at `url`.
+    Favorites {
+        /// The favorites URL.
+        url: String,
+    },
+    /// The add-favorites popup of a gallery.
+    FavoriteNote {
+        /// The gallery id.
+        gid: i64,
+        /// The gallery token.
+        token: String,
+    },
+    /// The forums login form.
     SignIn,
-    /// `resetImageLimits`: the quota reset form.
+    /// The quota reset form.
     ResetImageLimits,
-    /// `commentGallery`: the page read after posting, at the response's
-    /// `location` or else at `url`.
-    CommentResult,
+    /// The page read after posting a comment, at the response's `location`
+    /// or else at the gallery `url` the comment was posted to.
+    CommentResult {
+        /// The gallery URL the comment was posted to.
+        url: String,
+        /// The comment response's `Location`.
+        location: Option<String>,
+    },
 }
 
 /// The HTTP method.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Method {
     /// `GET`.
     Get,
@@ -86,80 +119,45 @@ pub enum Method {
     Post,
 }
 
-/// A form value Android supplies.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Credential {
-    /// The user name typed into sign-in.
+/// The value of a form field.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FieldValue {
+    /// A fixed value.
+    Text(String),
+    /// The user name typed into sign-in, filled in by the transport.
     Username,
-    /// The password typed into sign-in.
+    /// The password typed into sign-in, filled in by the transport.
     Password,
 }
 
-/// One form field, in order.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExchangeField {
+/// One form field.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Field {
     /// The field name.
     pub name: String,
-    /// The value, empty when [`Self::credential`] is set.
-    pub value: String,
-    /// The value Android puts in place of [`Self::value`].
-    pub credential: Option<Credential>,
+    /// The field value.
+    pub value: FieldValue,
 }
 
-impl ExchangeField {
-    fn new(name: &str, value: &str) -> Self {
+impl Field {
+    fn text(name: &str, value: &str) -> Self {
         Self {
             name: name.to_owned(),
-            value: value.to_owned(),
-            credential: None,
+            value: FieldValue::Text(value.to_owned()),
         }
     }
 
-    fn with_credential(name: &str, credential: Credential) -> Self {
+    fn new(name: &str, value: FieldValue) -> Self {
         Self {
             name: name.to_owned(),
-            value: String::new(),
-            credential: Some(credential),
+            value,
         }
     }
 }
 
-/// A V1 request.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExchangeRequest {
-    /// Protocol version.
-    pub version: u8,
-    /// The operation.
-    pub kind: ExchangeKind,
-    /// The gallery site setting.
-    pub site: GallerySite,
-    /// The target, for the kinds that read a given URL; for
-    /// `commentResult`, the gallery URL the comment was posted to.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// `originalImage`: the caller's `Referer`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub referer: Option<String>,
-    /// `commentResult`: the comment response's `Location`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub location: Option<String>,
-    /// The gallery id.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub gid: i64,
-    /// The gallery token.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub token: String,
-}
-
-/// A V1 result: one request to send.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExchangePlan {
-    /// The operation, echoed.
-    pub kind: ExchangeKind,
+/// One request to send.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
     /// The method.
     pub method: Method,
     /// The URL.
@@ -169,7 +167,7 @@ pub struct ExchangePlan {
     /// The `Origin` header.
     pub origin: Option<String>,
     /// The form fields of a `POST`, in order.
-    pub form: Vec<ExchangeField>,
+    pub form: Vec<Field>,
     /// Whether the client follows redirects.
     pub follow_redirects: bool,
     /// How many times to send it when it fails: 2 for exhentai's
@@ -177,26 +175,8 @@ pub struct ExchangePlan {
     pub attempts: u8,
 }
 
-fn is_default<T: Default + PartialEq>(value: &T) -> bool {
-    value == &T::default()
-}
-
-/// Runs one V1 request.
-#[must_use]
-pub fn build_envelope(request: &ExchangeRequest) -> ApiEnvelope<ExchangePlan> {
-    match plan(request) {
-        Some(plan) => ApiEnvelope::ok(API_VERSION, MODULE, plan),
-        None => ApiEnvelope::err(
-            API_VERSION,
-            MODULE,
-            RustError::Error("Invalid exchange request".to_owned()),
-        ),
-    }
-}
-
-fn get(kind: ExchangeKind, url: &str, referer: Option<&str>) -> ExchangePlan {
-    ExchangePlan {
-        kind,
+fn get(url: &str, referer: Option<&str>) -> Plan {
+    Plan {
         method: Method::Get,
         url: url.to_owned(),
         referer: referer.map(str::to_owned),
@@ -207,78 +187,66 @@ fn get(kind: ExchangeKind, url: &str, referer: Option<&str>) -> ExchangePlan {
     }
 }
 
-/// The plan for one request; `None` when it lacks an input its kind needs.
-fn plan(request: &ExchangeRequest) -> Option<ExchangePlan> {
-    if request.version != API_VERSION {
-        return None;
-    }
-    let kind = request.kind;
-    let site = request.site;
-    let site_origin = format!("https://{}", site.host());
-    let detail = || gallery_url(site, RequestKind::DetailUrl, request.gid, &request.token);
-    let url = request.url.as_deref();
-    Some(match kind {
-        ExchangeKind::OriginalImage => ExchangePlan {
-            follow_redirects: false,
-            ..get(kind, url?, request.referer.as_deref())
-        },
-        ExchangeKind::MultiPageViewer => get(
-            kind,
-            &gallery_url(site, RequestKind::MpvUrl, request.gid, &request.token),
-            Some(&site_origin),
-        ),
-        ExchangeKind::TorrentList => get(
-            kind,
-            &gallery_url(site, RequestKind::TorrentUrl, request.gid, &request.token),
-            Some(&detail()),
-        ),
-        ExchangeKind::FavoriteNote => get(
-            kind,
-            &gallery_url(
-                site,
-                RequestKind::AddFavoritesUrl,
-                request.gid,
-                &request.token,
+impl Exchange {
+    /// The request to send for the exchange on the selected `site`.
+    #[must_use]
+    pub fn plan(&self, site: GallerySite) -> Plan {
+        let site_origin = format!("https://{}", site.host());
+        let detail = |gid: i64, token: &str| gallery_url(site, RequestKind::DetailUrl, gid, token);
+        match self {
+            Self::OriginalImage { url, referer } => Plan {
+                follow_redirects: false,
+                ..get(url, referer.as_deref())
+            },
+            Self::MultiPageViewer { gid, token } => get(
+                &gallery_url(site, RequestKind::MpvUrl, *gid, token),
+                Some(&site_origin),
             ),
-            Some(&detail()),
-        ),
-        ExchangeKind::Home => get(kind, HOME, None),
-        ExchangeKind::Funds => get(kind, FUNDS, None),
-        ExchangeKind::News => get(kind, NEWS, Some(PUBLIC_ORIGIN)),
-        ExchangeKind::Forums => get(kind, FORUMS, None),
-        ExchangeKind::Profile => get(kind, url?, Some(FORUMS)),
-        ExchangeKind::UserConfig => ExchangePlan {
-            attempts: if site == GallerySite::ExHentai { 2 } else { 1 },
-            ..get(kind, &format!("{site_origin}/uconfig.php"), None)
-        },
-        ExchangeKind::GalleryPage => get(kind, url?, Some(&detail())),
-        ExchangeKind::GalleryList
-        | ExchangeKind::GalleryDetail
-        | ExchangeKind::Previews
-        | ExchangeKind::Favorites => get(kind, url?, Some(&site_origin)),
-        ExchangeKind::SignIn => ExchangePlan {
-            method: Method::Post,
-            origin: Some(FORUMS_ORIGIN.to_owned()),
-            form: vec![
-                ExchangeField::new("referer", SIGN_IN_REFERER),
-                ExchangeField::new("b", ""),
-                ExchangeField::new("bt", ""),
-                ExchangeField::with_credential("UserName", Credential::Username),
-                ExchangeField::with_credential("PassWord", Credential::Password),
-                ExchangeField::new("CookieDate", "1"),
-            ],
-            ..get(kind, SIGN_IN, Some(SIGN_IN_REFERER))
-        },
-        ExchangeKind::ResetImageLimits => ExchangePlan {
-            method: Method::Post,
-            form: vec![ExchangeField::new("reset_imagelimit", "Reset Quota")],
-            ..get(kind, HOME, None)
-        },
-        ExchangeKind::CommentResult => {
-            let url = url?;
-            get(kind, request.location.as_deref().unwrap_or(url), Some(url))
+            Self::TorrentList { gid, token } => get(
+                &gallery_url(site, RequestKind::TorrentUrl, *gid, token),
+                Some(&detail(*gid, token)),
+            ),
+            Self::FavoriteNote { gid, token } => get(
+                &gallery_url(site, RequestKind::AddFavoritesUrl, *gid, token),
+                Some(&detail(*gid, token)),
+            ),
+            Self::Home => get(HOME, None),
+            Self::Funds => get(FUNDS, None),
+            Self::News => get(NEWS, Some(PUBLIC_ORIGIN)),
+            Self::Forums => get(FORUMS, None),
+            Self::Profile { url } => get(url, Some(FORUMS)),
+            Self::UserConfig => Plan {
+                attempts: if site == GallerySite::ExHentai { 2 } else { 1 },
+                ..get(&format!("{site_origin}/uconfig.php"), None)
+            },
+            Self::GalleryPage { url, gid, token } => get(url, Some(&detail(*gid, token))),
+            Self::GalleryList { url }
+            | Self::GalleryDetail { url }
+            | Self::Previews { url }
+            | Self::Favorites { url } => get(url, Some(&site_origin)),
+            Self::SignIn => Plan {
+                method: Method::Post,
+                origin: Some(FORUMS_ORIGIN.to_owned()),
+                form: vec![
+                    Field::text("referer", SIGN_IN_REFERER),
+                    Field::text("b", ""),
+                    Field::text("bt", ""),
+                    Field::new("UserName", FieldValue::Username),
+                    Field::new("PassWord", FieldValue::Password),
+                    Field::text("CookieDate", "1"),
+                ],
+                ..get(SIGN_IN, Some(SIGN_IN_REFERER))
+            },
+            Self::ResetImageLimits => Plan {
+                method: Method::Post,
+                form: vec![Field::text("reset_imagelimit", "Reset Quota")],
+                ..get(HOME, None)
+            },
+            Self::CommentResult { url, location } => {
+                get(location.as_deref().unwrap_or(url), Some(url))
+            }
         }
-    })
+    }
 }
 
 #[cfg(test)]

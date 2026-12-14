@@ -1,19 +1,19 @@
-//! Pure interaction state from Android's `SignInScreen.kt`.
+//! Pure sign-in interaction state.
 //!
 //! No credentials, HTTP, cookies, persistence, or session lifecycle live here. Hosts own field
 //! buffers and use their exact `is_empty()` results at submission (never trim). Execute returned
 //! effects in order, using the existing session controller for both requests. [`JobId`] correlates
 //! UI callbacks only; it is not a session attempt or authority to commit authentication.
 //!
-//! Original quirks are intentional: accepted sign-in and cancellation leave the spinner visible;
+//! Intentional behaviour: accepted sign-in and cancellation leave the spinner visible;
 //! obsolete sign-in hides it; a failed sign-in remains busy through its confirmation dialog. The
 //! host owns navigation and screen destruction after successful authentication. This module does
 //! not invent that navigation or reset surviving UI state on cancellation.
 //!
-//! Rust execution additions: explicit job IDs reject late/duplicate callbacks, and explicit dialog
-//! completion represents the suspended Kotlin job. IDs belong to one state instance; never route
+//! Explicit job IDs reject late or duplicate callbacks, and explicit dialog completion represents
+//! the suspended sign-in job. IDs belong to one state instance; never route
 //! callbacks from a destroyed screen to a new instance. No field contents or failure text occur in
-//! actions/effects/Debug; host-owned errors supply the original localized failure dialog content.
+//! actions/effects/Debug; host-owned errors supply localized failure dialog content.
 
 /// Submission-time emptiness, derived from caller-owned field buffers without trimming.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,9 +50,9 @@ pub enum SignInOutcome {
     Accepted,
     /// Canonical `postLogin` returned false because the session attempt was superseded.
     Obsolete,
-    /// Ordinary exception; host retains error text until the failure dialog completes.
+    /// Ordinary failure; host retains error text until the failure dialog completes.
     Failed,
-    /// Cancellation exception; original code rethrows without changing spinner visibility.
+    /// Cancellation; spinner visibility is unchanged.
     Cancelled,
 }
 
@@ -85,7 +85,7 @@ pub enum LoginAction {
     },
     /// Guest job terminated, whether normally, exceptionally, or by cancellation.
     ///
-    /// Original guest job has no sign-in failure handler. Host owns exception handling and must
+    /// The guest job has no sign-in failure handler. Host owns exception handling and must
     /// report termination on every path; this action changes neither spinner nor field errors.
     GuestCompleted {
         /// Local UI request identity from the emitted guest request effect.
@@ -98,27 +98,27 @@ pub enum LoginAction {
 pub enum LoginEffect {
     /// Clear focus before initiating authentication or presenting its failure dialog.
     ClearFocus,
-    /// Apply spinner visibility at this position in the original interaction sequence.
+    /// Apply spinner visibility at this position in the interaction sequence.
     ///
     /// State snapshot already contains this value. This effect exposes ordering relative to focus,
     /// requests, and dialogs; hosts must not treat it as a separate source of application state.
     SetProgressIndicatorVisible(bool),
     /// Run canonical begin-sign-in, caller-owned password authentication, then `postLogin`.
     ///
-    /// Read caller-owned credentials when executing authentication, as Kotlin's coroutine does;
+    /// Read caller-owned credentials when executing authentication;
     /// do not snapshot, store, or log them in the action/plan. Return `SignInCompleted` for every
     /// terminal outcome. Never substitute this UI ID for the canonical session attempt.
     RequestPasswordSignIn(JobId),
     /// Run canonical enter-guest and report `GuestCompleted` even after failure/cancellation.
     RequestGuest(JobId),
-    /// Show original localized sign-in-failed dialog with host-owned error text and `WebView` tip.
+    /// Show localized sign-in-failed dialog with host-owned error text and `WebView` tip.
     ///
-    /// Use original confirmation label and no cancel button; report `FailureDialogCompleted`
+    /// Use confirmation label and no cancel button; report `FailureDialogCompleted`
     /// when the await ends (including cancellation). Busy suppression lasts until then.
     ShowSignInFailure(JobId),
-    /// Open the original registration URL in the host browser, without changing session state.
+    /// Open registration URL in the host browser, without changing session state.
     OpenRegistration,
-    /// Navigate to the original `WebView` sign-in route, without claiming sign-in success.
+    /// Navigate to `WebView` sign-in route, without claiming sign-in success.
     NavigateWebViewSignIn,
 }
 
@@ -127,7 +127,7 @@ pub enum LoginEffect {
 pub enum PasswordIcon {
     /// Non-clickable information/error icon.
     ErrorInfo,
-    /// Visibility icon; password uses the original reveal-last-typed obfuscation mode.
+    /// Visibility icon; password uses reveal-last-typed obfuscation mode.
     Visibility,
     /// Visibility-off icon; password text is visible.
     VisibilityOff,
@@ -137,19 +137,19 @@ pub enum PasswordIcon {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "Original presentation flags are independent; spinner is deliberately not busy."
+    reason = "Presentation flags are independent; spinner is deliberately not busy."
 )]
 pub struct LoginView {
-    /// Original username error/supporting text and information icon visibility.
+    /// Username error/supporting text and information icon visibility.
     pub show_username_error: bool,
-    /// Original password error/supporting text visibility.
+    /// Password error/supporting text visibility.
     pub show_password_error: bool,
     /// True means reveal-last-typed, not a fully hidden/no-reveal password mode.
     pub password_hidden: bool,
-    /// Original circular progress indicator visibility, independent of busy state.
+    /// Circular progress indicator visibility, independent of busy state.
     pub progress_indicator_visible: bool,
     /// Whether sign-in/guest must suppress another submission, including failure dialog await.
-    /// Other controls are not globally disabled by this value in the original screen.
+    /// Other controls are not globally disabled by this value.
     pub busy: bool,
     /// Derived trailing icon; only visibility icons can be clicked.
     pub password_icon: PasswordIcon,
@@ -180,16 +180,16 @@ pub enum JobPhase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "Mirror the original independent rememberSaveable flags one to one."
+    reason = "Mirror the independent screen flags one to one."
 )]
 pub struct LoginParts {
-    /// Original username error flag.
+    /// Username error flag.
     pub show_username_error: bool,
-    /// Original password error flag.
+    /// Password error flag.
     pub show_password_error: bool,
-    /// Original password visibility flag.
+    /// Password visibility flag.
     pub password_hidden: bool,
-    /// Original progress indicator flag.
+    /// Progress indicator flag.
     pub progress_indicator_visible: bool,
     /// Running job and its phase, if any.
     pub job: Option<(JobPhase, JobId)>,
@@ -201,7 +201,7 @@ pub struct LoginParts {
 #[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "Preserve original independent rememberSaveable flags without normalizing combinations."
+    reason = "Preserve the independent screen flags without normalizing combinations."
 )]
 pub struct LoginState {
     show_username_error: bool,
@@ -219,7 +219,7 @@ impl Default for LoginState {
 }
 
 impl LoginState {
-    /// Original fresh-screen defaults: no errors/spinner, hidden password, no active job.
+    /// Fresh-screen defaults: no errors/spinner, hidden password, no active job.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -290,8 +290,7 @@ impl LoginState {
         })
     }
 
-    /// The state of a screen Android recreated. The original saves its flags with
-    /// `rememberSaveable` but keeps its job in `remember`, so the flags survive and the job does
+    /// The state of a screen the platform recreated. The flags survive recreation and the job does
     /// not: a recreated screen is never busy, and a spinner shown when it was recreated stays.
     /// Identities keep counting, so a callback from the old screen can never match a new job.
     #[must_use]
@@ -306,7 +305,7 @@ impl LoginState {
         }
     }
 
-    /// Update transient state and return host instructions in original execution order.
+    /// Update transient state and return host instructions in execution order.
     ///
     /// Busy check precedes validation. Username is validated first; an empty username returns
     /// without touching password error. Text edits alone clear neither error. Completion events

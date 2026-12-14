@@ -1,14 +1,7 @@
-use std::fmt::Write as _;
-
-use serde_json::json;
-
-use crate::contracts::ApiEnvelope;
-
 use super::{
-    MAX_READER_FETCH_ATTEMPT, READER_FETCH_API_VERSION, READER_FETCH_MODULE, ReaderFetchAction,
-    ReaderFetchError, ReaderFetchErrorSource, ReaderFetchEvent, ReaderFetchImageFailure,
-    ReaderFetchImageTarget, ReaderFetchPageSource, ReaderFetchPhase, ReaderFetchPlan,
-    ReaderFetchRequest, ReaderFetchState, plan_reader_fetch,
+    MAX_READER_FETCH_ATTEMPT, ReaderFetchAction, ReaderFetchError, ReaderFetchErrorSource,
+    ReaderFetchEvent, ReaderFetchImageFailure, ReaderFetchImageTarget, ReaderFetchPageSource,
+    ReaderFetchPhase, ReaderFetchPlan, ReaderFetchState, plan_reader_fetch,
 };
 
 #[test]
@@ -434,73 +427,30 @@ fn rejects_page_source_mismatch_and_events_in_wrong_phases() {
 }
 
 #[test]
-fn request_and_envelope_json_and_cbor_goldens_are_exact() {
-    let request = ReaderFetchRequest {
-        version: READER_FETCH_API_VERSION,
-        state: fetching(1, false, true, false, true, false),
-        event: ReaderFetchEvent::PageReady {
+fn an_api_page_with_an_origin_resolves_the_original_with_the_skip_key() {
+    let result = planned(
+        fetching(1, false, true, false, true, false),
+        ReaderFetchEvent::PageReady {
             source: ReaderFetchPageSource::Api,
             origin_available: true,
             skip_key_available: true,
             show_key_available: true,
         },
-    };
-    let result = planned(request.state.clone(), request.event);
-    let envelope = ApiEnvelope::ok(
-        READER_FETCH_API_VERSION,
-        READER_FETCH_MODULE,
-        result.clone(),
     );
-
+    assert_eq!(result.state.phase, ReaderFetchPhase::ResolvingOriginal);
+    assert_eq!(result.state.attempt, 1);
+    assert!(result.state.show_key_available);
+    assert_eq!(result.state.page_source, None);
     assert_eq!(
-        serde_json::to_value(&request).expect("request JSON"),
-        json!({
-            "version": 1,
-            "state": {
-                "phase": "fetchingPage",
-                "attempt": 1,
-                "forceHtml": false,
-                "force": false,
-                "skipHath": false,
-                "originalRequested": true,
-                "showKeyAvailable": true,
-                "pageSource": "api",
-            },
-            "event": {
-                "kind": "pageReady",
-                "source": "api",
-                "originAvailable": true,
-                "skipKeyAvailable": true,
-                "showKeyAvailable": true,
-            },
-        })
-    );
-    assert_eq!(
-        hex(&serde_cbor::to_vec(&request).expect("request CBOR")),
-        REQUEST_CBOR_HEX
-    );
-    assert_eq!(
-        hex(&serde_cbor::to_vec(&envelope).expect("response CBOR")),
-        RESPONSE_CBOR_HEX
-    );
-    assert_eq!(
-        serde_cbor::from_slice::<ReaderFetchRequest>(
-            &serde_cbor::to_vec(&request).expect("request round-trip bytes")
-        )
-        .expect("request CBOR round trip"),
-        request
-    );
-    assert_eq!(
-        serde_cbor::from_slice::<ApiEnvelope<ReaderFetchPlan>>(
-            &serde_cbor::to_vec(&envelope).expect("response round-trip bytes")
-        )
-        .expect("response CBOR round trip"),
-        envelope
+        result.actions,
+        vec![ReaderFetchAction::ResolveOriginal {
+            append_skip_key: true
+        }]
     );
 }
 
 #[test]
-fn every_error_has_a_sanitized_stable_diagnostic() {
+fn every_error_has_a_diagnostic() {
     let errors = [
         ReaderFetchError::AttemptOutOfBounds,
         ReaderFetchError::InvalidInitialState,
@@ -520,7 +470,7 @@ fn initial(force: bool, skip_hath: bool, original_requested: bool) -> ReaderFetc
     ReaderFetchState::initial(force, skip_hath, original_requested)
 }
 
-// Test fixtures name each independent V1 wire fact explicitly for readable cases.
+// Test fixtures name each independent fact explicitly for readable cases.
 #[allow(clippy::fn_params_excessive_bools)]
 fn fetching(
     attempt: u8,
@@ -581,28 +531,3 @@ fn downloading_image(
 fn planned(state: ReaderFetchState, event: ReaderFetchEvent) -> ReaderFetchPlan {
     plan_reader_fetch(state, event).expect("valid transition")
 }
-
-fn hex(bytes: &[u8]) -> String {
-    let mut encoded = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        write!(&mut encoded, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    encoded
-}
-
-const REQUEST_CBOR_HEX: &str = concat!(
-    "a36776657273696f6e01657374617465a86570686173656c6665746368696e67506167656761",
-    "7474656d70740169666f72636548746d6cf465666f726365f468736b697048617468f4716f72",
-    "6967696e616c526571756573746564f57073686f774b6579417661696c61626c65f56a706167",
-    "65536f7572636563617069656576656e74a5646b696e646970616765526561647966736f7572",
-    "6365636170696f6f726967696e417661696c61626c65f570736b69704b6579417661696c6162",
-    "6c65f57073686f774b6579417661696c61626c65f5",
-);
-const RESPONSE_CBOR_HEX: &str = concat!(
-    "a46776657273696f6e01666d6f64756c656b7265616465724665746368677061796c6f6164",
-    "a2657374617465a8657068617365717265736f6c76696e674f726967696e616c67617474656d",
-    "70740169666f72636548746d6cf465666f726365f468736b697048617468f4716f726967696e",
-    "616c526571756573746564f57073686f774b6579417661696c61626c65f56a70616765536f75",
-    "726365f667616374696f6e7381a2646b696e646f7265736f6c76654f726967696e616c6d6170",
-    "70656e64536b69704b6579f5656572726f72f6",
-);

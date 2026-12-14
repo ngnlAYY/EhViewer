@@ -5,7 +5,7 @@ no product or business rule lives here.
 
 | Target | Output | Use |
 | --- | --- | --- |
-| library `ehviewer` (cdylib + rlib) | `libehviewer.so` | Loaded by the thin Java loader in `android/` |
+| library `ehviewer` (cdylib + rlib) | `libehviewer.so` | Loaded by the `GameActivity` host in `android/` |
 | binary `ehviewer` | desktop executable | Host diagnostics with the same UI |
 
 ## Modules

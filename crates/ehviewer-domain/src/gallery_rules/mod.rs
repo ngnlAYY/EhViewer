@@ -1,20 +1,12 @@
-//! Canonical gallery category and similar-title compatibility rules.
+//! Canonical gallery category and similar-title rules.
 //!
-//! Android retains localized presentation, category colors, settings, and
-//! navigation. This module owns the portable category taxonomy used by parsers
-//! and URL planners plus the historical title cleanup used by similar search.
+//! The caller owns localized presentation, category colors, settings and
+//! navigation. This module owns the category taxonomy used by parsers and URL
+//! planners plus the title cleanup used by similar search.
 
 use std::sync::LazyLock;
 
 use regex_lite::Regex;
-use serde::{Deserialize, Serialize};
-
-/// Protocol version of the similar-gallery title request and response.
-pub const GALLERY_TITLE_API_VERSION: u8 = 1;
-
-/// Stable module identifier used by the similar-gallery title envelope.
-pub const GALLERY_TITLE_MODULE: &str = "galleryTitle";
-
 /// Miscellaneous category bit.
 pub const CATEGORY_MISC: i32 = 0x1;
 /// Doujinshi category bit.
@@ -110,25 +102,7 @@ static TITLE_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
         .expect("source-controlled Gallery title suffix must compile")
 });
 
-/// Versioned sanitized input for one similar-gallery title cleanup.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GalleryTitleRequest {
-    /// Protocol version; callers must use [`GALLERY_TITLE_API_VERSION`].
-    pub version: u8,
-    /// Complete title, or `None` when Android has no title.
-    pub input: Option<String>,
-}
-
-/// Complete pure result of one similar-gallery title cleanup.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GalleryTitlePlan {
-    /// Search title after compatibility cleanup, or `None` when nothing remains.
-    pub title: Option<String>,
-}
-
-/// Resolves any canonical or historical category alias without trimming.
+/// Resolves any canonical or alternate category alias without trimming.
 ///
 /// Matching is ASCII case-insensitive because every defined alias is ASCII.
 #[must_use]
@@ -142,9 +116,9 @@ pub fn category_from_alias(category: &str) -> Option<i32> {
     })
 }
 
-/// Converts a category label to its Android bit, defaulting to unknown.
+/// Converts a category label to its bit, defaulting to unknown.
 ///
-/// The input is not trimmed. Existing HTML/JSON callers retain their own exact
+/// The input is not trimmed; HTML and JSON callers do their own exact
 /// preprocessing before entering this shared rule.
 #[must_use]
 pub fn category_value(category: &str) -> i32 {
@@ -153,7 +127,7 @@ pub fn category_value(category: &str) -> i32 {
 
 /// Returns the canonical display label for a category bit.
 ///
-/// Unknown masks and sentinels use the historical `unknown` label.
+/// Unknown masks and sentinels use the `unknown` label.
 #[must_use]
 pub fn category_name(category: i32) -> &'static str {
     CATEGORY_DEFINITIONS
@@ -162,14 +136,14 @@ pub fn category_name(category: i32) -> &'static str {
         .map_or("unknown", |definition| definition.names[0])
 }
 
-/// Converts a remote exclusion mask to the selectable Android category mask,
+/// Converts a remote exclusion mask to the selectable category mask,
 /// or performs the inverse conversion.
 #[must_use]
 pub const fn invert_category(category: i32) -> i32 {
     !category & ALL_CATEGORIES
 }
 
-/// Applies the historical similar-gallery title cleanup.
+/// Applies the similar-gallery title cleanup.
 ///
 /// Prefix and suffix delimiter groups are removed first. The suffix preserves
 /// the case-insensitive `ch.` wildcard grammar, then the substring before the
@@ -186,23 +160,13 @@ pub fn extract_gallery_title(full_title: Option<&str>) -> Option<String> {
     (!title.is_empty()).then(|| title.to_owned())
 }
 
-/// Plans one versioned similar-gallery title cleanup.
-#[must_use]
-pub fn plan_gallery_title(request: &GalleryTitleRequest) -> GalleryTitlePlan {
-    GalleryTitlePlan {
-        title: extract_gallery_title(request.input.as_deref()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use crate::contracts::ApiEnvelope;
-
     use super::*;
 
     #[test]
-    fn category_bits_labels_and_aliases_match_the_android_golden() {
-        let golden = [
+    fn category_bits_labels_and_aliases_are_canonical() {
+        let categories = [
             (CATEGORY_MISC, "misc", &["misc"][..]),
             (CATEGORY_DOUJINSHI, "doujinshi", &["doujinshi"][..]),
             (CATEGORY_MANGA, "manga", &["manga"][..]),
@@ -234,7 +198,7 @@ mod tests {
         ];
 
         assert_eq!(ALL_CATEGORIES, 0x3ff);
-        for (value, canonical, aliases) in golden {
+        for (value, canonical, aliases) in categories {
             assert_eq!(category_name(value), canonical);
             for alias in aliases {
                 assert_eq!(category_from_alias(alias), Some(value));
@@ -289,52 +253,10 @@ mod tests {
     }
 
     #[test]
-    fn request_plan_and_envelope_have_stable_wire_shapes() {
-        let request = GalleryTitleRequest {
-            version: GALLERY_TITLE_API_VERSION,
-            input: Some("[Group] Title | Translation CHx 1-2".to_owned()),
-        };
-        let plan = plan_gallery_title(&request);
-        assert_eq!(plan.title.as_deref(), Some("Title"));
-
-        let envelope = ApiEnvelope::ok(
-            GALLERY_TITLE_API_VERSION,
-            GALLERY_TITLE_MODULE,
-            plan.clone(),
-        );
+    fn title_cleanup_drops_group_pipe_and_chapter_suffix() {
         assert_eq!(
-            serde_json::to_value(&request).expect("request JSON should encode"),
-            serde_json::json!({
-                "version": 1,
-                "input": "[Group] Title | Translation CHx 1-2",
-            })
+            extract_gallery_title(Some("[Group] Title | Translation CHx 1-2")).as_deref(),
+            Some("Title")
         );
-        assert_eq!(
-            serde_json::to_value(&plan).expect("plan JSON should encode"),
-            serde_json::json!({ "title": "Title" })
-        );
-
-        let request_hex =
-            to_hex(&serde_cbor::to_vec(&request).expect("request CBOR should encode"));
-        let envelope_hex =
-            to_hex(&serde_cbor::to_vec(&envelope).expect("envelope CBOR should encode"));
-        assert_eq!(
-            request_hex,
-            "a26776657273696f6e0165696e70757478235b47726f75705d205469746c65207c205472616e736c6174696f6e2043487820312d32"
-        );
-        assert_eq!(
-            envelope_hex,
-            "a46776657273696f6e01666d6f64756c656c67616c6c6572795469746c65677061796c6f6164a1657469746c65655469746c65656572726f72f6"
-        );
-    }
-
-    fn to_hex(bytes: &[u8]) -> String {
-        use std::fmt::Write as _;
-
-        let mut hex = String::with_capacity(bytes.len() * 2);
-        for byte in bytes {
-            write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        hex
     }
 }

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
-  "snapshot": "858529fe3",
-  "basis": "Pinned local Android bytecode, javap -c -p -constants; explicit source fixtures, not JVM/device execution",
+  "basis": "Pinned local Android bytecode, javap -c -p -constants; explicit source fixtures, not JVM or device execution",
   "inputs": [
     {
       "path": "app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt",
@@ -9,19 +8,11 @@
     },
     {
       "path": "parity/fixtures/signin/material-source.json",
-      "sha256": "0f0ab3d5930db63929c3555faed19495636cf13164281fb7cc6ca59ee936bf3f"
+      "sha256": "55096a30879a61033dc48783ba3b443bfb01e5cd8e32d34a68cb008effe0af54"
     },
     {
       "path": "parity/fixtures/signin/resolved-dependencies.json",
-      "sha256": "15957a6ee60a34dbcb0eaaf81110a0ef78a3029204d12f7faa671adafe4f1d83"
-    },
-    {
-      "path": "Cargo.toml",
-      "sha256": "a0f21cfb7a936ef9544a2ec390ed3bd46b04dc0ddd02679dbc708d8b38161ae0"
-    },
-    {
-      "path": "Cargo.lock",
-      "sha256": "34f1fa879aa4504e93a7aac607a6ad9729fa0d301657a2294aab0142f32e173e"
+      "sha256": "66d1497199c018a90e3344a9148bc1dc4cb8ea8b97f6df1d962df3cc229631e0"
     }
   ],
   "artifacts": [

@@ -1,17 +1,11 @@
-//! `EhDatabase` user lists through the original Room DAO queries.
+//! `EhDatabase` user lists: quick searches, filters and download labels.
 //!
-//! SQL is verbatim from the Room-generated DAOs (room-compiler 2.8.4 KSP):
-//! `QuickSearchDao.list()` and `list(offset, limit)`, `FilterDao.list()` and
-//! `load(text, mode)`, `DownloadLabelDao.list()`, `list(offset, limit)` and
-//! `search()` (ICU `LIKE`, see `suggestions`).
-//! Writes bind exactly like the generated adapters and run through `writer`, one
-//! `BEGIN IMMEDIATE` transaction per DAO method; the `EhDB` operations built from
-//! several DAO calls (`remove_quick_search`, `add_download_label`,
-//! `remove_download_label`, `add_filter`) keep one transaction per call.
-//! Rows map by column name exactly like the generated code. Queries run only on
-//! a store identified as the current `EhDatabase` version, as Room runs DAOs only
-//! after migrating. Errors ([`query::Error`]) and `Debug` never carry stored
-//! values.
+//! Rows map by column name. Writes run through `writer`, one `BEGIN IMMEDIATE`
+//! transaction per call; the compound operations (`remove_quick_search`,
+//! `add_download_label`, `remove_download_label`, `add_filter`) are one
+//! transaction per statement they run. Queries run only on a store identified as
+//! the current `EhDatabase` version. Errors ([`query::Error`]) and `Debug` never
+//! carry stored values.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -30,7 +24,7 @@ const DOWNLOAD_LABEL_PAGE: &str =
 const DOWNLOAD_LABEL_SEARCH: &str =
     "SELECT LABEL FROM DOWNLOAD_LABELS WHERE LABEL LIKE ? ORDER BY POSITION LIMIT ?";
 
-/// One `QUICK_SEARCH` row (`com.ehviewer.core.database.model.QuickSearch`).
+/// One `QUICK_SEARCH` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct QuickSearch {
     /// `_id`.
@@ -55,7 +49,7 @@ pub struct QuickSearch {
     pub position: i32,
 }
 
-/// `FilterMode`; `FilterModeConverter` maps `MODE` by ordinal.
+/// What a filter matches; `MODE` stores its ordinal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FilterMode {
     /// 0.
@@ -82,7 +76,7 @@ impl FilterMode {
         Self::Comment,
     ];
 
-    /// `FilterModeConverter.fromFilterMode`: `FilterMode.field`, its ordinal.
+    /// The ordinal stored in `MODE`.
     fn field(self) -> i64 {
         match self {
             Self::Title => 0,
@@ -94,7 +88,7 @@ impl FilterMode {
         }
     }
 
-    /// `FilterMode.entries[mode]`; Room throws where this is `None`.
+    /// The mode with this ordinal; an unknown ordinal is `None`.
     fn from_ordinal(mode: i32) -> Option<Self> {
         usize::try_from(mode)
             .ok()
@@ -102,20 +96,20 @@ impl FilterMode {
     }
 }
 
-/// One `FILTER` row (`com.ehviewer.core.database.model.Filter`).
+/// One `FILTER` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Filter {
     /// `MODE`.
     pub mode: FilterMode,
     /// `TEXT`.
     pub text: String,
-    /// `ENABLE`: `getLong(..).toInt() != 0`.
+    /// `ENABLE`: any non-zero low 32 bits.
     pub enable: bool,
     /// `_id`.
     pub id: Option<i64>,
 }
 
-/// One `DOWNLOAD_LABELS` row (`com.ehviewer.core.database.model.DownloadLabel`).
+/// One `DOWNLOAD_LABELS` row.
 #[derive(Clone, Eq, PartialEq)]
 pub struct DownloadLabel {
     /// `LABEL`.
@@ -126,7 +120,7 @@ pub struct DownloadLabel {
     pub id: Option<i64>,
 }
 
-/// One `DownloadLabelDao.search` result.
+/// One download label search result.
 #[derive(Clone, Eq, PartialEq)]
 pub struct LabelMatch {
     /// `LABEL`.
@@ -176,7 +170,7 @@ fn download_label_row(row: &Row<'_>) -> Result<DownloadLabel, Corrupt> {
     })
 }
 
-/// `QuickSearchDao.list()`.
+/// All quick searches.
 ///
 /// # Errors
 ///
@@ -185,7 +179,7 @@ pub fn quick_searches(store: &Store) -> Result<Vec<QuickSearch>, Error> {
     list(store, QUICK_SEARCH_LIST, quick_search_row)
 }
 
-/// `QuickSearchDao.list(offset, limit)`: limit then offset bound as longs, so a
+/// One page of quick searches: limit then offset bound as longs, so a
 /// negative limit is unbounded and a negative offset starts at the first row.
 ///
 /// # Errors
@@ -199,7 +193,7 @@ pub fn quick_searches_page(
     page(store, QUICK_SEARCH_PAGE, offset, limit, quick_search_row)
 }
 
-/// `FilterDao.list()`; no `ORDER BY`, so rows follow `SQLite`'s table scan.
+/// All filters; there is no `ORDER BY`, so rows follow `SQLite`'s table scan.
 ///
 /// # Errors
 ///
@@ -208,7 +202,7 @@ pub fn filters(store: &Store) -> Result<Vec<Filter>, Error> {
     list(store, FILTER_LIST, filter_row)
 }
 
-/// `FilterDao.load(text, mode)`: the first row in table-scan order with exactly
+/// The first filter in table-scan order with exactly
 /// this text and raw mode ordinal.
 ///
 /// # Errors
@@ -224,7 +218,7 @@ pub fn filter(store: &Store, text: &str, mode: i32) -> Result<Option<Filter>, Er
     )
 }
 
-/// `DownloadLabelDao.list()`.
+/// All download labels.
 ///
 /// # Errors
 ///
@@ -233,7 +227,7 @@ pub fn download_labels(store: &Store) -> Result<Vec<DownloadLabel>, Error> {
     list(store, DOWNLOAD_LABEL_LIST, download_label_row)
 }
 
-/// `DownloadLabelDao.list(offset, limit)`, bound like [`quick_searches_page`].
+/// One page of download labels, bound like [`quick_searches_page`].
 ///
 /// # Errors
 ///
@@ -252,7 +246,7 @@ pub fn download_labels_page(
     )
 }
 
-/// `DownloadLabelDao.search(pattern, limit)`: `pattern` is a full `LIKE` pattern
+/// Download labels matching `pattern`, a full `LIKE` pattern
 /// evaluated like Android's ICU `LIKE`; a negative limit is unbounded.
 ///
 /// # Errors
