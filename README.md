@@ -63,6 +63,7 @@ python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
 python3 -B parity/material3-colors/export.py --check   # --fetch downloads its pinned jars once
 python3 -B parity/material3-tokens/export.py --check   # reads the same pinned jars
+python3 -B parity/material3-cam/export.py --check      # --fetch downloads the AAR and Kotlin stdlib once
 # Coverage: every production source with code at 95% lines and functions
 python3 -B scripts/check_coverage.py --run
 ```

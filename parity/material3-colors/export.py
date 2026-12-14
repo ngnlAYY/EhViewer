@@ -8,8 +8,10 @@ published sources jars of those versions, pinned by SHA-256, and the original
 Theme.kt from ORIGINAL_COMMIT, and generates
 crates/ehviewer-theme/src/color/data.rs: the roles in ColorScheme's constructor
 order, lightColorScheme(), darkColorScheme(), expressiveLightColorScheme(), the
-system color resources dynamicLight/DarkColorScheme34 read, and the original's
-amoled() and scrim() values. The tonal palette and role tokens are cross-checked
+system color resources dynamicLight/DarkColorScheme34 read, the tonal palette
+dynamicTonalPalette builds (a resource per key, with the L* setLuminance moves it
+to), the palette key each role of dynamicLight/DarkColorScheme31 takes, and the
+original's amoled() and scrim() values. The PaletteTokens and role tokens are cross-checked
 against the class bytes (javap) of the Material 3 AAR the original built with.
 
 --check compares bytes and never rewrites. --fetch is the only network access:
@@ -99,9 +101,18 @@ DYNAMIC_BUILDERS = (
     ("DYNAMIC_LIGHT_34", "dynamicLightColorScheme34", "lightColorScheme"),
     ("DYNAMIC_DARK_34", "dynamicDarkColorScheme34", "darkColorScheme"),
 )
+TONAL_BUILDERS = (
+    ("DYNAMIC_LIGHT_31", "dynamicLightColorScheme31", "lightColorScheme"),
+    ("DYNAMIC_DARK_31", "dynamicDarkColorScheme31", "darkColorScheme"),
+)
 SYSTEM_READ = re.compile(
     r"ColorResourceHelper\.getColor\(context,android\.R\.color\.(system_\w+),?\)"
 )
+TONAL_READ = re.compile(
+    r"ColorResourceHelper\.getColor\(context,android\.R\.color\.(system_\w+),?\)"
+    r"(?:\.setLuminance\((\d+(?:\.\d+)?)f\))?"
+)
+PALETTE_READ = re.compile(r"tonalPalette\.(\w+)")
 
 
 class SourceError(ValueError):
@@ -225,6 +236,33 @@ def system_reads(text: str, function: str, callee: str, roles: list[str]) -> dic
     for role, expression in call_arguments(text, header, callee).items():
         match = SYSTEM_READ.fullmatch(expression)
         if role not in roles or match is None:
+            raise SourceError(f"Unsupported {function} argument")
+        result[role] = match.group(1)
+    return result
+
+
+def tonal_palette(text: str) -> list[tuple[str, str, str | None]]:
+    """dynamicTonalPalette: per palette key, its system color and the L* it sets."""
+    header = "internal fun dynamicTonalPalette(context: Context): TonalPalette"
+    entries = []
+    for key, expression in call_arguments(text, header, "TonalPalette").items():
+        match = TONAL_READ.fullmatch(expression)
+        if match is None:
+            raise SourceError("Unsupported dynamicTonalPalette argument")
+        lstar = match.group(2)
+        entries.append((key, match.group(1), None if lstar is None else f"{float(lstar)}"))
+    if not entries:
+        raise SourceError("dynamicTonalPalette is empty")
+    return entries
+
+
+def palette_reads(text: str, function: str, callee: str, roles: list[str], keys: list[str]) -> dict[str, str]:
+    """Roles an API 31 dynamic scheme takes from the tonal palette, and the key of each."""
+    header = f"internal fun {function}(tonalPalette: TonalPalette)"
+    result = {}
+    for role, expression in call_arguments(text, header, callee).items():
+        match = PALETTE_READ.fullmatch(expression)
+        if role not in roles or match is None or match.group(1) not in keys:
             raise SourceError(f"Unsupported {function} argument")
         result[role] = match.group(1)
     return result
@@ -361,7 +399,11 @@ def camel(name: str) -> str:
 
 
 def variant(resource: str) -> str:
-    return "".join(part.title() for part in resource.removeprefix("system_").split("_"))
+    """The Rust name of a resource; a tonal shade keeps its tone apart from the palette number."""
+    parts = resource.removeprefix("system_").split("_")
+    if len(parts) > 1 and parts[-1].isdigit() and parts[-2][-1].isdigit():
+        parts.insert(len(parts) - 1, "shade")
+    return "".join(part.title() for part in parts)
 
 
 def hexadecimal(value: int) -> str:
@@ -374,16 +416,22 @@ def argb(channels: tuple[int, int, int]) -> int:
     return 0xFF000000 | red << 16 | green << 8 | blue
 
 
-def rust_enum(name, doc, members, variant_name, all_doc, accessor, accessor_doc):
-    """A documented fieldless enum with ALL and a string accessor."""
-    lines = [f"/// {doc}", "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]", f"pub enum {name} {{"]
+def rust_enum(name, doc, members, variant_name, all_doc, accessor=None, accessor_doc=None, visibility="pub"):
+    """A documented fieldless enum with ALL and, when named, a string accessor."""
+    lines = [f"/// {doc}", "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]", f"{visibility} enum {name} {{"]
     for member, member_doc in members:
         lines += [f"    /// {member_doc}", f"    {variant_name(member)},"]
-    lines += ["}", "", f"impl {name} {{", f"    /// {all_doc}", f"    pub const ALL: [Self; {len(members)}] = ["]
+    lines += ["}", "", f"impl {name} {{", f"    /// {all_doc}", f"    {visibility} const ALL: [Self; {len(members)}] = ["]
     lines += [f"        Self::{variant_name(member)}," for member, _ in members]
-    lines += ["    ];", "", f"    /// {accessor_doc}", "    #[must_use]", f"    pub const fn {accessor}(self) -> &'static str {{", "        match self {"]
-    lines += [f'            Self::{variant_name(member)} => "{member}",' for member, _ in members]
-    lines += ["        }", "    }", "}"]
+    lines += ["    ];"]
+    if accessor is not None:
+        lines += ["", f"    /// {accessor_doc}", "    #[must_use]"]
+        if len(members) > 90:
+            lines.append('    #[allow(clippy::too_many_lines, reason = "one generated arm per member")]')
+        lines += [f"    pub const fn {accessor}(self) -> &'static str {{", "        match self {"]
+        lines += [f'            Self::{variant_name(member)} => "{member}",' for member, _ in members]
+        lines += ["        }", "    }"]
+    lines += ["}"]
     return lines
 
 
@@ -426,6 +474,19 @@ def generate(material3_sources, ui_graphics_sources, theme, classes) -> str:
         for name in reads[table].values():
             if name not in resources:
                 resources.append(name)
+    palette_entries = tonal_palette(dynamic)
+    palette_keys = [key for key, _, _ in palette_entries]
+    if len(palette_keys) != len(set(palette_keys)):
+        raise SourceError("A tonal palette key is set twice")
+    for _, name, _ in palette_entries:
+        if name not in resources:
+            resources.append(name)
+    palette_roles = {}
+    for table, function, callee in TONAL_BUILDERS:
+        defaults = light if callee == "lightColorScheme" else dark
+        palette_roles[table] = palette_reads(dynamic, function, callee, roles, palette_keys)
+        if any(role not in palette_roles[table] and defaults[role] in roles for role in roles):
+            raise SourceError("An unread tonal role defaults to another role")
     if len({variant(name) for name in resources}) != len(resources):
         raise SourceError("Two system colors map to one Rust name")
     compose = compose_colors(zipfile.ZipFile(io.BytesIO(ui_graphics_sources)).read(COMPOSE_COLOR).decode("utf-8"))
@@ -448,9 +509,9 @@ def generate(material3_sources, ui_graphics_sources, theme, classes) -> str:
     )
     lines.append("")
     lines += rust_enum(
-        "SystemColor", "An `android.R.color` system color the API 34 dynamic schemes read.",
+        "SystemColor", "An `android.R.color` system color the API 31 to 34 dynamic schemes read.",
         [(resource, f"`android.R.color.{resource}`.") for resource in resources], variant,
-        "Every system color, in the order the dynamic schemes first read them.",
+        "Every system color, in the order the API 34 schemes and then the tonal palette first read them.",
         "resource_name", "The `android.R.color` resource name.",
     )
     for table, call, values in schemes:
@@ -466,6 +527,36 @@ def generate(material3_sources, ui_graphics_sources, theme, classes) -> str:
         ]
         lines += [
             f"    Some(SystemColor::{variant(reads[table][role])})," if role in reads[table] else f"    None, // {role}"
+            for role in roles
+        ]
+        lines.append("];")
+    lines.append("")
+    lines += rust_enum(
+        "PaletteKey", "A tone of the tonal palette `dynamicTonalPalette` builds, named as its `TonalPalette` property.",
+        [(key, f"`{key}`.") for key in palette_keys], camel,
+        "Every palette key, in `TonalPalette`'s property order.",
+        visibility="pub(super)",
+    )
+    lines += [
+        "",
+        "/// Per [`PaletteKey`], the system color `dynamicTonalPalette` reads and the L* it moves it to",
+        "/// (`None` keeps the color).",
+        f"pub(super) const PALETTE: [(SystemColor, Option<f32>); {len(palette_entries)}] = [",
+        *[
+            f"    (SystemColor::{variant(resource)}, {'None' if lstar is None else f'Some({lstar})'}), // {key}"
+            for key, resource, lstar in palette_entries
+        ],
+        "];",
+    ]
+    for table, function, _ in TONAL_BUILDERS:
+        lines += [
+            "",
+            f"/// The palette key `{function}` reads per [`Role`]; `None` keeps the",
+            "/// baseline scheme's token.",
+            f"pub(super) const {table}: [Option<PaletteKey>; {len(roles)}] = [",
+        ]
+        lines += [
+            f"    Some(PaletteKey::{camel(palette_roles[table][role])})," if role in palette_roles[table] else f"    None, // {role}"
             for role in roles
         ]
         lines.append("];")

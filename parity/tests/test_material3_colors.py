@@ -62,6 +62,28 @@ DYNAMIC = """internal fun dynamicLightColorScheme34(context: Context) =
         // scrim
     )
 """
+TONAL = """@RequiresApi(31)
+internal fun dynamicTonalPalette(context: Context): TonalPalette =
+    TonalPalette(
+        // The neutral tonal range, "neutral 2", from the generated palette.
+        neutral100 = ColorResourceHelper.getColor(context, android.R.color.system_neutral1_0),
+        neutral98 =
+            ColorResourceHelper.getColor(context, android.R.color.system_neutral1_600)
+                .setLuminance(98f),
+        neutral4 =
+            ColorResourceHelper.getColor(context, android.R.color.system_neutral1_600)
+                .setLuminance(4.5f),
+        primary40 = ColorResourceHelper.getColor(context, android.R.color.system_accent1_600),
+    )
+
+@RequiresApi(31)
+internal fun dynamicLightColorScheme31(tonalPalette: TonalPalette) =
+    lightColorScheme(
+        primary = tonalPalette.primary40,
+        surface = tonalPalette.neutral98,
+        surfaceTint = tonalPalette.primary40,
+    )
+"""
 THEME = """fun ColorScheme.amoled(amoled: Boolean) = if (amoled) {
     copy(
         surface = Color.Black,
@@ -172,6 +194,40 @@ class Material3ColorsTest(unittest.TestCase):
             with self.assertRaises(exporter.SourceError):
                 exporter.system_reads(broken, "dynamicLightColorScheme34", "lightColorScheme", roles)
 
+    def test_reads_the_tonal_palette(self):
+        self.assertEqual(
+            exporter.tonal_palette(TONAL),
+            [
+                ("neutral100", "system_neutral1_0", None),
+                ("neutral98", "system_neutral1_600", "98.0"),
+                ("neutral4", "system_neutral1_600", "4.5"),
+                ("primary40", "system_accent1_600", None),
+            ],
+        )
+        for broken in (
+            TONAL.replace(".setLuminance(98f)", ".setLuminance(98)"),
+            TONAL.replace("android.R.color.system_accent1_600", "Color.Red"),
+            TONAL.replace("primary40 =", "primary40 = 1,\n        neutral4 ="),
+            TONAL.replace("TonalPalette(\n", "TonalPalette(\n        ", 1).replace("    )\n\n@Requires", ")\n\n@Requires"),
+        ):
+            with self.assertRaises(exporter.SourceError):
+                exporter.tonal_palette(broken)
+
+    def test_reads_the_palette_key_of_each_role(self):
+        roles = ["primary", "surface", "surfaceTint", "scrim"]
+        keys = ["neutral100", "neutral98", "neutral4", "primary40"]
+        self.assertEqual(
+            exporter.palette_reads(TONAL, "dynamicLightColorScheme31", "lightColorScheme", roles, keys),
+            {"primary": "primary40", "surface": "neutral98", "surfaceTint": "primary40"},
+        )
+        for broken in (
+            TONAL.replace("tonalPalette.neutral98", "tonalPalette.neutral50"),
+            TONAL.replace("surface = tonalPalette", "outline = tonalPalette"),
+            TONAL.replace("tonalPalette.primary40,\n        surface", "Color.Red,\n        surface"),
+        ):
+            with self.assertRaises(exporter.SourceError):
+                exporter.palette_reads(broken, "dynamicLightColorScheme31", "lightColorScheme", roles, keys)
+
     def test_reads_the_original_amoled_and_scrim(self):
         self.assertEqual(
             exporter.amoled_and_scrim(THEME),
@@ -257,6 +313,8 @@ class Material3ColorsTest(unittest.TestCase):
 
     def test_rust_names(self):
         self.assertEqual(exporter.variant("system_on_primary_fixed_variant"), "OnPrimaryFixedVariant")
+        self.assertEqual(exporter.variant("system_neutral1_600"), "Neutral1Shade600")
+        self.assertEqual(exporter.variant("system_accent3_0"), "Accent3Shade0")
         self.assertEqual(exporter.camel("onPrimary"), "OnPrimary")
         self.assertEqual(exporter.hexadecimal(exporter.argb((103, 80, 164))), "0xFF67_50A4")
 

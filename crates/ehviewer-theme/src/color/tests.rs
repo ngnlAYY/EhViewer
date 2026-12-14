@@ -1,4 +1,8 @@
 use super::{Color, ColorScheme, Role, SystemColor, SystemColors};
+use crate::cam::set_luminance;
+
+/// The calls of the compiled CAM16 classes (`parity/material3-cam`).
+const CAM_CASES: &str = include_str!("../../test_data/cam-cases.tsv");
 
 const BLACK: Color = Color::from_argb(0xFF00_0000);
 const WHITE: Color = Color::from_argb(0xFFFF_FFFF);
@@ -213,4 +217,187 @@ fn scrim_follows_the_system_theme() {
         [0xFE, 0xF7, 0xFF]
     );
     assert_eq!(background.scrim(true).alpha(), 128);
+}
+
+/// The recorded result of moving `argb` to `lstar` in the compiled classes.
+fn recorded_luminance(argb: u32, lstar: f32) -> Color {
+    let argb_hex = format!("{argb:08x}");
+    let lstar_hex = format!("{:08x}", lstar.to_bits());
+    let record = CAM_CASES
+        .lines()
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .find(|fields| {
+            fields[0] == "set_luminance" && fields[1] == argb_hex && fields[2] == lstar_hex
+        })
+        .unwrap();
+    Color::from_argb(u32::from_str_radix(record[3], 16).unwrap())
+}
+
+#[test]
+fn dynamic_31_takes_the_accent_tones_from_the_system_palette() {
+    let system = system();
+    let light = ColorScheme::dynamic_31(false, &system);
+    for (role, color) in [
+        (Role::Primary, SystemColor::Accent1Shade600),
+        (Role::OnPrimary, SystemColor::Accent1Shade0),
+        (Role::PrimaryContainer, SystemColor::Accent1Shade100),
+        (Role::OnPrimaryContainer, SystemColor::Accent1Shade900),
+        (Role::InversePrimary, SystemColor::Accent1Shade200),
+        (Role::SurfaceTint, SystemColor::Accent1Shade600),
+        (Role::Secondary, SystemColor::Accent2Shade600),
+        (Role::SecondaryContainer, SystemColor::Accent2Shade100),
+        (Role::Tertiary, SystemColor::Accent3Shade600),
+        (Role::OnTertiaryContainer, SystemColor::Accent3Shade900),
+        (Role::PrimaryFixedDim, SystemColor::Accent1Shade200),
+        (Role::OnSecondaryFixedVariant, SystemColor::Accent2Shade700),
+        (Role::TertiaryFixed, SystemColor::Accent3Shade100),
+        (Role::OnSurface, SystemColor::Neutral2Shade900),
+        (Role::SurfaceVariant, SystemColor::Neutral2Shade100),
+        (Role::OnSurfaceVariant, SystemColor::Neutral2Shade700),
+        (Role::InverseSurface, SystemColor::Neutral2Shade800),
+        (Role::InverseOnSurface, SystemColor::Neutral2Shade50),
+        (Role::Outline, SystemColor::Neutral2Shade500),
+        (Role::OutlineVariant, SystemColor::Neutral2Shade200),
+        (Role::Scrim, SystemColor::Neutral2Shade1000),
+        (Role::SurfaceContainerHighest, SystemColor::Neutral2Shade100),
+        (Role::SurfaceContainerLowest, SystemColor::Neutral2Shade0),
+    ] {
+        assert_eq!(light[role], system[color], "{}", role.name());
+    }
+    let dark = ColorScheme::dynamic_31(true, &system);
+    for (role, color) in [
+        (Role::Primary, SystemColor::Accent1Shade200),
+        (Role::OnPrimary, SystemColor::Accent1Shade800),
+        (Role::InversePrimary, SystemColor::Accent1Shade600),
+        (Role::OnSurface, SystemColor::Neutral2Shade100),
+        (Role::SurfaceVariant, SystemColor::Neutral2Shade700),
+        (Role::InverseSurface, SystemColor::Neutral2Shade100),
+        (Role::InverseOnSurface, SystemColor::Neutral2Shade800),
+        (Role::Outline, SystemColor::Neutral2Shade400),
+        (Role::OutlineVariant, SystemColor::Neutral2Shade700),
+        (Role::SurfaceContainerLow, SystemColor::Neutral2Shade900),
+        (Role::Scrim, SystemColor::Neutral2Shade1000),
+        (Role::PrimaryFixed, SystemColor::Accent1Shade100),
+    ] {
+        assert_eq!(dark[role], system[color], "{}", role.name());
+    }
+}
+
+#[test]
+fn dynamic_31_moves_the_neutral_surfaces_to_their_lightness() {
+    for argb in [0xFF79_747E, 0xFF74_777F, 0xFF8B_8D98] {
+        let system = SystemColors::from_fn(|color| {
+            if color == SystemColor::Neutral2Shade600 {
+                Color::from_argb(argb)
+            } else {
+                WHITE
+            }
+        });
+        let light = ColorScheme::dynamic_31(false, &system);
+        for (role, lstar) in [
+            (Role::Background, 98.0),
+            (Role::Surface, 98.0),
+            (Role::SurfaceBright, 98.0),
+            (Role::SurfaceDim, 87.0),
+            (Role::SurfaceContainer, 94.0),
+            (Role::SurfaceContainerHigh, 92.0),
+            (Role::SurfaceContainerLow, 96.0),
+        ] {
+            assert_eq!(
+                light[role],
+                recorded_luminance(argb, lstar),
+                "{}",
+                role.name()
+            );
+        }
+        let dark = ColorScheme::dynamic_31(true, &system);
+        for (role, lstar) in [
+            (Role::Background, 6.0),
+            (Role::Surface, 6.0),
+            (Role::SurfaceBright, 24.0),
+            (Role::SurfaceDim, 6.0),
+            (Role::SurfaceContainer, 12.0),
+            (Role::SurfaceContainerHigh, 17.0),
+            (Role::SurfaceContainerHighest, 22.0),
+            (Role::SurfaceContainerLowest, 4.0),
+        ] {
+            assert_eq!(
+                dark[role],
+                recorded_luminance(argb, lstar),
+                "{}",
+                role.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn dynamic_31_keeps_the_baseline_error_tokens() {
+    let system = system();
+    for (scheme, baseline) in [
+        (
+            ColorScheme::dynamic_31(false, &system),
+            ColorScheme::light(),
+        ),
+        (ColorScheme::dynamic_31(true, &system), ColorScheme::dark()),
+    ] {
+        for role in [
+            Role::Error,
+            Role::OnError,
+            Role::ErrorContainer,
+            Role::OnErrorContainer,
+        ] {
+            assert_eq!(scheme[role], baseline[role], "{}", role.name());
+        }
+        assert_ne!(scheme[Role::Scrim], baseline[Role::Scrim]);
+    }
+}
+
+#[test]
+fn dynamic_31_leaves_system_colors_with_alpha_untouched_where_no_lightness_is_set() {
+    let translucent = Color::from_argb(0x8012_3456);
+    let system = SystemColors::from_fn(|_| translucent);
+    let scheme = ColorScheme::dynamic_31(false, &system);
+    assert_eq!(scheme[Role::Primary], translucent);
+    assert_eq!(scheme[Role::Surface].alpha(), 0xFF);
+    assert_eq!(
+        scheme[Role::Surface].argb(),
+        set_luminance(translucent.argb(), 98.0)
+    );
+}
+
+#[test]
+fn dynamic_picks_the_scheme_by_api_level() {
+    let system = system();
+    for dark in [false, true] {
+        for api in [31, 32, 33] {
+            assert_eq!(
+                ColorScheme::dynamic(api, dark, &system),
+                ColorScheme::dynamic_31(dark, &system)
+            );
+        }
+        for api in [34, 35, 36] {
+            assert_eq!(
+                ColorScheme::dynamic(api, dark, &system),
+                ColorScheme::dynamic_34(dark, &system)
+            );
+        }
+    }
+}
+
+#[test]
+fn every_system_color_the_palette_reads_has_an_android_name() {
+    let accents = SystemColor::ALL
+        .iter()
+        .filter(|color| color.resource_name().starts_with("system_accent"))
+        .count();
+    let neutrals = SystemColor::ALL
+        .iter()
+        .filter(|color| color.resource_name().starts_with("system_neutral"))
+        .count();
+    assert_eq!((accents, neutrals), (39, 26));
+    assert_eq!(
+        SystemColor::Neutral2Shade600.resource_name(),
+        "system_neutral2_600"
+    );
 }

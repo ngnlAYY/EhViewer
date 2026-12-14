@@ -17,7 +17,10 @@ Generated: the 48 roles in `ColorScheme`'s constructor order;
 (builder defaults resolved, including `surfaceTint = primary`); the
 `android.R.color` resources `dynamicLight/DarkColorScheme34` read per role
 (roles they leave unset keep the baseline token, which the exporter requires
-to be a token, not another role); the colors `amoled()` copies; the
+to be a token, not another role); the tonal palette `dynamicTonalPalette` builds
+(per palette key, the `android.R.color` resource it reads and the L* `setLuminance`
+moves it to) and the palette key each role of `dynamicLight/DarkColorScheme31`
+takes (unset roles keep the baseline token); the colors `amoled()` copies; the
 `scrim()` alphas. The exporter also requires the exact sRGB conversion of
 Compose's `Color(red, green, blue, alpha)` and `copy()`, which
 `Color::copy_alpha` reproduces.
@@ -34,6 +37,8 @@ python3 -B parity/material3-colors/export.py                   # regenerate afte
 
 `--fetch` is the lane's only network access; downloads land in
 `build/material3-colors/` and are kept only when their hash matches. A changed
-input fails closed; review it before changing a pinned hash. Not covered: the
-API 31–33 tonal palette, the materialkolor wallpaper scheme, and the actual
-system color values of a device or of Robolectric.
+input fails closed; review it before changing a pinned hash. The CAM16 functions
+`setLuminance` calls are covered by `parity/material3-cam`. Not covered: the
+palette and role tables are parsed from sources and not compared with the class
+bytes of `dynamicTonalPalette` and the 31 builders; the materialkolor
+wallpaper scheme; the actual system color values of a device or of Robolectric.

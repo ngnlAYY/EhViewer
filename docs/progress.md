@@ -28,3 +28,18 @@ One entry per commit, newest last.
   built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
   runs, pixel comparison. Not cross-checked: the font weight numbers and the
   ui-text defaults (their sources are not pinned).
+- N1 slice 3: dynamic color for API 31 to 33 and the theme source selection in
+  `ehviewer-theme`. `cam` ports the CAM16 functions `setLuminance` calls
+  (`Cam::from_argb`, the HCT solver, L* to gray) with the reference's
+  precisions and operation order; `parity/material3-cam` drives the compiled
+  Material 3 classes on JDK 25 and records 12,557 cases that the Rust tests
+  replay bit for bit. `parity/material3-colors` also generates the tonal
+  palette and the API 31 role tables; `ColorScheme::dynamic_31` and `dynamic`
+  use them. `selection` picks system dynamic, wallpaper, baseline dark or
+  expressive light and applies AMOLED black; the wallpaper source returns its
+  inputs. Run twice: every gate and lane of the README "Checks", 959 tests; coverage
+  183/183 sources at 95% or more; arm64 APK built, not installed.
+  Not run: `--fetch` of the new lane, CI, the x86_64 and armeabi-v7a APKs,
+  device runs. Not cross-checked: the palette and role tables against the class
+  bytes of `dynamicTonalPalette` and the API 31 builders; the device `libm`
+  against the JDK's.

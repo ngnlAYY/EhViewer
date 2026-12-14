@@ -20,10 +20,11 @@ root; lanes that run Java need `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`.
 | `icu-like` | SQLite ICU `LIKE` | `python3 -B parity/icu-like/verify.py` |
 | `material3-colors` | Material 3 colors | `python3 -B parity/material3-colors/export.py --check` |
 | `material3-tokens` | Material 3 typography, shapes and motion | `python3 -B parity/material3-tokens/export.py --check` |
+| `material3-cam` | CAM16 behind the API 31 to 33 dynamic colors | `python3 -B parity/material3-cam/export.py --check` |
 
 `python3 -B -m unittest discover -s parity/tests` runs the tests of the sign-in
-exporter, the original-commit reader and the Material 3 color and token
-exporters.
+exporter, the original-commit reader, the Material 3 color and token exporters
+and the CAM16 driver.
 
 ## Sign-in baseline
 

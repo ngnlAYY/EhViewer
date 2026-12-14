@@ -5,7 +5,9 @@
 //! as Android's system colors enter as arguments; this crate never calls a
 //! platform API.
 
+pub mod cam;
 pub mod color;
 pub mod motion;
+pub mod selection;
 pub mod shape;
 pub mod typography;

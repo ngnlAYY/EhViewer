@@ -213,7 +213,7 @@ impl Role {
     }
 }
 
-/// An `android.R.color` system color the API 34 dynamic schemes read.
+/// An `android.R.color` system color the API 31 to 34 dynamic schemes read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SystemColor {
     /// `android.R.color.system_primary_light`.
@@ -348,11 +348,141 @@ pub enum SystemColor {
     SurfaceContainerLowDark,
     /// `android.R.color.system_surface_container_lowest_dark`.
     SurfaceContainerLowestDark,
+    /// `android.R.color.system_neutral1_0`.
+    Neutral1Shade0,
+    /// `android.R.color.system_neutral1_10`.
+    Neutral1Shade10,
+    /// `android.R.color.system_neutral1_600`.
+    Neutral1Shade600,
+    /// `android.R.color.system_neutral1_50`.
+    Neutral1Shade50,
+    /// `android.R.color.system_neutral1_100`.
+    Neutral1Shade100,
+    /// `android.R.color.system_neutral1_200`.
+    Neutral1Shade200,
+    /// `android.R.color.system_neutral1_300`.
+    Neutral1Shade300,
+    /// `android.R.color.system_neutral1_400`.
+    Neutral1Shade400,
+    /// `android.R.color.system_neutral1_500`.
+    Neutral1Shade500,
+    /// `android.R.color.system_neutral1_700`.
+    Neutral1Shade700,
+    /// `android.R.color.system_neutral1_800`.
+    Neutral1Shade800,
+    /// `android.R.color.system_neutral1_900`.
+    Neutral1Shade900,
+    /// `android.R.color.system_neutral1_1000`.
+    Neutral1Shade1000,
+    /// `android.R.color.system_neutral2_0`.
+    Neutral2Shade0,
+    /// `android.R.color.system_neutral2_10`.
+    Neutral2Shade10,
+    /// `android.R.color.system_neutral2_600`.
+    Neutral2Shade600,
+    /// `android.R.color.system_neutral2_50`.
+    Neutral2Shade50,
+    /// `android.R.color.system_neutral2_100`.
+    Neutral2Shade100,
+    /// `android.R.color.system_neutral2_200`.
+    Neutral2Shade200,
+    /// `android.R.color.system_neutral2_300`.
+    Neutral2Shade300,
+    /// `android.R.color.system_neutral2_400`.
+    Neutral2Shade400,
+    /// `android.R.color.system_neutral2_500`.
+    Neutral2Shade500,
+    /// `android.R.color.system_neutral2_700`.
+    Neutral2Shade700,
+    /// `android.R.color.system_neutral2_800`.
+    Neutral2Shade800,
+    /// `android.R.color.system_neutral2_900`.
+    Neutral2Shade900,
+    /// `android.R.color.system_neutral2_1000`.
+    Neutral2Shade1000,
+    /// `android.R.color.system_accent1_0`.
+    Accent1Shade0,
+    /// `android.R.color.system_accent1_10`.
+    Accent1Shade10,
+    /// `android.R.color.system_accent1_50`.
+    Accent1Shade50,
+    /// `android.R.color.system_accent1_100`.
+    Accent1Shade100,
+    /// `android.R.color.system_accent1_200`.
+    Accent1Shade200,
+    /// `android.R.color.system_accent1_300`.
+    Accent1Shade300,
+    /// `android.R.color.system_accent1_400`.
+    Accent1Shade400,
+    /// `android.R.color.system_accent1_500`.
+    Accent1Shade500,
+    /// `android.R.color.system_accent1_600`.
+    Accent1Shade600,
+    /// `android.R.color.system_accent1_700`.
+    Accent1Shade700,
+    /// `android.R.color.system_accent1_800`.
+    Accent1Shade800,
+    /// `android.R.color.system_accent1_900`.
+    Accent1Shade900,
+    /// `android.R.color.system_accent1_1000`.
+    Accent1Shade1000,
+    /// `android.R.color.system_accent2_0`.
+    Accent2Shade0,
+    /// `android.R.color.system_accent2_10`.
+    Accent2Shade10,
+    /// `android.R.color.system_accent2_50`.
+    Accent2Shade50,
+    /// `android.R.color.system_accent2_100`.
+    Accent2Shade100,
+    /// `android.R.color.system_accent2_200`.
+    Accent2Shade200,
+    /// `android.R.color.system_accent2_300`.
+    Accent2Shade300,
+    /// `android.R.color.system_accent2_400`.
+    Accent2Shade400,
+    /// `android.R.color.system_accent2_500`.
+    Accent2Shade500,
+    /// `android.R.color.system_accent2_600`.
+    Accent2Shade600,
+    /// `android.R.color.system_accent2_700`.
+    Accent2Shade700,
+    /// `android.R.color.system_accent2_800`.
+    Accent2Shade800,
+    /// `android.R.color.system_accent2_900`.
+    Accent2Shade900,
+    /// `android.R.color.system_accent2_1000`.
+    Accent2Shade1000,
+    /// `android.R.color.system_accent3_0`.
+    Accent3Shade0,
+    /// `android.R.color.system_accent3_10`.
+    Accent3Shade10,
+    /// `android.R.color.system_accent3_50`.
+    Accent3Shade50,
+    /// `android.R.color.system_accent3_100`.
+    Accent3Shade100,
+    /// `android.R.color.system_accent3_200`.
+    Accent3Shade200,
+    /// `android.R.color.system_accent3_300`.
+    Accent3Shade300,
+    /// `android.R.color.system_accent3_400`.
+    Accent3Shade400,
+    /// `android.R.color.system_accent3_500`.
+    Accent3Shade500,
+    /// `android.R.color.system_accent3_600`.
+    Accent3Shade600,
+    /// `android.R.color.system_accent3_700`.
+    Accent3Shade700,
+    /// `android.R.color.system_accent3_800`.
+    Accent3Shade800,
+    /// `android.R.color.system_accent3_900`.
+    Accent3Shade900,
+    /// `android.R.color.system_accent3_1000`.
+    Accent3Shade1000,
 }
 
 impl SystemColor {
-    /// Every system color, in the order the dynamic schemes first read them.
-    pub const ALL: [Self; 66] = [
+    /// Every system color, in the order the API 34 schemes and then the tonal palette first read them.
+    pub const ALL: [Self; 131] = [
         Self::PrimaryLight,
         Self::OnPrimaryLight,
         Self::PrimaryContainerLight,
@@ -419,10 +549,76 @@ impl SystemColor {
         Self::SurfaceContainerHighestDark,
         Self::SurfaceContainerLowDark,
         Self::SurfaceContainerLowestDark,
+        Self::Neutral1Shade0,
+        Self::Neutral1Shade10,
+        Self::Neutral1Shade600,
+        Self::Neutral1Shade50,
+        Self::Neutral1Shade100,
+        Self::Neutral1Shade200,
+        Self::Neutral1Shade300,
+        Self::Neutral1Shade400,
+        Self::Neutral1Shade500,
+        Self::Neutral1Shade700,
+        Self::Neutral1Shade800,
+        Self::Neutral1Shade900,
+        Self::Neutral1Shade1000,
+        Self::Neutral2Shade0,
+        Self::Neutral2Shade10,
+        Self::Neutral2Shade600,
+        Self::Neutral2Shade50,
+        Self::Neutral2Shade100,
+        Self::Neutral2Shade200,
+        Self::Neutral2Shade300,
+        Self::Neutral2Shade400,
+        Self::Neutral2Shade500,
+        Self::Neutral2Shade700,
+        Self::Neutral2Shade800,
+        Self::Neutral2Shade900,
+        Self::Neutral2Shade1000,
+        Self::Accent1Shade0,
+        Self::Accent1Shade10,
+        Self::Accent1Shade50,
+        Self::Accent1Shade100,
+        Self::Accent1Shade200,
+        Self::Accent1Shade300,
+        Self::Accent1Shade400,
+        Self::Accent1Shade500,
+        Self::Accent1Shade600,
+        Self::Accent1Shade700,
+        Self::Accent1Shade800,
+        Self::Accent1Shade900,
+        Self::Accent1Shade1000,
+        Self::Accent2Shade0,
+        Self::Accent2Shade10,
+        Self::Accent2Shade50,
+        Self::Accent2Shade100,
+        Self::Accent2Shade200,
+        Self::Accent2Shade300,
+        Self::Accent2Shade400,
+        Self::Accent2Shade500,
+        Self::Accent2Shade600,
+        Self::Accent2Shade700,
+        Self::Accent2Shade800,
+        Self::Accent2Shade900,
+        Self::Accent2Shade1000,
+        Self::Accent3Shade0,
+        Self::Accent3Shade10,
+        Self::Accent3Shade50,
+        Self::Accent3Shade100,
+        Self::Accent3Shade200,
+        Self::Accent3Shade300,
+        Self::Accent3Shade400,
+        Self::Accent3Shade500,
+        Self::Accent3Shade600,
+        Self::Accent3Shade700,
+        Self::Accent3Shade800,
+        Self::Accent3Shade900,
+        Self::Accent3Shade1000,
     ];
 
     /// The `android.R.color` resource name.
     #[must_use]
+    #[allow(clippy::too_many_lines, reason = "one generated arm per member")]
     pub const fn resource_name(self) -> &'static str {
         match self {
             Self::PrimaryLight => "system_primary_light",
@@ -491,6 +687,71 @@ impl SystemColor {
             Self::SurfaceContainerHighestDark => "system_surface_container_highest_dark",
             Self::SurfaceContainerLowDark => "system_surface_container_low_dark",
             Self::SurfaceContainerLowestDark => "system_surface_container_lowest_dark",
+            Self::Neutral1Shade0 => "system_neutral1_0",
+            Self::Neutral1Shade10 => "system_neutral1_10",
+            Self::Neutral1Shade600 => "system_neutral1_600",
+            Self::Neutral1Shade50 => "system_neutral1_50",
+            Self::Neutral1Shade100 => "system_neutral1_100",
+            Self::Neutral1Shade200 => "system_neutral1_200",
+            Self::Neutral1Shade300 => "system_neutral1_300",
+            Self::Neutral1Shade400 => "system_neutral1_400",
+            Self::Neutral1Shade500 => "system_neutral1_500",
+            Self::Neutral1Shade700 => "system_neutral1_700",
+            Self::Neutral1Shade800 => "system_neutral1_800",
+            Self::Neutral1Shade900 => "system_neutral1_900",
+            Self::Neutral1Shade1000 => "system_neutral1_1000",
+            Self::Neutral2Shade0 => "system_neutral2_0",
+            Self::Neutral2Shade10 => "system_neutral2_10",
+            Self::Neutral2Shade600 => "system_neutral2_600",
+            Self::Neutral2Shade50 => "system_neutral2_50",
+            Self::Neutral2Shade100 => "system_neutral2_100",
+            Self::Neutral2Shade200 => "system_neutral2_200",
+            Self::Neutral2Shade300 => "system_neutral2_300",
+            Self::Neutral2Shade400 => "system_neutral2_400",
+            Self::Neutral2Shade500 => "system_neutral2_500",
+            Self::Neutral2Shade700 => "system_neutral2_700",
+            Self::Neutral2Shade800 => "system_neutral2_800",
+            Self::Neutral2Shade900 => "system_neutral2_900",
+            Self::Neutral2Shade1000 => "system_neutral2_1000",
+            Self::Accent1Shade0 => "system_accent1_0",
+            Self::Accent1Shade10 => "system_accent1_10",
+            Self::Accent1Shade50 => "system_accent1_50",
+            Self::Accent1Shade100 => "system_accent1_100",
+            Self::Accent1Shade200 => "system_accent1_200",
+            Self::Accent1Shade300 => "system_accent1_300",
+            Self::Accent1Shade400 => "system_accent1_400",
+            Self::Accent1Shade500 => "system_accent1_500",
+            Self::Accent1Shade600 => "system_accent1_600",
+            Self::Accent1Shade700 => "system_accent1_700",
+            Self::Accent1Shade800 => "system_accent1_800",
+            Self::Accent1Shade900 => "system_accent1_900",
+            Self::Accent1Shade1000 => "system_accent1_1000",
+            Self::Accent2Shade0 => "system_accent2_0",
+            Self::Accent2Shade10 => "system_accent2_10",
+            Self::Accent2Shade50 => "system_accent2_50",
+            Self::Accent2Shade100 => "system_accent2_100",
+            Self::Accent2Shade200 => "system_accent2_200",
+            Self::Accent2Shade300 => "system_accent2_300",
+            Self::Accent2Shade400 => "system_accent2_400",
+            Self::Accent2Shade500 => "system_accent2_500",
+            Self::Accent2Shade600 => "system_accent2_600",
+            Self::Accent2Shade700 => "system_accent2_700",
+            Self::Accent2Shade800 => "system_accent2_800",
+            Self::Accent2Shade900 => "system_accent2_900",
+            Self::Accent2Shade1000 => "system_accent2_1000",
+            Self::Accent3Shade0 => "system_accent3_0",
+            Self::Accent3Shade10 => "system_accent3_10",
+            Self::Accent3Shade50 => "system_accent3_50",
+            Self::Accent3Shade100 => "system_accent3_100",
+            Self::Accent3Shade200 => "system_accent3_200",
+            Self::Accent3Shade300 => "system_accent3_300",
+            Self::Accent3Shade400 => "system_accent3_400",
+            Self::Accent3Shade500 => "system_accent3_500",
+            Self::Accent3Shade600 => "system_accent3_600",
+            Self::Accent3Shade700 => "system_accent3_700",
+            Self::Accent3Shade800 => "system_accent3_800",
+            Self::Accent3Shade900 => "system_accent3_900",
+            Self::Accent3Shade1000 => "system_accent3_1000",
         }
     }
 }
@@ -755,6 +1016,476 @@ pub(super) const DYNAMIC_DARK_34: [Option<SystemColor>; 48] = [
     Some(SystemColor::TertiaryFixedDim),
     Some(SystemColor::OnTertiaryFixed),
     Some(SystemColor::OnTertiaryFixedVariant),
+];
+
+/// A tone of the tonal palette `dynamicTonalPalette` builds, named as its `TonalPalette` property.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(super) enum PaletteKey {
+    /// `neutral100`.
+    Neutral100,
+    /// `neutral99`.
+    Neutral99,
+    /// `neutral98`.
+    Neutral98,
+    /// `neutral96`.
+    Neutral96,
+    /// `neutral95`.
+    Neutral95,
+    /// `neutral94`.
+    Neutral94,
+    /// `neutral92`.
+    Neutral92,
+    /// `neutral90`.
+    Neutral90,
+    /// `neutral87`.
+    Neutral87,
+    /// `neutral80`.
+    Neutral80,
+    /// `neutral70`.
+    Neutral70,
+    /// `neutral60`.
+    Neutral60,
+    /// `neutral50`.
+    Neutral50,
+    /// `neutral40`.
+    Neutral40,
+    /// `neutral30`.
+    Neutral30,
+    /// `neutral24`.
+    Neutral24,
+    /// `neutral22`.
+    Neutral22,
+    /// `neutral20`.
+    Neutral20,
+    /// `neutral17`.
+    Neutral17,
+    /// `neutral12`.
+    Neutral12,
+    /// `neutral10`.
+    Neutral10,
+    /// `neutral6`.
+    Neutral6,
+    /// `neutral4`.
+    Neutral4,
+    /// `neutral0`.
+    Neutral0,
+    /// `neutralVariant100`.
+    NeutralVariant100,
+    /// `neutralVariant99`.
+    NeutralVariant99,
+    /// `neutralVariant98`.
+    NeutralVariant98,
+    /// `neutralVariant96`.
+    NeutralVariant96,
+    /// `neutralVariant95`.
+    NeutralVariant95,
+    /// `neutralVariant94`.
+    NeutralVariant94,
+    /// `neutralVariant92`.
+    NeutralVariant92,
+    /// `neutralVariant90`.
+    NeutralVariant90,
+    /// `neutralVariant87`.
+    NeutralVariant87,
+    /// `neutralVariant80`.
+    NeutralVariant80,
+    /// `neutralVariant70`.
+    NeutralVariant70,
+    /// `neutralVariant60`.
+    NeutralVariant60,
+    /// `neutralVariant50`.
+    NeutralVariant50,
+    /// `neutralVariant40`.
+    NeutralVariant40,
+    /// `neutralVariant30`.
+    NeutralVariant30,
+    /// `neutralVariant24`.
+    NeutralVariant24,
+    /// `neutralVariant22`.
+    NeutralVariant22,
+    /// `neutralVariant20`.
+    NeutralVariant20,
+    /// `neutralVariant17`.
+    NeutralVariant17,
+    /// `neutralVariant12`.
+    NeutralVariant12,
+    /// `neutralVariant10`.
+    NeutralVariant10,
+    /// `neutralVariant6`.
+    NeutralVariant6,
+    /// `neutralVariant4`.
+    NeutralVariant4,
+    /// `neutralVariant0`.
+    NeutralVariant0,
+    /// `primary100`.
+    Primary100,
+    /// `primary99`.
+    Primary99,
+    /// `primary95`.
+    Primary95,
+    /// `primary90`.
+    Primary90,
+    /// `primary80`.
+    Primary80,
+    /// `primary70`.
+    Primary70,
+    /// `primary60`.
+    Primary60,
+    /// `primary50`.
+    Primary50,
+    /// `primary40`.
+    Primary40,
+    /// `primary30`.
+    Primary30,
+    /// `primary20`.
+    Primary20,
+    /// `primary10`.
+    Primary10,
+    /// `primary0`.
+    Primary0,
+    /// `secondary100`.
+    Secondary100,
+    /// `secondary99`.
+    Secondary99,
+    /// `secondary95`.
+    Secondary95,
+    /// `secondary90`.
+    Secondary90,
+    /// `secondary80`.
+    Secondary80,
+    /// `secondary70`.
+    Secondary70,
+    /// `secondary60`.
+    Secondary60,
+    /// `secondary50`.
+    Secondary50,
+    /// `secondary40`.
+    Secondary40,
+    /// `secondary30`.
+    Secondary30,
+    /// `secondary20`.
+    Secondary20,
+    /// `secondary10`.
+    Secondary10,
+    /// `secondary0`.
+    Secondary0,
+    /// `tertiary100`.
+    Tertiary100,
+    /// `tertiary99`.
+    Tertiary99,
+    /// `tertiary95`.
+    Tertiary95,
+    /// `tertiary90`.
+    Tertiary90,
+    /// `tertiary80`.
+    Tertiary80,
+    /// `tertiary70`.
+    Tertiary70,
+    /// `tertiary60`.
+    Tertiary60,
+    /// `tertiary50`.
+    Tertiary50,
+    /// `tertiary40`.
+    Tertiary40,
+    /// `tertiary30`.
+    Tertiary30,
+    /// `tertiary20`.
+    Tertiary20,
+    /// `tertiary10`.
+    Tertiary10,
+    /// `tertiary0`.
+    Tertiary0,
+}
+
+impl PaletteKey {
+    /// Every palette key, in `TonalPalette`'s property order.
+    pub(super) const ALL: [Self; 87] = [
+        Self::Neutral100,
+        Self::Neutral99,
+        Self::Neutral98,
+        Self::Neutral96,
+        Self::Neutral95,
+        Self::Neutral94,
+        Self::Neutral92,
+        Self::Neutral90,
+        Self::Neutral87,
+        Self::Neutral80,
+        Self::Neutral70,
+        Self::Neutral60,
+        Self::Neutral50,
+        Self::Neutral40,
+        Self::Neutral30,
+        Self::Neutral24,
+        Self::Neutral22,
+        Self::Neutral20,
+        Self::Neutral17,
+        Self::Neutral12,
+        Self::Neutral10,
+        Self::Neutral6,
+        Self::Neutral4,
+        Self::Neutral0,
+        Self::NeutralVariant100,
+        Self::NeutralVariant99,
+        Self::NeutralVariant98,
+        Self::NeutralVariant96,
+        Self::NeutralVariant95,
+        Self::NeutralVariant94,
+        Self::NeutralVariant92,
+        Self::NeutralVariant90,
+        Self::NeutralVariant87,
+        Self::NeutralVariant80,
+        Self::NeutralVariant70,
+        Self::NeutralVariant60,
+        Self::NeutralVariant50,
+        Self::NeutralVariant40,
+        Self::NeutralVariant30,
+        Self::NeutralVariant24,
+        Self::NeutralVariant22,
+        Self::NeutralVariant20,
+        Self::NeutralVariant17,
+        Self::NeutralVariant12,
+        Self::NeutralVariant10,
+        Self::NeutralVariant6,
+        Self::NeutralVariant4,
+        Self::NeutralVariant0,
+        Self::Primary100,
+        Self::Primary99,
+        Self::Primary95,
+        Self::Primary90,
+        Self::Primary80,
+        Self::Primary70,
+        Self::Primary60,
+        Self::Primary50,
+        Self::Primary40,
+        Self::Primary30,
+        Self::Primary20,
+        Self::Primary10,
+        Self::Primary0,
+        Self::Secondary100,
+        Self::Secondary99,
+        Self::Secondary95,
+        Self::Secondary90,
+        Self::Secondary80,
+        Self::Secondary70,
+        Self::Secondary60,
+        Self::Secondary50,
+        Self::Secondary40,
+        Self::Secondary30,
+        Self::Secondary20,
+        Self::Secondary10,
+        Self::Secondary0,
+        Self::Tertiary100,
+        Self::Tertiary99,
+        Self::Tertiary95,
+        Self::Tertiary90,
+        Self::Tertiary80,
+        Self::Tertiary70,
+        Self::Tertiary60,
+        Self::Tertiary50,
+        Self::Tertiary40,
+        Self::Tertiary30,
+        Self::Tertiary20,
+        Self::Tertiary10,
+        Self::Tertiary0,
+    ];
+}
+
+/// Per [`PaletteKey`], the system color `dynamicTonalPalette` reads and the L* it moves it to
+/// (`None` keeps the color).
+pub(super) const PALETTE: [(SystemColor, Option<f32>); 87] = [
+    (SystemColor::Neutral1Shade0, None),         // neutral100
+    (SystemColor::Neutral1Shade10, None),        // neutral99
+    (SystemColor::Neutral1Shade600, Some(98.0)), // neutral98
+    (SystemColor::Neutral1Shade600, Some(96.0)), // neutral96
+    (SystemColor::Neutral1Shade50, None),        // neutral95
+    (SystemColor::Neutral1Shade600, Some(94.0)), // neutral94
+    (SystemColor::Neutral1Shade600, Some(92.0)), // neutral92
+    (SystemColor::Neutral1Shade100, None),       // neutral90
+    (SystemColor::Neutral1Shade600, Some(87.0)), // neutral87
+    (SystemColor::Neutral1Shade200, None),       // neutral80
+    (SystemColor::Neutral1Shade300, None),       // neutral70
+    (SystemColor::Neutral1Shade400, None),       // neutral60
+    (SystemColor::Neutral1Shade500, None),       // neutral50
+    (SystemColor::Neutral1Shade600, None),       // neutral40
+    (SystemColor::Neutral1Shade700, None),       // neutral30
+    (SystemColor::Neutral1Shade600, Some(24.0)), // neutral24
+    (SystemColor::Neutral1Shade600, Some(22.0)), // neutral22
+    (SystemColor::Neutral1Shade800, None),       // neutral20
+    (SystemColor::Neutral1Shade600, Some(17.0)), // neutral17
+    (SystemColor::Neutral1Shade600, Some(12.0)), // neutral12
+    (SystemColor::Neutral1Shade900, None),       // neutral10
+    (SystemColor::Neutral1Shade600, Some(6.0)),  // neutral6
+    (SystemColor::Neutral1Shade600, Some(4.0)),  // neutral4
+    (SystemColor::Neutral1Shade1000, None),      // neutral0
+    (SystemColor::Neutral2Shade0, None),         // neutralVariant100
+    (SystemColor::Neutral2Shade10, None),        // neutralVariant99
+    (SystemColor::Neutral2Shade600, Some(98.0)), // neutralVariant98
+    (SystemColor::Neutral2Shade600, Some(96.0)), // neutralVariant96
+    (SystemColor::Neutral2Shade50, None),        // neutralVariant95
+    (SystemColor::Neutral2Shade600, Some(94.0)), // neutralVariant94
+    (SystemColor::Neutral2Shade600, Some(92.0)), // neutralVariant92
+    (SystemColor::Neutral2Shade100, None),       // neutralVariant90
+    (SystemColor::Neutral2Shade600, Some(87.0)), // neutralVariant87
+    (SystemColor::Neutral2Shade200, None),       // neutralVariant80
+    (SystemColor::Neutral2Shade300, None),       // neutralVariant70
+    (SystemColor::Neutral2Shade400, None),       // neutralVariant60
+    (SystemColor::Neutral2Shade500, None),       // neutralVariant50
+    (SystemColor::Neutral2Shade600, None),       // neutralVariant40
+    (SystemColor::Neutral2Shade700, None),       // neutralVariant30
+    (SystemColor::Neutral2Shade600, Some(24.0)), // neutralVariant24
+    (SystemColor::Neutral2Shade600, Some(22.0)), // neutralVariant22
+    (SystemColor::Neutral2Shade800, None),       // neutralVariant20
+    (SystemColor::Neutral2Shade600, Some(17.0)), // neutralVariant17
+    (SystemColor::Neutral2Shade600, Some(12.0)), // neutralVariant12
+    (SystemColor::Neutral2Shade900, None),       // neutralVariant10
+    (SystemColor::Neutral2Shade600, Some(6.0)),  // neutralVariant6
+    (SystemColor::Neutral2Shade600, Some(4.0)),  // neutralVariant4
+    (SystemColor::Neutral2Shade1000, None),      // neutralVariant0
+    (SystemColor::Accent1Shade0, None),          // primary100
+    (SystemColor::Accent1Shade10, None),         // primary99
+    (SystemColor::Accent1Shade50, None),         // primary95
+    (SystemColor::Accent1Shade100, None),        // primary90
+    (SystemColor::Accent1Shade200, None),        // primary80
+    (SystemColor::Accent1Shade300, None),        // primary70
+    (SystemColor::Accent1Shade400, None),        // primary60
+    (SystemColor::Accent1Shade500, None),        // primary50
+    (SystemColor::Accent1Shade600, None),        // primary40
+    (SystemColor::Accent1Shade700, None),        // primary30
+    (SystemColor::Accent1Shade800, None),        // primary20
+    (SystemColor::Accent1Shade900, None),        // primary10
+    (SystemColor::Accent1Shade1000, None),       // primary0
+    (SystemColor::Accent2Shade0, None),          // secondary100
+    (SystemColor::Accent2Shade10, None),         // secondary99
+    (SystemColor::Accent2Shade50, None),         // secondary95
+    (SystemColor::Accent2Shade100, None),        // secondary90
+    (SystemColor::Accent2Shade200, None),        // secondary80
+    (SystemColor::Accent2Shade300, None),        // secondary70
+    (SystemColor::Accent2Shade400, None),        // secondary60
+    (SystemColor::Accent2Shade500, None),        // secondary50
+    (SystemColor::Accent2Shade600, None),        // secondary40
+    (SystemColor::Accent2Shade700, None),        // secondary30
+    (SystemColor::Accent2Shade800, None),        // secondary20
+    (SystemColor::Accent2Shade900, None),        // secondary10
+    (SystemColor::Accent2Shade1000, None),       // secondary0
+    (SystemColor::Accent3Shade0, None),          // tertiary100
+    (SystemColor::Accent3Shade10, None),         // tertiary99
+    (SystemColor::Accent3Shade50, None),         // tertiary95
+    (SystemColor::Accent3Shade100, None),        // tertiary90
+    (SystemColor::Accent3Shade200, None),        // tertiary80
+    (SystemColor::Accent3Shade300, None),        // tertiary70
+    (SystemColor::Accent3Shade400, None),        // tertiary60
+    (SystemColor::Accent3Shade500, None),        // tertiary50
+    (SystemColor::Accent3Shade600, None),        // tertiary40
+    (SystemColor::Accent3Shade700, None),        // tertiary30
+    (SystemColor::Accent3Shade800, None),        // tertiary20
+    (SystemColor::Accent3Shade900, None),        // tertiary10
+    (SystemColor::Accent3Shade1000, None),       // tertiary0
+];
+
+/// The palette key `dynamicLightColorScheme31` reads per [`Role`]; `None` keeps the
+/// baseline scheme's token.
+pub(super) const DYNAMIC_LIGHT_31: [Option<PaletteKey>; 48] = [
+    Some(PaletteKey::Primary40),
+    Some(PaletteKey::Primary100),
+    Some(PaletteKey::Primary90),
+    Some(PaletteKey::Primary10),
+    Some(PaletteKey::Primary80),
+    Some(PaletteKey::Secondary40),
+    Some(PaletteKey::Secondary100),
+    Some(PaletteKey::Secondary90),
+    Some(PaletteKey::Secondary10),
+    Some(PaletteKey::Tertiary40),
+    Some(PaletteKey::Tertiary100),
+    Some(PaletteKey::Tertiary90),
+    Some(PaletteKey::Tertiary10),
+    Some(PaletteKey::NeutralVariant98),
+    Some(PaletteKey::NeutralVariant10),
+    Some(PaletteKey::NeutralVariant98),
+    Some(PaletteKey::NeutralVariant10),
+    Some(PaletteKey::NeutralVariant90),
+    Some(PaletteKey::NeutralVariant30),
+    Some(PaletteKey::Primary40),
+    Some(PaletteKey::NeutralVariant20),
+    Some(PaletteKey::NeutralVariant95),
+    None, // error
+    None, // onError
+    None, // errorContainer
+    None, // onErrorContainer
+    Some(PaletteKey::NeutralVariant50),
+    Some(PaletteKey::NeutralVariant80),
+    Some(PaletteKey::NeutralVariant0),
+    Some(PaletteKey::NeutralVariant98),
+    Some(PaletteKey::NeutralVariant87),
+    Some(PaletteKey::NeutralVariant94),
+    Some(PaletteKey::NeutralVariant92),
+    Some(PaletteKey::NeutralVariant90),
+    Some(PaletteKey::NeutralVariant96),
+    Some(PaletteKey::NeutralVariant100),
+    Some(PaletteKey::Primary90),
+    Some(PaletteKey::Primary80),
+    Some(PaletteKey::Primary10),
+    Some(PaletteKey::Primary30),
+    Some(PaletteKey::Secondary90),
+    Some(PaletteKey::Secondary80),
+    Some(PaletteKey::Secondary10),
+    Some(PaletteKey::Secondary30),
+    Some(PaletteKey::Tertiary90),
+    Some(PaletteKey::Tertiary80),
+    Some(PaletteKey::Tertiary10),
+    Some(PaletteKey::Tertiary30),
+];
+
+/// The palette key `dynamicDarkColorScheme31` reads per [`Role`]; `None` keeps the
+/// baseline scheme's token.
+pub(super) const DYNAMIC_DARK_31: [Option<PaletteKey>; 48] = [
+    Some(PaletteKey::Primary80),
+    Some(PaletteKey::Primary20),
+    Some(PaletteKey::Primary30),
+    Some(PaletteKey::Primary90),
+    Some(PaletteKey::Primary40),
+    Some(PaletteKey::Secondary80),
+    Some(PaletteKey::Secondary20),
+    Some(PaletteKey::Secondary30),
+    Some(PaletteKey::Secondary90),
+    Some(PaletteKey::Tertiary80),
+    Some(PaletteKey::Tertiary20),
+    Some(PaletteKey::Tertiary30),
+    Some(PaletteKey::Tertiary90),
+    Some(PaletteKey::NeutralVariant6),
+    Some(PaletteKey::NeutralVariant90),
+    Some(PaletteKey::NeutralVariant6),
+    Some(PaletteKey::NeutralVariant90),
+    Some(PaletteKey::NeutralVariant30),
+    Some(PaletteKey::NeutralVariant80),
+    Some(PaletteKey::Primary80),
+    Some(PaletteKey::NeutralVariant90),
+    Some(PaletteKey::NeutralVariant20),
+    None, // error
+    None, // onError
+    None, // errorContainer
+    None, // onErrorContainer
+    Some(PaletteKey::NeutralVariant60),
+    Some(PaletteKey::NeutralVariant30),
+    Some(PaletteKey::NeutralVariant0),
+    Some(PaletteKey::NeutralVariant24),
+    Some(PaletteKey::NeutralVariant6),
+    Some(PaletteKey::NeutralVariant12),
+    Some(PaletteKey::NeutralVariant17),
+    Some(PaletteKey::NeutralVariant22),
+    Some(PaletteKey::NeutralVariant10),
+    Some(PaletteKey::NeutralVariant4),
+    Some(PaletteKey::Primary90),
+    Some(PaletteKey::Primary80),
+    Some(PaletteKey::Primary10),
+    Some(PaletteKey::Primary30),
+    Some(PaletteKey::Secondary90),
+    Some(PaletteKey::Secondary80),
+    Some(PaletteKey::Secondary10),
+    Some(PaletteKey::Secondary30),
+    Some(PaletteKey::Tertiary90),
+    Some(PaletteKey::Tertiary80),
+    Some(PaletteKey::Tertiary10),
+    Some(PaletteKey::Tertiary30),
 ];
 
 /// The roles an AMOLED dark scheme replaces, and their colors.
