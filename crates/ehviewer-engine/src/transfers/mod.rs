@@ -19,7 +19,7 @@ use ehviewer_net::{home, torrent};
 use url::Url;
 
 use crate::account::unparsed_message;
-use crate::engine::{Engine, Rejection};
+use crate::engine::Engine;
 use crate::error::Error;
 use crate::requests;
 
@@ -47,7 +47,7 @@ impl Engine {
         }
         .plan(site);
         self.page(&plan, None, |text| {
-            torrent::parse(text).map_err(|_| Rejection::Unparsed)
+            torrent::parse(text).map_err(unparsed_message)
         })
         .await
     }

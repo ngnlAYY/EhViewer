@@ -963,3 +963,17 @@ One entry per commit, newest last.
   435/435 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
   the x86_64 and armeabi-v7a APKs, device runs, with this device check: a
   favorite change against the site.
+- Parse failure bodies: a response body that fails to parse is saved again
+  while `save_parse_error_body` is on, as the original application does
+  (EhEngine.kt at 11c2e80c3). `ehviewer_engine::ParseErrorSink` receives the
+  cause and the body from `Engine::classify` when the classification is a parse
+  failure; `Rejection::Unparsed` carries the cause message.
+  `services::parse_errors::ParseErrorFiles`, set by `Services::start` when the
+  layout has a `parse_error` directory, reads the setting at each failure (on
+  when absent) and writes `<yyyy-MM-dd-HH-mm-ss-SSS>.txt` with the cause, a
+  line feed and the body as received. Covered by host tests of the sink, the
+  classification and a loopback engine test. Run twice in the main tree: every
+  gate and lane of the README "Checks", 2405 tests; coverage 437/437 sources at
+  95% or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
+  armeabi-v7a APKs, device runs, with this device check: a parse failure writes
+  a file into the external files directory's parse_error directory.

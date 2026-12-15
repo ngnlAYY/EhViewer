@@ -59,6 +59,7 @@ pub mod layout;
 mod live;
 pub mod loaders;
 pub mod location;
+pub mod parse_errors;
 pub mod process;
 pub mod repair;
 pub mod session;
@@ -275,6 +276,13 @@ impl Services {
         config.routes.clone_from(&environment.routes);
         let engine = Engine::new(config, host.cookies())?;
         engine.follow_desktop_site(live::desktop_site(settings.clone()));
+        if let Some(directory) = layout.parse_error.clone() {
+            engine.set_parse_error_sink(Arc::new(parse_errors::ParseErrorFiles::new(
+                directory,
+                settings.clone(),
+                Arc::clone(&clock),
+            )));
+        }
 
         let data = Arc::new(Data::new(
             engine.clone(),

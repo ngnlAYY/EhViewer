@@ -8,7 +8,7 @@ use ehviewer_net::gallery::request::{GalleryRequest, build};
 use ehviewer_net::gallery::token;
 use ehviewer_net::reader::{mpv, page};
 
-use crate::engine::{Engine, Parsed, Rejection, classify};
+use crate::engine::{Engine, Parsed, Rejection};
 use crate::error::Error;
 use crate::requests;
 
@@ -32,10 +32,9 @@ impl Engine {
         }
         .plan(GallerySite::Public);
         match self.transport().original_image_location(&plan).await {
-            Err(ehviewer_http::Error::MissingLocation(response)) => Err(classify(
-                &response,
-                Rejection::Rethrow(Error::InsufficientGp),
-            )),
+            Err(ehviewer_http::Error::MissingLocation(response)) => {
+                Err(self.classify(&response, Rejection::Rethrow(Error::InsufficientGp)))
+            }
             other => Ok(other?),
         }
     }
@@ -144,7 +143,9 @@ fn reader_page(text: &str) -> Parsed<ReaderPage> {
         || blank_option(&page.original_image_url)
         || blank_option(&page.show_key)
     {
-        return Err(Rejection::Unparsed);
+        return Err(Rejection::Unparsed(
+            "the reader page has a blank URL or key".to_owned(),
+        ));
     }
     Ok(page)
 }

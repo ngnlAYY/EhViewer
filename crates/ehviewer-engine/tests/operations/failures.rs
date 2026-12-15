@@ -358,3 +358,38 @@ async fn transport_failures_are_not_classified() {
         assert!(matches!(result, Err(Error::Http(_))), "{op:?}: {result:?}");
     }
 }
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<(String, Vec<u8>)>>);
+
+impl ehviewer_engine::ParseErrorSink for Recorder {
+    fn record(&self, cause: &str, body: &[u8]) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((cause.to_owned(), body.to_vec()));
+    }
+}
+
+#[tokio::test]
+async fn a_page_that_fails_to_parse_is_recorded_with_its_body() {
+    let (engine, _server) = crate::support::serving(HTML).await;
+    let recorder = std::sync::Arc::new(Recorder::default());
+    engine.set_parse_error_sink(recorder.clone());
+    let result = engine.favorite_note(PUBLIC, 42, "0123456789").await;
+    assert!(matches!(result, Err(Error::ParseFailure)), "{result:?}");
+    let saved = recorder.0.lock().unwrap();
+    assert_eq!(saved.len(), 1);
+    assert!(!saved[0].0.is_empty());
+    assert_eq!(saved[0].1, HTML.as_bytes());
+}
+
+#[tokio::test]
+async fn a_body_that_is_not_text_is_recorded_as_received() {
+    let (engine, _server) = crate::support::serving([0xff, 0xfe, b'<']).await;
+    let recorder = std::sync::Arc::new(Recorder::default());
+    engine.set_parse_error_sink(recorder.clone());
+    let result = engine.favorite_note(PUBLIC, 42, "0123456789").await;
+    assert!(matches!(result, Err(Error::ParseFailure)), "{result:?}");
+    assert_eq!(recorder.0.lock().unwrap()[0].1, [0xff, 0xfe, b'<']);
+}

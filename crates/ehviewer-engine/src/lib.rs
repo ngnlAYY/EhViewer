@@ -30,5 +30,5 @@ pub mod reader;
 mod requests;
 pub mod transfers;
 
-pub use engine::Engine;
+pub use engine::{Engine, ParseErrorSink};
 pub use error::Error;

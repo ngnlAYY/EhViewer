@@ -72,6 +72,12 @@ no product or business rule lives here.
     from warnings up for other crates while the setting is on, and silences
     the process while it is off. `redact` masks cookie, form and header
     credentials in every message and report.
+  - `parse_errors`: `ParseErrorFiles`, the engine's `ParseErrorSink`. While
+    `save_parse_error_body` (read at each failure; on when absent) is on, a
+    response body that fails to parse is written into the `parse_error`
+    directory as `<yyyy-MM-dd-HH-mm-ss-SSS>.txt`: the cause, a line feed, the
+    body as received. `Services::start` sets it when the host has external
+    files.
   - `zone`: `SystemZone`, the host's time zone for the daily schedule and
     the data clock; on Android the platform default zone through JNI.
   - `Host` is the platform port: its `Environment` (directories, external

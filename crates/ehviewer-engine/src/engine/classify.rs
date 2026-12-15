@@ -3,6 +3,7 @@
 use ehviewer_domain::session::{self, Action, Cause, Failure};
 use ehviewer_http::Response;
 
+use super::Engine;
 use crate::error::Error;
 
 /// Why a body is rejected.
@@ -10,9 +11,9 @@ use crate::error::Error;
 pub(crate) enum Rejection {
     /// A parser or a check reported this business failure.
     Failure(Failure),
-    /// The body is not UTF-8 or a check rejected the parsed page; no
-    /// business failure applies.
-    Unparsed,
+    /// The body is not UTF-8 or a check rejected the parsed page, for the
+    /// stated reason; no business failure applies.
+    Unparsed(String),
     /// The operation fails with this error unless a higher-priority fact of
     /// the response applies.
     Rethrow(Error),
@@ -49,36 +50,47 @@ pub(crate) fn failure_of(error: ehviewer_net::gallery::Error) -> Failure {
     }
 }
 
-/// The error of a rejected `response`, by the precedence of
-/// [`session::classify_failure`].
-pub(crate) fn classify(response: &Response, rejection: Rejection) -> Error {
-    let (failure, cause, rethrown) = match rejection {
-        Rejection::Failure(failure) => (Some(failure), Cause::Other, None),
-        Rejection::Unparsed => (
-            None,
-            Cause::Parse {
-                non_html_text: false,
-            },
-            None,
-        ),
-        Rejection::Rethrow(error) => (None, Cause::Other, Some(error)),
-    };
-    let facts = session::Response {
-        host: response.url.host_str().unwrap_or_default().to_owned(),
-        cf_mitigated: response.headers.get("cf-mitigated").map(str::to_owned),
-        empty_body: response.body.is_empty(),
-        failure,
-        http_status: response.status,
-        cause,
-    };
-    match session::classify_failure(&facts) {
-        Action::CloudflareChallenge => Error::CloudflareChallenge,
-        Action::EmptyBodyIpBanned { site } => Error::EmptyResponse(site),
-        Action::Report(failure) => Error::Failure(failure),
-        Action::HttpStatus => Error::HttpStatus(response.status),
-        // The engine never marks a parse cause as non-HTML text.
-        Action::ParseFailure | Action::NonHtmlTextIpBanned => Error::ParseFailure,
-        Action::Rethrow => rethrown.unwrap_or(Error::ParseFailure),
+impl Engine {
+    /// The error of a rejected `response`, by the precedence of
+    /// [`session::classify_failure`]. A parse failure is handed to the
+    /// parse-error sink with the response body.
+    pub(crate) fn classify(&self, response: &Response, rejection: Rejection) -> Error {
+        let mut parse_cause = None;
+        let (failure, cause, rethrown) = match rejection {
+            Rejection::Failure(failure) => (Some(failure), Cause::Other, None),
+            Rejection::Unparsed(message) => {
+                parse_cause = Some(message);
+                (
+                    None,
+                    Cause::Parse {
+                        non_html_text: false,
+                    },
+                    None,
+                )
+            }
+            Rejection::Rethrow(error) => (None, Cause::Other, Some(error)),
+        };
+        let facts = session::Response {
+            host: response.url.host_str().unwrap_or_default().to_owned(),
+            cf_mitigated: response.headers.get("cf-mitigated").map(str::to_owned),
+            empty_body: response.body.is_empty(),
+            failure,
+            http_status: response.status,
+            cause,
+        };
+        match session::classify_failure(&facts) {
+            Action::CloudflareChallenge => Error::CloudflareChallenge,
+            Action::EmptyBodyIpBanned { site } => Error::EmptyResponse(site),
+            Action::Report(failure) => Error::Failure(failure),
+            Action::HttpStatus => Error::HttpStatus(response.status),
+            Action::ParseFailure => {
+                self.record_parse_failure(&parse_cause.unwrap_or_default(), &response.body);
+                Error::ParseFailure
+            }
+            // The engine never marks a parse cause as non-HTML text.
+            Action::NonHtmlTextIpBanned => Error::ParseFailure,
+            Action::Rethrow => rethrown.unwrap_or(Error::ParseFailure),
+        }
     }
 }
 

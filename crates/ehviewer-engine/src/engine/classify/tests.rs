@@ -1,8 +1,14 @@
+use std::sync::Arc;
+
 use ehviewer_domain::session::GallerySite;
-use ehviewer_http::{Headers, Response};
+use ehviewer_http::{Config, Headers, MemoryJar, Response};
 use url::Url;
 
 use super::*;
+
+fn engine() -> Engine {
+    Engine::new(Config::new("141.0.1"), Arc::new(MemoryJar::new())).unwrap()
+}
 
 fn response(host: &str, status: u16, body: &str) -> Response {
     Response::new(
@@ -15,7 +21,7 @@ fn response(host: &str, status: u16, body: &str) -> Response {
 
 #[test]
 fn a_failure_of_a_good_response_is_reported() {
-    let error = classify(
+    let error = engine().classify(
         &response("e-hentai.org", 200, "page"),
         Rejection::Failure(Failure::NoHits),
     );
@@ -27,12 +33,12 @@ fn a_failure_of_a_good_response_is_reported() {
 
 #[test]
 fn a_bad_status_hides_a_failure_except_an_unavailable_gallery() {
-    let other = classify(
+    let other = engine().classify(
         &response("e-hentai.org", 503, "page"),
         Rejection::Failure(Failure::NoHits),
     );
     assert!(matches!(other, Error::HttpStatus(503)), "{other:?}");
-    let gone = classify(
+    let gone = engine().classify(
         &response("e-hentai.org", 404, "page"),
         Rejection::Failure(Failure::GalleryUnavailable("removed".into())),
     );
@@ -48,7 +54,7 @@ fn an_empty_response_is_an_ip_ban_by_site() {
         ("e-hentai.org", GallerySite::Public),
         ("api.e-hentai.org", GallerySite::Public),
     ] {
-        let error = classify(&response(host, 200, ""), Rejection::Unparsed);
+        let error = engine().classify(&response(host, 200, ""), Rejection::Unparsed(String::new()));
         assert!(
             matches!(error, Error::EmptyResponse(found) if found == site),
             "{host}: {error:?}"
@@ -58,18 +64,21 @@ fn an_empty_response_is_an_ip_ban_by_site() {
 
 #[test]
 fn an_unparsed_good_response_is_a_parse_failure() {
-    let error = classify(&response("e-hentai.org", 200, "page"), Rejection::Unparsed);
+    let error = engine().classify(
+        &response("e-hentai.org", 200, "page"),
+        Rejection::Unparsed(String::new()),
+    );
     assert!(matches!(error, Error::ParseFailure), "{error:?}");
 }
 
 #[test]
 fn a_rethrown_error_survives_a_good_response() {
-    let error = classify(
+    let error = engine().classify(
         &response("e-hentai.org", 302, "page"),
         Rejection::Rethrow(Error::InsufficientGp),
     );
     assert!(matches!(error, Error::HttpStatus(302)), "{error:?}");
-    let error = classify(
+    let error = engine().classify(
         &response("e-hentai.org", 200, "page"),
         Rejection::Rethrow(Error::InsufficientGp),
     );

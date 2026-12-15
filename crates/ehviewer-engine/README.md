@@ -12,6 +12,10 @@ parsed domain page or a typed [`Error`]. Depends on `ehviewer-domain`,
 - `engine`: `Engine`, a cloneable handle over one `Transport` and its cookie
   jar (`follow_desktop_site` makes every request read the desktop
   `User-Agent` choice from a source); the page read and the failure classification every operation shares.
+- `ParseErrorSink` (in `engine`): the application's receiver of the cause and
+  body of a response that fails to parse; `Engine::set_parse_error_sink`
+  installs it for every clone, and the classification calls it before it
+  returns `Error::ParseFailure`.
 - `error`: `Error`, built on `ehviewer_domain::session::Failure`.
 - `account`: sign-in, profile, favorite-category settings, image limits and
   their reset, news.

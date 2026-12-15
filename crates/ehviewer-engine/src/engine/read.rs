@@ -4,7 +4,7 @@ use ehviewer_http::{ApiKey, ApiRequest, Credentials, Response};
 use ehviewer_net::exchange::Plan;
 
 use super::Engine;
-use super::classify::{Rejection, classify};
+use super::classify::Rejection;
 use crate::error::Error;
 
 /// What a parser returns: the page, or why the body is rejected.
@@ -33,7 +33,7 @@ impl Engine {
         parse: impl FnOnce(&[u8]) -> Parsed<T>,
     ) -> Result<T, Error> {
         let response = self.transport().fetch(plan, credentials).await?;
-        conclude(&response, parse)
+        self.conclude(&response, parse)
     }
 
     /// Sends the JSON `request` as a page to parse, like [`Engine::page`].
@@ -44,20 +44,27 @@ impl Engine {
         parse: impl FnOnce(&str) -> Parsed<T>,
     ) -> Result<T, Error> {
         let response = self.transport().fetch_api(request, key).await?;
-        conclude(&response, text(parse))
+        self.conclude(&response, text(parse))
     }
-}
 
-/// Runs `parse` on the body and classifies its rejection.
-fn conclude<T>(response: &Response, parse: impl FnOnce(&[u8]) -> Parsed<T>) -> Result<T, Error> {
-    parse(&response.body).map_err(|rejection| classify(response, rejection))
+    /// Runs `parse` on the body and classifies its rejection.
+    fn conclude<T>(
+        &self,
+        response: &Response,
+        parse: impl FnOnce(&[u8]) -> Parsed<T>,
+    ) -> Result<T, Error> {
+        parse(&response.body).map_err(|rejection| self.classify(response, rejection))
+    }
 }
 
 /// A body parser that wants non-empty UTF-8 text.
 fn text<T>(parse: impl FnOnce(&str) -> Parsed<T>) -> impl FnOnce(&[u8]) -> Parsed<T> {
     move |body| match std::str::from_utf8(body) {
         Ok(text) if !text.is_empty() => parse(text),
-        _ => Err(Rejection::Unparsed),
+        Ok(_) => Err(Rejection::Unparsed("the response body is empty".to_owned())),
+        Err(_) => Err(Rejection::Unparsed(
+            "the response body is not UTF-8 text".to_owned(),
+        )),
     }
 }
 

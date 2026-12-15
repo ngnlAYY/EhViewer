@@ -110,7 +110,9 @@ the download location (a document tree or path on Android, a directory on the
 host). Libraries receive their collaborators by constructor and never reach for
 a global; the services own the database files, the settings file and the caches
 below the host's directories. One settings handle serves `Data`, `Library` and
-the startup steps. `start` returns after the repairs, the database, the
+the startup steps. The engine hands the body of a response that fails to parse
+to a sink the services set, which writes it into the host's `parse_error`
+directory while `save_parse_error_body` is on. `start` returns after the repairs, the database, the
 library, the loaders and the thumbnail loader exist; the session restore, the tag dictionary refresh,
 the download metadata read, the trimming of the report directories, the
 scratch clean-up and the daily event check run in background tasks on the

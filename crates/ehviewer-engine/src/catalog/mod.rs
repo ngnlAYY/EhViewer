@@ -102,7 +102,7 @@ impl Engine {
         }
         .plan(site);
         self.page(&plan, None, |text| {
-            favorite_note::parse(text).map_err(|_| Rejection::Unparsed)
+            favorite_note::parse(text).map_err(|error| Rejection::Unparsed(error.to_string()))
         })
         .await
     }
