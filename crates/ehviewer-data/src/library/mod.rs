@@ -9,6 +9,10 @@ use ehviewer_storage::library::{self, Gallery, Progress};
 use crate::data::Data;
 use crate::error::Error;
 
+mod local;
+
+pub use local::LocalFavoritesPage;
+
 /// The favorite slot of a gallery that is not a favorite.
 pub(crate) const NOT_FAVORITED: i32 = -2;
 /// The favorite slot of a local favorite.

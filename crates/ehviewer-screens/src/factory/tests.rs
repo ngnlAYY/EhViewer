@@ -8,6 +8,7 @@ use ehviewer_effects::request::{Request, Uri};
 use super::Screens;
 use crate::downloads::DownloadsModel;
 use crate::env::Failure;
+use crate::favorites::FavoritesModel;
 use crate::gallery_list::GalleryListModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Navigator, Target};
@@ -401,5 +402,25 @@ async fn the_downloads_destination_has_the_downloads_model() {
     assert!(matches!(
         saved.entries[1].saved,
         Some(crate::navigator::Saved::Downloads(_))
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_favourites_destination_has_the_favorites_model() {
+    let host = Host::new();
+    host.lists.pages.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(Target::Favourites, false);
+    let id = navigator.view().stack[1].id;
+    assert!(navigator.model::<FavoritesModel>(id).is_some());
+    navigator
+        .model_mut::<FavoritesModel>(id)
+        .unwrap()
+        .search_applied("word");
+    navigator.pump();
+    let saved = navigator.save();
+    assert!(matches!(
+        saved.entries[1].saved,
+        Some(crate::navigator::Saved::Favorites(_))
     ));
 }

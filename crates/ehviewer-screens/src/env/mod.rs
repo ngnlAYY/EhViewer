@@ -4,6 +4,7 @@ mod account;
 mod comments;
 mod details;
 mod downloads;
+mod favorites;
 mod lists;
 mod readers;
 mod search;
@@ -24,6 +25,7 @@ pub use downloads::{
     Item as DownloadItem, Options as DownloadOptions, SortMode,
 };
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
+pub use favorites::{CloudQuery, Favorites, LOCAL_PAGE_SIZE, LocalPage};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
 pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
@@ -84,6 +86,9 @@ pub trait Env: Send + Sync {
 
     /// The download list, its labels and the download queue.
     fn downloads(&self) -> Arc<dyn Downloads>;
+
+    /// The favorites lists, their categories and the batch actions.
+    fn favorites(&self) -> Arc<dyn Favorites>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -129,6 +134,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn downloads(&self) -> Arc<dyn Downloads> {
         (**self).downloads()
+    }
+
+    fn favorites(&self) -> Arc<dyn Favorites> {
+        (**self).favorites()
     }
 }
 

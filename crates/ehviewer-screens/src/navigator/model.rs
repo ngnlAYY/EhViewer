@@ -12,6 +12,7 @@ use ehviewer_signin::state::LoginParts;
 use super::entry::{EntryId, Target};
 use crate::downloads::FilterState;
 use crate::env::Env;
+use crate::favorites::FavoritesSaved;
 use crate::gallery_list::ListSaved;
 use crate::view::Changes;
 
@@ -86,6 +87,9 @@ pub enum Saved {
     /// The downloads screen's filter: the group, the state and the keyword;
     /// the list is read again.
     Downloads(FilterState),
+    /// The favorites screen's category, keyword, cursors and search text; the
+    /// list is read again.
+    Favorites(FavoritesSaved),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

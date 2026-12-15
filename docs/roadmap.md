@@ -97,7 +97,7 @@ screen in the navigator's factory.
 | Gallery detail: torrent list (magnet link), archive list with funds and the archive request | Done; open: the download manager's download of an archive address no application takes (the browser opens it) and the archive metadata written to the download directory |
 | Reader: opening a gallery or an archive, the password dialog, page states, slider and viewer sync, tap zones and keys, settings with their window effects, page actions, the reading progress on leaving | Done; open: opening the archive a download holds, saving an accepted archive password, the share copy's address through the file provider, the border-cropping switch reaching a running decoder and the history row on leaving |
 | Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the download settings screen, the renderer's label drag, the default group's localized name and the artist groups refreshing when a download's artists are written |
-| Favorites | Open |
+| Favorites: category sheet, local and cloud paging, search, action buttons, selection, download, delete and move batches with their dialogs, saved query | Done |
 | History | Open |
 | Settings | Open |
 | Settings rest | Open |

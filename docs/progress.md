@@ -1168,3 +1168,21 @@ One entry per commit, newest last.
   the main tree: every gate and lane of the README "Checks", 2762 tests;
   coverage 493/493 sources at 95% or more; arm64 APK built, not installed. Not
   run: CI, the x86_64 and armeabi-v7a APKs, device runs.
+- N3 screen models slice 7, favorites: `ehviewer-screens` gains
+  `FavoritesModel` (the category sheet with the local favorites, every cloud
+  favorite and the ten cloud categories with their names and counts, the
+  category the screen opens with, the local favorites paged twenty at a time
+  and narrowed by a full-text keyword, a cloud category paged by the site's
+  links through a `Navigation` with repeated galleries dropped and the
+  categories remembered on each page, the search bar, the go-to date, refresh,
+  last page, shuffle and pull, the selection over `list_selection`, download,
+  and the delete and move batches over `favorite_batch` with their typed
+  dialogs, notices on failure, the saved category, keyword, cursors and search
+  text) over the new `Favorites` port of `Env`, which `apps/ehviewer`
+  implements over `Data` and the settings file; the factory builds it for
+  `Destination::Favourites`, and a tap and the shuffle navigate to
+  `Destination::GalleryDetail`. `ehviewer-data` gains `Data::local_favorites`,
+  `local_favorite_count` and `random_local_favorite` over the storage paging.
+  Run twice in the main tree: every gate and lane of the README "Checks", 2806
+  tests; coverage 500/500 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.

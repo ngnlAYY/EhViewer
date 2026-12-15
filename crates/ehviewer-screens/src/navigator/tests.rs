@@ -67,6 +67,10 @@ impl Env for Fake {
     fn downloads(&self) -> Arc<dyn crate::env::Downloads> {
         Arc::new(crate::testing::ScriptedDownloads::default())
     }
+
+    fn favorites(&self) -> Arc<dyn crate::env::Favorites> {
+        Arc::new(crate::testing::ScriptedFavorites::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

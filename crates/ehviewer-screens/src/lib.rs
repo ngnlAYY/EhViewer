@@ -19,6 +19,8 @@
 //!   destination that has one.
 //! - `downloads`: [`DownloadsModel`](downloads::DownloadsModel), the download list,
 //!   its groups and the queue commands.
+//! - `favorites`: [`FavoritesModel`](favorites::FavoritesModel), the local and
+//!   cloud favorites, their categories and the batch actions on a selection.
 //! - `gallery_comments`: [`GalleryCommentsModel`](gallery_comments::GalleryCommentsModel),
 //!   a gallery's comments, the composer and the votes.
 //! - `gallery_detail`: [`GalleryDetailModel`](gallery_detail::GalleryDetailModel),
@@ -39,6 +41,7 @@
 pub mod downloads;
 pub mod env;
 pub mod factory;
+pub mod favorites;
 pub mod gallery_comments;
 pub mod gallery_detail;
 pub mod gallery_list;

@@ -1,6 +1,7 @@
 //! The factory of the screen models.
 
 use crate::downloads::DownloadsModel;
+use crate::favorites::FavoritesModel;
 use crate::gallery_comments::GalleryCommentsModel;
 use crate::gallery_detail::GalleryDetailModel;
 use crate::gallery_list::GalleryListModel;
@@ -55,6 +56,7 @@ impl Factory for Screens {
                 Box::new(ReaderModel::new(&context, destination, saved))
             }
             Target::Downloads => Box::new(DownloadsModel::new(&context, saved)),
+            Target::Favourites => Box::new(FavoritesModel::new(&context, saved)),
             _ => Box::new(Blank),
         }
     }

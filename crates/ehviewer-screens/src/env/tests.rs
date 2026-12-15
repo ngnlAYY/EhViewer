@@ -26,6 +26,7 @@ async fn a_shared_host_is_a_host() {
     assert_eq!(again.readers().now(), 1_000);
     let _ = again.searches();
     assert!(again.downloads().initialized());
+    assert_eq!(again.favorites().recent_category(), -2);
 }
 
 #[test]

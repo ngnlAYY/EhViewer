@@ -41,8 +41,10 @@ link, a keyword search and a saved list all name a list the same way.
   storage rules, the copy of a page for a share and the storing of the reading
   progress) and the downloads port (`Downloads`: whether the download list is
   prepared, the screen's settings, the list, the groups and labels, the queue
-  commands and the manager's events). `apps/ehviewer` implements
-  them for its `Services`.
+  commands and the manager's events) and the favorites port (`Favorites`: the
+  stored category, the cloud categories' names and counts, the pages of the
+  local and the cloud favorites, the random local favorite and the batch
+  actions). `apps/ehviewer` implements them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -81,7 +83,7 @@ link, a keyword search and a saved list all name a list the same way.
 - `factory`: `Screens` builds the model of each destination that has one
   (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
   `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`,
-  `DownloadsModel`)
+  `DownloadsModel`, `FavoritesModel`)
   and a `Blank` for the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
@@ -253,6 +255,39 @@ link, a keyword search and a saved list all name a list the same way.
     brightness and the bars back. `Saved::Reader` keeps the gallery and the
     page.
 
+- `favorites`: `FavoritesModel` serves the favorites destination over the
+  `Favorites` port. The title, the category sheet, the action buttons, the order
+  of each action's effects and the paging of each kind of list are
+  `ehviewer_domain::screen::favorites`'s; the batches are
+  `ehviewer_domain::favorite_batch`'s.
+  - Categories: the sheet lists the local favorites and, when signed in, every
+    cloud favorite and the ten cloud categories with their names and counts
+    (`SheetRow`). A pick loads the category, stores it as the one the screen
+    opens with, shows the action buttons and closes the side sheet; a search
+    loads the category with its keyword and, on the local favorites, narrows
+    them on the device.
+  - Paging: the local favorites page twenty at a time (`LOCAL_PAGE_SIZE`); a
+    cloud category pages by the site's links through a `Navigation`, drops a
+    gallery an earlier page of the load listed and stores the categories'
+    names and counts each page shows. One load runs at a time, a pull waits for
+    it, and `View` carries the body, the footer and the rows with their
+    thumbnail requests and checked state.
+  - Buttons: shuffle opens a random local favorite's detail screen, go to
+    seeks a date after `Dialog::Date`, refresh and a pull load from the start,
+    last page loads the oldest favorites; while anything is selected the
+    buttons are select all, download, delete and move.
+  - Selection follows `list_selection`: a long press selects, a tap selects or
+    deselects while anything is selected and otherwise opens the detail
+    screen; opening the search bar clears it. `open_reader` opens the reader at
+    the stored page and records the visit.
+  - Batches: download starts each selected gallery's download; delete takes the
+    selection, asks (`Dialog::ConfirmDelete`) and runs the batch for the list's
+    category; move asks where to (`Dialog::Move`: the local favorites and, when
+    signed in, the ten cloud categories), takes the selection and runs the
+    batch to the pick, which does nothing for the list's own category. The list
+    reloads after a batch; a failure is a `Notice`.
+  - `Saved::Favorites` keeps the category, the keyword, the cursors and the
+    search field's text.
 - `downloads`: `DownloadsModel` serves the downloads destination over the
   `Downloads` port.
   - The list: `FilterState` (the grouping, the group, the state and the
@@ -320,4 +355,8 @@ settings sheet, every page action, leaving, the saved page and the factory's
 reader destinations, and the downloads screen: the cards and their statuses,
 the restoring list, events, selection, the queue commands, the removal and
 move dialogs, sorting and filtering, the groups and labels, the default label,
-the search suggestions and the saved filter.
+the search suggestions and the saved filter, and the favorites screen: the
+opening category, the local and cloud paging, keywords, the category sheet and
+its pick, the cursors of the action buttons, a pull, the search bar, shuffle,
+the selection, downloads, the delete and move batches with their dialogs and
+failures, and the saved query.
