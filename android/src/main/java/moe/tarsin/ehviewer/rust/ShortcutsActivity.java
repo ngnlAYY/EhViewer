@@ -14,7 +14,7 @@ public final class ShortcutsActivity extends Activity {
         super.onCreate(savedInstanceState);
         Intent intent = getIntent();
         if (intent != null && intent.getAction() != null && !deliver(intent)) {
-            startActivity(new Intent(this, BootstrapActivity.class).setAction(intent.getAction()));
+            startActivity(new Intent(this, MainActivity.class).setAction(intent.getAction()));
         }
         finish();
     }

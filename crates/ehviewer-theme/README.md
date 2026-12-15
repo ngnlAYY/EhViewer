@@ -1,7 +1,7 @@
 # ehviewer-theme
 
 The application's Material 3 theme values as plain Rust data,
-independent of any UI toolkit. A renderer maps them onto its own drawing types;
+independent of any UI toolkit. A UI maps them onto its own drawing types;
 platform values, such as Android's system colors, enter as arguments.
 
 ## Modules

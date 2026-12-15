@@ -9,7 +9,7 @@ use ehviewer_download::service::Command;
 pub const SERVICE_CLASS: &str = "moe.tarsin.ehviewer.rust.DownloadService";
 
 /// The class of the activity that shows the downloads.
-pub const ACTIVITY_CLASS: &str = "moe.tarsin.ehviewer.rust.BootstrapActivity";
+pub const ACTIVITY_CLASS: &str = "moe.tarsin.ehviewer.rust.MainActivity";
 
 /// The action of the intent that opens the downloads screen.
 pub const OPEN_DOWNLOADS_ACTION: &str = "moe.tarsin.ehviewer.rust.OPEN_DOWNLOADS";

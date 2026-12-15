@@ -1,12 +1,18 @@
 //! The panic hook and the log switch of the process, in a process of their
-//! own.
+//! own. The tests take turns: both change the process's hook and logger.
 
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ehviewer::services::Package;
 use ehviewer::services::crash::{self, LOG, Reporter, Stderr};
 use ehviewer_data::clock::UtcClock;
+
+static TURN: Mutex<()> = Mutex::new(());
+
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn reports(directory: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut reports: Vec<_> = fs::read_dir(directory)
@@ -27,6 +33,7 @@ fn panic_in_a_thread(message: &'static str) {
 
 #[test]
 fn a_panic_writes_a_report_while_the_setting_is_on() {
+    let _turn = turn();
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("crash");
     crash::install(Some(Reporter::new(
@@ -82,6 +89,7 @@ fn a_panic_writes_a_report_while_the_setting_is_on() {
 
 #[test]
 fn the_process_log_follows_the_switch() {
+    let _turn = turn();
     crash::install_log(Box::new(Stderr));
     crash::install_log(Box::new(Stderr));
     assert!(LOG.is_on());

@@ -58,14 +58,13 @@ jobs:
         run: |
           python3 -B -m unittest discover -s scripts/tests -t .
           python3 -B -m unittest discover -s parity/tests
-          python3 -B vendor/winit/tests/android_input_handler.py -v
 
       - name: Clippy Host
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Clippy Android
         run: |
-          # Bundled SQLite and android-activity glue are C/C++; cc-rs needs the NDK.
+          # Bundled SQLite is C/C++; cc-rs needs the NDK.
           ndk_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           for target in aarch64-linux-android:aarch64-linux-android \
             x86_64-linux-android:x86_64-linux-android \
@@ -97,7 +96,6 @@ jobs:
 
       - name: Parity Lanes
         run: |
-          python3 -B scripts/export_signin_artwork.py --check
           python3 -B parity/tools/export_signin_baseline.py \
             --output parity/fixtures/signin --check
           bash parity/secure-text/check_host.sh --coverage
@@ -161,19 +159,22 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Setup Gradle
-        # gradle/actions/setup-gradle v6; scripts/build_native.py runs android/gradlew.
+        # gradle/actions/setup-gradle v6; scripts/build_apk.py runs ./gradlew.
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
           cache-read-only: true
 
+      - name: Kotlin Unit Tests
+        run: ./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest
+
       - name: Build Debug APK
         run: |
-          python3 -B scripts/build_native.py --abi arm64-v8a --abi x86_64 \
+          python3 -B scripts/build_apk.py --abi arm64-v8a --abi x86_64 \
             --abi armeabi-v7a --jobs 2
 
       - name: Upload APK
         # actions/upload-artifact v7
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ehviewer-rust-bootstrap-${{ github.sha }}
-          path: build/android/ehviewer-rust-bootstrap.apk
+          name: ehviewer-rust-${{ github.sha }}
+          path: build/android/ehviewer-rust.apk

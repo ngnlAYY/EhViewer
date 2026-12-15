@@ -1,12 +1,12 @@
 # ehviewer (application)
 
-Composition root of the Rust application. It owns process entry and wiring only;
-no product or business rule lives here.
+Composition root of the Rust application and the UniFFI library the Compose UI
+binds. It owns process entry, wiring and the typed FFI surface only; no product
+or business rule lives here.
 
 | Target | Output | Use |
 | --- | --- | --- |
-| library `ehviewer` (cdylib + rlib) | `libehviewer.so` | Loaded by the `GameActivity` host in `android/` |
-| binary `ehviewer` | desktop executable | Host diagnostics with the same UI |
+| library `ehviewer` (cdylib + staticlib + rlib) | `libehviewer.so`, a static library for iOS | Loaded by `MainActivity` in `android/`; Gobley builds it and generates the Kotlin bindings of `shared/` |
 
 ## Modules
 
@@ -132,7 +132,7 @@ no product or business rule lives here.
     runs `start` for the first caller, makes concurrent callers wait, and
     returns the same `Arc<Services>` to every caller; a failed start stays the
     typed `Error` every caller gets as a reference. `process()` is the
-    holder of the running application: the activity bootstrap, the download
+    holder of the running application: the activity, the download
     service attachment (inside `start`) and the daily check worker all use it.
   - `update`: `Services::updater` is the updater of `ehviewer-updater` over the
     engine, the shared settings handle, `Host::update_endpoint` (the GitHub API
@@ -154,16 +154,23 @@ no product or business rule lives here.
     `image_authority`, `image_path`, `image_query`, `image_fragment`): none
     selects the default directory, `file` a directory, `content` a document
     tree.
-- `bootstrap`: `run(options)` starts eframe, enforces the one-shot runtime
-  (`ehviewer_text_input::ime::OneShotRuntime`) and composes
-  `ehviewer_ui::diagnostics::NativeApp`. On Android it injects
-  `ehviewer_android::AndroidIme` through the `ImeProbe` port. `Shell` adapts
-  `NativeApp` to `eframe::App`, takes the services of the process (starting
-  them when no one did) and shows one line that says whether they started.
-- `bootstrap::android`: `android_main`, the `GameActivity` entry (Android only).
-  Before the UI starts it installs the JNI runtime and initializes the platform
-  TLS trust of `ehviewer_android`. Shortcuts that arrived before the
-  services existed start their download commands once the services are up
+- `ffi`: the UniFFI surface. `Shell::start(locales, listener)` returns the
+  shell object at once and starts the services of the process on a worker
+  thread (`Shell::with_launcher` takes another start for tests). `snapshot()`
+  is a `ShellSnapshot`: the resolved locale, the `Phase` (`Starting`,
+  `Ready`, `Failed { message }`), the drawer's `DrawerEntry` values (a
+  `DrawerDestination` and its label from `ehviewer-i18n` in that locale) and
+  the selected destination. `select(destination)` and `set_locales(locales)`
+  change it; each change, and the end of the start, calls
+  `ShellListener::changed`, never under a lock. The non-Android start
+  reports that the platform is not available.
+- `entry` (Android only): the native methods of `NativeHost`.
+  `install(activity)` initializes logging, installs the JNI runtime from the
+  activity and the platform TLS trust of `ehviewer_android`, and installs the
+  activity intent entries; it returns whether the entries are new, so the
+  activity delivers its launch intent once per process. `release(activity)`
+  drops the activity. Shortcuts that arrived before the services existed start
+  their download commands once the services are up
   (`ehviewer_android::entry::apply_shortcuts`); a shortcut that arrives later
   does so as it is delivered, through the download service controller and
   without a screen.
@@ -230,10 +237,8 @@ no product or business rule lives here.
   unsupported and an Android that may not install packages yet opens the
   settings screen that allows it. `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
-- `main.rs`: desktop entry with a phone-sized Glow window.
 
-This is the only package that depends on eframe, winit's `GameActivity` backend,
-the AccessKit Android adapter and `android_logger`.
+This is the only package that depends on `uniffi` and `android_logger`.
 
 ## Checks
 
@@ -246,6 +251,5 @@ the daily job a recording scheduler receives (at start, in a job's process, at a
 settings change). The crash handler and the log
 switch run in their own test process (`tests/crash.rs`). They make no network
 request: sites and the tag dataset are routed to loopback servers or a closed
-loopback port. `python3 -B scripts/build_native.py --abi arm64-v8a` builds this package
-(`cargo build --package ehviewer`) and validates exports, ABI headers and the
-APK. Nothing is installed or launched. See [README.md](../../README.md).
+loopback port. `python3 -B scripts/build_apk.py --abi arm64-v8a` builds this package through
+Gradle and Gobley and validates exports, ABI headers and the APK. Nothing is installed or launched. See [README.md](../../README.md).

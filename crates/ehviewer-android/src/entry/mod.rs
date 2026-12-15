@@ -13,7 +13,7 @@
 //!   shortcuts among them that start their download commands.
 //! - `image`: [`image_hash`], the fingerprint of a shared image.
 //! - `read` and `native` reach the platform through JNI: the Java classes
-//!   `BootstrapActivity` and `ShortcutsActivity` only forward their intents
+//!   `MainActivity` and `ShortcutsActivity` only forward their intents
 //!   to the registered native methods.
 //!
 //! **Sources.** The launch intent of the main activity and every later new

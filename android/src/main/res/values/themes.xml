@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Platform host theme, not a replacement for Material3 UI tokens. -->
-    <style name="EhRustBootstrap" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <!-- The host theme of the activity window; the Material 3 theme is Compose's. -->
+    <style name="Theme.EhViewer" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
     </style>

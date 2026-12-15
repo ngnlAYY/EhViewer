@@ -2,8 +2,9 @@
 
 The UI of the Rust application matches the original EhViewer Android
 application pixel for pixel: presentation, interactions and feedback. A
-functionally similar redesign, the default egui theme or simplified gestures
-is not acceptable. Stock egui controls are not Material 3 equivalents.
+functionally similar redesign, a stock theme or simplified gestures is not
+acceptable. Default Compose components are accepted only where they match the
+original's Material 3 values.
 
 ## Acceptance
 
@@ -39,9 +40,6 @@ input and TalkBack. No tolerance or feature waiver is approved.
   medium and expanded containers from caller-measured allocations, with the
   original modifier order, error padding, button order, shared row scroll,
   effective system-bar insets and an independent outer spinner.
-- `crates/ehviewer-ui/src/signin/artwork` renders the 108dp logo from generated
-  source coordinates, colors and transforms; `scripts/export_signin_artwork.py
-  --check` rejects drift.
 - `parity/fixtures/signin` binds the original presentation to source hashes:
   inputs, 12 locales, dimensions and qualifiers, logo and license, theme
   branches. The expanded width threshold is the window-core lower bound of
@@ -73,23 +71,16 @@ Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:
 
 ## Android input gates
 
-The pinned native backend has gaps that the application must close on a device:
+The Compose text fields and the platform input stack close these on a device:
 
-- winit's Android password purpose and cursor-area calls do nothing. The
-  patched winit raises raw text and action events to one owner; they reach only
-  the diagnostic page. UTF-16 spans are kept apart from UTF-8 text. Native
-  events carry no focus IDs, and GameTextInput coalesces text and overwrites
-  pending actions, so text and action pairs are neither chronological nor
-  atomic.
-- The stock password mask differs from the original's 1500 ms reveal of the
+- The password field's mask differs from the original's 1500 ms reveal of the
   last typed character, its blur, selection, paste and secure clipboard
   behaviour. Never log real input.
-- AccessKit's password flag provides no username/password autofill structure;
-  stable virtual IDs, values, focus and lifecycle must be owned in Rust.
-- Bundled egui fonts are not Android's system fallback; mixed-direction caret
-  behaviour is open.
-- Content-rect and inset notifications are ignored; the surface size must be
-  reconciled with the effective bars and IME exactly once.
+- Username and password autofill needs the platform's autofill structure and
+  TalkBack's focus order.
+- Mixed-direction caret behaviour and the system font fallback are open.
+- The surface size must be reconciled with the effective bars and IME exactly
+  once.
 
 Required device tests: CJK preedit, commit and cancel; emoji and UTF-16
 selections; Next, Done and hardware Enter; secure reveal at 1499 and 1501 ms

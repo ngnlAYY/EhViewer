@@ -1,15 +1,17 @@
-//! The `EhViewer` application: the services every screen uses, the desktop
-//! diagnostics window and the Android entry.
+//! The `EhViewer` application: the services every screen uses, the Android
+//! entry and the surface the Compose UI binds.
 //!
 //! [`services`] builds the database, settings, cookie store, HTTP transport,
 //! data services, spider registry, download queue and reader loaders once per
-//! process. The egui window is a diagnostic page plus one line that reports
-//! whether the services started; it holds no product screen.
+//! process. [`ffi`] is the typed surface Kotlin binds through `UniFFI`: view
+//! snapshots, inputs as calls and change notifications.
 
-mod bootstrap;
 #[cfg(target_os = "android")]
 mod daily_check_worker;
+#[cfg(target_os = "android")]
+mod entry;
+pub mod ffi;
 pub mod screens;
 pub mod services;
 
-pub use bootstrap::run;
+uniffi::setup_scaffolding!();

@@ -64,7 +64,7 @@ TLS trust comes from `rustls-platform-verifier`, which calls the Android trust
 manager through JNI, user-installed roots included. `ehviewer-android` provides
 the JNI access, initializes the verifier at startup in `apps/ehviewer`, and
 implements `CookieManager` over `android.webkit.CookieManager`; the verifier's
-Java classes are packaged by `scripts/build_native.py`. A `Transport` built
+Java classes are packaged by `scripts/build_apk.py`. A `Transport` built
 before that initialization fails its handshakes with `Error::Connect`.
 `Config::extra_roots` adds DER roots to the platform's.
 

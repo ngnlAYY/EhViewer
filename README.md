@@ -1,11 +1,12 @@
 # EhViewer (Rust)
 
-The EhViewer application written in Rust, UI included
-([ADR 0002](docs/adr/0002-full-rust-application.md),
+The EhViewer application: a Rust core under a Compose Multiplatform UI
+([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md),
 [ADR 0003](docs/adr/0003-rust-application-repository.md)).
 
-The UI is currently the egui/`GameActivity` bootstrap: a diagnostic page and
-the sign-in artwork. The final toolkit is decided later. The UI must match the
+The UI is Compose Multiplatform (Kotlin), Android first, then iOS. It is at its
+skeleton: the first screen shows the drawer's destinations with their labels
+from the Rust core in the device's locale. The UI must match the
 original EhViewer Android application pixel for pixel, with its Roborazzi
 screenshot baselines read from commit `11c2e80c3` through
 `parity/tools/original.py`; see [the UI contract](docs/ui-parity.md).
@@ -14,15 +15,16 @@ screenshot baselines read from commit `11c2e80c3` through
 
 | Path | Contents |
 | --- | --- |
-| `apps/ehviewer` | Composition root: library `ehviewer` (`libehviewer.so`) and a desktop binary |
+| `apps/ehviewer` | Composition root and UniFFI library `ehviewer` (`libehviewer.so`, and a static library for iOS) |
 | `crates/ehviewer-{domain,net,http,engine,data,spider,reader,download,updater,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, the application updater, archives, images, codec limits |
 | `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
 | `crates/ehviewer-i18n` | The string catalog: typed keys, the resources of every shipped locale, formatting, plural rules and locale resolution |
 | `crates/ehviewer-effects` | The platform effects the screens request: a typed port, its events and rules, a desktop implementation |
 | `crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, the sign-in, gallery list, gallery detail, progress and reader screens |
-| `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 theme values, UI, Android adapter |
-| `android/` | Packaging of the debug bootstrap APK |
-| `vendor/` | Patched upstream crates: winit, zip, lzma-rust2, image-webp |
+| `crates/ehviewer-{signin,text-input,theme,android}` | Sign-in rules, secure-text policy, Material 3 theme values, Android adapter |
+| `shared/` | Kotlin Multiplatform library: the Compose UI and the generated UniFFI bindings |
+| `android/` | The Android application module: manifest, resources, `MainActivity`, platform classes |
+| `vendor/` | Patched upstream crates: zip, lzma-rust2, image-webp |
 | `test_data/` | Offline fixtures several crates share |
 | `parity/` | Evidence lanes bound to the original application |
 | `scripts/` | Gates and tools |
@@ -33,9 +35,12 @@ screenshot baselines read from commit `11c2e80c3` through
 - Rust: the nightly, components and Android targets pinned in
   `rust-toolchain.toml`.
 - Python 3.12 or newer for the gates and lanes; a JDK (`.java-version`) for
-  the packaging project and the JVM oracles.
+  Gradle and the JVM oracles.
 - Android SDK 37, Build Tools 37.0.0 and NDK 29.0.14206865 for Android builds.
   The SDK resolves from `--sdk`, the Android environment, or `local.properties`.
+- Gradle 9.5.1 (the wrapper at the root). Gobley 0.3.7 builds the Rust library
+  and the Kotlin bindings; `gradle.properties` carries the AGP switches it
+  needs ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md)).
 
 ## Checks
 
@@ -48,14 +53,13 @@ python3 -B scripts/check_source_layout.py
 python3 -B scripts/check_names.py
 python3 -B -m unittest discover -s scripts/tests -t .
 python3 -B -m unittest discover -s parity/tests
-python3 -B vendor/winit/tests/android_input_handler.py -v
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
 python3 -B parity/jvm-utf8/verify.py          # also writes the oracle a test replays
 cargo test --locked --workspace --all-features
 python3 -B scripts/export_licenses.py --check
+./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest   # Compose tests on Robolectric
 # Parity lanes
-python3 -B scripts/export_signin_artwork.py --check
 python3 -B parity/tools/export_signin_baseline.py --output parity/fixtures/signin --check
 bash parity/secure-text/check_host.sh --coverage
 python3 -I parity/datastore-serializer/verify.py
@@ -77,51 +81,46 @@ python3 -B scripts/check_coverage.py --run
 Android Clippy runs for the three ABIs with the NDK compilers (see the CI
 workflow).
 
-## Running
-
-Desktop execution needs working X11/Wayland and OpenGL/EGL; use
-`cargo run --locked --bin ehviewer` only with a suitable display. Headless
-tests consume upload batches without claiming actual rendering.
-
 ## Android debug APK
 
 ```sh
-python3 -B scripts/build_native.py --abi arm64-v8a --abi x86_64 --abi armeabi-v7a --jobs 2
+python3 -B scripts/build_apk.py --abi arm64-v8a --abi x86_64 --abi armeabi-v7a --jobs 2
 # Single-ABI iteration:
-python3 -B scripts/build_native.py --abi arm64-v8a
+python3 -B scripts/build_apk.py --abi arm64-v8a
 ```
 
-`android/` packages the framework DEX and resources, the thin loader, the JNI
-callback classes (cookie removal, image decoding, `WebView` page events, activity results, the biometric prompt), the download service class, the daily check worker class
-(`androidx.work`), the shortcuts activity and the TLS verifier component from
-`android/maven` (pinned by hash in `scripts/build_native.py`). The manifest
-requests `REQUEST_INSTALL_PACKAGES` and declares the `FileProvider` with
-authority `<application id>.fileprovider` over the cache directories
-(`res/xml/filepaths.xml`) that serves a downloaded update package to the
-installer. Gradle invokes
-Cargo through `scripts/build_native.py --compile-only`. Prefab GameActivity
-glue is disabled because android-activity owns its patched glue. Native library
-staging contains exactly the requested ABIs.
+The script runs `./gradlew :android:assembleDebug -PnativeAbis=...`: Gobley
+builds `libehviewer.so` for each requested ABI and generates the Kotlin
+bindings, and `android/` adds the manifest, resources, `MainActivity`, the
+JNI callback classes (cookie removal, image decoding, `WebView` page events,
+activity results, the biometric prompt), the download service class, the daily
+check worker class (`androidx.work`), the shortcuts activity and the TLS
+verifier component from `android/maven` (pinned by hash in
+`scripts/build_apk.py`). The manifest requests `REQUEST_INSTALL_PACKAGES` and
+declares the `FileProvider` with authority `<application id>.fileprovider`
+over the cache directories (`res/xml/filepaths.xml`) that serves a downloaded
+update package to the installer.
 
-The builder validates target features, GameActivity exports, ELF ABI headers,
-real DEX class definitions, Maven framework artifact hashes and class
-inventory, compile SDK stubs and narrowly named D8 support classes; unknown JVM
-origins are rejected. APK identity, SDK levels, merged permissions, 16-KiB ZIP
-alignment and signatures are checked before it writes
-`build/android/ehviewer-rust-bootstrap.apk`. Signing uses the local Gradle
-debug key; the APK verifies v1/v2.
+The script then validates the APK: the native libraries of exactly the
+requested ABIs (ELF headers, 16-KiB segment alignment, the JNI and UniFFI
+exports), real DEX class definitions, the Maven framework artifact hashes
+(`android/build/framework-artifacts.tsv`) and class inventory, compile SDK
+stubs and narrowly named D8 support classes; unknown JVM origins are
+rejected. APK identity, SDK levels, merged permissions, exported components,
+16-KiB ZIP alignment and signatures are checked before it writes
+`build/android/ehviewer-rust.apk`. Signing uses the local Gradle debug key; the
+APK verifies v1/v2.
 
 Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust`
 cannot upgrade the original application.
 
 ## Device gates not yet run
 
-Min SDK 23 and target SDK 37 are build settings, not device evidence. The
-bootstrap requires OpenGL ES 3. CJK fonts and IME, selection and autofill,
+Min SDK 23 and target SDK 37 are build settings, not device evidence. The first
+screen, the device-locale labels, CJK fonts and IME, selection and autofill,
 TalkBack, lifecycle, system bars, predictive Back, touch, rotation, restore,
 low memory and the screenshot comparison are unrun on a device. Credentials
-never go through the diagnostic text route; see
-[input gates](docs/ui-parity.md#android-input-gates).
+never go through logs; see [input gates](docs/ui-parity.md#android-input-gates).
 
 ## License
 

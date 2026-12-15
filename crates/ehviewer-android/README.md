@@ -6,9 +6,6 @@ Android platform adapters. The modules that call the platform are
 
 ## Modules
 
-- `ime`: `AndroidIme`, the SDK editor bridge on winit's `GameActivity` raw
-  text hook, driven by `ehviewer_text_input::ime::Session`. Implements
-  `ehviewer_ui::diagnostics::ImeProbe` for the diagnostic page only.
 - `environment`: `read` returns the application's files, cache and external
   files and cache directories (the external ones only while the storage is
   mounted), the primary shared storage directory and the application's cache
@@ -18,14 +15,15 @@ Android platform adapters. The modules that call the platform are
   API 23), API level, display size, heap and RAM sizes, low-RAM flag,
   file-system block size and default locale. `offset_seconds` is the offset
   of the platform default time zone at an instant, daylight saving included.
-- `runtime`: `install` stores the `Runtime` once at startup: the application
-  `Context` and its class loader as global references, and the main-thread
-  queue of the `AndroidApp`. `install_context` stores it from a `Context`
-  alone, for a process the job scheduler starts without an activity; `install`
-  then adds the queue, and a job that needs the main thread before that is
-  dropped and logged. `Runtime::with_env` runs a closure on any thread
-  attached to the JVM, `Runtime::load_class` loads an application class by
-  name; `Error` is a failed JNI call.
+- `runtime`: `install(env, activity)` stores the `Runtime` at startup: the
+  application `Context` and its class loader as global references, and the
+  activity as a global reference that `release(env, activity)` drops when that
+  activity is destroyed. `install_context` stores the runtime from a
+  `Context` alone, for a process the job scheduler starts without an activity.
+  `Runtime::with_env` runs a closure on any thread attached to the JVM,
+  `Runtime::load_class` loads an application class by name,
+  `run_on_main_thread` posts a job to the main looper's handler, and
+  `Error` is a failed JNI call.
 - `trust`: `initialize` hands the runtime to `rustls-platform-verifier`, so
   TLS chains are checked by the Android trust manager. It runs once, before the
   first connection; `apps/ehviewer` calls it at startup.
@@ -87,9 +85,9 @@ Android platform adapters. The modules that call the platform are
   over. `apply_shortcuts` takes the waiting shortcuts instead and passes the
   download command of each to a function, so a shortcut never reaches a screen. A `content` archive is read with the access its intent grants; no
   persistable grant is taken. On Android, `install` registers the native
-  `received(Intent)` of the Java classes `BootstrapActivity` and
+  `received(Intent)` of the Java classes `MainActivity` and
   `ShortcutsActivity`, queues the intent the main activity holds, and returns the
-  queue (`entries` returns it later). `BootstrapActivity` passes its launch
+  queue (`entries` returns it later). `MainActivity` passes its launch
   intent (not a restored activity's) and every new intent; `ShortcutsActivity`
   passes its intent and finishes, and starts the main activity with the same
   action when Rust has no queue yet. After every intent, and when the
@@ -251,7 +249,7 @@ and the `dataSync` foreground service type, the main activity's intent filters
 launcher and leanback entries), the shortcuts resource, the shortcuts activity,
 the per-app language list and the application attributes (backup rules, icons,
 banner, network security configuration, heap, right-to-left layout, back
-callback); the APK exports the worker's native method. `scripts/build_native.py`
+callback); the APK exports the worker's native method. `scripts/build_apk.py`
 checks the compiled manifest, the file provider and its paths, the shortcuts,
 the language list and the exported method. The strings and plurals of
 the notifications are application resources (`download_service.xml` per
@@ -262,8 +260,8 @@ language).
 `ehviewer-data`, `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`, `ehviewer-net`, `ehviewer-reader`,
 `ehviewer-signin`, `ehviewer-spider`, `ehviewer-storage`, `log`, `tokio` (`rt`, `sync`, `time`) and `url`
 on every target;
-on Android also `egui`, `winit` (vendored, `android-game-activity`),
-`ehviewer-http`, `ehviewer-text-input`, `ehviewer-ui`, `ehviewer-updater`, `jni` 0.22 and
+on Android also
+`ehviewer-http`, `ehviewer-updater`, `jni` 0.22 and
 `rustls-platform-verifier`.
 
 ## Gates

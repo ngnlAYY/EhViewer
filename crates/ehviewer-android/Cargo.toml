@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer-android"
-description = "Android platform adapter: GameActivity IME bridge, JNI access, TLS trust, WebView cookies, document storage, the platform image decoder and the entry points"
+description = "Android platform adapter: JNI access, TLS trust, WebView cookies, document storage, the platform image decoder and the entry points"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,11 +22,7 @@ tokio = { version = "1", default-features = false, features = ["rt", "sync", "ti
 url = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
-egui.workspace = true
-winit = { workspace = true, features = ["android-game-activity"] }
 ehviewer-http.workspace = true
-ehviewer-text-input.workspace = true
-ehviewer-ui.workspace = true
 ehviewer-updater.workspace = true
 jni.workspace = true
 rustls-platform-verifier.workspace = true

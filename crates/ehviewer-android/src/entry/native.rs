@@ -1,4 +1,4 @@
-//! The native methods of the Java `BootstrapActivity` and
+//! The native methods of the Java `MainActivity` and
 //! `ShortcutsActivity` classes.
 
 use std::sync::OnceLock;
@@ -13,7 +13,7 @@ use crate::runtime::{Error, Runtime};
 use crate::service;
 
 const MAIN_RECEIVED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.BootstrapActivity",
+    java_type = "moe.tarsin.ehviewer.rust.MainActivity",
     fn received(intent: android.content.Intent) -> boolean,
     fn = main_received,
 };
@@ -55,7 +55,7 @@ pub fn install(runtime: &'static Runtime) -> Result<&'static Entries, Error> {
 fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     for (name, method) in [
         (
-            jni_str!("moe.tarsin.ehviewer.rust.BootstrapActivity"),
+            jni_str!("moe.tarsin.ehviewer.rust.MainActivity"),
             MAIN_RECEIVED,
         ),
         (

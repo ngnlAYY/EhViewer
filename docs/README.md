@@ -16,3 +16,4 @@ Maintainer guide for the EhViewer Rust application.
   - [0002 full Rust application](adr/0002-full-rust-application.md)
   - [0003 repository is the Rust application](adr/0003-rust-application-repository.md)
   - [0004 typed screen APIs](adr/0004-typed-screen-apis.md)
+  - [0013 Compose Multiplatform UI](adr/0013-compose-multiplatform-ui.md)

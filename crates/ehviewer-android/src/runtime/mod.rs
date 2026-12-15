@@ -1,14 +1,15 @@
 //! The JVM and the application `Context`.
 
-use std::sync::OnceLock;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::{fmt, io};
 
 use jni::errors::Error as JniError;
 use jni::objects::{JClass, JClassLoader, JObject};
 use jni::refs::{Global, LoaderContext};
 use jni::strings::JNIStr;
-use jni::{Env, JavaVM, jni_sig, jni_str};
-use winit::platform::android::activity::AndroidApp;
+use jni::sys::jlong;
+use jni::{Env, JValue, JavaVM, NativeMethod, jni_sig, jni_str, native_method};
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
@@ -66,10 +67,10 @@ impl From<JniError> for Error {
 
 /// The process's JVM, the application `Context` and its class loader.
 ///
-/// Installed once at startup by [`install`]; every thread reaches the JVM
-/// through [`Runtime::with_env`].
+/// Installed once at startup by [`install_context`]; every thread reaches the
+/// JVM through [`Runtime::with_env`].
 pub struct Runtime {
-    app: OnceLock<AndroidApp>,
+    activity: Mutex<Option<Arc<Global<JObject<'static>>>>>,
     context: Global<JObject<'static>>,
     loader: Global<JClassLoader<'static>>,
 }
@@ -80,31 +81,51 @@ impl fmt::Debug for Runtime {
     }
 }
 
-/// Installs the runtime of `app` on the first call and returns it; later
-/// calls return the installed runtime. A runtime installed from a context
-/// gains the main-thread queue of `app`.
+/// Installs the runtime of `activity` on the first call and makes `activity`
+/// the main activity: later calls return the installed runtime and replace
+/// the activity.
 ///
-/// The context is the application's, which outlives the activity.
+/// The runtime's context is the application's, which outlives the activity.
 ///
 /// # Errors
 /// [`Error`] when the application context or its class loader cannot be
-/// read.
-pub fn install(app: &AndroidApp) -> Result<&'static Runtime, Error> {
-    let runtime = if let Some(runtime) = RUNTIME.get() {
-        runtime
-    } else {
-        let built = build(app)?;
-        RUNTIME.get_or_init(|| built)
-    };
-    // The first activity wins; a later call changes nothing.
-    let _ = runtime.app.set(app.clone());
+/// read, or the activity cannot be referenced.
+pub fn install(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<&'static Runtime, Error> {
+    let runtime = install_context(env, activity)?;
+    let reference = Arc::new(env.new_global_ref(activity)?);
+    *runtime
+        .activity
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(reference);
     Ok(runtime)
+}
+
+/// Releases `activity` when it is the main activity, so that a destroyed
+/// activity is not kept; the runtime has no main activity until [`install`]
+/// is called again.
+///
+/// # Errors
+/// [`Error`] when the two references cannot be compared.
+pub fn release(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<(), Error> {
+    let Some(runtime) = RUNTIME.get() else {
+        return Ok(());
+    };
+    let mut current = runtime
+        .activity
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(held) = current.as_ref()
+        && env.is_same_object(held.as_ref(), activity)?
+    {
+        *current = None;
+    }
+    Ok(())
 }
 
 /// Installs the runtime of `context` on the first call and returns it; later
 /// calls return the installed runtime. A process the scheduler starts for a
-/// background job has no activity: its runtime has no main-thread queue until
-/// [`install`] adds one.
+/// background job has no activity: its runtime has none until [`install`]
+/// adds one.
 ///
 /// # Errors
 /// [`Error`] when the application context or its class loader cannot be
@@ -118,7 +139,7 @@ pub fn install_context(
     }
     let (context, loader) = application_of(env, context)?;
     let built = Runtime {
-        app: OnceLock::new(),
+        activity: Mutex::new(None),
         context: env.new_global_ref(&context)?,
         loader: env.new_global_ref(&loader)?,
     };
@@ -129,35 +150,6 @@ pub fn install_context(
 #[must_use]
 pub fn installed() -> Option<&'static Runtime> {
     RUNTIME.get()
-}
-
-fn build(app: &AndroidApp) -> Result<Runtime, Error> {
-    let vm = JavaVM::singleton()?;
-    vm.attach_current_thread(|env| -> Result<Runtime, Error> {
-        let activity: jni::sys::jobject = app.activity_as_ptr().cast();
-        let (context, loader) = application_context(env, activity)?;
-        Ok(Runtime {
-            app: OnceLock::new(),
-            context: env.new_global_ref(&context)?,
-            loader: env.new_global_ref(&loader)?,
-        })
-    })
-}
-
-#[allow(
-    unsafe_code,
-    reason = "wraps the activity reference android-activity owns"
-)]
-fn application_context<'local>(
-    env: &mut Env<'local>,
-    activity: jni::sys::jobject,
-) -> Result<(JObject<'local>, JClassLoader<'local>), Error> {
-    // SAFETY: android-activity keeps this global reference to the Activity
-    // valid while its AndroidApp lives, and the caller holds one. The Cast
-    // does not own the reference, so it is never deleted, and it does not
-    // outlive this call.
-    let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
-    application_of(env, &activity)
 }
 
 /// The application context of `context` and its class loader.
@@ -202,29 +194,27 @@ impl Runtime {
         JavaVM::singleton()?.attach_current_thread(|env| call(env, &self.context))
     }
 
+    /// The main activity, if there is one.
+    fn activity(&self) -> Option<Arc<Global<JObject<'static>>>> {
+        self.activity
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// The intent the main activity holds: the one that started it, or the
     /// latest one it received. Null without an activity or when the activity
     /// has none.
     ///
     /// # Errors
     /// [`Error`] when the call fails.
-    #[allow(
-        unsafe_code,
-        reason = "wraps the activity reference android-activity owns"
-    )]
     pub fn activity_intent<'local>(&self, env: &mut Env<'local>) -> Result<JObject<'local>, Error> {
-        let Some(app) = self.app.get() else {
+        let Some(activity) = self.activity() else {
             return Ok(JObject::null());
         };
-        let activity: jni::sys::jobject = app.activity_as_ptr().cast();
-        // SAFETY: android-activity keeps this global reference to the Activity
-        // valid while its AndroidApp lives, and `self` holds one. The Cast
-        // does not own the reference, so it is never deleted, and it does not
-        // outlive this call.
-        let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
         Ok(env
             .call_method(
-                &*activity,
+                activity.as_ref(),
                 jni_str!("getIntent"),
                 jni_sig!(() -> android.content.Intent),
                 &[],
@@ -237,27 +227,16 @@ impl Runtime {
     /// activity.
     ///
     /// # Errors
-    /// The error `call` returns, or [`Error`] when the activity reference
-    /// cannot be wrapped.
-    #[allow(
-        unsafe_code,
-        reason = "wraps the activity reference android-activity owns"
-    )]
+    /// The error `call` returns.
     pub fn with_activity<T>(
         &self,
         env: &mut Env<'_>,
         call: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, Error>,
     ) -> Result<Option<T>, Error> {
-        let Some(app) = self.app.get() else {
+        let Some(activity) = self.activity() else {
             return Ok(None);
         };
-        let activity: jni::sys::jobject = app.activity_as_ptr().cast();
-        // SAFETY: android-activity keeps this global reference to the Activity
-        // valid while its AndroidApp lives, and `self` holds one. The Cast
-        // does not own the reference, so it is never deleted, and it does not
-        // outlive this call.
-        let activity = unsafe { env.as_cast_raw::<JObject<'_>>(&activity)? };
-        call(env, &activity).map(Some)
+        call(env, activity.as_ref()).map(Some)
     }
 
     /// The class loader of the application's classes.
@@ -279,12 +258,122 @@ impl Runtime {
         Ok(LoaderContext::Loader(&self.loader).load_class(env, name, true)?)
     }
 
-    /// Queues `job` on the Java main thread, which has a `Looper`. Without an
-    /// activity there is no queue: the job is dropped and the drop is logged.
+    /// Queues `job` on the Java main thread, which has a `Looper`. A job
+    /// that cannot be queued is dropped and the drop is logged.
     pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) {
-        match self.app.get() {
-            Some(app) => app.run_on_java_main_thread(Box::new(job)),
-            None => log::error!("no main thread queue before the activity starts"),
+        let token = jobs::store(Box::new(job));
+        if let Err(error) = self.with_env(|env, _| self.post(env, token)) {
+            log::error!("main thread queue: {error}");
+            drop(jobs::take(token));
         }
+    }
+
+    /// Posts the Java `MainThreadJob` of `token` to the main `Looper`.
+    fn post(&self, env: &mut Env<'_>, token: jlong) -> Result<(), Error> {
+        let class = self.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.MainThreadJob"))?;
+        jobs::register(env, &class)?;
+        let job = env.new_object(
+            &class,
+            jni_sig!((token: jlong) -> void),
+            &[JValue::Long(token)],
+        )?;
+        let looper = env
+            .call_static_method(
+                jni_str!("android/os/Looper"),
+                jni_str!("getMainLooper"),
+                jni_sig!(() -> android.os.Looper),
+                &[],
+            )?
+            .l()?;
+        let handler_class = env.find_class(jni_str!("android/os/Handler"))?;
+        let handler = env.new_object(
+            &handler_class,
+            jni_sig!((looper: android.os.Looper) -> void),
+            &[JValue::Object(&looper)],
+        )?;
+        let posted = env
+            .call_method(
+                &handler,
+                jni_str!("post"),
+                jni_sig!((job: java.lang.Runnable) -> boolean),
+                &[JValue::Object(&job)],
+            )?
+            .z()?;
+        if posted {
+            Ok(())
+        } else {
+            Err(Error(JniError::JavaException))
+        }
+    }
+}
+
+/// The jobs queued for the main thread, by the token their Java `Runnable`
+/// carries.
+mod jobs {
+    use super::{
+        BTreeMap, Env, Error, JClass, Mutex, NativeMethod, OnceLock, PoisonError, jlong,
+        native_method,
+    };
+
+    type Job = Box<dyn FnOnce() + Send>;
+
+    const RUN: NativeMethod<'static> = native_method! {
+        java_type = "moe.tarsin.ehviewer.rust.MainThreadJob",
+        static fn run(token: jlong),
+    };
+
+    struct Queue {
+        next: jlong,
+        pending: BTreeMap<jlong, Job>,
+    }
+
+    static QUEUE: Mutex<Queue> = Mutex::new(Queue {
+        next: 1,
+        pending: BTreeMap::new(),
+    });
+    static REGISTERED: OnceLock<()> = OnceLock::new();
+
+    /// Keeps `job` and returns its token.
+    pub(super) fn store(job: Job) -> jlong {
+        let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+        let token = queue.next;
+        queue.next += 1;
+        queue.pending.insert(token, job);
+        token
+    }
+
+    /// Takes the job of `token` out of the queue.
+    pub(super) fn take(token: jlong) -> Option<Job> {
+        QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pending
+            .remove(&token)
+    }
+
+    /// Registers the native method of `MainThreadJob` once.
+    #[allow(unsafe_code, reason = "registers a native method with the JVM")]
+    pub(super) fn register(env: &mut Env<'_>, class: &JClass<'_>) -> Result<(), Error> {
+        if REGISTERED.get().is_some() {
+            return Ok(());
+        }
+        // SAFETY: RUN comes from native_method!, which checks the Rust
+        // function against the static `(J)V` signature of `run` declared in
+        // MainThreadJob.
+        unsafe { env.register_native_methods(class, &[RUN])? };
+        let _ = REGISTERED.set(());
+        Ok(())
+    }
+
+    #[allow(clippy::unnecessary_wraps, reason = "native_method! requires a Result")]
+    fn run<'local>(
+        _env: &mut Env<'local>,
+        _class: JClass<'local>,
+        token: jlong,
+    ) -> Result<(), Error> {
+        if let Some(job) = take(token) {
+            job();
+        }
+        Ok(())
     }
 }

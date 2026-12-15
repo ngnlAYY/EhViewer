@@ -61,7 +61,7 @@ fn run<'local>(
     _class: JClass<'local>,
     context: JObject<'local>,
 ) -> Result<bool, Error> {
-    crate::bootstrap::init_logging();
+    crate::entry::init_logging();
     let runtime = runtime::install_context(env, &context)?;
     trust::initialize(runtime)?;
     // The worker thread has no executor; the check runs to completion on it.

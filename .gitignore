@@ -2,12 +2,12 @@
 /build/
 /target/
 /parity/*/build/
-# Android packaging project: Gradle state and SDK-local configuration.
-/android/.gradle/
-/android/.kotlin/
+# Gradle state, module outputs and SDK-local configuration.
+/.gradle/
+/.kotlin/
 /android/build/
+/shared/build/
 /local.properties
-/android/local.properties
 # Host test scratch roots created under each crate manifest directory.
 /crates/*/fixtures/
 /crates/*/kernel-fixtures/

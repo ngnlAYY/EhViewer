@@ -1,9 +1,10 @@
 # Roadmap
 
-The target is a complete Rust application, UI included
-([ADR 0002](adr/0002-full-rust-application.md)). Its UI matches the original
-EhViewer Android application pixel for pixel; the contract and the source
-inventory are in [ui-parity.md](ui-parity.md). The original is the read-only
+The target is a complete application: a Rust core under a Compose
+Multiplatform UI ([ADR 0013](adr/0013-compose-multiplatform-ui.md)), Android
+first, then iOS. The UI matches the original EhViewer Android application
+pixel for pixel; the contract and the source inventory are in
+[ui-parity.md](ui-parity.md). The original is the read-only
 reference at commit `11c2e80c3` (`parity/tools/original.py`).
 
 ## Current workspace
@@ -22,15 +23,15 @@ One workspace ([architecture](architecture.md)) holds:
 - State: `ehviewer-database`, `ehviewer-storage` and `ehviewer-preferences`
   (Room schemas, SQLite access, DataStore files).
 - Interface pieces: `ehviewer-signin` (sign-in reducer, layout and the
-  `WebView` sign-in page's rules),
-  `ehviewer-text-input` (IME transport and secure-text policy),
-  `ehviewer-theme` (Material 3 colors, dynamic and wallpaper color schemes,
-  typography, shapes and motion) and `ehviewer-ui` (the diagnostic page and
-  the sign-in artwork).
+  `WebView` sign-in page's rules), `ehviewer-text-input` (secure-text policy)
+  and `ehviewer-theme` (Material 3 colors, dynamic and wallpaper color schemes,
+  typography, shapes and motion). The Compose UI takes its theme from Compose, so
+  `ehviewer-theme` has no user until the theme step (C2) decides whether to
+  remove it.
 - `ehviewer-screens`: the screen models, the stateful layer between the
-  screen decisions of `ehviewer-domain` and a renderer: the back stack over the
-  shell, each screen's work and its platform answers, independent of any UI
-  toolkit.
+  screen decisions of `ehviewer-domain` and the Compose UI: the back stack
+  over the shell, each screen's work and its platform answers, independent of any
+  UI toolkit.
 - `ehviewer-effects`: the platform effects the screens request (copy, share,
   open a URL or a settings screen, pickers, permissions, authentication, the
   window and the language) as a typed port with its events, the rules the
@@ -47,12 +48,17 @@ One workspace ([architecture](architecture.md)) holds:
   services per process (the activity, the download service and the daily check
   worker share it), restores the session, refreshes the tag dictionary,
   prepares the download list, cleans its directories and schedules the daily
-  check; the UI is the egui/`GameActivity` bootstrap, which shows a diagnostic
-  page, the sign-in artwork and whether the services started. No product screen
-  uses them yet.
-- `android/` packages the debug APK: the loader, the callback classes, the
-  download service, the daily check worker, the shortcuts activity and the
-  manifest.
+  check. Its `ffi` module is the UniFFI surface the Compose UI binds: the
+  shell's snapshot (the drawer's destinations with their labels in the device's
+  locale, the selection and whether the services started), the selection and
+  the locale as inputs, and a change callback. No product screen uses the
+  services yet.
+- `shared/` is the Kotlin Multiplatform library (the Compose shell screen, the
+  theme, the generated bindings) and `android/` the Android application: the
+  manifest, resources, `MainActivity`, the download service, the daily check
+  worker, the shortcuts activity and the `WebView` and effects result classes.
+  Gradle builds the debug APK for the requested ABIs and
+  `scripts/build_apk.py` checks it.
 
 Every adapter is tested on the host against fakes, temporary directories and
 loopback servers. No adapter has run on a device: the device runs are open
@@ -62,9 +68,11 @@ loopback servers. No adapter has run on a device: the device runs are open
 
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| N1 | Application shell: navigation, Material 3 components, insets, back handling | `ui/MainActivity.kt`, `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
-| N2 | Platform adapters: files and SAF, HTTP transport, cookies and WebView sign-in, notifications, background work | `EhEngine.kt`, `EhCookieStore`, `DownloadService` | Offline tests; device runs with fresh permission |
-| N3+ | Screens, one per step, in order: sign-in, lists, gallery detail, reader, downloads, favorites, history, settings | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original; owners at 95% |
+| C0 | Compose skeleton: the Gradle build, the UniFFI surface of the shell, `MainActivity`, the first screen over real Rust data, the APK checks | `ui/MainActivity.kt` | Gradle APK built and checked; Robolectric test of the first screen |
+| C1 | The FFI surface of the navigator and of every screen model: snapshots per change, inputs as calls, change callbacks | `ehviewer-screens` models | Host tests of each surface; the generated Kotlin builds |
+| C2 | The Compose theme and shared components: the seed and wallpaper schemes, dynamic color, motion, the drawer, insets, back handling; the decision on `ehviewer-theme` | `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
+| C3.. | One Compose screen per step, in the order of the screen models: sign-in, gallery list, gallery detail, reader, downloads, favorites, history, settings, then the application root | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original |
+| iOS | The Kotlin/Native build on macOS and the iOS platform adapter for the services | none | An iOS build of the shared UI; offline adapter tests; device runs with fresh permission |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |
 
 ### N2 status
@@ -77,11 +85,11 @@ loopback servers. No adapter has run on a device: the device runs are open
 | Notifications | Done: the download service's notifications and the daily check's notice |
 | Background work | Done: the foreground download service and the daily check job |
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
-| WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for N1 and N3+ |
+| WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for the Compose steps |
 | Device runs | Open: every adapter above; a run needs fresh permission |
-| Screen wiring | Open: the notification permission request, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for N1 and N3+. Done: the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
+| Screen wiring | Open: the notification permission request, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for the Compose steps. Done: the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
 
-### Screen models status (N3+)
+### Screen models status
 
 `ehviewer-screens` holds the screen models. A slice ends by registering its
 screen in the navigator's factory.
@@ -96,7 +104,7 @@ screen in the navigator's factory.
 | Gallery detail: comments screen (load, show all, votes, post and edit, the preview on the body), the favorite toggle, removing a download, the page of a link, deleting the document of a failed export | Done |
 | Gallery detail: torrent list (magnet link), archive list with funds and the archive request | Done |
 | Reader: opening a gallery or an archive, the password dialog, page states, slider and viewer sync, tap zones and keys, settings with their window effects, page actions, the reading progress on leaving | Done |
-| Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the renderer's label drag and the default group's name, which the renderer gives as its catalog text (`default_download_label_name`) because the language of the text is the platform's |
+| Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the label drag and the default group's name, which the Compose UI gives as its catalog text (`default_download_label_name`) because the language of the text is the platform's |
 | Favorites: category sheet, local and cloud paging, search, action buttons, selection, download, delete and move batches with their dialogs, saved query | Done |
 | History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done |
 | Gallery action sheet of a long press (gallery list and history): read, download with the notification permission and label choice, favorite with slot and note, remove and move the download | Done; open: the reader opening a gallery from its cached page only (the sheet reads the page first) |
@@ -113,8 +121,8 @@ that shows or applies it is not built yet.
 | --- | --- | --- |
 | Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
 | Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
-| Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen and renderer: screens and renderers map their typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
-| Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The renderer's settings widgets |
+| Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen: the Compose UI maps the screens' typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
+| Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The Compose settings widgets |
 | Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |
 
 ## Rules

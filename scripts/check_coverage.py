@@ -20,9 +20,8 @@ REPORT = ROOT / "build/coverage/coverage.json"
 MINIMUM = 95
 EXEMPT = {
     "apps/ehviewer/src/daily_check_worker/mod.rs": "the native method of the DailyCheckWorker class over JNI, device only",
-    "apps/ehviewer/src/bootstrap/android.rs": "the GameActivity entry and the logcat logger, device only",
-    "apps/ehviewer/src/bootstrap/mod.rs": "starts eframe and the platform event loop",
-    "apps/ehviewer/src/main.rs": "desktop process entry point",
+    "apps/ehviewer/src/entry/mod.rs": "the native methods of the NativeHost class over JNI and the logcat logger, device only",
+    "apps/ehviewer/src/ffi/launch.rs": "starts the process's services with the Android platform, device only",
     "apps/ehviewer/src/services/android.rs": "the Android platform over JNI, device only",
     "crates/ehviewer-android/src/daily/notifier.rs": "HtmlCompat, NotificationCompat and PendingIntentCompat calls, device only",
     "crates/ehviewer-android/src/daily/work.rs": "WorkManager and time zone calls, device only",
@@ -43,16 +42,15 @@ EXEMPT = {
     "crates/ehviewer-android/src/effects/provider.rs": "FileProvider.getUriForFile calls, device only",
     "crates/ehviewer-android/src/effects/pickers.rs": "activity result registry and permission calls, device only",
     "crates/ehviewer-android/src/effects/window.rs": "window flag, orientation, brightness and insets controller calls, device only",
-    "crates/ehviewer-android/src/entry/native.rs": "native methods of the BootstrapActivity and ShortcutsActivity classes, device only",
+    "crates/ehviewer-android/src/entry/native.rs": "native methods of the MainActivity and ShortcutsActivity classes, device only",
     "crates/ehviewer-android/src/entry/read.rs": "android.content.Intent reads, device only",
     "crates/ehviewer-android/src/environment/device.rs": "package manager and Build class reads through JNI, device only",
     "crates/ehviewer-android/src/environment/mod.rs": "application directories and device facts through JNI, device only",
     "crates/ehviewer-android/src/environment/zone.rs": "TimeZone.getDefault offset read through JNI, device only",
-    "crates/ehviewer-android/src/ime/mod.rs": "Android input method calls, device only",
     "crates/ehviewer-android/src/saf/mod.rs": "content resolver and DocumentsContract entry points, device only",
     "crates/ehviewer-android/src/saf/permissions.rs": "persisted URI permission calls, device only",
     "crates/ehviewer-android/src/saf/store.rs": "DocumentsContract and ContentResolver calls, device only",
-    "crates/ehviewer-android/src/runtime/mod.rs": "JNI access to the JVM and the Context, device only",
+    "crates/ehviewer-android/src/runtime/mod.rs": "JNI access to the JVM, the Context and the main thread queue, device only",
     "crates/ehviewer-android/src/service/builder.rs": "NotificationCompat.Builder and PendingIntent calls, device only",
     "crates/ehviewer-android/src/service/native.rs": "native methods of the DownloadService class, device only",
     "crates/ehviewer-android/src/service/resources.rs": "string and plural resource reads, device only",
@@ -61,7 +59,6 @@ EXEMPT = {
     "crates/ehviewer-android/src/webview/native.rs": "native methods of the WebPageClient and WebPageProgress classes, device only",
     "crates/ehviewer-android/src/webview/surface.rs": "the main-thread queue over the WebView calls and the cookie store adapter, device only",
     "crates/ehviewer-android/src/trust/mod.rs": "platform verifier initialization, device only",
-    "crates/ehviewer-ui/src/diagnostics/mod.rs": "egui drawing of the diagnostics page",
 }
 FUNCTION = re.compile(
     r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:unsafe\s+)?(?:extern\s+"C"\s+)?fn\s',

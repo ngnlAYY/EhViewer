@@ -1,31 +1,30 @@
-# ADR 0002: The application is written in Rust, UI included
+# ADR 0002: The application's behaviour is Rust
 
 - Status: Accepted
 
 ## Context
 
-EhViewer is an Android gallery client. The project owner chose a pure Rust
-application: UI, navigation, state, networking, persistence, settings,
-downloads, background work, codecs and archives.
+EhViewer is an Android gallery client. The project owner chose Rust for the
+whole application behind the UI: navigation, screen state, networking,
+persistence, settings, downloads, background work, codecs and archives. The
+UI is Compose Multiplatform over this core
+([ADR 0013](0013-compose-multiplatform-ui.md)).
 
 ## Decision
 
-- Project-owned application code is Rust. Android services, framework classes,
-  the SDK and NDK, and third-party libraries are platform dependencies; the
-  only JVM code in the repository is the loader and framework packaging under
-  `android/`. No application logic lives there.
+- Project-owned behaviour is Rust. The Kotlin and Java code under `shared/`
+  and `android/` is the UI and thin platform glue; Android services,
+  framework classes, the SDK and NDK, and third-party libraries are platform
+  dependencies.
 - Rules have one owner crate. In-process callers use typed Rust APIs: state
   structs, action enums, view and effect types.
-- The UI is the egui/`GameActivity` bootstrap for now. The final toolkit is
-  decided later, after a device gate for CJK fonts and IME, clipboard and
+- The UI matches the original EhViewer Android application pixel for pixel.
+  The contract is [ui-parity.md](../ui-parity.md).
+- A screen is accepted on a device gate for CJK fonts and IME, clipboard and
   selection, TalkBack, safe areas, touch, rotation, suspension and memory
   pressure. Compiling or showing a window is not that evidence.
-- The UI matches the original EhViewer Android application pixel for pixel;
-  stock egui controls are not accepted as Material 3 equivalents. The contract
-  is [ui-parity.md](../ui-parity.md).
-- The bootstrap has its own application ID, no access to the original
-  application's data, no network or storage permissions and a disposable
-  debug key.
+- The debug build has its own application ID, no access to the original
+  application's data and a disposable debug key.
 - No unimplemented function reports success. Data upgrades need copied
   fixtures, transactional migration and recovery tests; live data is never used
   for experiments.

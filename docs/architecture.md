@@ -2,8 +2,32 @@
 
 The repository is one Cargo workspace: the EhViewer Rust application
 ([ADR 0002](adr/0002-full-rust-application.md),
-[ADR 0003](adr/0003-rust-application-repository.md)). The UI is the
-egui/`GameActivity` bootstrap; the final toolkit is decided later.
+[ADR 0003](adr/0003-rust-application-repository.md)) under a Compose
+Multiplatform UI ([ADR 0013](adr/0013-compose-multiplatform-ui.md)).
+
+## The UI layer
+
+```text
+android/ (application module) --> shared/ (Compose UI, generated bindings) --> libehviewer.so
+```
+
+The UI is Compose Multiplatform (Kotlin) with Material 3, built by the Gradle
+project at the repository root. `shared` is the Kotlin Multiplatform library: the
+Compose screens in `commonMain` and the Kotlin bindings that Gobley generates
+from the Rust library with UniFFI. `android` is the Android application: the
+manifest and resources, `MainActivity`, and the Java platform classes whose
+natives Rust registers (the download service, the daily check worker, the
+`WebView` clients, the effects' results, the shortcuts activity). The iOS targets
+are declared in `shared`; they build on macOS only.
+
+Kotlin renders view data and sends inputs; it holds no business logic. The
+boundary to Rust is the `ffi` module of `apps/ehviewer`: a typed snapshot per
+change, inputs as calls and a callback interface that says a snapshot changed.
+`libehviewer.so` is the one native library of the process; it holds the
+services, the JNI natives and the UniFFI surface. Today the surface is the
+shell: it starts the services and gives the drawer's destinations with their
+labels from `ehviewer-i18n` in the device's locale. The surface of the
+navigator and of every screen model follows in the [roadmap](roadmap.md).
 
 ## Layout
 
@@ -11,10 +35,12 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 .
 ├── Cargo.toml            virtual workspace: members, dependency pins, lints, profiles, patches
 ├── Cargo.lock            the one lock (--locked)
-├── apps/ehviewer/        composition root; library ehviewer -> libehviewer.so, desktop binary
+├── apps/ehviewer/        composition root; library ehviewer -> libehviewer.so, the UniFFI surface
 ├── crates/               libraries, one bounded responsibility each
-├── android/              packaging of the debug bootstrap APK
-├── vendor/               patched winit, zip, lzma-rust2, image-webp
+├── build.gradle.kts, settings.gradle.kts, gradle/, gradlew   the Gradle build
+├── shared/               Kotlin Multiplatform library: Compose UI and generated bindings
+├── android/              Android application module: manifest, resources, activity, platform classes
+├── vendor/               patched zip, lzma-rust2, image-webp
 ├── test_data/            offline fixtures several crates share
 ├── parity/               evidence lanes bound to the original application
 ├── scripts/              gates and tools
@@ -26,14 +52,13 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
-| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects, screens |
-| [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
-| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
+| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, the `ffi` surface of the UI, Android entry, adapter injection | android, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects, screens |
+| [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: JNI access and the main-thread queue, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-i18n](../crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
 | [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
-| [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
+| [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | Secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
 | [ehviewer-storage](../crates/ehviewer-storage/README.md) | Bundled SQLite access to Room databases | database, domain |
@@ -55,22 +80,17 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 ## Dependency direction
 
 ```text
-apps/ehviewer --> ehviewer-android --> ehviewer-ui
-      |                 +------------> ehviewer-text-input
-      |                 +------------> ehviewer-signin
+apps/ehviewer --> ehviewer-android --> ehviewer-signin
       |                 +------------> ehviewer-http
       |                 +------------> ehviewer-data
       |                 +------------> ehviewer-download
       |                 +------------> ehviewer-effects
       |                 +------------> ehviewer-reader
       |                 +------------> ehviewer-updater
-      +--> ehviewer-ui
-      +--> ehviewer-text-input
       +--> ehviewer-http, -engine, -data, -spider, -download, -reader,
            -thumbnail, -updater, -storage, -preferences, -database, -net,
            -effects, -screens
 ehviewer-storage --> ehviewer-database, ehviewer-domain
-ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-signin --> ehviewer-net, ehviewer-domain
 ehviewer-http --> ehviewer-net
 ehviewer-engine --> ehviewer-http, ehviewer-net, ehviewer-i18n, ehviewer-domain
@@ -87,10 +107,9 @@ ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-reader, ehviewer-s
 ```
 
 - Logic crates depend on no UI toolkit or platform API.
-- `ehviewer-ui` defines ports and never depends on a platform crate; platform
-  crates implement ports and only the application composes them.
-- Only `apps/ehviewer` depends on eframe, the `GameActivity` backend, the
-  AccessKit Android adapter and logging. No crate depends on an application.
+- Platform crates implement ports and only the application composes them.
+- Only `apps/ehviewer` depends on UniFFI and on logging. No crate depends on
+  an application.
 - Each rule has one owner crate. Callers use its typed API
   ([ADR 0004](adr/0004-typed-screen-apis.md)).
 - Shared dependency versions are pinned once in `[workspace.dependencies]`.
@@ -103,9 +122,8 @@ platform or storage crate, and wiring only in `apps/ehviewer`.
 `apps/ehviewer/src/services` is the one place that builds the application's
 services (see its [README](../apps/ehviewer/README.md)). `Services::start` runs
 once per process, before any screen, and returns one `Services` value; the
-process-wide holder (`process()`) hands the same `Services` to the activity
-bootstrap, the download service and the daily check worker, whichever starts
-the process, and the egui bootstrap only reports whether it started. Everything
+process-wide holder (`process()`) hands the same `Services` to the shell's `ffi` surface, the download service and the daily check worker, whichever starts
+the process. Everything
 platform-specific enters through the `Host` port: the application directories,
 the cookie store (the `WebView` jar on Android, an in-memory jar on the host) and
 the download location (a document tree or path on Android, a directory on the

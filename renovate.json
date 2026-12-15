@@ -19,7 +19,8 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "android/build.gradle.kts"
+        "android/build.gradle.kts",
+        "shared/build.gradle.kts"
       ],
       "matchStrings": [
         "ndkVersion = \"(?<currentValue>[^\"]+)\""

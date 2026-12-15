@@ -12,9 +12,10 @@ one place for its documentation.
 - The repository root is one Cargo workspace. Members are `apps/*` and
   `crates/*`; patched upstream crates live in `vendor/`.
 - `apps/ehviewer` is the composition root: the library `ehviewer`
-  (`libehviewer.so`) and a desktop binary.
-- `android/` packages the debug bootstrap APK (application ID
-  `moe.tarsin.ehviewer.rust`), so it cannot replace the original
+  (`libehviewer.so`, and a static library for iOS).
+- `android/` is the Android application module of the Gradle build at the root
+  ([ADR 0013](0013-compose-multiplatform-ui.md)); its debug APK has the
+  application ID `moe.tarsin.ehviewer.rust`, so it cannot replace the original
   application.
 - The original Android application is a read-only reference. Commit
   `11c2e80c3` carries it; the `parity/` lanes read its sources, resources

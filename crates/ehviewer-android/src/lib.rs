@@ -43,8 +43,6 @@ pub mod entry;
 pub mod environment;
 pub mod images;
 #[cfg(target_os = "android")]
-mod ime;
-#[cfg(target_os = "android")]
 pub mod install;
 pub mod location;
 pub mod provider;
@@ -57,6 +55,3 @@ pub mod service;
 #[cfg(target_os = "android")]
 pub mod trust;
 pub mod webview;
-
-#[cfg(target_os = "android")]
-pub use ime::AndroidIme;

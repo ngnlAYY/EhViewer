@@ -1,6 +1,5 @@
-//! Pure text-input policy: IME session transport and secure-text metadata.
+//! Pure text-input policy: secure-text metadata.
 //!
-//! std-only. Android SDK effects live in `ehviewer-android`.
+//! std-only.
 
-pub mod ime;
 pub mod secure_text;

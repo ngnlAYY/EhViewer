@@ -1376,3 +1376,34 @@ One entry per commit, newest last.
   runs, with these device checks: sharing and copying a page through the file
   provider, opening a downloaded archive from a document-tree download
   location, and the border-cropping switch on a page being read.
+- C0 Compose skeleton: the UI is Compose Multiplatform over the Rust core ([ADR
+  0013](adr/0013-compose-multiplatform-ui.md)). One Gradle build at the root
+  holds `shared/` (the Kotlin Multiplatform library with the Compose shell
+  screen, the Material 3 theme with dynamic color, and the UniFFI bindings that
+  Gobley 0.3.7 generates and builds for the Android ABIs, with the `iosArm64`
+  and `iosSimulatorArm64` targets declared) and `android/` (the application
+  module, application ID `moe.tarsin.ehviewer.rust`, `MainActivity` over
+  `NativeHost.install`). `apps/ehviewer` is the UniFFI library: its `ffi`
+  module has `Shell` (start, snapshot, select, set_locales), `ShellSnapshot`,
+  `Phase`, `DrawerEntry`, `DrawerDestination` and the `ShellListener` change
+  callback; the drawer labels come from `ehviewer-i18n` in the device locale.
+  Gobley works with Kotlin 2.4.0 and AGP 9.2.1 only through the three
+  deprecated AGP switches of `gradle.properties` (ADR 0013). Removed:
+  `ehviewer-ui`, `vendor/winit`, the `ehviewer-text-input` IME bridge, the egui
+  bootstrap, the desktop binary, `scripts/build_native.py` and the artwork
+  export; `scripts/build_apk.py` runs Gradle and ports the APK checks to its
+  output (exact native libraries per ABI, 16-KiB alignment, JNI and UniFFI
+  exports, DEX class origins, exported components, manifest, signature).
+  `ehviewer-theme` has no user and stays. At the merge
+  `apps/ehviewer/licenses.tsv` was written again for the dependencies of the
+  build (no eframe, with UniFFI), and ADR 0002 states the decisions that hold.
+  The first gate run after the merge failed `apps/ehviewer/tests/crash.rs`: its
+  two tests raced on the process's logger and panic hook, and they now take
+  turns. Run twice in the main tree: every gate and lane of the README
+  "Checks", 2975 tests; coverage 534/534 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: the first screen and its dynamic color, the
+  drawer labels in the device locale and after a locale change, the start of
+  the services through `NativeHost.install`, the activity intents and shortcuts
+  delivered once per process, the download service, the daily check worker, the
+  effects' main-thread jobs, rotation and restore.

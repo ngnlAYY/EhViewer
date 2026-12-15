@@ -1,6 +1,6 @@
 [package]
 name = "ehviewer"
-description = "The EhViewer application: application services, Android entry point and desktop diagnostics"
+description = "The EhViewer application: application services, Android entry point and the UniFFI surface the Compose UI binds"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
@@ -9,16 +9,10 @@ license.workspace = true
 publish.workspace = true
 
 [lib]
-crate-type = ["cdylib", "rlib"]
-
-[[bin]]
-name = "ehviewer"
-path = "src/main.rs"
-doc = false
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }
 ehviewer-data.workspace = true
 ehviewer-database.workspace = true
 ehviewer-domain.workspace = true
@@ -34,26 +28,18 @@ ehviewer-screens.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 ehviewer-thumbnail.workspace = true
-ehviewer-ui.workspace = true
 ehviewer-updater.workspace = true
 log.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+uniffi.workspace = true
 url = "2.5"
 zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-eframe = { workspace = true, features = ["android-game-activity"] }
-winit = { workspace = true, features = ["android-game-activity"] }
-# Without this feature the Android AccessKit backend compiles as a no-op.
-accesskit_winit = { workspace = true, features = ["accesskit_android"] }
 android_logger.workspace = true
 ehviewer-android.workspace = true
-ehviewer-text-input.workspace = true
 jni.workspace = true
 tokio = { version = "1", default-features = false, features = ["rt"] }
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
-eframe = { workspace = true, features = ["x11", "wayland"] }
 
 [dev-dependencies]
 tempfile = "3"
