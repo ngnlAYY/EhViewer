@@ -223,3 +223,41 @@ async fn the_image_search_picks_an_image_and_opens_its_list() {
         Target::GalleryList(list) if list.image_hash.as_deref() == Some("0123abcd")
     ));
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_detail_and_progress_destinations_have_their_models() {
+    use crate::gallery_detail::GalleryDetailModel;
+    use crate::progress::ProgressModel;
+
+    let host = Host::new();
+    let _fetch = host.details.fetches.expect();
+    let _token = host.details.tokens.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(
+        Target::GalleryDetail {
+            gid: 5,
+            token: "token5".to_owned(),
+        },
+        false,
+    );
+    navigator.navigate(
+        Target::Progress {
+            gid: 5,
+            page_token: "pagetoken".to_owned(),
+            page_index: 2,
+        },
+        false,
+    );
+    let stack = navigator.view().stack;
+    assert!(navigator.model::<GalleryDetailModel>(stack[1].id).is_some());
+    assert!(navigator.model::<ProgressModel>(stack[2].id).is_some());
+    let saved = navigator.save();
+    assert!(matches!(
+        saved.entries[1].saved,
+        Some(crate::navigator::Saved::GalleryDetail(_))
+    ));
+    assert!(matches!(
+        saved.entries[2].saved,
+        Some(crate::navigator::Saved::Progress(_))
+    ));
+}

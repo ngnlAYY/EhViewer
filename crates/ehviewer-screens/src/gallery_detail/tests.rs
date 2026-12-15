@@ -1,0 +1,432 @@
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
+use ehviewer_domain::download::DownloadState;
+use ehviewer_effects::event::{Event, Ticket};
+use ehviewer_effects::request::{Request as Platform, Uri};
+
+use super::{Body, Detail, Dialog, GalleryDetailModel, Notice, ReaderRequest};
+use crate::env::Details as _;
+use crate::env::{Download, Failure, FavoriteChange, Fetched};
+use crate::navigator::{Answer, Command, Context, EntryId, Model, Saved};
+use crate::testing::{Host, detail_page, gallery, previews, settle};
+use crate::view::Changes;
+
+pub(super) fn context(host: &Arc<Host>) -> Context {
+    Context {
+        id: EntryId::new(1),
+        env: host.clone(),
+        changes: Changes::new(),
+    }
+}
+
+pub(super) fn model(host: &Arc<Host>) -> GalleryDetailModel {
+    GalleryDetailModel::new(&context(host), 5, "token5", None)
+}
+
+pub(super) async fn pumped(model: &mut GalleryDetailModel) -> Vec<Command> {
+    settle().await;
+    model.pump()
+}
+
+pub(super) fn fetched() -> Fetched {
+    Fetched {
+        page: detail_page(5, previews(0, 4), 10),
+        notice: None,
+    }
+}
+
+/// A screen whose page loaded.
+pub(super) async fn loaded(host: &Arc<Host>) -> GalleryDetailModel {
+    let answer = host.details.fetches.expect();
+    let mut model = model(host);
+    answer.send(Ok(fetched())).unwrap();
+    pumped(&mut model).await;
+    model
+}
+
+fn content(model: &GalleryDetailModel) -> super::Content {
+    match model.view().body {
+        Body::Content(content) => *content,
+        other => panic!("no content: {other:?}"),
+    }
+}
+
+fn picked(uri: Option<&str>) -> Answer {
+    Answer::Event(Event::Picked {
+        ticket: Ticket::new(0),
+        uri: uri.map(Uri::new),
+    })
+}
+
+fn offline() -> Failure {
+    Failure::new("offline")
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_loads_is_cached_and_recorded() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    assert_eq!(model.view().body, Body::Loading);
+
+    answer
+        .send(Ok(Fetched {
+            notice: Some("an event".to_owned()),
+            ..fetched()
+        }))
+        .unwrap();
+    pumped(&mut model).await;
+
+    let content = content(&model);
+    assert!(matches!(content.detail, Detail::Loaded(_)));
+    assert_eq!(content.gallery.gallery_id, 5);
+    assert_eq!(content.cover.memory_key.as_deref(), Some("key5"));
+    assert!(host.details.cached(5).is_some());
+    assert_eq!(*host.details.history.lock().unwrap(), [5]);
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Event("an event".to_owned()))
+    );
+    model.dismiss_notice();
+    assert_eq!(model.view().notice, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cached_page_shows_at_once_without_a_request() {
+    let host = Host::new();
+    host.details.cache.lock().unwrap().insert(5, fetched().page);
+    let model = model(&host);
+    assert!(matches!(content(&model).detail, Detail::Loaded(_)));
+    assert_eq!(*host.details.history.lock().unwrap(), [5]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_load_shows_its_text_and_a_tap_loads_again() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    answer.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().body, Body::Failed("offline".to_owned()));
+    assert_eq!(model.saved(), Saved::GalleryDetail("offline".to_owned()));
+    assert!(host.details.history.lock().unwrap().is_empty());
+
+    let again = host.details.fetches.expect();
+    model.retry();
+    assert_eq!(model.view().body, Body::Loading);
+    again.send(Ok(fetched())).unwrap();
+    pumped(&mut model).await;
+    assert!(matches!(content(&model).detail, Detail::Loaded(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restored_error_waits_for_a_tap_and_a_blank_error_shows_the_spinner() {
+    let host = Host::new();
+    let saved = Saved::GalleryDetail("offline".to_owned());
+    let model = GalleryDetailModel::new(&context(&host), 5, "token5", Some(&saved));
+    assert_eq!(model.view().body, Body::Failed("offline".to_owned()));
+
+    let answer = host.details.fetches.expect();
+    let mut blank = super::GalleryDetailModel::new(&context(&host), 5, "token5", None);
+    answer.send(Err(Failure::new("  "))).unwrap();
+    pumped(&mut blank).await;
+    assert_eq!(blank.view().body, Body::Loading);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_load_records_the_gallery_the_list_gave() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host).listed(gallery(5));
+    assert!(matches!(content(&model).detail, Detail::Loading));
+    answer.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(*host.details.history.lock().unwrap(), [5]);
+    assert_eq!(content(&model).detail, Detail::Failed("offline".to_owned()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_gallery_of_the_list_is_not_replaced_by_a_second_one() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    let model = model(&host).listed(gallery(5)).listed(gallery(6));
+    assert_eq!(content(&model).gallery.gallery_id, 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refresh_forgets_the_cached_page_and_loads_again() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    let answer = host.details.fetches.expect();
+    model.refresh();
+    assert_eq!(*host.details.forgotten.lock().unwrap(), [5]);
+    assert!(host.details.cached(5).is_none());
+    assert!(matches!(content(&model).detail, Detail::Loading));
+    answer
+        .send(Ok(Fetched {
+            page: detail_page(5, previews(0, 4), 10),
+            notice: None,
+        }))
+        .unwrap();
+    pumped(&mut model).await;
+    assert!(matches!(content(&model).detail, Detail::Loaded(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn share_and_the_browser_go_to_the_platform() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.share();
+    model.open_browser();
+    let link = "https://e-hentai.org/g/5/token5/".to_owned();
+    assert_eq!(
+        model.pump(),
+        [
+            Command::Platform {
+                request: Platform::ShareText(link.clone()),
+                tag: 0
+            },
+            Command::Platform {
+                request: Platform::OpenUrl(link.clone()),
+                tag: 1
+            }
+        ]
+    );
+    assert_eq!(*host.details.links.lock().unwrap(), [link]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn adding_tags_asks_a_guest_to_sign_in_and_votes_for_anyone_else() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    model.add_tag();
+    assert_eq!(model.view().dialog, None);
+    let mut guest = fetched();
+    guest.page.detail.api_uid = -1;
+    answer.send(Ok(guest)).unwrap();
+    pumped(&mut model).await;
+    model.add_tag();
+    assert_eq!(model.view().notice, Some(Notice::SignInFirst));
+
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.add_tag();
+    assert_eq!(model.view().dialog, Some(Dialog::AddTags));
+    model.tags_chosen(&[]);
+    assert_eq!(model.view().dialog, None);
+    model.add_tag();
+    let mut voted = detail_page(5, previews(0, 4), 10);
+    voted.tag_groups = vec![GalleryTagGroup {
+        namespace: "female".to_owned(),
+        tags: vec![GalleryTag {
+            text: "glasses".to_owned(),
+            power: GalleryTagPower::Solid,
+            vote: GalleryTagVote::None,
+        }],
+    }];
+    host.details.votes.expect().send(Ok(voted)).unwrap();
+    model.tags_chosen(&["glasses".to_owned(), "x".to_owned()]);
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::TagsVoted));
+    let Detail::Loaded(loaded) = content(&model).detail else {
+        panic!("loaded")
+    };
+    assert_eq!(loaded.tags.len(), 1);
+    assert_eq!(host.details.cached(5).unwrap().tag_groups.len(), 1);
+
+    host.details.votes.expect().send(Err(offline())).unwrap();
+    model.vote_tag("female:glasses", -1);
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::VoteFailed(offline())));
+}
+
+#[tokio::test(start_paused = true)]
+async fn clearing_the_image_cache_needs_the_page_and_a_confirmation() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    model.clear_cache();
+    assert_eq!(model.view().dialog, None);
+    answer.send(Ok(fetched())).unwrap();
+    pumped(&mut model).await;
+
+    model.clear_cache();
+    assert_eq!(model.view().dialog, Some(Dialog::ConfirmClearCache));
+    model.dismiss_dialog();
+    assert!(host.details.cleared.lock().unwrap().is_empty());
+    model.clear_cache();
+    model.confirm();
+    pumped(&mut model).await;
+    assert_eq!(*host.details.cleared.lock().unwrap(), [5]);
+    assert_eq!(model.view().notice, Some(Notice::CacheCleared));
+    model.confirm();
+    assert_eq!(model.view().dialog, None);
+}
+
+fn finished(dirname: Option<&str>) -> Download {
+    Download {
+        state: DownloadState::Finished,
+        dirname: dirname.map(str::to_owned),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn export_needs_a_finished_download() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.export();
+    assert_eq!(model.view().dialog, Some(Dialog::DownloadFirst));
+    model.dismiss_dialog();
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Downloading,
+        dirname: Some("5-title".to_owned()),
+    });
+    model.export();
+    assert_eq!(model.view().dialog, Some(Dialog::DownloadFirst));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_export_asks_for_a_document_and_writes_it() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    *host.details.download.lock().unwrap() = Some(finished(Some("5-title")));
+    model.export();
+    assert_eq!(
+        model.pump(),
+        [Command::Platform {
+            request: Platform::CreateDocument {
+                name: "gallery 5.cbz".to_owned(),
+                mime: "application/vnd.comicbook+zip".to_owned()
+            },
+            tag: 0
+        }]
+    );
+    model.answered(9, picked(Some("content://doc/9")));
+    assert!(host.details.exported.lock().unwrap().is_empty());
+
+    host.details.exports.expect().send(Ok(())).unwrap();
+    model.answered(0, picked(Some("content://doc/1")));
+    pumped(&mut model).await;
+    assert_eq!(
+        *host.details.exported.lock().unwrap(),
+        [(5, "5-title".to_owned(), Uri::new("content://doc/1"))]
+    );
+    assert_eq!(model.view().notice, Some(Notice::Exported));
+    assert!(host.details.deleted.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_export_removes_the_document() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    *host.details.download.lock().unwrap() = Some(finished(Some("5-title")));
+    model.export();
+    model.pump();
+    host.details.exports.expect().send(Err(offline())).unwrap();
+    model.answered(0, picked(Some("content://doc/1")));
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::ExportFailed));
+    assert_eq!(
+        *host.details.deleted.lock().unwrap(),
+        [Uri::new("content://doc/1")]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_export_without_a_document_or_a_directory_writes_nothing() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    *host.details.download.lock().unwrap() = Some(finished(Some("5-title")));
+    model.export();
+    model.pump();
+    model.answered(0, picked(None));
+    model.export();
+    model.pump();
+    model.answered(1, Answer::Done);
+
+    *host.details.download.lock().unwrap() = Some(finished(None));
+    model.export();
+    model.pump();
+    model.answered(2, picked(Some("content://doc/1")));
+    settle().await;
+    assert!(host.details.exported.lock().unwrap().is_empty());
+    assert_eq!(model.view().notice, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_a_page_offers_to_read_from_it() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    let mut model = model(&host).listed(gallery(5)).at_page(3);
+    assert_eq!(model.view().dialog, Some(Dialog::ReadFrom { page: 3 }));
+    model.read_from_answered(true);
+    assert_eq!(model.view().dialog, None);
+    assert_eq!(
+        model.take_reader_requests(),
+        [ReaderRequest {
+            gallery: gallery(5),
+            page: 3
+        }]
+    );
+    assert!(model.take_reader_requests().is_empty());
+    model.read_from_answered(true);
+    assert!(model.take_reader_requests().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn declining_the_offer_opens_nothing() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    let mut model = model(&host).at_page(2).listed(gallery(5));
+    assert_eq!(model.view().dialog, Some(Dialog::ReadFrom { page: 2 }));
+    model.read_from_answered(false);
+    assert!(model.take_reader_requests().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn favorite_changes_update_the_shown_gallery() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    let change = |gallery_id, slot| FavoriteChange {
+        gallery_id,
+        slot,
+        name: Some("Favorites 3".to_owned()),
+        note: None,
+    };
+    host.details.publish(&change(6, 1));
+    host.details.publish(&change(5, 3));
+    pumped(&mut model).await;
+    pumped(&mut model).await;
+    let Detail::Loaded(loaded) = content(&model).detail else {
+        panic!("loaded")
+    };
+    assert_eq!(loaded.favorite.slot, 3);
+    assert_eq!(loaded.favorite.name.as_deref(), Some("Favorites 3"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn aggressive_preloading_stores_the_first_previews_when_the_page_shows() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().aggressive = true;
+    let _model = loaded(&host).await;
+    settle().await;
+    let warmed = host.details.warmed.lock().unwrap().clone();
+    assert_eq!(warmed.len(), 4);
+    assert!(
+        warmed
+            .iter()
+            .all(|request| request.memory_cache_key().is_none())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn leaving_the_stack_drops_the_work() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let model = model(&host);
+    drop(model);
+    settle().await;
+    assert!(answer.send(Ok(fetched())).is_err());
+}

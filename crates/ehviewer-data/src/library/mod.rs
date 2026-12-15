@@ -48,6 +48,15 @@ impl Data {
         Ok(())
     }
 
+    /// The page the reader stopped at in the gallery; `0` when it was not
+    /// read.
+    ///
+    /// # Errors
+    /// The error of the database read.
+    pub fn read_page(&self, gallery_id: i64) -> Result<i32, Error> {
+        Ok(library::progress_page(&self.database(), gallery_id)?)
+    }
+
     /// Whether the gallery is a local favorite.
     ///
     /// # Errors

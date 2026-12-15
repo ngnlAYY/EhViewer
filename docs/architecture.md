@@ -30,7 +30,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches) and image search screens, independent of any UI toolkit | domain, net, effects, signin, thumbnail |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail and progress screens, independent of any UI toolkit | domain, net, effects, signin, thumbnail |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -142,6 +142,14 @@ The search bar's history is a `SearchHistory` of `ehviewer-data` over
 are kept in `files/datastore/Remembered.preferences_pb`, and the quick searches
 are `Data`'s; the screens reach them through the `Searches` port. A picked
 image is read through `Effects::open_for_read`.
+
+The gallery detail screen reaches the detail page and its cache, the history,
+the preview pages, tag votes and ratings, the download list, the archive export
+and the favorite changes through the `Details` port of `ehviewer-screens`, which
+`Services` implements over `Data`, the engine, the download manager, the
+spider registry and the thumbnail loader. The preview reads and the warming of
+previews read the download thread count and `preload_thumb_aggressively` from
+the settings file when they run.
 
 ## Source layout rules
 

@@ -32,7 +32,7 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `library`: `record_history` stores the gallery and a history row at the
   current time (one row per gallery, no size limit); local favorites are added
   with `add_local_favorites`, removed with `remove_local_favorites` and tested
-  with `is_local_favorite`.
+  with `is_local_favorite`; `read_page` is the page the reader stopped at.
 - `favorites`: `modify_favorite` plans one local or cloud transition
   (`ehviewer_domain::library`), runs its single effect, updates the gallery and
   publishes a `FavoriteStatus`. `publish_favorite` updates the cached detail,

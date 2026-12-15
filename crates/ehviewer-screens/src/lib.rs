@@ -17,10 +17,14 @@
 //!   the shell's state, and the saved stack.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
+//! - `gallery_detail`: [`GalleryDetailModel`](gallery_detail::GalleryDetailModel),
+//!   a gallery's detail page, its previews and toolbar.
 //! - `gallery_list`: [`GalleryListModel`](gallery_list::GalleryListModel), the
 //!   lists of galleries.
 //! - `image_search`: [`ImageSearchModel`](image_search::ImageSearchModel), the
 //!   search by a picked image.
+//! - `progress`: [`ProgressModel`](progress::ProgressModel), the screen that
+//!   resolves a link to a gallery's page.
 //! - `sign_in`: [`SignInModel`](sign_in::SignInModel), the password form and
 //!   guest mode.
 //! - `web_view_sign_in`: [`WebViewSignInModel`](web_view_sign_in::WebViewSignInModel),
@@ -28,9 +32,11 @@
 
 pub mod env;
 pub mod factory;
+pub mod gallery_detail;
 pub mod gallery_list;
 pub mod image_search;
 pub mod navigator;
+pub mod progress;
 pub mod router;
 pub mod scope;
 pub mod sign_in;

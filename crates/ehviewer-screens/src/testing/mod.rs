@@ -15,13 +15,15 @@ use tokio::sync::oneshot;
 use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
+mod details;
 mod searches;
 
+pub(crate) use details::{ScriptedDetails, detail_page, previews};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 
 use crate::env::{
-    Account, Cookies, Env, Failure, Handoff, Lists, LoadError, SearchOptions, Searches, Sink,
-    Surface, WebPage, WebPages, Work,
+    Account, Cookies, Details, Env, Failure, Handoff, Lists, LoadError, SearchOptions, Searches,
+    Sink, Surface, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -52,7 +54,7 @@ impl<T> Queue<T> {
         sender
     }
 
-    fn next(&self) -> oneshot::Receiver<T> {
+    pub(crate) fn next(&self) -> oneshot::Receiver<T> {
         lock(&self.0).pop_front().expect("an expected call")
     }
 }
@@ -340,6 +342,7 @@ pub(crate) struct Host {
     pub account: Arc<Scripted>,
     pub lists: Arc<ScriptedLists>,
     pub searches: Arc<ScriptedSearches>,
+    pub details: Arc<ScriptedDetails>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -364,6 +367,7 @@ impl Host {
             account: Arc::default(),
             lists: Arc::default(),
             searches: Arc::default(),
+            details: Arc::default(),
             sink,
             page,
         })
@@ -396,6 +400,10 @@ impl Env for Host {
 
     fn searches(&self) -> Arc<dyn Searches> {
         self.searches.clone()
+    }
+
+    fn details(&self) -> Arc<dyn Details> {
+        self.details.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

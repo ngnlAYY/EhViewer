@@ -1,0 +1,248 @@
+use ehviewer_domain::contracts::{GalleryRating, GalleryVersionSummary};
+use ehviewer_domain::download::DownloadState;
+
+use super::tests::{fetched, loaded, model, pumped};
+use super::{Body, Content, Detail, Dialog, Notice, ReaderRequest};
+use crate::env::Details as _;
+use crate::env::{Download, Failure};
+use crate::navigator::Model as _;
+use crate::navigator::{Command, Target};
+use crate::testing::{Host, detail_page, gallery, previews};
+use ehviewer_domain::gallery_rules::CATEGORY_PRIVATE;
+
+fn content(model: &super::GalleryDetailModel) -> Content {
+    match model.view().body {
+        Body::Content(content) => *content,
+        other => panic!("no content: {other:?}"),
+    }
+}
+
+fn list(mode: i32, category: i32, keyword: Option<&str>) -> Command {
+    Command::Navigate {
+        destination: super::list(mode, category, keyword.map(str::to_owned)),
+        single_top: false,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn read_opens_the_reader_where_reading_stopped_once_the_page_loaded() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    let mut waiting = model(&host).listed(gallery(5));
+    waiting.read();
+    assert!(waiting.take_reader_requests().is_empty());
+
+    let mut model = loaded(&host).await;
+    *host.details.read.lock().unwrap() = 7;
+    assert_eq!(content(&model).read_page, 7);
+    model.read();
+    assert_eq!(
+        model.take_reader_requests(),
+        [ReaderRequest {
+            gallery: gallery(5),
+            page: 7
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_downloaded_gallery_reads_before_its_page_loads() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+    });
+    let mut model = model(&host).listed(gallery(5));
+    assert_eq!(content(&model).download, Some(DownloadState::Finished));
+    model.read();
+    assert_eq!(model.take_reader_requests().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn download_starts_the_loaded_gallery_and_reports_a_failure() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    let mut waiting = model(&host).listed(gallery(5));
+    waiting.download();
+    pumped(&mut waiting).await;
+
+    let mut model = loaded(&host).await;
+    host.details
+        .starts
+        .expect()
+        .send(Err(Failure::new("full")))
+        .unwrap();
+    model.download();
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::DownloadFailed(Failure::new("full")))
+    );
+    host.details.starts.expect().send(Ok(())).unwrap();
+    model.dismiss_notice();
+    model.download();
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, None);
+
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Waiting,
+        dirname: None,
+    });
+    model.download();
+    assert_eq!(model.view().dialog, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_chips_list_the_category_and_the_uploader() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.category();
+    model.uploader();
+    model.tag_tapped("female:glasses");
+    assert_eq!(
+        model.pump(),
+        [
+            list(0, 2, None),
+            list(1, -1, Some("uploader")),
+            list(2, -1, Some("female:glasses")),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn private_and_disowned_galleries_list_nothing() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    model.category();
+    model.uploader();
+    let mut page = fetched();
+    page.page.detail.gallery_info.category = CATEGORY_PRIVATE;
+    page.page.detail.gallery_info.uploader = Some("(Disowned)".to_owned());
+    answer.send(Ok(page)).unwrap();
+    pumped(&mut model).await;
+    model.category();
+    model.uploader();
+    model.block_uploader();
+    assert!(model.pump().is_empty());
+    assert_eq!(model.view().dialog, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_uploader_is_filtered_once_confirmed() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.block_uploader();
+    assert_eq!(
+        model.view().dialog,
+        Some(Dialog::FilterUploader {
+            uploader: "uploader".to_owned()
+        })
+    );
+    model.dismiss_dialog();
+    assert!(host.details.filters.lock().unwrap().is_empty());
+
+    model.block_uploader();
+    model.confirm();
+    assert_eq!(*host.details.filters.lock().unwrap(), ["uploader"]);
+    assert_eq!(model.view().notice, Some(Notice::FilterAdded));
+
+    *host.details.filter_failure.lock().unwrap() = Some(Failure::new("disk"));
+    model.block_uploader();
+    model.confirm();
+    assert_eq!(host.details.filters.lock().unwrap().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_information_sheet_needs_the_page() {
+    let host = Host::new();
+    let _answer = host.details.fetches.expect();
+    let mut waiting = model(&host).listed(gallery(5));
+    waiting.info();
+    assert_eq!(waiting.view().dialog, None);
+    let mut model = loaded(&host).await;
+    model.info();
+    assert_eq!(model.view().dialog, Some(Dialog::Info));
+    model.confirm();
+    assert_eq!(model.view().dialog, Some(Dialog::Info));
+}
+
+#[tokio::test(start_paused = true)]
+async fn rating_asks_a_guest_to_sign_in_and_sends_the_rating_of_anyone_else() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    model.rate();
+    assert_eq!(model.view().dialog, None);
+    let mut guest = fetched();
+    guest.page.detail.api_uid = -1;
+    answer.send(Ok(guest)).unwrap();
+    pumped(&mut model).await;
+    model.rate();
+    assert_eq!(model.view().notice, Some(Notice::SignInFirst));
+
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.rating_chosen(3.0);
+    model.rate();
+    assert_eq!(model.view().dialog, Some(Dialog::Rating { initial: 4.5 }));
+    host.details
+        .rates
+        .expect()
+        .send(Ok(GalleryRating {
+            rating: 4.0,
+            rating_count: 11,
+        }))
+        .unwrap();
+    model.rating_chosen(0.0);
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::Rated));
+    let Detail::Loaded(loaded) = content(&model).detail else {
+        panic!("loaded")
+    };
+    assert_eq!((loaded.rating.value, loaded.rating.count), (4.0, 11));
+    assert_eq!(loaded.rating.bucket, Some(8));
+    assert_eq!(host.details.cached(5).unwrap().detail.rating_count, 11);
+
+    host.details
+        .rates
+        .expect()
+        .send(Err(Failure::new("no")))
+        .unwrap();
+    model.rate();
+    model.rating_chosen(5.0);
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::RateFailed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_newer_version_opens_its_own_screen() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let mut model = model(&host);
+    model.newer_version(0);
+    let mut page = detail_page(5, previews(0, 4), 10);
+    page.detail.newer_versions = vec![GalleryVersionSummary {
+        gallery_id: 9,
+        token: "t9".to_owned(),
+        title: "v2".to_owned(),
+        posted: "2026".to_owned(),
+    }];
+    answer
+        .send(Ok(super::Fetched { page, notice: None }))
+        .unwrap();
+    pumped(&mut model).await;
+    model.newer_version(3);
+    model.newer_version(0);
+    assert_eq!(
+        model.pump(),
+        [Command::Navigate {
+            destination: Target::GalleryDetail {
+                gid: 9,
+                token: "t9".to_owned()
+            },
+            single_top: false
+        }]
+    );
+}

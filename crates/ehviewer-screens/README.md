@@ -25,7 +25,12 @@ link, a keyword search and a saved list all name a list the same way.
   site, the recent toplist, the search options, tag translation and the random
   range of a shuffle) and the search port (`Searches`: the recorded searches,
   the tag suggestions, the quick searches, the save-progress choice and the
-  fingerprint of a picked image). `apps/ehviewer` implements it for its `Services`.
+  fingerprint of a picked image) and the detail port (`Details`: the detail
+  page with its cache, the history, the preview pages and the settings they
+  read, a thumbnail request to warm, tag votes and ratings, the download list,
+  the archive export, the uploader filter, the reading progress, the favorite
+  changes and the gallery token of a page link). `apps/ehviewer` implements it
+  for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -62,7 +67,8 @@ link, a keyword search and a saved list all name a list the same way.
     is how a renderer reads its view data and sends it inputs; `pump` then
     performs what the input asked for.
 - `factory`: `Screens` builds the model of each destination that has one
-  (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`)
+  (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
+  `GalleryDetailModel`, `ProgressModel`)
   and a `Blank` for the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
@@ -120,6 +126,42 @@ link, a keyword search and a saved list all name a list the same way.
   it as a `GalleryList` destination with that image hash. `Saved::ImageSearch`
   keeps the picked image.
 
+- `gallery_detail`: `GalleryDetailModel` serves a gallery's detail destination. It
+  shows the gallery the list gave until the page loads, then the page.
+  - Loading follows `ehviewer_domain::screen::gallery_detail`: a cached page is
+    shown and recorded in the history, otherwise the page is fetched, cached
+    and recorded; a failed load records the listed gallery and shows its text,
+    which a tap clears to load again. The event pane of a page is a notice.
+  - The toolbar shares the link (and remembers it for the clipboard check),
+    opens it in the browser, refreshes, clears the image cache after a
+    confirmation, adds tags (a guest is asked to sign in first) and votes tags,
+    and exports the finished download as an archive: the document picker opens
+    through `Effects` and answers by tag, the archive is written to the picked
+    document, and a failed export removes it.
+  - The body follows `gallery_detail_body`: read opens the reader at the
+    stored page (a reader is not a destination of the back stack, so
+    `take_reader_requests` hands the host what to open), download starts the
+    download, the category, uploader and tag chips open a gallery list, the
+    uploader filter is confirmed first, the information sheet and the rating
+    dialog are typed `Dialog`s, and a rating updates the shown and cached page.
+  - A link to a page (`at_page`) offers to read from it once a gallery shows.
+  - Favorite changes of the host update the shown gallery.
+  - Previews: the page gives the first preview page and the grid has a position
+    for every preview of the gallery. `preview_shown` reads the preview pages
+    of the position's window (`ehviewer_domain::preview_paging`), skipping
+    pages already read or in flight, with at most as many reads at a time as
+    the download thread setting says (read when the load starts). Each new
+    preview goes to the disk cache when the aggressive preload setting is on
+    (read when the page lands); that setting also warms the first page's
+    previews when the page shows. `prefetch` names the previews around a shown
+    one, 20 places for sprite previews and 6 otherwise.
+  - `Saved::GalleryDetail` keeps the text of a shown error.
+- `progress`: `ProgressModel` serves the destination of a link to a gallery's
+  page. It asks `Details::gallery_token` once, then pops itself and opens the
+  gallery's detail destination, or shows the failure's text (a tap asks again)
+  or `Problem::InvalidLink` for a link without gallery, token or page.
+  `Saved::Progress` keeps the domain state, whose error survives a restart.
+
 ## Tests
 
 The tests run on a paused tokio clock with a recording platform, scripted
@@ -135,4 +177,9 @@ title, pull, toplist pick and saved query, and the search: the bar's suggestions
 taps, submitted searches and deletions, the filter's options and page range
 dialog, the quick search sheet (adding, duplicates, deleting, opening,
 reordering) and the image search (picker answers by ticket, the fingerprint,
-the list it opens, the saved image).
+the list it opens, the saved image), and the detail screen: the load, the
+cached page, failures and the saved error, refresh, the toolbar, tag votes,
+the export through the picker, the offer to read from a linked page, favorite
+changes, the body's buttons, chips, filter and rating, the preview windows with
+their concurrency limit, aggressive preloading and failures, and the progress
+screen's token request, failure, retry and saved error.

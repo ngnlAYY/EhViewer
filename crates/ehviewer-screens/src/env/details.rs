@@ -1,0 +1,160 @@
+//! What the gallery detail and progress screens need of the host: the detail
+//! page and its cache, the previews, the votes and ratings, the downloads and
+//! the favorite changes.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use ehviewer_domain::contracts::{
+    GalleryDetailPage, GalleryItemSummary, GalleryPreviewPage, GalleryRating,
+};
+use ehviewer_domain::download::DownloadState;
+use ehviewer_effects::request::Uri;
+use ehviewer_thumbnail::request::Request;
+
+use super::{Failure, Work};
+
+/// A future that borrows the value that makes it.
+pub type Borrowed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// A detail page the site answered and the event notice that came with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fetched {
+    /// The page, prepared for the lists and the database, its comments
+    /// filtered.
+    pub page: GalleryDetailPage,
+    /// The site's event pane as a notice; `None` when the page has none or the
+    /// settings hide it.
+    pub notice: Option<String>,
+}
+
+/// The settings the previews read, as they are stored now.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PreviewSettings {
+    /// How many preview pages load at once.
+    pub threads: usize,
+    /// Whether every loaded preview is also stored in the disk cache.
+    pub aggressive: bool,
+}
+
+/// What the download list knows of a gallery.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Download {
+    /// The state of the download.
+    pub state: DownloadState,
+    /// The name of its directory, once it is chosen.
+    pub dirname: Option<String>,
+}
+
+/// A change of a gallery's favorite status.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FavoriteChange {
+    /// The gallery.
+    pub gallery_id: i64,
+    /// The favorite slot: `-2` none, `-1` local, `0..=9` a cloud category.
+    pub slot: i32,
+    /// The name of the cloud category.
+    pub name: Option<String>,
+    /// The note of the cloud favorite.
+    pub note: Option<String>,
+}
+
+/// The favorite changes published after a subscription.
+pub trait FavoriteFeed: Send {
+    /// The next change, waiting for it; `None` once no change can come.
+    fn next(&mut self) -> Borrowed<'_, Option<FavoriteChange>>;
+}
+
+/// The detail screen's side of the host.
+pub trait Details: Send + Sync {
+    /// The link of the gallery's detail page on the stored site.
+    fn url(&self, gallery_id: i64, token: &str) -> String;
+
+    /// The cached page of a gallery.
+    fn cached(&self, gallery_id: i64) -> Option<GalleryDetailPage>;
+
+    /// Caches a page under its gallery.
+    fn cache(&self, page: GalleryDetailPage);
+
+    /// Forgets the cached page of a gallery.
+    fn forget(&self, gallery_id: i64);
+
+    /// Reads the gallery's detail page from the site.
+    fn fetch(&self, gallery_id: i64, token: String) -> Work<Result<Fetched, Failure>>;
+
+    /// Records a visit to the gallery in the history.
+    fn record_history(&self, gallery: GalleryItemSummary);
+
+    /// Reads the preview page `page` of the gallery.
+    fn previews(
+        &self,
+        gallery_id: i64,
+        token: String,
+        page: i32,
+    ) -> Work<Result<GalleryPreviewPage, Failure>>;
+
+    /// The preview settings as they are stored now.
+    fn preview_settings(&self) -> PreviewSettings;
+
+    /// Loads `request` into the caches the request names.
+    fn warm(&self, request: Request) -> Work<()>;
+
+    /// Votes the comma-separated `tags` of the page's gallery (`1` up, `-1`
+    /// down, `0` withdraws) and returns the page with the tags the site
+    /// answered.
+    fn vote_tags(
+        &self,
+        page: GalleryDetailPage,
+        tags: String,
+        vote: i32,
+    ) -> Work<Result<GalleryDetailPage, Failure>>;
+
+    /// Rates the page's gallery with `rating` stars.
+    fn rate(&self, page: GalleryDetailPage, rating: f32) -> Work<Result<GalleryRating, Failure>>;
+
+    /// Clears the gallery's cached images.
+    fn clear_image_cache(&self, gallery: GalleryItemSummary) -> Work<()>;
+
+    /// The gallery's download, when it has one.
+    fn download(&self, gallery_id: i64) -> Option<Download>;
+
+    /// Adds the gallery to the downloads and starts it.
+    fn start_download(&self, gallery: GalleryItemSummary) -> Work<Result<(), Failure>>;
+
+    /// Writes the gallery's downloaded pages in `dirname` as an archive to the
+    /// document `target`.
+    fn export_archive(
+        &self,
+        gallery: GalleryItemSummary,
+        dirname: String,
+        target: Uri,
+    ) -> Work<Result<(), Failure>>;
+
+    /// Removes the document `target`.
+    fn delete_document(&self, target: &Uri);
+
+    /// Remembers a link the application shared, so the clipboard check does
+    /// not offer it back.
+    fn remember_link(&self, url: &str);
+
+    /// Stores a filter that hides the uploader's galleries.
+    ///
+    /// # Errors
+    /// [`Failure`] when the filter cannot be stored.
+    fn filter_uploader(&self, uploader: &str) -> Result<(), Failure>;
+
+    /// The page the reader stopped at in the gallery; `0` when it was not
+    /// read.
+    fn read_page(&self, gallery_id: i64) -> i32;
+
+    /// The favorite changes from now on.
+    fn favorites(&self) -> Box<dyn FavoriteFeed>;
+
+    /// The gallery token of page `page` (from zero) given its page token.
+    fn gallery_token(
+        &self,
+        gallery_id: i64,
+        page_token: String,
+        page: i32,
+    ) -> Work<Result<String, Failure>>;
+}

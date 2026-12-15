@@ -1,0 +1,230 @@
+//! What the gallery detail screen shows.
+
+use ehviewer_domain::contracts::{
+    GalleryDetailPage, GalleryItemSummary, GalleryTagGroup, GalleryVersionSummary,
+};
+use ehviewer_domain::display_rules::rating_bucket;
+use ehviewer_domain::download::DownloadState;
+use ehviewer_thumbnail::request::Request;
+
+use super::previews::{Item, LoadState};
+use super::{GalleryDetailModel, Shown};
+use crate::env::Failure;
+
+/// A dialog the screen shows; the answers are the model's inputs.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    /// The tags to add to the gallery are asked for.
+    AddTags,
+    /// Clearing the image cache is confirmed.
+    ConfirmClearCache,
+    /// The gallery has to be downloaded before it is exported.
+    DownloadFirst,
+    /// The link opened the gallery at `page`; reading from it is offered.
+    ReadFrom {
+        /// The page the link names.
+        page: i32,
+    },
+    /// Filtering out the uploader's galleries is confirmed.
+    FilterUploader {
+        /// The uploader.
+        uploader: String,
+    },
+    /// The rating is asked for, starting at `initial` stars.
+    Rating {
+        /// The stars the picker starts at.
+        initial: f32,
+    },
+    /// The information sheet of the loaded page.
+    Info,
+}
+
+/// A message the screen shows and forgets.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Notice {
+    /// The site's event pane.
+    Event(String),
+    /// The action needs a signed-in account.
+    SignInFirst,
+    /// The tags were voted.
+    TagsVoted,
+    /// The tag vote failed.
+    VoteFailed(Failure),
+    /// The image cache was cleared.
+    CacheCleared,
+    /// The archive was exported.
+    Exported,
+    /// The archive could not be exported.
+    ExportFailed,
+    /// The uploader filter was added.
+    FilterAdded,
+    /// The rating was sent.
+    Rated,
+    /// The rating could not be sent.
+    RateFailed,
+    /// The download could not be started.
+    DownloadFailed(Failure),
+}
+
+/// The gallery's favorite status.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Favorite {
+    /// The favorite slot: `-2` none, `-1` local, `0..=9` a cloud category.
+    pub slot: i32,
+    /// The name of the cloud category.
+    pub name: Option<String>,
+    /// The note of the cloud favorite.
+    pub note: Option<String>,
+}
+
+/// The gallery's rating.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rating {
+    /// The rating's text, `1..=10`; `None` has no text.
+    pub bucket: Option<u8>,
+    /// The stars.
+    pub value: f32,
+    /// How many ratings were given.
+    pub count: i32,
+}
+
+/// What a loaded page adds to the header.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loaded {
+    /// The favorite status.
+    pub favorite: Favorite,
+    /// The rating.
+    pub rating: Rating,
+    /// The tags by namespace.
+    pub tags: Vec<GalleryTagGroup>,
+    /// The newer versions of the gallery.
+    pub newer_versions: Vec<GalleryVersionSummary>,
+    /// How many torrents the gallery has.
+    pub torrents: i32,
+    /// The preview grid: every position with its image once loaded.
+    pub previews: Vec<Item>,
+    /// Whether previews are loading.
+    pub previews_state: LoadState,
+}
+
+/// What is known below the header.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Detail {
+    /// The page is loading.
+    Loading,
+    /// The load failed with this text; a tap retries.
+    Failed(String),
+    /// The page.
+    Loaded(Box<Loaded>),
+}
+
+/// A gallery the screen shows, from the page or from the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Content {
+    /// The gallery.
+    pub gallery: GalleryItemSummary,
+    /// The cover.
+    pub cover: Request,
+    /// The page the read button opens, from zero.
+    pub read_page: i32,
+    /// The gallery's download, when it has one.
+    pub download: Option<DownloadState>,
+    /// What the page adds.
+    pub detail: Detail,
+}
+
+/// The screen's body.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Body {
+    /// Nothing is known yet.
+    Loading,
+    /// The load failed before anything showed; a tap retries.
+    Failed(String),
+    /// A gallery shows.
+    Content(Box<Content>),
+}
+
+/// What the screen shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    /// The body.
+    pub body: Body,
+    /// The dialog.
+    pub dialog: Option<Dialog>,
+    /// The message being shown.
+    pub notice: Option<Notice>,
+}
+
+/// A gallery to open in the reader, at a page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReaderRequest {
+    /// The gallery.
+    pub gallery: GalleryItemSummary,
+    /// The page to open, from zero.
+    pub page: i32,
+}
+
+impl GalleryDetailModel {
+    pub(super) fn body(&self) -> Body {
+        let Some(gallery) = self.summary() else {
+            return if self.failed() {
+                Body::Failed(self.error.clone())
+            } else {
+                Body::Loading
+            };
+        };
+        let detail = match (&self.shown, self.failed()) {
+            (_, true) => Detail::Failed(self.error.clone()),
+            (Shown::Detail(page), false) => Detail::Loaded(Box::new(self.loaded(page))),
+            _ => Detail::Loading,
+        };
+        Body::Content(Box::new(Content {
+            cover: Request::gallery(&gallery.thumbnail_key, self.lists.ex_hentai(), None),
+            read_page: self.details.read_page(self.gallery_id),
+            download: self
+                .details
+                .download(self.gallery_id)
+                .map(|download| download.state),
+            gallery: gallery.clone(),
+            detail,
+        }))
+    }
+
+    fn loaded(&self, page: &GalleryDetailPage) -> Loaded {
+        let info = &page.detail.gallery_info;
+        Loaded {
+            favorite: Favorite {
+                slot: info.favorite_slot,
+                name: info.favorite_name.clone(),
+                note: info.favorite_note.clone(),
+            },
+            rating: Rating {
+                bucket: rating_bucket(info.rating).ok().flatten(),
+                value: info.rating,
+                count: page.detail.rating_count,
+            },
+            tags: page.tag_groups.clone(),
+            newer_versions: page.detail.newer_versions.clone(),
+            torrents: page.detail.torrent_count,
+            previews: self.previews.items(),
+            previews_state: self.previews.state().clone(),
+        }
+    }
+
+    /// The gallery shows as the page when it loaded, else as the list gave it.
+    pub(super) fn summary(&self) -> Option<&GalleryItemSummary> {
+        match &self.shown {
+            Shown::Nothing => None,
+            Shown::Listed(gallery) => Some(gallery),
+            Shown::Detail(page) => Some(&page.detail.gallery_info),
+        }
+    }
+
+    pub(super) fn summary_mut(&mut self) -> Option<&mut GalleryItemSummary> {
+        match &mut self.shown {
+            Shown::Nothing => None,
+            Shown::Listed(gallery) => Some(gallery),
+            Shown::Detail(page) => Some(&mut page.detail.gallery_info),
+        }
+    }
+}

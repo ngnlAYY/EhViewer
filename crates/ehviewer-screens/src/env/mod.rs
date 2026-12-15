@@ -1,6 +1,7 @@
 //! The host's side of the screens.
 
 mod account;
+mod details;
 mod lists;
 mod search;
 
@@ -10,6 +11,9 @@ use ehviewer_effects::port::Effects;
 use tokio::runtime::Handle;
 
 pub use account::{Account, Failure, Handoff, Work};
+pub use details::{
+    Borrowed, Details, Download, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
+};
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
 pub use search::{QuickSearch, Searches};
@@ -54,6 +58,9 @@ pub trait Env: Send + Sync {
 
     /// The search bar's history, the quick searches and the image search.
     fn searches(&self) -> Arc<dyn Searches>;
+
+    /// The gallery detail page, its previews, votes and downloads.
+    fn details(&self) -> Arc<dyn Details>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -79,6 +86,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn searches(&self) -> Arc<dyn Searches> {
         (**self).searches()
+    }
+
+    fn details(&self) -> Arc<dyn Details> {
+        (**self).details()
     }
 }
 

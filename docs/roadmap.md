@@ -92,7 +92,8 @@ screen in the navigator's factory.
 | Sign-in and session controller | Done |
 | Gallery list: loading, paging, query moves, pull, page and date dialogs, title, toplist sheet, saved query | Done |
 | Gallery list: search bar, search filter, quick searches, image search | Done |
-| Gallery detail | Open |
+| Gallery detail: load and cache, toolbar, tag votes, archive export, read-from offer, body buttons and chips, uploader filter, rating, favorite changes, previews with paging, concurrency and aggressive preload; progress screen | Done |
+| Gallery detail: comments, torrent and archive lists, the favorite toggle, removing a download, the page of a link, deleting the document of a failed export | Open |
 | Reader | Open |
 | Downloads | Open |
 | Favorites | Open |

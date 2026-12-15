@@ -5,6 +5,12 @@ use ehviewer_storage::library;
 use crate::support::{Harness, NOW_MILLIS, listed};
 
 #[tokio::test]
+async fn a_gallery_that_was_not_read_stops_at_the_first_page() {
+    let harness = Harness::start().await;
+    assert_eq!(harness.data.read_page(listed()[0].gallery_id).unwrap(), 0);
+}
+
+#[tokio::test]
 async fn a_visit_stores_the_gallery_and_a_history_row_at_the_current_time() {
     let harness = Harness::start().await;
     let gallery = &listed()[0];

@@ -18,7 +18,7 @@ screenshot baselines read from commit `11c2e80c3` through
 | `crates/ehviewer-{domain,net,http,engine,data,spider,reader,download,updater,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, the application updater, archives, images, codec limits |
 | `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
 | `crates/ehviewer-effects` | The platform effects the screens request: a typed port, its events and rules, a desktop implementation |
-| `crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, the sign-in and gallery list screens |
+| `crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, the sign-in, gallery list, gallery detail and progress screens |
 | `crates/ehviewer-{signin,text-input,theme,ui,android}` | Sign-in, text input, Material 3 theme values, UI, Android adapter |
 | `android/` | Packaging of the debug bootstrap APK |
 | `vendor/` | Patched upstream crates: winit, zip, lzma-rust2, image-webp |

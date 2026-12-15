@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
+use ehviewer_domain::screen::progress::State as ProgressState;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port;
 use ehviewer_effects::request::Request;
@@ -64,6 +65,10 @@ pub enum Saved {
     GalleryList(ListSaved),
     /// The image search screen's picked image.
     ImageSearch(Option<String>),
+    /// The gallery detail screen's error text; the page is read again.
+    GalleryDetail(String),
+    /// The progress screen's state: the link and the saved error.
+    Progress(ProgressState),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

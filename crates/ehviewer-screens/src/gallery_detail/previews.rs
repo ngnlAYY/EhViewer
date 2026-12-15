@@ -1,0 +1,254 @@
+//! The detail page's previews: which preview pages to read, how many at a time,
+//! and which previews the grid already has.
+//!
+//! The page gives the first preview page. A preview that shows without its
+//! page loads the pages of its window (`ehviewer_domain::preview_paging`);
+//! the pages load at most as many at a time as the download thread setting
+//! says, read when the load starts. Every loaded preview is stored in the disk
+//! cache when the setting that preloads thumbnails aggressively is on, read
+//! when the page lands.
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind, GalleryPreviewPage};
+use ehviewer_domain::preview_paging::{Load, missing_pages, refresh_key, window};
+use ehviewer_thumbnail::prefetch::{around, preview_distance};
+use ehviewer_thumbnail::request::Request;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+
+use crate::env::{Details, Failure};
+
+/// How many positions around a shown preview are loaded ahead.
+const PREFETCH_LIMIT: i32 = 100;
+
+/// Whether the previews are loading.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LoadState {
+    /// No load runs and none failed.
+    Idle,
+    /// Preview pages are loading.
+    Loading,
+    /// The last load failed.
+    Failed(Failure),
+}
+
+/// One position of the grid.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    /// The position in the gallery, from zero.
+    pub position: i32,
+    /// The preview's image once its page loaded.
+    pub thumbnail: Option<Request>,
+}
+
+/// The pages a load read.
+pub(super) struct Landed {
+    pub(super) pages: Vec<i32>,
+    pub(super) result: Result<Vec<GalleryPreview>, Failure>,
+}
+
+/// The previews of one detail page.
+pub(super) struct Previews {
+    first: GalleryPreviewPage,
+    cached: BTreeMap<i32, GalleryPreview>,
+    reading: HashSet<i32>,
+    state: LoadState,
+    retry: Option<(Load, i32)>,
+}
+
+impl Previews {
+    /// The previews the detail page gave.
+    pub(super) fn new(first: &GalleryPreviewPage) -> Self {
+        Self {
+            first: first.clone(),
+            cached: first
+                .previews
+                .iter()
+                .map(|preview| (preview.position, preview.clone()))
+                .collect(),
+            reading: HashSet::new(),
+            state: LoadState::Idle,
+            retry: None,
+        }
+    }
+
+    /// Whether the previews are those of `page`.
+    pub(super) fn is_of(&self, page: &GalleryPreviewPage) -> bool {
+        self.first == *page
+    }
+
+    pub(super) const fn state(&self) -> &LoadState {
+        &self.state
+    }
+
+    /// How many previews a page holds.
+    fn page_size(&self) -> i32 {
+        i32::try_from(self.first.previews.len()).unwrap_or(i32::MAX)
+    }
+
+    /// Every position of the gallery with its preview, when loaded.
+    pub(super) fn items(&self) -> Vec<Item> {
+        (0..self.first.total)
+            .map(|position| Item {
+                position,
+                thumbnail: self.cached.get(&position).map(Request::preview),
+            })
+            .collect()
+    }
+
+    /// The images to load into the caches while the preview at `index`
+    /// shows.
+    pub(super) fn prefetch(&self, index: usize) -> Vec<Request> {
+        let sprites = self
+            .first
+            .previews
+            .first()
+            .is_some_and(|preview| preview.kind == GalleryPreviewKind::V2);
+        let count = usize::try_from(self.first.total).unwrap_or(0);
+        let mut places: Vec<usize> = around(index, preview_distance(sprites), count)
+            .into_iter()
+            .flatten()
+            .collect();
+        places.dedup();
+        places
+            .into_iter()
+            .filter_map(|place| {
+                let position = i32::try_from(place).ok()?;
+                self.cached.get(&position).map(Request::preview)
+            })
+            .collect()
+    }
+
+    /// The load the preview at `position` asks for: its window when it has no
+    /// preview yet, else the neighbours within the prefetch distance that
+    /// have none.
+    pub(super) fn wanted(&self, position: i32) -> Vec<(Load, i32)> {
+        let total = self.first.total;
+        let size = self.page_size();
+        if position < 0 || position >= total || size == 0 {
+            return Vec::new();
+        }
+        if !self.cached.contains_key(&position) {
+            let key = refresh_key(Some(position), size).unwrap_or(0);
+            return vec![(Load::Refresh, key)];
+        }
+        let distance = size.min(PREFETCH_LIMIT);
+        let mut loads = Vec::new();
+        let ahead = (position + 1..=(position + distance).min(total - 1))
+            .find(|place| !self.cached.contains_key(place));
+        if let Some(key) = ahead {
+            loads.push((Load::Append, key));
+        }
+        let behind = ((position - distance).max(0)..position)
+            .rev()
+            .find(|place| !self.cached.contains_key(place));
+        if let Some(place) = behind {
+            loads.push((Load::Prepend, place + 1));
+        }
+        loads
+    }
+
+    /// The pages of the window that are neither stored nor being read.
+    pub(super) fn pages_of(&self, load: Load, key: i32) -> Vec<i32> {
+        let size = self.page_size();
+        let window = window(load, key, size, self.first.total);
+        missing_pages(size, window.start, window.end, |position| {
+            self.cached.contains_key(&position)
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|page| !self.reading.contains(page))
+        .collect()
+    }
+
+    /// Marks `pages` as being read for the window `load` of `key`.
+    pub(super) fn begin(&mut self, load: Load, key: i32, pages: &[i32]) {
+        self.reading.extend(pages.iter().copied());
+        self.retry = Some((load, key));
+        self.state = LoadState::Loading;
+    }
+
+    /// The load that failed last.
+    pub(super) fn failed_load(&self) -> Option<(Load, i32)> {
+        matches!(self.state, LoadState::Failed(_))
+            .then_some(self.retry)
+            .flatten()
+    }
+
+    /// Stores what a load read; returns the previews that are new.
+    pub(super) fn landed(&mut self, landed: Landed) -> Vec<GalleryPreview> {
+        for page in &landed.pages {
+            self.reading.remove(page);
+        }
+        match landed.result {
+            Ok(previews) => {
+                let mut fresh = Vec::new();
+                for preview in previews {
+                    if self
+                        .cached
+                        .insert(preview.position, preview.clone())
+                        .is_none()
+                    {
+                        fresh.push(preview);
+                    }
+                }
+                if self.reading.is_empty() {
+                    self.state = LoadState::Idle;
+                }
+                fresh
+            }
+            Err(failure) => {
+                self.state = LoadState::Failed(failure);
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// Reads `pages` of the gallery's previews, `threads` at a time, in page
+/// order.
+pub(super) async fn read(
+    details: Arc<dyn Details>,
+    gallery_id: i64,
+    token: String,
+    pages: Vec<i32>,
+    threads: usize,
+) -> Landed {
+    let gate = Arc::new(Semaphore::new(threads.max(1)));
+    let mut tasks = JoinSet::new();
+    for (index, page) in pages.iter().copied().enumerate() {
+        let details = Arc::clone(&details);
+        let token = token.clone();
+        let gate = Arc::clone(&gate);
+        tasks.spawn(async move {
+            let _turn = gate.acquire_owned().await;
+            (index, details.previews(gallery_id, token, page).await)
+        });
+    }
+    let mut read = Vec::new();
+    let mut result = Ok(());
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok((index, Ok(page))) => read.push((index, page.previews)),
+            Ok((_, Err(failure))) => {
+                result = Err(failure);
+                break;
+            }
+            Err(error) => {
+                result = Err(Failure::new(error.to_string()));
+                break;
+            }
+        }
+    }
+    read.sort_by_key(|(index, _)| *index);
+    Landed {
+        pages,
+        result: result.map(|()| {
+            read.into_iter()
+                .flat_map(|(_, previews)| previews)
+                .collect()
+        }),
+    }
+}

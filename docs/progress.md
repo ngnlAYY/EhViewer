@@ -1011,3 +1011,25 @@ One entry per commit, newest last.
   installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
   these device checks: the image picker, the search history database and the
   persisted options.
+- N3 screen models slice 4: the gallery detail model and the progress model.
+  `ehviewer-screens` gains the `Details` port, `GalleryDetailModel` (cached and
+  fetched page with history records, error text kept across a restart, refresh,
+  share, browser, image cache clearing after a confirmation, tag votes, archive
+  export through the document picker, the offer to read from a linked page,
+  favorite changes, the body's read, download, category, uploader and tag
+  chips, uploader filter, information sheet and rating, and the preview grid)
+  and `ProgressModel`, and registers both in the factory. The preview loader
+  reads the pages of a `preview_paging` window with at most `download_thread_2`
+  reads at a time and, with `preload_thumb_aggressively` on, stores each new
+  preview in the disk cache with `Request::just_download`; `apps/ehviewer`
+  implements `Details` over the services and `ehviewer-data` gains
+  `Data::read_page`. Open: the comments model, the torrent and archive lists,
+  the favorite toggle, removing a download, the page of a link
+  (`Destination::GalleryDetail` carries none) and removing an exported document
+  (the platform port cannot delete one, so a failed export leaves it empty).
+  Run twice in the main tree: every gate and lane of the README "Checks", 2571
+  tests; coverage 464/464 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
+  these device checks: the detail screen's load, the previews and their disk
+  cache, the archive export to a picked document and the progress screen's
+  link.

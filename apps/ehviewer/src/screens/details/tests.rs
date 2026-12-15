@@ -1,0 +1,348 @@
+use std::sync::Arc;
+
+use ehviewer_data::favorites::FavoriteStatus;
+use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary};
+use ehviewer_domain::screen::shell::clipboard::text_hash;
+use ehviewer_domain::settings::catalog;
+use ehviewer_effects::recorder::Recorder;
+use ehviewer_effects::request::Uri;
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_net::gallery::detail;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_screens::env::{Details, Env};
+use ehviewer_thumbnail::request::Request;
+use tokio::runtime::Runtime;
+
+use crate::services::testing::{Reply, Server, closed_origin, routes};
+use crate::services::{Desktop, Services};
+
+const DETAIL: &str =
+    include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
+const PREVIEW: &str =
+    include_str!("../../../../../crates/ehviewer-net/test_data/gallery_preview.html");
+const TAG_VOTE: &str =
+    include_str!("../../../../../crates/ehviewer-net/test_data/gallery_tag_vote.json");
+const RATE: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_rate.json");
+const TOKEN: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_token.json");
+
+struct Rig {
+    runtime: Runtime,
+    services: Arc<Services>,
+    server: Server,
+    root: tempfile::TempDir,
+}
+
+fn rig() -> Rig {
+    let runtime = Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(|target| {
+        if target.starts_with("/api.php") {
+            Reply::ok(api(target))
+        } else if target.contains("?p=") {
+            Reply::ok(PREVIEW)
+        } else if target.starts_with("/g/") {
+            Reply::ok(DETAIL)
+        } else {
+            Reply::status(404, "")
+        }
+    }));
+    let root = tempfile::tempdir().unwrap();
+    let services =
+        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
+    services.wait_for_background();
+    Rig {
+        runtime,
+        services: Arc::new(services),
+        server,
+        root,
+    }
+}
+
+/// The answer of the API: the one the last test step needs.
+fn api(_target: &str) -> String {
+    TAG_VOTE.to_owned()
+}
+
+impl Rig {
+    fn details(&self) -> Arc<dyn Details> {
+        self.services.details()
+    }
+}
+
+fn page() -> GalleryDetailPage {
+    detail::parse(DETAIL).expect("detail")
+}
+
+fn summary() -> GalleryItemSummary {
+    page().detail.gallery_info
+}
+
+#[test]
+fn the_link_names_the_stored_site() {
+    let rig = rig();
+    assert_eq!(rig.details().url(7, "abc"), "https://e-hentai.org/g/7/abc");
+    rig.services
+        .data
+        .settings()
+        .set_gallery_site(GallerySite::ExHentai)
+        .unwrap();
+    assert_eq!(rig.details().url(7, "abc"), "https://exhentai.org/g/7/abc");
+}
+
+#[test]
+fn a_page_is_cached_forgotten_and_recorded() {
+    let rig = rig();
+    let details = rig.details();
+    let gid = summary().gallery_id;
+    assert!(details.cached(gid).is_none());
+    details.cache(page());
+    assert_eq!(details.cached(gid), Some(page()));
+    details.forget(gid);
+    assert!(details.cached(gid).is_none());
+    details.record_history(summary());
+    assert_eq!(details.read_page(gid), 0);
+}
+
+#[test]
+fn the_page_and_its_previews_load_from_the_site() {
+    let rig = rig();
+    let details = rig.details();
+    let info = summary();
+    let fetched = rig
+        .runtime
+        .block_on(details.fetch(info.gallery_id, info.token.clone()))
+        .unwrap();
+    assert_eq!(fetched.page.detail.gallery_info.gallery_id, info.gallery_id);
+    let previews = rig
+        .runtime
+        .block_on(details.previews(info.gallery_id, info.token.clone(), 2))
+        .unwrap();
+    assert!(!previews.previews.is_empty());
+    assert!(
+        rig.server
+            .targets()
+            .iter()
+            .any(|target| target.ends_with("?p=2"))
+    );
+    assert!(
+        rig.runtime
+            .block_on(details.fetch(1, "x".to_owned()))
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_site_that_fails_gives_a_reason() {
+    let runtime = Runtime::new().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let services =
+        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
+    services.wait_for_background();
+    let details = Arc::new(services).details();
+    let failure = runtime
+        .block_on(details.fetch(1, "x".to_owned()))
+        .unwrap_err();
+    assert!(!failure.message().is_empty());
+    assert!(
+        runtime
+            .block_on(details.previews(1, "x".to_owned(), 0))
+            .is_err()
+    );
+    assert!(
+        runtime
+            .block_on(details.gallery_token(1, "x".to_owned(), 0))
+            .is_err()
+    );
+    assert!(
+        runtime
+            .block_on(details.vote_tags(page(), "a".to_owned(), 1))
+            .is_err()
+    );
+    assert!(runtime.block_on(details.rate(page(), 4.0)).is_err());
+}
+
+#[test]
+fn the_preview_settings_are_read_where_they_are_used() {
+    let rig = rig();
+    let details = rig.details();
+    let settings = details.preview_settings();
+    assert_eq!((settings.threads, settings.aggressive), (3, false));
+    let store = |key: &str, value: Value| {
+        rig.services
+            .settings
+            .change(|preferences| preferences.set(key.to_owned(), value))
+            .unwrap();
+    };
+    store(catalog::MULTI_THREAD_DOWNLOAD.key, Value::Integer(5));
+    store(
+        catalog::PRELOAD_THUMB_AGGRESSIVELY.key,
+        Value::Boolean(true),
+    );
+    let settings = details.preview_settings();
+    assert_eq!((settings.threads, settings.aggressive), (5, true));
+    store(catalog::MULTI_THREAD_DOWNLOAD.key, Value::Integer(0));
+    assert_eq!(details.preview_settings().threads, 1);
+}
+
+#[test]
+fn a_request_is_loaded_into_the_caches() {
+    let rig = rig();
+    let request = Request::url(format!("{}/image.jpg", rig.server.origin())).just_download();
+    rig.runtime.block_on(rig.details().warm(request));
+    assert!(rig.server.targets().contains(&"/image.jpg".to_owned()));
+}
+
+#[test]
+fn a_vote_keeps_the_tags_the_site_answered() {
+    let rig = rig();
+    let voted = rig
+        .runtime
+        .block_on(
+            rig.details()
+                .vote_tags(page(), "female:glasses".to_owned(), 1),
+        )
+        .unwrap();
+    assert!(!voted.tag_groups.is_empty());
+}
+
+#[test]
+fn the_token_of_a_page_comes_from_the_api() {
+    let runtime = Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(|_| Reply::ok(TOKEN)));
+    let root = tempfile::tempdir().unwrap();
+    let services =
+        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
+    services.wait_for_background();
+    let details = Arc::new(services).details();
+    let token = runtime
+        .block_on(details.gallery_token(618_395, "pagetoken".to_owned(), 2))
+        .unwrap();
+    assert_eq!(token, "0439fa3666");
+}
+
+#[test]
+fn a_rating_returns_the_sites_answer() {
+    let runtime = Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(|_| Reply::ok(RATE)));
+    let root = tempfile::tempdir().unwrap();
+    let services =
+        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
+    services.wait_for_background();
+    let details = Arc::new(services).details();
+    let rating = runtime.block_on(details.rate(page(), 4.5)).unwrap();
+    assert!(rating.rating_count > 0);
+}
+
+#[test]
+fn clearing_the_image_cache_gives_the_gallery_back() {
+    let rig = rig();
+    rig.runtime
+        .block_on(rig.details().clear_image_cache(summary()));
+    rig.runtime
+        .block_on(rig.details().clear_image_cache(summary()));
+}
+
+#[test]
+fn a_started_download_is_in_the_list_and_exports_its_archive() {
+    let rig = rig();
+    let (sink, _events) = ehviewer_effects::event::channel();
+    let recorder = Arc::new(Recorder::new(sink));
+    let details = super::Pages {
+        data: Arc::clone(&rig.services.data),
+        settings: rig.services.settings.clone(),
+        thumbnails: rig.services.images.loader().clone(),
+        registry: Arc::clone(&rig.services.registry),
+        downloads: Arc::clone(&rig.services.downloads),
+        effects: recorder.clone(),
+    };
+    let info = summary();
+    assert!(details.download(info.gallery_id).is_none());
+    rig.runtime
+        .block_on(details.start_download(info.clone()))
+        .unwrap();
+    let download = details.download(info.gallery_id).unwrap();
+    let dirname = download.dirname.unwrap();
+
+    let target = rig.root.path().join("export.cbz");
+    let uri = Uri::new(target.to_string_lossy());
+    recorder.set_document_file(None);
+    let missing = rig.runtime.block_on(details.export_archive(
+        info.clone(),
+        "absent".to_owned(),
+        uri.clone(),
+    ));
+    assert!(missing.is_err());
+
+    recorder.set_document_file(Some(target.clone()));
+    let location = rig.services.downloads.library().location();
+    let directory = location.directory(&dirname, true).unwrap().unwrap();
+    directory
+        .write_file(&format!("{}.cbz", info.gallery_id), b"archive")
+        .unwrap();
+    rig.runtime
+        .block_on(details.export_archive(info.clone(), dirname.clone(), uri.clone()))
+        .unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"archive");
+
+    let nowhere = Uri::new(rig.root.path().join("no/dir/export.cbz").to_string_lossy());
+    recorder.set_document_file(None);
+    let refused = rig
+        .runtime
+        .block_on(details.export_archive(info, dirname, nowhere.clone()));
+    assert!(refused.is_err());
+
+    recorder.set_document_file(Some(target.clone()));
+    details.delete_document(&uri);
+    assert_eq!(std::fs::read(&target).unwrap(), b"");
+    recorder.set_document_file(None);
+    details.delete_document(&nowhere);
+}
+
+#[test]
+fn a_shared_link_is_remembered_by_its_hash() {
+    let rig = rig();
+    rig.details().remember_link("https://e-hentai.org/g/1/a/");
+    let stored = rig
+        .services
+        .settings
+        .read()
+        .unwrap()
+        .get(catalog::CLIPBOARD_TEXT_HASH_CODE.key)
+        .cloned();
+    assert_eq!(
+        stored,
+        Some(Value::Integer(text_hash("https://e-hentai.org/g/1/a/")))
+    );
+}
+
+#[test]
+fn an_uploader_is_filtered_by_name() {
+    let rig = rig();
+    rig.details().filter_uploader("someone").unwrap();
+    let filters = rig.services.data.filters().unwrap();
+    assert!(filters.iter().any(|filter| filter.text == "someone"));
+}
+
+#[test]
+fn favorite_changes_reach_the_feed() {
+    let rig = rig();
+    let details = rig.details();
+    let mut feed = details.favorites();
+    rig.services
+        .data
+        .publish_favorite(FavoriteStatus {
+            gallery_id: 9,
+            slot: 3,
+            name: Some("Favorites 3".to_owned()),
+            note: None,
+        })
+        .unwrap();
+    let change = rig.runtime.block_on(feed.next()).unwrap();
+    assert_eq!((change.gallery_id, change.slot), (9, 3));
+    assert_eq!(change.name.as_deref(), Some("Favorites 3"));
+}
+
+#[test]
+fn the_services_are_the_detail_hosts_env() {
+    let rig = rig();
+    let _ = Env::details(rig.services.as_ref());
+}

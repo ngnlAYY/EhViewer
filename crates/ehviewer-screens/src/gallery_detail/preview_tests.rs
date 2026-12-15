@@ -1,0 +1,201 @@
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::GalleryPreviewPage;
+
+use ehviewer_domain::preview_paging::Load;
+
+use super::previews::{Landed, Previews};
+use super::tests::{loaded, pumped};
+use super::{Body, Detail, GalleryDetailModel, LoadState};
+use crate::env::Failure;
+use crate::testing::{Host, previews, settle};
+
+fn grid(model: &GalleryDetailModel) -> (Vec<bool>, LoadState) {
+    let Body::Content(content) = model.view().body else {
+        panic!("content")
+    };
+    let Detail::Loaded(loaded) = content.detail else {
+        panic!("loaded")
+    };
+    (
+        loaded
+            .previews
+            .iter()
+            .map(|item| item.thumbnail.is_some())
+            .collect(),
+        loaded.previews_state,
+    )
+}
+
+fn page(first: i32, count: i32) -> GalleryPreviewPage {
+    GalleryPreviewPage {
+        previews: previews(first, count),
+        total: 10,
+    }
+}
+
+async fn open(host: &Arc<Host>) -> GalleryDetailModel {
+    loaded(host).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_grid_has_every_position_and_the_first_page_loaded() {
+    let host = Host::new();
+    let model = open(&host).await;
+    let (items, state) = grid(&model);
+    assert_eq!(items.len(), 10);
+    assert_eq!(items.iter().filter(|loaded| **loaded).count(), 4);
+    assert_eq!(state, LoadState::Idle);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_preview_without_its_page_loads_the_pages_of_its_window() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().threads = 5;
+    let mut model = open(&host).await;
+    let (first, second) = (
+        host.details.previews.expect(),
+        host.details.previews.expect(),
+    );
+    model.preview_shown(9);
+    settle().await;
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
+    assert_eq!(grid(&model).1, LoadState::Loading);
+
+    second.send(Ok(page(8, 2))).unwrap();
+    first.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    let (items, state) = grid(&model);
+    assert!(items.iter().all(|loaded| *loaded));
+    assert_eq!(state, LoadState::Idle);
+    assert!(host.details.warmed.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_download_threads_limit_how_many_pages_load_at_once() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().threads = 1;
+    let mut model = open(&host).await;
+    let (first, second) = (
+        host.details.previews.expect(),
+        host.details.previews.expect(),
+    );
+    model.preview_shown(9);
+    settle().await;
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1]);
+    first.send(Ok(page(4, 4))).unwrap();
+    settle().await;
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
+    second.send(Ok(page(8, 2))).unwrap();
+    pumped(&mut model).await;
+    assert!(grid(&model).0.iter().all(|loaded| *loaded));
+}
+
+#[tokio::test(start_paused = true)]
+async fn aggressive_preloading_stores_each_new_preview_in_the_disk_cache() {
+    let host = Host::new();
+    let mut model = open(&host).await;
+    let answer = host.details.previews.expect();
+    model.preview_shown(5);
+    settle().await;
+    host.details.settings.lock().unwrap().aggressive = true;
+    answer.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    settle().await;
+    let warmed = host.details.warmed.lock().unwrap().clone();
+    assert_eq!(warmed.len(), 4);
+    assert!(
+        warmed
+            .iter()
+            .all(|request| request.memory_cache_key().is_none())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_load_shows_and_a_retry_reads_the_window_again() {
+    let host = Host::new();
+    let mut model = open(&host).await;
+    let answer = host.details.previews.expect();
+    model.preview_shown(5);
+    settle().await;
+    answer.send(Err(Failure::new("offline"))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(grid(&model).1, LoadState::Failed(Failure::new("offline")));
+
+    let again = host.details.previews.expect();
+    model.retry_previews();
+    settle().await;
+    again.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(grid(&model).1, LoadState::Idle);
+    model.retry_previews();
+    settle().await;
+    assert_eq!(host.details.previewed.lock().unwrap().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_preview_near_the_edge_loads_the_next_page_and_pages_in_flight_are_not_read_twice() {
+    let host = Host::new();
+    let mut model = open(&host).await;
+    let answer = host.details.previews.expect();
+    model.preview_shown(3);
+    model.preview_shown(3);
+    settle().await;
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1]);
+    answer.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+
+    let last = host.details.previews.expect();
+    model.preview_shown(4);
+    model.preview_shown(7);
+    settle().await;
+    last.send(Ok(page(8, 2))).unwrap();
+    pumped(&mut model).await;
+    assert!(grid(&model).0.iter().all(|loaded| *loaded));
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
+
+    model.preview_shown(7);
+    model.preview_shown(-1);
+    model.preview_shown(10);
+    settle().await;
+    assert_eq!(host.details.previewed.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn the_previews_before_a_shown_one_load_when_there_is_a_gap() {
+    let mut loaded = Previews::new(&page(0, 4));
+    assert!(loaded.is_of(&page(0, 4)));
+    loaded.landed(Landed {
+        pages: Vec::new(),
+        result: Ok(previews(8, 2)),
+    });
+    assert_eq!(loaded.wanted(8), [(Load::Prepend, 8)]);
+    assert_eq!(loaded.wanted(5), [(Load::Refresh, 3)]);
+    assert_eq!(loaded.pages_of(Load::Prepend, 8), [1]);
+    assert!(loaded.failed_load().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_previews_around_a_shown_one_are_prefetched() {
+    let host = Host::new();
+    let mut model = open(&host).await;
+    let (first, second) = (
+        host.details.previews.expect(),
+        host.details.previews.expect(),
+    );
+    model.preview_shown(9);
+    settle().await;
+    first.send(Ok(page(4, 4))).unwrap();
+    second.send(Ok(page(8, 2))).unwrap();
+    pumped(&mut model).await;
+    let keys = |index| {
+        model
+            .prefetch(index)
+            .into_iter()
+            .map(|request| request.memory_key.unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(keys(2), ["https://t/0.jpg", "https://t/8.jpg"]);
+    assert_eq!(keys(9), ["https://t/3.jpg", "https://t/9.jpg"]);
+    assert_eq!(keys(20).len(), 1);
+}

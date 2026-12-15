@@ -47,6 +47,10 @@ impl Env for Fake {
     fn searches(&self) -> Arc<dyn crate::env::Searches> {
         Arc::new(crate::testing::ScriptedSearches::default())
     }
+
+    fn details(&self) -> Arc<dyn crate::env::Details> {
+        Arc::new(crate::testing::ScriptedDetails::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.
