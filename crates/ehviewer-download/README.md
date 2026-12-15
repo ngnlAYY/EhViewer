@@ -48,7 +48,7 @@ adapter renders; the crate makes no platform call. Depends on
   `save_as_cbz` is archived first: the archive is written beside its name,
   validated, then renamed to `<gid>.cbz`; the page files and `.ehviewer` are
   deleted once the fetcher is released. `ComicInfo.xml` follows the metadata
-  policy.
+  policy, and an archived gallery is not rewritten.
 - An archived gallery that is started again finishes without a request.
 - A fatal fetcher failure (banned address, exhausted quota, insufficient funds)
   is an `Event::Fatal` and stops every download.

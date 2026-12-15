@@ -31,7 +31,7 @@ async fn the_page_count_comes_from_the_first_preview_page() {
     assert_eq!(queen.gallery().summary.page_count, 7);
     assert_eq!(rig.server.paths(), ["/g/42/abcdef1234"]);
     let mut events = queen.subscribe();
-    queen.stop().await;
+    queen.stop(false).await;
     assert!(events.try_recv().is_err());
     assert_eq!(queen.size(), 7);
 }
@@ -169,7 +169,7 @@ async fn stopping_stores_the_metadata_in_the_cache() {
     let rig = Rig::new(&Site::new(7)).await;
     let queen: Arc<Queen> = rig.queen(gallery(3));
     queen.await_ready().await.unwrap();
-    queen.stop().await;
+    queen.stop(false).await;
     let blob = rig.info_cache.read(&GID.to_string()).unwrap().unwrap();
     let info = SpiderInfo::from_cbor(&blob.data).unwrap();
     assert_eq!((info.pages, info.preview_per_page), (7, 4));

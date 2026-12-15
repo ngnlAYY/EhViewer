@@ -53,8 +53,14 @@ impl Queen {
     }
 
     /// Ends the queen: a download gets its `ComicInfo.xml`, the metadata is
-    /// stored and every fetch is cancelled.
-    pub async fn stop(&self) {
+    /// stored and every fetch is cancelled. With `save_as_cbz` a download
+    /// directory that holds its `<gid>.cbz` gets neither, because the files
+    /// are about to be removed.
+    pub async fn stop(&self, save_as_cbz: bool) {
+        if save_as_cbz && self.archived() {
+            self.cancel_jobs();
+            return;
+        }
         let downloading = self.core.locked().worker_download_mode;
         if downloading {
             let written = comic::write(
@@ -73,6 +79,20 @@ impl Queen {
         if let Err(error) = self.write_info() {
             log::warn!("metadata not written: {error}");
         }
+        self.cancel_jobs();
+    }
+
+    /// Whether the download directory holds the archive of the gallery.
+    fn archived(&self) -> bool {
+        let gallery_id = self.gallery().summary.gallery_id;
+        self.den.directory().is_some_and(|directory| {
+            directory
+                .exists(&format!("{gallery_id}.cbz"))
+                .unwrap_or(false)
+        })
+    }
+
+    fn cancel_jobs(&self) {
         for job in self.core.locked().jobs.values() {
             job.cancel(cancel::Reason::Dropped);
         }

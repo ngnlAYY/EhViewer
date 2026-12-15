@@ -53,11 +53,18 @@ impl Registry {
 
     /// Gives back a reference taken with [`Registry::obtain`]. The last
     /// reference stops the queen; a later `obtain` makes a new one. The
-    /// result tells whether the queen was stopped.
+    /// result tells whether the queen was stopped. `save_as_cbz` tells the
+    /// stopping queen that archives are enabled, so it leaves an archived
+    /// download directory as it is.
     ///
     /// # Errors
     /// [`Error::NotHeld`] when the queen holds no reference of `mode`.
-    pub async fn release(&self, queen: &Arc<Queen>, mode: Mode) -> Result<bool, Error> {
+    pub async fn release(
+        &self,
+        queen: &Arc<Queen>,
+        mode: Mode,
+        save_as_cbz: bool,
+    ) -> Result<bool, Error> {
         if queen.release(mode)? {
             let gid = queen.gallery().summary.gallery_id;
             {
@@ -69,7 +76,7 @@ impl Registry {
                     queens.remove(&gid);
                 }
             }
-            queen.stop().await;
+            queen.stop(save_as_cbz).await;
             Ok(true)
         } else {
             let updating = Arc::clone(queen);

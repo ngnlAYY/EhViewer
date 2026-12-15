@@ -104,7 +104,7 @@ async fn a_running_queen_keeps_its_delay_and_the_next_queen_reads_the_new_one() 
     ready(&mut events, 0).await;
     ready(&mut events, 1).await;
     assert!(start.elapsed() < Duration::from_secs(4));
-    registry.release(&running, Mode::Read).await.unwrap();
+    registry.release(&running, Mode::Read, false).await.unwrap();
 
     cell.lock().unwrap().delay = Duration::from_millis(600);
     let next = registry.obtain(gallery(7), Mode::Read).unwrap();

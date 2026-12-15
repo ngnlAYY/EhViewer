@@ -85,7 +85,7 @@ impl EhPageLoader {
         };
         if opened.is_err() {
             // The reference is released here, since no loader will close.
-            registry.release(&queen, Mode::Read).await?;
+            registry.release(&queen, Mode::Read, false).await?;
         }
         opened
     }
@@ -160,7 +160,7 @@ impl PageSource for EhPageLoader {
         }
         let (registry, queen) = (Arc::clone(&self.registry), Arc::clone(&self.queen));
         self.handle.spawn(async move {
-            if let Err(error) = registry.release(&queen, Mode::Read).await {
+            if let Err(error) = registry.release(&queen, Mode::Read, false).await {
                 log::warn!("gallery reference not released: {error}");
             }
         });

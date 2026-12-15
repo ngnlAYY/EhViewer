@@ -31,7 +31,7 @@ async fn a_gallery_held_by_another_download_fails_to_start() {
     assert_eq!(item.state, DownloadState::Failed);
     rig.idle().await;
     rig.registry
-        .release(&held, Mode::Download)
+        .release(&held, Mode::Download, false)
         .await
         .expect("release");
 }

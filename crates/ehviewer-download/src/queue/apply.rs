@@ -157,7 +157,11 @@ impl Manager {
     /// Gives the queen reference back; when that stops the queen, an archived
     /// gallery loses its page files.
     async fn release(&self, held: Held) {
-        match self.registry.release(&held.queen, Mode::Download).await {
+        match self
+            .registry
+            .release(&held.queen, Mode::Download, held.save_as_cbz)
+            .await
+        {
             Ok(true) => {
                 let gallery = held.queen.gallery();
                 let cleaned = Downloads::directory(self.library.as_ref(), &gallery.summary, false)

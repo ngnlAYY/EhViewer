@@ -902,3 +902,14 @@ One entry per commit, newest last.
   Run twice in the main tree: every gate and lane of the README "Checks", 2314
   tests; coverage 424/424 sources at 95% or more; arm64 APK built, not
   installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.
+- Archived downloads: a download queen that stops with `save_as_cbz` while its
+  directory holds `<gid>.cbz` writes neither `ComicInfo.xml` nor `.ehviewer`
+  and fetches no metadata, as the original application does when the gallery is
+  archived; `Registry::release` and `Queen::stop` take the setting,
+  `Manager::release` passes the held `save_as_cbz`, and `post_archive` then
+  removes the page files and the metadata file. A download without an archive
+  writes both. Covered by loopback tests of the queen (archived: no files, no
+  metadata request; archives enabled without an archive: both written). Run
+  twice in the main tree: every gate and lane of the README "Checks", 2316
+  tests; coverage 424/424 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.

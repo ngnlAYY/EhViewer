@@ -113,7 +113,7 @@ async fn an_invalid_page_drops_its_token() {
         failure(&mut events, 0).await.as_deref(),
         Some("Invalid page.")
     );
-    queen.stop().await;
+    queen.stop(false).await;
     let blob = ehviewer_spider::BlobCache::read(rig.info_cache.as_ref(), &GID.to_string())
         .unwrap()
         .unwrap();

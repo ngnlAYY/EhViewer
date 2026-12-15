@@ -19,7 +19,7 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   `HostDirectory`, `HostDownloads` and the bounded `DiskCache`.
 - `queen`: `Queen`, the page queue, workers and page states.
 - `registry`: `Registry`, one queen per gallery with read and download
-  references; `Registry::new` reads a `Source` for each new queen; `Registry::release` reports whether the last reference ended and
+  references; `Registry::new` reads a `Source` for each new queen; `Registry::release` takes the `save_as_cbz` setting and reports whether the last reference ended and
   the queen stopped.
 - Private: `info` (the metadata file and token map), `den` (where pages
   live), `speed` (low-speed watchdog), `comic` (`ComicInfo.xml`).
@@ -37,7 +37,8 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - A page token comes from the metadata file, the multi-page viewer (when
   available) or the preview page that lists it, tried twice; the file is read
   from the download directory, else the info cache, and is written back when
-  the queen stops.
+  the queen stops. A stopping download queen with `save_as_cbz` whose
+  directory holds `<gid>.cbz` writes neither `ComicInfo.xml` nor the file.
 - The image location comes from the reader page (HTML, or the API once a show
   key is known); the original image is requested when asked for and offered.
   A failed attempt retries up to twice with the transitions of

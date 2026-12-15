@@ -14,13 +14,13 @@ async fn a_gallery_has_one_queen_for_all_its_references() {
     let first = registry.obtain(gallery(3), Mode::Read).unwrap();
     let second = registry.obtain(gallery(3), Mode::Read).unwrap();
     assert!(Arc::ptr_eq(&first, &second));
-    registry.release(&first, Mode::Read).await.unwrap();
+    registry.release(&first, Mode::Read, false).await.unwrap();
     // One reference is left: the queen still works.
     first.await_ready().await.unwrap();
     let mut events = second.subscribe();
     second.request(0, false, false).unwrap();
     ready(&mut events, 0).await;
-    registry.release(&second, Mode::Read).await.unwrap();
+    registry.release(&second, Mode::Read, false).await.unwrap();
 }
 
 #[tokio::test]
@@ -32,7 +32,10 @@ async fn a_gallery_has_one_download_reference() {
         registry.obtain(gallery(3), Mode::Download),
         Err(Error::DownloadHeld)
     ));
-    registry.release(&queen, Mode::Download).await.unwrap();
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
     let again = registry.obtain(gallery(3), Mode::Download).unwrap();
     assert!(!Arc::ptr_eq(&queen, &again));
 }
@@ -43,12 +46,12 @@ async fn a_reference_that_is_not_held_cannot_be_released() {
     let registry = rig.registry();
     let queen = registry.obtain(gallery(3), Mode::Read).unwrap();
     assert!(matches!(
-        registry.release(&queen, Mode::Download).await,
+        registry.release(&queen, Mode::Download, false).await,
         Err(Error::NotHeld)
     ));
-    registry.release(&queen, Mode::Read).await.unwrap();
+    registry.release(&queen, Mode::Read, false).await.unwrap();
     assert!(matches!(
-        registry.release(&queen, Mode::Read).await,
+        registry.release(&queen, Mode::Read, false).await,
         Err(Error::NotHeld)
     ));
 }
@@ -59,7 +62,7 @@ async fn releasing_the_last_reference_stops_the_queen_and_the_next_obtain_restar
     let registry = rig.registry();
     let queen = registry.obtain(gallery(3), Mode::Read).unwrap();
     queen.await_ready().await.unwrap();
-    registry.release(&queen, Mode::Read).await.unwrap();
+    registry.release(&queen, Mode::Read, false).await.unwrap();
     // The metadata was stored: the next queen needs no preview request.
     let again = registry.obtain(gallery(3), Mode::Read).unwrap();
     assert!(!Arc::ptr_eq(&queen, &again));

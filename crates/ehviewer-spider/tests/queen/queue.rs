@@ -170,7 +170,7 @@ async fn stopping_cancels_the_fetches_without_reporting_them() {
     while rig.server.under("/img/").is_empty() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    queen.stop().await;
+    queen.stop(false).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(queen.page_state(0), PageState::Downloading);
     while let Ok(event) = events.try_recv() {

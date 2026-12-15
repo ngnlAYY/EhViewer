@@ -31,7 +31,10 @@ async fn a_download_fills_the_directory_and_leaves_its_metadata() {
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     assert_eq!(finished(&mut events).await, (5, 5, false));
-    registry.release(&queen, Mode::Download).await.unwrap();
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
     let directory = rig.directory();
     for index in 0..5 {
         let name = format!("{:08}.jpg", index + 1);
@@ -54,7 +57,10 @@ async fn a_list_gallery_gets_its_metadata_refreshed_before_comic_info_is_written
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     finished(&mut events).await;
-    registry.release(&queen, Mode::Download).await.unwrap();
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
     let xml = std::fs::read_to_string(rig.directory().join("ComicInfo.xml")).unwrap();
     assert!(xml.contains("<Series>Filled</Series>"), "{xml}");
     assert!(xml.contains("<PageCount>3</PageCount>"), "{xml}");
@@ -71,7 +77,10 @@ async fn an_opened_gallery_writes_comic_info_from_its_tags_without_a_refresh() {
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     finished(&mut events).await;
-    registry.release(&queen, Mode::Download).await.unwrap();
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
     let xml = std::fs::read_to_string(rig.directory().join("ComicInfo.xml")).unwrap();
     assert!(xml.contains("<Penciller>someone</Penciller>"), "{xml}");
     assert!(xml.contains("<Series>Title</Series>"), "{xml}");
@@ -89,9 +98,48 @@ async fn a_failed_refresh_leaves_no_comic_info_but_the_metadata_is_kept() {
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     finished(&mut events).await;
-    registry.release(&queen, Mode::Download).await.unwrap();
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
     assert!(!rig.directory().join("ComicInfo.xml").exists());
     assert!(rig.directory().join(".ehviewer").is_file());
+}
+
+#[tokio::test]
+async fn an_archived_download_writes_neither_comic_info_nor_metadata() {
+    let rig = Rig::new(&Site::new(3)).await;
+    std::fs::create_dir_all(rig.directory()).unwrap();
+    std::fs::write(rig.directory().join(format!("{GID}.cbz")), b"archive").unwrap();
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    registry
+        .release(&queen, Mode::Download, true)
+        .await
+        .unwrap();
+    assert!(!rig.directory().join("ComicInfo.xml").exists());
+    assert!(!rig.directory().join(".ehviewer").exists());
+    assert_eq!(refreshes(&rig), 0);
+}
+
+#[tokio::test]
+async fn archives_enabled_without_an_archive_still_write_the_metadata() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    finished(&mut events).await;
+    registry
+        .release(&queen, Mode::Download, true)
+        .await
+        .unwrap();
+    assert!(rig.directory().join("ComicInfo.xml").is_file());
+    assert!(rig.directory().join(".ehviewer").is_file());
+    assert_eq!(refreshes(&rig), 1);
 }
 
 #[tokio::test]
@@ -102,7 +150,7 @@ async fn a_download_resumes_from_its_files_and_metadata() {
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     finished(&mut events).await;
-    first.release(&queen, Mode::Download).await.unwrap();
+    first.release(&queen, Mode::Download, false).await.unwrap();
     let (images, previews, pages) = (
         rig.server.under("/img/").len(),
         rig.server.under("/g/").len(),
@@ -115,7 +163,7 @@ async fn a_download_resumes_from_its_files_and_metadata() {
     assert_eq!(queen.await_ready().await.unwrap(), 5);
     let mut events = queen.subscribe();
     finished(&mut events).await;
-    second.release(&queen, Mode::Download).await.unwrap();
+    second.release(&queen, Mode::Download, false).await.unwrap();
     assert_eq!(rig.server.under("/img/").len(), images);
     assert_eq!(rig.server.under("/g/").len(), previews);
     assert_eq!(
@@ -191,7 +239,10 @@ async fn a_metadata_file_that_cannot_be_written_does_not_stop_the_queen() {
     let mut events = queen.subscribe();
     finished(&mut events).await;
     std::fs::create_dir(rig.directory().join(".ehviewer")).unwrap();
-    registry.release(&queen, Mode::Download).await.unwrap();
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
     assert!(rig.directory().join(".ehviewer").is_dir());
     assert!(rig.directory().join("ComicInfo.xml").is_file());
 }
