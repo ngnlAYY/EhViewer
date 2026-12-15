@@ -19,8 +19,18 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "android/build.gradle.kts",
-        "shared/build.gradle.kts"
+        "gradle/libs.versions.toml"
+      ],
+      "matchStrings": [
+        "gobley-uniffi-bindgen = \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "gobley-uniffi-bindgen",
+      "datasourceTemplate": "crate"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "android/build.gradle.kts"
       ],
       "matchStrings": [
         "ndkVersion = \"(?<currentValue>[^\"]+)\""

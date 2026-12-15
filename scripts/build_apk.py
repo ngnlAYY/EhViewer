@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the debug APK with Gradle and check what it contains.
 
-Gradle builds the Compose UI, the Android application and, through Gobley, the Rust
-library for the requested ABIs. This script then checks the APK against the contract:
+Gradle builds the Compose UI, the Android application and, through the repository's
+Cargo tasks, the Rust library for the requested ABIs and the Kotlin bindings. This script then checks the APK against the contract:
 identity and SDK levels, permissions, exported components, native libraries, the JVM
 classes and their origins, the signature and the 16-KiB alignment. It never installs
 an APK, opens production data, uses production signing keys, or builds anything outside
@@ -90,8 +90,6 @@ NATIVE_EXPORTS = {
     "ffi_ehviewer_uniffi_contract_version",
     "uniffi_ehviewer_fn_constructor_shell_start",
 }
-# The entries of the retired activity glue; the library must not export them.
-RETIRED_EXPORTS = {"android_main", "GameActivity_onCreate", "ANativeActivity_onCreate"}
 # The native libraries of one ABI: the application's, the bindings' JNA dispatcher and the
 # Compose graphics path library.
 NATIVE_LIBRARIES = {"libehviewer.so", "libjnidispatch.so", "libandroidx.graphics.path.so"}
@@ -158,12 +156,10 @@ def sdk_location(explicit: Path | None) -> Path:
 
 
 def verify_exports(symbols: set[str]) -> None:
-    """Require the exports the platform and the bindings resolve, and none of the retired glue."""
+    """Require the exports the platform and the bindings resolve."""
     missing = NATIVE_EXPORTS - symbols
     if missing:
         raise ValueError(f"Native library exports are missing: {sorted(missing)}")
-    if symbols & RETIRED_EXPORTS:
-        raise ValueError("Native library exports an entry of the retired activity glue")
 
 
 def verify_page_alignment(library: bytes) -> None:

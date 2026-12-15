@@ -1437,3 +1437,26 @@ One entry per commit, newest last.
   the launcher (the shell may not start the unexported activity), the download
   service and the daily check worker (no screen starts them yet), the effects'
   main-thread jobs.
+- C0b repository-owned Rust build: the Gradle build runs Cargo and the bindings
+  generator through tasks of the included `build-logic` build, with no Gobley
+  plugin and none of the three deprecated AGP switches.
+  `cargoBuild<Variant><Abi>` builds `libehviewer.so` per requested ABI with the
+  NDK and hands it to the variant as a generated `jniLibs` directory;
+  `installUniffiBindgen` installs `gobley-uniffi-bindgen` =0.3.7 with `cargo
+  install --locked`; `generateUniffiBindings` writes the commonMain,
+  androidMain and nativeMain sources (identical to the earlier output) from a
+  host build of the library; the iOS static library tasks and the `ehviewer`
+  cinterop are registered and skipped off macOS. `shared` uses
+  `com.android.kotlin.multiplatform.library` and `android` AGP's built-in
+  Kotlin. Spotless with ktfmt 0.64 (Google style) covers the Kotlin and Gradle
+  sources, and Kover measures the Robolectric tests with
+  `scripts/check_kotlin_coverage.py` requiring 95% of the lines of every Kotlin
+  source file (the activity, `EhApp` and the Java classes are exempt);
+  `scripts/build_apk.py` drops the retired-export check. ADR 0013, the README,
+  the architecture, the CI workflow and renovate describe it. Run twice in the
+  main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, 2976 tests; coverage 534/534 sources and 2/2
+  Kotlin files at 95% or more; arm64 APK built, not installed. Not run: CI (the
+  x86_64 and armeabi-v7a Clippy and APKs), device runs, the iOS tasks (macOS
+  only), with these device checks: the first screen, the generated bindings
+  loading `libehviewer.so` through JNA, and the services' start.

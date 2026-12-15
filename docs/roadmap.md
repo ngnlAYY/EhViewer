@@ -57,7 +57,8 @@ One workspace ([architecture](architecture.md)) holds:
   theme, the generated bindings) and `android/` the Android application: the
   manifest, resources, `MainActivity`, the download service, the daily check
   worker, the shortcuts activity and the `WebView` and effects result classes.
-  Gradle builds the debug APK for the requested ABIs and
+  The Gradle tasks of `build-logic` build the Rust library with Cargo and
+  generate the bindings; Gradle builds the debug APK for the requested ABIs and
   `scripts/build_apk.py` checks it.
 
 Every adapter is tested on the host against fakes, temporary directories and
@@ -68,7 +69,6 @@ runs are open ([progress](progress.md) lists the checks per step).
 
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| C0 | Compose skeleton: the Gradle build, the UniFFI surface of the shell, `MainActivity`, the first screen over real Rust data, the APK checks | `ui/MainActivity.kt` | Gradle APK built and checked; Robolectric test of the first screen |
 | C1 | The FFI surface of the navigator and of every screen model: snapshots per change, inputs as calls, change callbacks | `ehviewer-screens` models | Host tests of each surface; the generated Kotlin builds |
 | C2 | The Compose theme and shared components: the seed and wallpaper schemes, dynamic color, motion, the drawer, insets, back handling; the decision on `ehviewer-theme` | `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
 | C3.. | One Compose screen per step, in the order of the screen models: sign-in, gallery list, gallery detail, reader, downloads, favorites, history, settings, then the application root | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original |

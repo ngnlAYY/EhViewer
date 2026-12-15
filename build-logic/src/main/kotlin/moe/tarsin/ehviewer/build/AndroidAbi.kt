@@ -1,0 +1,55 @@
+package moe.tarsin.ehviewer.build
+
+import java.io.File
+
+/**
+ * An Android ABI and the Rust target that builds it. [clang] is the NDK compiler prefix, which
+ * differs from the Rust triple for 32-bit Arm.
+ */
+internal enum class AndroidAbi(val abi: String, val triple: String, val clang: String) {
+  ARM64("arm64-v8a", "aarch64-linux-android", "aarch64-linux-android"),
+  ARMV7("armeabi-v7a", "armv7-linux-androideabi", "armv7a-linux-androideabi"),
+  X86_64("x86_64", "x86_64-linux-android", "x86_64-linux-android");
+
+  companion object {
+    fun named(abi: String): AndroidAbi =
+      entries.firstOrNull { it.abi == abi }
+        ?: error("nativeAbis must name arm64-v8a, armeabi-v7a or x86_64, not '$abi'")
+
+    fun byTriple(triple: String): AndroidAbi = entries.first { it.triple == triple }
+
+    /** The ABIs the -PnativeAbis property names, arm64-v8a by default. */
+    fun requested(property: String?): List<AndroidAbi> {
+      val names = (property ?: "arm64-v8a").split(",").map { it.trim() }
+      require(names.isNotEmpty() && names.toSet().size == names.size) {
+        "nativeAbis must name distinct ABIs"
+      }
+      return names.map(::named)
+    }
+  }
+}
+
+/**
+ * The environment that points Cargo and the C and C++ build scripts of its dependencies at the
+ * NDK's compilers and linker for [abi].
+ */
+internal fun ndkEnvironment(ndk: File, abi: AndroidAbi, apiLevel: Int): Map<String, String> {
+  val host =
+    when {
+      System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
+      System.getProperty("os.name").startsWith("Windows") -> "windows-x86_64"
+      else -> "linux-x86_64"
+    }
+  val bin = ndk.resolve("toolchains/llvm/prebuilt/$host/bin")
+  val key = abi.triple.replace('-', '_')
+  val clang = bin.resolve("${abi.clang}$apiLevel-clang").path
+  return mapOf(
+    "CC_$key" to clang,
+    "CXX_$key" to bin.resolve("${abi.clang}$apiLevel-clang++").path,
+    "AR_$key" to bin.resolve("llvm-ar").path,
+    "CARGO_TARGET_${key.uppercase()}_LINKER" to clang,
+    // Every segment of the library aligns to the 16-KiB page size; the NDK's default is 4 KiB for
+    // 32-bit Arm.
+    "CARGO_TARGET_${key.uppercase()}_RUSTFLAGS" to "-C link-arg=-Wl,-z,max-page-size=16384",
+  )
+}

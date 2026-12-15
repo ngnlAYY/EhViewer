@@ -41,7 +41,7 @@ ehviewer-text-input = { path = "crates/ehviewer-text-input" }
 ehviewer-theme = { path = "crates/ehviewer-theme" }
 ehviewer-updater = { path = "crates/ehviewer-updater" }
 
-# The Kotlin bindings of the Compose UI; Gobley 0.3.7 pins uniffi_bindgen =0.29.4.
+# The Kotlin bindings of the Compose UI; gobley-uniffi-bindgen 0.3.7 pins uniffi_bindgen =0.29.4.
 uniffi = { version = "=0.29.4", default-features = false }
 
 # Platform.

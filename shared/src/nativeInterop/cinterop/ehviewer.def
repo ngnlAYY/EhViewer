@@ -1,0 +1,2 @@
+headers = ehviewer/ehviewer.h
+staticLibraries = libehviewer.a

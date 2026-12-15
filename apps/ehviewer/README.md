@@ -6,7 +6,7 @@ or business rule lives here.
 
 | Target | Output | Use |
 | --- | --- | --- |
-| library `ehviewer` (cdylib + staticlib + rlib) | `libehviewer.so`, a static library for iOS | Loaded by `MainActivity` in `android/`; Gobley builds it and generates the Kotlin bindings of `shared/` |
+| library `ehviewer` (cdylib + staticlib + rlib) | `libehviewer.so`, a static library for iOS | Loaded by `MainActivity` in `android/`; Gradle builds it, and `gobley-uniffi-bindgen` generates the Kotlin bindings of `shared/` from it |
 
 ## Modules
 
@@ -252,4 +252,4 @@ settings change). The crash handler and the log
 switch run in their own test process (`tests/crash.rs`). They make no network
 request: sites and the tag dataset are routed to loopback servers or a closed
 loopback port. `python3 -B scripts/build_apk.py --abi arm64-v8a` builds this package through
-Gradle and Gobley and validates exports, ABI headers and the APK. Nothing is installed or launched. See [README.md](../../README.md).
+Gradle and validates exports, ABI headers and the APK. Nothing is installed or launched. See [README.md](../../README.md).

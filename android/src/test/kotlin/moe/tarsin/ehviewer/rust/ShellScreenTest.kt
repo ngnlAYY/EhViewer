@@ -5,10 +5,20 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
@@ -50,7 +60,8 @@ class ShellScreenTest {
   private val composeRule = createComposeRule()
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(hostActivity).around(composeRule)
-  private val rule get() = composeRule
+  private val rule
+    get() = composeRule
 
   private val labels =
     listOf(
@@ -114,6 +125,59 @@ class ShellScreenTest {
     }
     rule.onNodeWithTag(drawerEntryTag(DrawerDestination.SETTINGS)).performClick()
     assertEquals(listOf(DrawerDestination.SETTINGS), selected)
+  }
+
+  @Test
+  fun theMenuButtonOpensTheDrawer() {
+    rule.setContent { EhTheme { ShellScreen(snapshot(), onSelect = {}) } }
+    rule.onNodeWithText("≡").performClick()
+    rule.onNodeWithTag(drawerEntryTag(DrawerDestination.HISTORY)).assertIsDisplayed()
+  }
+
+  @Test
+  fun aSelectionClosesTheDrawer() {
+    val state = DrawerState(DrawerValue.Open)
+    rule.setContent { EhTheme { ShellScreen(snapshot(), onSelect = {}, drawerState = state) } }
+    rule.onNodeWithTag(drawerEntryTag(DrawerDestination.HISTORY)).performClick()
+    rule.waitForIdle()
+    assertEquals(DrawerValue.Closed, state.currentValue)
+  }
+
+  @Test
+  fun startingServicesShowProgress() {
+    rule.setContent { EhTheme { ShellScreen(snapshot(phase = Phase.Starting), onSelect = {}) } }
+    rule
+      .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+      .assertIsDisplayed()
+  }
+
+  @Test
+  fun aRecompositionWithUnchangedInputsKeepsTheScreen() {
+    var tick by mutableIntStateOf(0)
+    val shown = snapshot()
+    rule.setContent {
+      tick.hashCode()
+      EhTheme(darkTheme = false) { ShellScreen(shown, onSelect = {}) }
+    }
+    rule.runOnIdle { tick++ }
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("主页")
+  }
+
+  @Test
+  fun theThemeUsesTheDynamicSchemeOrTheBaselineOfTheMode() {
+    val primaries = mutableListOf<Color>()
+    val dynamic = darkColorScheme(primary = Color.Red)
+    rule.setContent {
+      EhTheme(darkTheme = true, dynamicScheme = dynamic) {
+        primaries += MaterialTheme.colorScheme.primary
+      }
+      EhTheme(darkTheme = true) { primaries += MaterialTheme.colorScheme.primary }
+      EhTheme(darkTheme = false) { primaries += MaterialTheme.colorScheme.primary }
+    }
+    assertEquals(
+      listOf(dynamic.primary, darkColorScheme().primary, lightColorScheme().primary),
+      primaries,
+    )
   }
 
   @Test

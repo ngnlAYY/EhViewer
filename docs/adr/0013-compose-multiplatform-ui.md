@@ -23,14 +23,12 @@ toolkit.
   models and send their inputs. Kotlin holds UI and thin platform glue only: the
   activity, the Java and Kotlin classes whose natives Rust registers, and the
   theme source of the platform.
-- **Bindings.** UniFFI generates the Kotlin API; Gobley (the
-  `dev.gobley.cargo`, `dev.gobley.uniffi` and `dev.gobley.rust` Gradle
-  plugins, 0.3.7, which pins `uniffi_bindgen` =0.29.4 and so `uniffi` =0.29.4
-  on the Rust side) builds the library for the Android ABIs, links it for the iOS
-  targets and generates the bindings from the built library. Kotlin on Android
-  uses UniFFI's JNA runtime. The boundary is coarse: the UI reads a typed view
-  snapshot per change, sends its inputs as calls and learns of a change through
-  a callback interface. Nothing crosses it per frame.
+- **Bindings.** UniFFI generates the Kotlin API with `gobley-uniffi-bindgen`
+  0.3.7, which writes Kotlin Multiplatform bindings for Android (JNA) and
+  Kotlin/Native and pins `uniffi_bindgen` =0.29.4, so `uniffi` =0.29.4 on the
+  Rust side. The boundary is coarse: the UI reads a typed view snapshot per
+  change, sends its inputs as calls and learns of a change through a callback
+  interface. Nothing crosses it per frame.
 - **The UniFFI library is `apps/ehviewer`.** One `libehviewer.so` serves a
   process: the services, the JNI natives the platform classes call (the download
   service, the daily check worker, the activity intents, the effects' callbacks)
@@ -41,33 +39,55 @@ toolkit.
   the iOS link. A crate between the screens and the application would only
   forward.
 - **Layout.** One Gradle build at the repository root (wrapper 9.5.1).
-  `shared` is the Kotlin Multiplatform library: the shared Compose UI and the
-  generated bindings, with the `androidTarget` and the `iosArm64` and
+  `shared` is the Kotlin Multiplatform library
+  (`com.android.kotlin.multiplatform.library`): the shared Compose UI and the
+  generated bindings, with the `androidLibrary` target and the `iosArm64` and
   `iosSimulatorArm64` targets. `android` is the Android application module
-  (application ID `moe.tarsin.ehviewer.rust`): the manifest, resources, the
-  activity and the platform classes. AGP 9 does not combine
-  `com.android.application` with `kotlin.multiplatform` in one module, so
-  the application is its own module over `shared`. The iOS targets cannot build
-  on Linux: the Linux build leaves them out (`kotlin.native.ignoreDisabledTargets`)
-  and the iOS build waits for macOS.
+  (application ID `moe.tarsin.ehviewer.rust`, AGP's built-in Kotlin): the
+  manifest, resources, the activity and the platform classes. AGP 9 does not
+  combine `com.android.application` with `kotlin.multiplatform` in one module, so
+  the application is its own module over `shared`. `build-logic` is the included
+  build with the repository's plugins. The iOS targets cannot build on Linux: the
+  Linux build leaves them out (`kotlin.native.ignoreDisabledTargets`) and the
+  iOS build waits for macOS.
 - **Toolchain.** Gradle 9.5.1, AGP 9.2.1, Kotlin 2.4.0, Compose Multiplatform
   1.11.0, JDK 25, compileSdk and targetSdk 37, minSdk 23, NDK 29.0.14206865,
   build tools 37.0.0.
-- **AGP compatibility flags.** Gobley 0.3.7 works with Kotlin 2.4.0 and AGP
-  9.2.1 only through three deprecated AGP 9 switches in `gradle.properties`:
-  `android.builtInKotlin=false`, `android.newDsl=false` and
-  `android.sourceset.disallowProvider=false`. Its Cargo plugin finds the
-  Android target only as the legacy `KotlinAndroidTarget` of
-  `androidTarget()` over `com.android.library`; the AGP 9 library plugin
-  for Kotlin Multiplatform (`com.android.kotlin.multiplatform.library`) fails
-  with "Android JVM targets are added, but Android Gradle Plugin is not found".
-  It adds the generated `jniLibs` directory as a provider to the Android source
-  set, which AGP 9 refuses unless the third switch is off; the Gobley tasks carry
-  the dependency, which the build output confirms (the arm64 library is in the
-  APK). AGP 10 removes the three switches. Their end is one of: a Gobley release
-  that supports the AGP library plugin, or Gradle tasks of the repository that run
-  Cargo and the bindings generator. Which one is decided when AGP 10 or Gobley
-  moves.
+- **Rust in Gradle.** The repository owns the tasks that build the Rust
+  library and generate the bindings; they are typed tasks of `build-logic`
+  (`ehviewer.rust-jni-libs`, `ehviewer.uniffi-bindings`), and no Gradle plugin
+  of a third party runs Cargo.
+  - `cargoBuild<Variant><Abi>` (module `android`) runs `cargo build --locked -p
+    ehviewer --lib --target <triple>` with the NDK's compilers and linker, one
+    cacheable task per variant and ABI of `-PnativeAbis` (default
+    `arm64-v8a`). Its inputs are `Cargo.lock`, `rust-toolchain.toml`, every
+    `Cargo.toml` and the sources below `crates`, `apps`, `vendor` and
+    `test_data`; its output is `libehviewer.so` in a generated `jniLibs`
+    directory that the Variant API adds to the variant
+    (`sources.jniLibs.addGeneratedSourceDirectory`). The NDK is
+    `ANDROID_NDK_HOME` or the `ndkVersion` below the SDK of `sdk.dir`.
+    `libjnidispatch.so` comes from the JNA AAR.
+  - `installUniffiBindgen` (module `shared`) runs `cargo install --locked
+    gobley-uniffi-bindgen --version =0.3.7` into the build directory. The
+    published crate carries its lockfile, so the generator's dependencies are
+    fixed by the crate's version. A member crate of the workspace would put the
+    generator's dependency tree into the application's `Cargo.lock`, its
+    licenses list and every workspace gate for a tool that never ships.
+  - `generateUniffiBindings` runs the generator in library mode over a host
+    build of `libehviewer` (`cargoBuildHostLibrary`; the metadata is the same on
+    every target, so the bindings need neither the NDK nor an iOS toolchain),
+    with the settings of `apps/ehviewer/uniffi.toml` and the Kotlin version of
+    the build. It writes the `commonMain`, `androidMain` and `nativeMain` sources
+    and the C header below `shared/build/generated/uniffi`; the source sets
+    take the directories as generated sources, so nothing generated is checked
+    in.
+  - `cargoBuildIosArm64` and `cargoBuildIosSimulatorArm64` build the static
+    library for `aarch64-apple-ios` and `aarch64-apple-ios-sim`; the
+    `ehviewer` cinterop of each iOS target reads the generated header and links
+    that library (`shared/src/nativeInterop/cinterop/ehviewer.def`). The tasks
+    run on macOS only and are skipped elsewhere; they have not run.
+  - The generated Kotlin needs JNA (Android), `kotlinx-coroutines-core` and
+    `atomicfu` at run time; `shared` declares them.
 - **Theme.** The theme is Compose's Material 3: dynamic color on Android 12 and
   later and a baseline scheme otherwise; the wallpaper seed scheme of the
   original for Android 8.1 to 11 comes with the theme step. `ehviewer-theme`
@@ -82,7 +102,13 @@ toolkit.
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the
   application's reviewed classes and classes of hash-recorded artifacts of
   reviewed Maven groups), the manifest, resources and signature. Kotlin unit
-  tests run with Robolectric.
+  tests run with Robolectric. `./gradlew spotlessCheck` holds the Kotlin and
+  Gradle sources of `shared`, `android` and `build-logic` to ktfmt's Google style.
+  Kover measures the unit tests over `shared` and `android`;
+  `scripts/check_kotlin_coverage.py` requires 95% of the lines of every source
+  file (Kover reports lines per file), except the activity, the Rust start in
+  `EhApp` and the Java classes whose natives Rust registers, which run only on
+  a device.
 
 ## Consequences
 

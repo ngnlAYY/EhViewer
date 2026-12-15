@@ -24,6 +24,7 @@ screenshot baselines read from commit `11c2e80c3` through
 | `crates/ehviewer-{signin,text-input,theme,android}` | Sign-in rules, secure-text policy, Material 3 theme values, Android adapter |
 | `shared/` | Kotlin Multiplatform library: the Compose UI and the generated UniFFI bindings |
 | `android/` | The Android application module: manifest, resources, `MainActivity`, platform classes |
+| `build-logic/` | Included Gradle build: the Cargo, bindings, formatting and coverage plugins |
 | `vendor/` | Patched upstream crates: zip, lzma-rust2, image-webp |
 | `test_data/` | Offline fixtures several crates share |
 | `parity/` | Evidence lanes bound to the original application |
@@ -38,9 +39,10 @@ screenshot baselines read from commit `11c2e80c3` through
   Gradle and the JVM oracles.
 - Android SDK 37, Build Tools 37.0.0 and NDK 29.0.14206865 for Android builds.
   The SDK resolves from `--sdk`, the Android environment, or `local.properties`.
-- Gradle 9.5.1 (the wrapper at the root). Gobley 0.3.7 builds the Rust library
-  and the Kotlin bindings; `gradle.properties` carries the AGP switches it
-  needs ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md)).
+- Gradle 9.5.1 (the wrapper at the root). Gradle tasks of `build-logic` run Cargo
+  for the Rust library and `gobley-uniffi-bindgen` 0.3.7 (installed with
+  `cargo install --locked`) for the Kotlin bindings
+  ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md)).
 
 ## Checks
 
@@ -59,6 +61,7 @@ python3 -B parity/jvm-utf8/verify.py          # also writes the oracle a test re
 cargo test --locked --workspace --all-features
 python3 -B scripts/export_licenses.py --check
 ./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest   # Compose tests on Robolectric
+./gradlew --no-daemon --max-workers=2 spotlessCheck               # ktfmt Google style of the Kotlin and Gradle sources
 # Parity lanes
 python3 -B parity/tools/export_signin_baseline.py --output parity/fixtures/signin --check
 bash parity/secure-text/check_host.sh --coverage
@@ -76,30 +79,33 @@ python3 -B parity/material3-cam/export.py --check      # --fetch downloads the A
 python3 -B parity/materialkolor/export.py --check      # --fetch downloads the materialkolor and Compose artifacts once
 # Coverage: every production source with code at 95% lines and functions
 python3 -B scripts/check_coverage.py --run
+python3 -B scripts/check_kotlin_coverage.py --run   # Kover: 95% of the lines of every Kotlin source file
 ```
 
-Android Clippy runs for the three ABIs with the NDK compilers (see the CI
-workflow).
+Local checks build Android for `aarch64-linux-android` only: Android Clippy
+with `--target aarch64-linux-android` and the NDK compilers, and the arm64-v8a
+APK. The CI workflow runs Android Clippy and the APK for the three ABIs.
 
 ## Android debug APK
 
 ```sh
-python3 -B scripts/build_apk.py --abi arm64-v8a --abi x86_64 --abi armeabi-v7a --jobs 2
-# Single-ABI iteration:
-python3 -B scripts/build_apk.py --abi arm64-v8a
+python3 -B scripts/build_apk.py --abi arm64-v8a   # local checks
+python3 -B scripts/build_apk.py --abi arm64-v8a --abi x86_64 --abi armeabi-v7a --jobs 2   # CI
 ```
 
-The script runs `./gradlew :android:assembleDebug -PnativeAbis=...`: Gobley
-builds `libehviewer.so` for each requested ABI and generates the Kotlin
-bindings, and `android/` adds the manifest, resources, `MainActivity`, the
-JNI callback classes (cookie removal, image decoding, `WebView` page events,
-activity results, the biometric prompt), the download service class, the daily
-check worker class (`androidx.work`), the shortcuts activity and the TLS
-verifier component from `android/maven` (pinned by hash in
-`scripts/build_apk.py`). The manifest requests `REQUEST_INSTALL_PACKAGES` and
-declares the `FileProvider` with authority `<application id>.fileprovider`
-over the cache directories (`res/xml/filepaths.xml`) that serves a downloaded
-update package to the installer.
+The script runs `./gradlew :android:assembleDebug -PnativeAbis=...`: the
+`cargoBuild<Variant><Abi>` tasks build `libehviewer.so` for each requested
+ABI with the NDK (`ANDROID_NDK_HOME`, or the `ndkVersion` below the SDK),
+`generateUniffiBindings` writes the Kotlin bindings, and `android/` adds the
+manifest, resources, `MainActivity`, the JNI callback classes (cookie
+removal, image decoding, `WebView` page events, activity results, the
+biometric prompt), the download service class, the daily check worker class
+(`androidx.work`), the shortcuts activity and the TLS verifier component from
+`android/maven` (pinned by hash in `scripts/build_apk.py`). The manifest
+requests `REQUEST_INSTALL_PACKAGES` and declares the `FileProvider` with
+authority `<application id>.fileprovider` over the cache directories
+(`res/xml/filepaths.xml`) that serves a downloaded update package to the
+installer.
 
 The script then validates the APK: the native libraries of exactly the
 requested ABIs (ELF headers, 16-KiB segment alignment, the JNI and UniFFI

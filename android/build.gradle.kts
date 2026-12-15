@@ -3,9 +3,9 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
   alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.android)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.compose.multiplatform)
+  id("ehviewer.rust-jni-libs")
 }
 
 val repositoryRoot = rootDir
@@ -82,14 +82,11 @@ kotlin {
 
 // The rustls-platform-verifier component must match the Rust crate's version in Cargo.lock.
 val verifierVersion =
-  repositoryRoot
-    .resolve("Cargo.lock")
-    .readLines()
-    .let { lines ->
-      val index = lines.indexOf("name = \"rustls-platform-verifier-android\"")
-      require(index >= 0) { "rustls-platform-verifier-android is missing from Cargo.lock" }
-      lines.drop(index + 1).first { it.startsWith("version = ") }.split('"')[1]
-    }
+  repositoryRoot.resolve("Cargo.lock").readLines().let { lines ->
+    val index = lines.indexOf("name = \"rustls-platform-verifier-android\"")
+    require(index >= 0) { "rustls-platform-verifier-android is missing from Cargo.lock" }
+    lines.drop(index + 1).first { it.startsWith("version = ") }.split('"')[1]
+  }
 
 dependencies {
   implementation(project(":shared"))
@@ -120,11 +117,9 @@ dependencies {
 val frameworkOrigins = layout.buildDirectory.file("framework-artifacts.tsv")
 val recordFrameworkOrigins by tasks.registering {
   val external =
-    configurations
-      .named("debugRuntimeClasspath")
-      .get()
-      .incoming
-      .artifactView { componentFilter { it is ModuleComponentIdentifier } }
+    configurations.named("debugRuntimeClasspath").get().incoming.artifactView {
+      componentFilter { it is ModuleComponentIdentifier }
+    }
   inputs.files(external.files)
   outputs.file(frameworkOrigins)
   doLast {
@@ -135,9 +130,9 @@ val recordFrameworkOrigins by tasks.registering {
           val file = artifact.file.canonicalFile
           require(!file.path.contains('\t') && !file.path.contains('\n'))
           val hash =
-            MessageDigest.getInstance("SHA-256")
-              .digest(file.readBytes())
-              .joinToString("") { "%02x".format(it) }
+            MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") {
+              "%02x".format(it)
+            }
           "${id.group}:${id.module}:${id.version}\t${file.path}\t$hash"
         }
         .sorted()

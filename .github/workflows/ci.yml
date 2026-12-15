@@ -164,8 +164,14 @@ jobs:
         with:
           cache-read-only: true
 
+      - name: Kotlin Format
+        run: ./gradlew --no-daemon --max-workers=2 spotlessCheck
+
       - name: Kotlin Unit Tests
         run: ./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest
+
+      - name: Kotlin Coverage
+        run: python3 -B scripts/check_kotlin_coverage.py --run
 
       - name: Build Debug APK
         run: |

@@ -40,8 +40,8 @@ const val FAILURE_TAG = "shell-failure"
 
 /**
  * The application shell: the drawer of the destinations with the labels Rust renders in the
- * device's locale, over the selected destination. It holds no state of its own beyond the
- * drawer's position; the snapshot is Rust's.
+ * device's locale, over the selected destination. It holds no state of its own beyond the drawer's
+ * position; the snapshot is Rust's.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +80,7 @@ fun ShellScreen(
             TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("≡") }
           },
         )
-      },
+      }
     ) { padding ->
       Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         when (val phase = snapshot.phase) {

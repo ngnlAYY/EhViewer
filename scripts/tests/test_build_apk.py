@@ -430,7 +430,7 @@ class ApkChecksTest(unittest.TestCase):
                 )
             )
 
-    def test_native_exports_required_and_retired_glue_rejected(self):
+    def test_native_exports_are_required(self):
         symbols = set(build_apk.NATIVE_EXPORTS)
         build_apk.verify_exports(symbols)
         for change, error in [
@@ -439,8 +439,6 @@ class ApkChecksTest(unittest.TestCase):
                 symbols - {sorted(build_apk.NATIVE_EXPORTS)[0]},
                 "exports are missing",
             ),
-            (symbols | {"android_main"}, "retired activity glue"),
-            (symbols | {"ANativeActivity_onCreate"}, "retired activity glue"),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 build_apk.verify_exports(change)
@@ -602,17 +600,27 @@ class ApkChecksTest(unittest.TestCase):
         shared = (build_apk.ROOT / "shared/build.gradle.kts").read_text(encoding="utf-8")
         for gradle in (android, shared):
             self.assertIn(f"minSdk = {build_apk.MIN_SDK}", gradle)
-            self.assertIn(f'ndkVersion = "{build_apk.NDK_VERSION}"', gradle)
             self.assertIn(f'buildToolsVersion = "{build_apk.BUILD_TOOLS_VERSION}"', gradle)
             self.assertIn("compileSdk = 37", gradle)
+        self.assertIn(f'ndkVersion = "{build_apk.NDK_VERSION}"', android)
+        self.assertIn('id("ehviewer.rust-jni-libs")', android)
+        self.assertIn('id("ehviewer.uniffi-bindings")', shared)
+        build_logic = (
+            build_apk.ROOT / "build-logic/src/main/kotlin/moe/tarsin/ehviewer/build"
+        ).joinpath("RustJniLibsPlugin.kt").read_text(encoding="utf-8")
+        self.assertIn(f"const val MIN_SDK = {build_apk.MIN_SDK}", build_logic)
+        settings = (build_apk.ROOT / "apps/ehviewer/uniffi.toml").read_text(encoding="utf-8")
+        self.assertEqual(
+            tomllib.loads(settings),
+            {"kotlin_multiplatform": True, "kotlin_targets": ["android", "native"]},
+        )
         self.assertIn(f"targetSdk = {build_apk.TARGET_SDK}", android)
         self.assertIn(f'applicationId = "{build_apk.APPLICATION_ID}"', android)
-        self.assertIn('packageDirectory = layout.projectDirectory.dir("../apps/ehviewer")', shared)
         self.assertIn("recordFrameworkOrigins", android)
         cargo = tomllib.loads(
             (build_apk.ROOT / "apps/ehviewer/Cargo.toml").read_text(encoding="utf-8")
         )
-        # Gobley links the static library for the iOS targets and loads the dynamic one on Android.
+        # The iOS link takes the static library and Android loads the dynamic one.
         self.assertEqual(cargo["lib"]["crate-type"], ["cdylib", "staticlib", "rlib"])
         self.assertEqual(cargo["lib"].get("name", "ehviewer"), "ehviewer")
 

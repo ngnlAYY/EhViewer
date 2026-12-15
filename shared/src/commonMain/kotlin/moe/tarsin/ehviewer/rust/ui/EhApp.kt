@@ -18,19 +18,18 @@ import uniffi.ehviewer.ShellSnapshot
 @Composable
 fun EhApp(locales: List<String>, dynamicScheme: ColorScheme? = null) {
   var snapshot by remember { mutableStateOf<ShellSnapshot?>(null) }
-  val shell =
-    remember {
-      lateinit var started: Shell
-      val listener =
-        object : ShellListener {
-          override fun changed() {
-            snapshot = started.snapshot()
-          }
+  val shell = remember {
+    lateinit var started: Shell
+    val listener =
+      object : ShellListener {
+        override fun changed() {
+          snapshot = started.snapshot()
         }
-      started = Shell.start(locales, listener)
-      snapshot = started.snapshot()
-      started
-    }
+      }
+    started = Shell.start(locales, listener)
+    snapshot = started.snapshot()
+    started
+  }
   DisposableEffect(locales) {
     shell.setLocales(locales)
     onDispose {}

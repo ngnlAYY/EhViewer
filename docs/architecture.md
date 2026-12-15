@@ -13,12 +13,14 @@ android/ (application module) --> shared/ (Compose UI, generated bindings) --> l
 
 The UI is Compose Multiplatform (Kotlin) with Material 3, built by the Gradle
 project at the repository root. `shared` is the Kotlin Multiplatform library: the
-Compose screens in `commonMain` and the Kotlin bindings that Gobley generates
-from the Rust library with UniFFI. `android` is the Android application: the
-manifest and resources, `MainActivity`, and the Java platform classes whose
-natives Rust registers (the download service, the daily check worker, the
-`WebView` clients, the effects' results, the shortcuts activity). The iOS targets
-are declared in `shared`; they build on macOS only.
+Compose screens in `commonMain` and the Kotlin bindings that
+`gobley-uniffi-bindgen` generates from the Rust library with UniFFI; Gradle
+tasks of `build-logic` build the library with Cargo and run the generator.
+`android` is the Android application: the manifest and resources,
+`MainActivity`, and the Java platform classes whose natives Rust registers (the
+download service, the daily check worker, the `WebView` clients, the effects'
+results, the shortcuts activity). The iOS targets are declared in `shared`; they
+build on macOS only.
 
 Kotlin renders view data and sends inputs; it holds no business logic. The
 boundary to Rust is the `ffi` module of `apps/ehviewer`: a typed snapshot per

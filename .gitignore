@@ -6,6 +6,8 @@
 /.gradle/
 /.kotlin/
 /android/build/
+/build-logic/.gradle/
+/build-logic/build/
 /shared/build/
 /local.properties
 # Host test scratch roots created under each crate manifest directory.

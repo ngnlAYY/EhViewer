@@ -1,0 +1,2 @@
+kotlin_multiplatform = true
+kotlin_targets = ["android", "native"]
