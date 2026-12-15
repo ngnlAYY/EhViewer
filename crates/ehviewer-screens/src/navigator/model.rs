@@ -10,6 +10,7 @@ use ehviewer_effects::request::Request;
 use ehviewer_signin::state::LoginParts;
 
 use super::entry::{EntryId, Target};
+use crate::downloads::FilterState;
 use crate::env::Env;
 use crate::gallery_list::ListSaved;
 use crate::view::Changes;
@@ -82,6 +83,9 @@ pub enum Saved {
         /// The zero-based page.
         page: usize,
     },
+    /// The downloads screen's filter: the group, the state and the keyword;
+    /// the list is read again.
+    Downloads(FilterState),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

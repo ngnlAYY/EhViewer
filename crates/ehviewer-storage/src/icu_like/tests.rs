@@ -1,4 +1,4 @@
-use super::{compare, folding, register};
+use super::{MAX_PATTERN_BYTES, compare, folding, register};
 use rusqlite::{Connection, types::Value};
 
 fn connection() -> Connection {
@@ -198,4 +198,25 @@ fn matches_the_c_icu_like_compare() {
         count += 1;
     }
     assert_eq!(count, 1_510);
+}
+
+#[test]
+fn the_public_matcher_answers_like_the_registered_function() {
+    for (pattern, string) in [
+        ("%ctio%", "Fiction"),
+        ("%ÄÖ%", "xäöy"),
+        ("%a_c%", "abc"),
+        ("%a_c%", "ac"),
+        ("%100%%", "100 %"),
+        ("%x%", "abc"),
+    ] {
+        assert_eq!(
+            super::matches(pattern, string),
+            matches(string, pattern),
+            "{pattern} {string}"
+        );
+    }
+    let long = "%".repeat(MAX_PATTERN_BYTES + 1);
+    assert!(!super::matches(&long, "a"));
+    assert!(super::matches(&long[1..], "a"));
 }

@@ -190,7 +190,9 @@ no product or business rule lives here.
   temporary directory and the reading progress through `Data::put_read_page`),
   all over `Data`, the engine, the download manager, the
   spider registry and the thumbnail loader; a failed export's document goes
-  through `Effects::delete_document`). `start_navigator` takes the platform's events (once per process) and
+  through `Effects::delete_document`) and the `Downloads` of the downloads
+  screen (over the download manager and its library, the settings file, and
+  `Services::initialized` for the prepared list). `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

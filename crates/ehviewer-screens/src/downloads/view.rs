@@ -1,0 +1,285 @@
+//! What the downloads screen shows.
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::download::DownloadState;
+use ehviewer_thumbnail::request::Request;
+
+use crate::env::{Failure, FilterMode, SortMode};
+
+/// How the list lays its downloads out.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Layout {
+    /// One card per row.
+    List,
+    /// Covers in a grid.
+    Grid,
+}
+
+/// The title of the screen: the group it shows.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Title {
+    /// Every download.
+    All,
+    /// The downloads without a group: those without a label, or without
+    /// artists.
+    Ungrouped(FilterMode),
+    /// A label, or an artist translated when translations are shown.
+    Group(String),
+}
+
+/// What the body shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Body {
+    /// The download list is not prepared yet.
+    Restoring,
+    /// No download matches.
+    Empty,
+    /// The cards.
+    Cards,
+}
+
+/// How far a download has come.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Status {
+    /// The download is in a state that cannot be shown.
+    Invalid,
+    /// Not started.
+    NotStarted,
+    /// Waiting for its turn.
+    Waiting,
+    /// Failed; `legacy` pages are kept as they were.
+    Failed {
+        /// The pages that are not stored.
+        legacy: i32,
+    },
+    /// Finished.
+    Finished {
+        /// The number of pages.
+        pages: i32,
+        /// The page the reader stopped at, counted from one, when progress
+        /// shows and the gallery was read.
+        read: Option<i32>,
+    },
+    /// Running, before the pages are counted.
+    Preparing,
+    /// Running.
+    Transferring {
+        /// The pages stored.
+        finished: i32,
+        /// The number of pages.
+        total: i32,
+        /// The transfer speed as text, such as `1.5 MiB/S`.
+        speed: String,
+    },
+}
+
+/// What the card's button does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Button {
+    /// Starts the download.
+    Start,
+    /// Stops the download.
+    Stop,
+    /// The download is done; the button does nothing.
+    Done,
+}
+
+/// One download of the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    /// The gallery.
+    pub gallery: GalleryItemSummary,
+    /// The request for the gallery's cover.
+    pub thumbnail: Request,
+    /// The title the setting selects.
+    pub title: String,
+    /// The lifecycle state.
+    pub state: DownloadState,
+    /// How far the download has come.
+    pub status: Status,
+    /// What the card's button does.
+    pub button: Button,
+    /// Whether the download is selected.
+    pub checked: bool,
+}
+
+/// An action of the action button.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FabAction {
+    /// Opens a random download in the reader.
+    Shuffle,
+    /// Picks the sort mode.
+    Sort,
+    /// Picks the state to show.
+    Filter,
+    /// Selects every download shown.
+    SelectAll,
+    /// Starts the selected downloads.
+    Start,
+    /// Stops the selected downloads.
+    Stop,
+    /// Removes the selected downloads.
+    Delete,
+    /// Moves the selected downloads to a label.
+    Move,
+}
+
+/// The action button.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Fab {
+    /// Whether the button is out of sight.
+    pub hidden: bool,
+    /// Whether its menu is open.
+    pub expanded: bool,
+    /// What the menu offers.
+    pub actions: Vec<FabAction>,
+}
+
+/// The search bar.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Search {
+    /// Whether the bar is expanded.
+    pub expanded: bool,
+    /// The text of the field.
+    pub text: String,
+    /// The labels the text asks for with `label:`.
+    pub suggestions: Vec<String>,
+}
+
+/// A group of the side sheet.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Group {
+    /// The label or artist.
+    pub name: String,
+    /// The text shown: the artist translated when translations are shown.
+    pub shown: String,
+    /// How many downloads belong to it.
+    pub count: usize,
+    /// Whether the screen shows it.
+    pub selected: bool,
+}
+
+/// The side sheet that lists the groups.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sheet {
+    /// Whether the labels can be added, renamed, deleted and reordered.
+    pub editable: bool,
+    /// How many downloads there are.
+    pub total: usize,
+    /// Whether every download shows.
+    pub all_selected: bool,
+    /// How many downloads have no group.
+    pub ungrouped: usize,
+    /// Whether the downloads without a group show.
+    pub ungrouped_selected: bool,
+    /// The labels, or the artists.
+    pub groups: Vec<Group>,
+}
+
+/// Why the label dialog keeps its input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Rejection {
+    /// The name is blank.
+    Blank,
+    /// The name is the default group's.
+    Reserved,
+    /// A label has the name.
+    Duplicate,
+}
+
+/// A dialog over the screen.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Dialog {
+    /// The sort modes.
+    Sort {
+        /// The modes, in menu order.
+        modes: Vec<SortMode>,
+        /// The mode in use, as an index of `modes`.
+        selected: Option<usize>,
+        /// Whether labels group first.
+        group: bool,
+    },
+    /// The states to show.
+    State {
+        /// Every state, then each state in turn.
+        states: Vec<Option<DownloadState>>,
+        /// The state in use, as an index of `states`.
+        selected: usize,
+    },
+    /// What the list groups by.
+    Grouping {
+        /// The grouping in use.
+        selected: FilterMode,
+    },
+    /// Confirms removing the selected downloads.
+    RemoveSelected {
+        /// How many downloads are selected.
+        count: usize,
+        /// Whether the files go too.
+        remove_files: bool,
+    },
+    /// Picks the label of the selected downloads.
+    MoveSelected {
+        /// How many downloads are selected.
+        count: usize,
+        /// The labels; the choice before the first is the default group.
+        labels: Vec<String>,
+    },
+    /// The name of a new or renamed label.
+    LabelName {
+        /// The label being renamed.
+        renaming: Option<String>,
+        /// The text typed.
+        text: String,
+        /// Why the text is not accepted.
+        rejection: Option<Rejection>,
+    },
+    /// Confirms deleting a label.
+    DeleteLabel(String),
+    /// The label new downloads use.
+    DefaultLabel {
+        /// The labels; the first two choices are to ask and the default
+        /// group.
+        labels: Vec<String>,
+        /// The choice in use.
+        selected: usize,
+    },
+    /// Confirms forgetting how far every download was read.
+    ResetProgress,
+}
+
+/// A short message the screen shows and forgets.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Notice {
+    /// A command of the queue or a label change failed.
+    Failed(Failure),
+    /// A failure the user must act on stopped the downloads.
+    Fatal(String),
+}
+
+/// What the screen shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    /// The group shown.
+    pub title: Title,
+    /// How the cards are laid out.
+    pub layout: Layout,
+    /// What the body shows.
+    pub body: Body,
+    /// The downloads shown, in list order.
+    pub cards: Vec<Card>,
+    /// Whether any download is selected; the cards then select on a tap.
+    pub selecting: bool,
+    /// The action button.
+    pub fab: Fab,
+    /// Whether the drawer can be swiped open.
+    pub drawer_swipe: bool,
+    /// The search bar.
+    pub search: Search,
+    /// The side sheet.
+    pub sheet: Sheet,
+    /// The dialog over the screen.
+    pub dialog: Option<Dialog>,
+    /// The message being shown.
+    pub notice: Option<Notice>,
+}

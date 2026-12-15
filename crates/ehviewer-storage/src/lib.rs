@@ -5,7 +5,7 @@
 pub mod backup;
 pub mod downloads;
 mod framework_open;
-mod icu_like;
+pub mod icu_like;
 pub mod inspection;
 pub mod invalidation;
 pub mod library;

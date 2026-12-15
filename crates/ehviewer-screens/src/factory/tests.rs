@@ -6,6 +6,7 @@ use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::request::{Request, Uri};
 
 use super::Screens;
+use crate::downloads::DownloadsModel;
 use crate::env::Failure;
 use crate::gallery_list::GalleryListModel;
 use crate::image_search::ImageSearchModel;
@@ -381,4 +382,24 @@ async fn an_archive_destination_has_the_reader_model() {
     );
     let id = navigator.view().stack[1].id;
     assert!(navigator.model::<ReaderModel>(id).is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_downloads_destination_has_the_downloads_model() {
+    let host = Host::new();
+    host.lists.pages.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(Target::Downloads, false);
+    let id = navigator.view().stack[1].id;
+    assert!(navigator.model::<DownloadsModel>(id).is_some());
+    navigator
+        .model_mut::<DownloadsModel>(id)
+        .unwrap()
+        .select_group(Some("a"));
+    navigator.pump();
+    let saved = navigator.save();
+    assert!(matches!(
+        saved.entries[1].saved,
+        Some(crate::navigator::Saved::Downloads(_))
+    ));
 }

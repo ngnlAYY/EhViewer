@@ -40,6 +40,14 @@ pub(crate) fn register(connection: &Connection) -> rusqlite::Result<()> {
     connection.create_scalar_function("like", 3, flags, like)
 }
 
+/// Whether `string` matches the `LIKE` `pattern` with no escape character, as
+/// the registered `like()` answers `string LIKE pattern`. A pattern over
+/// `SQLITE_MAX_LIKE_PATTERN_LENGTH` matches nothing, where the query fails.
+#[must_use]
+pub fn matches(pattern: &str, string: &str) -> bool {
+    pattern.len() <= MAX_PATTERN_BYTES && compare(pattern.as_bytes(), string.as_bytes(), 0)
+}
+
 fn failure(message: &str) -> rusqlite::Error {
     rusqlite::Error::UserFunctionError(message.into())
 }

@@ -1118,3 +1118,26 @@ One entry per commit, newest last.
   webtoon, the orientation, brightness and system bars, the color filter,
   share, copy, save and save to a document, and the stored reading progress
   after leaving.
+- N3 screen models slice 6: `ehviewer-screens` gains `DownloadsModel` (the
+  cards with their statuses, progress and speed text, the restoring list while
+  `Services::initialized` is false, the manager's events, the group, state and
+  keyword filter, the sort menu, selection and the action button over
+  `list_selection`, the queue commands, removing and moving the selection over
+  `common_operations`, the side sheet's groups and counts, label add, rename,
+  delete and reorder checked by `label_rules`, the default label menu, the
+  grouping menu, label suggestions in the search field matched like the
+  database's ICU `LIKE '%keyword%'` through
+  `ehviewer_storage::icu_like::matches`, the saved filter) over the new
+  `Downloads` port of `Env`, which `apps/ehviewer` implements over the download
+  `Manager`, its `Library` and the settings file; the factory builds it for
+  `Destination::Downloads`, and a card's tap and the shuffle navigate to
+  `Destination::Reader`. Open: the download settings screen (location chooser),
+  the renderer's label drag, the localized name of the default group, which the
+  renderer gives with `set_reserved_label`, and the artist groups, which
+  refresh on the manager's events rather than when a download's artists are
+  written. Run twice in the main tree: every gate and lane of the README
+  "Checks", 2714 tests; coverage 489/489 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: the downloads screen's list while the
+  services prepare it, starting, stopping and removing downloads with their
+  files, moving downloads to a label, and the label sheet.

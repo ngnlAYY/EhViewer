@@ -63,6 +63,10 @@ impl Env for Fake {
     fn readers(&self) -> Arc<dyn crate::env::Readers> {
         Arc::new(crate::testing::ScriptedReaders::default())
     }
+
+    fn downloads(&self) -> Arc<dyn crate::env::Downloads> {
+        Arc::new(crate::testing::ScriptedDownloads::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

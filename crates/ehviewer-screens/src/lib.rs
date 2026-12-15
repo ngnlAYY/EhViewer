@@ -17,6 +17,8 @@
 //!   the shell's state, and the saved stack.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
+//! - `downloads`: [`DownloadsModel`](downloads::DownloadsModel), the download list,
+//!   its groups and the queue commands.
 //! - `gallery_comments`: [`GalleryCommentsModel`](gallery_comments::GalleryCommentsModel),
 //!   a gallery's comments, the composer and the votes.
 //! - `gallery_detail`: [`GalleryDetailModel`](gallery_detail::GalleryDetailModel),
@@ -34,6 +36,7 @@
 //! - `web_view_sign_in`: [`WebViewSignInModel`](web_view_sign_in::WebViewSignInModel),
 //!   signing in through the site's own page.
 
+pub mod downloads;
 pub mod env;
 pub mod factory;
 pub mod gallery_comments;

@@ -220,7 +220,7 @@ pub struct Services {
     pub(crate) search_history: Option<Arc<SearchHistory>>,
     events: std::sync::Mutex<Option<Events>>,
     scheduler: Option<Arc<dyn DailyScheduler>>,
-    progress: Arc<Progress>,
+    pub(crate) progress: Arc<Progress>,
     background: std::sync::Mutex<Option<JoinHandle<()>>>,
     runtime: Option<Runtime>,
 }

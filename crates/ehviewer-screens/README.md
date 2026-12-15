@@ -3,7 +3,8 @@
 The screen models: the stateful layer between the screen decisions of
 `ehviewer-domain` and a renderer. It depends on no UI toolkit and no platform;
 view data is semantic (rows, states, typed dialogs, text keys), never colors or
-sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-net` (the site's URL
+sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-download` (the download
+list's items, events and modes), `ehviewer-net` (the site's URL
 grammars), `ehviewer-effects` (the platform port and its events),
 `ehviewer-reader` (the page loaders), `ehviewer-signin` (the sign-in rules),
 `ehviewer-thumbnail` (thumbnail requests) and `tokio`.
@@ -38,7 +39,9 @@ link, a keyword search and a saved list all name a list the same way.
   (`Readers`: the loader of a gallery or of an archive, which may ask for a
   password through `Locked`, the stored reader settings, the platform's
   storage rules, the copy of a page for a share and the storing of the reading
-  progress). `apps/ehviewer` implements
+  progress) and the downloads port (`Downloads`: whether the download list is
+  prepared, the screen's settings, the list, the groups and labels, the queue
+  commands and the manager's events). `apps/ehviewer` implements
   them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
@@ -77,7 +80,8 @@ link, a keyword search and a saved list all name a list the same way.
     performs what the input asked for.
 - `factory`: `Screens` builds the model of each destination that has one
   (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
-  `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`)
+  `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`,
+  `DownloadsModel`)
   and a `Blank` for the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
@@ -249,6 +253,41 @@ link, a keyword search and a saved list all name a list the same way.
     brightness and the bars back. `Saved::Reader` keeps the gallery and the
     page.
 
+- `downloads`: `DownloadsModel` serves the downloads destination over the
+  `Downloads` port.
+  - The list: `FilterState` (the grouping, the group, the state and the
+    keyword, saved) selects the downloads the host's library shows, in the
+    library's order. While the host's list is not prepared the body is
+    `Body::Restoring`. The manager's events keep the cards current: progress
+    changes a card in place, any other event reads the list again. A `Card`
+    holds the gallery, its cover request, the title the Japanese-title setting
+    selects, the state, a `Status` (not started, waiting, failed with the
+    pages kept, finished with the pages and how far the gallery was read,
+    preparing, or transferring with the pages and the speed as text from
+    `byte_count`) and the `Button` that starts, stops or does nothing.
+  - Selection and the action button follow
+    `ehviewer_domain::screen::list_selection`: a long press selects, a tap
+    selects or deselects while anything is selected and otherwise records the
+    visit and navigates to the reader at the stored page; the
+    menu offers the selection's actions or the list's own (shuffle, sort,
+    state filter) and the drawer is locked while selecting. A tap on a cover
+    navigates to the gallery's detail destination.
+  - The queue: a card starts or stops its download; the menu starts all,
+    stops all, starts the unfinished downloads from the end of the list and
+    resets the reading progress after a confirmation; the selection starts,
+    stops, is removed (`common_operations`: the box that deletes the files is
+    remembered, the files go after the downloads) or moves to a label (row 0 is
+    the default group). The sort menu stores the mode and the label grouping
+    box, the state menu filters, and a failed command is a `Notice`.
+  - Groups: `Sheet` lists the labels (or the artists, translated when
+    translations are shown) with their counts, and the downloads without a
+    group. A label is added or renamed after `label_rules::validate_name`
+    checked the name against the default group's name (`set_reserved_label`),
+    deleted after a confirmation, and dragged into place; the default label of
+    new downloads is chosen in a menu. The grouping menu switches between
+    labels and artists. The search field filters by keyword and suggests the
+    labels that `label:` names.
+
 ## Tests
 
 The tests run on a paused tokio clock with a recording platform, scripted
@@ -274,7 +313,11 @@ preview windows with
 their concurrency limit, aggressive preloading and failures, and the progress
 screen's token request, failure, retry and saved error, and the comments
 screen: the composer, posting and editing, the comment actions, blocking, votes,
-loading, links and the saved composer, and the reader screen: opening and its failure, the
-password dialog, the page states, the slider and viewer sync, taps, keys and
-the double tap, the settings' effects and overlays, the settings sheet, every
-page action, leaving, the saved page and the factory's reader destinations.
+loading, links and the saved composer, the reader screen: opening and its
+failure, the password dialog, the page states, the slider and viewer sync,
+taps, keys and the double tap, the settings' effects and overlays, the
+settings sheet, every page action, leaving, the saved page and the factory's
+reader destinations, and the downloads screen: the cards and their statuses,
+the restoring list, events, selection, the queue commands, the removal and
+move dialogs, sorting and filtering, the groups and labels, the default label,
+the search suggestions and the saved filter.

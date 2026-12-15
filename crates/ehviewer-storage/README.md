@@ -149,10 +149,12 @@ files; nothing here discovers application paths or touches live data.
   `lists::search_download_labels` searches label names by a `LIKE` pattern;
   `search_download_labels_containing` wraps a keyword in `%`. The keyword is not
   escaped, so `%`/`_` stay wildcards; a negative limit is unbounded.
-- `icu_like` (private): every connection gets Android's ICU `like()` (the
-  platform `SQLite` is built with `SQLITE_ENABLE_ICU`): `icuLikeCompare` of
-  `SQLite` 3.55.0 with Unicode 16.0.0 simple case folding, checked against the C
-  code and ICU 76 by [the icu-like lane](../../parity/icu-like/README.md).
+- `icu_like`: every connection gets Android's ICU `like()` (the platform
+  `SQLite` is built with `SQLITE_ENABLE_ICU`): `icuLikeCompare` of `SQLite`
+  3.55.0 with Unicode 16.0.0 simple case folding, checked against the C code and
+  ICU 76 by [the icu-like lane](../../parity/icu-like/README.md). `matches`
+  answers one `string LIKE pattern` without a connection, for rows a caller
+  holds in memory.
 - `library` writes: `insert_or_ignore_galleries`, `update_gallery(s)`,
   `put_gallery` (upsert), `delete_gallery`, `delete_gallery_by_key` and the
   history, local favorite and progress counterparts (`insert_or_ignore_*`,

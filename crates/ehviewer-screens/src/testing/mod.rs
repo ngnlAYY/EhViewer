@@ -17,19 +17,21 @@ use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 mod comments;
 mod details;
+mod downloads;
 mod readers;
 mod searches;
 mod transfers;
 
 pub(crate) use comments::{ScriptedComments, comment};
 pub(crate) use details::{ScriptedDetails, detail_page, previews};
+pub(crate) use downloads::{Call as DownloadCall, ScriptedDownloads, item as download_item};
 pub(crate) use readers::{PASSWORD, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 
 use crate::env::{
-    Account, Comments, Cookies, Details, Env, Failure, Handoff, Lists, LoadError, Readers,
-    SearchOptions, Searches, Sink, Surface, Transfers, WebPage, WebPages, Work,
+    Account, Comments, Cookies, Details, Downloads, Env, Failure, Handoff, Lists, LoadError,
+    Readers, SearchOptions, Searches, Sink, Surface, Transfers, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -352,6 +354,7 @@ pub(crate) struct Host {
     pub comments: Arc<ScriptedComments>,
     pub transfers: Arc<ScriptedTransfers>,
     pub readers: Arc<ScriptedReaders>,
+    pub downloads: Arc<ScriptedDownloads>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -380,6 +383,7 @@ impl Host {
             comments: Arc::default(),
             transfers: Arc::default(),
             readers: Arc::default(),
+            downloads: Arc::default(),
             sink,
             page,
         })
@@ -428,6 +432,10 @@ impl Env for Host {
 
     fn readers(&self) -> Arc<dyn Readers> {
         self.readers.clone()
+    }
+
+    fn downloads(&self) -> Arc<dyn Downloads> {
+        self.downloads.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

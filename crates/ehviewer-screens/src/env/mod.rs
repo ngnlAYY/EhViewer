@@ -3,6 +3,7 @@
 mod account;
 mod comments;
 mod details;
+mod downloads;
 mod lists;
 mod readers;
 mod search;
@@ -17,6 +18,10 @@ pub use account::{Account, Failure, Handoff, Work};
 pub use comments::Comments;
 pub use details::{
     Borrowed, Details, Download, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
+};
+pub use downloads::{
+    DefaultLabel, Downloads, Event as DownloadEvent, Feed as DownloadFeed, FilterMode,
+    Item as DownloadItem, Options as DownloadOptions, SortMode,
 };
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
@@ -76,6 +81,9 @@ pub trait Env: Send + Sync {
 
     /// The reader's page loaders, settings and progress.
     fn readers(&self) -> Arc<dyn Readers>;
+
+    /// The download list, its labels and the download queue.
+    fn downloads(&self) -> Arc<dyn Downloads>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -117,6 +125,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn readers(&self) -> Arc<dyn Readers> {
         (**self).readers()
+    }
+
+    fn downloads(&self) -> Arc<dyn Downloads> {
+        (**self).downloads()
     }
 }
 
