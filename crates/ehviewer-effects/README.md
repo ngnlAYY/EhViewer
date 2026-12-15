@@ -16,12 +16,14 @@ and `tokio` (the event channel).
   directory tree, create a document, open a document or pick an image, ask a
   permission, authenticate with a biometric or the device credential, keep the
   screen on, hold or release the orientation, set the brightness, change the
-  system bars, mark the window secure and set the application language.
+  system bars, mark the window secure, set the application language and hand a
+  package file to the system installer.
   `Uri` is an address the platform hands out; `Permission` is the storage
   write or the notification permission.
 - `port`: the `Effects` trait. `perform` returns an `Outcome` (`Done`, or
   `Started` with a `Ticket` when the user answers later) or an `Error`
-  (`Unsupported`, `NoHandler`, `Failed`). The queries are
+  (`Unsupported`, `NoHandler`, `Denied` for a permission the user still has to
+  give, `Failed`). The queries are
   `authentication_supported`, `clipboard_url`, `metered_network`,
   `app_language`, `bars_visible` and `permission_granted`. The media store
   calls are `pictures_directory`, `insert_image`, `open_for_read`, `open_for_write`,

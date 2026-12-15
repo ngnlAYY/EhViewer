@@ -1,5 +1,7 @@
 //! The effects a screen asks the platform to perform.
 
+use std::path::PathBuf;
+
 use ehviewer_domain::screen::shell::system_bars::BarsEffect;
 
 use crate::language::AppLanguage;
@@ -124,6 +126,12 @@ pub enum Request {
         /// The prompt's title.
         title: String,
     },
+    /// Hand the package file to the system installer. The platform asks the
+    /// user to allow installing packages first when it must: it opens the
+    /// screen where the user allows it and answers
+    /// [`Error::Denied`](crate::port::Error::Denied), and the request is made
+    /// again once it is allowed.
+    InstallPackage(PathBuf),
     /// Keep the screen on, or let it sleep.
     KeepScreenOn(bool),
     /// Force the orientation; the first hold remembers the orientation to

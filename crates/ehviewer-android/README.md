@@ -11,7 +11,8 @@ Android platform adapters. The modules that call the platform are
   `ehviewer_ui::diagnostics::ImeProbe` for the diagnostic page only.
 - `environment`: `read` returns the application's files, cache and external
   files and cache directories (the external ones only while the storage is
-  mounted), the package (name, version name and code), the `android.os.Build`
+  mounted), the primary shared storage directory and the application's cache
+  directory of every mounted volume, the package (name, version name and code), the `android.os.Build`
   fields and the device's facts: the `WebView` version (read through
   androidx.webkit `WebViewCompat.getCurrentWebViewPackage`, which works from
   API 23), API level, display size, heap and RAM sizes, low-RAM flag,
@@ -112,7 +113,10 @@ Android platform adapters. The modules that call the platform are
 - `location`: `Location` is a plain directory or a granted tree;
   `location::display::display_path` is the path a document of a granted tree
   is shown as (the primary volume below the external storage directory, any
-  other volume below its directory found in an external cache directory).
+  other volume below its directory found in an external cache directory);
+  `document_of` reads the authority and the document identifier of a document
+  URI and `shown` is the text a location is shown as (a `file` path, that path,
+  or the URI).
   `choose_tree` takes the persistable grant, checks that the root is a
   directory that accepts a new file and then releases every other grant;
   a tree that fails is not left granted. `choose_directory` creates and
@@ -138,8 +142,11 @@ Android platform adapters. The modules that call the platform are
   `application/vnd.android.package-archive` with `FLAG_ACTIVITY_NEW_TASK` and
   `FLAG_GRANT_READ_URI_PERMISSION`) and opens the settings screen
   `ACTION_MANAGE_UNKNOWN_APP_SOURCES` of `package:<application id>` in a new
-  task. `ehviewer_updater::install::Flow` decides which call comes next; the
-  permission request itself needs an activity and belongs to the UI.
+  task, and reads the application id. `ehviewer_updater::install::Flow` holds
+  the steps of the install; `Request::InstallPackage` of the `effects` runs
+  the part that needs no activity result: the installer when the application
+  may install packages, otherwise the settings screen and the answer
+  `Denied`.
 - `effects`: the platform effects of `ehviewer-effects` over JNI, Android
   only. `install(runtime, sink)` registers the native methods of the Java
   classes `EffectResult` and `AuthenticationResult` and returns `Android`, the

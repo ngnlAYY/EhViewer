@@ -118,43 +118,69 @@ pub fn human_readable_byte_count(bytes: i64) -> String {
     }
 }
 
+/// What the device and the application report about themselves.
+#[derive(Clone, Debug)]
+pub struct Info {
+    package: Package,
+    device: String,
+    max_memory: i64,
+    total_memory: i64,
+}
+
+impl Info {
+    /// The facts of `package` on a device whose `Build` fields are
+    /// `device`, with the heap limit and RAM of `memory`.
+    #[must_use]
+    pub fn new(package: Package, device: String, memory: (i64, i64)) -> Self {
+        Self {
+            package,
+            device,
+            max_memory: memory.0,
+            total_memory: memory.1,
+        }
+    }
+
+    /// The package and device sections, with the memory of this process.
+    #[must_use]
+    pub fn render(&self) -> String {
+        self.render_with(Memory::of_process(self.max_memory, self.total_memory))
+    }
+
+    fn render_with(&self, memory: Memory) -> String {
+        let build = Build::current();
+        format!(
+            "======== PackageInfo ========\n\
+             PackageName={}\n\
+             VersionName={}\n\
+             VersionCode={}\n\
+             CommitSha={}\n\
+             CommitTime={}\n\n\
+             ======== DeviceInfo ========\n\
+             {}\n\
+             MEMORY={}\n\
+             MEMORY_NATIVE={}\n\
+             MEMORY_MAX={}\n\
+             MEMORY_TOTAL={}\n\n",
+            self.package.name,
+            self.package.version_name,
+            self.package.version_code,
+            build.commit_sha,
+            build.commit_time,
+            self.device,
+            human_readable_byte_count(memory.allocated),
+            human_readable_byte_count(memory.native),
+            human_readable_byte_count(memory.max),
+            human_readable_byte_count(memory.total),
+        )
+    }
+}
+
 /// The text of a report written at `time` (see `format_file_time`).
 #[must_use]
-pub fn render(
-    time: &str,
-    package: &Package,
-    device_info: &str,
-    memory: Memory,
-    failure: &Failure,
-) -> String {
-    let build = Build::current();
-    let mut text = String::new();
-    let _ = write!(
-        text,
-        "TIME={time}\n\n\
-         ======== PackageInfo ========\n\
-         PackageName={}\n\
-         VersionName={}\n\
-         VersionCode={}\n\
-         CommitSha={}\n\
-         CommitTime={}\n\n\
-         ======== DeviceInfo ========\n\
-         {device_info}\n\
-         MEMORY={}\n\
-         MEMORY_NATIVE={}\n\
-         MEMORY_MAX={}\n\
-         MEMORY_TOTAL={}\n\n\
-         ======== CrashInfo ========\n\
-         thread '{}' panicked",
-        package.name,
-        package.version_name,
-        package.version_code,
-        build.commit_sha,
-        build.commit_time,
-        human_readable_byte_count(memory.allocated),
-        human_readable_byte_count(memory.native),
-        human_readable_byte_count(memory.max),
-        human_readable_byte_count(memory.total),
+pub fn render(time: &str, info: &Info, memory: Memory, failure: &Failure) -> String {
+    let mut text = format!(
+        "TIME={time}\n\n{}======== CrashInfo ========\nthread '{}' panicked",
+        info.render_with(memory),
         failure.thread,
     );
     if let Some(location) = &failure.location {
@@ -168,10 +194,7 @@ pub fn render(
 pub struct Reporter {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
-    package: Package,
-    device_info: String,
-    max_memory: i64,
-    total_memory: i64,
+    info: Info,
 }
 
 impl Reporter {
@@ -188,10 +211,7 @@ impl Reporter {
         Self {
             directory,
             clock,
-            package,
-            device_info,
-            max_memory: memory.0,
-            total_memory: memory.1,
+            info: Info::new(package, device_info, memory),
         }
     }
 
@@ -206,9 +226,8 @@ impl Reporter {
         let path = self.directory.join(format!("crash-{time}.log"));
         let text = render(
             &time,
-            &self.package,
-            &self.device_info,
-            Memory::of_process(self.max_memory, self.total_memory),
+            &self.info,
+            Memory::of_process(self.info.max_memory, self.info.total_memory),
             failure,
         );
         write_whole(&path, &text)?;

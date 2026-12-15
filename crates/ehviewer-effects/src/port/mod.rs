@@ -27,6 +27,9 @@ pub enum Error {
     Unsupported,
     /// No app can take it: no browser, no share target, no settings screen.
     NoHandler,
+    /// The user has not allowed it yet; the platform opened the screen where
+    /// the user does, and the request can be made again afterwards.
+    Denied,
     /// The platform refused or failed; the details are logged, never carried.
     Failed,
 }
@@ -36,6 +39,7 @@ impl fmt::Display for Error {
         f.write_str(match self {
             Self::Unsupported => "the host does not support this effect",
             Self::NoHandler => "no application can handle this effect",
+            Self::Denied => "the user has not allowed this effect",
             Self::Failed => "the platform could not perform this effect",
         })
     }

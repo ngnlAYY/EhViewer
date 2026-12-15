@@ -2,15 +2,12 @@
 //! in-memory cookie jar.
 
 use std::ffi::OsString;
-use std::fs;
 use std::future::Future;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
 use ehviewer_data::clock::Zone;
-use ehviewer_download::{HostLocation, Location};
 use ehviewer_http::{CookieJar, MemoryJar, Route};
 use ehviewer_net::cookie::store::site_cookies;
 use ehviewer_reader::decode::Device;
@@ -21,7 +18,6 @@ mod memory;
 
 use super::Error;
 use super::layout::APPLICATION_ID;
-use super::location::Target;
 use super::zone::SystemZone;
 use super::{Environment, Host, Identity, Package};
 
@@ -155,19 +151,6 @@ impl Host for Desktop {
     ) -> Arc<dyn ehviewer_effects::port::Effects> {
         drop(sink);
         Arc::new(ehviewer_effects::desktop::Desktop::host())
-    }
-
-    fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>> {
-        match target {
-            Target::Directory(path) => {
-                fs::create_dir_all(path)?;
-                Ok(Arc::new(HostLocation::new(path)))
-            }
-            Target::Tree(_) => Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "document trees exist on Android only",
-            )),
-        }
     }
 }
 

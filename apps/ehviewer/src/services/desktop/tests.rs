@@ -3,7 +3,8 @@ use std::path::Path;
 
 use ehviewer_data::clock::Zone;
 
-use super::{Desktop, Target};
+use super::Desktop;
+use crate::services::Target;
 use crate::services::layout::APPLICATION_ID;
 use crate::services::{Error, Host};
 

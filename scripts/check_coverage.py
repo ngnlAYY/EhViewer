@@ -34,6 +34,7 @@ EXEMPT = {
     "crates/ehviewer-android/src/effects/clipboard.rs": "ClipboardManager and ClipData calls, device only",
     "crates/ehviewer-android/src/effects/downloads.rs": "DownloadManager request and enqueue calls, device only",
     "crates/ehviewer-android/src/effects/gallery.rs": "MediaStore, ContentResolver and Environment calls, device only",
+    "crates/ehviewer-android/src/effects/install.rs": "package install effect over the installer and settings intents, device only",
     "crates/ehviewer-android/src/effects/intents.rs": "chooser, custom tab, view and settings intent calls, device only",
     "crates/ehviewer-android/src/effects/locale.rs": "AppCompatDelegate application locale calls, device only",
     "crates/ehviewer-android/src/effects/mod.rs": "the Effects implementation over JNI, device only",

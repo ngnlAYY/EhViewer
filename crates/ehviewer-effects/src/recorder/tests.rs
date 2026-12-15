@@ -26,6 +26,9 @@ fn requests_are_recorded_in_order() {
         recorder.requests(),
         vec![copy, Request::OpenSettings(Screen::InternetPanel)]
     );
+    let install = Request::InstallPackage(PathBuf::from("/cache/update.apk"));
+    assert_eq!(recorder.perform(install.clone()), Ok(Outcome::Done));
+    assert_eq!(recorder.requests().last(), Some(&install));
 }
 
 #[test]

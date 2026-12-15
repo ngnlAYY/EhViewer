@@ -109,7 +109,7 @@ the process, and the egui bootstrap only reports whether it started. Everything
 platform-specific enters through the `Host` port: the application directories,
 the cookie store (the `WebView` jar on Android, an in-memory jar on the host) and
 the download location (a document tree or path on Android, a directory on the
-host). Libraries receive their collaborators by constructor and never reach for
+host), which can change while the download manager runs, and the device log. Libraries receive their collaborators by constructor and never reach for
 a global; the services own the database files, the settings file and the caches
 below the host's directories. One settings handle serves `Data`, `Library` and
 the startup steps. The engine hands the body of a response that fails to parse
@@ -137,8 +137,10 @@ stores the site and, for a signed-in account whose site changed, reads the new
 site's settings page, which stores the favorite category names; the settings
 screens make that call, `Services::request_news` and `set_save_crash_log`
 through the `Configuration` port of `ehviewer-screens`, which `Services`
-implements over the settings file, the session, the updater, the cloud favorites
-and the download location.
+implements over the settings file, the session, the updater, the cloud favorites,
+the download location, the documents the user picks (the log dump, the database
+export and import through `Effects`) and the package install
+(`Request::InstallPackage`).
 
 The gallery lists load through `Data::list_url`, which turns a list query into
 the request URL of the stored site, and `Data::gallery_list`; the screens reach

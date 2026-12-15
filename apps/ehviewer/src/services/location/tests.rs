@@ -2,7 +2,11 @@ use std::path::Path;
 
 use ehviewer_preferences::preferences::{Preferences, Value};
 
-use super::{FileLocations, Locations, Target};
+use std::sync::Arc;
+
+use ehviewer_download::{HostLocation, Location};
+
+use super::{FileLocations, Locations, Moving, Target};
 use crate::services::Error;
 
 fn preferences(entries: &[(&str, Value)]) -> Preferences {
@@ -104,4 +108,45 @@ fn plain_directories_are_proved_writable_and_trees_are_refused() {
             .choose_directory(&root.path().join("file"))
             .is_err()
     );
+}
+
+#[test]
+fn a_file_platform_reaches_directories_and_shows_their_path() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("new/downloads");
+    let target = Target::Directory(directory.clone());
+    let location = FileLocations.reach(&target).unwrap();
+    assert!(directory.is_dir());
+    assert!(location.root().unwrap().is_some());
+    assert_eq!(
+        FileLocations.shown(&target),
+        directory.display().to_string()
+    );
+
+    let tree = Target::Tree("content://tree/1".to_owned());
+    assert_eq!(
+        FileLocations.reach(&tree).err().map(|error| error.kind()),
+        Some(std::io::ErrorKind::Unsupported)
+    );
+    assert_eq!(FileLocations.shown(&tree), "content://tree/1");
+}
+
+#[test]
+fn a_moving_location_reads_the_one_it_moved_to() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, second) = (root.path().join("first"), root.path().join("second"));
+    std::fs::create_dir_all(&first).unwrap();
+    std::fs::create_dir_all(&second).unwrap();
+    let moving = Moving::new(Arc::new(HostLocation::new(&first)));
+
+    moving.directory("one", true).unwrap();
+    assert!(first.join("one").is_dir());
+    assert!(moving.root().unwrap().is_some());
+
+    moving.move_to(Arc::new(HostLocation::new(&second)));
+    assert!(moving.directory("one", false).unwrap().is_none());
+    moving.directory("two", true).unwrap();
+    assert!(second.join("two").is_dir());
+    moving.remove("two").unwrap();
+    assert!(!second.join("two").exists());
 }

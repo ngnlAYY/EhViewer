@@ -55,6 +55,10 @@ fn errors_state_what_went_wrong() {
         "no application can handle this effect"
     );
     assert_eq!(
+        Error::Denied.to_string(),
+        "the user has not allowed this effect"
+    );
+    assert_eq!(
         Error::Failed.to_string(),
         "the platform could not perform this effect"
     );

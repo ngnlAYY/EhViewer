@@ -6,12 +6,14 @@
 //! download [`Location`]: the directory of a gallery is named `<gid>-<title>`
 //! (made safe for FAT) when it is first needed and the name is stored.
 //!
+//! - `backup`: exporting the database and importing a backup copy.
 //! - `labels`: adding, renaming, deleting, moving and assigning labels.
 //! - `ordering`: sorting, inserting and filtering the list.
 //! - `metadata`: filling missing pages, tags and artists from the files of the
 //!   download directories.
 //! - `removal`: removing downloads and their files.
 
+mod backup;
 mod labels;
 mod metadata;
 mod ordering;

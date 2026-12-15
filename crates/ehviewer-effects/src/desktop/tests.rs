@@ -206,6 +206,7 @@ fn every_other_effect_is_unsupported() {
         },
         Request::OpenSettings(Screen::ApplicationDetails),
         Request::KeepScreenOn(true),
+        Request::InstallPackage(std::path::PathBuf::from("/tmp/update.apk")),
     ] {
         assert_eq!(desktop.perform(request), Err(Error::Unsupported));
     }

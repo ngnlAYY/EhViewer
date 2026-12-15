@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use jni::errors::Error as JniError;
-use jni::objects::{JObject, JString};
+use jni::objects::{JObject, JObjectArray, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 mod device;
@@ -35,6 +35,11 @@ pub struct Environment {
     pub external_files_dir: Option<PathBuf>,
     /// The application's cache directory on shared storage, when there is one.
     pub external_cache_dir: Option<PathBuf>,
+    /// The directory of the primary shared storage volume.
+    pub external_storage_dir: PathBuf,
+    /// The application's cache directory on every shared storage volume, the
+    /// ones that are mounted.
+    pub external_cache_dirs: Vec<PathBuf>,
     /// The application's package.
     pub package: Package,
     /// The public fields of `Build` and `Build.VERSION`, one `NAME=value` line
@@ -123,6 +128,8 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
             cache_dir,
             external_files_dir,
             external_cache_dir,
+            external_storage_dir: external_storage_dir(env)?,
+            external_cache_dirs: external_cache_dirs(env, context)?,
             package: device::package(env, context)?,
             build_fields: device::build_fields(env)?,
             webview_version: webview_version(env, context)?,
@@ -202,6 +209,40 @@ fn webview_version(env: &mut Env<'_>, context: &JObject<'_>) -> Result<String, J
         return Err(JniError::NullPtr("WebView version name"));
     }
     text(env, version)
+}
+
+/// `Environment.getExternalStorageDirectory`.
+fn external_storage_dir(env: &mut Env<'_>) -> Result<PathBuf, JniError> {
+    let file = env
+        .call_static_method(
+            jni_str!("android/os/Environment"),
+            jni_str!("getExternalStorageDirectory"),
+            jni_sig!(() -> java.io.File),
+            &[],
+        )?
+        .l()?;
+    path_of(env, &file)
+}
+
+/// `Context.getExternalCacheDirs`, without the volumes that are not mounted.
+fn external_cache_dirs(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Vec<PathBuf>, JniError> {
+    let files = env
+        .call_method(
+            context,
+            jni_str!("getExternalCacheDirs"),
+            jni_sig!(() -> java.io.File[]),
+            &[],
+        )?
+        .l()?;
+    let files = env.cast_local::<JObjectArray<'_, JObject<'_>>>(files)?;
+    let mut directories = Vec::new();
+    for index in 0..files.len(env)? {
+        let file = files.get_element(env, index)?;
+        if let Some(path) = optional_path(env, &file)? {
+            directories.push(path);
+        }
+    }
+    Ok(directories)
 }
 
 /// Whether shared storage is mounted for reading and writing.

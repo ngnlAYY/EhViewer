@@ -445,3 +445,72 @@ fn unreadable_settings_surface_as_errors() {
             .is_err()
     );
 }
+
+fn platform() -> ehviewer_storage::writer::Platform {
+    ehviewer_storage::writer::Platform {
+        journal: ehviewer_storage::writer::JournalMode::WriteAheadLogging,
+        page_size: 4096,
+        locale: "en_US".to_owned(),
+    }
+}
+
+#[test]
+fn an_exported_database_imports_into_another_library() {
+    let source = fixture(&[]);
+    add(&source.library, 11, "Eleven", 5);
+    source.library.add_label(Some("Mine")).unwrap();
+    let mut copy = Vec::new();
+    let written = source.library.export_database(&mut copy).unwrap();
+    assert_eq!(usize::try_from(written).unwrap(), copy.len());
+
+    let target = fixture(&[]);
+    let scratch = target.temp.path().join("tmp.db");
+    target
+        .library
+        .import_database(&mut copy.as_slice(), &scratch, &platform())
+        .unwrap();
+
+    assert!(target.library.contains(11));
+    assert!(names(&target.library).contains(&"Mine".to_owned()));
+    assert!(!scratch.exists());
+}
+
+#[test]
+fn an_import_of_a_file_that_is_no_database_is_an_io_error() {
+    let target = fixture(&[]);
+    let scratch = target.temp.path().join("tmp.db");
+    let error = target
+        .library
+        .import_database(&mut &b"not a database"[..], &scratch, &platform())
+        .unwrap_err();
+    assert!(matches!(error, Error::Io(_)), "{error}");
+    assert!(target.library.items().is_empty());
+}
+
+#[test]
+fn an_import_cannot_use_the_library_database_as_its_scratch_copy() {
+    let target = fixture(&[]);
+    let current = target.temp.path().join("eh.db");
+    let error = target
+        .library
+        .import_database(&mut &b""[..], &current, &platform())
+        .unwrap_err();
+    assert!(matches!(error, Error::InvalidInput));
+}
+
+#[test]
+fn an_export_that_cannot_be_written_is_an_io_error() {
+    struct Refusing;
+    impl std::io::Write for Refusing {
+        fn write(&mut self, _bytes: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let source = fixture(&[]);
+    let error = source.library.export_database(&mut Refusing).unwrap_err();
+    assert!(matches!(error, Error::Io(_)), "{error}");
+}

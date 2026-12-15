@@ -3,13 +3,16 @@
 
 use std::future::Future;
 use std::io;
+use std::path::PathBuf;
 use std::pin::Pin;
+use std::process::Command;
 use std::sync::Arc;
 
 use ehviewer_android::cookies::{WebViewCookies, WebViewJar};
 use ehviewer_android::daily;
 use ehviewer_android::environment;
 use ehviewer_android::images::android_images;
+use ehviewer_android::location::display;
 use ehviewer_android::location::{Location, Permissions, Tree};
 use ehviewer_android::location::{choose_directory, choose_tree};
 use ehviewer_android::runtime::{self, Runtime};
@@ -27,6 +30,7 @@ use ehviewer_storage::writer::{JournalMode, Platform};
 use tokio::runtime::Handle;
 
 use super::location::{Locations, Target};
+use super::system_log::SystemLog;
 use super::{DailyScheduler, Environment, Error, Host, Identity, Package};
 
 /// The `WebView` cookie store as the account of the application.
@@ -94,6 +98,8 @@ pub struct Android {
     runtime: &'static Runtime,
     environment: Environment,
     jar: Arc<WebViewJar>,
+    external_storage: PathBuf,
+    external_caches: Vec<PathBuf>,
 }
 
 impl Android {
@@ -147,18 +153,25 @@ impl Android {
                 device_info,
             },
             jar: Arc::new(WebViewCookies::new(runtime).jar()),
+            external_storage: facts.external_storage_dir,
+            external_caches: facts.external_cache_dirs,
         })
     }
 }
 
-/// The grants of document trees through the application's content resolver.
-struct TreeLocations(&'static Runtime);
+/// The grants of document trees through the application's content resolver,
+/// and the storage volumes their paths are shown below.
+struct TreeLocations {
+    runtime: &'static Runtime,
+    external_storage: PathBuf,
+    external_caches: Vec<PathBuf>,
+}
 
 impl Locations for TreeLocations {
     fn choose_tree(&self, tree: &str) -> io::Result<Target> {
         let location = choose_tree(
-            &TreePermissions::new(self.0),
-            &ContentStore::new(self.0),
+            &TreePermissions::new(self.runtime),
+            &ContentStore::new(self.runtime),
             tree,
         )?;
         Ok(match location {
@@ -175,11 +188,47 @@ impl Locations for TreeLocations {
     }
 
     fn release_trees(&self) -> io::Result<()> {
-        let permissions = TreePermissions::new(self.0);
+        let permissions = TreePermissions::new(self.runtime);
         for tree in permissions.held()? {
             permissions.release(&tree)?;
         }
         Ok(())
+    }
+
+    fn reach(&self, target: &Target) -> io::Result<Arc<dyn ehviewer_download::Location>> {
+        let location = match target {
+            Target::Directory(path) => {
+                std::fs::create_dir_all(path)?;
+                Location::Directory(path.clone())
+            }
+            Target::Tree(uri) => Location::Tree(Tree {
+                root: TreePermissions::new(self.runtime).root(uri)?,
+                uri: uri.clone(),
+            }),
+        };
+        Ok(saf::download_location(self.runtime, &location))
+    }
+
+    fn shown(&self, target: &Target) -> String {
+        match target {
+            Target::Directory(path) => path.display().to_string(),
+            Target::Tree(uri) => {
+                let root = TreePermissions::new(self.runtime)
+                    .root(uri)
+                    .unwrap_or_else(|_| uri.clone());
+                display::shown(&root, &self.external_storage, &self.external_caches)
+            }
+        }
+    }
+}
+
+/// `logcat -d`: the device's log as it is now.
+struct Logcat;
+
+impl SystemLog for Logcat {
+    fn dump(&self, out: &mut dyn io::Write) -> io::Result<()> {
+        let output = Command::new("logcat").arg("-d").output()?;
+        out.write_all(&output.stdout)
     }
 }
 
@@ -225,25 +274,16 @@ impl Host for Android {
         .map_err(|error| Error::Platform(error.kind()))
     }
 
-    fn download_location(
-        &self,
-        target: &Target,
-    ) -> io::Result<Arc<dyn ehviewer_download::Location>> {
-        let location = match target {
-            Target::Directory(path) => {
-                std::fs::create_dir_all(path)?;
-                Location::Directory(path.clone())
-            }
-            Target::Tree(uri) => Location::Tree(Tree {
-                root: TreePermissions::new(self.runtime).root(uri)?,
-                uri: uri.clone(),
-            }),
-        };
-        Ok(saf::download_location(self.runtime, &location))
+    fn locations(&self) -> Arc<dyn Locations> {
+        Arc::new(TreeLocations {
+            runtime: self.runtime,
+            external_storage: self.external_storage.clone(),
+            external_caches: self.external_caches.clone(),
+        })
     }
 
-    fn locations(&self) -> Arc<dyn Locations> {
-        Arc::new(TreeLocations(self.runtime))
+    fn system_log(&self) -> Option<Arc<dyn SystemLog>> {
+        Some(Arc::new(Logcat))
     }
 
     fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ehviewer_data::clock::Clock;
 
-use super::{Failure, Memory, Reporter, human_readable_byte_count, render, status_bytes};
+use super::{Failure, Info, Memory, Reporter, human_readable_byte_count, render, status_bytes};
 
 #[test]
 fn a_failure_reads_a_text_payload_a_string_payload_and_any_other() {
@@ -97,8 +97,7 @@ fn a_report_lists_the_package_the_device_the_memory_and_the_failure() {
     };
     let text = render(
         "2023-11-15-06-13-20-123",
-        &package(),
-        "BOARD=x\nSDK_INT=34",
+        &Info::new(package(), "BOARD=x\nSDK_INT=34".to_owned(), (0, 0)),
         memory,
         &failure(),
     );
@@ -129,10 +128,24 @@ fn a_report_lists_the_package_the_device_the_memory_and_the_failure() {
 }
 
 #[test]
+fn the_facts_list_the_package_and_the_device() {
+    let info = Info::new(package(), "BOARD=x".to_owned(), (1024, 2048));
+    let text = info.render();
+    assert!(text.starts_with("======== PackageInfo ========\nPackageName="));
+    assert!(text.contains("======== DeviceInfo ========\nBOARD=x\nMEMORY="));
+    assert!(text.contains("MEMORY_MAX=1.0 KiB\nMEMORY_TOTAL=2.0 KiB\n\n"));
+}
+
+#[test]
 fn a_failure_without_a_location_names_only_its_thread() {
     let mut failure = failure();
     failure.location = None;
-    let text = render("t", &package(), "", Memory::of_process(0, 0), &failure);
+    let text = render(
+        "t",
+        &Info::new(package(), String::new(), (0, 0)),
+        Memory::of_process(0, 0),
+        &failure,
+    );
     assert!(text.contains("thread 'worker' panicked:\nboom"));
 }
 

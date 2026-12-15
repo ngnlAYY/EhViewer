@@ -6,7 +6,7 @@
 //! new task.
 
 use ehviewer_updater::install::{UnknownSources, View};
-use jni::objects::JObject;
+use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use crate::runtime::{Error, Runtime};
@@ -22,6 +22,25 @@ impl Installer {
     #[must_use]
     pub const fn new(runtime: &'static Runtime) -> Self {
         Self { runtime }
+    }
+
+    /// The application id, `Context.getPackageName`.
+    ///
+    /// # Errors
+    /// [`Error`] when the call fails.
+    pub fn package_name(self) -> Result<String, Error> {
+        self.runtime.with_env(|env, context| {
+            let name = env
+                .call_method(
+                    context,
+                    jni_str!("getPackageName"),
+                    jni_sig!(() -> JString),
+                    &[],
+                )?
+                .l()?;
+            let name = env.cast_local::<JString<'_>>(name)?;
+            Ok(name.try_to_string(env)?)
+        })
     }
 
     /// Whether the application may request package installs

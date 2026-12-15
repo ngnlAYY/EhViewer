@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::settings::catalog;
+use ehviewer_download::{HostLocation, Location};
+use ehviewer_effects::event::Sink;
+use ehviewer_effects::port::Effects;
+use ehviewer_effects::recorder::Recorder;
 use ehviewer_effects::request::Uri;
 use ehviewer_i18n::Locale;
 use ehviewer_preferences::preferences::Value;
@@ -12,12 +16,16 @@ use ehviewer_updater::Endpoint;
 use url::Url;
 
 use crate::services::testing::{Reply, Server, closed_origin, routes};
-use crate::services::{Desktop, Host, Locations, Services, Target};
+use crate::services::{Desktop, FileLocations, Host, Locations, Services, SystemLog, Target};
 
-/// Chooses the trees and directories the test names.
-#[derive(Default)]
+mod apk;
+mod host;
+
+/// Chooses the trees and directories the test names; a tree is the directory
+/// `tree_root`, unless its address ends with `unreachable`.
 struct Granting {
     released: Mutex<u32>,
+    tree_root: PathBuf,
 }
 
 impl Locations for Granting {
@@ -37,6 +45,32 @@ impl Locations for Granting {
         *self.released.lock().unwrap() += 1;
         Ok(())
     }
+
+    fn reach(&self, target: &Target) -> io::Result<Arc<dyn Location>> {
+        match target {
+            Target::Tree(uri) if uri.ends_with("unreachable") => {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            }
+            Target::Tree(_) => Ok(Arc::new(HostLocation::new(&self.tree_root))),
+            Target::Directory(_) => FileLocations.reach(target),
+        }
+    }
+
+    fn shown(&self, target: &Target) -> String {
+        match target {
+            Target::Tree(uri) => format!("tree {uri}"),
+            Target::Directory(_) => FileLocations.shown(target),
+        }
+    }
+}
+
+/// The text a fake device log writes.
+struct DeviceLog;
+
+impl SystemLog for DeviceLog {
+    fn dump(&self, out: &mut dyn io::Write) -> io::Result<()> {
+        out.write_all(b"LOGLINE\n")
+    }
 }
 
 /// A desktop platform whose releases come from `api` and whose locations are
@@ -45,6 +79,7 @@ struct Platform {
     desktop: Desktop,
     api: String,
     locations: Arc<Granting>,
+    recorder: Mutex<Option<Arc<Recorder>>>,
 }
 
 impl Host for Platform {
@@ -78,6 +113,16 @@ impl Host for Platform {
     fn locations(&self) -> Arc<dyn Locations> {
         self.locations.clone()
     }
+
+    fn system_log(&self) -> Option<Arc<dyn SystemLog>> {
+        Some(Arc::new(DeviceLog))
+    }
+
+    fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
+        let recorder = Arc::new(Recorder::new(sink));
+        *self.recorder.lock().unwrap() = Some(Arc::clone(&recorder));
+        recorder
+    }
 }
 
 fn fixture(name: &str) -> String {
@@ -93,6 +138,8 @@ struct Fixture {
     _root: tempfile::TempDir,
     services: Services,
     locations: Arc<Granting>,
+    recorder: Arc<Recorder>,
+    tree_root: PathBuf,
 }
 
 impl Fixture {
@@ -108,6 +155,8 @@ fn start() -> Fixture {
             Reply::ok(fixture("gallery_favorites.html"))
         } else if target == "/api.php" {
             Reply::ok(fixture("gallery_metadata.json"))
+        } else if target == "/valid.apk" {
+            Reply::ok(apk::apk(crate::services::layout::APPLICATION_ID))
         } else if target == "/package.apk" {
             Reply::ok("not a package")
         } else if target == "/repos/owner/name/releases/latest" {
@@ -119,11 +168,17 @@ fn start() -> Fixture {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let locations = Arc::new(Granting::default());
+    let tree_root = root.path().join("granted-tree");
+    fs::create_dir_all(&tree_root).unwrap();
+    let locations = Arc::new(Granting {
+        released: Mutex::default(),
+        tree_root: tree_root.clone(),
+    });
     let platform = Platform {
         desktop: Desktop::new(root.path()).with_routes(routes(&server.origin())),
         api: format!("{}/repos/owner/name", server.origin()),
         locations: locations.clone(),
+        recorder: Mutex::default(),
     };
     let services = Services::start(&platform).unwrap();
     services.wait_for_background();
@@ -133,6 +188,8 @@ fn start() -> Fixture {
         _root: root,
         services,
         locations,
+        recorder: platform.recorder.lock().unwrap().take().unwrap(),
+        tree_root,
     }
 }
 
@@ -243,27 +300,6 @@ fn account_and_site_changes_run_through_the_services() {
 }
 
 #[test]
-fn the_steps_without_a_service_say_so() {
-    let fixture = start();
-    let config = fixture.config();
-    let document = || Uri::new("content://doc");
-    for work in [
-        config.dump_log(document()),
-        config.export_database(document()),
-        config.import_database(document()),
-        config.backup_database(),
-        config.install_update(),
-    ] {
-        let failure = fixture.runtime.block_on(work).unwrap_err();
-        assert!(
-            failure
-                .message()
-                .ends_with("is not available in this build")
-        );
-    }
-}
-
-#[test]
 fn the_build_and_the_update_steps_use_the_updater() {
     let fixture = start();
     let config = fixture.config();
@@ -346,13 +382,13 @@ fn the_download_location_is_chosen_and_stored() {
         .runtime
         .block_on(config.use_tree(Uri::new("content://tree/1")))
         .unwrap();
-    assert_eq!(config.shown_location(), "content://tree/1");
+    assert_eq!(config.shown_location(), "tree content://tree/1");
     assert!(!config.clear_default_directory().at_default);
     let refused = fixture
         .runtime
         .block_on(config.use_tree(Uri::new("file:///tree")));
     assert!(refused.is_err());
-    assert_eq!(config.shown_location(), "content://tree/1");
+    assert_eq!(config.shown_location(), "tree content://tree/1");
 
     config.release_permissions();
     assert_eq!(*fixture.locations.released.lock().unwrap(), 1);

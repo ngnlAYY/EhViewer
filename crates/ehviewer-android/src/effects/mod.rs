@@ -12,6 +12,7 @@ mod authentication;
 mod clipboard;
 mod downloads;
 mod gallery;
+mod install;
 mod intents;
 mod locale;
 mod native;
@@ -188,6 +189,7 @@ impl Effects for Android {
             Request::OpenSettings(screen) => {
                 intents::open_settings(self, screen).map(|()| Outcome::Done)
             }
+            Request::InstallPackage(file) => install::install(self, &file),
             Request::PickDirectory => Ok(pickers::pick(self, pickers::Contract::Directory)),
             Request::CreateDocument { name, mime } => Ok(pickers::pick(
                 self,

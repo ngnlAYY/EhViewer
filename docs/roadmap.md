@@ -99,7 +99,7 @@ screen in the navigator's factory.
 | Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the renderer's label drag, the default group's localized name and the artist groups refreshing when a download's artists are written |
 | Favorites: category sheet, local and cloud paging, search, action buttons, selection, download, delete and move batches with their dialogs, saved query | Done |
 | History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done; open: the long-press gallery action sheet |
-| Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock | Done; open: the log dump, the database export and import, the backup before an update and the package install (the host answers that they are not available) and a changed download location reaching the running download manager |
+| Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock, and their host services (log dump, database export and import, backup before an update, package install, download location changes) | Done; open: the package install continuing on its own once the screen that allows installs closes (it takes a second tap) |
 | Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`scripts/export_licenses.py`); the EH and about rows navigate to them | Done |
 | Application root | Open |
 
@@ -114,7 +114,6 @@ that shows or applies it is not built yet.
 | Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
 | Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen and renderer: screens and renderers map their typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
 | Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The renderer's settings widgets |
-| Shown path of a document of a granted tree | `ehviewer_android::location::display` | The download settings row, which shows the tree's address until the host maps it |
 | Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |
 
 ## Rules

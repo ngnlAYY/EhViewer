@@ -84,9 +84,12 @@ no product or business rule lives here.
     files and cache directories, package, build fields, Chrome version,
     database platform, display, memory, host routes), the cookie store, the
     `Identity` of the signed-in session (its cookies, their removal and their
-    flush), the time zone, the download location
-    of a `Target`, an optional platform image decoder and the attachment of
-    the download service. `Desktop` keeps the files under the per-user data
+    flush), the time zone, the platform's `Locations` (the download
+    directories of a `Target`, the text a `Target` is shown as, the grants of
+    document trees), the device log (`SystemLog`), an optional platform
+    image decoder and the attachment of the download service. `Services::moving`
+    is the `Location` the download manager reads; it can be replaced while
+    downloads run. `Desktop` keeps the files under the per-user data
     directory (`$XDG_DATA_HOME` or `$HOME/.local/share`, then the application
     id), uses a `MemoryJar`, reports its RAM from `/proc/meminfo` (-1 when unreadable)
     and reaches directories only.
@@ -210,8 +213,21 @@ no product or business rule lives here.
   check and package download, the build facts, and the download location
   (`Target` stored as the parts of its URI; `Host::locations` takes a document
   tree or proves a directory writable, and the app directory is the default
-  download directory). The log dump, the database export and import, the backup
-  before an update and the package install answer that they are not available. `start_navigator` takes the platform's events (once per process) and
+  download directory; a chosen location is reached first, stored, and then
+  replaces the location the running download manager reads; the shown path of a
+  tree is the path the platform maps it to). The log dump writes a zip of the
+  files in the `parse_error` and `crash` directories (in the order of their
+  names) and `logcat-<time>.txt`, which holds the package and device facts
+  (`crash::Info`) and the device log (`Host::system_log`; `logcat -d` on
+  Android) to the picked document (`Effects::open_for_write`). The database
+  export and import stream the document through `Library::export_database`
+  and `Library::import_database` (the scratch copy is `tmp.db` beside the
+  database; what an import adds joins the download lists), and the backup
+  before an update is `<time>.db` in the download location's root. The package
+  install checks the downloaded file's package (`Updater::install`) and
+  performs `Request::InstallPackage`; the desktop answers that it is
+  unsupported and an Android that may not install packages yet opens the
+  settings screen that allows it. `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

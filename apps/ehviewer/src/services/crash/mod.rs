@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, Once, PoisonError};
 
 pub use logging::{LOG, Stderr, Switch, install as install_log};
 pub use redact::redact;
-pub use report::{Failure, Memory, Reporter, human_readable_byte_count, render};
+pub use report::{Failure, Info, Memory, Reporter, human_readable_byte_count, render};
 
 static SAVE: AtomicBool = AtomicBool::new(true);
 static ACTIVE: Mutex<Option<Arc<Reporter>>> = Mutex::new(None);

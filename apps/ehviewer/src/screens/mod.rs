@@ -138,6 +138,12 @@ impl Env for Services {
             default_downloads: self.default_downloads.clone(),
             sdk: self.sdk,
             locations: Arc::clone(&self.locations),
+            moving: Arc::clone(&self.moving),
+            effects: Arc::clone(&self.effects),
+            downloads: Arc::clone(&self.downloads),
+            system_log: self.system_log.clone(),
+            info: self.info.clone(),
+            database_platform: self.database_platform.clone(),
         })
     }
 

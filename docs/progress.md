@@ -1292,3 +1292,36 @@ One entry per commit, newest last.
   the licenses page's rows and links. The first coverage run after the merge
   found `apps/ehviewer/src/screens/mod.rs` at 94.12% of functions; the
   environment test now also reads the libraries and the stored filters.
+- Settings host services: the settings screens' host answers that were missing
+  are implemented in `apps/ehviewer`. The log dump writes a zip to the picked
+  document: the files of the `parse_error` and `crash` directories and
+  `logcat-<time>.txt`, which lists the package and device facts (`crash::Info`,
+  shared with the crash report) and the device log (`Host::system_log`, `logcat
+  -d` on Android; the zip is written with the `zip` crate's deflate). The
+  database export and import stream the document through
+  `Library::export_database` and `Library::import_database` (`ehviewer-storage`
+  `backup`; what an import adds joins the download lists), and the backup
+  before an update is `<time>.db` in the download location. The package install
+  checks the staged APK (`Updater::install`) and performs the new
+  `Request::InstallPackage`, which `ehviewer-android` answers with the
+  installer intent over the file provider or, where the application may not
+  install packages, with the settings screen that allows it and the new
+  `port::Error::Denied`; the desktop answers unsupported. `Locations` gains
+  `reach` and `shown`, `Host::download_location` becomes a provided method over
+  `reach`, and a chosen location is reached, stored and made the one the
+  running download manager reads (`Moving`). The shown path of a tree maps its
+  root document to a file system path (`location::display::shown`, over the
+  primary storage directory and the volumes' cache directories that
+  `environment::read` now returns). The `Host` trait moved to
+  `services/host.rs`. Open: the install after the settings screen closes needs
+  a second tap on the install row (the original waits for the screen). Run
+  twice in the main tree: every gate and lane of the README "Checks", 2940
+  tests; coverage 529/529 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
+  these device checks: the log dump's zip opened from a picked document (its
+  crash and parse-error files and the `logcat` entry), the database export to
+  and import from a picked document, the backup file in the download location,
+  the install's permission screen and the installer starting on the downloaded
+  package, a download that starts after the location changed writing into the
+  new location, and the shown path of a tree on the primary and a second
+  volume.

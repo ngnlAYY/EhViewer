@@ -13,7 +13,9 @@ adapter renders; the crate makes no platform call. Depends on
   labels (add, rename, delete, move, change), ordering, filtering, removal,
   metadata read from the stored files, the start-up restore and the
   `location` it stores in, and `set_thumbnail_key`, which stores a download's
-  thumbnail key. It reads the settings through a shared
+  thumbnail key, and `export_database` and `import_database`, which copy the
+  database out and merge a backup copy in (what an import adds joins the
+  lists). It reads the settings through a shared
   `SharedPreferences` handle. It implements
   the spider's `Downloads` trait.
 - `queue`: `Manager` (its `SiteSource` is read when an archive is written) and `Pacing`. Commands: `start_download`,

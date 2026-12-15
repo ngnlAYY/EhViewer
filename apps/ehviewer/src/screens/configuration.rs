@@ -1,6 +1,7 @@
 //! The settings screens' side of the host over the services.
 
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -11,7 +12,9 @@ use ehviewer_data::session::SessionController;
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::GalleryFavoritesPage;
 use ehviewer_domain::settings::catalog::{self, Default as Fallback, Setting};
-use ehviewer_effects::request::Uri;
+use ehviewer_download::{Location, Manager};
+use ehviewer_effects::port::{Effects, Error as EffectError};
+use ehviewer_effects::request::{Request, Uri};
 use ehviewer_http::CookieJar;
 use ehviewer_i18n::Locale;
 use ehviewer_net::cookie::store::{CLEAR_IGNEOUS, site_cookies};
@@ -25,7 +28,12 @@ use ehviewer_updater::{Release, Updater};
 use url::Url;
 
 use crate::services::changes::Changes;
-use crate::services::{Layout, Locations, TagDatabase, Target};
+use crate::services::crash::Info;
+use crate::services::{Layout, Locations, Moving, SystemLog, TagDatabase, Target};
+use ehviewer_storage::writer::Platform;
+
+mod database;
+mod logs;
 
 const E_HENTAI: &str = "https://e-hentai.org";
 const EX_HENTAI: &str = "https://exhentai.org";
@@ -49,15 +57,27 @@ pub(super) struct Configured {
     pub default_downloads: PathBuf,
     pub sdk: u32,
     pub locations: Arc<dyn Locations>,
+    pub moving: Arc<Moving>,
+    pub effects: Arc<dyn Effects>,
+    pub downloads: Arc<Manager>,
+    pub system_log: Option<Arc<dyn SystemLog>>,
+    pub info: Info,
+    pub database_platform: Platform,
 }
 
 fn failure(error: impl std::fmt::Display) -> Failure {
     Failure::new(error.to_string())
 }
 
-fn unavailable(what: &str) -> Work<Result<(), Failure>> {
-    let failed = failure(format!("{what} is not available in this build"));
-    Box::pin(async move { Err(failed) })
+/// Runs the blocking `work` off the async threads.
+fn blocking(
+    work: impl FnOnce() -> Result<(), Failure> + Send + 'static,
+) -> Work<Result<(), Failure>> {
+    Box::pin(async move {
+        tokio::task::spawn_blocking(work)
+            .await
+            .unwrap_or_else(|error| Err(failure(error)))
+    })
 }
 
 impl Configured {
@@ -85,7 +105,20 @@ impl Configured {
 
     fn location(&self, chosen: std::io::Result<Target>) -> Result<(), Failure> {
         let target = chosen.map_err(failure)?;
-        self.write(|preferences| target.store(preferences))
+        let reached = self.locations.reach(&target).map_err(failure)?;
+        self.write(|preferences| target.store(preferences))?;
+        self.moving.move_to(reached);
+        Ok(())
+    }
+
+    /// The directory the download location holds, to write a file into.
+    fn download_root(&self) -> io::Result<Arc<dyn ehviewer_spider::Directory>> {
+        self.moving.root()?.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "the download location is not a directory",
+            )
+        })
     }
 }
 
@@ -221,16 +254,42 @@ impl Configuration for Configured {
         format_file_time(&*self.clock, self.clock.now_millis())
     }
 
-    fn dump_log(&self, _document: Uri) -> Work<Result<(), Failure>> {
-        unavailable("writing the logs")
+    fn dump_log(&self, document: Uri) -> Work<Result<(), Failure>> {
+        let effects = Arc::clone(&self.effects);
+        let (layout, info, system) = (
+            self.layout.clone(),
+            self.info.clone(),
+            self.system_log.clone(),
+        );
+        let stamp = self.file_stamp();
+        blocking(move || {
+            let sink = effects.open_for_write(&document).map_err(failure)?;
+            let directories: Vec<&std::path::Path> = [&layout.parse_error, &layout.crash]
+                .into_iter()
+                .filter_map(|directory| directory.as_deref())
+                .collect();
+            logs::dump(sink, &directories, &stamp, &info, system.as_deref()).map_err(failure)
+        })
     }
 
-    fn export_database(&self, _document: Uri) -> Work<Result<(), Failure>> {
-        unavailable("exporting the database")
+    fn export_database(&self, document: Uri) -> Work<Result<(), Failure>> {
+        let (effects, library) = (
+            Arc::clone(&self.effects),
+            Arc::clone(self.downloads.library()),
+        );
+        blocking(move || database::export(&*effects, &library, &document))
     }
 
-    fn import_database(&self, _document: Uri) -> Work<Result<(), Failure>> {
-        unavailable("importing a database")
+    fn import_database(&self, document: Uri) -> Work<Result<(), Failure>> {
+        let (effects, library) = (
+            Arc::clone(&self.effects),
+            Arc::clone(self.downloads.library()),
+        );
+        let (scratch, platform) = (
+            self.layout.database.with_file_name(database::SCRATCH),
+            self.database_platform.clone(),
+        );
+        blocking(move || database::import(&*effects, &library, &document, &scratch, &platform))
     }
 
     fn favorites_backup(&self) -> Box<dyn Backup> {
@@ -267,7 +326,10 @@ impl Configuration for Configured {
     }
 
     fn backup_database(&self) -> Work<Result<(), Failure>> {
-        unavailable("exporting the database")
+        let library = Arc::clone(self.downloads.library());
+        let root = self.download_root().map_err(failure);
+        let name = format!("{}.db", self.file_stamp());
+        blocking(move || database::backup(&library, &*root?, &name))
     }
 
     fn download_update(&self, offer: Offer) -> Work<Result<(), Failure>> {
@@ -287,13 +349,24 @@ impl Configuration for Configured {
     }
 
     fn install_update(&self) -> Work<Result<(), Failure>> {
-        unavailable("installing a package")
+        let package = &self.layout.update_package;
+        let started = self
+            .updater
+            .install(package, self.sdk)
+            .map_err(failure)
+            .and_then(|_| match self.effects.perform(Request::InstallPackage(package.clone())) {
+                Ok(_) => Ok(()),
+                Err(EffectError::Denied) => Err(failure(
+                    "installing packages is not allowed yet; allow it in the settings that opened and install again",
+                )),
+                Err(error) => Err(failure(error)),
+            });
+        Box::pin(async move { started })
     }
 
     fn shown_location(&self) -> String {
         match self.target() {
-            Some(Target::Directory(path)) => path.display().to_string(),
-            Some(Target::Tree(uri)) => uri,
+            Some(target) => self.locations.shown(&target),
             None => String::new(),
         }
     }
@@ -331,6 +404,14 @@ impl Configuration for Configured {
     fn use_default_directory(&self) {
         if let Err(error) = self.write(Target::reset) {
             log::error!("resetting the download location: {error}");
+            return;
+        }
+        match self
+            .locations
+            .reach(&Target::Directory(self.default_downloads.clone()))
+        {
+            Ok(location) => self.moving.move_to(location),
+            Err(error) => log::error!("reaching the default download location: {error}"),
         }
     }
 }

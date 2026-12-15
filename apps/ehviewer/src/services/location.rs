@@ -1,9 +1,11 @@
 //! The download location the settings name.
 
 use ehviewer_domain::settings::catalog;
+use ehviewer_download::{HostLocation, Location};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use ehviewer_preferences::preferences::{Preferences, Value};
 use url::Url;
@@ -115,6 +117,77 @@ pub trait Locations: Send + Sync {
     /// # Errors
     /// The failure to release one.
     fn release_trees(&self) -> io::Result<()>;
+
+    /// The download directories of `target`: a directory is created when it
+    /// is missing; a document tree needs the platform's grant, so a platform
+    /// without trees refuses it.
+    ///
+    /// # Errors
+    /// Any failure to reach or create the location.
+    fn reach(&self, target: &Target) -> io::Result<Arc<dyn Location>> {
+        match target {
+            Target::Directory(path) => {
+                fs::create_dir_all(path)?;
+                Ok(Arc::new(HostLocation::new(path)))
+            }
+            Target::Tree(_) => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "document trees exist on Android only",
+            )),
+        }
+    }
+
+    /// The text the location `target` is shown as: a path where the platform
+    /// has one for it.
+    fn shown(&self, target: &Target) -> String {
+        match target {
+            Target::Directory(path) => path.display().to_string(),
+            Target::Tree(uri) => uri.clone(),
+        }
+    }
+}
+
+/// The download location the running download manager reads; it can be
+/// replaced while downloads run, and the next access reaches the new one.
+pub struct Moving {
+    current: RwLock<Arc<dyn Location>>,
+}
+
+impl Moving {
+    /// The location `first`.
+    #[must_use]
+    pub fn new(first: Arc<dyn Location>) -> Self {
+        Self {
+            current: RwLock::new(first),
+        }
+    }
+
+    /// Makes `next` the location from now on.
+    pub fn move_to(&self, next: Arc<dyn Location>) {
+        *self.current.write().unwrap_or_else(PoisonError::into_inner) = next;
+    }
+
+    fn now(&self) -> Arc<dyn Location> {
+        Arc::clone(&self.current.read().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Location for Moving {
+    fn root(&self) -> io::Result<Option<Arc<dyn ehviewer_spider::Directory>>> {
+        self.now().root()
+    }
+
+    fn directory(
+        &self,
+        dirname: &str,
+        create: bool,
+    ) -> io::Result<Option<Arc<dyn ehviewer_spider::Directory>>> {
+        self.now().directory(dirname, create)
+    }
+
+    fn remove(&self, dirname: &str) -> io::Result<()> {
+        self.now().remove(dirname)
+    }
 }
 
 /// A platform whose locations are plain directories.

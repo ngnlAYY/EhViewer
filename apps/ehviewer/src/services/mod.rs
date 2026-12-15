@@ -34,7 +34,9 @@
 //! - `crash`: the crash reports and the log capture.
 //! - `background`: the tasks that run after the services are returned.
 //! - `zone`: the host's time zone.
+//! - `host`: [`Host`], the platform the services run on.
 //! - `location`: the download location the settings name.
+//! - `system_log`: [`SystemLog`], the log of the whole device.
 //! - `daily`: [`DailyScheduler`], the platform's scheduler of the daily event
 //!   check.
 //! - `process`: [`Process`], the one set of services of the process.
@@ -57,6 +59,7 @@ mod databases;
 pub mod desktop;
 mod environment;
 mod error;
+mod host;
 pub mod layout;
 mod live;
 pub mod loaders;
@@ -67,6 +70,7 @@ pub mod repair;
 pub mod session;
 pub mod startup;
 mod stored;
+pub mod system_log;
 pub mod tags;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -74,26 +78,25 @@ pub mod thumbnails;
 pub mod update;
 pub mod zone;
 
-use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use ehviewer_data::Data;
-use ehviewer_data::clock::{Clock, LocalClock, Zone};
+use ehviewer_data::clock::{Clock, LocalClock};
 use ehviewer_data::remembered::Remembered;
 use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
 use ehviewer_download::{Library, Location, Manager, Pacing, SystemClock};
-use ehviewer_effects::event::{Events, Sink};
-use ehviewer_effects::port::{Effects, Unsupported};
+use ehviewer_effects::event::Events;
+use ehviewer_effects::port::Effects;
 use ehviewer_engine::Engine;
-use ehviewer_http::{Config, CookieJar};
+use ehviewer_http::Config;
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_screens::env::WebPages;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{BlobCache, Downloads, Registry};
-use ehviewer_updater::{Endpoint, Updater};
+use ehviewer_storage::writer::Platform;
+use ehviewer_updater::Updater;
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
 
@@ -103,86 +106,19 @@ pub use daily::DailyScheduler;
 pub use desktop::Desktop;
 pub use environment::{Environment, Package};
 pub use error::Error;
+pub use host::Host;
 pub use layout::Layout;
 pub use loaders::Loaders;
-pub use location::{FileLocations, Locations, Target};
+pub use location::{FileLocations, Locations, Moving, Target};
 pub use process::{Process, process};
 pub use session::Identity;
 pub use startup::Startup;
+pub use system_log::SystemLog;
 pub use tags::TagDatabase;
 pub use thumbnails::Images;
 
 /// The most bytes the thumbnail cache holds.
 const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
-
-/// The platform side of the services: where files live, which cookie store the
-/// transport uses, how a download location is reached and which time zone the
-/// device is in.
-pub trait Host {
-    /// The directories and device facts.
-    fn environment(&self) -> &Environment;
-
-    /// The cookie store of the transport; every call returns the same store.
-    fn cookies(&self) -> Arc<dyn CookieJar>;
-
-    /// The account the cookie store holds.
-    fn identity(&self) -> Arc<dyn Identity>;
-
-    /// The time zone of the device.
-    fn zone(&self) -> Arc<dyn Zone>;
-
-    /// The download directories of `target`.
-    ///
-    /// # Errors
-    /// Any failure to reach or create the location.
-    fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>>;
-
-    /// The server that publishes the application's releases; the
-    /// repository's GitHub API unless a host says otherwise.
-    fn update_endpoint(&self) -> Endpoint {
-        update::endpoint()
-    }
-
-    /// The decoder of the formats only the platform reads, when the device
-    /// has one.
-    fn platform_decoder(&self) -> Option<Arc<dyn PlatformDecoder>> {
-        None
-    }
-
-    /// Connects the platform to the download manager, such as the foreground
-    /// service that keeps downloads alive; `handle` runs its tasks.
-    ///
-    /// # Errors
-    /// [`Error::Platform`] when the platform refuses.
-    fn attach_downloads(&self, _downloads: &Arc<Manager>, _handle: &Handle) -> Result<(), Error> {
-        Ok(())
-    }
-
-    /// The platform's scheduler of the daily event check, when it has one.
-    fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
-        None
-    }
-
-    /// The platform's `WebView` of the site's sign-in page, when it has one.
-    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
-        None
-    }
-
-    /// How the platform grants a download location; plain directories unless
-    /// a host says otherwise.
-    fn locations(&self) -> Arc<dyn Locations> {
-        Arc::new(FileLocations)
-    }
-
-    /// The platform effects the screens request (clipboard, share, browser,
-    /// settings, pickers, permissions, authentication, window and language);
-    /// the answers that come later are sent to `sink`. A host without them
-    /// answers every request with `Unsupported`.
-    fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
-        drop(sink);
-        Arc::new(Unsupported)
-    }
-}
 
 /// The running application's services; the UI layer holds one.
 pub struct Services {
@@ -222,6 +158,14 @@ pub struct Services {
     pub(crate) default_downloads: PathBuf,
     pub(crate) sdk: u32,
     pub(crate) locations: Arc<dyn Locations>,
+    /// The download location the download manager reads.
+    pub(crate) moving: Arc<Moving>,
+    /// The log of the whole device, where the platform has one.
+    pub(crate) system_log: Option<Arc<dyn SystemLog>>,
+    /// The package and device facts the log dump lists.
+    pub(crate) info: crash::Info,
+    /// What the database opens with.
+    pub(crate) database_platform: Platform,
     /// The category and the advanced options the search filter keeps.
     pub(crate) remembered: Arc<Remembered>,
     /// The advanced options' search-in flags, which live as long as the
@@ -321,12 +265,13 @@ impl Services {
         ));
 
         let target = Target::from_preferences(&preferences, &environment.downloads)?;
-        let location = host
-            .download_location(&target)
-            .map_err(|error| Error::Location(error.kind()))?;
+        let moving = Arc::new(Moving::new(
+            host.download_location(&target)
+                .map_err(|error| Error::Location(error.kind()))?,
+        ));
         let library = Library::open(
             databases::open_database(&layout, environment)?,
-            location,
+            Arc::clone(&moving) as Arc<dyn Location>,
             settings.clone(),
             Arc::new(SystemClock),
         )?;
@@ -424,6 +369,14 @@ impl Services {
             default_downloads: environment.downloads.clone(),
             sdk: environment.device.sdk,
             locations: host.locations(),
+            moving,
+            system_log: host.system_log(),
+            info: crash::Info::new(
+                environment.package.clone(),
+                environment.device_info.clone(),
+                (environment.app_max_memory, environment.total_memory),
+            ),
+            database_platform: environment.database.clone(),
             remembered,
             search_flags: Arc::default(),
             search_history,
