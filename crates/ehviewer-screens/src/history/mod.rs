@@ -21,7 +21,8 @@
 //! - **Deleting.** A swiped row leaves the history and the list is read again;
 //!   the clear button asks first (`Dialog::ConfirmClear`). A failed
 //!   deletion is a `Notice`.
-//! - **Rows.** A tap opens the gallery's detail destination.
+//! - **Rows.** A tap opens the gallery's detail destination; a long press
+//!   opens the gallery action sheet ([`GalleryActions`]).
 //!
 //! The model keeps the applied keyword across a restart; the list is read
 //! again.
@@ -42,6 +43,7 @@ use crate::env::{
     Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage, Lists,
     Searches,
 };
+use crate::gallery_actions::GalleryActions;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
@@ -85,6 +87,7 @@ pub struct HistoryModel {
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
     searches: Arc<dyn Searches>,
+    actions: GalleryActions,
     scope: Scope<Message>,
     slots: Slots,
     changes: Changes,
@@ -111,6 +114,7 @@ impl HistoryModel {
             histories: context.env.histories(),
             lists: context.env.lists(),
             searches: context.env.searches(),
+            actions: GalleryActions::new(context),
             scope: Scope::new(context.env.handle()),
             slots: Slots::default(),
             changes: context.changes.clone(),
@@ -162,7 +166,13 @@ impl HistoryModel {
             animate_items: self.histories.options().animate_items,
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
+            actions: self.actions.view(),
         }
+    }
+
+    /// The gallery action sheet a long press opens.
+    pub fn actions_mut(&mut self) -> &mut GalleryActions {
+        &mut self.actions
     }
 
     /// Closes the dialog.
@@ -298,10 +308,14 @@ impl Model for HistoryModel {
             self.deliver(message);
             self.changes.bump();
         }
-        std::mem::take(&mut self.commands)
+        let mut commands = std::mem::take(&mut self.commands);
+        commands.extend(self.actions.pump());
+        commands
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, tag: Tag, answer: Answer) {
+        self.actions.answered(tag, &answer);
+    }
 }
 
 impl HistoryModel {

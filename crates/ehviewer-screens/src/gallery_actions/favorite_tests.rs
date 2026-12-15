@@ -1,0 +1,148 @@
+use super::tests::{actions, pumped};
+use super::{Choice, NOTE_LIMIT, Notice, Sheet};
+use crate::env::Failure;
+use crate::testing::{Host, gallery};
+
+fn changed(host: &Host) -> Vec<(i64, i32, String)> {
+    host.details.changed.lock().unwrap().clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn signed_out_the_gallery_joins_the_local_favorites() {
+    let host = Host::new();
+    *host.details.signed_in.lock().unwrap() = false;
+    let answer = host.details.changes.expect();
+    let mut actions = actions(&host);
+    actions.open(gallery(1));
+    actions.pick(Choice::Favorite);
+    assert_eq!(actions.view().sheet, None);
+    assert_eq!(changed(&host), [(1, -1, String::new())]);
+    answer.send(Ok(true)).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::Favorited));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_default_slot_is_applied_without_asking_and_a_failure_is_said() {
+    let host = Host::new();
+    *host.details.default_slot.lock().unwrap() = 3;
+    let answer = host.details.changes.expect();
+    let mut actions = actions(&host);
+    actions.open(gallery(1));
+    actions.pick(Choice::Favorite);
+    assert_eq!(changed(&host), [(1, 3, String::new())]);
+    answer.send(Err(Failure::new("site"))).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::FavoriteFailed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_default_slot_the_sheet_asks_where_and_takes_the_note() {
+    let host = Host::new();
+    let answer = host.details.changes.expect();
+    let mut actions = actions(&host);
+    actions.pick_favorite_slot(0, "");
+    actions.open(gallery(1));
+    actions.pick(Choice::Favorite);
+    let Some(Sheet::FavoriteSlot {
+        names,
+        remove_row,
+        current,
+        note,
+    }) = actions.view().sheet
+    else {
+        panic!("the slot is asked");
+    };
+    assert_eq!(names.len(), 10);
+    assert_eq!((remove_row, current, note.as_str()), (false, -2, ""));
+
+    actions.pick_favorite_slot(11, "x");
+    assert!(actions.view().sheet.is_some());
+    let long = "n".repeat(NOTE_LIMIT + 5);
+    actions.pick_favorite_slot(1, &long);
+    assert_eq!(actions.view().sheet, None);
+    assert_eq!(changed(&host), [(1, 0, "n".repeat(NOTE_LIMIT))]);
+    answer.send(Ok(true)).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::Favorited));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_note_of_a_cloud_favorite_loads_before_the_question() {
+    let host = Host::new();
+    let note = host.details.notes.expect();
+    let answer = host.details.changes.expect();
+    let mut actions = actions(&host);
+    actions.open(gallery(1));
+    if let Some(gallery) = actions.gallery.as_mut() {
+        gallery.favorite_slot = 2;
+    }
+    actions.pick(Choice::Favorite);
+    assert_eq!(actions.view().sheet, None);
+    note.send(Ok("kept".to_owned())).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(
+        actions.view().sheet,
+        Some(Sheet::FavoriteSlot {
+            names: (0..10).map(|slot| format!("Favorites {slot}")).collect(),
+            remove_row: true,
+            current: 2,
+            note: "kept".to_owned(),
+        })
+    );
+    actions.pick_favorite_slot(0, "");
+    assert_eq!(changed(&host), [(1, -2, String::new())]);
+    answer.send(Ok(false)).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::Favorited));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_note_that_fails_to_load_says_so_and_a_dismissed_question_says_nothing() {
+    let host = Host::new();
+    let failed = host.details.notes.expect();
+    let mut actions = actions(&host);
+    actions.open(gallery(1));
+    if let Some(gallery) = actions.gallery.as_mut() {
+        gallery.favorite_slot = 2;
+    }
+    actions.pick(Choice::Favorite);
+    failed.send(Err(Failure::new("offline"))).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::FavoriteFailed));
+    actions.dismiss_notice();
+
+    let late = host.details.notes.expect();
+    actions.open(gallery(1));
+    if let Some(gallery) = actions.gallery.as_mut() {
+        gallery.favorite_slot = 2;
+    }
+    actions.pick(Choice::Favorite);
+    actions.dismiss();
+    late.send(Ok("late".to_owned())).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().sheet, None);
+    assert_eq!(actions.view().notice, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn removing_a_favorite_says_whether_it_worked() {
+    let host = Host::new();
+    let removed = host.details.changes.expect();
+    let failed = host.details.changes.expect();
+    let mut actions = actions(&host);
+    let mut favorite = gallery(1);
+    favorite.favorite_slot = 4;
+    actions.open(favorite.clone());
+    actions.pick(Choice::Unfavorite);
+    assert_eq!(changed(&host), [(1, -2, String::new())]);
+    removed.send(Ok(false)).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::Unfavorited));
+
+    actions.open(favorite);
+    actions.pick(Choice::Unfavorite);
+    failed.send(Err(Failure::new("site"))).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::UnfavoriteFailed));
+}

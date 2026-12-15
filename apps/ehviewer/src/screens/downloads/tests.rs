@@ -33,6 +33,7 @@ fn rig() -> Rig {
         downloads: Arc::clone(&services.downloads),
         settings: services.settings.clone(),
         progress: Arc::clone(&services.progress),
+        sdk: services.sdk,
     };
     Rig {
         runtime,
@@ -125,7 +126,7 @@ fn the_queue_runs_commands_and_reports_events() {
     let info = summary();
     let gid = info.gallery_id;
     queue.add_label("a").unwrap();
-    rig.runtime.block_on(queue.start(info)).unwrap();
+    rig.runtime.block_on(queue.start(info, None)).unwrap();
     assert!(matches!(
         rig.runtime.block_on(feed.next()),
         Some(DownloadEvent::Changed(_) | DownloadEvent::Started(_))
@@ -156,4 +157,24 @@ fn the_queue_runs_commands_and_reports_events() {
 fn the_services_are_the_downloads_hosts_env() {
     let rig = rig();
     assert!(Env::downloads(rig.services.as_ref()).initialized());
+}
+
+#[test]
+fn a_new_download_joins_the_label_it_starts_in_and_the_sdk_decides_the_permission() {
+    let rig = rig();
+    let queue = &rig.queue;
+    queue.add_label("a").unwrap();
+    rig.runtime
+        .block_on(queue.start(summary(), Some("a".to_owned())))
+        .unwrap();
+    assert_eq!(queue.items()[0].label.as_deref(), Some("a"));
+
+    assert!(!queue.asks_notifications());
+    let recent = Queue {
+        downloads: Arc::clone(&rig.services.downloads),
+        settings: rig.services.settings.clone(),
+        progress: Arc::clone(&rig.services.progress),
+        sdk: 33,
+    };
+    assert!(recent.asks_notifications());
 }

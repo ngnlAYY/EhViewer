@@ -68,6 +68,18 @@ impl HistoryModel {
         self.changes.bump();
     }
 
+    /// The row of `gallery_id` was long-pressed: the gallery action sheet
+    /// opens.
+    pub fn long_pressed(&mut self, gallery_id: i64) {
+        if let Some(row) = self
+            .rows
+            .iter()
+            .find(|row| row.gallery.gallery_id == gallery_id)
+        {
+            self.actions.open(row.gallery.clone());
+        }
+    }
+
     /// A row was tapped: its detail destination opens.
     pub fn open(&mut self, gallery_id: i64) {
         if let Some(row) = self

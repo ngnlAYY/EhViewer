@@ -10,7 +10,7 @@
 use ehviewer_domain::screen::list_paging::Load;
 
 use super::view::Row;
-use crate::env::LoadError;
+use crate::env::{FavoriteChange, LoadError};
 
 /// The galleries a page of the site shows; the page size the lists are
 /// configured with. The site decides how many a page has.
@@ -108,6 +108,17 @@ impl Paging {
     #[must_use]
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    /// Applies a favorite change to the loaded rows.
+    pub fn favorite_changed(&mut self, change: &FavoriteChange) {
+        for row in &mut self.rows {
+            if row.gallery.gallery_id == change.gallery_id {
+                row.gallery.favorite_slot = change.slot;
+                row.gallery.favorite_name.clone_from(&change.name);
+                row.gallery.favorite_note.clone_from(&change.note);
+            }
+        }
     }
 
     /// The state of the first load and of reloads.

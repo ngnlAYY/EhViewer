@@ -82,4 +82,6 @@ pub struct View {
     pub dialog: Option<Dialog>,
     /// The message being shown.
     pub notice: Option<Notice>,
+    /// The gallery action sheet of a long press.
+    pub actions: crate::gallery_actions::View,
 }

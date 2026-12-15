@@ -27,7 +27,7 @@ pub(crate) enum Call {
     DeleteLabel(String),
     MoveLabel(usize, usize),
     ChangeLabel(Vec<i64>, Option<String>),
-    Start(i64),
+    Start(i64, Option<String>),
     StartRange(Vec<i64>),
     StartAll,
     Stop(i64),
@@ -52,6 +52,8 @@ pub(crate) struct ScriptedDownloads {
     senders: Mutex<Vec<UnboundedSender<DownloadEvent>>>,
     /// The failure the next operations answer with.
     pub failure: Mutex<Option<Failure>>,
+    /// Whether the platform asks for the notification permission.
+    pub asks_notifications: Mutex<bool>,
 }
 
 /// The download of gallery `gid` in `state` under `label`.
@@ -87,6 +89,7 @@ impl Default for ScriptedDownloads {
             ready: watch::Sender::new(true),
             senders: Mutex::default(),
             failure: Mutex::new(None),
+            asks_notifications: Mutex::new(false),
         }
     }
 }
@@ -314,8 +317,16 @@ impl Downloads for ScriptedDownloads {
         Ok(())
     }
 
-    fn start(&self, gallery: GalleryItemSummary) -> Work<Result<(), Failure>> {
-        self.work(Call::Start(gallery.gallery_id))
+    fn start(
+        &self,
+        gallery: GalleryItemSummary,
+        label: Option<String>,
+    ) -> Work<Result<(), Failure>> {
+        self.work(Call::Start(gallery.gallery_id, label))
+    }
+
+    fn asks_notifications(&self) -> bool {
+        *lock(&self.asks_notifications)
     }
 
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>> {

@@ -218,4 +218,6 @@ pub struct View {
     pub quick_searches: QuickSheet,
     /// The message being shown.
     pub notice: Option<Notice>,
+    /// The gallery action sheet of a long press.
+    pub actions: crate::gallery_actions::View,
 }

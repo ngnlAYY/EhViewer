@@ -13,6 +13,7 @@ use ehviewer_storage::library;
 use super::Library;
 use crate::archive::{COMIC_INFO_FILE, SPIDER_INFO_FILE};
 use crate::error::Error;
+use crate::event::Event;
 use crate::item::Item;
 
 /// The most downloads one refresh step reads.
@@ -108,6 +109,7 @@ impl Library {
             return Ok(());
         }
         let mut galleries = Vec::new();
+        let mut artists_changed = Vec::new();
         for patch in patches {
             let gid = batch[patch.index].item.gid();
             let Some(item) = lists.items.iter_mut().find(|item| item.gid() == gid) else {
@@ -132,6 +134,7 @@ impl Library {
                     })
                     .collect();
                 self.write(|database| downloads::put_download_artists(database, gid, &rows))?;
+                artists_changed.push(item.clone());
             }
             if patch.persist_gallery {
                 galleries.push(item.gallery.clone());
@@ -139,6 +142,9 @@ impl Library {
         }
         if !galleries.is_empty() {
             self.write(|database| library::update_galleries(database, &galleries))?;
+        }
+        for item in artists_changed {
+            self.emit(&Event::Changed(item));
         }
         Ok(())
     }

@@ -372,3 +372,25 @@ async fn the_platform_answers_are_not_used() {
     model.answered(1, crate::navigator::Answer::Done);
     assert!(model.pump().is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_long_press_opens_the_action_sheet_and_the_permission_answer_reaches_it() {
+    use crate::gallery_actions::{Choice, PERMISSION_TAG, Sheet};
+    use crate::navigator::Answer;
+
+    let host = host(1..=2);
+    *host.downloads.asks_notifications.lock().unwrap() = true;
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    model.long_pressed(9);
+    assert_eq!(model.view().actions.sheet, None);
+    model.long_pressed(2);
+    assert!(matches!(
+        model.view().actions.sheet,
+        Some(Sheet::Actions { ref title, .. }) if title == "gallery 2"
+    ));
+    model.actions_mut().pick(Choice::Download);
+    assert_eq!(model.pump().len(), 1);
+    model.answered(PERMISSION_TAG, Answer::Done);
+    assert_eq!(host.downloads.calls().len(), 1);
+}

@@ -20,6 +20,9 @@
 //!   page and date dialogs and the pull change the query and reload.
 //!   [`submit_page`](GalleryListModel::submit_page) keeps the page dialog open
 //!   with its [`PageRejection`] until the input is one of the toplist's pages.
+//! - **Long press.** [`long_pressed`](GalleryListModel::long_pressed) opens the
+//!   gallery action sheet ([`GalleryActions`]); the host's favorite changes
+//!   update the loaded rows.
 //! - **View.** [`View`] carries the title, the search field, the load states
 //!   as [`Body`] and [`Footer`], the action buttons, the dialog and the toplist
 //!   side sheet; the rows are [`rows`](GalleryListModel::rows), each with its
@@ -29,6 +32,7 @@
 //! ([`ListSaved`]); the loaded pages are read again.
 
 mod bar;
+mod favorites;
 mod filter;
 mod load;
 mod paging;
@@ -58,7 +62,8 @@ pub use view::{
     Suggestion, SuggestionKind, Title, ToplistEntry, View,
 };
 
-use crate::env::{Lists, LoadError};
+use crate::env::{FavoriteChange, FavoriteFeed, Lists, LoadError};
+use crate::gallery_actions::GalleryActions;
 use crate::navigator::{Answer, Command, Context, Model, Query, Saved, Tag, Target};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
@@ -91,6 +96,7 @@ enum Message {
         query: Query,
     },
     Search(SearchMessage),
+    Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
 }
 
 /// What the effects of one action act on.
@@ -113,12 +119,14 @@ struct Pulling {
 /// The model of a gallery list.
 pub struct GalleryListModel {
     lists: Arc<dyn Lists>,
+    actions: GalleryActions,
     query: Query,
     search_text: String,
     pages: Paging,
     scope: Scope<Message>,
     loads: Slot,
     searches: Slot,
+    favorites: Slot,
     search: Search,
     pulling: Pulling,
     scroll_resets: u64,
@@ -154,6 +162,7 @@ impl GalleryListModel {
         );
         let options = lists.search_options();
         let mut model = Self {
+            actions: GalleryActions::new(context),
             lists,
             query,
             search_text: restored
@@ -163,6 +172,7 @@ impl GalleryListModel {
             scope: Scope::new(context.env.handle()),
             loads: Slot::default(),
             searches: Slot::default(),
+            favorites: Slot::default(),
             search: Search::new(context.env.searches(), options),
             pulling: Pulling::default(),
             scroll_resets: 0,
@@ -175,6 +185,8 @@ impl GalleryListModel {
         if restored.is_none() {
             model.query_shown();
         }
+        let feed = context.env.details().favorites();
+        model.scope.spawn(&model.favorites, favorites::next(feed));
         model.refresh();
         model
     }
@@ -240,6 +252,7 @@ impl GalleryListModel {
             filter: self.filter(),
             quick_searches: self.quick_sheet(),
             notice: self.search.notice.clone(),
+            actions: self.actions.view(),
         }
     }
 
@@ -457,13 +470,18 @@ impl Model for GalleryListModel {
                     self.run(effects, &mut facts);
                 }
                 Message::Search(message) => self.search_message(message),
+                Message::Favorite(feed, change) => self.favorite_changed(feed, change),
             }
             self.changes.bump();
         }
-        std::mem::take(&mut self.commands)
+        let mut commands = std::mem::take(&mut self.commands);
+        commands.extend(self.actions.pump());
+        commands
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, tag: Tag, answer: Answer) {
+        self.actions.answered(tag, &answer);
+    }
 }
 
 #[cfg(test)]

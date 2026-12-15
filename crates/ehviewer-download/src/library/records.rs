@@ -11,6 +11,7 @@ use ehviewer_storage::downloads::{self, Artist, Dirname};
 
 use super::Library;
 use crate::error::Error;
+use crate::event::Event;
 use crate::item::suitable_title;
 use crate::locks::Locked;
 
@@ -86,18 +87,20 @@ impl Downloads for Library {
     }
 
     fn artists_written(&self, gid: i64, artists: &[String]) {
-        let known = {
+        let item = {
             let mut lists = self.lists();
             lists
                 .items
                 .iter_mut()
                 .find(|item| item.gid() == gid)
-                .map(|item| item.artists = artists.to_vec())
-                .is_some()
+                .map(|item| {
+                    item.artists = artists.to_vec();
+                    item.clone()
+                })
         };
-        if !known {
+        let Some(item) = item else {
             return;
-        }
+        };
         let rows: Vec<Artist> = artists
             .iter()
             .map(|artist| Artist {
@@ -110,5 +113,6 @@ impl Downloads for Library {
         {
             log::warn!("artists not stored: {error}");
         }
+        self.emit(&Event::Changed(item));
     }
 }

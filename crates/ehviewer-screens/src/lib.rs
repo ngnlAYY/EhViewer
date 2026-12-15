@@ -46,6 +46,7 @@ pub mod downloads;
 pub mod env;
 pub mod factory;
 pub mod favorites;
+pub mod gallery_actions;
 pub mod gallery_comments;
 pub mod gallery_detail;
 pub mod gallery_list;

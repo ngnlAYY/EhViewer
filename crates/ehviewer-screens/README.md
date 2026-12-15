@@ -42,7 +42,8 @@ link, a keyword search and a saved list all name a list the same way.
   storage rules, the copy of a page for a share and the storing of the reading
   progress) and the downloads port (`Downloads`: whether the download list is
   prepared, the screen's settings, the list, the groups and labels, the queue
-  commands and the manager's events) and the favorites port (`Favorites`: the
+  commands, the notification permission question and the manager's events) and
+  the favorites port (`Favorites`: the
   stored category, the cloud categories' names and counts, the pages of the
   local and the cloud favorites, the random local favorite and the batch
   actions), the history port (`Histories`: the paged history, optionally by
@@ -128,7 +129,9 @@ link, a keyword search and a saved list all name a list the same way.
   `View` holds the rows (a gallery and its thumbnail request), the title, the
   body (spinner, failure, empty, rows), the footer, the buttons, the dialog and
   the toplist sheet, the search bar, the search filter, the quick search sheet
-  and the message being shown. Leaving the stack cancels the load.
+  and the message being shown and the action sheet. A long press on a row
+  (`long_pressed`) opens the `gallery_actions` sheet, and the host's favorite
+  changes update the loaded rows. Leaving the stack cancels the load.
   - The search bar (`bar`) follows `ehviewer_domain::screen::search_bar`:
     while it is expanded each change of the field loads the suggestions (a
     typed gallery or reader link first, then the recorded searches that start
@@ -147,6 +150,32 @@ link, a keyword search and a saved list all name a list the same way.
     that resumes after the first gallery shown; a swiped search is deleted
     after asking and the rest move up; a tap loads it in place, or opens
     it as another list on What's hot; `quick_moved` stores the rows a drag moved.
+- `gallery_actions`: `GalleryActions`, the action sheet a long press on a
+  gallery opens, held by `GalleryListModel` and `HistoryModel`
+  (`long_pressed`, `actions_mut`, `View::actions`). What is offered and the order of every
+  step is decided by `ehviewer_domain::screen::common_operations`; the label of
+  a new download and the favorite slot by `ehviewer_domain::entry_actions`.
+  `Sheet` is the question being asked (`Actions`, `DownloadLabel`,
+  `FavoriteSlot`, `ConfirmRemove`, `MoveLabel`) and `Notice` the message that follows.
+  - The menu offers read; delete the download when the gallery is downloaded,
+    else download; remove from the favorites when it is a favorite, else add;
+    and move the download when it is downloaded. Its title is the gallery's
+    title the Japanese-title setting selects.
+  - Read records the visit and opens the reader at the stored page; a gallery
+    whose detail page is not cached is read from the site first.
+  - Download asks the platform for the notification permission first where
+    `Downloads::asks_notifications` says it asks (the answer comes back through
+    `GalleryActions::answered` under `PERMISSION_TAG` and the download goes on
+    whatever it is), resumes a listed download, and starts a new one in the
+    default label, in the default group or in the label picked, which is
+    remembered as the default label or forgotten as the answer says.
+  - Favorite applies the slot the settings decide or asks (`FavoriteSlot`,
+    after loading the note of a cloud favorite, a note of at most
+    `NOTE_LIMIT` characters); unfavorite removes it. A dismissed question says
+    nothing.
+  - Delete asks with the stored state of the box that deletes the files too
+    and remembers it; move picks a label and does nothing when the download
+    left the list.
 - `image_search`: `ImageSearchModel` wraps `ehviewer_domain::screen::image_search`.
   The picker opens through `Effects` (`Request::PickImage`) and its answer
   comes back by ticket. The search reads the picked image's SHA-1 through
@@ -313,7 +342,8 @@ link, a keyword search and a saved list all name a list the same way.
     keyword, saved) selects the downloads the host's library shows, in the
     library's order. While the host's list is not prepared the body is
     `Body::Restoring`. The manager's events keep the cards current: progress
-    changes a card in place, any other event reads the list again. A `Card`
+    changes a card in place, any other event reads the list again, which
+    includes the change a download's artists make, so the artist groups follow. A `Card`
     holds the gallery, its cover request, the title the Japanese-title setting
     selects, the state, a `Status` (not started, waiting, failed with the
     pages kept, finished with the pages and how far the gallery was read,
@@ -336,7 +366,9 @@ link, a keyword search and a saved list all name a list the same way.
   - Groups: `Sheet` lists the labels (or the artists, translated when
     translations are shown) with their counts, and the downloads without a
     group. A label is added or renamed after `label_rules::validate_name`
-    checked the name against the default group's name (`set_reserved_label`),
+    checked the name against the default group's name, which the renderer gives
+    as the text of its catalog string `default_download_label_name` with
+    `set_reserved_label` because the language of that text is the platform's,
     deleted after a confirmation, and dragged into place; the default label of
     new downloads is chosen in a menu. The grouping menu switches between
     labels and artists. The search field filters by keyword and suggests the
@@ -352,7 +384,8 @@ link, a keyword search and a saved list all name a list the same way.
     for the keyword) or the rows. A `Row` holds the gallery with the name of
     its favorite category, its cover request and, when the settings show them,
     its page count and how far it was read. The host's favorite changes update
-    the rows. A tap opens the gallery's detail destination.
+    the rows. A tap opens the gallery's detail destination and a long press
+    opens the `gallery_actions` sheet.
   - The search bar follows `ehviewer_domain::screen::search_bar` as a local
     search: recorded searches that start with the text, then the tags of the
     last word; a tap completes the text, the delete button of a recorded
@@ -440,7 +473,8 @@ loading, links and the saved composer, the reader screen: opening and its
 failure, the password dialog, the page states, the slider and viewer sync,
 taps, keys and the double tap, the settings' effects and overlays, the
 settings sheet, every page action, leaving, the saved page and the factory's
-reader destinations, and the history screen: the pages and their prefetch, the body states, the rows' page counts, progress and favorite names, favorite changes, searching and its stale answers, the search bar, swiping, clearing, failures and the saved keyword, and the downloads screen: the cards and their statuses,
+reader destinations, and the gallery action sheet: the menu, reading, the download's permission, labels and
+defaults, the favorite slot and note, the removal and the move, and the history screen: the pages and their prefetch, the body states, the rows' page counts, progress and favorite names, favorite changes, searching and its stale answers, the search bar, swiping, clearing, failures and the saved keyword, and the downloads screen: the cards and their statuses,
 the restoring list, events, selection, the queue commands, the removal and
 move dialogs, sorting and filtering, the groups and labels, the default label,
 the search suggestions and the saved filter, and the favorites screen: the

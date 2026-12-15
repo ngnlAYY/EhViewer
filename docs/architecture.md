@@ -179,6 +179,14 @@ once `Services::initialized` says so. The screen reads the grid, sort,
 grouping, reading-progress, Japanese-title, recent-label and default-label
 settings from the settings file when it shows them.
 
+The gallery action sheet of a long press (gallery list and history) uses the
+`Details` port (the download of a gallery, the visit, the favorite slot, note
+and change, the stored state of the files box, removing a download) and the
+`Downloads` port (the labels and the default label, `start` in a label,
+resuming, moving a download, `asks_notifications` from the API level of the
+device). A download whose artists are written is reported to the manager's
+events as a change, so the downloads screen reads its list again.
+
 The favorites screen reaches the local and cloud favorites, the stored cloud
 categories and the batch actions through the `Favorites` port, which `Services`
 implements over `Data` (`local_favorites`, `favorites_url`, `favorites`,

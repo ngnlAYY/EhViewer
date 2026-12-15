@@ -21,7 +21,7 @@ pub enum Event {
     Finished(Item),
     /// The running download was stopped.
     Cancelled(Item),
-    /// A download changed: its state, progress or label.
+    /// A download changed: its state, progress, label or artists.
     Changed(Item),
     /// A download was removed from the list.
     Removed(Item),

@@ -111,7 +111,7 @@ impl DownloadsModel {
     /// The button of a card starts its download.
     pub fn start(&mut self, gallery_id: i64) {
         if let Some(item) = self.items.iter().find(|item| item.gid() == gallery_id) {
-            let work = self.downloads.start(item.summary());
+            let work = self.downloads.start(item.summary(), None);
             self.run(work);
         }
     }

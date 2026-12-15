@@ -323,8 +323,13 @@ fn artists_are_stored_only_for_downloads_in_the_list() {
     let fixture = fixture(&[]);
     let library = &fixture.library;
     add(library, 1, "One", 1);
+    let mut events = library.subscribe();
     library.artists_written(9, &["ignored".to_owned()]);
+    assert!(events.try_recv().is_err());
     library.artists_written(1, &["x".to_owned(), "y".to_owned()]);
+    assert!(
+        matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == 1 && item.artists == ["x", "y"])
+    );
     assert_eq!(library.item(1).unwrap().artists, ["x", "y"]);
     let stored = downloads::download_infos(&library.database.lock().unwrap()).unwrap();
     assert_eq!(stored[0].artists, ["x", "y"]);
@@ -386,7 +391,11 @@ fn metadata_fills_missing_pages_tags_and_artists_from_the_files() {
         p_token_map: std::collections::BTreeMap::new(),
     };
     two.write_file(".ehviewer", &info.to_cbor()).unwrap();
+    let mut events = library.subscribe();
     library.read_metadata_from_local().unwrap();
+    assert!(
+        matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == 1 && item.artists == ["p", "q"])
+    );
     let one = library.item(1).unwrap();
     assert_eq!(one.gallery.pages, 7);
     assert_eq!(one.artists, ["p", "q"]);

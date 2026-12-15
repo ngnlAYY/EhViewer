@@ -7,6 +7,7 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::sort_mode;
 use ehviewer_download::{FilterMode, Item, Library, Manager, SortMode};
+use ehviewer_effects::sdk::Sdk;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{
@@ -34,6 +35,8 @@ pub(super) struct Queue {
     pub downloads: Arc<Manager>,
     pub settings: SharedPreferences,
     pub progress: Arc<Progress>,
+    /// The API level of the device.
+    pub sdk: u32,
 }
 
 fn failure(error: impl std::fmt::Display) -> Failure {
@@ -228,14 +231,22 @@ impl Downloads for Queue {
         }
     }
 
-    fn start(&self, gallery: GalleryItemSummary) -> Work<Result<(), Failure>> {
+    fn start(
+        &self,
+        gallery: GalleryItemSummary,
+        label: Option<String>,
+    ) -> Work<Result<(), Failure>> {
         let downloads = Arc::clone(&self.downloads);
         Box::pin(async move {
             downloads
-                .start_download(&gallery, None)
+                .start_download(&gallery, label.as_deref())
                 .await
                 .map_err(failure)
         })
+    }
+
+    fn asks_notifications(&self) -> bool {
+        Sdk::new(self.sdk).requests_notification_permission()
     }
 
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>> {

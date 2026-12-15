@@ -128,8 +128,17 @@ pub trait Downloads: Send + Sync {
     /// stored.
     fn change_label(&self, gallery_ids: &[i64], label: Option<&str>) -> Result<(), Failure>;
 
-    /// Starts or retries the gallery's download.
-    fn start(&self, gallery: GalleryItemSummary) -> Work<Result<(), Failure>>;
+    /// Starts or retries the gallery's download; a gallery that is not in
+    /// the list joins it under `label` (`None` is the default group).
+    fn start(
+        &self,
+        gallery: GalleryItemSummary,
+        label: Option<String>,
+    ) -> Work<Result<(), Failure>>;
+
+    /// Whether the platform asks for the permission to show the download
+    /// notifications.
+    fn asks_notifications(&self) -> bool;
 
     /// Starts the selected downloads that are idle, finished or failed.
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>>;

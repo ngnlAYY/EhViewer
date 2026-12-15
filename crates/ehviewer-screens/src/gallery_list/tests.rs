@@ -424,3 +424,71 @@ async fn the_title_names_what_the_query_asks_for() {
         Title::Tag("artist:foo$".to_owned())
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_long_press_opens_the_action_sheet_and_favorite_changes_update_the_rows() {
+    use crate::env::FavoriteChange;
+    use crate::gallery_actions::{Choice, Sheet};
+
+    let host = Host::new();
+    let first = host.lists.pages.expect();
+    let mut list = list(&host, &Destination::HomePage);
+    settle().await;
+    first.send(Ok(page(1..4, None, None))).unwrap();
+    pumped(&mut list).await;
+
+    list.long_pressed(9);
+    assert_eq!(list.view().actions.sheet, None);
+    list.long_pressed(1);
+    assert_eq!(
+        list.view().actions.sheet,
+        Some(Sheet::Actions {
+            title: "gallery 2".to_owned(),
+            actions: vec![Choice::Read, Choice::Download, Choice::Favorite],
+        })
+    );
+    list.actions_mut().dismiss();
+    assert_eq!(list.view().actions.sheet, None);
+
+    host.details.publish(&FavoriteChange {
+        gallery_id: 2,
+        slot: 4,
+        name: Some("Favorites 4".to_owned()),
+        note: Some("n".to_owned()),
+    });
+    pumped(&mut list).await;
+    assert_eq!(list.rows()[1].gallery.favorite_slot, 4);
+    assert_eq!(list.rows()[0].gallery.favorite_slot, -2);
+    list.long_pressed(1);
+    assert!(matches!(
+        list.view().actions.sheet,
+        Some(Sheet::Actions { actions, .. }) if actions.contains(&Choice::Unfavorite)
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_sheets_reader_command_and_permission_answer_pass_through_the_model() {
+    use crate::gallery_actions::{Choice, PERMISSION_TAG};
+    use crate::navigator::Answer;
+    use ehviewer_effects::request::{Permission, Request as Platform};
+
+    let host = Host::new();
+    *host.downloads.asks_notifications.lock().unwrap() = true;
+    let first = host.lists.pages.expect();
+    let mut list = list(&host, &Destination::HomePage);
+    settle().await;
+    first.send(Ok(page(1..2, None, None))).unwrap();
+    pumped(&mut list).await;
+
+    list.long_pressed(0);
+    list.actions_mut().pick(Choice::Download);
+    assert_eq!(
+        list.pump(),
+        [Command::Platform {
+            request: Platform::RequestPermission(Permission::Notifications),
+            tag: PERMISSION_TAG
+        }]
+    );
+    list.answered(PERMISSION_TAG, Answer::Done);
+    assert_eq!(host.downloads.calls().len(), 1);
+}

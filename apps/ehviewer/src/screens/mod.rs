@@ -105,6 +105,7 @@ impl Env for Services {
             downloads: Arc::clone(&self.downloads),
             settings: self.settings.clone(),
             progress: Arc::clone(&self.progress),
+            sdk: self.sdk,
         })
     }
 

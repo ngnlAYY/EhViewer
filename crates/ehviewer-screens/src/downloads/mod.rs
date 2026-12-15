@@ -12,7 +12,7 @@
 //! - **List.** While the host's download list is not prepared the body is
 //!   `Body::Restoring`; the list is read once it is. The manager's events
 //!   keep the cards current: progress changes a card in place, any other event
-//!   reads the list again.
+//!   (the written artists of a download included) reads the list again.
 //! - **Selection.** A long press selects, a tap selects or deselects while
 //!   anything is selected and otherwise opens the reader. The action button
 //!   offers the selection's actions (select all, start, stop, remove, move)
@@ -25,7 +25,9 @@
 //!   counts. Labels are added, renamed, deleted and reordered; the default
 //!   label of new downloads is chosen there. A label name is checked by
 //!   `ehviewer_domain::label_rules` against the default group's name, which
-//!   the renderer gives with [`DownloadsModel::set_reserved_label`].
+//!   the renderer gives with [`DownloadsModel::set_reserved_label`]: it is the
+//!   text of the catalog string `default_download_label_name` in the language
+//!   the platform shows.
 //! - **Search.** The keyword filters the list; `label:` in the field suggests
 //!   labels.
 //!

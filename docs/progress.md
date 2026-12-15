@@ -1325,3 +1325,33 @@ One entry per commit, newest last.
   package, a download that starts after the location changed writing into the
   new location, and the shown path of a tree on the primary and a second
   volume.
+- Gallery action sheet and download list gaps:
+  `gallery_actions::GalleryActions` in `ehviewer-screens` is the sheet a long
+  press opens, held by `GalleryListModel` and `HistoryModel` (`long_pressed`,
+  `actions_mut`, `View::actions`), with typed questions (`Sheet`: the menu, the
+  label of a download, the favorite slot with its note, the removal's files
+  box, the label of a move) and `Notice`s. What it offers and the order of
+  every step is `common_operations`; the label and the slot are
+  `entry_actions`. The `Downloads` port grows `asks_notifications` (the
+  device's API level) and `start` takes the label a new download joins; the
+  permission request goes out as a `Command::Platform` under `PERMISSION_TAG`
+  and the download goes on with any answer. The gallery list now updates its
+  rows from the favorite feed as the history does. The download library reports
+  the artists a download writes (the `ComicInfo.xml` of a finished download and
+  the metadata pass) as `Event::Changed`, so the downloads screen reads its
+  list again and the artist groups follow. The default group's name stays the
+  renderer's catalog text (`default_download_label_name`) handed to
+  `set_reserved_label`: the language of a system-language catalog is the
+  platform's, which no port reports, so a typed key in the model cannot remove
+  that step. Roadmap: "History" is Done and the sheet has its own row;
+  "Downloads" keeps the label drag and the default group's name. Open: the
+  reader port opens a gallery from its cached detail page only, so the sheet
+  reads the page first when it is not cached. Run twice in the main tree: every
+  gate and lane of the README "Checks", 2970 tests; coverage 533/533 sources at
+  95% or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
+  armeabi-v7a APKs, device runs, with these device checks: the long-press menu
+  on a list row and a history row, the notification permission prompt on
+  Android 13, the label choice and its remembered default, the favorite chooser
+  and its note, the removal's files box, the move, reading from a row whose
+  page is not cached, and the artist groups after a download writes its
+  artists.

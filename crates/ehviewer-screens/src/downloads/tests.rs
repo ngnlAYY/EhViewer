@@ -351,7 +351,10 @@ async fn a_card_button_starts_or_stops_and_a_failure_is_a_notice() {
     model.start(77);
     model.stop(2);
     pumped(&mut model).await;
-    assert_eq!(host.downloads.calls(), [Call::Start(3), Call::Stop(2)]);
+    assert_eq!(
+        host.downloads.calls(),
+        [Call::Start(3, None), Call::Stop(2)]
+    );
     assert_eq!(model.view().notice, None);
     *host.downloads.failure.lock().unwrap() = Some(offline());
     model.start_all();
@@ -686,4 +689,31 @@ async fn answers_of_the_platform_are_ignored() {
     let mut model = model(&host);
     model.answered(1, crate::navigator::Answer::Done);
     assert_eq!(model.view().cards.len(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_artist_groups_follow_the_artists_a_download_writes() {
+    let host = host();
+    host.downloads
+        .configure(|options| options.grouping = FilterMode::Artist);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    assert!(model.view().sheet.groups.is_empty());
+    assert_eq!(model.view().sheet.ungrouped, 4);
+
+    let mut written = item(1, DownloadState::Finished, Some("a"));
+    written.artists = vec!["painter".to_owned()];
+    host.downloads.edit(|items| items[0] = written.clone());
+    host.downloads.emit(&DownloadEvent::Changed(written));
+    pumped(&mut model).await;
+    let sheet = model.view().sheet;
+    assert_eq!(sheet.ungrouped, 3);
+    assert_eq!(
+        sheet
+            .groups
+            .iter()
+            .map(|group| (group.name.as_str(), group.count))
+            .collect::<Vec<_>>(),
+        [("painter", 1)]
+    );
 }
