@@ -18,14 +18,16 @@ use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 mod comments;
 mod details;
 mod searches;
+mod transfers;
 
 pub(crate) use comments::{ScriptedComments, comment};
 pub(crate) use details::{ScriptedDetails, detail_page, previews};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
+pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 
 use crate::env::{
     Account, Comments, Cookies, Details, Env, Failure, Handoff, Lists, LoadError, SearchOptions,
-    Searches, Sink, Surface, WebPage, WebPages, Work,
+    Searches, Sink, Surface, Transfers, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -346,6 +348,7 @@ pub(crate) struct Host {
     pub searches: Arc<ScriptedSearches>,
     pub details: Arc<ScriptedDetails>,
     pub comments: Arc<ScriptedComments>,
+    pub transfers: Arc<ScriptedTransfers>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -372,6 +375,7 @@ impl Host {
             searches: Arc::default(),
             details: Arc::default(),
             comments: Arc::default(),
+            transfers: Arc::default(),
             sink,
             page,
         })
@@ -412,6 +416,10 @@ impl Env for Host {
 
     fn comments(&self) -> Arc<dyn Comments> {
         self.comments.clone()
+    }
+
+    fn transfers(&self) -> Arc<dyn Transfers> {
+        self.transfers.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

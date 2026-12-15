@@ -145,6 +145,7 @@ impl GalleryDetailModel {
         if !self.previews.is_of(&page.previews) {
             self.previews = Previews::new(&page.previews);
         }
+        self.transfer.forget();
         self.shown = Shown::Detail(Box::new(page));
         let preload = self.details.preview_settings().aggressive;
         for effect in steps::update(Action::DetailShown { preload }) {

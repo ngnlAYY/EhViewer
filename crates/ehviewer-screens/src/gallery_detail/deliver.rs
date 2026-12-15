@@ -33,6 +33,9 @@ impl GalleryDetailModel {
             }
             Message::Favorite(feed, change) => self.favorite_feed(feed, change),
             Message::Warmed => {}
+            Message::Torrents(result) => self.torrents_read(result),
+            Message::Archives(result) => self.archives_read(result),
+            Message::ArchiveRequested(result) => self.archive_requested(result),
         }
         self.settle();
     }

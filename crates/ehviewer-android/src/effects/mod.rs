@@ -178,6 +178,9 @@ impl Effects for Android {
             }
             Request::OpenUrl(url) if url.is_empty() => Ok(Outcome::Done),
             Request::OpenUrl(url) => intents::open_url(self, &url).map(|()| Outcome::Done),
+            Request::OpenWith { url, mime } => {
+                intents::open_with(self, &url, mime.as_deref()).map(|()| Outcome::Done)
+            }
             Request::OpenSettings(screen) => {
                 intents::open_settings(self, screen).map(|()| Outcome::Done)
             }

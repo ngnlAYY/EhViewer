@@ -55,6 +55,10 @@ impl Env for Fake {
     fn comments(&self) -> Arc<dyn crate::env::Comments> {
         Arc::new(crate::testing::ScriptedComments::default())
     }
+
+    fn transfers(&self) -> Arc<dyn crate::env::Transfers> {
+        Arc::new(crate::testing::ScriptedTransfers::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

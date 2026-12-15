@@ -1055,3 +1055,28 @@ One entry per commit, newest last.
   APKs, device runs, with these device checks: the document removal after a
   failed export, the comments screen's post, edit and votes, the favorite
   button and removing a download.
+- N3 screen models slice 4, torrents and archives: `GalleryDetailModel` gains
+  the torrent button (the torrents with the tracker key, a typed
+  `Dialog::Torrents`, a pick opens its magnet link through the new
+  `Request::OpenWith` and copies it when no application takes it) and the
+  archive button (a guest is asked to sign in, else `Dialog::Archives` lists
+  the funds and the regular and H@H options named by
+  `display_rules::archive_options`; a pick requests the archive, whose address
+  opens as a zip and has the archive's name copied, else opens in the browser;
+  a request without an address says the download started), with the first read
+  of each list, a failure included, kept until the page is replaced and
+  `Loaded::transferring` for the running requests.
+  `ehviewer_domain::screen::gallery_transfers` decides the steps and holds
+  `magnet_link` and `suitable_title`; `Env::transfers` (`Transfers`: torrents,
+  archives, the archive request, the Japanese-title setting) is implemented by
+  `apps/ehviewer` over the engine, and `ehviewer-android` opens
+  `Request::OpenWith` as a view intent. The lists are dialogs of the detail
+  screen, so the shell gains no destination and the factory no entry. Open: the
+  download manager's download of an archive address no application takes (the
+  browser opens it) and the archive metadata written to the download directory
+  after a request. Run twice in the main tree: every gate and lane of the
+  README "Checks", 2626 tests; coverage 475/475 sources at 95% or more; arm64
+  APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs, with these device checks: the magnet link and the archive
+  address opening through the view intent, the copied name and the browser
+  download.

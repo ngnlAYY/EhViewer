@@ -33,7 +33,7 @@ EXEMPT = {
     "crates/ehviewer-android/src/effects/authentication.rs": "BiometricManager and BiometricPrompt calls, device only",
     "crates/ehviewer-android/src/effects/clipboard.rs": "ClipboardManager and ClipData calls, device only",
     "crates/ehviewer-android/src/effects/gallery.rs": "MediaStore, ContentResolver and Environment calls, device only",
-    "crates/ehviewer-android/src/effects/intents.rs": "chooser, custom tab and settings intent calls, device only",
+    "crates/ehviewer-android/src/effects/intents.rs": "chooser, custom tab, view and settings intent calls, device only",
     "crates/ehviewer-android/src/effects/locale.rs": "AppCompatDelegate application locale calls, device only",
     "crates/ehviewer-android/src/effects/mod.rs": "the Effects implementation over JNI, device only",
     "crates/ehviewer-android/src/effects/native.rs": "native methods of the EffectResult and AuthenticationResult classes, device only",

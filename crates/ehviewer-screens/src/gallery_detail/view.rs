@@ -1,7 +1,8 @@
 //! What the gallery detail screen shows.
 
 use ehviewer_domain::contracts::{
-    GalleryComment, GalleryDetailPage, GalleryItemSummary, GalleryTagGroup, GalleryVersionSummary,
+    ArchiveFunds, GalleryComment, GalleryDetailPage, GalleryItemSummary, GalleryTagGroup,
+    GalleryVersionSummary, TorrentEntry,
 };
 use ehviewer_domain::display_rules::rating_bucket;
 use ehviewer_domain::download::DownloadState;
@@ -56,6 +57,65 @@ pub enum Dialog {
         /// The note the field starts with.
         note: String,
     },
+    /// The gallery's torrents; picking one opens its magnet link.
+    Torrents {
+        /// The torrents in the site's order.
+        torrents: Vec<TorrentEntry>,
+    },
+    /// The gallery's archive options with the account's funds; picking one
+    /// requests it.
+    Archives {
+        /// The account's funds; `None` when the site gave none.
+        funds: Option<ArchiveFunds>,
+        /// The options that download from the site, in the site's order.
+        regular: Vec<ArchiveRow>,
+        /// The options that download through H@H, in the site's order.
+        hath: Vec<ArchiveRow>,
+    },
+}
+
+/// How an archive option is named.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArchiveLabel {
+    /// The original resolution.
+    Original,
+    /// A resample.
+    Resample,
+    /// The name the site gave the option.
+    Server(String),
+}
+
+/// How an archive option's cost reads.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CostLabel {
+    /// The option is free.
+    Free,
+    /// The cost as the site wrote it.
+    Text(String),
+}
+
+/// One archive option of the dialog.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ArchiveRow {
+    /// The option's index among the site's options; the pick names it.
+    pub source: usize,
+    /// How the option is named.
+    pub name: ArchiveLabel,
+    /// How its cost reads.
+    pub cost: CostLabel,
+    /// The estimated size as the site wrote it.
+    pub size: String,
+}
+
+/// Which of the torrent and archive requests are running.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Transferring {
+    /// The torrents are being read.
+    pub torrents: bool,
+    /// The archive options are being read.
+    pub archives: bool,
+    /// An archive is being requested.
+    pub request: bool,
 }
 
 /// A message the screen shows and forgets.
@@ -85,6 +145,14 @@ pub enum Notice {
     DownloadFailed(Failure),
     /// The download could not be removed.
     RemoveFailed(Failure),
+    /// The gallery has no torrents.
+    NoTorrents,
+    /// The gallery has no archives.
+    NoArchives,
+    /// The archive download started.
+    ArchiveStarted,
+    /// The torrents, the archive options or the archive could not be read.
+    TransferFailed(Failure),
     /// The gallery was added to the favorites.
     Favorited,
     /// The gallery could not be added to the favorites.
@@ -151,6 +219,8 @@ pub struct Loaded {
     pub newer_versions: Vec<GalleryVersionSummary>,
     /// How many torrents the gallery has.
     pub torrents: i32,
+    /// Which torrent and archive requests are running.
+    pub transferring: Transferring,
     /// The comments preview; `None` when the setting hides the comments.
     pub comments: Option<CommentsPreview>,
     /// The preview grid: every position with its image once loaded.
@@ -258,6 +328,7 @@ impl GalleryDetailModel {
             tags: page.tag_groups.clone(),
             newer_versions: page.detail.newer_versions.clone(),
             torrents: page.detail.torrent_count,
+            transferring: self.transfer.busy,
             comments: self.comments_preview(),
             previews: self.previews.items(),
             previews_state: self.previews.state().clone(),

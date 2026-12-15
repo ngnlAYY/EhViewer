@@ -5,6 +5,7 @@ mod comments;
 mod details;
 mod lists;
 mod search;
+mod transfers;
 
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ pub use details::{
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
 pub use search::{QuickSearch, Searches};
+pub use transfers::{Torrents, Transfers};
 
 /// Receives the sign-in page's events, on the thread that reports them.
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -66,6 +68,9 @@ pub trait Env: Send + Sync {
 
     /// The comments of a gallery.
     fn comments(&self) -> Arc<dyn Comments>;
+
+    /// The torrent and archive lists of a gallery.
+    fn transfers(&self) -> Arc<dyn Transfers>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -99,6 +104,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn comments(&self) -> Arc<dyn Comments> {
         (**self).comments()
+    }
+
+    fn transfers(&self) -> Arc<dyn Transfers> {
+        (**self).transfers()
     }
 }
 

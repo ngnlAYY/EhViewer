@@ -30,6 +30,9 @@
 //!   the download.
 //! - **Comments.** The body previews the first comments and opens the comments
 //!   destination.
+//! - **Torrents and archives.** The torrent button lists the torrents and a
+//!   pick opens the magnet link; the archive button lists the options with the
+//!   funds and a pick requests the archive, which opens as a zip.
 //!
 //! The model keeps the text of a shown error across a restart; the page is read
 //! from the cache or the site again.
@@ -39,11 +42,14 @@ mod body;
 mod deliver;
 mod previews;
 mod run;
+mod transfers;
 mod view;
 
 use std::sync::Arc;
 
-use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary, GalleryRating};
+use ehviewer_domain::contracts::{
+    ArchiveListPage, GalleryDetailPage, GalleryItemSummary, GalleryRating,
+};
 use ehviewer_domain::preview_paging::Load;
 use ehviewer_domain::screen::gallery_detail::{self as steps, Action, Viewer};
 use ehviewer_effects::request::Uri;
@@ -51,16 +57,17 @@ use ehviewer_thumbnail::request::Request;
 
 pub use previews::{Item, LoadState};
 pub use view::{
-    Body, CommentsFooter, CommentsPreview, Content, Detail, Dialog, Favorite, Loaded, Notice,
-    Rating, ReaderRequest, View,
+    ArchiveLabel, ArchiveRow, Body, CommentsFooter, CommentsPreview, Content, CostLabel, Detail,
+    Dialog, Favorite, Loaded, Notice, Rating, ReaderRequest, Transferring, View,
 };
 
-use crate::env::{Details, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists};
+use crate::env::{Details, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists, Torrents};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag, Target};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
 use deliver::feed_next;
 use previews::{Landed, Previews};
+use transfers::Transfer;
 
 enum Message {
     Fetched(Result<Fetched, Failure>),
@@ -81,6 +88,9 @@ enum Message {
     Removed(Result<(), Failure>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
     Warmed,
+    Torrents(Result<Torrents, Failure>),
+    Archives(Result<ArchiveListPage, Failure>),
+    ArchiveRequested(Result<Option<String>, Failure>),
 }
 
 /// What the screen shows of the gallery.
@@ -104,6 +114,9 @@ struct Slots {
     changes: Slot,
     removals: Slot,
     warms: Slot,
+    torrents: Slot,
+    archives: Slot,
+    requests: Slot,
 }
 
 /// The model of a gallery's detail screen.
@@ -138,6 +151,7 @@ pub struct GalleryDetailModel {
     next_tag: Tag,
     readers: Vec<ReaderRequest>,
     commands: Vec<Command>,
+    transfer: Transfer,
     changes: Changes,
 }
 
@@ -182,6 +196,7 @@ impl GalleryDetailModel {
             next_tag: 0,
             readers: Vec::new(),
             commands: Vec::new(),
+            transfer: Transfer::new(context.env.transfers()),
             changes: context.changes.clone(),
         };
         model.settle();
@@ -423,6 +438,9 @@ impl Model for GalleryDetailModel {
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
+        if self.opened(tag, &answer) {
+            return;
+        }
         if self.picking == Some(tag) {
             self.picking = None;
             if let Answer::Event(ehviewer_effects::event::Event::Picked { uri, .. }) = answer {
@@ -459,3 +477,5 @@ mod body_tests;
 mod preview_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transfer_tests;

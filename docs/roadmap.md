@@ -94,7 +94,7 @@ screen in the navigator's factory.
 | Gallery list: search bar, search filter, quick searches, image search | Done |
 | Gallery detail: load and cache, toolbar, tag votes, archive export, read-from offer, body buttons and chips, uploader filter, rating, favorite changes, previews with paging, concurrency and aggressive preload; progress screen | Done |
 | Gallery detail: comments screen (load, show all, votes, post and edit, the preview on the body), the favorite toggle, removing a download, the page of a link, deleting the document of a failed export | Done |
-| Gallery detail: torrent list and archive list with funds and their download actions | Open |
+| Gallery detail: torrent list (magnet link), archive list with funds and the archive request | Done; open: the download manager's download of an archive address no application takes (the browser opens it) and the archive metadata written to the download directory |
 | Reader | Open |
 | Downloads | Open |
 | Favorites | Open |

@@ -6,13 +6,16 @@ mod comments;
 mod details;
 mod lists;
 mod searches;
+mod transfers;
 
 use std::sync::Arc;
 
 use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
-use ehviewer_screens::env::{Account, Comments, Details, Env, Lists, Searches, WebPages};
+use ehviewer_screens::env::{
+    Account, Comments, Details, Env, Lists, Searches, Transfers, WebPages,
+};
 use ehviewer_screens::factory::Screens;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
 use tokio::runtime::Handle;
@@ -66,6 +69,13 @@ impl Env for Services {
     fn comments(&self) -> Arc<dyn Comments> {
         Arc::new(comments::Discussion {
             data: Arc::clone(&self.data),
+        })
+    }
+
+    fn transfers(&self) -> Arc<dyn Transfers> {
+        Arc::new(transfers::Offers {
+            data: Arc::clone(&self.data),
+            settings: self.settings.clone(),
         })
     }
 

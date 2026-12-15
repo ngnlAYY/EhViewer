@@ -120,6 +120,33 @@ pub(super) fn open_url(android: &Android, url: &str) -> Result<(), EffectError> 
     })
 }
 
+/// Opens `url` with the application that handles it, as `mime` when given.
+pub(super) fn open_with(
+    android: &Android,
+    url: &str,
+    mime: Option<&str>,
+) -> Result<(), EffectError> {
+    android.activity("open with", |env, activity| {
+        let action = env.new_string("android.intent.action.VIEW")?;
+        let uri = parse(env, url)?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!((action: JString, uri: android.net.Uri) -> void),
+            &[JValue::Object(&action), JValue::Object(&uri)],
+        )?;
+        if let Some(mime) = mime {
+            let mime = env.new_string(mime)?;
+            env.call_method(
+                &intent,
+                jni_str!("setDataAndType"),
+                jni_sig!((uri: android.net.Uri, mime: JString) -> android.content.Intent),
+                &[JValue::Object(&uri), JValue::Object(&mime)],
+            )?;
+        }
+        start(env, activity, &intent)
+    })
+}
+
 /// Opens a system settings screen; a screen the API level lacks is
 /// unsupported.
 pub(super) fn open_settings(android: &Android, screen: Screen) -> Result<(), EffectError> {

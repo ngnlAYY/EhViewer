@@ -22,6 +22,7 @@ async fn a_shared_host_is_a_host() {
     assert_eq!(again.lists().recent_toplist(), "11");
     assert!(again.details().signed_in());
     assert!(again.comments().filter_commenter("someone").is_ok());
+    assert!(!again.transfers().prefers_japanese_title());
 }
 
 #[test]

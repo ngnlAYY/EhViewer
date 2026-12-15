@@ -13,6 +13,7 @@ pub mod gallery_comments;
 pub mod gallery_detail;
 pub mod gallery_detail_body;
 pub mod gallery_list;
+pub mod gallery_transfers;
 pub mod history;
 pub mod image_limits;
 pub mod image_search;

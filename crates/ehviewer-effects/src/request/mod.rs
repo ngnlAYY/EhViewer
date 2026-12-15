@@ -72,6 +72,15 @@ pub enum Request {
     /// Open an address in the browser, as a custom tab where there is one.
     /// An empty address does nothing.
     OpenUrl(String),
+    /// Open an address with the application that handles its scheme and,
+    /// when given, its media type, such as a magnet link or a zip; no such
+    /// application is [`Error::NoHandler`](crate::port::Error::NoHandler).
+    OpenWith {
+        /// The address.
+        url: String,
+        /// The media type of what the address serves.
+        mime: Option<String>,
+    },
     /// Open a system settings screen.
     OpenSettings(Screen),
     /// Ask the user to choose a directory tree; answered by

@@ -8,7 +8,8 @@ and `tokio` (the event channel).
 ## Modules
 
 - `request`: `Request`, one variant per effect: copy text or an image, share
-  a text or an image, open a URL (a custom tab on Android), open a settings
+  a text or an image, open a URL (a custom tab on Android), open an address with the application
+  that handles its scheme and type (a magnet link, a zip), open a settings
   screen (open by default, application details, the internet panel), pick a
   directory tree, create a document, open a document or pick an image, ask a
   permission, authenticate with a biometric or the device credential, keep the

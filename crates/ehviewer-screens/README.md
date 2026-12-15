@@ -32,7 +32,10 @@ link, a keyword search and a saved list all name a list the same way.
   changes, the favorite button's settings and change, the removal of a
   download and the gallery token of a page link) and the comments port
   (`Comments`: every comment, posting and editing, a comment vote and the
-  commenter filter). `apps/ehviewer` implements them for its `Services`.
+  commenter filter) and the torrent and archive port (`Transfers`: a gallery's
+  torrents with the tracker key, its archive options with the funds, the
+  archive request and the Japanese-title setting). `apps/ehviewer` implements
+  them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -160,6 +163,20 @@ link, a keyword search and a saved list all name a list the same way.
     setting shows them); a tap or a comment anchor opens the comments
     destination, a link to a page of the gallery opens the reader, any other
     link the screen of the application for it or the browser.
+  - The torrent and archive buttons follow
+    `ehviewer_domain::screen::gallery_transfers`. The torrent button lists the
+    torrents (`Dialog::Torrents`); `torrent_chosen` opens the magnet link
+    (`magnet_link`, with the gallery's tracker address) through
+    `Request::OpenWith` and copies it when no application takes it. The
+    archive button asks a guest to sign in, else lists the options
+    (`Dialog::Archives`: the funds, then the regular and the H@H rows named as
+    `display_rules::archive_options` says); `archive_chosen` requests the
+    option. A download address opens as a zip through `Request::OpenWith` and
+    the archive's name (`file_rules::archive_name`) is copied when an
+    application took it, else the address opens in the browser; a request
+    without an address only says the download started. The lists are kept
+    until the page is replaced; `Loaded::transferring` says which requests
+    run.
   - Previews: the page gives the first preview page and the grid has a position
     for every preview of the gallery. `preview_shown` reads the preview pages
     of the position's window (`ehviewer_domain::preview_paging`), skipping
@@ -209,7 +226,9 @@ the list it opens, the saved image), and the detail screen: the load, the
 cached page, failures and the saved error, refresh, the toolbar, tag votes,
 the export through the picker, the offer to read from a linked page, favorite
 changes, the favorite button, removing a download, the comments preview, the
-body's buttons, chips, filter and rating, the preview windows with
+body's buttons, chips, filter and rating, the torrent and archive lists (the
+magnet link, the option rows and funds, the request and what opens), the
+preview windows with
 their concurrency limit, aggressive preloading and failures, and the progress
 screen's token request, failure, retry and saved error, and the comments
 screen: the composer, posting and editing, the comment actions, blocking, votes,
