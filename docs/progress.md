@@ -866,3 +866,23 @@ One entry per commit, newest last.
   Run twice in the main tree: every gate and lane of the README "Checks", 2272
   tests; coverage 414/414 sources at 95% or more; arm64 APK built, not
   installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.
+
+- Settings read live: the spider, the loaders, the download manager and the
+  transport read each setting where the original application reads it, not once
+  at start. A `Queen` (`Queen::new`, or one a `Registry` makes) takes workers,
+  delay, the multi-page viewer flag and the clocks from its `spider::Source` at
+  creation, and reads the original-image switch per page job, the speed level
+  per transfer and the site per request; `Manager` takes a `SiteSource` read
+  when an archive is written; `Transport::follow_desktop_site`
+  (`Engine::follow_desktop_site`) reads the desktop `User-Agent` choice per
+  request, so a write by the settings or by the Cloudflare flow cannot go
+  stale; `Loaders` read the preload count, the Japanese title and the decoder
+  settings from the shared preferences when each loader opens. `services::live`
+  builds the sources over the preferences, the library and the cookie jar; an
+  unreadable stored value keeps the last readable settings. Covered by loopback
+  tests of the queen (image kind per job, site per request, speed level per
+  transfer, delay and multi-page viewer flag per queen), the transport, the
+  services `live` and `loaders` tests. Run twice in the main tree: every gate
+  and lane of the README "Checks", 2285 tests; coverage 415/415 sources at 95%
+  or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
+  armeabi-v7a APKs, device runs.

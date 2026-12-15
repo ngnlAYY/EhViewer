@@ -310,7 +310,11 @@ fn hollow_services(rig: &Rig, names_fail: bool) -> ehviewer_spider::Services {
 #[tokio::test]
 async fn a_missing_file_fails_the_page_without_a_retry() {
     let rig = Rig::new(&Site::new(7)).await;
-    let queen = Queen::new(hollow_services(&rig, false), rig.config.clone(), gallery(7));
+    let queen = Queen::new(
+        hollow_services(&rig, false),
+        rig.config.clone().fixed(),
+        gallery(7),
+    );
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     queen.request(0, false, false).unwrap();
@@ -324,7 +328,11 @@ async fn a_missing_file_fails_the_page_without_a_retry() {
 #[tokio::test]
 async fn a_directory_that_cannot_be_listed_fails_the_page_before_any_request() {
     let rig = Rig::new(&Site::new(7)).await;
-    let queen = Queen::new(hollow_services(&rig, true), rig.config.clone(), gallery(7));
+    let queen = Queen::new(
+        hollow_services(&rig, true),
+        rig.config.clone().fixed(),
+        gallery(7),
+    );
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     queen.request(0, false, false).unwrap();

@@ -16,7 +16,7 @@ adapter renders; the crate makes no platform call. Depends on
   thumbnail key. It reads the settings through a shared
   `SharedPreferences` handle. It implements
   the spider's `Downloads` trait.
-- `queue`: `Manager` and `Pacing`. Commands: `start_download`,
+- `queue`: `Manager` (its `SiteSource` is read when an archive is written) and `Pacing`. Commands: `start_download`,
   `start_range`, `start_all`, `stop_download`, `stop_range`, `stop_all`,
   `delete_download`, `delete_range`.
 - `item`: `Item`, one download with its state and progress.

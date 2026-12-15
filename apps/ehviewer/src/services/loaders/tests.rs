@@ -16,21 +16,21 @@ use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Registry, Services};
 
 use super::Loaders;
-use crate::services::startup::Startup;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::shared::SharedPreferences;
 
-fn startup() -> Startup {
-    Startup {
-        read_cache_mib: 640,
-        desktop_site: true,
-        preload_pages: 7,
-        hardware_threshold: 4096,
-        crop_borders: true,
-        japanese_title: false,
-        request_news: false,
-        request_news_time: 0,
-        save_crash_log: true,
-        media_scan: false,
-    }
+/// A settings file in `directory` that stores the reader settings the tests
+/// use.
+fn startup(directory: &std::path::Path) -> SharedPreferences {
+    let settings = SharedPreferences::new(directory.join("settings.preferences_pb"));
+    settings
+        .change(|preferences| {
+            preferences.set("preload_image_2".to_owned(), Value::Integer(7));
+            preferences.set("hardware_bitmap_threshold".to_owned(), Value::Integer(4096));
+            preferences.set("crop_borders".to_owned(), Value::Boolean(true));
+        })
+        .unwrap();
+    settings
 }
 
 const DEVICE: Device = Device {
@@ -61,14 +61,14 @@ fn registry(directory: &std::path::Path) -> Arc<Registry> {
     };
     Arc::new(Registry::new(
         services,
-        ehviewer_spider::Config::new(GallerySite::Public),
+        ehviewer_spider::Config::new(GallerySite::Public).fixed(),
     ))
 }
 
 fn loaders(directory: &std::path::Path) -> Loaders {
     Loaders::new(
         registry(directory),
-        &startup(),
+        startup(directory),
         DEVICE,
         (256 << 20, 4 << 30),
         None,
@@ -114,9 +114,52 @@ fn the_configuration_carries_the_reader_settings() {
 }
 
 #[test]
+fn a_changed_preload_count_applies_to_the_next_loader() {
+    let directory = tempfile::tempdir().unwrap();
+    let settings = startup(directory.path());
+    let loaders = Loaders::new(
+        registry(directory.path()),
+        settings.clone(),
+        DEVICE,
+        (256 << 20, 4 << 30),
+        None,
+    );
+    assert_eq!(loaders.config().prefetch_pages, 7);
+    settings
+        .change(|preferences| preferences.set("preload_image_2".to_owned(), Value::Integer(2)))
+        .unwrap();
+    assert_eq!(loaders.config().prefetch_pages, 2);
+}
+
+#[test]
+fn unreadable_settings_give_the_default_preload_count() {
+    let directory = tempfile::tempdir().unwrap();
+    let settings = startup(directory.path());
+    let loaders = Loaders::new(
+        registry(directory.path()),
+        settings.clone(),
+        DEVICE,
+        (256 << 20, 4 << 30),
+        None,
+    );
+    settings
+        .change(|preferences| {
+            preferences.set("preload_image_2".to_owned(), Value::Boolean(true));
+        })
+        .unwrap();
+    assert_eq!(loaders.config().prefetch_pages, 5);
+}
+
+#[test]
 fn an_unknown_memory_size_still_gives_a_cache() {
     let directory = tempfile::tempdir().unwrap();
-    let loaders = Loaders::new(registry(directory.path()), &startup(), DEVICE, (0, 0), None);
+    let loaders = Loaders::new(
+        registry(directory.path()),
+        startup(directory.path()),
+        DEVICE,
+        (0, 0),
+        None,
+    );
     assert_eq!(loaders.config().memory.cache_size, 1);
 }
 
@@ -179,7 +222,7 @@ fn a_platform_decoder_reads_the_formats_the_reader_does_not() {
 
     let with = Loaders::new(
         registry(directory.path()),
-        &startup(),
+        startup(directory.path()),
         DEVICE,
         (256 << 20, 4 << 30),
         Some(Arc::new(RedPixel)),

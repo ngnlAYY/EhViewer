@@ -10,7 +10,8 @@ parsed domain page or a typed [`Error`]. Depends on `ehviewer-domain`,
 ## Modules
 
 - `engine`: `Engine`, a cloneable handle over one `Transport` and its cookie
-  jar; the page read and the failure classification every operation shares.
+  jar (`follow_desktop_site` makes every request read the desktop
+  `User-Agent` choice from a source); the page read and the failure classification every operation shares.
 - `error`: `Error`, built on `ehviewer_domain::session::Failure`.
 - `account`: sign-in, profile, favorite-category settings, image limits and
   their reset, news.

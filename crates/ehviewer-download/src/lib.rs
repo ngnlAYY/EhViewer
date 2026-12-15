@@ -41,7 +41,7 @@ pub use item::Item;
 pub use library::Library;
 pub use location::{HostLocation, Location};
 pub use notification::Notifier;
-pub use queue::{Manager, Pacing};
+pub use queue::{Manager, Pacing, SiteSource};
 pub use service::Service;
 pub use settings::Settings;
 pub use sort_mode::SortMode;

@@ -6,7 +6,7 @@ mod request;
 mod routes;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use ehviewer_net::engine_decision::{self, OriginalImage};
@@ -24,6 +24,12 @@ use crate::error::Error;
 use crate::headers::Headers;
 use crate::jar::CookieJar;
 use crate::response::{Download, Response};
+
+/// Where the desktop `User-Agent` choice comes from.
+enum DesktopSite {
+    Fixed(bool),
+    Following(Arc<dyn Fn() -> bool + Send + Sync>),
+}
 
 /// Sends [`Plan`]s.
 ///
@@ -43,7 +49,7 @@ pub struct Transport {
     jar: Arc<dyn CookieJar>,
     routes: Vec<(String, Url)>,
     chrome_version: String,
-    desktop_site: AtomicBool,
+    desktop_site: RwLock<DesktopSite>,
     timeouts: Timeouts,
     transfer_timeouts: Timeouts,
     body_limit: usize,
@@ -62,16 +68,32 @@ impl Transport {
             jar,
             routes: routes::parse(&config.routes)?,
             chrome_version: config.chrome_version,
-            desktop_site: AtomicBool::new(config.desktop_site),
+            desktop_site: RwLock::new(DesktopSite::Fixed(config.desktop_site)),
             timeouts: config.timeouts,
             transfer_timeouts: config.transfer_timeouts,
             body_limit: config.body_limit,
         })
     }
 
-    /// Selects the desktop `User-Agent` for the requests that follow.
-    pub fn set_desktop_site(&self, desktop_site: bool) {
-        self.desktop_site.store(desktop_site, Ordering::Relaxed);
+    /// Reads the desktop `User-Agent` choice from `source` for every request
+    /// that follows, so the choice is always the one stored now.
+    pub fn follow_desktop_site(&self, source: Arc<dyn Fn() -> bool + Send + Sync>) {
+        *self
+            .desktop_site
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = DesktopSite::Following(source);
+    }
+
+    fn desktop_site(&self) -> bool {
+        let source = match &*self
+            .desktop_site
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            DesktopSite::Fixed(value) => return *value,
+            DesktopSite::Following(source) => Arc::clone(source),
+        };
+        source()
     }
 
     /// Sends the plan and reads the response body, whatever the status.

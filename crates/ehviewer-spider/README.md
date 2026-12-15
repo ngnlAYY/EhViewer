@@ -9,7 +9,8 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 ## Modules
 
 - `config`: `Config` (site, workers, delay, speed level, original images,
-  timing) and `Services` (engine, download library, caches).
+  timing), `Source` (a reader of the settings as stored now) and `Services`
+  (engine, download library, caches).
 - `gallery`: `Gallery`, the list summary and optional detail tags of a gallery.
 - `event`: `Event`, the typed progress values, and `Mode`.
 - `error`: `Error` and `Fatal`.
@@ -18,12 +19,17 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   `HostDirectory`, `HostDownloads` and the bounded `DiskCache`.
 - `queen`: `Queen`, the page queue, workers and page states.
 - `registry`: `Registry`, one queen per gallery with read and download
-  references; `Registry::release` reports whether the last reference ended and
+  references; `Registry::new` reads a `Source` for each new queen; `Registry::release` reports whether the last reference ended and
   the queen stopped.
 - Private: `info` (the metadata file and token map), `den` (where pages
   live), `speed` (low-speed watchdog), `comic` (`ComicInfo.xml`).
 
 ## Behaviour
+
+- A queen (`Queen::new`, or one a `Registry` makes) takes
+  the worker limit, the delay, the multi-page viewer flag and the clocks from
+  its source when it is created; the original-image switch is read for every
+  page job, the speed level for every transfer and the site for every request.
 
 - Pages run on at most `Config::threads` workers; a request waits for a worker
   in the order it was made. Token resolution and the pause of

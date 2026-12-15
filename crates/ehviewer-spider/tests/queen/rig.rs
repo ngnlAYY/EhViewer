@@ -118,11 +118,11 @@ impl Rig {
     }
 
     pub fn queen(&self, gallery: Gallery) -> Arc<Queen> {
-        Queen::new(self.services(), self.config.clone(), gallery)
+        Queen::new(self.services(), self.config.clone().fixed(), gallery)
     }
 
     pub fn registry(&self) -> Registry {
-        Registry::new(self.services(), self.config.clone())
+        Registry::new(self.services(), self.config.clone().fixed())
     }
 
     /// The download directory of the test gallery.

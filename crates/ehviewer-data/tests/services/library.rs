@@ -113,6 +113,9 @@ async fn a_removed_favorite_keeps_a_gallery_the_history_still_names() {
 #[tokio::test]
 async fn the_engine_and_settings_are_the_ones_the_data_holds() {
     let harness = Harness::start().await;
-    harness.data.engine().set_desktop_site(true);
+    harness
+        .data
+        .engine()
+        .follow_desktop_site(std::sync::Arc::new(|| true));
     assert_eq!(harness.data.settings().comment_threshold().unwrap(), -100);
 }

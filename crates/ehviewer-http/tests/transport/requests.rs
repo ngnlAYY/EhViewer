@@ -1,4 +1,6 @@
 use std::io::Write;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ehviewer_http::{Config, Credentials, Error};
 use ehviewer_net::exchange::Exchange;
@@ -54,6 +56,31 @@ async fn a_request_without_cookies_or_referer_sends_neither() {
 }
 
 #[tokio::test]
+async fn a_followed_desktop_setting_applies_to_each_request_as_stored_then() {
+    let server = Server::start(|_| Reply::ok("")).await;
+    let (transport, _) = default_transport();
+    let stored = Arc::new(AtomicBool::new(false));
+    let source = Arc::clone(&stored);
+    transport.follow_desktop_site(Arc::new(move || source.load(Ordering::Relaxed)));
+    for desktop in [false, true, false] {
+        stored.store(desktop, Ordering::Relaxed);
+        transport
+            .send(&get(&server.url("/"), true), None)
+            .await
+            .unwrap();
+    }
+    let agents: Vec<_> = server
+        .requests()
+        .iter()
+        .map(|request| request.header("User-Agent").unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        agents,
+        [false, true, false].map(|desktop| user_agent(CHROME, desktop))
+    );
+}
+
+#[tokio::test]
 async fn the_desktop_setting_changes_the_user_agent_of_later_requests() {
     let server = Server::start(|_| Reply::ok("")).await;
     let (transport, _) = default_transport();
@@ -61,7 +88,7 @@ async fn the_desktop_setting_changes_the_user_agent_of_later_requests() {
         .send(&get(&server.url("/"), true), None)
         .await
         .unwrap();
-    transport.set_desktop_site(true);
+    transport.follow_desktop_site(std::sync::Arc::new(|| true));
     transport
         .send(&get(&server.url("/"), true), None)
         .await

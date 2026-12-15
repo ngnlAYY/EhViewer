@@ -38,7 +38,7 @@ pub(super) async fn run(
     request: Request,
     cancel: &Cancel,
 ) -> Result<(), Reason> {
-    let original = queen.config.download_original || request.original;
+    let original = queen.live().download_original || request.original;
     let initial = ReaderFetchState::initial(request.force, request.skip_hath, original);
     let start = step(initial, FetchEvent::Start);
     let (state, p_token, previous) = match bootstrap(queen, index, cancel, start).await? {
@@ -237,7 +237,7 @@ impl Attempt<'_> {
     async fn fetch_page(&mut self, source: PageSource) -> Result<FetchEvent, Reason> {
         let queen = self.queen;
         let (gid, token) = queen.identity();
-        let site = queen.config.site;
+        let site = queen.site();
         let index = signed(self.index);
         match source {
             PageSource::Html => {
@@ -311,7 +311,7 @@ impl Attempt<'_> {
     async fn resolve_original(&mut self, append_skip_key: bool) -> Result<FetchEvent, Reason> {
         let queen = self.queen;
         let (gid, _) = queen.identity();
-        let site = queen.config.site;
+        let site = queen.site();
         if append_skip_key {
             let key = self
                 .skip_hath_key
@@ -403,7 +403,7 @@ impl Queen {
             attempts: 1,
             accept: None,
         };
-        let min_speed = i64::from(speed_kib_per_second(self.config.timeout_speed_level)) * 1024;
+        let min_speed = i64::from(speed_kib_per_second(self.live().timeout_speed_level)) * 1024;
         let mut body = Body::open(
             &self.services.engine,
             &plan,

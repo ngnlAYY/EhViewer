@@ -147,12 +147,12 @@ impl Rig {
             speed_sample: Duration::from_millis(50),
         };
         tune(&mut config);
-        let registry = Arc::new(Registry::new(services, config));
+        let registry = Arc::new(Registry::new(services, config.fixed()));
         let manager = Manager::new(
             library.clone(),
             registry.clone(),
             engine,
-            GallerySite::Public,
+            Arc::new(|| GallerySite::Public),
             pacing(),
         )
         .expect("manager");

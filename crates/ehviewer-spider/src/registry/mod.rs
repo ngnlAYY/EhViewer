@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crate::config::{Config, Services};
+use crate::config::{Services, Source};
 use crate::error::Error;
 use crate::event::Mode;
 use crate::gallery::Gallery;
@@ -13,17 +13,19 @@ use crate::queen::Queen;
 /// The queens of the galleries in use.
 pub struct Registry {
     services: Services,
-    config: Config,
+    source: Source,
     queens: Mutex<HashMap<i64, Arc<Queen>>>,
 }
 
 impl Registry {
-    /// A registry whose queens are built from `services` and `config`.
+    /// A registry whose every new queen reads its settings from `source`
+    /// when it is created and keeps following it as [`Queen::new`]
+    /// does.
     #[must_use]
-    pub fn new(services: Services, config: Config) -> Self {
+    pub fn new(services: Services, source: Source) -> Self {
         Self {
             services,
-            config,
+            source,
             queens: Mutex::new(HashMap::new()),
         }
     }
@@ -39,7 +41,9 @@ impl Registry {
             self.queens
                 .locked()
                 .entry(gallery.summary.gallery_id)
-                .or_insert_with(|| Queen::new(self.services.clone(), self.config.clone(), gallery)),
+                .or_insert_with(|| {
+                    Queen::new(self.services.clone(), Arc::clone(&self.source), gallery)
+                }),
         );
         queen.acquire(mode)?;
         let updating = Arc::clone(&queen);

@@ -21,7 +21,8 @@
 //! - `desktop`: [`Desktop`], the host application's platform.
 //! - `android`: the Android platform (Android builds only).
 //! - `layout`: the paths below the environment's directories.
-//! - `startup`: the settings read while starting.
+//! - `startup`: the settings read while starting and when a loader opens.
+//! - `live`: the settings read where they are used.
 //! - `repair`: the repairs of the stored settings.
 //! - `session`: the sign-in state reconciled with the cookies.
 //! - `tags`: the tag translation database and its refresh.
@@ -51,6 +52,7 @@ pub mod desktop;
 mod environment;
 mod error;
 pub mod layout;
+mod live;
 pub mod loaders;
 pub mod location;
 pub mod process;
@@ -263,6 +265,7 @@ impl Services {
         config.desktop_site = startup.desktop_site;
         config.routes.clone_from(&environment.routes);
         let engine = Engine::new(config, host.cookies())?;
+        engine.follow_desktop_site(live::desktop_site(settings.clone()));
 
         let data = Arc::new(Data::new(
             engine.clone(),
@@ -289,7 +292,7 @@ impl Services {
             Arc::new(SystemClock),
         )?;
 
-        let site = data.settings().gallery_site()?;
+        let stored = Arc::new(ehviewer_data::settings::Settings::new(settings.clone()));
         let registry = Arc::new(Registry::new(
             ehviewer_spider::Services {
                 engine: engine.clone(),
@@ -303,25 +306,19 @@ impl Services {
                         .map_err(|error| Error::Cache(error.kind()))?,
                 ),
             },
-            library.settings()?.spider_config(
-                site,
-                &ehviewer_spider::Config {
-                    mpv_available: session::mpv_available(&*host.cookies()),
-                    ..ehviewer_spider::Config::new(site)
-                },
-            ),
+            live::spider(Arc::clone(&library), Arc::clone(&stored), host.cookies())?,
         ));
         let downloads = Manager::new(
             Arc::clone(&library),
             Arc::clone(&registry),
             engine.clone(),
-            site,
+            live::site(stored)?,
             Pacing::default(),
         )?;
         host.attach_downloads(&downloads, runtime.handle())?;
         let loaders = Loaders::new(
             Arc::clone(&registry),
-            &startup,
+            settings.clone(),
             environment.device,
             (environment.app_max_memory, environment.total_memory),
             host.platform_decoder(),

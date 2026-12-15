@@ -39,7 +39,7 @@ impl Queen {
         let tokens = match self
             .services
             .engine
-            .page_tokens(self.config.site, gid, &token)
+            .page_tokens(self.site(), gid, &token)
             .await
         {
             Ok(tokens) => tokens,
@@ -63,7 +63,7 @@ impl Queen {
             info::preview_index(info.as_ref()?, signed(index))
         };
         let url = navigation_url(
-            self.config.site,
+            self.site(),
             &Navigation::Detail {
                 gid,
                 token,
@@ -71,7 +71,7 @@ impl Queen {
                 all_comments: false,
             },
         );
-        let page = match self.services.engine.previews(self.config.site, &url).await {
+        let page = match self.services.engine.previews(self.site(), &url).await {
             Ok(page) => page,
             Err(error) => {
                 log::warn!("preview page unavailable: {error}");
@@ -92,7 +92,7 @@ impl Queen {
     ) -> Result<ehviewer_domain::spider_info::SpiderInfo, Failure> {
         let (gid, token) = self.identity();
         let url = navigation_url(
-            self.config.site,
+            self.site(),
             &Navigation::Detail {
                 gid,
                 token: token.clone(),
@@ -103,7 +103,7 @@ impl Queen {
         let page = self
             .services
             .engine
-            .previews(self.config.site, &url)
+            .previews(self.site(), &url)
             .await
             .map_err(Failure::Engine)?;
         let mut info = ehviewer_domain::spider_info::SpiderInfo {

@@ -60,7 +60,7 @@ impl Queen {
             let written = comic::write(
                 &self.den,
                 &self.services.engine,
-                self.config.site,
+                self.site(),
                 self.services.downloads.as_ref(),
                 &self.gallery,
                 true,

@@ -66,6 +66,18 @@ impl Config {
     }
 }
 
+/// Reads the settings a queen follows, at the moment it needs them: every
+/// call returns the settings as they are stored now.
+pub type Source = Arc<dyn Fn() -> Config + Send + Sync>;
+
+impl Config {
+    /// A source that always returns these settings.
+    #[must_use]
+    pub fn fixed(self) -> Source {
+        Arc::new(move || self.clone())
+    }
+}
+
 /// The collaborators of a queen.
 #[derive(Clone)]
 pub struct Services {

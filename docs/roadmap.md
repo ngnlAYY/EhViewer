@@ -92,7 +92,7 @@ that shows or applies it is not built yet.
 | Archive download name and path | `ehviewer_domain::file_rules::{archive_name, archive_public_path}` | The gallery detail archive action and the platform download manager |
 | Shown path of a document of a granted tree | `ehviewer_android::location::display` | The download settings screen |
 | Build time shown in the about screen | `ehviewer_data::clock::format_posted` over `Build::commit_time` | The about screen |
-| Sensitive clipboard writes, the share chooser, the custom tab launch, the activity-result launcher, the wait dialog | none | N1 and the screens that call them: platform calls and drawing, no rule |
+| Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |
 
 ## Rules
 

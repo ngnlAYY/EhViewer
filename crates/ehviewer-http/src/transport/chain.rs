@@ -40,12 +40,7 @@ impl Transport {
             method,
             mut headers,
             form,
-        } = prepare(
-            plan,
-            credentials,
-            &self.chrome_version,
-            self.desktop_site.load(std::sync::atomic::Ordering::Relaxed),
-        )?;
+        } = prepare(plan, credentials, &self.chrome_version, self.desktop_site())?;
         let (form, content_type) = match json {
             Some(body) => (Some(body.to_vec()), JSON_CONTENT_TYPE),
             None => (form, FORM_CONTENT_TYPE),

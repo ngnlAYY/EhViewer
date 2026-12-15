@@ -34,7 +34,7 @@ mod speed;
 #[cfg(test)]
 mod testing;
 
-pub use config::{Config, Services, Timing};
+pub use config::{Config, Services, Source, Timing};
 pub use den::PageImage;
 pub use error::{Error, Fatal};
 pub use event::{Event, Mode};

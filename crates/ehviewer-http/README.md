@@ -7,7 +7,7 @@ Depends on `ehviewer-net`.
 
 ## Modules
 
-- `transport`: `Transport`, whose `send`, `fetch`, `original_image_location`
+- `transport`: `Transport` (`follow_desktop_site` reads the desktop `User-Agent` choice from a source for every request), whose `send`, `fetch`, `original_image_location`
   and `stream` run a plan. A plan's `follow_redirects` selects the client
   that follows up to 20 `GET` redirects (never from `https` to `http`) or
   the one that returns the first response.

@@ -21,7 +21,14 @@ no product or business rule lives here.
   download directory), the
   `TagDatabase`, the shared settings handle (`SharedPreferences`), the
   settings read at startup (`Startup`), the `Updater` and the platform's scheduler
-  of the daily event check. A step that fails is a typed `services::Error` whose
+  of the daily event check. Settings are read where they are used: the
+  spider queens read the worker limit, the delay, the multi-page viewer flag
+  of the cookie jar and the site when each is created, the original-image
+  switch per page job, the speed level per transfer and the site per request;
+  the loaders read the preload count, the Japanese title and the decoder
+  settings when each loader opens; the engine reads the desktop-site choice
+  per request; the download manager reads the site when it writes an archive.
+  A step that fails is a typed `services::Error` whose
   text carries no paths, values or cookies.
   - Before `start` returns, in order: the directories and the database file;
     the crash reporter and the panic hook; the settings file with its repairs

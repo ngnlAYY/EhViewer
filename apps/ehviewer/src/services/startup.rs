@@ -1,4 +1,5 @@
-//! The settings the services read once while they start.
+//! The settings the services read from the preferences at start and when a
+//! reader loader opens.
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Preferences;

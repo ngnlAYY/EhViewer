@@ -193,7 +193,7 @@ async fn a_storage_failure_while_looking_up_the_directory_is_reported() {
     let rig = Rig::new(&Site::new(7)).await;
     let mut services = rig.services();
     services.downloads = Arc::new(Broken);
-    let queen = Queen::new(services, rig.config.clone(), gallery(3));
+    let queen = Queen::new(services, rig.config.clone().fixed(), gallery(3));
     let error = queen.await_ready().await.unwrap_err();
     assert!(matches!(&error, Error::Storage(inner) if inner.to_string() == "no storage"));
     assert!(rig.server.paths().is_empty());

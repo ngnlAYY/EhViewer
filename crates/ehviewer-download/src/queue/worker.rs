@@ -145,7 +145,7 @@ impl Manager {
         let mut gallery = queen.gallery();
         let context = Context {
             engine: &self.engine,
-            site: self.site,
+            site: (self.site)(),
             downloads: self.library.as_ref(),
         };
         let archived = async {

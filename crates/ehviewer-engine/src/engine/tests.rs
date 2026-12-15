@@ -12,7 +12,7 @@ fn clones_share_the_transport_and_the_cookie_jar() {
     assert!(Arc::ptr_eq(engine.jar(), &jar));
     assert!(Arc::ptr_eq(clone.jar(), &jar));
     assert!(std::ptr::eq(engine.transport(), clone.transport()));
-    clone.set_desktop_site(true);
+    clone.follow_desktop_site(Arc::new(|| false));
 }
 
 #[test]

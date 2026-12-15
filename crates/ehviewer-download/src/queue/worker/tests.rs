@@ -43,13 +43,13 @@ fn rig() -> Rig {
     };
     let registry = Arc::new(Registry::new(
         services.clone(),
-        Config::new(GallerySite::Public),
+        Config::new(GallerySite::Public).fixed(),
     ));
     let manager = Manager::new(
         fixture.library.clone(),
         registry,
         engine,
-        GallerySite::Public,
+        Arc::new(|| GallerySite::Public),
         Pacing::default(),
     )
     .unwrap();
@@ -127,7 +127,7 @@ async fn a_page_that_is_ready_changes_nothing() {
     let mut rig = rig();
     let queen = Queen::new(
         rig.services.clone(),
-        Config::new(GallerySite::Public),
+        Config::new(GallerySite::Public).fixed(),
         Gallery {
             summary: summary(GID, "Title"),
             tag_groups: None,

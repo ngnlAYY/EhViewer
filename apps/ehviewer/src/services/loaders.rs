@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
+use ehviewer_preferences::preferences::Preferences;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::archive::{ArchiveError, ArchiveFile, ArchivePageLoader, Opening};
-use ehviewer_reader::decode::{DecodeOptions, Decoder, Device, PlatformDecoder, StandardDecoder};
+use ehviewer_reader::decode::{DecodeOptions, Device, PlatformDecoder, StandardDecoder};
 use ehviewer_reader::eh::{EhPageLoader, OpenError};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
@@ -12,53 +14,74 @@ use ehviewer_spider::{Gallery, Registry};
 use super::startup::Startup;
 
 /// Builds the page loaders of a gallery and of an archive with the reader's
-/// settings.
+/// settings as they are stored when each loader is opened.
 #[derive(Clone)]
 pub struct Loaders {
     registry: Arc<Registry>,
+    settings: SharedPreferences,
+    device: Device,
     memory: MemoryPolicy,
-    decoder: Arc<dyn Decoder>,
-    preload_pages: u32,
-    japanese_title: bool,
+    platform: Option<Arc<dyn PlatformDecoder>>,
 }
 
 impl Loaders {
-    /// Loaders over `registry` for `device`: the decoder follows the device and
-    /// the hardware threshold and border setting, and hands the formats only
-    /// the platform reads to `platform` when the device has a decoder; the
-    /// image cache follows the memory of the heap and of the device
-    /// (non-positive when unknown).
+    /// Loaders over `registry` for `device`: each loader's decoder follows the
+    /// device and the hardware threshold and border settings of `settings`,
+    /// and hands the formats only the platform reads to `platform` when the
+    /// device has a decoder; the image cache follows the memory of the heap
+    /// and of the device (non-positive when unknown). A setting that cannot be
+    /// read gives its default.
     #[must_use]
     pub fn new(
         registry: Arc<Registry>,
-        startup: &Startup,
+        settings: SharedPreferences,
         device: Device,
         memory: (i64, i64),
         platform: Option<Arc<dyn PlatformDecoder>>,
     ) -> Self {
-        let options =
-            DecodeOptions::for_device(device, startup.hardware_threshold, startup.crop_borders);
-        let decoder = StandardDecoder::new(options);
-        let decoder = match platform {
-            Some(platform) => decoder.with_platform(platform),
-            None => decoder,
-        };
         Self {
             registry,
+            settings,
+            device,
             memory: MemoryPolicy::plan(memory.0, memory.1),
-            decoder: Arc::new(decoder),
-            preload_pages: startup.preload_pages,
-            japanese_title: startup.japanese_title,
+            platform,
         }
+    }
+
+    fn startup(&self) -> Startup {
+        let stored = self
+            .settings
+            .read()
+            .map_err(super::Error::Settings)
+            .and_then(|preferences| Startup::from_preferences(&preferences));
+        stored.unwrap_or_else(|error| {
+            log::warn!("reader settings unreadable: {error}");
+            Startup::from_preferences(&Preferences::default())
+                .expect("an empty file holds defaults")
+        })
+    }
+
+    fn configured(&self, startup: &Startup) -> Config {
+        let options = DecodeOptions::for_device(
+            self.device,
+            startup.hardware_threshold,
+            startup.crop_borders,
+        );
+        let decoder = StandardDecoder::new(options);
+        let decoder = match &self.platform {
+            Some(platform) => decoder.with_platform(Arc::clone(platform)),
+            None => decoder,
+        };
+        let mut config = Config::new(self.memory, Arc::new(decoder));
+        config.prefetch_pages = startup.preload_pages;
+        config
     }
 
     /// The loader configuration: the preload window, the image cache and the
     /// decoder.
     #[must_use]
     pub fn config(&self) -> Config {
-        let mut config = Config::new(self.memory, Arc::clone(&self.decoder));
-        config.prefetch_pages = self.preload_pages;
-        config
+        self.configured(&self.startup())
     }
 
     /// The loader of a gallery read through the spider, starting on
@@ -71,12 +94,13 @@ impl Loaders {
         gallery: Gallery,
         start_page: usize,
     ) -> Result<PageLoader, OpenError> {
-        let mut config = self.config();
+        let startup = self.startup();
+        let mut config = self.configured(&startup);
         config.start_page = start_page;
         EhPageLoader::open(
             Arc::clone(&self.registry),
             gallery,
-            self.japanese_title,
+            startup.japanese_title,
             config,
         )
         .await

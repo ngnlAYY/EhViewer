@@ -53,9 +53,10 @@ impl Engine {
         &self.shared.jar
     }
 
-    /// Selects the desktop `User-Agent` for the requests that follow.
-    pub fn set_desktop_site(&self, desktop_site: bool) {
-        self.shared.transport.set_desktop_site(desktop_site);
+    /// Reads the desktop `User-Agent` choice from `source` for every request
+    /// that follows.
+    pub fn follow_desktop_site(&self, source: Arc<dyn Fn() -> bool + Send + Sync>) {
+        self.shared.transport.follow_desktop_site(source);
     }
 }
 

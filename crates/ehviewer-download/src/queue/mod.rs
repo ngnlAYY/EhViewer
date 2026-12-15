@@ -76,12 +76,15 @@ struct Queue {
     tokens: u64,
 }
 
+/// Reads the gallery site as stored now.
+pub type SiteSource = Arc<dyn Fn() -> GallerySite + Send + Sync>;
+
 /// The download queue.
 pub struct Manager {
     library: Arc<Library>,
     registry: Arc<Registry>,
     engine: Engine,
-    site: GallerySite,
+    site: SiteSource,
     pacing: Pacing,
     /// Serialises the commands and the progress callbacks.
     gate: tokio::sync::Mutex<()>,
@@ -90,7 +93,7 @@ pub struct Manager {
 
 impl Manager {
     /// A manager over `library` that fetches through `registry`. `engine`
-    /// and `site` serve the metadata refresh of archives.
+    /// and `site`, read when an archive is written, serve its metadata refresh.
     ///
     /// The list is ordered by the sort mode of the settings, unless that is the
     /// default order the database already gives.
@@ -101,7 +104,7 @@ impl Manager {
         library: Arc<Library>,
         registry: Arc<Registry>,
         engine: Engine,
-        site: GallerySite,
+        site: SiteSource,
         pacing: Pacing,
     ) -> Result<Arc<Self>, Error> {
         let mode = library.settings()?.sort_mode;

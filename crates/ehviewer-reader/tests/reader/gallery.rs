@@ -150,7 +150,7 @@ async fn rig(handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static, threa
         _server: server,
         server_paths: Box::new(paths),
         _temp: temp,
-        registry: Arc::new(Registry::new(services, config)),
+        registry: Arc::new(Registry::new(services, config.fixed())),
     }
 }
 

@@ -18,10 +18,12 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio::time::Instant;
 
+use ehviewer_net::gallery::GallerySite;
+
 pub(crate) use cancel::Cancel;
 use job::Job;
 
-use crate::config::{Config, Services};
+use crate::config::{Config, Services, Source};
 use crate::den::{Den, PageImage};
 use crate::error::Error;
 use crate::event::{Event, Mode, PageState};
@@ -66,7 +68,11 @@ pub(crate) struct Core {
 /// when they are requested, preloaded or, in download mode, all at once.
 pub struct Queen {
     services: Services,
+    /// The settings of the queen's creation: workers, delay, multi-page
+    /// viewer flag and clocks stay as they were then.
     config: Config,
+    /// The settings as stored now, read per page job, transfer and request.
+    source: Source,
     gallery: Mutex<Gallery>,
     den: Den,
     core: Mutex<Core>,
@@ -83,11 +89,15 @@ pub struct Queen {
 }
 
 impl Queen {
-    /// A queen for `gallery`, which starts resolving its page count.
+    /// A queen for `gallery` whose workers, delay and multi-page viewer flag
+    /// are `source()` at its creation; the image kind, the transfer speed
+    /// level and the site are read from `source` for every page job,
+    /// transfer and request.
     ///
     /// Must be called inside a Tokio runtime.
     #[must_use]
-    pub fn new(services: Services, config: Config, gallery: Gallery) -> Arc<Self> {
+    pub fn new(services: Services, source: Source, gallery: Gallery) -> Arc<Self> {
+        let config = source();
         let den = Den::new(
             gallery.summary.gallery_id,
             Arc::clone(&services.downloads),
@@ -97,6 +107,7 @@ impl Queen {
             semaphore: Semaphore::new(config.threads.max(1)),
             services,
             config,
+            source,
             gallery: Mutex::new(gallery),
             den,
             core: Mutex::new(Core {
@@ -130,6 +141,16 @@ impl Queen {
     #[must_use]
     pub fn gallery(&self) -> Gallery {
         self.gallery.locked().clone()
+    }
+
+    /// The settings as stored now.
+    fn live(&self) -> Config {
+        (self.source)()
+    }
+
+    /// The gallery site as stored now.
+    fn site(&self) -> GallerySite {
+        self.live().site
     }
 
     fn identity(&self) -> (i64, String) {

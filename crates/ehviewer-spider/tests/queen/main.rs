@@ -3,6 +3,7 @@
 mod download;
 mod failures;
 mod fetch;
+mod live;
 mod prepare;
 mod queue;
 mod registry;
