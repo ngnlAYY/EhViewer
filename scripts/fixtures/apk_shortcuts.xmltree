@@ -8,9 +8,9 @@ N: android=http://schemas.android.com/apk/res/android (line=18)
         A: http://schemas.android.com/apk/res/android:shortcutLongLabel(0x0101052a)=@0x7f0e0027
         A: http://schemas.android.com/apk/res/android:shortcutDisabledMessage(0x0101052b)=@0x7f0e0027
           E: intent (line=30)
-            A: http://schemas.android.com/apk/res/android:targetPackage(0x01010021)="moe.tarsin.ehviewer.rust.prototype" (Raw: "moe.tarsin.ehviewer.rust.prototype")
+            A: http://schemas.android.com/apk/res/android:targetPackage(0x01010021)="moe.tarsin.ehviewer.rust" (Raw: "moe.tarsin.ehviewer.rust")
             A: http://schemas.android.com/apk/res/android:action(0x0101002d)="start_all" (Raw: "start_all")
-            A: http://schemas.android.com/apk/res/android:targetClass(0x0101002f)="moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity" (Raw: "moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity")
+            A: http://schemas.android.com/apk/res/android:targetClass(0x0101002f)="moe.tarsin.ehviewer.rust.ShortcutsActivity" (Raw: "moe.tarsin.ehviewer.rust.ShortcutsActivity")
           E: categories (line=31)
             A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.shortcut.conversation" (Raw: "android.shortcut.conversation")
       E: shortcut (line=40)
@@ -21,8 +21,8 @@ N: android=http://schemas.android.com/apk/res/android (line=18)
         A: http://schemas.android.com/apk/res/android:shortcutLongLabel(0x0101052a)=@0x7f0e0028
         A: http://schemas.android.com/apk/res/android:shortcutDisabledMessage(0x0101052b)=@0x7f0e0028
           E: intent (line=44)
-            A: http://schemas.android.com/apk/res/android:targetPackage(0x01010021)="moe.tarsin.ehviewer.rust.prototype" (Raw: "moe.tarsin.ehviewer.rust.prototype")
+            A: http://schemas.android.com/apk/res/android:targetPackage(0x01010021)="moe.tarsin.ehviewer.rust" (Raw: "moe.tarsin.ehviewer.rust")
             A: http://schemas.android.com/apk/res/android:action(0x0101002d)="stop_all" (Raw: "stop_all")
-            A: http://schemas.android.com/apk/res/android:targetClass(0x0101002f)="moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity" (Raw: "moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity")
+            A: http://schemas.android.com/apk/res/android:targetClass(0x0101002f)="moe.tarsin.ehviewer.rust.ShortcutsActivity" (Raw: "moe.tarsin.ehviewer.rust.ShortcutsActivity")
           E: categories (line=45)
             A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.shortcut.conversation" (Raw: "android.shortcut.conversation")

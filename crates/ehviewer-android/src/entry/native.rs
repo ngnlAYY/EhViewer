@@ -13,13 +13,13 @@ use crate::runtime::{Error, Runtime};
 use crate::service;
 
 const MAIN_RECEIVED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.BootstrapActivity",
+    java_type = "moe.tarsin.ehviewer.rust.BootstrapActivity",
     fn received(intent: android.content.Intent) -> boolean,
     fn = main_received,
 };
 
 const SHORTCUT_RECEIVED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity",
+    java_type = "moe.tarsin.ehviewer.rust.ShortcutsActivity",
     fn received(intent: android.content.Intent) -> boolean,
     fn = shortcut_received,
 };
@@ -55,11 +55,11 @@ pub fn install(runtime: &'static Runtime) -> Result<&'static Entries, Error> {
 fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     for (name, method) in [
         (
-            jni_str!("moe.tarsin.ehviewer.rust.prototype.BootstrapActivity"),
+            jni_str!("moe.tarsin.ehviewer.rust.BootstrapActivity"),
             MAIN_RECEIVED,
         ),
         (
-            jni_str!("moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity"),
+            jni_str!("moe.tarsin.ehviewer.rust.ShortcutsActivity"),
             SHORTCUT_RECEIVED,
         ),
     ] {

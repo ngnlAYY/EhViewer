@@ -1,4 +1,4 @@
-package moe.tarsin.ehviewer.rust.prototype;
+package moe.tarsin.ehviewer.rust;
 
 import androidx.activity.result.ActivityResultCallback;
 import androidx.activity.result.ActivityResultLauncher;

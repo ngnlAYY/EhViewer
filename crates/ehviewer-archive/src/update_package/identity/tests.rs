@@ -240,11 +240,11 @@ fn a_utf8_pool_with_invalid_bytes_is_refused() {
 
 #[test]
 fn the_package_name_comes_from_the_manifest_member_of_the_apk() {
-    let manifest = raw_manifest("manifest", "moe.tarsin.ehviewer.rust.prototype", true);
+    let manifest = raw_manifest("manifest", "moe.tarsin.ehviewer.rust", true);
     let mut source = apk(&[("classes.dex", b"dex"), (MANIFEST, &manifest)]);
     assert_eq!(
         package_name(&mut source).unwrap(),
-        "moe.tarsin.ehviewer.rust.prototype"
+        "moe.tarsin.ehviewer.rust"
     );
 }
 

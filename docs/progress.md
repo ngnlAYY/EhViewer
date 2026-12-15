@@ -482,7 +482,7 @@ One entry per commit, newest last.
   the bool resource, `enableOnBackInvokedCallback`, `stateAlwaysHidden`, the
   launcher icons, round icon and leanback banner, the generated per-app locale
   list (twelve languages) and the `autoStoreLocales` service; resources are
-  copied from `11c2e80c3`: the shortcut targets name the prototype package, the
+  copied from `11c2e80c3`: the shortcut targets name the application package, the
   bool file keeps `large_heap` only, and the four labels come from the
   original's strings per language. `ehviewer-net` gains
   `gallery::list_url_text::parse`, the gallery-list state of an absolute site
@@ -1080,3 +1080,12 @@ One entry per commit, newest last.
   device runs, with these device checks: the magnet link and the archive
   address opening through the view intent, the copied name and the browser
   download.
+- Application ID: the APK's application ID, namespace and Java package are
+  `moe.tarsin.ehviewer.rust`; the shortcut targets, the download service
+  actions, the JNI class names, the DEX allowlist and the manifest fixtures
+  name it, so the APK installs beside the release app `moe.tarsin.ehviewer`.
+  Run twice in the main tree: every gate and lane of the README "Checks", 2626
+  tests; coverage 475/475 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
+  these device checks: the install beside the release app, the shortcuts and
+  the download service actions.

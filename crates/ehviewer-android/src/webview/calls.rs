@@ -133,10 +133,7 @@ fn attach_clients(
     view: &JObject<'_>,
     token: jlong,
 ) -> Result<(), Error> {
-    let client = runtime.load_class(
-        env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.WebPageClient"),
-    )?;
+    let client = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.WebPageClient"))?;
     let client = env.new_object(
         &client,
         jni_sig!((token: jlong) -> void),
@@ -148,10 +145,7 @@ fn attach_clients(
         jni_sig!((client: android.webkit.WebViewClient) -> void),
         &[JValue::Object(&client)],
     )?;
-    let progress = runtime.load_class(
-        env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.WebPageProgress"),
-    )?;
+    let progress = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.WebPageProgress"))?;
     let progress = env.new_object(
         &progress,
         jni_sig!((token: jlong) -> void),

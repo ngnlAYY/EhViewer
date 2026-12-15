@@ -30,13 +30,13 @@ require(
 require(rustJobs > 0) { "nativeJobs must be positive" }
 
 android {
-  namespace = "moe.tarsin.ehviewer.rust.prototype"
+  namespace = "moe.tarsin.ehviewer.rust"
   compileSdk = 37
   buildToolsVersion = "37.0.0"
   ndkVersion = "29.0.14206865"
 
   defaultConfig {
-    applicationId = "moe.tarsin.ehviewer.rust.prototype"
+    applicationId = "moe.tarsin.ehviewer.rust"
     minSdk = 23
     targetSdk = 37
     versionCode = 2

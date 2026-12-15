@@ -8,7 +8,7 @@ use super::{Bitmap, BitmapDecoder, Failure};
 use crate::runtime::{Error, Runtime};
 
 /// The thin Java class of the APK that sets the target of one decode.
-const TARGET: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.prototype.ImageTarget");
+const TARGET: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.ImageTarget");
 
 /// `Throwable` class of a failed allocation.
 const OUT_OF_MEMORY: &str = "java.lang.OutOfMemoryError";

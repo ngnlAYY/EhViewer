@@ -10,7 +10,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// One-shot runtime claim. eframe caches Android event-loop handlers across
-/// invocations; this prototype rejects re-entry instead of binding a new editor
+/// invocations; the runtime rejects re-entry instead of binding a new editor
 /// to an old handler. A failed first invocation also requires process restart.
 #[derive(Debug, Default)]
 pub struct OneShotRuntime(AtomicBool);

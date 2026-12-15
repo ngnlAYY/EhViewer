@@ -1,4 +1,4 @@
-package moe.tarsin.ehviewer.rust.prototype;
+package moe.tarsin.ehviewer.rust;
 
 import android.content.Intent;
 import android.os.Bundle;

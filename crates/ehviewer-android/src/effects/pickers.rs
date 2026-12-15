@@ -211,10 +211,7 @@ fn launch(
             &[],
         )?
         .l()?;
-    let class = runtime.load_class(
-        env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.EffectResult"),
-    )?;
+    let class = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.EffectResult"))?;
     let callback = env.new_object(
         &class,
         jni_sig!((ticket: jlong) -> void),

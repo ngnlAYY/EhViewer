@@ -30,7 +30,7 @@ use crate::services::{Error as ServicesError, Services, process};
     reason = "native_method! exports the JNI symbol of DailyCheckWorker.run through an unsafe attribute"
 )]
 const RUN: jni::NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.DailyCheckWorker",
+    java_type = "moe.tarsin.ehviewer.rust.DailyCheckWorker",
     static extern fn run(context: android.content.Context) -> boolean,
 };
 

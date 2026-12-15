@@ -17,9 +17,9 @@ from scripts import build_native
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-LOADER = "Lmoe/tarsin/ehviewer/rust/prototype/BootstrapActivity;"
-SERVICE = "Lmoe/tarsin/ehviewer/rust/prototype/DownloadService;"
-WORKER = "Lmoe/tarsin/ehviewer/rust/prototype/DailyCheckWorker;"
+LOADER = "Lmoe/tarsin/ehviewer/rust/BootstrapActivity;"
+SERVICE = "Lmoe/tarsin/ehviewer/rust/DownloadService;"
+WORKER = "Lmoe/tarsin/ehviewer/rust/DailyCheckWorker;"
 GAME_ACTIVITY = "Lcom/google/androidgamesdk/GameActivity;"
 SURFACE = "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;"
 VERIFIER = set(build_native.VERIFIER_CLASSES)
@@ -389,38 +389,38 @@ class NativePackagingTest(unittest.TestCase):
             descriptors | {"Landroidx/appcompat/app/AppCompatActivity;"}, FRAMEWORK
         )
         build_native.verify_class_descriptors(
-            descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/CookieCompletion;"},
+            descriptors | {"Lmoe/tarsin/ehviewer/rust/CookieCompletion;"},
             FRAMEWORK,
         )
         build_native.verify_class_descriptors(
-            descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/R$string;"},
+            descriptors | {"Lmoe/tarsin/ehviewer/rust/R$string;"},
             FRAMEWORK,
         )
         build_native.verify_class_descriptors(
-            descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/ImageTarget;"}, FRAMEWORK
+            descriptors | {"Lmoe/tarsin/ehviewer/rust/ImageTarget;"}, FRAMEWORK
         )
         for callback in ("EffectResult", "AuthenticationResult"):
             build_native.verify_class_descriptors(
-                descriptors | {f"Lmoe/tarsin/ehviewer/rust/prototype/{callback};"},
+                descriptors | {f"Lmoe/tarsin/ehviewer/rust/{callback};"},
                 FRAMEWORK,
             )
         build_native.verify_class_descriptors(
             descriptors
             | {
-                "Lmoe/tarsin/ehviewer/rust/prototype/WebPageClient;",
-                "Lmoe/tarsin/ehviewer/rust/prototype/WebPageProgress;",
+                "Lmoe/tarsin/ehviewer/rust/WebPageClient;",
+                "Lmoe/tarsin/ehviewer/rust/WebPageProgress;",
             },
             FRAMEWORK,
         )
         build_native.verify_class_descriptors(
-            descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/R$style;"}, FRAMEWORK
+            descriptors | {"Lmoe/tarsin/ehviewer/rust/R$style;"}, FRAMEWORK
         )
         for changed, error in [
             (descriptors - {SURFACE}, "missing GameActivity"),
             (descriptors - {next(iter(VERIFIER))}, "missing the TLS verifier"),
             (descriptors - VERIFIER, "missing the TLS verifier"),
             (
-                descriptors | {"Lmoe/tarsin/ehviewer/rust/prototype/LoginLogic;"},
+                descriptors | {"Lmoe/tarsin/ehviewer/rust/LoginLogic;"},
                 "application logic",
             ),
         ]:

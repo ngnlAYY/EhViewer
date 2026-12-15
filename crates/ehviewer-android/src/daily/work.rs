@@ -12,7 +12,7 @@ pub const WORK_NAME: &str = "DailyCheckWork";
 
 /// The Java class of the worker, which calls the native method the
 /// application exports.
-pub const WORKER_CLASS: &str = "moe.tarsin.ehviewer.rust.prototype.DailyCheckWorker";
+pub const WORKER_CLASS: &str = "moe.tarsin.ehviewer.rust.DailyCheckWorker";
 
 /// Makes the scheduler's job match `schedule`: with a schedule, the unique
 /// periodic job named [`WORK_NAME`] replaces any existing one, runs while the
@@ -104,10 +104,7 @@ fn request<'local>(
             &[],
         )?
         .l()?;
-    let worker = runtime.load_class(
-        env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.DailyCheckWorker"),
-    )?;
+    let worker = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.DailyCheckWorker"))?;
     let class = runtime.load_class(env, jni_str!("androidx.work.PeriodicWorkRequest$Builder"))?;
     let builder = env.new_object(
         &class,

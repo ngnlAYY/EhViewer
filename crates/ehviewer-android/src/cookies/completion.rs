@@ -10,7 +10,7 @@ use tokio::sync::oneshot;
 use crate::runtime::{Error, Runtime};
 
 const COMPLETE: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.CookieCompletion",
+    java_type = "moe.tarsin.ehviewer.rust.CookieCompletion",
     static fn complete(token: jlong),
 };
 
@@ -34,7 +34,7 @@ pub(super) async fn remove_all(runtime: &'static Runtime) {
 fn start(env: &mut Env<'_>, runtime: &Runtime, token: jlong) -> Result<(), Error> {
     let class = LoaderContext::Loader(runtime.class_loader()).load_class(
         env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.CookieCompletion"),
+        jni_str!("moe.tarsin.ehviewer.rust.CookieCompletion"),
         true,
     )?;
     register(env, &class)?;

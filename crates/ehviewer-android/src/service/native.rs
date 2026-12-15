@@ -16,17 +16,17 @@ use super::system::{System, application_class};
 use crate::runtime::{Error, Runtime};
 
 const CREATE: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.DownloadService",
+    java_type = "moe.tarsin.ehviewer.rust.DownloadService",
     fn create(),
 };
 
 const COMMAND: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.DownloadService",
+    java_type = "moe.tarsin.ehviewer.rust.DownloadService",
     fn command(action: java.lang.String),
 };
 
 const DESTROY: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.DownloadService",
+    java_type = "moe.tarsin.ehviewer.rust.DownloadService",
     fn destroy(),
 };
 
@@ -90,7 +90,7 @@ fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     let class = application_class(
         env,
         runtime,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.DownloadService"),
+        jni_str!("moe.tarsin.ehviewer.rust.DownloadService"),
     )?;
     // SAFETY: CREATE, COMMAND and DESTROY come from native_method!, which
     // checks each Rust function against the signature declared in the class:

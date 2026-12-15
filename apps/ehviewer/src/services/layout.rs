@@ -7,7 +7,7 @@ use super::cleanup::delete_content;
 use super::{Environment, Error};
 
 /// The application id the settings file name carries.
-pub const APPLICATION_ID: &str = "moe.tarsin.ehviewer.rust.prototype";
+pub const APPLICATION_ID: &str = "moe.tarsin.ehviewer.rust";
 
 /// The paths the services open.
 #[derive(Clone, Debug, Eq, PartialEq)]

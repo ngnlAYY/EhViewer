@@ -12,17 +12,17 @@ use jni::{Env, NativeMethod, jni_str, native_method};
 use crate::runtime::{Error, Runtime};
 
 const PICKED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.EffectResult",
+    java_type = "moe.tarsin.ehviewer.rust.EffectResult",
     static fn picked(ticket: jlong, uri: java.lang.String),
 };
 
 const PERMISSION: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.EffectResult",
+    java_type = "moe.tarsin.ehviewer.rust.EffectResult",
     static fn permission(ticket: jlong, granted: boolean),
 };
 
 const FINISHED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.AuthenticationResult",
+    java_type = "moe.tarsin.ehviewer.rust.AuthenticationResult",
     static fn finished(ticket: jlong, succeeded: boolean),
 };
 
@@ -48,14 +48,11 @@ fn ticket_of(number: jlong) -> Ticket {
 
 /// Registers the natives of both callback classes.
 pub(super) fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
-    let result = runtime.load_class(
-        env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.EffectResult"),
-    )?;
+    let result = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.EffectResult"))?;
     register_class(env, &result, &[PICKED, PERMISSION])?;
     let authentication = runtime.load_class(
         env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.AuthenticationResult"),
+        jni_str!("moe.tarsin.ehviewer.rust.AuthenticationResult"),
     )?;
     register_class(env, &authentication, &[FINISHED])
 }

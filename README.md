@@ -109,7 +109,7 @@ alignment and signatures are checked before it writes
 `build/android/ehviewer-rust-bootstrap.apk`. Signing uses the local Gradle
 debug key; the APK verifies v1/v2.
 
-Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust.prototype`
+Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust`
 cannot upgrade the original application.
 
 ## Device gates not yet run

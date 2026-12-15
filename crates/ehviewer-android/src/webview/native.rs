@@ -10,32 +10,31 @@ use jni::{Env, NativeMethod, jni_str, native_method};
 use super::Listeners;
 use crate::runtime::{Error, Runtime};
 
-const CLIENT: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.prototype.WebPageClient");
-const PROGRESS: &jni::strings::JNIStr =
-    jni_str!("moe.tarsin.ehviewer.rust.prototype.WebPageProgress");
+const CLIENT: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.WebPageClient");
+const PROGRESS: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.WebPageProgress");
 
 const STARTED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.WebPageClient",
+    java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn started(token: jlong, url: java.lang.String),
 };
 
 const FINISHED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.WebPageClient",
+    java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn finished(token: jlong, url: java.lang.String),
 };
 
 const HISTORY: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.WebPageClient",
+    java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn history(token: jlong, can_go_back: boolean),
 };
 
 const FAILED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.WebPageClient",
+    java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn failed(token: jlong, code: jint),
 };
 
 const PROGRESS_CHANGED: NativeMethod<'static> = native_method! {
-    java_type = "moe.tarsin.ehviewer.rust.prototype.WebPageProgress",
+    java_type = "moe.tarsin.ehviewer.rust.WebPageProgress",
     static fn progress(token: jlong, percent: jint),
 };
 

@@ -26,7 +26,7 @@ MIN_SDK = 23
 TARGET_SDK = 37
 NDK_VERSION = "29.0.14206865"
 BUILD_TOOLS_VERSION = "37.0.0"
-APPLICATION_ID = "moe.tarsin.ehviewer.rust.prototype"
+APPLICATION_ID = "moe.tarsin.ehviewer.rust"
 # rustls-platform-verifier's Android component, an offline Maven artifact in this
 # repository. Its version is the rustls-platform-verifier-android version in
 # Cargo.lock; its hash is reviewed with every version change.
@@ -72,7 +72,7 @@ DOWNLOAD_SERVICE_TYPE = "0x00000001"
 GAME_ACTIVITY_JNI = "Java_com_google_androidgamesdk_GameActivity_initializeNativeCode"
 # The native method of the daily check worker, exported with its signature.
 DAILY_WORKER_JNI = (
-    "Java_moe_tarsin_ehviewer_rust_prototype_DailyCheckWorker_run__Landroid_content_Context_2"
+    "Java_moe_tarsin_ehviewer_rust_DailyCheckWorker_run__Landroid_content_Context_2"
 )
 # Exact compiler support templates observed with pinned AGP 9.2.1 / Java 17.
 # SDK stubs/synthetic companions are separately bound to their input owners.
@@ -320,7 +320,7 @@ def framework_class_descriptors(
 
 def verify_class_descriptors(descriptors: set[str], framework: set[str]) -> None:
     """Permit only generated resources and the thin loader in our app namespace."""
-    namespace = "Lmoe/tarsin/ehviewer/rust/prototype/"
+    namespace = "Lmoe/tarsin/ehviewer/rust/"
     required = {
         namespace + "BootstrapActivity;",
         namespace + "DownloadService;",
@@ -405,7 +405,7 @@ def verify_android_classes(apk: Path, tools: Path, framework: set[str]) -> None:
 
 
 def verify_apk_metadata(metadata: str) -> None:
-    """Accept only prototype identity, SDK/entry contract, network and framework receiver permissions."""
+    """Accept only the application identity, SDK/entry contract, network and framework receiver permissions."""
     package = re.findall(r"^package: name='([^']+)'", metadata, re.MULTILINE)
     minimum = re.findall(
         r"^(?:minSdkVersion|sdkVersion):'(\d+)'$", metadata, re.MULTILINE

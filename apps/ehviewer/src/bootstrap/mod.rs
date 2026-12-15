@@ -57,7 +57,7 @@ impl eframe::App for Shell {
 /// Returns an eframe error if window creation, graphics initialization, or the
 /// event loop fails. Android also rejects any repeated invocation in one process
 /// (including after a failed first invocation), because eframe caches its event
-/// loop/handler. Restart the prototype process to retry.
+/// loop/handler. Restart the process to retry.
 pub fn run(options: eframe::NativeOptions) -> eframe::Result {
     #[cfg(not(target_os = "android"))]
     crate::services::crash::install_log(Box::new(crate::services::crash::Stderr));
@@ -68,7 +68,7 @@ pub fn run(options: eframe::NativeOptions) -> eframe::Result {
             ehviewer_text_input::ime::OneShotRuntime::new();
         if !STARTED.claim() {
             return Err(eframe::Error::AppCreation(Box::new(std::io::Error::other(
-                "Android diagnostic runtime already invoked; restart prototype process",
+                "Android diagnostic runtime already invoked; restart the process",
             ))));
         }
         let mut options = options;

@@ -6,13 +6,13 @@ use ehviewer_download::notification::Intent;
 use ehviewer_download::service::Command;
 
 /// The class of the Android service, in the application package.
-pub const SERVICE_CLASS: &str = "moe.tarsin.ehviewer.rust.prototype.DownloadService";
+pub const SERVICE_CLASS: &str = "moe.tarsin.ehviewer.rust.DownloadService";
 
 /// The class of the activity that shows the downloads.
-pub const ACTIVITY_CLASS: &str = "moe.tarsin.ehviewer.rust.prototype.BootstrapActivity";
+pub const ACTIVITY_CLASS: &str = "moe.tarsin.ehviewer.rust.BootstrapActivity";
 
 /// The action of the intent that opens the downloads screen.
-pub const OPEN_DOWNLOADS_ACTION: &str = "moe.tarsin.ehviewer.rust.prototype.OPEN_DOWNLOADS";
+pub const OPEN_DOWNLOADS_ACTION: &str = "moe.tarsin.ehviewer.rust.OPEN_DOWNLOADS";
 
 /// The extra of the open-downloads intent that holds the gallery to show, a
 /// `long`. It is absent when no gallery is meant.
@@ -38,9 +38,9 @@ impl Request {
     #[must_use]
     pub const fn action(self) -> &'static str {
         match self {
-            Self::Queued => "moe.tarsin.ehviewer.rust.prototype.download.RUN",
-            Self::StopAll => "moe.tarsin.ehviewer.rust.prototype.download.STOP_ALL",
-            Self::Clear => "moe.tarsin.ehviewer.rust.prototype.download.CLEAR",
+            Self::Queued => "moe.tarsin.ehviewer.rust.download.RUN",
+            Self::StopAll => "moe.tarsin.ehviewer.rust.download.STOP_ALL",
+            Self::Clear => "moe.tarsin.ehviewer.rust.download.CLEAR",
         }
     }
 

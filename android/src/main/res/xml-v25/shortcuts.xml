@@ -26,8 +26,8 @@
         android:shortcutShortLabel="@string/download_start_all">
         <intent
             android:action="start_all"
-            android:targetClass="moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity"
-            android:targetPackage="moe.tarsin.ehviewer.rust.prototype" />
+            android:targetClass="moe.tarsin.ehviewer.rust.ShortcutsActivity"
+            android:targetPackage="moe.tarsin.ehviewer.rust" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
 
@@ -40,8 +40,8 @@
         android:shortcutShortLabel="@string/download_stop_all">
         <intent
             android:action="stop_all"
-            android:targetClass="moe.tarsin.ehviewer.rust.prototype.ShortcutsActivity"
-            android:targetPackage="moe.tarsin.ehviewer.rust.prototype" />
+            android:targetClass="moe.tarsin.ehviewer.rust.ShortcutsActivity"
+            android:targetPackage="moe.tarsin.ehviewer.rust" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
 

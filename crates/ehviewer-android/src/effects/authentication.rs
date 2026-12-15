@@ -70,7 +70,7 @@ fn prompt(
 ) -> Result<(), Error> {
     let callback_class = runtime.load_class(
         env,
-        jni_str!("moe.tarsin.ehviewer.rust.prototype.AuthenticationResult"),
+        jni_str!("moe.tarsin.ehviewer.rust.AuthenticationResult"),
     )?;
     let callback = env.new_object(
         &callback_class,

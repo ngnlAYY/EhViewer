@@ -14,7 +14,7 @@ one place for its documentation.
 - `apps/ehviewer` is the composition root: the library `ehviewer`
   (`libehviewer.so`) and a desktop binary.
 - `android/` packages the debug bootstrap APK (application ID
-  `moe.tarsin.ehviewer.rust.prototype`), so it cannot replace the original
+  `moe.tarsin.ehviewer.rust`), so it cannot replace the original
   application.
 - The original Android application is a read-only reference. Commit
   `11c2e80c3` carries it; the `parity/` lanes read its sources, resources
