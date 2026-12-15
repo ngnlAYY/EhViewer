@@ -492,6 +492,7 @@ impl ClipboardTarget {
             Self::Detail(gallery) => Destination::GalleryDetail {
                 gid: gallery.gid,
                 token: gallery.token,
+                page: 0,
             },
             Self::Page(page) => Destination::Progress {
                 gid: page.gid,

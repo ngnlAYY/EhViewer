@@ -23,12 +23,20 @@
 //!   filter, the information sheet and the rating. A reader is not a
 //!   destination of the back stack: [`take_reader_requests`](GalleryDetailModel::take_reader_requests)
 //!   hands the host what to open.
-//! - **Favorites.** The favorite changes of the host update the shown gallery.
+//! - **Favorites.** The favorite changes of the host update the shown gallery;
+//!   the favorite button changes the status where the default slot says or
+//!   asks.
+//! - **Downloads.** The download button of a downloaded gallery asks to remove
+//!   the download.
+//! - **Comments.** The body previews the first comments and opens the comments
+//!   destination.
 //!
 //! The model keeps the text of a shown error across a restart; the page is read
 //! from the cache or the site again.
 
+mod actions;
 mod body;
+mod deliver;
 mod previews;
 mod run;
 mod view;
@@ -43,13 +51,15 @@ use ehviewer_thumbnail::request::Request;
 
 pub use previews::{Item, LoadState};
 pub use view::{
-    Body, Content, Detail, Dialog, Favorite, Loaded, Notice, Rating, ReaderRequest, View,
+    Body, CommentsFooter, CommentsPreview, Content, Detail, Dialog, Favorite, Loaded, Notice,
+    Rating, ReaderRequest, View,
 };
 
 use crate::env::{Details, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag, Target};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
+use deliver::feed_next;
 use previews::{Landed, Previews};
 
 enum Message {
@@ -63,6 +73,12 @@ enum Message {
     },
     DownloadStarted(Result<(), Failure>),
     Previews(Landed),
+    Note(Result<String, Failure>),
+    FavoriteChanged {
+        adding: bool,
+        result: Result<bool, Failure>,
+    },
+    Removed(Result<(), Failure>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
     Warmed,
 }
@@ -84,6 +100,9 @@ struct Slots {
     exports: Slot,
     downloads: Slot,
     favorites: Slot,
+    notes: Slot,
+    changes: Slot,
+    removals: Slot,
     warms: Slot,
 }
 
@@ -114,6 +133,8 @@ pub struct GalleryDetailModel {
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     picking: Option<Tag>,
+    /// Whether the favorite dialog offers removing, while the note loads.
+    favoring: Option<bool>,
     next_tag: Tag,
     readers: Vec<ReaderRequest>,
     commands: Vec<Command>,
@@ -157,6 +178,7 @@ impl GalleryDetailModel {
             dialog: None,
             notice: None,
             picking: None,
+            favoring: None,
             next_tag: 0,
             readers: Vec::new(),
             commands: Vec::new(),
@@ -177,8 +199,8 @@ impl GalleryDetailModel {
         self
     }
 
-    /// The page a link opened the screen at, from one; the screen offers to
-    /// read from it once the gallery shows.
+    /// The page index a link opened the screen at; `0` names none. The screen
+    /// offers to read from it once the gallery shows.
     #[must_use]
     pub fn at_page(mut self, page: i32) -> Self {
         self.link_page = page;
@@ -385,60 +407,6 @@ impl GalleryDetailModel {
             Message::Previews(previews::read(details, gallery_id, token, pages, threads).await)
         });
     }
-
-    fn deliver(&mut self, message: Message) {
-        match message {
-            Message::Fetched(result) => self.fetched(result),
-            Message::Voted(result) => self.voted(result),
-            Message::Rated(result) => self.rated(result),
-            Message::Cleared => self.notice = Some(Notice::CacheCleared),
-            Message::Exported { target, result } => self.exported(&target, result.is_err()),
-            Message::DownloadStarted(result) => {
-                if let Err(failure) = result {
-                    self.notice = Some(Notice::DownloadFailed(failure));
-                }
-            }
-            Message::Previews(landed) => self.previews_landed(landed),
-            Message::Favorite(feed, change) => self.favorite(feed, change),
-            Message::Warmed => {}
-        }
-        self.settle();
-    }
-
-    fn previews_landed(&mut self, landed: Landed) {
-        let fresh = self.previews.landed(landed);
-        if self.details.preview_settings().aggressive {
-            for preview in &fresh {
-                self.warm(Request::preview(preview).just_download());
-            }
-        }
-    }
-
-    fn warm(&mut self, request: Request) {
-        let details = Arc::clone(&self.details);
-        self.scope.spawn(&self.slots.warms, async move {
-            details.warm(request).await;
-            Message::Warmed
-        });
-    }
-
-    fn favorite(&mut self, feed: Box<dyn FavoriteFeed>, change: Option<FavoriteChange>) {
-        let Some(change) = change else { return };
-        if change.gallery_id == self.gallery_id
-            && let Some(gallery) = self.summary_mut()
-        {
-            gallery.favorite_slot = change.slot;
-            gallery.favorite_name = change.name;
-            gallery.favorite_note = change.note;
-        }
-        self.scope.spawn(&self.slots.favorites, feed_next(feed));
-    }
-}
-
-/// Waits for the next favorite change; the feed goes on with the message.
-async fn feed_next(mut feed: Box<dyn FavoriteFeed>) -> Message {
-    let change = feed.next().await;
-    Message::Favorite(feed, change)
 }
 
 impl Model for GalleryDetailModel {
@@ -465,7 +433,7 @@ impl Model for GalleryDetailModel {
 }
 
 /// The destination of a link to a gallery's list of galleries.
-fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
+pub(crate) fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
     Target::GalleryList(crate::navigator::Query {
         mode,
         previous: None,
@@ -483,6 +451,8 @@ fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
     })
 }
 
+#[cfg(test)]
+mod action_tests;
 #[cfg(test)]
 mod body_tests;
 #[cfg(test)]

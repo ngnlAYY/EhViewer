@@ -11,6 +11,7 @@ use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
+use crate::documents::DocumentStore;
 use crate::runtime::Error;
 use crate::saf::{ContentStore, parse, text, with_resolver};
 
@@ -105,6 +106,11 @@ pub(super) fn open_for_read(android: &Android, source: &Uri) -> io::Result<File>
 /// Opens the document for writing, replacing its content.
 pub(super) fn open_for_write(android: &Android, target: &Uri) -> io::Result<File> {
     ContentStore::new(android.runtime).open(target.as_str(), "wt")
+}
+
+/// `DocumentsContract.deleteDocument` of the document.
+pub(super) fn delete_document(android: &Android, target: &Uri) -> io::Result<()> {
+    ContentStore::new(android.runtime).delete(target.as_str())
 }
 
 /// Clears `IS_PENDING`, which makes the image visible to other applications.

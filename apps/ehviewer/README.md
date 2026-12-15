@@ -184,7 +184,10 @@ no product or business rule lives here.
   a database that cannot be opened leaves the search bar without history; quick
   searches go through `Data`; tag suggestions come from the tag dictionary; the
   fingerprint of a picked image is the SHA-1 of the file `Effects::open_for_read`
-  opens). `start_navigator` takes the platform's events (once per process) and
+  opens), the `Details` of the detail and progress screens and the `Comments`
+  of the comments screen (over `Data`, the engine, the download manager, the
+  spider registry and the thumbnail loader; a failed export's document goes
+  through `Effects::delete_document`). `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

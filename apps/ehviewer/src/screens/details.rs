@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::favorites::FavoriteEvents;
+use ehviewer_data::session::SessionController;
 use ehviewer_domain::contracts::{
     GalleryDetailPage, GalleryItemSummary, GalleryPreviewPage, GalleryRating,
 };
@@ -31,6 +32,11 @@ use ehviewer_thumbnail::request::Request;
 const MULTI_THREAD_DOWNLOAD: &str = catalog::MULTI_THREAD_DOWNLOAD.key;
 const PRELOAD_THUMB_AGGRESSIVELY: &str = catalog::PRELOAD_THUMB_AGGRESSIVELY.key;
 const CLIPBOARD_TEXT_HASH_CODE: &str = catalog::CLIPBOARD_TEXT_HASH_CODE.key;
+const SHOW_COMMENTS: &str = catalog::SHOW_COMMENTS.key;
+const DEFAULT_FAVORITE_SLOT: &str = catalog::DEFAULT_FAVORITE_SLOT.key;
+const REMOVE_IMAGE_FILES: &str = catalog::REMOVE_IMAGE_FILES.key;
+/// The favorite slot that asks where to put a gallery.
+const ASK_SLOT: i32 = -2;
 
 #[cfg(test)]
 mod tests;
@@ -44,6 +50,7 @@ pub(super) struct Pages {
     pub registry: Arc<Registry>,
     pub downloads: Arc<Manager>,
     pub effects: Arc<dyn Effects>,
+    pub session: Arc<SessionController>,
 }
 
 fn failure(error: impl std::fmt::Display) -> Failure {
@@ -298,11 +305,94 @@ impl Details for Pages {
     }
 
     fn delete_document(&self, target: &Uri) {
-        // The platform port opens a document and cannot remove one; the file
-        // is left empty.
-        if let Err(error) = self.effects.open_for_write(target) {
-            log::warn!("document not emptied: {error}");
+        if let Err(error) = self.effects.delete_document(target) {
+            log::warn!("document not removed: {error}");
         }
+    }
+
+    fn signed_in(&self) -> bool {
+        self.session
+            .store()
+            .snapshot()
+            .is_ok_and(|snapshot| snapshot.has_auth_cookies)
+    }
+
+    fn show_comments(&self) -> bool {
+        self.read(|preferences| match preferences.get(SHOW_COMMENTS) {
+            Some(Value::Boolean(shown)) => Some(*shown),
+            _ => None,
+        })
+        .unwrap_or(true)
+    }
+
+    fn default_favorite_slot(&self) -> i32 {
+        self.read(|preferences| match preferences.get(DEFAULT_FAVORITE_SLOT) {
+            Some(Value::Integer(slot)) => Some(*slot),
+            _ => None,
+        })
+        .unwrap_or(ASK_SLOT)
+    }
+
+    fn favorite_categories(&self) -> Vec<String> {
+        self.data
+            .settings()
+            .favorite_categories()
+            .unwrap_or_else(|error| {
+                log::error!("favorite categories: {error}");
+                Vec::new()
+            })
+    }
+
+    fn change_favorite(
+        &self,
+        mut gallery: GalleryItemSummary,
+        slot: i32,
+        note: String,
+    ) -> Work<Result<bool, Failure>> {
+        let data = Arc::clone(&self.data);
+        Box::pin(async move {
+            data.modify_favorite(&mut gallery, slot, &note)
+                .await
+                .map_err(failure)
+        })
+    }
+
+    fn favorite_note(&self, gallery_id: i64, token: String) -> Work<Result<String, Failure>> {
+        let site = self.site();
+        let data = Arc::clone(&self.data);
+        Box::pin(async move {
+            data.engine()
+                .favorite_note(site, gallery_id, &token)
+                .await
+                .map_err(failure)
+        })
+    }
+
+    fn remove_files(&self) -> bool {
+        self.read(|preferences| match preferences.get(REMOVE_IMAGE_FILES) {
+            Some(Value::Boolean(remove)) => Some(*remove),
+            _ => None,
+        })
+        .unwrap_or(true)
+    }
+
+    fn set_remove_files(&self, remove: bool) {
+        let stored = self.settings.change(|preferences| {
+            preferences.set(REMOVE_IMAGE_FILES.to_owned(), Value::Boolean(remove));
+        });
+        if let Err(error) = stored {
+            log::error!("setting {REMOVE_IMAGE_FILES}: {error}");
+        }
+    }
+
+    fn remove_download(&self, gallery_id: i64, files: bool) -> Work<Result<(), Failure>> {
+        let downloads = Arc::clone(&self.downloads);
+        Box::pin(async move {
+            downloads
+                .delete_download(gallery_id, files)
+                .await
+                .map_err(failure)
+        })
     }
 
     fn remember_link(&self, url: &str) {

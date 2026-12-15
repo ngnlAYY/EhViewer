@@ -1,0 +1,463 @@
+use std::sync::Arc;
+
+use ehviewer_domain::contracts::{GalleryCommentVote, GalleryCommentsPage};
+use ehviewer_domain::gallery_actions::{CommentAction, VoteFeedback};
+use ehviewer_effects::request::Request as Platform;
+
+use super::{Dialog, GalleryCommentsModel, Notice, Padding, Voter};
+use crate::env::{Details as _, Failure};
+use crate::gallery_detail::ReaderRequest;
+use crate::navigator::{Command, Context, EntryId, Model, Saved, Target};
+use crate::testing::{Host, comment, detail_page, gallery, previews, settle};
+use crate::view::Changes;
+
+fn context(host: &Arc<Host>) -> Context {
+    Context {
+        id: EntryId::new(1),
+        env: host.clone(),
+        changes: Changes::new(),
+    }
+}
+
+/// The comments of gallery 5: a plain one by `a`, an editable one by `b`, and
+/// one by the uploader with a vote state.
+fn comments(has_more: bool) -> GalleryCommentsPage {
+    let mut editable = comment(2, "b");
+    editable.editable = true;
+    let mut uploader = comment(3, "c");
+    uploader.uploader = true;
+    uploader.vote_state = Some("x +1, y -1".to_owned());
+    GalleryCommentsPage {
+        comments: vec![comment(1, "a"), editable, uploader],
+        has_more,
+    }
+}
+
+fn host(has_more: bool) -> Arc<Host> {
+    let host = Host::new();
+    let mut page = detail_page(5, previews(0, 2), 2);
+    page.comments = comments(has_more);
+    host.details.cache.lock().unwrap().insert(5, page);
+    host
+}
+
+fn model(host: &Arc<Host>) -> GalleryCommentsModel {
+    GalleryCommentsModel::new(&context(host), 5, None)
+}
+
+async fn pumped(model: &mut GalleryCommentsModel) -> Vec<Command> {
+    settle().await;
+    model.pump()
+}
+
+fn offline() -> Failure {
+    Failure::new("offline")
+}
+
+fn ids(model: &GalleryCommentsModel) -> Vec<i64> {
+    model
+        .view()
+        .comments
+        .iter()
+        .map(|comment| comment.id)
+        .collect()
+}
+
+fn cached_ids(host: &Host) -> Vec<i64> {
+    let page = host.details.cached(5).unwrap();
+    page.comments
+        .comments
+        .iter()
+        .map(|comment| comment.id)
+        .collect()
+}
+
+fn page_of(ids: &[i64]) -> GalleryCommentsPage {
+    GalleryCommentsPage {
+        comments: ids.iter().map(|id| comment(*id, "z")).collect(),
+        has_more: false,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reply_button_and_the_room_below_follow_the_account_and_the_composer() {
+    let host = host(true);
+    let mut model = model(&host);
+    let view = model.view();
+    assert_eq!(ids(&model), [1, 2, 3]);
+    assert!(view.offer_reply && view.has_more);
+    assert_eq!(view.padding, Padding::None);
+
+    model.reply();
+    let view = model.view();
+    assert!(view.commenting && !view.offer_reply);
+    assert_eq!(view.padding, Padding::Composer);
+    model.composer_dismissed();
+    assert!(!model.view().commenting);
+    model.composer_dismissed();
+    assert!(!model.view().commenting);
+
+    *host.details.signed_in.lock().unwrap() = false;
+    assert!(!model.view().offer_reply);
+    let closed = super::GalleryCommentsModel::new(&context(&super::tests::host(false)), 5, None);
+    assert_eq!(closed.view().padding, Padding::Minimum);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_posted_comment_shows_the_answer_and_empties_the_draft() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.set_draft("hello");
+    model.reply();
+    let answer = host.comments.posts.expect();
+    model.send();
+    assert!(!model.view().commenting);
+    assert_eq!(
+        *host.comments.posted.lock().unwrap(),
+        [("hello".to_owned(), None)]
+    );
+    model.send();
+    answer.send(Ok(page_of(&[9]))).unwrap();
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(ids(&model), [9]);
+    assert_eq!(cached_ids(&host), [9]);
+    assert_eq!(
+        (view.draft.as_str(), view.notice),
+        ("", Some(Notice::Posted))
+    );
+    assert_eq!(host.comments.posted.lock().unwrap().len(), 1);
+
+    model.set_draft("again");
+    let answer = host.comments.posts.expect();
+    model.send();
+    answer.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(view.draft, "again");
+    assert_eq!(view.notice, Some(Notice::PostFailed(offline())));
+    assert_eq!(ids(&model), [9]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_loads_the_comment_into_the_draft_and_posts_it_by_id() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(1);
+    assert_eq!(
+        model.view().dialog,
+        Some(Dialog::Actions(vec![
+            CommentAction::Copy,
+            CommentAction::Edit,
+            CommentAction::VoteUp,
+            CommentAction::VoteDown
+        ]))
+    );
+    model.action_picked(CommentAction::Edit);
+    let view = model.view();
+    assert_eq!(view.dialog, None);
+    assert!(view.commenting && view.editing);
+    assert_eq!(view.draft, "comment [b]2[/b]");
+
+    model.set_draft("changed");
+    let answer = host.comments.posts.expect();
+    model.send();
+    assert_eq!(
+        *host.comments.posted.lock().unwrap(),
+        [("changed".to_owned(), Some(2))]
+    );
+    answer.send(Ok(page_of(&[2]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::Edited));
+    assert!(!model.view().editing);
+
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Copy);
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Copy);
+    assert_eq!(model.view().dialog, None);
+
+    let host = super::tests::host(false);
+    let mut model = super::tests::model(&host);
+    model.comment_tapped(1);
+    model.action_picked(CommentAction::Edit);
+    let answer = host.comments.posts.expect();
+    model.send();
+    answer.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::EditFailed(offline())));
+    assert!(model.view().editing);
+
+    model.reply();
+    let view = model.view();
+    assert!(!view.editing && view.draft.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn copy_puts_the_comment_text_on_the_clipboard() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Copy);
+    assert_eq!(
+        model.pump(),
+        [Command::Platform {
+            request: Platform::CopyText {
+                text: "comment 1".to_owned(),
+                sensitive: false
+            },
+            tag: 0
+        }]
+    );
+    model.comment_tapped(9);
+    assert_eq!(model.view().dialog, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn blocking_asks_stores_the_filter_and_hides_the_commenter() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Block);
+    assert_eq!(
+        model.view().dialog,
+        Some(Dialog::ConfirmBlock {
+            commenter: "a".to_owned()
+        })
+    );
+    model.dismiss_dialog();
+    assert!(host.comments.filters.lock().unwrap().is_empty());
+    assert_eq!(ids(&model), [1, 2, 3]);
+
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Block);
+    model.confirm();
+    assert_eq!(*host.comments.filters.lock().unwrap(), ["a"]);
+    assert_eq!(ids(&model), [2, 3]);
+    assert_eq!(cached_ids(&host), [2, 3]);
+    assert_eq!(model.view().notice, Some(Notice::FilterAdded));
+
+    *host.comments.filter_failure.lock().unwrap() = Some(offline());
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Edit);
+    model.reply();
+    model.confirm();
+    model.dismiss_dialog();
+
+    let mut anonymous = comment(4, "d");
+    anonymous.user = None;
+    let mut page = detail_page(5, previews(0, 2), 2);
+    page.comments.comments = vec![anonymous, comment(5, "e")];
+    host.details.cache(page);
+    let mut model = super::tests::model(&host);
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Block);
+    assert_eq!(model.view().dialog, None);
+    model.comment_tapped(1);
+    model.action_picked(CommentAction::Block);
+    model.confirm();
+    assert_eq!(*host.comments.filters.lock().unwrap(), ["a", "e"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_vote_reloads_every_comment_and_says_what_it_did() {
+    let host = host(true);
+    let mut model = model(&host);
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteUp);
+    assert_eq!(*host.comments.voted.lock().unwrap(), [(1, true)]);
+    model.pull();
+    vote.send(Ok(GalleryCommentVote {
+        id: 1,
+        score: 1,
+        vote: 1,
+    }))
+    .unwrap();
+    let reload = host.comments.loads.expect();
+    pumped(&mut model).await;
+    reload.send(Ok(page_of(&[1, 2]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(ids(&model), [1, 2]);
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Voted(VoteFeedback::VotedUp))
+    );
+
+    let mut voted = comment(7, "v");
+    voted.voted_down = true;
+    let mut page = detail_page(5, previews(0, 2), 2);
+    page.comments.comments = vec![voted];
+    host.details.cache(page);
+    let mut model = super::tests::model(&host);
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::CancelVoteDown);
+    vote.send(Ok(GalleryCommentVote {
+        id: 7,
+        score: 0,
+        vote: 0,
+    }))
+    .unwrap();
+    let reload = host.comments.loads.expect();
+    pumped(&mut model).await;
+    reload.send(Ok(page_of(&[7]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Voted(VoteFeedback::CancelledDown))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_vote_or_reload_says_the_vote_failed() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteDown);
+    vote.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::VoteFailed));
+    model.dismiss_notice();
+
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteUp);
+    vote.send(Ok(GalleryCommentVote {
+        id: 1,
+        score: 1,
+        vote: 1,
+    }))
+    .unwrap();
+    let reload = host.comments.loads.expect();
+    pumped(&mut model).await;
+    reload.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::VoteFailed));
+    assert_eq!(ids(&model), [1, 2, 3]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_vote_details_list_who_voted() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(2);
+    model.action_picked(CommentAction::VoteStatus);
+    let voter = |name: &str, vote: &str| Voter {
+        name: name.to_owned(),
+        vote: vote.to_owned(),
+    };
+    assert_eq!(
+        model.view().dialog,
+        Some(Dialog::VoteStatus(vec![voter("x", "+1"), voter("y", "-1")]))
+    );
+    model.dismiss_dialog();
+    assert_eq!(model.view().dialog, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_more_button_and_a_pull_load_every_comment_while_their_indicator_shows() {
+    let host = host(true);
+    let mut model = model(&host);
+    let answer = host.comments.loads.expect();
+    model.more();
+    model.pull();
+    assert!(model.view().loading_more && !model.view().refreshing);
+    answer.send(Ok(page_of(&[1, 2, 3, 4]))).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().loading_more);
+    assert_eq!(ids(&model), [1, 2, 3, 4]);
+    assert_eq!(cached_ids(&host), [1, 2, 3, 4]);
+
+    let answer = host.comments.loads.expect();
+    model.pull();
+    assert!(model.view().refreshing);
+    answer.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().refreshing);
+    assert_eq!(ids(&model), [1, 2, 3, 4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_author_lists_their_uploads() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.author_tapped(7);
+    model.author_tapped(1);
+    assert_eq!(
+        model.pump(),
+        [Command::Navigate {
+            destination: crate::gallery_detail::list(1, -1, Some("b".to_owned())),
+            single_top: false
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_scrolls_to_a_comment_opens_the_reader_the_app_or_the_browser() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.link_tapped("#c2");
+    assert_eq!(model.take_scroll(), Some(1));
+    assert_eq!(model.take_scroll(), None);
+    model.link_tapped("#c99");
+    model.link_tapped("#cx");
+    assert_eq!(model.take_scroll(), None);
+    assert!(model.pump().is_empty());
+
+    model.link_tapped("https://e-hentai.org/s/0123456789/5-3");
+    assert_eq!(
+        model.take_reader_requests(),
+        [ReaderRequest {
+            gallery: gallery(5),
+            page: 2
+        }]
+    );
+    assert!(model.take_reader_requests().is_empty());
+
+    model.link_tapped("https://e-hentai.org/s/0123456789/9-3");
+    model.link_tapped("https://example.org/x");
+    let commands = model.pump();
+    assert!(matches!(
+        &commands[0],
+        Command::Navigate {
+            destination: Target::Progress { gid: 9, .. },
+            ..
+        }
+    ));
+    assert!(matches!(
+        &commands[1],
+        Command::Platform { request: Platform::OpenUrl(url), .. } if url == "https://example.org/x"
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_screen_without_its_page_shows_nothing_and_fails_what_it_cannot_do() {
+    let host = Host::new();
+    let mut model = GalleryCommentsModel::new(&context(&host), 5, None);
+    assert!(model.view().comments.is_empty());
+    model.set_draft("hello");
+    model.send();
+    assert!(matches!(model.view().notice, Some(Notice::PostFailed(_))));
+    model.more();
+    assert!(!model.view().loading_more);
+    model.link_tapped("https://e-hentai.org/s/0123456789/5-3");
+    assert!(model.take_reader_requests().is_empty());
+    model.action_picked(CommentAction::Copy);
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_composer_survives_a_restart() {
+    let host = host(false);
+    let mut model = model(&host);
+    assert_eq!(model.saved(), Saved::GalleryComments { commenting: false });
+    model.reply();
+    assert_eq!(model.saved(), Saved::GalleryComments { commenting: true });
+    let saved = model.saved();
+    let restored = GalleryCommentsModel::new(&context(&host), 5, Some(&saved));
+    assert!(restored.view().commenting);
+    let fresh = GalleryCommentsModel::new(&context(&host), 5, Some(&Saved::Blank));
+    assert!(!fresh.view().commenting);
+    model.answered(0, crate::navigator::Answer::Done);
+}

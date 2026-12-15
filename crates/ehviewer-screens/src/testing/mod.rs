@@ -15,15 +15,17 @@ use tokio::sync::oneshot;
 use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
+mod comments;
 mod details;
 mod searches;
 
+pub(crate) use comments::{ScriptedComments, comment};
 pub(crate) use details::{ScriptedDetails, detail_page, previews};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 
 use crate::env::{
-    Account, Cookies, Details, Env, Failure, Handoff, Lists, LoadError, SearchOptions, Searches,
-    Sink, Surface, WebPage, WebPages, Work,
+    Account, Comments, Cookies, Details, Env, Failure, Handoff, Lists, LoadError, SearchOptions,
+    Searches, Sink, Surface, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -343,6 +345,7 @@ pub(crate) struct Host {
     pub lists: Arc<ScriptedLists>,
     pub searches: Arc<ScriptedSearches>,
     pub details: Arc<ScriptedDetails>,
+    pub comments: Arc<ScriptedComments>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -368,6 +371,7 @@ impl Host {
             lists: Arc::default(),
             searches: Arc::default(),
             details: Arc::default(),
+            comments: Arc::default(),
             sink,
             page,
         })
@@ -404,6 +408,10 @@ impl Env for Host {
 
     fn details(&self) -> Arc<dyn Details> {
         self.details.clone()
+    }
+
+    fn comments(&self) -> Arc<dyn Comments> {
+        self.comments.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

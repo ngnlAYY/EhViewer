@@ -301,7 +301,8 @@ async fn a_row_opens_its_gallery() {
         [Command::Navigate {
             destination: Destination::GalleryDetail {
                 gid: 8,
-                token: gallery(8).token
+                token: gallery(8).token,
+                page: 0
             },
             single_top: false
         }]

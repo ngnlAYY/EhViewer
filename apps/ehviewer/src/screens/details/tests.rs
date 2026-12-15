@@ -37,6 +37,8 @@ fn rig() -> Rig {
     let server = runtime.block_on(Server::start(|target| {
         if target.starts_with("/api.php") {
             Reply::ok(api(target))
+        } else if target.starts_with("/gallerypopups.php") {
+            Reply::ok("<textarea>a note</textarea>")
         } else if target.contains("?p=") {
             Reply::ok(PREVIEW)
         } else if target.starts_with("/g/") {
@@ -253,6 +255,7 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
         registry: Arc::clone(&rig.services.registry),
         downloads: Arc::clone(&rig.services.downloads),
         effects: recorder.clone(),
+        session: Arc::clone(&rig.services.session),
     };
     let info = summary();
     assert!(details.download(info.gallery_id).is_none());
@@ -292,7 +295,7 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
 
     recorder.set_document_file(Some(target.clone()));
     details.delete_document(&uri);
-    assert_eq!(std::fs::read(&target).unwrap(), b"");
+    assert!(!target.exists());
     recorder.set_document_file(None);
     details.delete_document(&nowhere);
 }
@@ -339,6 +342,75 @@ fn favorite_changes_reach_the_feed() {
     let change = rig.runtime.block_on(feed.next()).unwrap();
     assert_eq!((change.gallery_id, change.slot), (9, 3));
     assert_eq!(change.name.as_deref(), Some("Favorites 3"));
+}
+
+#[test]
+fn the_settings_of_the_detail_screen_are_read_where_they_are_used() {
+    let rig = rig();
+    let details = rig.details();
+    assert!(details.show_comments());
+    assert_eq!(details.default_favorite_slot(), -2);
+    assert!(details.remove_files());
+    assert!(!details.signed_in());
+    rig.services
+        .settings
+        .change(|preferences| {
+            preferences.set(catalog::SHOW_COMMENTS.key.to_owned(), Value::Boolean(false));
+            preferences.set(
+                catalog::DEFAULT_FAVORITE_SLOT.key.to_owned(),
+                Value::Integer(4),
+            );
+        })
+        .unwrap();
+    details.set_remove_files(false);
+    assert!(!details.show_comments());
+    assert_eq!(details.default_favorite_slot(), 4);
+    assert!(!details.remove_files());
+    assert_eq!(details.favorite_categories().len(), 10);
+}
+
+#[test]
+fn a_favorite_change_is_published_and_the_note_comes_from_the_site() {
+    let rig = rig();
+    let details = rig.details();
+    let mut info = summary();
+    info.favorite_slot = -2;
+    let mut feed = details.favorites();
+    let added = rig
+        .runtime
+        .block_on(details.change_favorite(info.clone(), -1, String::new()))
+        .unwrap();
+    assert!(added);
+    let change = rig.runtime.block_on(feed.next()).unwrap();
+    assert_eq!((change.gallery_id, change.slot), (info.gallery_id, -1));
+    let note = rig
+        .runtime
+        .block_on(details.favorite_note(info.gallery_id, info.token))
+        .unwrap();
+    assert_eq!(note, "a note");
+}
+
+#[test]
+fn a_removed_download_leaves_the_list_with_or_without_its_files() {
+    let rig = rig();
+    let info = summary();
+    let details = super::Pages {
+        data: Arc::clone(&rig.services.data),
+        settings: rig.services.settings.clone(),
+        thumbnails: rig.services.images.loader().clone(),
+        registry: Arc::clone(&rig.services.registry),
+        downloads: Arc::clone(&rig.services.downloads),
+        effects: Arc::new(Recorder::new(ehviewer_effects::event::channel().0)),
+        session: Arc::clone(&rig.services.session),
+    };
+    rig.runtime
+        .block_on(details.start_download(info.clone()))
+        .unwrap();
+    assert!(details.download(info.gallery_id).is_some());
+    rig.runtime
+        .block_on(details.remove_download(info.gallery_id, true))
+        .unwrap();
+    assert!(details.download(info.gallery_id).is_none());
 }
 
 #[test]

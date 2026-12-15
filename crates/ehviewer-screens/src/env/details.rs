@@ -130,7 +130,7 @@ pub trait Details: Send + Sync {
         target: Uri,
     ) -> Work<Result<(), Failure>>;
 
-    /// Removes the document `target`.
+    /// Removes the document `target`, which a failed export left behind.
     fn delete_document(&self, target: &Uri);
 
     /// Remembers a link the application shared, so the clipboard check does
@@ -149,6 +149,42 @@ pub trait Details: Send + Sync {
 
     /// The favorite changes from now on.
     fn favorites(&self) -> Box<dyn FavoriteFeed>;
+
+    /// Whether an account is signed in; a guest is not.
+    fn signed_in(&self) -> bool;
+
+    /// Whether the detail screen shows the comments.
+    fn show_comments(&self) -> bool;
+
+    /// The favorite slot the user always picks (`0..=9`, `-1` local), or `-2`
+    /// to be asked.
+    fn default_favorite_slot(&self) -> i32;
+
+    /// The names of the ten favorite categories.
+    fn favorite_categories(&self) -> Vec<String>;
+
+    /// Moves the gallery to the favorite slot `slot` (`-2` none, `-1` local,
+    /// `0..=9` a cloud category) with the note; the change is published to the
+    /// [`favorites`](Self::favorites) feed. Returns whether the gallery counts as
+    /// added afterwards.
+    fn change_favorite(
+        &self,
+        gallery: GalleryItemSummary,
+        slot: i32,
+        note: String,
+    ) -> Work<Result<bool, Failure>>;
+
+    /// The note of the gallery's cloud favorite.
+    fn favorite_note(&self, gallery_id: i64, token: String) -> Work<Result<String, Failure>>;
+
+    /// Whether removing a download also deletes its files, as last chosen.
+    fn remove_files(&self) -> bool;
+
+    /// Remembers whether removing a download deletes its files.
+    fn set_remove_files(&self, remove: bool);
+
+    /// Removes the gallery's download, with its files when `files` is set.
+    fn remove_download(&self, gallery_id: i64, files: bool) -> Work<Result<(), Failure>>;
 
     /// The gallery token of page `page` (from zero) given its page token.
     fn gallery_token(

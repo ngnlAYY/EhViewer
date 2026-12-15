@@ -172,7 +172,8 @@ Android platform adapters. The modules that call the platform are
   `ContentResolver.insert` into the external images (`ContentValues` with the
   display name, the date, the type, and the relative path with `IS_PENDING` or
   the path in the application's pictures directory), `update` of `IS_PENDING`, `delete`, and a writable
-  descriptor of the address detached into a `File`;
+  descriptor of the address detached into a `File`; `delete_document` is
+  `DocumentsContract.deleteDocument`;
   `Environment.getExternalStoragePublicDirectory` is the pictures directory.
   `ConnectivityManager.isActiveNetworkMetered` is the metered query.
 - `daily`: the daily check of the event pane as background work. The rules

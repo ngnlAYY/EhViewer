@@ -237,6 +237,7 @@ async fn the_detail_and_progress_destinations_have_their_models() {
         Target::GalleryDetail {
             gid: 5,
             token: "token5".to_owned(),
+            page: 0,
         },
         false,
     );
@@ -260,4 +261,41 @@ async fn the_detail_and_progress_destinations_have_their_models() {
         saved.entries[2].saved,
         Some(crate::navigator::Saved::Progress(_))
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_linked_page_and_the_comments_have_their_models() {
+    use crate::gallery_comments::GalleryCommentsModel;
+    use crate::gallery_detail::{Dialog, GalleryDetailModel};
+    use crate::navigator::Saved;
+    use crate::testing::{detail_page, previews};
+
+    let host = Host::new();
+    host.details
+        .cache
+        .lock()
+        .unwrap()
+        .insert(5, detail_page(5, previews(0, 2), 2));
+    let mut navigator = start(&host, false);
+    navigator.navigate(
+        Target::GalleryDetail {
+            gid: 5,
+            token: "token5".to_owned(),
+            page: 4,
+        },
+        false,
+    );
+    navigator.navigate(Target::GalleryComments { gid: 5 }, false);
+    let stack = navigator.view().stack;
+    let detail = navigator.model::<GalleryDetailModel>(stack[1].id).unwrap();
+    assert_eq!(detail.view().dialog, Some(Dialog::ReadFrom { page: 4 }));
+    assert!(
+        navigator
+            .model::<GalleryCommentsModel>(stack[2].id)
+            .is_some()
+    );
+    assert_eq!(
+        navigator.save().entries[2].saved,
+        Some(Saved::GalleryComments { commenting: false })
+    );
 }

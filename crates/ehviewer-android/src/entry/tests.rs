@@ -236,7 +236,8 @@ fn site_links_open_a_gallery_a_page_or_a_list() {
         destination(&link("https://e-hentai.org/g/618395/0439fa3666/")),
         &Destination::GalleryDetail {
             gid: 618_395,
-            token: "0439fa3666".to_owned()
+            token: "0439fa3666".to_owned(),
+            page: 0
         }
     );
     assert_eq!(

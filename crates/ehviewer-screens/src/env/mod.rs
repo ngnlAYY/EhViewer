@@ -1,6 +1,7 @@
 //! The host's side of the screens.
 
 mod account;
+mod comments;
 mod details;
 mod lists;
 mod search;
@@ -11,6 +12,7 @@ use ehviewer_effects::port::Effects;
 use tokio::runtime::Handle;
 
 pub use account::{Account, Failure, Handoff, Work};
+pub use comments::Comments;
 pub use details::{
     Borrowed, Details, Download, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
 };
@@ -61,6 +63,9 @@ pub trait Env: Send + Sync {
 
     /// The gallery detail page, its previews, votes and downloads.
     fn details(&self) -> Arc<dyn Details>;
+
+    /// The comments of a gallery.
+    fn comments(&self) -> Arc<dyn Comments>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -90,6 +95,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn details(&self) -> Arc<dyn Details> {
         (**self).details()
+    }
+
+    fn comments(&self) -> Arc<dyn Comments> {
+        (**self).comments()
     }
 }
 

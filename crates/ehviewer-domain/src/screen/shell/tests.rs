@@ -94,6 +94,7 @@ pub(crate) fn detail(gid: i64, token: &str) -> Destination<String> {
     Destination::GalleryDetail {
         gid,
         token: token.to_owned(),
+        page: 0,
     }
 }
 

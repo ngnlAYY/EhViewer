@@ -54,7 +54,11 @@ fn suggestion(row: Row) -> Suggestion {
 fn opened_by(text: &str) -> Option<Target> {
     SiteLinks
         .detail(text, false)
-        .map(|GalleryRef { gid, token }| Destination::GalleryDetail { gid, token })
+        .map(|GalleryRef { gid, token }| Destination::GalleryDetail {
+            gid,
+            token,
+            page: 0,
+        })
         .or_else(|| {
             SiteLinks.page(text, false).map(
                 |PageRef {

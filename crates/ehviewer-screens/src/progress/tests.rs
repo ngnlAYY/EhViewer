@@ -37,7 +37,8 @@ async fn the_token_replaces_the_screen_with_the_gallery() {
             Command::Navigate {
                 destination: Target::GalleryDetail {
                     gid: 5,
-                    token: "gallerytoken".to_owned()
+                    token: "gallerytoken".to_owned(),
+                    page: 3
                 },
                 single_top: false
             }

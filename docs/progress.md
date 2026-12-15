@@ -1033,3 +1033,25 @@ One entry per commit, newest last.
   these device checks: the detail screen's load, the previews and their disk
   cache, the archive export to a picked document and the progress screen's
   link.
+- N3 screen models slice 4, rest: `ehviewer-screens` gains
+  `GalleryCommentsModel` (the reply button and room below the list, the
+  `BBCode` draft, posting and editing, the comment actions with the confirmed
+  block, comment votes with the reload and message, the more button and the
+  pull, author uploads, anchor scrolling and links to the reader, the
+  application or the browser, the comments written back to the cached page)
+  over the new `Comments` port of `Env`, with `Destination::GalleryComments` in
+  the shell and the factory. The detail model gains the favorite button (the
+  default slot decides or a slot dialog asks, loading a cloud favorite's note
+  first), removing a download after a confirmation that remembers the
+  delete-files box, and the comments preview of the body; `Details` gains the
+  settings and the changes they need. `Destination::GalleryDetail` carries the
+  page of a link, which the progress screen sets and the factory passes to
+  `at_page`. `Effects::delete_document` (desktop: removes the file; recorder;
+  Android: `DocumentsContract.deleteDocument`) replaces the truncation of a
+  failed export's document. Open: the torrent list and the archive list with
+  funds and their download actions. Run twice in the main tree: every gate and
+  lane of the README "Checks", 2606 tests; coverage 471/471 sources at 95% or
+  more; arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a
+  APKs, device runs, with these device checks: the document removal after a
+  failed export, the comments screen's post, edit and votes, the favorite
+  button and removing a download.

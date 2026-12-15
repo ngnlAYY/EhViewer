@@ -118,7 +118,8 @@ async fn a_typed_gallery_link_offers_to_open_the_gallery() {
         [Command::Navigate {
             destination: Destination::GalleryDetail {
                 gid: 1,
-                token: "0123456789".to_owned()
+                token: "0123456789".to_owned(),
+                page: 0
             },
             single_top: false,
         }]

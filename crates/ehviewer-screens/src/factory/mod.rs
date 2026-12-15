@@ -1,5 +1,6 @@
 //! The factory of the screen models.
 
+use crate::gallery_comments::GalleryCommentsModel;
 use crate::gallery_detail::GalleryDetailModel;
 use crate::gallery_list::GalleryListModel;
 use crate::image_search::ImageSearchModel;
@@ -31,8 +32,11 @@ impl Factory for Screens {
                 Box::new(GalleryListModel::new(&context, destination, saved))
             }
             Target::ImageSearch => Box::new(ImageSearchModel::new(&context, saved)),
-            Target::GalleryDetail { gid, token } => {
-                Box::new(GalleryDetailModel::new(&context, *gid, token, saved))
+            Target::GalleryDetail { gid, token, page } => {
+                Box::new(GalleryDetailModel::new(&context, *gid, token, saved).at_page(*page))
+            }
+            Target::GalleryComments { gid } => {
+                Box::new(GalleryCommentsModel::new(&context, *gid, saved))
             }
             Target::Progress {
                 gid,

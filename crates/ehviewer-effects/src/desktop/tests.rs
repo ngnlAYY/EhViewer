@@ -222,6 +222,28 @@ fn every_other_effect_is_unsupported() {
 }
 
 #[test]
+fn a_document_is_a_file_that_is_removed() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let recording = Recording::new(None);
+    let desktop = Desktop::new(X11, &recording);
+    let path = directory.path().join("export.cbz");
+    for address in [
+        path.to_string_lossy().into_owned(),
+        format!("file://{}", path.display()),
+    ] {
+        std::fs::write(&path, b"archive").expect("written");
+        desktop
+            .delete_document(&Uri::new(address.clone()))
+            .expect("removed");
+        assert!(!path.exists());
+        let gone = desktop
+            .delete_document(&Uri::new(address))
+            .expect_err("already removed");
+        assert_eq!(gone.kind(), io::ErrorKind::NotFound);
+    }
+}
+
+#[test]
 fn the_host_desktop_builds_from_the_environment() {
     let desktop = Desktop::host();
     assert_eq!(desktop.perform(open("")), Ok(Outcome::Done));

@@ -318,6 +318,7 @@ impl GalleryListModel {
                 destination: Destination::GalleryDetail {
                     gid: row.gallery.gallery_id,
                     token: row.gallery.token.clone(),
+                    page: 0,
                 },
                 single_top: false,
             });

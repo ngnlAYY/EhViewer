@@ -27,6 +27,7 @@ struct State {
     inserted: Vec<NewImage>,
     published: Vec<Uri>,
     deleted: Vec<Uri>,
+    removed: Vec<Uri>,
 }
 
 /// Records every request and answers the queries from values it was given.
@@ -102,8 +103,9 @@ impl Recorder {
         self.state().pictures = directory;
     }
 
-    /// Sets the file that [`Effects::open_for_read`] and
-    /// [`Effects::open_for_write`] open, whatever the address.
+    /// Sets the file that [`Effects::open_for_read`],
+    /// [`Effects::open_for_write`] and [`Effects::delete_document`] act on,
+    /// whatever the address.
     pub fn set_document_file(&self, path: Option<PathBuf>) {
         self.state().document = path;
     }
@@ -124,6 +126,12 @@ impl Recorder {
     #[must_use]
     pub fn deleted(&self) -> Vec<Uri> {
         self.state().deleted.clone()
+    }
+
+    /// The documents removed.
+    #[must_use]
+    pub fn removed_documents(&self) -> Vec<Uri> {
+        self.state().removed.clone()
     }
 
     fn failure(&self) -> Result<()> {
@@ -213,6 +221,17 @@ impl Effects for Recorder {
             .create(true)
             .truncate(true)
             .open(path)
+    }
+
+    fn delete_document(&self, target: &Uri) -> io::Result<()> {
+        let path = self
+            .state()
+            .document
+            .clone()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        std::fs::remove_file(path)?;
+        self.state().removed.push(target.clone());
+        Ok(())
     }
 
     fn publish_image(&self, image: &Uri) -> Result<()> {

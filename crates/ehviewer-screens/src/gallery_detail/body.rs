@@ -98,6 +98,7 @@ impl GalleryDetailModel {
                 destination: Target::GalleryDetail {
                     gid: version.gallery_id,
                     token: version.token.clone(),
+                    page: 0,
                 },
                 single_top: false,
             });
@@ -183,9 +184,9 @@ impl GalleryDetailModel {
                     );
                 }
             }
-            // The view reads the rating the page keeps; the download list
-            // removes nothing yet.
-            Effect::ConfirmRemoveDownload | Effect::ShowRating => {}
+            Effect::ConfirmRemoveDownload => self.ask_remove(),
+            // The view reads the rating the page keeps.
+            Effect::ShowRating => {}
         }
     }
 

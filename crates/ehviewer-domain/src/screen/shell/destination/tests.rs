@@ -55,10 +55,15 @@ fn destinations_report_their_screens() {
     assert_eq!(
         Destination::<()>::GalleryDetail {
             gid: 1,
-            token: String::new()
+            token: String::new(),
+            page: 0
         }
         .screen(),
         Screen::GalleryDetail
+    );
+    assert_eq!(
+        Destination::<()>::GalleryComments { gid: 1 }.screen(),
+        Screen::GalleryComments
     );
     assert_eq!(
         Destination::<()>::Progress {
@@ -96,7 +101,8 @@ fn a_url_opens_a_list_before_a_detail_before_a_reader_page() {
         url("https://x/g/1/aaaaaaaaaa s/bbbbbbbbbb/1-5"),
         Some(Destination::GalleryDetail {
             gid: 1,
-            token: "aaaaaaaaaa".to_owned()
+            token: "aaaaaaaaaa".to_owned(),
+            page: 0
         })
     );
     assert_eq!(

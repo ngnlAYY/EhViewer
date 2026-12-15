@@ -87,6 +87,15 @@ pub(crate) struct ScriptedDetails {
     pub exported: Mutex<Vec<(i64, String, Uri)>>,
     pub previewed: Arc<Mutex<Vec<i32>>>,
     pub forgotten: Mutex<Vec<i64>>,
+    pub signed_in: Mutex<bool>,
+    pub show_comments: Mutex<bool>,
+    pub default_slot: Mutex<i32>,
+    pub changes: Queue<Result<bool, Failure>>,
+    pub changed: Mutex<Vec<(i64, i32, String)>>,
+    pub notes: Queue<Result<String, Failure>>,
+    pub remove_files: Mutex<bool>,
+    pub removes: Queue<Result<(), Failure>>,
+    pub removed: Mutex<Vec<(i64, bool)>>,
     feeds: Mutex<Vec<UnboundedSender<FavoriteChange>>>,
 }
 
@@ -117,12 +126,21 @@ impl Default for ScriptedDetails {
             exported: Mutex::default(),
             previewed: Arc::default(),
             forgotten: Mutex::default(),
+            signed_in: Mutex::new(true),
+            show_comments: Mutex::new(true),
+            default_slot: Mutex::new(-2),
+            changes: Queue::default(),
+            changed: Mutex::default(),
+            notes: Queue::default(),
+            remove_files: Mutex::default(),
+            removes: Queue::default(),
+            removed: Mutex::default(),
             feeds: Mutex::default(),
         }
     }
 }
 
-fn answer<T: Send + 'static>(queue: &Queue<T>) -> Work<T> {
+pub(super) fn answer<T: Send + 'static>(queue: &Queue<T>) -> Work<T> {
     let answer = queue.next();
     Box::pin(async move { answer.await.expect("an answer") })
 }
@@ -242,6 +260,49 @@ impl Details for ScriptedDetails {
         let (sender, receiver) = unbounded_channel();
         lock(&self.feeds).push(sender);
         Box::new(Feed(receiver))
+    }
+
+    fn signed_in(&self) -> bool {
+        *lock(&self.signed_in)
+    }
+
+    fn show_comments(&self) -> bool {
+        *lock(&self.show_comments)
+    }
+
+    fn default_favorite_slot(&self) -> i32 {
+        *lock(&self.default_slot)
+    }
+
+    fn favorite_categories(&self) -> Vec<String> {
+        (0..10).map(|slot| format!("Favorites {slot}")).collect()
+    }
+
+    fn change_favorite(
+        &self,
+        gallery: GalleryItemSummary,
+        slot: i32,
+        note: String,
+    ) -> Work<Result<bool, Failure>> {
+        lock(&self.changed).push((gallery.gallery_id, slot, note));
+        answer(&self.changes)
+    }
+
+    fn favorite_note(&self, _gallery_id: i64, _token: String) -> Work<Result<String, Failure>> {
+        answer(&self.notes)
+    }
+
+    fn remove_files(&self) -> bool {
+        *lock(&self.remove_files)
+    }
+
+    fn set_remove_files(&self, remove: bool) {
+        *lock(&self.remove_files) = remove;
+    }
+
+    fn remove_download(&self, gallery_id: i64, files: bool) -> Work<Result<(), Failure>> {
+        lock(&self.removed).push((gallery_id, files));
+        answer(&self.removes)
     }
 
     fn gallery_token(

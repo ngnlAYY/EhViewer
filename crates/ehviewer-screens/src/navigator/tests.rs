@@ -51,6 +51,10 @@ impl Env for Fake {
     fn details(&self) -> Arc<dyn crate::env::Details> {
         Arc::new(crate::testing::ScriptedDetails::default())
     }
+
+    fn comments(&self) -> Arc<dyn crate::env::Comments> {
+        Arc::new(crate::testing::ScriptedComments::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.
@@ -208,6 +212,7 @@ fn detail(gid: i64) -> Target {
     Target::GalleryDetail {
         gid,
         token: "0123456789".to_owned(),
+        page: 0,
     }
 }
 

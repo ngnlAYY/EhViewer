@@ -245,6 +245,10 @@ impl Effects for Android {
         gallery::open_for_write(self, target)
     }
 
+    fn delete_document(&self, target: &Uri) -> io::Result<()> {
+        gallery::delete_document(self, target)
+    }
+
     fn publish_image(&self, image: &Uri) -> Result<(), EffectError> {
         gallery::publish(self, image)
     }

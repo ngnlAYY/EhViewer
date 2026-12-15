@@ -153,7 +153,21 @@ fn images_are_recorded_and_documents_are_written() {
     )
     .expect("read");
     assert_eq!(text, "page");
+    recorder.delete_document(&target).expect("removed");
+    assert!(!path.exists());
+    assert_eq!(recorder.removed_documents(), vec![target.clone()]);
+    let gone = recorder
+        .delete_document(&target)
+        .expect_err("already removed");
+    assert_eq!(gone.kind(), std::io::ErrorKind::NotFound);
     recorder.set_document_file(None);
+    assert_eq!(
+        recorder
+            .delete_document(&target)
+            .expect_err("no file set")
+            .kind(),
+        std::io::ErrorKind::NotFound
+    );
     assert_eq!(
         recorder
             .open_for_read(&target)

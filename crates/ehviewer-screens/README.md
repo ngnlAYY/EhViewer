@@ -29,8 +29,10 @@ link, a keyword search and a saved list all name a list the same way.
   page with its cache, the history, the preview pages and the settings they
   read, a thumbnail request to warm, tag votes and ratings, the download list,
   the archive export, the uploader filter, the reading progress, the favorite
-  changes and the gallery token of a page link). `apps/ehviewer` implements it
-  for its `Services`.
+  changes, the favorite button's settings and change, the removal of a
+  download and the gallery token of a page link) and the comments port
+  (`Comments`: every comment, posting and editing, a comment vote and the
+  commenter filter). `apps/ehviewer` implements them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -144,8 +146,20 @@ link, a keyword search and a saved list all name a list the same way.
     download, the category, uploader and tag chips open a gallery list, the
     uploader filter is confirmed first, the information sheet and the rating
     dialog are typed `Dialog`s, and a rating updates the shown and cached page.
-  - A link to a page (`at_page`) offers to read from it once a gallery shows.
-  - Favorite changes of the host update the shown gallery.
+  - A link to a page (`at_page`; the `GalleryDetail` destination and the progress
+    screen carry the page index) offers to read from it once a gallery shows.
+  - Favorite changes of the host update the shown gallery. The favorite button
+    follows `ehviewer_domain::entry_actions::favorite_entry` and
+    `screen::common_operations`: the default slot decides, or a typed
+    `Dialog::FavoriteSlot` asks (loading a cloud favorite's note first), and
+    the result is a notice.
+  - A download button on a downloaded gallery asks to remove the download
+    (`Dialog::ConfirmRemoveDownload`, with a box to delete the files that
+    starts as last time and is remembered); `confirm_remove` removes it.
+  - The body previews the first two comments (`Loaded::comments`, when the
+    setting shows them); a tap or a comment anchor opens the comments
+    destination, a link to a page of the gallery opens the reader, any other
+    link the screen of the application for it or the browser.
   - Previews: the page gives the first preview page and the grid has a position
     for every preview of the gallery. `preview_shown` reads the preview pages
     of the position's window (`ehviewer_domain::preview_paging`), skipping
@@ -156,6 +170,20 @@ link, a keyword search and a saved list all name a list the same way.
     previews when the page shows. `prefetch` names the previews around a shown
     one, 20 places for sprite previews and 6 otherwise.
   - `Saved::GalleryDetail` keeps the text of a shown error.
+- `gallery_comments`: `GalleryCommentsModel` serves the comments destination
+  of a gallery whose page the cache holds. It follows
+  `ehviewer_domain::screen::gallery_comments`: the reply button and the room
+  below the list come from the account and the composer, the draft is `BBCode`
+  text the renderer sets, and sending posts it (as an edit when a comment was
+  loaded into it) and shows the comments the site answers with. A tapped
+  comment offers copy, block (confirmed first), edit, the votes and the vote
+  details (`ehviewer_domain::gallery_actions`); a vote reloads every comment and
+  says what it did. The more button and a pull load every comment. An author
+  lists their uploads, a link that anchors a listed comment scrolls to it
+  (`take_scroll`), one to a page of the gallery asks for the reader
+  (`take_reader_requests`), and any other opens the screen of the application
+  for it or the browser. The comments shown are written back to the cached
+  page. `Saved::GalleryComments` keeps whether the composer is open.
 - `progress`: `ProgressModel` serves the destination of a link to a gallery's
   page. It asks `Details::gallery_token` once, then pops itself and opens the
   gallery's detail destination, or shows the failure's text (a tap asks again)
@@ -180,6 +208,9 @@ reordering) and the image search (picker answers by ticket, the fingerprint,
 the list it opens, the saved image), and the detail screen: the load, the
 cached page, failures and the saved error, refresh, the toolbar, tag votes,
 the export through the picker, the offer to read from a linked page, favorite
-changes, the body's buttons, chips, filter and rating, the preview windows with
+changes, the favorite button, removing a download, the comments preview, the
+body's buttons, chips, filter and rating, the preview windows with
 their concurrency limit, aggressive preloading and failures, and the progress
-screen's token request, failure, retry and saved error.
+screen's token request, failure, retry and saved error, and the comments
+screen: the composer, posting and editing, the comment actions, blocking, votes,
+loading, links and the saved composer.

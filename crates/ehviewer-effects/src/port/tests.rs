@@ -26,6 +26,10 @@ fn an_unsupported_host_performs_nothing() {
         host.open_for_read(&uri).expect_err("unsupported").kind(),
         io::ErrorKind::Unsupported
     );
+    assert_eq!(
+        host.delete_document(&uri).expect_err("unsupported").kind(),
+        io::ErrorKind::Unsupported
+    );
 }
 
 #[test]

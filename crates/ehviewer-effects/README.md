@@ -22,7 +22,7 @@ and `tokio` (the event channel).
   `authentication_supported`, `clipboard_url`, `metered_network`,
   `app_language`, `bars_visible` and `permission_granted`. The media store
   calls are `pictures_directory`, `insert_image`, `open_for_read`, `open_for_write`,
-  `publish_image` and `delete_image`. `Unsupported` is a host without any
+  `delete_document`, `publish_image` and `delete_image`. `Unsupported` is a host without any
   effect.
 - `event`: `channel` makes a `Sink` for the platform and the `Events` the
   application reads. An `Event` is a picker's address or dismissal, a
@@ -46,10 +46,12 @@ and `tokio` (the event channel).
   shared pictures directory), the picture paths and the directory preparation.
 - `desktop`: `Desktop`, the port on a desktop host: `wl-copy`, `xclip` or
   `pbcopy` copy text, `xdg-open`, `open` or `rundll32` open an `http` or
-  `https` address; every other effect is `Unsupported`. `Runner` runs the
+  `https` address, and `delete_document` removes the file a path or `file://`
+  address names; every other effect is `Unsupported`. `Runner` runs the
   programs; `Process` is the host's.
 - `recorder`: `Recorder`, an `Effects` that records requests and answers
-  from values a test sets.
+  from values a test sets; its document file is the one that
+  `open_for_read`, `open_for_write` and `delete_document` act on.
 
 ## Checks
 

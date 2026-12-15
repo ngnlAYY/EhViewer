@@ -1,7 +1,7 @@
 //! What the gallery detail screen shows.
 
 use ehviewer_domain::contracts::{
-    GalleryDetailPage, GalleryItemSummary, GalleryTagGroup, GalleryVersionSummary,
+    GalleryComment, GalleryDetailPage, GalleryItemSummary, GalleryTagGroup, GalleryVersionSummary,
 };
 use ehviewer_domain::display_rules::rating_bucket;
 use ehviewer_domain::download::DownloadState;
@@ -37,6 +37,25 @@ pub enum Dialog {
     },
     /// The information sheet of the loaded page.
     Info,
+    /// Removing the gallery's download is confirmed, with a box to delete its
+    /// files too.
+    ConfirmRemoveDownload {
+        /// The gallery's title.
+        title: String,
+        /// Whether the box starts checked.
+        remove_files: bool,
+    },
+    /// Where to put the gallery among the favorites is asked, with the note of
+    /// a cloud favorite: the rows are the removal when `remove_row`, the local
+    /// favorites and then `names`.
+    FavoriteSlot {
+        /// The names of the ten cloud categories.
+        names: Vec<String>,
+        /// Whether the first row removes the favorite.
+        remove_row: bool,
+        /// The note the field starts with.
+        note: String,
+    },
 }
 
 /// A message the screen shows and forgets.
@@ -64,6 +83,16 @@ pub enum Notice {
     RateFailed,
     /// The download could not be started.
     DownloadFailed(Failure),
+    /// The download could not be removed.
+    RemoveFailed(Failure),
+    /// The gallery was added to the favorites.
+    Favorited,
+    /// The gallery could not be added to the favorites.
+    FavoriteFailed,
+    /// The gallery was removed from the favorites.
+    Unfavorited,
+    /// The gallery could not be removed from the favorites.
+    UnfavoriteFailed,
 }
 
 /// The gallery's favorite status.
@@ -88,6 +117,27 @@ pub struct Rating {
     pub count: i32,
 }
 
+/// What the preview below the body says of the comments that are not
+/// previewed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommentsFooter {
+    /// The gallery has no comments.
+    NoComments,
+    /// Every comment is previewed.
+    NoMoreComments,
+    /// More comments wait on the comments screen.
+    MoreComments,
+}
+
+/// The first comments of the gallery.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CommentsPreview {
+    /// The previewed comments.
+    pub comments: Vec<GalleryComment>,
+    /// What the footer says.
+    pub footer: CommentsFooter,
+}
+
 /// What a loaded page adds to the header.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loaded {
@@ -101,6 +151,8 @@ pub struct Loaded {
     pub newer_versions: Vec<GalleryVersionSummary>,
     /// How many torrents the gallery has.
     pub torrents: i32,
+    /// The comments preview; `None` when the setting hides the comments.
+    pub comments: Option<CommentsPreview>,
     /// The preview grid: every position with its image once loaded.
     pub previews: Vec<Item>,
     /// Whether previews are loading.
@@ -206,6 +258,7 @@ impl GalleryDetailModel {
             tags: page.tag_groups.clone(),
             newer_versions: page.detail.newer_versions.clone(),
             torrents: page.detail.torrent_count,
+            comments: self.comments_preview(),
             previews: self.previews.items(),
             previews_state: self.previews.state().clone(),
         }

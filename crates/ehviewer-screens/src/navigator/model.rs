@@ -67,6 +67,12 @@ pub enum Saved {
     ImageSearch(Option<String>),
     /// The gallery detail screen's error text; the page is read again.
     GalleryDetail(String),
+    /// The comments screen: whether the composer is open; the draft is not
+    /// kept.
+    GalleryComments {
+        /// Whether the composer is open.
+        commenting: bool,
+    },
     /// The progress screen's state: the link and the saved error.
     Progress(ProgressState),
 }

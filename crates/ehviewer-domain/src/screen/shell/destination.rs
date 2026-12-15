@@ -29,6 +29,8 @@ pub enum Screen {
     GalleryList,
     /// A gallery's detail page.
     GalleryDetail,
+    /// A gallery's comments.
+    GalleryComments,
     /// The page-opening progress screen.
     Progress,
     /// The reader.
@@ -71,6 +73,14 @@ pub enum Destination<L> {
         gid: i64,
         /// The gallery token.
         token: String,
+        /// The page of the gallery a link names, counted as the progress
+        /// screen's page index; `0` when no link names one.
+        page: i32,
+    },
+    /// A gallery's comments, from the detail page the cache holds.
+    GalleryComments {
+        /// The gallery identifier.
+        gid: i64,
     },
     /// The progress screen that resolves a reader page to its gallery.
     Progress {
@@ -109,6 +119,7 @@ impl<L> Destination<L> {
             Self::DownloadSettings => Screen::DownloadSettings,
             Self::GalleryList(_) => Screen::GalleryList,
             Self::GalleryDetail { .. } => Screen::GalleryDetail,
+            Self::GalleryComments { .. } => Screen::GalleryComments,
             Self::Progress { .. } => Screen::Progress,
             Self::ReaderArchive { .. } => Screen::Reader,
             Self::ImageSearch => Screen::ImageSearch,
@@ -286,7 +297,11 @@ pub fn url_destination<K: Links>(links: &K, url: &str) -> Option<Destination<K::
         return Some(Destination::GalleryList(list));
     }
     if let Some(GalleryRef { gid, token }) = links.detail(url, true) {
-        return Some(Destination::GalleryDetail { gid, token });
+        return Some(Destination::GalleryDetail {
+            gid,
+            token,
+            page: 0,
+        });
     }
     links.page(url, true).map(
         |PageRef {

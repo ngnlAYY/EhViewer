@@ -90,7 +90,10 @@ async fn download_starts_the_loaded_gallery_and_reports_a_failure() {
         dirname: None,
     });
     model.download();
-    assert_eq!(model.view().dialog, None);
+    assert!(matches!(
+        model.view().dialog,
+        Some(Dialog::ConfirmRemoveDownload { .. })
+    ));
 }
 
 #[tokio::test(start_paused = true)]
@@ -240,7 +243,8 @@ async fn a_newer_version_opens_its_own_screen() {
         [Command::Navigate {
             destination: Target::GalleryDetail {
                 gid: 9,
-                token: "t9".to_owned()
+                token: "t9".to_owned(),
+                page: 0
             },
             single_top: false
         }]

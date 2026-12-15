@@ -17,6 +17,8 @@
 //!   the shell's state, and the saved stack.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
+//! - `gallery_comments`: [`GalleryCommentsModel`](gallery_comments::GalleryCommentsModel),
+//!   a gallery's comments, the composer and the votes.
 //! - `gallery_detail`: [`GalleryDetailModel`](gallery_detail::GalleryDetailModel),
 //!   a gallery's detail page, its previews and toolbar.
 //! - `gallery_list`: [`GalleryListModel`](gallery_list::GalleryListModel), the
@@ -32,6 +34,7 @@
 
 pub mod env;
 pub mod factory;
+pub mod gallery_comments;
 pub mod gallery_detail;
 pub mod gallery_list;
 pub mod image_search;

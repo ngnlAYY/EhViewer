@@ -109,6 +109,12 @@ pub trait Effects: Send + Sync {
     /// The failure to open it.
     fn open_for_write(&self, target: &Uri) -> io::Result<File>;
 
+    /// Removes the document `target`.
+    ///
+    /// # Errors
+    /// The failure to remove it.
+    fn delete_document(&self, target: &Uri) -> io::Result<()>;
+
     /// Makes a written image visible to other applications.
     ///
     /// # Errors
@@ -170,6 +176,10 @@ impl Effects for Unsupported {
     }
 
     fn open_for_write(&self, _target: &Uri) -> io::Result<File> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+
+    fn delete_document(&self, _target: &Uri) -> io::Result<()> {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 

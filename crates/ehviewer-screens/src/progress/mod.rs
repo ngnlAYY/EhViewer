@@ -157,6 +157,7 @@ impl Model for ProgressModel {
                         destination: Destination::GalleryDetail {
                             gid: self.gallery_id,
                             token: token.clone(),
+                            page: self.page,
                         },
                         single_top: false,
                     });

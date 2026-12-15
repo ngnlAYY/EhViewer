@@ -1,5 +1,6 @@
 //! The port on a desktop host: the clipboard and opening a URL through the
-//! programs of the host. Every other effect is unsupported.
+//! programs of the host, and removing a file. Every other effect is
+//! unsupported.
 
 mod process;
 mod tools;
@@ -101,6 +102,11 @@ impl<R: Runner> Effects for Desktop<R> {
 
     fn open_for_write(&self, target: &Uri) -> io::Result<File> {
         Unsupported.open_for_write(target)
+    }
+
+    fn delete_document(&self, target: &Uri) -> io::Result<()> {
+        let text = target.as_str();
+        std::fs::remove_file(text.strip_prefix("file://").unwrap_or(text))
     }
 
     fn publish_image(&self, image: &Uri) -> Result<()> {
