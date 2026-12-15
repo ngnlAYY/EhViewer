@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ehviewer_data::Data;
 use ehviewer_data::clock::Clock;
 use ehviewer_domain::reader_navigation::gallery_entry;
+use ehviewer_download::Manager;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Uri;
 use ehviewer_effects::sdk::Sdk;
@@ -21,12 +22,14 @@ use tokio::runtime::Handle;
 
 use crate::services::Loaders;
 
+mod downloaded;
 #[cfg(test)]
 mod tests;
 
 /// The reader's loaders, settings and progress over the services.
 pub(super) struct Viewers {
     pub data: Arc<Data>,
+    pub downloads: Arc<Manager>,
     pub loaders: Loaders,
     pub settings: SharedPreferences,
     pub effects: Arc<dyn Effects>,
@@ -43,18 +46,24 @@ fn failure(error: impl std::fmt::Display) -> Failure {
 /// accepted, builds the loader.
 struct Unlock {
     prompt: Arc<Mutex<Option<PasswordPrompt>>>,
+    settings: SharedPreferences,
 }
 
 impl Locked for Unlock {
     fn try_password(&self, password: String) -> Work<Result<bool, Failure>> {
         let prompt = Arc::clone(&self.prompt);
+        let settings = self.settings.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 let mut prompt = prompt.lock().unwrap_or_else(PoisonError::into_inner);
                 let prompt = prompt
                     .as_mut()
                     .ok_or_else(|| failure("the archive is open"))?;
-                prompt.provide_password(&password).map_err(failure)
+                let accepted = prompt.provide_password(&password).map_err(failure)?;
+                if accepted {
+                    downloaded::save_password(&settings, &password);
+                }
+                Ok(accepted)
             })
             .await
             .map_err(failure)?
@@ -90,6 +99,8 @@ impl Readers for Viewers {
     ) -> Work<Result<Opened, Failure>> {
         let data = Arc::clone(&self.data);
         let loaders = self.loaders.clone();
+        let downloads = Arc::clone(&self.downloads);
+        let temp = self.temp.clone();
         Box::pin(async move {
             let gallery = data
                 .cached_detail(gallery_id)
@@ -105,16 +116,35 @@ impl Readers for Viewers {
                 page
             };
             let start = usize::try_from(start).unwrap_or(0);
-            let loader = loaders
-                .gallery(
-                    Gallery {
-                        summary: gallery.clone(),
-                        tag_groups: None,
-                    },
-                    start,
-                )
+            let held = {
+                let (downloads, gallery, temp) = (downloads, gallery.clone(), temp);
+                tokio::task::spawn_blocking(move || {
+                    downloaded::archive_of(downloads.library(), &gallery, temp.as_deref())
+                })
                 .await
-                .map_err(failure)?;
+                .map_err(failure)?
+                .map_err(failure)?
+            };
+            let loader = if let Some((file, name)) = held {
+                let opening = loaders.downloaded(file, name, &gallery, start);
+                match opening.map_err(failure)? {
+                    Opening::Ready(opened) => opened.loader,
+                    Opening::PasswordRequired(_) => {
+                        return Err(failure("the downloaded archive asks for a password"));
+                    }
+                }
+            } else {
+                loaders
+                    .gallery(
+                        Gallery {
+                            summary: gallery.clone(),
+                            tag_groups: None,
+                        },
+                        start,
+                    )
+                    .await
+                    .map_err(failure)?
+            };
             Ok(Opened { loader, gallery })
         })
     }
@@ -122,6 +152,7 @@ impl Readers for Viewers {
     fn open_archive(&self, source: String) -> Work<Result<Archive, Failure>> {
         let loaders = self.loaders.clone();
         let effects = Arc::clone(&self.effects);
+        let settings = self.settings.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 let file = if source.starts_with("content://") {
@@ -136,10 +167,12 @@ impl Readers for Viewers {
                     name,
                     gallery: None,
                 };
-                match loaders.archive(archive, &[]).map_err(failure)? {
+                let saved = downloaded::saved_passwords(&settings);
+                match loaders.archive(archive, &saved).map_err(failure)? {
                     Opening::Ready(opened) => Ok(Archive::Ready(opened.loader)),
                     Opening::PasswordRequired(prompt) => Ok(Archive::Locked(Arc::new(Unlock {
                         prompt: Arc::new(Mutex::new(Some(prompt))),
+                        settings,
                     }))),
                 }
             })

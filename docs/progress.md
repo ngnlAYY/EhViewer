@@ -1355,3 +1355,24 @@ One entry per commit, newest last.
   and its note, the removal's files box, the move, reading from a row whose
   page is not cached, and the artist groups after a download writes its
   artists.
+- Reader open items: the reader opens the archive a download holds (`<gid>.cbz`
+  or `<gid>.zip` in its download directory, through `Directory::open_file` or,
+  for a directory that only streams, a private copy in the temporary directory)
+  as the gallery's archive loader, with the gallery's title and reading
+  progress; an archive that asks for a password there fails to open. The
+  archive passwords are stored under `archive_passwds`: an archive opens with
+  them first and a password an archive accepts is added. The Android effects
+  hand the shared copy of a page to the chooser and the clipboard as a content
+  address of the application's file provider (`ehviewer_android::provider`).
+  `Decoder::set_crop_border` and `PageLoader::set_crop_border` carry the
+  border-cropping switch to the running decoder, which decodes every page
+  again. A gallery open that its caller drops gives its spider reference back,
+  and the reader model takes every pending result of its scope, superseded ones
+  too, so a loader that opened while the entry left is closed. The reader
+  writes no history row (the detail and the downloads screens do), so that item
+  is not open. Run twice in the main tree: every gate and lane of the README
+  "Checks", 2985 tests; coverage 535/535 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: sharing and copying a page through the file
+  provider, opening a downloaded archive from a document-tree download
+  location, and the border-cropping switch on a page being read.

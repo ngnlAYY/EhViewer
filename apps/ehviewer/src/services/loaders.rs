@@ -1,12 +1,16 @@
 //! The reader's page loaders, built over the services.
 
+use std::fs::File;
 use std::sync::Arc;
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_preferences::preferences::Preferences;
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_reader::archive::{ArchiveError, ArchiveFile, ArchivePageLoader, Opening};
+use ehviewer_reader::archive::{
+    ArchiveError, ArchiveFile, ArchiveGallery, ArchivePageLoader, Opening,
+};
 use ehviewer_reader::decode::{DecodeOptions, Device, PlatformDecoder, StandardDecoder};
-use ehviewer_reader::eh::{EhPageLoader, OpenError};
+use ehviewer_reader::eh::{EhPageLoader, OpenError, suitable_title};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_spider::{Gallery, Registry};
@@ -123,6 +127,34 @@ impl Loaders {
         saved_passwords: &[String],
     ) -> Result<Opening, ArchiveError> {
         ArchivePageLoader::open(file, saved_passwords, self.config())
+    }
+
+    /// The loader of the archive `file` a download of `gallery` holds,
+    /// starting on `start_page`; the pages keep the archive's order and the
+    /// reading progress is the gallery's. Must be called inside a Tokio
+    /// runtime.
+    ///
+    /// # Errors
+    /// [`ArchiveError`] for an unreadable or unsupported archive.
+    pub fn downloaded(
+        &self,
+        file: File,
+        name: String,
+        gallery: &GalleryItemSummary,
+        start_page: usize,
+    ) -> Result<Opening, ArchiveError> {
+        let startup = self.startup();
+        let mut config = self.configured(&startup);
+        config.start_page = start_page;
+        let archive = ArchiveFile {
+            file,
+            name,
+            gallery: Some(ArchiveGallery {
+                id: gallery.gallery_id,
+                title: suitable_title(gallery, startup.japanese_title),
+            }),
+        };
+        ArchivePageLoader::open(archive, &[], config)
     }
 }
 

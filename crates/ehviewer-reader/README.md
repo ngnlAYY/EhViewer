@@ -25,9 +25,11 @@ API serves a gallery fetched by the spider and an archive on disk.
   `DecodeOptions::target_edge`) and returns a `PlatformImage` (pixels and
   their alpha convention), which the reader checks against the limits and
   shrinks, crops and places like any still image.
-  `StandardDecoder::with_platform` sets it.
+  `StandardDecoder::with_platform` sets it. `Decoder::set_crop_border`
+  changes the border crop of the next decodes; `PageLoader::set_crop_border`
+  sets it and decodes every page again.
 - `eh`: `EhPageLoader` over the spider `Queen`, taken from the `Registry` in
-  reader mode.
+  reader mode; an open that its caller drops gives the reference back.
 - `archive`: `ArchivePageLoader` over ZIP, 7z, RAR and TAR archives, plain or
   gzip or xz compressed, read through `ehviewer_archive::image_archive`; a
   missing password is the typed `Opening::PasswordRequired` state.

@@ -293,8 +293,9 @@ impl ReaderModel {
         if std::mem::replace(&mut self.closed, true) {
             return;
         }
-        // A loader that was opened but never shown still holds its source.
-        while let Some(message) = self.scope.try_next() {
+        // A loader that was opened but never shown still holds its source,
+        // whether or not a newer request superseded it.
+        for message in self.scope.finish() {
             let loader = match message {
                 Message::Gallery(Ok(opened)) => Some(opened.loader),
                 Message::Archive(Ok(Archive::Ready(loader))) | Message::Unlocked(Ok(loader)) => {
@@ -306,7 +307,6 @@ impl ReaderModel {
                 loader.close();
             }
         }
-        self.scope.cancel();
         self.watchers.abort_all();
         if let State::Reading(open) = &self.state {
             if let Some(progress) = open.loader.close() {

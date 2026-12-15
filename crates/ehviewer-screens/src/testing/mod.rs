@@ -37,7 +37,7 @@ pub(crate) use favorites::{Call as FavoriteCall, ScriptedFavorites, cloud_page};
 pub(crate) use filters::{Call as FilterCall, ScriptedFilters};
 pub(crate) use history::{Call as HistoryCall, ScriptedHistories};
 pub(crate) use libraries::ScriptedLibraries;
-pub(crate) use readers::{PASSWORD, ScriptedReaders, decoded, loader, locked, opened};
+pub(crate) use readers::{PASSWORD, Pages, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 

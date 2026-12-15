@@ -4,13 +4,19 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::GalleryDetailPage;
 use ehviewer_domain::settings::catalog;
 use ehviewer_net::gallery::detail;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::loader::ReadProgress;
 use ehviewer_screens::env::{Archive, Env, Readers};
 use ehviewer_screens::reader::{Choice, Flag, Setting};
+use ehviewer_spider::{Directory, ReadSeek};
+use ehviewer_storage::downloads::{Download, DownloadInfo};
+use ehviewer_storage::library::Gallery;
 use tokio::runtime::Runtime;
 use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
+use super::downloaded::{archive_in, copy_out, save_password, saved_passwords};
 use crate::services::testing::{Reply, Server, routes};
 use crate::services::{Desktop, Services};
 
@@ -221,6 +227,7 @@ fn a_page_is_copied_to_the_shared_temporary_directory() {
     let temp = tempfile::tempdir().unwrap();
     let viewers = super::Viewers {
         data: Arc::clone(&rig.services.data),
+        downloads: Arc::clone(&rig.services.downloads),
         loaders: rig.services.loaders.clone(),
         settings: rig.services.settings.clone(),
         effects: Arc::clone(&rig.services.effects),
@@ -254,4 +261,207 @@ fn a_page_is_copied_to_the_shared_temporary_directory() {
         None
     );
     loader.close();
+}
+fn row(gid: i64) -> DownloadInfo {
+    DownloadInfo {
+        gallery: Gallery {
+            gid,
+            token: "0123456789".to_owned(),
+            title: Some("gallery".to_owned()),
+            title_jpn: None,
+            thumb_key: None,
+            category: 2,
+            posted: None,
+            uploader: None,
+            rating: 4.5,
+            simple_tags: None,
+            pages: 12,
+            simple_language: None,
+            favorite_slot: -2,
+        },
+        dirname: Some(format!("{gid}-Title")),
+        artists: Vec::new(),
+        download: Download {
+            gid,
+            state: 3,
+            legacy: 0,
+            time: 1_700_000_000_000,
+            label: None,
+        },
+    }
+}
+
+#[test]
+fn a_downloaded_gallery_opens_through_the_archive_its_directory_holds() {
+    let rig = rig();
+    let readers = rig.readers();
+    let info = page().detail.gallery_info;
+    let gid = info.gallery_id;
+    rig.services.data.cache_detail(page());
+    rig.services.data.record_history(&info).unwrap();
+    rig.services
+        .downloads
+        .library()
+        .adopt_imported(Vec::new(), vec![row(gid)])
+        .unwrap();
+
+    // A listed download without an archive reads through the site.
+    let directory = rig.services.default_downloads.join(format!("{gid}-Title"));
+    std::fs::create_dir_all(&directory).unwrap();
+    let opened = rig
+        .runtime
+        .block_on(readers.open_gallery(gid, info.token.clone(), 0))
+        .expect("the gallery opens");
+    assert_ne!(opened.loader.size(), 3);
+    opened.loader.close();
+
+    let archive = directory.join(format!("{gid}.cbz"));
+    let mut writer = ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    for page in ["1.png", "2.png", "3.png"] {
+        writer.start_file(page, options).unwrap();
+        writer.write_all(b"pixels").unwrap();
+    }
+    writer.finish().unwrap();
+
+    let opened = rig
+        .runtime
+        .block_on(readers.open_gallery(gid, info.token.clone(), 2))
+        .expect("the archive opens");
+    assert_eq!(opened.loader.size(), 3);
+    assert_eq!(opened.loader.start_page(), 2);
+    assert_eq!(opened.gallery.gallery_id, gid);
+    let progress = opened.loader.close().expect("the archive reports progress");
+    assert_eq!((progress.gallery_id, progress.page), (gid, 2));
+
+    // A locked download cannot ask for a password.
+    let mut writer = ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    let options = options.with_aes_encryption(AesMode::Aes256, "secret");
+    writer.start_file("1.png", options).unwrap();
+    writer.write_all(b"pixels").unwrap();
+    writer.finish().unwrap();
+    assert!(
+        rig.runtime
+            .block_on(readers.open_gallery(gid, info.token, 0))
+            .is_err()
+    );
+}
+
+/// A directory that only streams one file.
+struct Streams;
+
+impl Directory for Streams {
+    fn names(&self) -> std::io::Result<Vec<String>> {
+        Ok(vec!["1.cbz".to_owned()])
+    }
+
+    fn exists(&self, name: &str) -> std::io::Result<bool> {
+        Ok(name == "1.cbz")
+    }
+
+    fn open(&self, _name: &str) -> std::io::Result<Box<dyn std::io::Read + Send>> {
+        Ok(Box::new(std::io::Cursor::new(b"archive".to_vec())))
+    }
+
+    fn open_seekable(&self, _name: &str) -> std::io::Result<Box<dyn ReadSeek>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    fn create(&self, _name: &str) -> std::io::Result<Box<dyn std::io::Write + Send>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    fn rename(&self, _from: &str, _to: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn delete(&self, _name: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_streaming_directory_is_copied_to_an_unnamed_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut copy = copy_out(&Streams, "1.cbz", Some(temp.path())).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut copy, &mut text).unwrap();
+    assert_eq!(text, "archive");
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
+    assert!(copy_out(&Streams, "1.cbz", None).is_err());
+    let blocked = temp.path().join("file");
+    std::fs::write(&blocked, b"").unwrap();
+    assert!(copy_out(&Streams, "1.cbz", Some(&blocked)).is_err());
+}
+
+#[test]
+fn the_archive_of_a_streaming_directory_is_copied_and_a_missing_one_is_none() {
+    let temp = tempfile::tempdir().unwrap();
+    let (mut file, name) = archive_in(&Streams, 1, Some(temp.path()))
+        .unwrap()
+        .expect("the archive is there");
+    assert_eq!(name, "1.cbz");
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+    assert_eq!(text, "archive");
+    assert!(
+        archive_in(&Streams, 2, Some(temp.path()))
+            .unwrap()
+            .is_none()
+    );
+    assert!(archive_in(&Streams, 1, None).is_err());
+}
+
+#[test]
+fn unreadable_settings_hold_and_save_no_passwords() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("settings.preferences_pb");
+    std::fs::write(&path, b"not preferences").unwrap();
+    let settings = SharedPreferences::new(path);
+    assert!(saved_passwords(&settings).is_empty());
+    save_password(&settings, "secret");
+    assert!(saved_passwords(&settings).is_empty());
+}
+
+#[test]
+fn an_accepted_password_is_saved_and_tried_first_on_the_next_open() {
+    let rig = rig();
+    let path = rig.archive("locked.cbz", Some("secret"));
+    let readers = rig.readers();
+    assert!(saved_passwords(&rig.services.settings).is_empty());
+    let Ok(Archive::Locked(prompt)) = rig.runtime.block_on(readers.open_archive(path.clone()))
+    else {
+        panic!("the archive asks for a password");
+    };
+    assert_eq!(
+        rig.runtime
+            .block_on(prompt.try_password("wrong".to_owned()))
+            .ok(),
+        Some(false)
+    );
+    assert!(saved_passwords(&rig.services.settings).is_empty());
+    assert_eq!(
+        rig.runtime
+            .block_on(prompt.try_password("secret".to_owned()))
+            .ok(),
+        Some(true)
+    );
+    assert_eq!(saved_passwords(&rig.services.settings), ["secret"]);
+
+    let Ok(Archive::Ready(loader)) = rig.runtime.block_on(readers.open_archive(path)) else {
+        panic!("the saved password opens the archive");
+    };
+    assert_eq!(loader.size(), 2);
+    loader.close();
+
+    save_password(&rig.services.settings, "secret");
+    save_password(&rig.services.settings, "other");
+    assert_eq!(saved_passwords(&rig.services.settings), ["secret", "other"]);
+    rig.services
+        .settings
+        .change(|preferences| {
+            preferences.set("archive_passwds".to_owned(), Value::Boolean(true));
+        })
+        .unwrap();
+    assert!(saved_passwords(&rig.services.settings).is_empty());
 }

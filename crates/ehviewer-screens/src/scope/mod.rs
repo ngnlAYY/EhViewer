@@ -121,6 +121,17 @@ impl<M: Send + 'static> Scope<M> {
         self.tasks.len()
     }
 
+    /// Aborts every task and takes the messages not yet read, superseded ones
+    /// too, so that what they own can be released.
+    pub fn finish(&mut self) -> Vec<M> {
+        self.tasks.abort_all();
+        let mut messages = Vec::new();
+        while let Ok(delivery) = self.receiver.try_recv() {
+            messages.push(delivery.message);
+        }
+        messages
+    }
+
     /// Aborts every task and drops the messages not yet read.
     pub fn cancel(&mut self) {
         self.tasks.abort_all();

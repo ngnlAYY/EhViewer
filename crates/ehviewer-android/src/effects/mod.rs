@@ -18,6 +18,7 @@ mod locale;
 mod native;
 mod network;
 mod pickers;
+mod provider;
 mod window;
 
 use std::fs::File;

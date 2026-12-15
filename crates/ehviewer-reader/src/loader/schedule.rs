@@ -73,6 +73,13 @@ impl PageLoader {
         Ok(())
     }
 
+    /// Sets whether the decoder crops a uniform border and decodes every page
+    /// again with the new option.
+    pub fn set_crop_border(&self, crop: bool) {
+        self.inner.decoder.set_crop_border(crop);
+        self.restart();
+    }
+
     /// Releases every cached image and resets every page.
     pub fn restart(&self) {
         let _schedule = self.inner.schedule.locked();

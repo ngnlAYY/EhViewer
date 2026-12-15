@@ -190,6 +190,41 @@ async fn a_file_that_is_not_an_archive_is_refused() {
     assert!(matches!(opened, Err(_) | Ok(Opening::PasswordRequired(_))));
 }
 
+#[tokio::test]
+async fn a_downloaded_archive_opens_as_its_gallery() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("7.cbz");
+    let mut writer = zip::ZipWriter::new(File::create(&path).unwrap());
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for page in ["10.png", "2.png", "1.png"] {
+        writer.start_file(page, options).unwrap();
+        std::io::Write::write_all(&mut writer, b"pixels").unwrap();
+    }
+    writer.finish().unwrap();
+    let opening = loaders(directory.path())
+        .downloaded(
+            File::open(&path).unwrap(),
+            "7.cbz".to_owned(),
+            &gallery().summary,
+            2,
+        )
+        .unwrap();
+    let Opening::Ready(opened) = opening else {
+        panic!("the archive has no password");
+    };
+    assert_eq!(opened.loader.title(), "gallery");
+    assert_eq!(opened.loader.start_page(), 2);
+    let names: Vec<_> = opened
+        .entries
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!(names, ["10.png", "2.png", "1.png"]);
+    let progress = opened.loader.close().unwrap();
+    assert_eq!((progress.gallery_id, progress.page), (7, 2));
+}
+
 /// A platform decoder that reads every file as one red pixel.
 #[derive(Debug)]
 struct RedPixel;

@@ -154,10 +154,15 @@ image is read through `Effects::open_for_read`.
 The reader screen reaches the page loaders, the stored reader settings, the
 copy of a page for a share and the reading progress through the `Readers` port
 of `ehviewer-screens`, which `Services` implements over `Data`, `Loaders`, the
-settings file and the effects. A gallery opens through the spider from its
-cached detail page at the stored page; an archive opens from a path or a
-content address. A reader that closes stores its page through
-`Data::put_read_page` on a background task.
+settings file and the effects. A gallery opens from its cached detail page at
+the stored page: through the archive its download directory holds when there
+is one, else through the spider; an archive opens from a path or a content
+address, with the passwords saved under `archive_passwds` tried first, and a
+password the archive accepts is saved there. The border-cropping switch
+reaches the decoder of the running loader. A reader that closes stores its page
+through `Data::put_read_page` on a background task. The Android adapter hands
+the shared copy of a page to other applications as a content address of the
+application's file provider.
 
 The gallery detail screen reaches the detail page and its cache, the history,
 the preview pages, tag votes and ratings, the download list, the archive export

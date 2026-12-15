@@ -15,7 +15,7 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - `event`: `Event`, the typed progress values, and `Mode`.
 - `error`: `Error` and `Fatal`.
 - `storage`: the `Directory` (also opening files for reading and seeking, as
-  `ReadSeek`), `BlobCache` and `Downloads` traits, the host
+  `ReadSeek`, and handing out the plain file of a host directory), `BlobCache` and `Downloads` traits, the host
   `HostDirectory`, `HostDownloads` and the bounded `DiskCache`.
 - `queen`: `Queen`, the page queue, workers and page states.
 - `registry`: `Registry`, one queen per gallery with read and download

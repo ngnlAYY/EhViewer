@@ -336,6 +336,33 @@ async fn restart_resets_every_page_and_releases_the_cache() {
     assert!(image.content().is_none());
 }
 
+#[derive(Debug, Default)]
+struct Switched(Mutex<Vec<bool>>);
+
+impl Decoder for Switched {
+    fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
+        Ok(content(10))
+    }
+
+    fn set_crop_border(&self, crop: bool) {
+        self.0.lock().unwrap().push(crop);
+    }
+}
+
+#[tokio::test]
+async fn the_crop_switch_reaches_the_decoder_and_decodes_every_page_again() {
+    let fake = Fake::new(3);
+    let decoder = Arc::new(Switched::default());
+    let loader = loader_with(&fake, decoder.clone(), 1000);
+    loader.request(0).unwrap();
+    until(&loader, 0, is_ready).await;
+    loader.set_crop_border(true);
+    assert_eq!(*decoder.0.lock().unwrap(), [true]);
+    assert!(is_wait(&loader.pages()[0].status()));
+    loader.request(0).unwrap();
+    until(&loader, 0, is_ready).await;
+}
+
 #[tokio::test]
 async fn requests_outside_the_pages_are_rejected() {
     let fake = Fake::new(3);

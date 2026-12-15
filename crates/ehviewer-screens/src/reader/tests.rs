@@ -13,7 +13,7 @@ use super::{
 };
 use crate::env::Failure;
 use crate::navigator::{Command, Context, EntryId, Model as _, Saved, Target};
-use crate::testing::{Host, PASSWORD, decoded, gallery, loader, locked, opened, settle};
+use crate::testing::{Host, PASSWORD, Pages, decoded, gallery, loader, locked, opened, settle};
 use crate::view::Changes;
 
 fn lock_pages<T: Clone>(items: &std::sync::Mutex<Vec<T>>) -> Vec<T> {
@@ -42,13 +42,23 @@ pub(super) async fn reading(
     count: usize,
     start: usize,
 ) -> (ReaderModel, PageLoader) {
-    let (loader, _pages) = loader(count, Some(5), start);
+    let (model, loader, _pages) = reading_pages(host, count, start).await;
+    (model, loader)
+}
+
+/// [`reading`] with what the pages were asked.
+async fn reading_pages(
+    host: &Arc<Host>,
+    count: usize,
+    start: usize,
+) -> (ReaderModel, PageLoader, Arc<Pages>) {
+    let (loader, pages) = loader(count, Some(5), start);
     let answer = host.readers.galleries.expect();
     let mut model = ReaderModel::new(&context(host), &target(-1), None);
     assert!(answer.send(opened(loader.clone(), gallery(5))).is_ok());
     settle().await;
     model.pump();
-    (model, loader)
+    (model, loader, pages)
 }
 
 pub(super) fn body(model: &ReaderModel) -> Reading {
@@ -311,7 +321,7 @@ async fn the_double_tap_follows_its_setting() {
 #[tokio::test(start_paused = true)]
 async fn settings_apply_their_effects_and_the_overlays_are_view_data() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 3, 0).await;
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
     let requests = host.effects.requests();
     assert!(requests.contains(&Request::HoldOrientation(Orientation::Default)));
     assert!(requests.contains(&Request::KeepScreenOn(true)));
@@ -354,6 +364,7 @@ async fn settings_apply_their_effects_and_the_overlays_are_view_data() {
 
     model.page_shown(2);
     model.set(Setting::Flag(Flag::CropBorders, true));
+    assert_eq!(*pages.cropped.lock().unwrap(), [true]);
     assert!(matches!(
         loader.pages()[2].status(),
         PageStatus::Wait | PageStatus::Loading { .. }
@@ -553,6 +564,30 @@ async fn an_archive_asks_for_its_password_until_it_is_right() {
     drop(model);
     assert!(pages.closed.load(std::sync::atomic::Ordering::SeqCst));
     assert!(lock_pages(&host.readers.progress).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn leaving_while_the_unlocked_archive_waits_to_show_closes_it() {
+    let host = Host::new();
+    let (loader, pages) = loader(3, None, 0);
+    let answer = host.readers.archives.expect();
+    let mut model = ReaderModel::new(
+        &context(&host),
+        &Target::ReaderArchive {
+            source: "locked.cbz".to_owned(),
+        },
+        None,
+    );
+    assert!(answer.send(Ok(locked(loader))).is_ok());
+    settle().await;
+    model.pump();
+    model.password_entered(PASSWORD);
+    settle().await;
+    model.pump();
+    settle().await;
+    // The opened archive is in the scope's channel, not shown yet.
+    model.close();
+    assert!(pages.closed.load(std::sync::atomic::Ordering::SeqCst));
 }
 
 #[tokio::test(start_paused = true)]

@@ -11,6 +11,7 @@
 //!   `Downloads` and the download manager's `Location`.
 //! - `images` is the reader's platform decoder for HEIC, HEIF and AVIF.
 //! - `location` chooses and checks the download location.
+//! - `provider` names the addresses of the application's file provider.
 //! - `records` keeps the download records in the database.
 //! - `runtime` reaches the JVM and the application `Context`.
 //! - `environment` reads the application's directories and the device's facts.
@@ -46,6 +47,7 @@ mod ime;
 #[cfg(target_os = "android")]
 pub mod install;
 pub mod location;
+pub mod provider;
 pub mod records;
 #[cfg(target_os = "android")]
 pub mod runtime;

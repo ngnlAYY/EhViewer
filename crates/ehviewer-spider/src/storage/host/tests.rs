@@ -41,6 +41,59 @@ fn a_seekable_file_repositions_and_a_missing_one_does_not_open() {
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }
 
+/// A directory that only streams its files.
+struct Streams;
+
+impl Directory for Streams {
+    fn names(&self) -> std::io::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn exists(&self, _name: &str) -> std::io::Result<bool> {
+        Ok(false)
+    }
+
+    fn open(&self, _name: &str) -> std::io::Result<Box<dyn Read + Send>> {
+        Err(std::io::ErrorKind::NotFound.into())
+    }
+
+    fn open_seekable(&self, _name: &str) -> std::io::Result<Box<dyn crate::storage::ReadSeek>> {
+        Err(std::io::ErrorKind::NotFound.into())
+    }
+
+    fn create(&self, _name: &str) -> std::io::Result<Box<dyn Write + Send>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    fn rename(&self, _from: &str, _to: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn delete(&self, _name: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_plain_directory_hands_out_the_file_and_a_streaming_one_does_not() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = HostDirectory::new(temp.path());
+    directory.write_file("a.txt", b"hello").unwrap();
+    let mut text = String::new();
+    directory
+        .open_file("a.txt")
+        .unwrap()
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    assert_eq!(text, "hello");
+    assert_eq!(
+        directory.open_file("missing").err().unwrap().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    assert!(Streams.open_file("a.txt").unwrap().is_none());
+}
+
 #[test]
 fn listing_skips_subdirectories_and_missing_files_do_not_open() {
     let temp = tempfile::tempdir().unwrap();

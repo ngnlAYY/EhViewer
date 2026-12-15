@@ -47,6 +47,42 @@ pub fn suitable_title(summary: &GalleryItemSummary, prefer_japanese: bool) -> St
     first.or(second).unwrap_or_default().to_owned()
 }
 
+/// A read reference of a queen that is given back when the guard drops armed.
+struct Held {
+    registry: Arc<Registry>,
+    queen: Arc<Queen>,
+    handle: Handle,
+    armed: bool,
+}
+
+impl Held {
+    fn new(registry: Arc<Registry>, queen: Arc<Queen>) -> Self {
+        Self {
+            registry,
+            queen,
+            handle: Handle::current(),
+            armed: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let (registry, queen) = (Arc::clone(&self.registry), Arc::clone(&self.queen));
+        drop(self.handle.spawn(async move {
+            // A reference that is not held has nothing to give back.
+            let _released = registry.release(&queen, Mode::Read, false).await;
+        }));
+    }
+}
+
 /// The page source of a gallery.
 pub struct EhPageLoader {
     registry: Arc<Registry>,
@@ -79,12 +115,15 @@ impl EhPageLoader {
             handle: Handle::current(),
             pump: Mutex::new(None),
         };
+        // A caller that stops waiting drops this future; the guard gives the
+        // reference back then, since no loader will close.
+        let mut held = Held::new(Arc::clone(&registry), Arc::clone(&queen));
         let opened = match queen.await_ready().await {
             Ok(_) => PageLoader::new(source, config).map_err(OpenError::from),
             Err(error) => Err(OpenError::from(error)),
         };
+        held.disarm();
         if opened.is_err() {
-            // The reference is released here, since no loader will close.
             registry.release(&queen, Mode::Read, false).await?;
         }
         opened

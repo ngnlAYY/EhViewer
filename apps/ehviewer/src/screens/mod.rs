@@ -91,6 +91,7 @@ impl Env for Services {
     fn readers(&self) -> Arc<dyn Readers> {
         Arc::new(readers::Viewers {
             data: Arc::clone(&self.data),
+            downloads: Arc::clone(&self.downloads),
             loaders: self.loaders.clone(),
             settings: self.settings.clone(),
             effects: Arc::clone(&self.effects),

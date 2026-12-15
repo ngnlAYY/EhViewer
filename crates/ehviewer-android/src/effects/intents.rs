@@ -6,7 +6,7 @@ use ehviewer_effects::share::SendIntent;
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::{Android, string_resource};
+use super::{Android, provider, string_resource};
 use crate::runtime::Error;
 use crate::saf::parse;
 
@@ -24,7 +24,7 @@ pub(super) fn share(android: &Android, send: &SendIntent) -> Result<(), EffectEr
             &[JValue::Object(&action)],
         )?;
         let image = match &send.image {
-            Some(image) => Some(parse(env, image.as_str())?),
+            Some(image) => Some(provider::readable(android, env, activity, image.as_str())?),
             None => None,
         };
         if let Some(image) = &image {

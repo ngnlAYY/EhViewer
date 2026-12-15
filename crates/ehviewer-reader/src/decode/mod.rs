@@ -21,6 +21,7 @@ mod wbmp;
 
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ehviewer_image::gif::{is_gif, rewrite_short_frame_delays};
 pub use error::Error;
@@ -105,14 +106,31 @@ pub trait Decoder: fmt::Debug + Send + Sync {
     /// # Errors
     /// [`Error`] when the bytes are not a supported image or exceed the limits.
     fn decode(&self, source: Vec<u8>) -> Result<Content, Error>;
+
+    /// Sets whether the next decodes crop a uniform border. A decoder
+    /// without the option ignores it.
+    fn set_crop_border(&self, _crop: bool) {}
 }
 
-/// The decoder of the application: [`decode_with`] with fixed options and the
-/// platform decoder of the host, if it has one.
-#[derive(Clone, Debug)]
+/// The decoder of the application: [`decode_with`] with its options and the
+/// platform decoder of the host, if it has one. The border crop can change
+/// while pages decode ([`Decoder::set_crop_border`]); every other option is
+/// fixed.
+#[derive(Debug)]
 pub struct StandardDecoder {
     options: DecodeOptions,
+    crop_border: AtomicBool,
     platform: Option<Arc<dyn PlatformDecoder>>,
+}
+
+impl Clone for StandardDecoder {
+    fn clone(&self) -> Self {
+        Self {
+            options: self.options,
+            crop_border: AtomicBool::new(self.crop_border.load(Ordering::Acquire)),
+            platform: self.platform.clone(),
+        }
+    }
 }
 
 impl StandardDecoder {
@@ -121,6 +139,7 @@ impl StandardDecoder {
     pub const fn new(options: DecodeOptions) -> Self {
         Self {
             options,
+            crop_border: AtomicBool::new(options.crop_border),
             platform: None,
         }
     }
@@ -136,7 +155,15 @@ impl StandardDecoder {
 
 impl Decoder for StandardDecoder {
     fn decode(&self, source: Vec<u8>) -> Result<Content, Error> {
-        decode_with(source, &self.options, self.platform.as_deref())
+        let options = DecodeOptions {
+            crop_border: self.crop_border.load(Ordering::Acquire),
+            ..self.options
+        };
+        decode_with(source, &options, self.platform.as_deref())
+    }
+
+    fn set_crop_border(&self, crop: bool) {
+        self.crop_border.store(crop, Ordering::Release);
     }
 }
 

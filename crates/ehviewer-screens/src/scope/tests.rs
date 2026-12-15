@@ -68,6 +68,23 @@ async fn cancelling_aborts_the_work_and_drops_unread_results() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn finishing_aborts_the_work_and_hands_over_every_unread_result() {
+    let mut scope = scope();
+    let slot = Slot::default();
+    let (_keep, gate) = oneshot::channel::<()>();
+    scope.spawn(&Slot::default(), async move {
+        let _ = gate.await;
+        1
+    });
+    scope.spawn(&slot, async { 2 });
+    scope.spawn(&slot, async { 3 });
+    tokio::task::yield_now().await;
+    assert_eq!(scope.finish(), [2, 3]);
+    assert!(scope.finish().is_empty());
+    assert_eq!(scope.try_next(), None);
+}
+
+#[tokio::test(start_paused = true)]
 async fn dropping_the_scope_drops_the_work() {
     let (keep, gate) = oneshot::channel::<()>();
     let mut scope = scope();

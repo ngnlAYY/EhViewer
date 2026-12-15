@@ -14,7 +14,7 @@ use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
-use ehviewer_spider::{Gallery, Registry, Services, Timing};
+use ehviewer_spider::{Gallery, Mode, Registry, Services, Timing};
 use tempfile::TempDir;
 
 use crate::fixtures::{bytes, options};
@@ -340,6 +340,46 @@ async fn a_gallery_without_pages_does_not_open_and_releases_its_reference() {
     .unwrap();
     assert!(matches!(error, OpenError::Spider(_)), "{error}");
     assert_eq!(error.to_string(), "the gallery has no usable page count");
+}
+
+#[tokio::test]
+async fn a_dropped_open_gives_its_reference_back() {
+    let rig = rig(|_| Reply::ok("").after(Duration::from_mins(1)), 3).await;
+    let opening = tokio::spawn(EhPageLoader::open(
+        Arc::clone(&rig.registry),
+        Gallery {
+            summary: summary(5),
+            tag_groups: None,
+        },
+        false,
+        loader_config(2),
+    ));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    opening.abort();
+    assert!(
+        opening
+            .await
+            .err()
+            .is_some_and(|error| error.is_cancelled())
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // Nothing else holds the gallery, so a new reference is the last one.
+    let queen = rig
+        .registry
+        .obtain(
+            Gallery {
+                summary: summary(5),
+                tag_groups: None,
+            },
+            Mode::Read,
+        )
+        .unwrap();
+    assert!(
+        rig.registry
+            .release(&queen, Mode::Read, false)
+            .await
+            .unwrap()
+    );
 }
 
 #[test]

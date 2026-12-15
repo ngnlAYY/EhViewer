@@ -185,6 +185,31 @@ fn a_uniform_border_is_cropped_and_cropped_images_need_the_hardware_crop() {
 }
 
 #[test]
+fn the_standard_decoder_follows_the_crop_switch() {
+    let decoder = StandardDecoder::new(options());
+    let plain = decoder.decode(bytes("bordered.png")).unwrap();
+    assert_ne!((plain.width, plain.height), (36, 26));
+    decoder.set_crop_border(true);
+    let cropped = decoder.decode(bytes("bordered.png")).unwrap();
+    assert_eq!((cropped.width, cropped.height), (36, 26));
+    let copy = decoder.clone();
+    assert_eq!(copy.decode(bytes("bordered.png")).unwrap().width, 36);
+    decoder.set_crop_border(false);
+    assert_eq!(
+        decoder.decode(bytes("bordered.png")).unwrap().width,
+        plain.width
+    );
+    assert_eq!(copy.decode(bytes("bordered.png")).unwrap().width, 36);
+}
+
+#[test]
+fn a_decoder_without_the_crop_option_ignores_the_switch() {
+    let decoder = crate::fixtures::Scripted::new(4, Vec::new());
+    decoder.set_crop_border(true);
+    assert!(decoder.decode(Vec::new()).is_ok());
+}
+
+#[test]
 fn declared_sizes_over_the_limits_fail_before_any_buffer_exists() {
     let error = decode(bytes("huge-dimensions.png"), &options()).unwrap_err();
     assert!(

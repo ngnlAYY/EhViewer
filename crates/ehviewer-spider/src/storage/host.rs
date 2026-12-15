@@ -61,6 +61,10 @@ impl Directory for HostDirectory {
         Ok(Box::new(File::open(self.file(name)?)?))
     }
 
+    fn open_file(&self, name: &str) -> io::Result<Option<File>> {
+        Ok(Some(File::open(self.file(name)?)?))
+    }
+
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {
         Ok(Box::new(File::create(self.file(name)?)?))
     }

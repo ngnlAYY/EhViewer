@@ -6,9 +6,8 @@ use ehviewer_effects::request::Uri;
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::{Android, failure};
+use super::{Android, failure, provider};
 use crate::runtime::Error;
-use crate::saf::parse;
 
 /// `ClipboardManager.setPrimaryClip` of a plain text; a sensitive text carries
 /// the sensitive extra where the platform has it.
@@ -53,7 +52,7 @@ pub(super) fn copy_image(android: &Android, image: &Uri) -> Result<(), EffectErr
                 )?
                 .l()?;
             let label = env.new_string("ehviewer")?;
-            let uri = parse(env, image.as_str())?;
+            let uri = provider::readable(android, env, context, image.as_str())?;
             let clip = env
                 .call_static_method(
                     jni_str!("android/content/ClipData"),

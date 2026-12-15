@@ -191,8 +191,9 @@ no product or business rule lives here.
   fingerprint of a picked image is the SHA-1 of the file `Effects::open_for_read`
   opens), the `Details` of the detail and progress screens and the `Comments`
   of the comments screen and the `Readers` of the reader screen (the loaders over
-  `Loaders`, the stored reader settings, a copy of a page in the shared
-  temporary directory and the reading progress through `Data::put_read_page`),
+  `Loaders`, the archive a download holds, the saved archive passwords, the
+  stored reader settings, a copy of a page in the shared temporary directory
+  and the reading progress through `Data::put_read_page`),
   all over `Data`, the engine, the download manager, the
   spider registry and the thumbnail loader; a failed export's document goes
   through `Effects::delete_document`) and the `Downloads` of the downloads

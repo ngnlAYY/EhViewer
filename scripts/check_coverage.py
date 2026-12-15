@@ -40,6 +40,7 @@ EXEMPT = {
     "crates/ehviewer-android/src/effects/mod.rs": "the Effects implementation over JNI, device only",
     "crates/ehviewer-android/src/effects/native.rs": "native methods of the EffectResult and AuthenticationResult classes, device only",
     "crates/ehviewer-android/src/effects/network.rs": "ConnectivityManager call, device only",
+    "crates/ehviewer-android/src/effects/provider.rs": "FileProvider.getUriForFile calls, device only",
     "crates/ehviewer-android/src/effects/pickers.rs": "activity result registry and permission calls, device only",
     "crates/ehviewer-android/src/effects/window.rs": "window flag, orientation, brightness and insets controller calls, device only",
     "crates/ehviewer-android/src/entry/native.rs": "native methods of the BootstrapActivity and ShortcutsActivity classes, device only",

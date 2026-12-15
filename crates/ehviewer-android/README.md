@@ -135,6 +135,11 @@ Android platform adapters. The modules that call the platform are
   `downloads` builds the `Downloads` of a `Location`; `download_location` builds
   its download manager `Location`.
 
+- `provider`: the authority of the application's file provider
+  (`<application id>.fileprovider`) and the file a `file:` address names. The
+  effects hand a `file:` image (the shared copy of a page) to the chooser and
+  the clipboard as the content address `FileProvider.getUriForFile` gives over
+  that provider; any other address is passed as it is.
 - `install`: the platform calls of the package install, Android only.
   `Installer` answers `canRequestPackageInstalls`, starts the installer
   (`FileProvider.getUriForFile` over the `<application id>.fileprovider`

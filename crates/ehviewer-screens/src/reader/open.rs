@@ -203,7 +203,7 @@ impl ReaderModel {
                 self.apply_window();
             }
             Setting::Flag(Flag::Fullscreen, _) => self.apply_bars(),
-            Setting::Flag(Flag::CropBorders, _) => self.restart(),
+            Setting::Flag(Flag::CropBorders, crop) => self.crop_borders(crop),
             Setting::Choice(Choice::PagerNav | Choice::WebtoonNav, _) => {
                 if let Some(open) = self.reading_mut() {
                     open.overlay = true;
@@ -226,12 +226,13 @@ impl ReaderModel {
         self.settings.apply(setting);
     }
 
-    /// Decodes every page again.
-    fn restart(&mut self) {
+    /// The decoder crops (or stops cropping) the borders of the pages from
+    /// now on and every page decodes again.
+    fn crop_borders(&mut self, crop: bool) {
         let Some(open) = self.reading_ref() else {
             return;
         };
-        open.loader.restart();
+        open.loader.set_crop_border(crop);
         let shown = open.shown;
         self.page_shown(shown);
     }

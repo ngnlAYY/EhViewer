@@ -20,12 +20,14 @@ use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};
 use crate::reader::{ReaderSettings, Setting};
 
 /// What the pages of a test loader were asked.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Pages {
     /// The pages fetched, with the force and original flags.
     pub fetched: Mutex<Vec<(usize, bool, bool)>>,
     /// Whether the loader was closed.
     pub closed: AtomicBool,
+    /// The border-cropping switches the decoder was given.
+    pub cropped: Mutex<Vec<bool>>,
 }
 
 struct Source {
@@ -66,9 +68,13 @@ impl PageSource for Source {
 }
 
 #[derive(Debug)]
-struct Pixel;
+struct Pixel(Arc<Pages>);
 
 impl Decoder for Pixel {
+    fn set_crop_border(&self, crop: bool) {
+        lock(&self.0.cropped).push(crop);
+    }
+
     fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
         Ok(Content {
             width: 1,
@@ -92,7 +98,10 @@ pub(crate) fn loader(
     start: usize,
 ) -> (PageLoader, Arc<Pages>) {
     let pages = Arc::new(Pages::default());
-    let mut config = Config::new(MemoryPolicy::plan(1 << 28, 0), Arc::new(Pixel));
+    let mut config = Config::new(
+        MemoryPolicy::plan(1 << 28, 0),
+        Arc::new(Pixel(Arc::clone(&pages))),
+    );
     config.gallery_id = gallery_id;
     config.start_page = start;
     config.prefetch_pages = 1;

@@ -8,6 +8,7 @@
 mod disk_cache;
 mod host;
 
+use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::sync::Arc;
 
@@ -48,6 +49,16 @@ pub trait Directory: Send + Sync {
     /// [`io::ErrorKind::NotFound`] when there is no such file, or any other
     /// failure to open.
     fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>>;
+
+    /// The file itself, when the directory is made of plain files; `None`
+    /// when only a stream of it can be opened.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::NotFound`] when there is no such file, or any other
+    /// failure to open.
+    fn open_file(&self, _name: &str) -> io::Result<Option<File>> {
+        Ok(None)
+    }
 
     /// Creates a file, or truncates an existing one, for writing.
     ///
