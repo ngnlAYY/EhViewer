@@ -44,6 +44,8 @@ impl Identity for JarIdentity {
     fn remove_all_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(async { self.0.clear() })
     }
+
+    fn flush(&self) {}
 }
 
 /// The platform of the desktop binary.

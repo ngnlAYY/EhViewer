@@ -2,7 +2,8 @@
 //!
 //! No credentials, HTTP, cookies, persistence, or session lifecycle live here. Hosts own field
 //! buffers and use their exact `is_empty()` results at submission (never trim). Execute returned
-//! effects in order, using the existing session controller for both requests. [`JobId`] correlates
+//! effects in order, running both requests (the password sign-in and guest mode) through the
+//! session controller of `ehviewer-data`. [`JobId`] correlates
 //! UI callbacks only; it is not a session attempt or authority to commit authentication.
 //!
 //! Intentional behaviour: accepted sign-in and cancellation leave the spinner visible;

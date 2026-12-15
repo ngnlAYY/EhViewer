@@ -13,6 +13,7 @@ use ehviewer_android::images::android_images;
 use ehviewer_android::location::{Location, Permissions, Tree};
 use ehviewer_android::runtime::{self, Runtime};
 use ehviewer_android::saf::{self, TreePermissions};
+use ehviewer_android::webview::{AndroidSurface, JarCookies};
 use ehviewer_data::clock::Zone;
 use ehviewer_data::dawn::Schedule;
 use ehviewer_download::{Manager, Service};
@@ -20,6 +21,7 @@ use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
 use ehviewer_http::CookieJar;
 use ehviewer_reader::decode::{Device, PlatformDecoder};
+use ehviewer_screens::env::{Settings, Sink as PageSink, WebPage, WebPages};
 use ehviewer_storage::writer::{JournalMode, Platform};
 use tokio::runtime::Handle;
 
@@ -36,6 +38,33 @@ impl Identity for WebViewIdentity {
 
     fn remove_all_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(self.0.remove_all_cookies())
+    }
+
+    fn flush(&self) {
+        self.0.flush();
+    }
+}
+
+/// The `WebView` of the sign-in page on the activity.
+struct SignInPages {
+    runtime: &'static Runtime,
+    jar: Arc<WebViewJar>,
+    web_view_version: String,
+}
+
+impl WebPages for SignInPages {
+    fn open(&self, events: PageSink) -> Option<WebPage> {
+        match AndroidSurface::new(self.runtime, events) {
+            Ok(surface) => Some(WebPage {
+                surface: Box::new(surface),
+                cookies: Box::new(JarCookies(Arc::clone(&self.jar))),
+                settings: Settings::new(&self.web_view_version),
+            }),
+            Err(error) => {
+                log::error!("sign-in page: {error}");
+                None
+            }
+        }
     }
 }
 
@@ -136,6 +165,14 @@ impl Host for Android {
 
     fn zone(&self) -> Arc<dyn Zone> {
         Arc::new(DeviceZone(self.runtime))
+    }
+
+    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
+        Some(Arc::new(SignInPages {
+            runtime: self.runtime,
+            jar: Arc::clone(&self.jar),
+            web_view_version: self.environment.chrome_version.clone(),
+        }))
     }
 
     fn platform_decoder(&self) -> Option<Arc<dyn PlatformDecoder>> {

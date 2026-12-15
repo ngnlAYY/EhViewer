@@ -1,0 +1,28 @@
+//! The factory of the screen models.
+
+use crate::navigator::{Blank, Context, Factory, Model, Saved, Target};
+use crate::sign_in::SignInModel;
+use crate::web_view_sign_in::WebViewSignInModel;
+
+/// Builds the model of each destination that has one; the others get a
+/// [`Blank`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Screens;
+
+impl Factory for Screens {
+    fn create(
+        &self,
+        context: Context,
+        destination: &Target,
+        saved: Option<&Saved>,
+    ) -> Box<dyn Model> {
+        match destination {
+            Target::SignIn => Box::new(SignInModel::new(&context, saved)),
+            Target::WebViewSignIn => Box::new(WebViewSignInModel::new(&context)),
+            _ => Box::new(Blank),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

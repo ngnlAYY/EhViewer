@@ -45,8 +45,10 @@ no product or business rule lives here.
     `Host::attach_downloads`; the loaders, with `Host::platform_decoder`; the
     thumbnail cache and its loader; the tag database.
   - Then `background` runs on the runtime, and `start` does not wait for it.
-    First the session restore (`session`: cookies, `has_signed_in`,
-    `need_sign_in`, the gallery site, the display name and avatar). Then, at
+    First the session restore (`session`: the `SessionController` of
+    `ehviewer-data` over the settings file and the `Identity` cookies:
+    `has_signed_in`, `need_sign_in`, the gallery site, the display name and
+    avatar). Then, at
     the same time: the tag dictionary refresh (`tags`), the download
     preparation (the filter-mode default when labels exist, then
     `Library::read_metadata_from_local`, then `Services::initialized` is
@@ -75,7 +77,8 @@ no product or business rule lives here.
   - `Host` is the platform port: its `Environment` (directories, external
     files and cache directories, package, build fields, Chrome version,
     database platform, display, memory, host routes), the cookie store, the
-    `Identity` of the signed-in session, the time zone, the download location
+    `Identity` of the signed-in session (its cookies, their removal and their
+    flush), the time zone, the download location
     of a `Target`, an optional platform image decoder and the attachment of
     the download service. `Desktop` keeps the files under the per-user data
     directory (`$XDG_DATA_HOME` or `$HOME/.local/share`, then the application
@@ -98,6 +101,15 @@ no product or business rule lives here.
     `Services::request_news(enabled, time_of_day)` is the call the settings
     screen makes when either setting changes: it validates the time (`Error::Setting`
     outside one day), stores both settings and reschedules or cancels the job.
+  - `changes`: the settings the screens change with effects beyond the file.
+    `Services::set_gallery_site(site)` stores the site and, when the account is
+    signed in and the site changed, reads the new site's settings page, which
+    stores the favorite category names (a failed read is logged, not an error);
+    `set_save_crash_log` applies the crash-log switch at once.
+  - `session`: `Store` keeps the session in the settings file and the `Identity`
+    cookies for the `SessionController` of `ehviewer-data`
+    (`Services::session`); `Host::web_pages` supplies the `WebView` of the
+    sign-in page where the platform has one (the activity's on Android).
   - `effects`: `Host::effects(sink)` supplies the platform effects of
     `ehviewer-effects` (the Android implementation of `ehviewer-android`, the
     desktop clipboard and URL opener, or `Unsupported` for a host that has
@@ -151,9 +163,13 @@ no product or business rule lives here.
   activity), runs `Data::check_dawn` on them with the `WebView` session and
   posts the notice through `ehviewer_android::daily`. The result is a success
   or a retry request.
-- `screens`: `Services` as the `Env` of `ehviewer-screens`, and
-  `start_navigator`, which takes the platform's events (once per process) and
-  starts the `Navigator` over the services.
+- `screens`: `Services` as the `Env` of `ehviewer-screens`: the runtime, the
+  effects, the `Account` of the sign-in screens (the password sign-in and the
+  sign-in through the site's page run `SessionController::begin_sign_in`, the
+  site's sign-in request where there is one and `post_login`; the "Desktop
+  site" switch is a write of the stored setting) and the host's `WebView`
+  pages. `start_navigator` takes the platform's events (once per process) and
+  starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 
 This is the only package that depends on eframe, winit's `GameActivity` backend,

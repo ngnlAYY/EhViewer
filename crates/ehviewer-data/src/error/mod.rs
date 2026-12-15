@@ -22,6 +22,10 @@ pub enum Error {
     InvalidInput,
     /// A stored comment filter is not a valid regular expression.
     Pattern,
+    /// The account has no identity cookies where the session change needs them.
+    NeedLogin,
+    /// The runtime ended before a session change finished.
+    Interrupted,
 }
 
 impl From<ehviewer_engine::Error> for Error {
@@ -54,6 +58,8 @@ impl fmt::Display for Error {
             }
             Self::InvalidInput => f.write_str("invalid input"),
             Self::Pattern => f.write_str("a comment filter is not a valid regular expression"),
+            Self::NeedLogin => f.write_str("sign-in required"),
+            Self::Interrupted => f.write_str("the session change was interrupted"),
         }
     }
 }

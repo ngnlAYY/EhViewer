@@ -1,9 +1,34 @@
 //! The host's side of the screens.
 
+mod account;
+
 use std::sync::Arc;
 
 use ehviewer_effects::port::Effects;
 use tokio::runtime::Handle;
+
+pub use account::{Account, Failure, Handoff, Work};
+pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
+
+/// Receives the sign-in page's events, on the thread that reports them.
+pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
+
+/// One `WebView` of the sign-in page with the cookie store it reads.
+pub struct WebPage {
+    /// Where the page is shown.
+    pub surface: Box<dyn Surface + Send>,
+    /// The cookie store the sign-in reads.
+    pub cookies: Box<dyn Cookies + Send>,
+    /// How the page is configured.
+    pub settings: Settings,
+}
+
+/// Where the platform opens the sign-in page.
+pub trait WebPages: Send + Sync {
+    /// A page whose events go to `events`, or `None` when the platform has
+    /// no `WebView`.
+    fn open(&self, events: Sink) -> Option<WebPage>;
+}
 
 /// What the screen models need from the host. The host implements it over
 /// its services; tests implement it over fakes.
@@ -13,6 +38,12 @@ pub trait Env: Send + Sync {
 
     /// The platform effects the screens request.
     fn effects(&self) -> Arc<dyn Effects>;
+
+    /// The session operations of the sign-in screens.
+    fn account(&self) -> Arc<dyn Account>;
+
+    /// The platform's `WebView` of the sign-in page, when it has one.
+    fn web_pages(&self) -> Option<Arc<dyn WebPages>>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -22,6 +53,14 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn effects(&self) -> Arc<dyn Effects> {
         (**self).effects()
+    }
+
+    fn account(&self) -> Arc<dyn Account> {
+        (**self).account()
+    }
+
+    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
+        (**self).web_pages()
     }
 }
 

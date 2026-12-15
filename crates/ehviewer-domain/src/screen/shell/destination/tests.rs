@@ -47,6 +47,10 @@ fn the_launch_page_indexes_the_drawer_items() {
 #[test]
 fn destinations_report_their_screens() {
     assert_eq!(Destination::<()>::SignIn.screen(), Screen::SignIn);
+    assert_eq!(
+        Destination::<()>::WebViewSignIn.screen(),
+        Screen::WebViewSignIn
+    );
     assert_eq!(Destination::GalleryList(()).screen(), Screen::GalleryList);
     assert_eq!(
         Destination::<()>::GalleryDetail {

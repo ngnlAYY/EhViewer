@@ -31,6 +31,14 @@ impl Env for Fake {
     fn effects(&self) -> Arc<dyn Effects> {
         self.effects.clone()
     }
+
+    fn account(&self) -> Arc<dyn crate::env::Account> {
+        Arc::new(crate::testing::Scripted::default())
+    }
+
+    fn web_pages(&self) -> Option<Arc<dyn crate::env::WebPages>> {
+        None
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.
@@ -566,4 +574,17 @@ async fn the_blank_factory_builds_screens_without_state() {
     let mut blank = super::Blank;
     blank.answered(0, Answer::Done);
     assert!(blank.pump().is_empty());
+}
+
+#[tokio::test]
+async fn a_typed_model_is_reachable_by_its_entry() {
+    let mut rig = rig();
+    let id = rig.navigator.view().stack[0].id;
+    assert!(rig.navigator.model::<Probe>(id).is_some());
+    assert!(rig.navigator.model_mut::<Probe>(id).is_some());
+    assert!(rig.navigator.model::<super::Blank>(id).is_none());
+    assert!(rig.navigator.model_mut::<super::Blank>(id).is_none());
+    let gone = EntryId::new(99);
+    assert!(rig.navigator.model::<Probe>(gone).is_none());
+    assert!(rig.navigator.model_mut::<Probe>(gone).is_none());
 }

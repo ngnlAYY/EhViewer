@@ -45,6 +45,7 @@ fn the_services_are_the_environment_of_the_screens() {
         &Env::effects(services.as_ref()),
         &services.effects
     ));
+    assert!(Env::web_pages(services.as_ref()).is_none());
 }
 
 #[test]

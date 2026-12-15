@@ -12,6 +12,7 @@ use ehviewer_storage::library::Gallery;
 
 use super::testing::{Reply, Server, closed_origin, routes};
 use super::{DailyScheduler, Desktop, Error, Host, Layout, Services};
+use ehviewer_net::gallery::GallerySite;
 use ehviewer_updater::Endpoint;
 
 /// The desktop platform whose hosts are served by `origin`.
@@ -807,5 +808,203 @@ fn a_host_without_effects_refuses_every_request() {
     assert_eq!(
         releases.effects(sink).perform(Request::PickImage),
         Err(EffectError::Unsupported)
+    );
+}
+
+/// A desktop platform with a `WebView` for the sign-in page.
+struct Paged {
+    desktop: Desktop,
+}
+
+struct Pages;
+
+impl ehviewer_screens::env::WebPages for Pages {
+    fn open(&self, _events: ehviewer_screens::env::Sink) -> Option<ehviewer_screens::env::WebPage> {
+        None
+    }
+}
+
+impl Host for Paged {
+    fn environment(&self) -> &super::Environment {
+        self.desktop.environment()
+    }
+
+    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
+        self.desktop.cookies()
+    }
+
+    fn identity(&self) -> Arc<dyn super::Identity> {
+        self.desktop.identity()
+    }
+
+    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
+        self.desktop.zone()
+    }
+
+    fn download_location(
+        &self,
+        target: &super::Target,
+    ) -> std::io::Result<Arc<dyn ehviewer_download::Location>> {
+        self.desktop.download_location(target)
+    }
+
+    fn web_pages(&self) -> Option<Arc<dyn ehviewer_screens::env::WebPages>> {
+        Some(Arc::new(Pages))
+    }
+}
+
+#[test]
+fn the_host_supplies_the_sign_in_page() {
+    let root = tempfile::tempdir().unwrap();
+    let plain = start(root.path()).unwrap();
+    assert!(plain.web_pages.is_none());
+
+    let other = tempfile::tempdir().unwrap();
+    let services = Services::start(&Paged {
+        desktop: desktop(other.path(), &closed_origin()),
+    })
+    .unwrap();
+    assert!(services.web_pages.is_some());
+}
+
+const USER_CONFIG: &str =
+    include_str!("../../../../crates/ehviewer-net/test_data/user_config.html");
+
+/// Services signed in over a server that serves the settings page.
+fn signed_in(origin: &str, root: &Path) -> Services {
+    let services = Services::start(&desktop(root, origin)).unwrap();
+    services.wait_for_background();
+    services
+        .settings
+        .change(|preferences| preferences.set("has_signed_in".to_owned(), Value::Boolean(true)))
+        .unwrap();
+    services
+}
+
+/// How many times the settings page was read, not counting the startup tasks.
+fn settings_requests(server: &Server) -> usize {
+    server
+        .targets()
+        .iter()
+        .filter(|target| *target == "/uconfig.php")
+        .count()
+}
+
+fn settings_server(runtime: &tokio::runtime::Runtime, page: &'static str) -> Server {
+    runtime.block_on(Server::start(move |target| {
+        if target == "/uconfig.php" {
+            Reply::ok(page)
+        } else {
+            Reply::status(404, "")
+        }
+    }))
+}
+
+#[test]
+fn a_site_change_while_signed_in_reads_the_settings_page_of_the_new_site() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = settings_server(&runtime, USER_CONFIG);
+    let root = tempfile::tempdir().unwrap();
+    let services = signed_in(&server.origin(), root.path());
+
+    let changed = services
+        .handle()
+        .block_on(services.set_gallery_site(GallerySite::ExHentai));
+
+    assert!(changed.is_ok());
+    assert_eq!(settings_requests(&server), 1);
+    assert_eq!(
+        services.settings.read().unwrap().get("gallery_site_2"),
+        Some(&Value::Integer(1))
+    );
+}
+
+#[test]
+fn a_site_change_without_an_account_or_without_a_change_makes_no_request() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = settings_server(&runtime, USER_CONFIG);
+    let root = tempfile::tempdir().unwrap();
+    let services = Services::start(&desktop(root.path(), &server.origin())).unwrap();
+    services.wait_for_background();
+    let handle = services.handle();
+
+    handle
+        .block_on(services.set_gallery_site(GallerySite::ExHentai))
+        .unwrap();
+    services
+        .settings
+        .change(|preferences| preferences.set("has_signed_in".to_owned(), Value::Boolean(true)))
+        .unwrap();
+    handle
+        .block_on(services.set_gallery_site(GallerySite::ExHentai))
+        .unwrap();
+
+    assert_eq!(settings_requests(&server), 0);
+}
+
+#[test]
+fn a_failed_settings_page_is_logged_and_the_site_stays_changed() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = settings_server(&runtime, "<html></html>");
+    let root = tempfile::tempdir().unwrap();
+    let services = signed_in(&server.origin(), root.path());
+
+    let changed = services
+        .handle()
+        .block_on(services.set_gallery_site(GallerySite::ExHentai));
+
+    assert!(changed.is_ok());
+    assert_eq!(
+        services.settings.read().unwrap().get("gallery_site_2"),
+        Some(&Value::Integer(1))
+    );
+}
+
+#[test]
+fn an_unreadable_settings_file_is_a_data_error_of_the_site_change() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    fs::write(&services.layout.settings, [0xff_u8; 8]).unwrap();
+
+    let changed = services
+        .handle()
+        .block_on(services.set_gallery_site(GallerySite::ExHentai));
+
+    assert!(matches!(changed, Err(Error::Data(_))));
+}
+
+#[test]
+fn an_unreadable_settings_file_fails_the_changes_that_store_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    fs::write(&services.layout.settings, [0xff_u8; 8]).unwrap();
+
+    assert!(matches!(
+        services.request_news(false, 3600),
+        Err(Error::Settings(_))
+    ));
+    assert!(matches!(
+        services.set_save_crash_log(true),
+        Err(Error::Settings(_))
+    ));
+}
+
+#[test]
+fn a_flag_of_another_type_fails_the_site_change_after_the_site_is_stored() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    services
+        .settings
+        .change(|preferences| preferences.set("has_signed_in".to_owned(), Value::Integer(1)))
+        .unwrap();
+
+    let changed = services
+        .handle()
+        .block_on(services.set_gallery_site(GallerySite::ExHentai));
+
+    assert!(matches!(changed, Err(Error::Data(_))));
+    assert_eq!(
+        services.settings.read().unwrap().get("gallery_site_2"),
+        Some(&Value::Integer(1))
     );
 }

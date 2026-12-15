@@ -4,7 +4,8 @@ The screen models: the stateful layer between the screen decisions of
 `ehviewer-domain` and a renderer. It depends on no UI toolkit and no platform;
 view data is semantic (rows, states, typed dialogs, text keys), never colors or
 sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-net` (the site's URL
-grammars), `ehviewer-effects` (the platform port and its events) and `tokio`.
+grammars), `ehviewer-effects` (the platform port and its events),
+`ehviewer-signin` (the sign-in rules) and `tokio`.
 
 The list query of every gallery-list destination is
 `ehviewer_net::gallery::list_url_parser::GalleryListUrlState`, because it is the
@@ -14,8 +15,12 @@ link, a keyword search and a saved list all name a list the same way.
 ## Modules
 
 - `env`: `Env`, what the models need from the host: the runtime handle their
-  work runs on and the platform `Effects`. `apps/ehviewer` implements it for
-  its `Services`.
+  work runs on, the platform `Effects`, the session operations of the sign-in
+  screens (`Account`: a password sign-in, guest mode, the start of a sign-in
+  through the site's page that returns a one-shot `Handoff`, and the stored
+  "Desktop site" switch) and the platform's `WebView` of the sign-in page
+  (`WebPages`, which opens a `WebPage`: its surface, its cookie store and its
+  settings). `apps/ehviewer` implements it for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -48,10 +53,39 @@ link, a keyword search and a saved list all name a list the same way.
     model kept (`Saved`). The crate performs no IO; the host persists the value.
   - `Factory` builds the `Model` of a destination; `Blanks` builds a `Blank`
     for every one.
+  - `model` and `model_mut` return the model of an entry as its own type, which
+    is how a renderer reads its view data and sends it inputs; `pump` then
+    performs what the input asked for.
+- `factory`: `Screens` builds the model of each destination that has one
+  (`SignInModel`, `WebViewSignInModel`) and a `Blank` for the others.
+- `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
+  owns the text of the two fields; the text goes to the session only when a
+  sign-in starts and is never saved, logged or shown in `Debug` output.
+  `submit` checks the fields and signs in through `Account`; the result decides
+  the spinner (an accepted sign-in keeps it for the navigation that follows, a
+  superseded one hides it) or a `FailureDialog` with the failure's text that
+  keeps the form busy until `dismiss_failure`. `enter_guest` is busy until the
+  session answers. `open_registration` asks the platform to open the
+  registration page through `Effects`; `open_web_view` navigates to the
+  `WebView` sign-in destination. `Saved::SignIn` keeps the form's flags, not the
+  job, the dialog or the fields.
+- `web_view_sign_in`: `WebViewSignInModel` wraps
+  `ehviewer_signin::web_page::Screen`: it opens the platform's page, begins a
+  session sign-in when the screen starts, completes it through the `Handoff`
+  once a finished page shows the identity cookies, writes the "Desktop site"
+  setting off when the page shows the Cloudflare clearance, and pops the screen
+  when the sign-in is superseded, fails, cannot begin or the platform has no
+  `WebView`. `place` gives the page its area, `back` goes through the page's
+  history first, and leaving the stack removes the `WebView`.
 
 ## Tests
 
-The tests run on a paused tokio clock with a recording platform and scripted
-models: no network, no real time. They cover the start rules, restoring usable and
+The tests run on a paused tokio clock with a recording platform, scripted
+models and a scripted session whose answers a test releases one by one: no
+network, no real time. They cover the start rules, restoring usable and
 unusable saved stacks, stack changes, the shell's effects, URL opening, platform answers by
-ticket, cancellation on leaving and stale results.
+ticket, cancellation on leaving and stale results, and the sign-in screens:
+the form's checks, a running, accepted, superseded and failed sign-in, the
+failure dialog, guest mode, the links, saved flags, redacted `Debug` output, the
+page's events and cookie facts, the completion outcomes and the removal of
+the `WebView`.

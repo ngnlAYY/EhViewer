@@ -15,7 +15,10 @@
 //!   of favorite status changes ([`favorites`]);
 //! - the stored filters and the quick searches ([`filters`],
 //!   [`quick_searches`]);
-//! - the daily event check ([`dawn`]).
+//! - the daily event check ([`dawn`]);
+//! - the session: sign-in, guest mode, sign-out and the profile, serialized by
+//!   a [`session::SessionController`] over the platform's [`session::SessionStore`],
+//!   and the site's settings page ([`session`]).
 //!
 //! Settings are read through the typed accessors of [`settings::Settings`].
 
@@ -30,6 +33,7 @@ pub mod filters;
 pub mod library;
 pub mod listing;
 pub mod quick_searches;
+pub mod session;
 pub mod settings;
 
 pub use data::Data;

@@ -7,7 +7,8 @@ holds an `ehviewer_engine::Engine`, the writer of the current `EhDatabase`
 shared with the other parts of the application); its API is
 plain async and sync Rust with typed results and no UI. Depends on
 `ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage` and
-`ehviewer-preferences`, plus `fancy-regex` and `tokio`'s `sync` channel.
+`ehviewer-preferences`, plus `fancy-regex`, `futures-util`, `log` and `tokio`'s `rt` and
+`sync`.
 
 ## Modules
 
@@ -54,6 +55,26 @@ plain async and sync Rust with typed results and no UI. Depends on
   midnight) of a `Clock`, whole seconds; the time is resolved on the local
   date of today with `Clock::local_to_epoch`, so a change of the clocks moves
   the delay. `OutOfDay` is a time outside one day.
+- `session`: the account's session. `SessionController` serializes restore,
+  sign-in, guest mode, sign-out and the profile refresh behind a mutex and two
+  counters. A change that replaces the session advances the generation;
+  `begin_sign_in` clears the previous identity and returns a one-shot
+  `SessionAttempt`; `finish_sign_in` commits only while the attempt's
+  generation is current, so a sign-out or another sign-in makes the remote work
+  of a stale attempt harmless, and a used attempt never commits again.
+  `refresh_profile` stores a profile only while the account stays signed in and
+  no other change or profile read began. Each change reads the stored state
+  through a `SessionStore`, plans it with `ehviewer_domain::session::lifecycle`
+  and applies the plan in a task that outlives its caller, so the stored flags
+  never disagree with cookies already removed. `post_login` runs the four
+  follow-up requests of `ehviewer_domain::session::sign_in` at once (the
+  profile, the news page, the public site's settings page and the settings
+  page of `ExHentai` as the probe), flushes the cookies after the flagged
+  ones, logs a failed request unless it is the probe, and lets
+  `authentication` decide the account name and the site. `refresh_account`
+  and `avatar_failed` (a 404 of the avatar image) refresh the profile.
+  `Data::user_config` reads a site's settings page and stores its ten favorite
+  category names in `fav_cat_0` through `fav_cat_9`.
 - `settings`: `Settings`, the typed accessors over the preferences file. An
   absent key reads as the setting's default and a value of another type is
   `Error::SettingType`.
@@ -93,7 +114,8 @@ Where the syntax differs:
 - The database is used one operation at a time and never across an await.
 - A failed step stops the operation; steps already stored stay (as the storage
   operations document).
-- Nothing logs or returns stored text in an error.
+- Nothing logs or returns stored text in an error; no credential or cookie
+  enters the session module.
 
 ## Checks
 

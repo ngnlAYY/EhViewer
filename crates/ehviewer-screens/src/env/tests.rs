@@ -1,26 +1,34 @@
 use std::sync::Arc;
 
-use ehviewer_effects::port::{Effects, Unsupported};
-use tokio::runtime::Handle;
+use ehviewer_effects::request::Request;
 
-use super::Env;
-
-struct Host;
-
-impl Env for Host {
-    fn handle(&self) -> Handle {
-        Handle::current()
-    }
-
-    fn effects(&self) -> Arc<dyn Effects> {
-        Arc::new(Unsupported)
-    }
-}
+use super::{Env, Failure};
+use crate::testing::Host;
 
 #[tokio::test]
 async fn a_shared_host_is_a_host() {
-    let shared: Arc<dyn Env> = Arc::new(Host);
+    let host = Host::with_page();
+    let shared: Arc<dyn Env> = host.clone();
     let again = Arc::new(shared);
-    assert!(again.effects().clipboard_url().is_none());
+    again
+        .effects()
+        .perform(Request::OpenUrl("https://e-hentai.org".to_owned()))
+        .unwrap();
+    assert_eq!(host.effects.requests().len(), 1);
+    drop(host.take_events());
     assert_eq!(again.handle().spawn(async { 3 }).await.unwrap(), 3);
+    assert!(again.web_pages().is_some());
+    assert!(again.account().disable_desktop_site().is_ok());
+}
+
+#[test]
+fn a_host_without_a_webview_has_no_pages() {
+    assert!(Host::new().web_pages().is_none());
+}
+
+#[test]
+fn a_failure_is_its_text() {
+    let failure = Failure::new("offline");
+    assert_eq!(failure.message(), "offline");
+    assert_eq!(failure.to_string(), "offline");
 }

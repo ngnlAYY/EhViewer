@@ -1,24 +1,20 @@
-//! The session at startup: the stored sign-in flags reconciled with the
-//! identity cookies the platform holds.
+//! The session at startup and afterwards: the stored sign-in flags and the
+//! profile, reconciled with the identity cookies the platform holds.
 
-use ehviewer_domain::settings::catalog;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
+use ehviewer_data::Error;
+use ehviewer_data::session::{Profile, SessionStore};
 use ehviewer_domain::session::GallerySite;
-use ehviewer_domain::session::lifecycle::{
-    SessionLifecycleCommand, SessionLifecyclePlan, SessionLifecycleSnapshot, SessionMode,
-    SessionProfileUpdate, plan_session_lifecycle,
-};
-use ehviewer_preferences::preferences::Value;
-use ehviewer_preferences::shared::SharedPreferences;
-
+use ehviewer_domain::session::lifecycle::{SessionLifecycleSnapshot, SessionMode};
+use ehviewer_domain::settings::catalog;
 use ehviewer_http::CookieJar;
 use ehviewer_net::cookie::store::site_cookies;
+use ehviewer_preferences::preferences::{Preferences, Value};
+use ehviewer_preferences::shared::SharedPreferences;
 use url::Url;
-
-use super::Error;
-use super::stored::{boolean, integer, optional_text};
 
 const HAS_SIGNED_IN: &str = catalog::HAS_SIGNED_IN.key;
 const NEED_SIGN_IN: &str = catalog::NEED_SIGN_IN.key;
@@ -35,66 +31,112 @@ pub trait Identity: Send + Sync {
 
     /// Removes every cookie and resolves once the removal is complete.
     fn remove_all_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
+
+    /// Writes the cookies to persistent storage.
+    fn flush(&self);
 }
 
-/// Reconciles the stored sign-in flags with the identity cookies: a sign-in
-/// that is required stays required, a signed-in account without its cookies
-/// must sign in again, and a guest keeps no cookies. The cookies are removed
-/// before the flags, the display name and the avatar are written.
-///
-/// # Errors
-/// [`Error::Settings`] when the settings file cannot be read or written;
-/// [`Error::Setting`] when a stored flag holds a value of another type.
-///
-/// # Panics
-/// Never: restoring needs no cookies, so the planner accepts the snapshot.
-pub async fn restore(settings: &SharedPreferences, identity: &dyn Identity) -> Result<(), Error> {
-    let preferences = settings.read()?;
-    let has_auth_cookies = identity.has_signed_in();
-    let snapshot = SessionLifecycleSnapshot {
-        has_auth_cookies,
-        stored_signed_in: boolean(&preferences, HAS_SIGNED_IN, has_auth_cookies)?,
-        sign_in_required: boolean(&preferences, NEED_SIGN_IN, true)?,
-        username: optional_text(&preferences, DISPLAY_NAME)?,
-        site: if integer(&preferences, GALLERY_SITE, SITE_PUBLIC)? == SITE_EX {
-            GallerySite::ExHentai
-        } else {
-            GallerySite::Public
-        },
-    };
-    let plan = plan_session_lifecycle(&snapshot, SessionLifecycleCommand::Restore)
-        .expect("restoring needs no cookies");
-    commit(settings, identity, &plan).await
+/// The session the settings file and the cookie store keep: the sign-in flags,
+/// the account name and avatar, and the gallery site.
+pub struct Store {
+    settings: SharedPreferences,
+    identity: Arc<dyn Identity>,
 }
 
-async fn commit(
-    settings: &SharedPreferences,
-    identity: &dyn Identity,
-    plan: &SessionLifecyclePlan,
-) -> Result<(), Error> {
-    if plan.clear_cookies {
-        identity.remove_all_cookies().await;
+impl Store {
+    /// The session kept in `settings` and `identity`.
+    #[must_use]
+    pub fn new(settings: SharedPreferences, identity: Arc<dyn Identity>) -> Self {
+        Self { settings, identity }
     }
-    settings.change(|preferences| {
-        if plan.profile_update == SessionProfileUpdate::Clear {
-            preferences.remove(DISPLAY_NAME);
-            preferences.remove(AVATAR);
-        }
-        let site = match plan.site {
-            GallerySite::ExHentai => SITE_EX,
-            GallerySite::Public => SITE_PUBLIC,
-        };
-        preferences.set(GALLERY_SITE.to_owned(), Value::Integer(site));
-        preferences.set(
-            HAS_SIGNED_IN.to_owned(),
-            Value::Boolean(plan.state.mode == SessionMode::Authenticated),
-        );
-        preferences.set(
-            NEED_SIGN_IN.to_owned(),
-            Value::Boolean(plan.state.mode == SessionMode::SignInRequired),
-        );
-    })?;
-    Ok(())
+}
+
+impl SessionStore for Store {
+    fn snapshot(&self) -> Result<SessionLifecycleSnapshot, Error> {
+        let preferences = self.settings.read()?;
+        let has_auth_cookies = self.identity.has_signed_in();
+        Ok(SessionLifecycleSnapshot {
+            has_auth_cookies,
+            stored_signed_in: boolean(&preferences, HAS_SIGNED_IN, has_auth_cookies)?,
+            sign_in_required: boolean(&preferences, NEED_SIGN_IN, true)?,
+            username: optional_text(&preferences, DISPLAY_NAME)?,
+            site: if integer(&preferences, GALLERY_SITE, SITE_PUBLIC)? == SITE_EX {
+                GallerySite::ExHentai
+            } else {
+                GallerySite::Public
+            },
+        })
+    }
+
+    fn clear_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.identity.remove_all_cookies()
+    }
+
+    fn flush_cookies(&self) {
+        self.identity.flush();
+    }
+
+    fn set_profile(&self, profile: Option<&Profile>) -> Result<(), Error> {
+        self.settings.change(|preferences| {
+            let name = profile.map(|profile| profile.display_name.clone());
+            let avatar = profile.and_then(|profile| profile.avatar.clone());
+            put(preferences, DISPLAY_NAME, name);
+            put(preferences, AVATAR, avatar);
+        })?;
+        Ok(())
+    }
+
+    fn publish(&self, mode: SessionMode, site: GallerySite) -> Result<(), Error> {
+        self.settings.change(|preferences| {
+            let site = match site {
+                GallerySite::ExHentai => SITE_EX,
+                GallerySite::Public => SITE_PUBLIC,
+            };
+            preferences.set(GALLERY_SITE.to_owned(), Value::Integer(site));
+            preferences.set(
+                HAS_SIGNED_IN.to_owned(),
+                Value::Boolean(mode == SessionMode::Authenticated),
+            );
+            preferences.set(
+                NEED_SIGN_IN.to_owned(),
+                Value::Boolean(mode == SessionMode::SignInRequired),
+            );
+        })?;
+        Ok(())
+    }
+}
+
+/// Stores `text` under `key`, or removes the key.
+fn put(preferences: &mut Preferences, key: &str, text: Option<String>) {
+    if let Some(text) = text {
+        preferences.set(key.to_owned(), Value::String(text));
+    } else {
+        preferences.remove(key);
+    }
+}
+
+fn integer(preferences: &Preferences, key: &str, default: i32) -> Result<i32, Error> {
+    match preferences.get(key) {
+        None => Ok(default),
+        Some(Value::Integer(value)) => Ok(*value),
+        Some(_) => Err(Error::SettingType(key.to_owned())),
+    }
+}
+
+fn boolean(preferences: &Preferences, key: &str, default: bool) -> Result<bool, Error> {
+    match preferences.get(key) {
+        None => Ok(default),
+        Some(Value::Boolean(value)) => Ok(*value),
+        Some(_) => Err(Error::SettingType(key.to_owned())),
+    }
+}
+
+fn optional_text(preferences: &Preferences, key: &str) -> Result<Option<String>, Error> {
+    match preferences.get(key) {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.clone())),
+        Some(_) => Err(Error::SettingType(key.to_owned())),
+    }
 }
 
 /// Whether the account can read page tokens from the multi-page viewer, by the

@@ -109,6 +109,7 @@ fn the_identity_is_the_account_of_the_cookie_store() {
         .build()
         .unwrap()
         .block_on(identity.remove_all_cookies());
+    identity.flush();
     assert!(!identity.has_signed_in());
     assert_eq!(desktop.cookies().stored(&site), None);
 }

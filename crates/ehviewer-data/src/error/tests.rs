@@ -14,6 +14,8 @@ fn each_error_has_a_text_without_values() {
         Error::FavoriteCategories.to_string(),
         Error::InvalidInput.to_string(),
         Error::Pattern.to_string(),
+        Error::NeedLogin.to_string(),
+        Error::Interrupted.to_string(),
     ];
     assert!(texts.iter().all(|text| !text.is_empty()));
     assert!(texts[3].contains("comment_threshold"));

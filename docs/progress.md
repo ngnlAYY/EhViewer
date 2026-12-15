@@ -924,3 +924,20 @@ One entry per commit, newest last.
   or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
   armeabi-v7a APKs, device runs, with this device check: the service holds no
   wake lock while downloads run.
+- N3 screen models slice 2: sign-in and the session controller.
+  `ehviewer-data::session` owns the `SessionController` (restore, one-shot
+  sign-in attempts, guest, sign-out, profile refresh; commits survive a dropped
+  caller) over the `SessionStore` port, which `apps/ehviewer` implements over
+  the preferences and the identity jar. After a sign-in the four follow-up
+  requests run at once (the profile, the news page, the user config of the
+  public site and the `ExHentai` probe; `Data::user_config` stores the ten
+  favorite category names); `Services::set_gallery_site` stores the site and,
+  when signed in, requests that user config. `ehviewer-screens` gains the
+  `Account` and `WebPages` ports, `SignInModel`, `WebViewSignInModel`, typed
+  model access on the `Navigator` and the `Screens` factory;
+  `Destination::WebViewSignIn` joins the shell. Run twice in the main tree:
+  every gate and lane of the README "Checks", 2388 tests; coverage 434/434
+  sources at 95% or more; arm64 APK built, not installed. Not run: CI, the
+  x86_64 and armeabi-v7a APKs, device runs, device checks of the password
+  sign-in, the WebView sign-in, the Cloudflare desktop-site switch, guest, the
+  registration link, the avatar refresh and the site change request.

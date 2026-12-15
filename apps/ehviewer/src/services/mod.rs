@@ -22,9 +22,12 @@
 //! - `android`: the Android platform (Android builds only).
 //! - `layout`: the paths below the environment's directories.
 //! - `startup`: the settings read while starting and when a loader opens.
+//! - `changes`: the settings the screens change, with their effects on the
+//!   platform.
 //! - `live`: the settings read where they are used.
 //! - `repair`: the repairs of the stored settings.
-//! - `session`: the sign-in state reconciled with the cookies.
+//! - `session`: the sign-in state reconciled with the cookies, kept in the
+//!   settings file for the session controller.
 //! - `tags`: the tag translation database and its refresh.
 //! - `cleanup`: the reports, the media marker and the scratch directories.
 //! - `crash`: the crash reports and the log capture.
@@ -45,6 +48,7 @@
 pub mod android;
 pub mod background;
 pub mod build;
+mod changes;
 pub mod cleanup;
 pub mod crash;
 pub mod daily;
@@ -67,21 +71,21 @@ pub mod thumbnails;
 pub mod update;
 pub mod zone;
 
-use ehviewer_domain::settings::catalog;
 use std::io;
 use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::{Clock, LocalClock, Zone};
+use ehviewer_data::session::SessionController;
 use ehviewer_database::schema::Database;
 use ehviewer_download::{Library, Location, Manager, Pacing, SystemClock};
 use ehviewer_effects::event::{Events, Sink};
 use ehviewer_effects::port::{Effects, Unsupported};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, CookieJar};
-use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::decode::PlatformDecoder;
+use ehviewer_screens::env::WebPages;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{BlobCache, Downloads, Registry};
 use ehviewer_storage::writer::{self, Writer};
@@ -104,11 +108,8 @@ pub use startup::Startup;
 pub use tags::TagDatabase;
 pub use thumbnails::Images;
 
-use startup::{REQUEST_NEWS, REQUEST_NEWS_TIME};
-
 /// The most bytes the thumbnail cache holds.
 const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
-const SAVE_CRASH_LOG: &str = catalog::SAVE_CRASH_LOG.key;
 
 /// The platform side of the services: where files live, which cookie store the
 /// transport uses, how a download location is reached and which time zone the
@@ -158,6 +159,11 @@ pub trait Host {
         None
     }
 
+    /// The platform's `WebView` of the site's sign-in page, when it has one.
+    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
+        None
+    }
+
     /// The platform effects the screens request (clipboard, share, browser,
     /// settings, pickers, permissions, authentication, window and language);
     /// the answers that come later are sent to `sink`. A host without them
@@ -174,6 +180,8 @@ pub struct Services {
     pub engine: Engine,
     /// The data services around the engine.
     pub data: Arc<Data>,
+    /// The session: restore, sign-in, guest mode, sign-out and the profile.
+    pub session: Arc<SessionController>,
     /// The spider registry, reading through the read cache.
     pub registry: Arc<Registry>,
     /// The download queue over the restored download list.
@@ -199,6 +207,7 @@ pub struct Services {
     pub clock: Arc<dyn Clock>,
     /// The platform effects the screens request.
     pub effects: Arc<dyn Effects>,
+    pub(crate) web_pages: Option<Arc<dyn WebPages>>,
     events: std::sync::Mutex<Option<Events>>,
     scheduler: Option<Arc<dyn DailyScheduler>>,
     progress: Arc<Progress>,
@@ -342,10 +351,16 @@ impl Services {
         let (sink, events) = ehviewer_effects::event::channel();
         let effects = host.effects(sink);
 
+        let identity = host.identity();
+        let session = Arc::new(SessionController::new(Arc::new(session::Store::new(
+            settings.clone(),
+            Arc::clone(&identity),
+        ))));
         let progress = Arc::new(Progress::default());
         let background = runtime.spawn(background::run(background::Job {
             settings: settings.clone(),
-            identity: host.identity(),
+            identity,
+            session: Arc::clone(&session),
             engine: engine.clone(),
             data: Arc::clone(&data),
             library,
@@ -362,6 +377,7 @@ impl Services {
         Ok(Self {
             engine,
             data,
+            session,
             registry,
             downloads,
             loaders,
@@ -374,6 +390,7 @@ impl Services {
             images,
             clock,
             effects,
+            web_pages: host.web_pages(),
             events: std::sync::Mutex::new(Some(events)),
             scheduler,
             progress,
@@ -431,41 +448,6 @@ impl Services {
         if let (Some(task), Some(runtime)) = (task, &self.runtime) {
             let _ = runtime.block_on(task);
         }
-    }
-
-    /// Stores whether the daily event check runs and at which local time of
-    /// day (seconds after midnight), and makes the platform's job match: with
-    /// `enabled` the unique periodic job is replaced and first runs at the
-    /// next `time_of_day`, without it the job is cancelled. The settings screen
-    /// calls this when either setting changes.
-    ///
-    /// # Errors
-    /// [`Error::Setting`] for a time outside one day, [`Error::Settings`] when
-    /// the settings file cannot be written, [`Error::Platform`] when the
-    /// scheduler refuses; the settings are stored then.
-    pub fn request_news(&self, enabled: bool, time_of_day: i32) -> Result<(), Error> {
-        let schedule = daily::plan(enabled, time_of_day, &*self.clock)?;
-        self.settings.change(|preferences| {
-            preferences.set(REQUEST_NEWS.to_owned(), Value::Boolean(enabled));
-            preferences.set(REQUEST_NEWS_TIME.to_owned(), Value::Integer(time_of_day));
-        })?;
-        match &self.scheduler {
-            Some(scheduler) => scheduler.schedule(schedule.as_ref()),
-            None => Ok(()),
-        }
-    }
-
-    /// Stores whether crash reports are written and the log is captured, and
-    /// applies it at once.
-    ///
-    /// # Errors
-    /// [`Error::Settings`] when the settings file cannot be written.
-    pub fn set_save_crash_log(&self, enabled: bool) -> Result<(), Error> {
-        self.settings.change(|preferences| {
-            preferences.set(SAVE_CRASH_LOG.to_owned(), Value::Boolean(enabled));
-        })?;
-        crash::set_enabled(enabled);
-        Ok(())
     }
 }
 

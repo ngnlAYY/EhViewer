@@ -169,3 +169,30 @@ fn settings_over_a_shared_handle_see_what_another_holder_writes() {
         Some(&Value::Integer(19_701))
     );
 }
+
+#[test]
+fn the_gallery_site_is_stored_by_its_number() {
+    let settings = settings_with(&[]);
+    settings.set_gallery_site(GallerySite::ExHentai).unwrap();
+    assert_eq!(settings.gallery_site().unwrap(), GallerySite::ExHentai);
+    assert_eq!(settings.integer(GALLERY_SITE, 5).unwrap(), 1);
+    settings.set_gallery_site(GallerySite::Public).unwrap();
+    assert_eq!(settings.gallery_site().unwrap(), GallerySite::Public);
+    assert_eq!(settings.integer(GALLERY_SITE, 5).unwrap(), 0);
+}
+
+#[test]
+fn ten_category_names_are_stored_without_counts() {
+    let settings = settings_with(&[("fav_count_1", Value::Integer(7))]);
+    let names: Vec<String> = (0..10).map(|slot| format!("Shelf {slot}")).collect();
+    settings.remember_category_names(&names).unwrap();
+    assert_eq!(settings.favorite_categories().unwrap(), names);
+    assert_eq!(settings.favorite_counts().unwrap()[1], 7);
+
+    let short = vec!["Only".to_owned(); 9];
+    assert!(matches!(
+        settings.remember_category_names(&short),
+        Err(Error::FavoriteCategories)
+    ));
+    assert_eq!(settings.favorite_categories().unwrap(), names);
+}

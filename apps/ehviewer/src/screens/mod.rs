@@ -1,13 +1,16 @@
 //! The host's side of the screen models: [`Services`] as their
 //! [`Env`] and the navigator started over them.
 
+mod account;
+
 use std::sync::Arc;
 
 use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
-use ehviewer_screens::env::Env;
-use ehviewer_screens::navigator::{Blanks, Navigator, SavedStack};
+use ehviewer_screens::env::{Account, Env, WebPages};
+use ehviewer_screens::factory::Screens;
+use ehviewer_screens::navigator::{Navigator, SavedStack};
 use tokio::runtime::Handle;
 
 use crate::services::Services;
@@ -19,6 +22,18 @@ impl Env for Services {
 
     fn effects(&self) -> Arc<dyn Effects> {
         Arc::clone(&self.effects)
+    }
+
+    fn account(&self) -> Arc<dyn Account> {
+        Arc::new(account::Sessions {
+            data: Arc::clone(&self.data),
+            session: Arc::clone(&self.session),
+            settings: self.settings.clone(),
+        })
+    }
+
+    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
+        self.web_pages.clone()
     }
 }
 
@@ -47,7 +62,7 @@ pub fn start_navigator(
     let events = services.take_events().ok_or(Error::EventsTaken)?;
     Navigator::start(
         Arc::clone(services) as Arc<dyn Env>,
-        Box::new(Blanks),
+        Box::new(Screens),
         events,
         config,
         restored,

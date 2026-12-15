@@ -1,10 +1,12 @@
 //! The model of one screen and the factory that builds it.
 
+use std::any::Any;
 use std::sync::Arc;
 
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port;
 use ehviewer_effects::request::Request;
+use ehviewer_signin::state::LoginParts;
 
 use super::entry::{EntryId, Target};
 use crate::env::Env;
@@ -51,11 +53,16 @@ pub enum Command {
 pub enum Saved {
     /// A screen without saved state.
     Blank,
+    /// The sign-in screen's flags; its job, its dialog and its fields are not
+    /// kept.
+    SignIn(LoginParts),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the
 /// screens; the model's work runs in its own [`Scope`](crate::scope::Scope).
-pub trait Model: Send {
+/// A renderer reaches the model's view data and inputs with
+/// [`Navigator::model`](super::Navigator::model).
+pub trait Model: Any + Send {
     /// What to keep of the model.
     fn saved(&self) -> Saved;
 

@@ -22,6 +22,7 @@ mod entry;
 mod model;
 mod saved;
 
+use std::any::Any;
 use std::sync::Arc;
 
 use ehviewer_domain::screen::shell::destination::{Screen, url_destination};
@@ -134,6 +135,22 @@ impl Navigator {
                 })
                 .collect(),
         }
+    }
+
+    /// The model of entry `id` as an `M`; `None` when the entry is not on the
+    /// stack or its model is another type.
+    #[must_use]
+    pub fn model<M: Model>(&self, id: EntryId) -> Option<&M> {
+        let model: &dyn Any = &*self.stack.iter().find(|entry| entry.id == id)?.model;
+        model.downcast_ref()
+    }
+
+    /// The model of entry `id` as an `M`, to send it inputs; see
+    /// [`model`](Self::model). Call [`pump`](Self::pump) afterwards to
+    /// perform what the input asks for.
+    pub fn model_mut<M: Model>(&mut self, id: EntryId) -> Option<&mut M> {
+        let model: &mut dyn Any = &mut *self.stack.iter_mut().find(|entry| entry.id == id)?.model;
+        model.downcast_mut()
     }
 
     /// A receiver that wakes when the view data changes.

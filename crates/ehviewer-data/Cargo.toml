@@ -14,7 +14,9 @@ ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
 ehviewer-storage.workspace = true
 fancy-regex = "0.21.0"
-tokio = { version = "1", default-features = false, features = ["sync"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+log.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "sync"] }
 
 [dev-dependencies]
 ehviewer-database.workspace = true

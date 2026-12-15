@@ -5,6 +5,8 @@
 pub enum Screen {
     /// Sign-in.
     SignIn,
+    /// Sign-in through the site's own page in a `WebView`.
+    WebViewSignIn,
     /// The home list.
     HomePage,
     /// The subscriptions list.
@@ -39,6 +41,8 @@ pub enum Screen {
 pub enum Destination<L> {
     /// Sign-in.
     SignIn,
+    /// Sign-in through the site's own page in a `WebView`.
+    WebViewSignIn,
     /// The home list.
     HomePage,
     /// The subscriptions list.
@@ -88,6 +92,7 @@ impl<L> Destination<L> {
     pub const fn screen(&self) -> Screen {
         match self {
             Self::SignIn => Screen::SignIn,
+            Self::WebViewSignIn => Screen::WebViewSignIn,
             Self::HomePage => Screen::HomePage,
             Self::Subscription => Screen::Subscription,
             Self::Whatshot => Screen::Whatshot,

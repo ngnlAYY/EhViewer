@@ -1365,6 +1365,8 @@ dependencies = [
  "ehviewer-preferences",
  "ehviewer-storage",
  "fancy-regex",
+ "futures-util",
+ "log",
  "tokio",
 ]
 
@@ -1505,6 +1507,8 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-effects",
  "ehviewer-net",
+ "ehviewer-signin",
+ "log",
  "tokio",
 ]
 

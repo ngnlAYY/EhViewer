@@ -8,6 +8,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::UtcClock;
+use ehviewer_data::session::SessionController;
 use ehviewer_database::schema::Database;
 use ehviewer_download::{HostLocation, Library, SystemClock};
 use ehviewer_preferences::preferences::Value;
@@ -16,7 +17,7 @@ use ehviewer_storage::writer::{self, JournalMode, Platform};
 
 use super::{Job, Progress, run};
 use crate::services::layout::Layout;
-use crate::services::session::Identity;
+use crate::services::session::{Identity, Store};
 use crate::services::tags::{Source, TagDatabase};
 use crate::services::testing::{Reply, Server, closed_origin, engine};
 use crate::services::{Desktop, Host};
@@ -34,6 +35,8 @@ impl Identity for Cookies {
     fn remove_all_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(async { self.0.store(false, Ordering::SeqCst) })
     }
+
+    fn flush(&self) {}
 }
 
 struct Rig {
@@ -110,6 +113,10 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
     let job = Job {
         settings: settings.clone(),
         identity: Arc::clone(&cookies) as Arc<dyn Identity>,
+        session: Arc::new(SessionController::new(Arc::new(Store::new(
+            settings.clone(),
+            Arc::clone(&cookies) as Arc<dyn Identity>,
+        )))),
         engine,
         data,
         library: Arc::clone(&library),

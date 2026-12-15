@@ -1,5 +1,6 @@
 //! Loopback servers and engines for the tests of the startup steps.
 
+use std::fmt::Write as _;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +23,7 @@ pub const HOSTS: [&str; 6] = [
 /// What a loopback server answers.
 pub struct Reply {
     pub status: u16,
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
@@ -33,8 +35,15 @@ impl Reply {
     pub fn status(status: u16, body: impl AsRef<[u8]>) -> Self {
         Self {
             status,
+            headers: Vec::new(),
             body: body.as_ref().to_vec(),
         }
+    }
+
+    /// The reply with one more header.
+    pub fn with(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
+        self
     }
 }
 
@@ -104,11 +113,15 @@ async fn serve(
     let target = head.split(' ').nth(1).unwrap_or_default().to_owned();
     let reply = handler(&target);
     log.lock().expect("log").push(target);
-    let head = format!(
-        "HTTP/1.1 {} Reply\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+    let mut head = format!(
+        "HTTP/1.1 {} Reply\r\nContent-Length: {}\r\nConnection: close\r\n",
         reply.status,
         reply.body.len()
     );
+    for (name, value) in &reply.headers {
+        let _ = write!(head, "{name}: {value}\r\n");
+    }
+    head.push_str("\r\n");
     stream.write_all(head.as_bytes()).await?;
     stream.write_all(&reply.body).await?;
     stream.shutdown().await

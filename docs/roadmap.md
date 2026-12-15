@@ -79,7 +79,7 @@ loopback servers. No adapter has run on a device: the device runs are open
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for N1 and N3+ |
 | Device runs | Open: every adapter above; a run needs fresh permission |
-| Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` call, the sign-in screen's session attempt and follow-up requests around the `WebView` page, and the screens that consume the queued entries wait for N1 and N3+ |
+| Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` and `Services::set_gallery_site` calls, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for N1 and N3+ |
 
 ### Screen models status (N3+)
 
@@ -89,7 +89,7 @@ screen in the navigator's factory.
 | Slice | State |
 | --- | --- |
 | Navigation core: back stack over the shell, work scopes, platform answers by ticket, saved stack, URL opening | Done |
-| Sign-in and session controller | Open |
+| Sign-in and session controller | Done |
 | Gallery list | Open |
 | Gallery detail | Open |
 | Reader | Open |

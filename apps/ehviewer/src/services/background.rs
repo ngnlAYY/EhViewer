@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ehviewer_data::Data;
+use ehviewer_data::session::SessionController;
 use ehviewer_download::{FilterMode, Library};
 use ehviewer_engine::Engine;
 use ehviewer_preferences::preferences::Value;
@@ -19,7 +20,7 @@ use ehviewer_preferences::shared::SharedPreferences;
 use tokio::task::JoinSet;
 
 use super::cleanup::{REPORTS_KEPT, keep_no_media, trim_directory};
-use super::session::{Identity, restore};
+use super::session::Identity;
 use super::startup::REQUEST_NEWS;
 use super::stored::boolean;
 use super::tags::TagDatabase;
@@ -60,6 +61,7 @@ impl Progress {
 pub(super) struct Job {
     pub settings: SharedPreferences,
     pub identity: Arc<dyn Identity>,
+    pub session: Arc<SessionController>,
     pub engine: Engine,
     pub data: Arc<Data>,
     pub library: Arc<Library>,
@@ -71,7 +73,7 @@ pub(super) struct Job {
 /// Runs the tasks and returns when the last one ends.
 pub(super) async fn run(job: Job) {
     let job = Arc::new(job);
-    if let Err(error) = restore(&job.settings, &*job.identity).await {
+    if let Err(error) = job.session.restore().await {
         log::error!("Session restore failed: {error}");
     }
     let mut tasks = JoinSet::new();

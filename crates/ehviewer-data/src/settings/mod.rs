@@ -22,6 +22,7 @@ const HAS_SIGNED_IN: &str = catalog::HAS_SIGNED_IN.key;
 const LAST_DAWN_DAYS: &str = catalog::LAST_DAWN_DAYS.key;
 const FAVORITE_CLOUD_COUNT: &str = catalog::FAVORITE_CLOUD_COUNT.key;
 const SITE_EX: i32 = 1;
+const SITE_PUBLIC: i32 = 0;
 
 /// The settings file, shared with every other reader and writer of it.
 pub struct Settings {
@@ -47,6 +48,18 @@ impl Settings {
         } else {
             GallerySite::Public
         })
+    }
+
+    /// Stores the gallery site requests go to.
+    ///
+    /// # Errors
+    /// The errors of reading and writing the file.
+    pub fn set_gallery_site(&self, site: GallerySite) -> Result<(), Error> {
+        let stored = match site {
+            GallerySite::ExHentai => SITE_EX,
+            GallerySite::Public => SITE_PUBLIC,
+        };
+        self.change(|preferences| preferences.set(GALLERY_SITE.to_owned(), Value::Integer(stored)))
     }
 
     /// Whether lists show page counts (default `true`).
@@ -137,6 +150,19 @@ impl Settings {
         self.integer(FAVORITE_CLOUD_COUNT, 0)
     }
 
+    /// Stores the names of the ten favorite categories of the site's settings
+    /// page.
+    ///
+    /// # Errors
+    /// [`Error::FavoriteCategories`] unless there are ten names, and the
+    /// errors of reading and writing the file.
+    pub fn remember_category_names(&self, names: &[String]) -> Result<(), Error> {
+        if names.len() != FAVORITE_CATEGORIES {
+            return Err(Error::FavoriteCategories);
+        }
+        self.change(|preferences| set_names(preferences, names))
+    }
+
     /// Stores the category names and counts of a favorites page, and the sum
     /// of the counts.
     ///
@@ -148,9 +174,7 @@ impl Settings {
             return Err(Error::FavoriteCategories);
         }
         self.change(|preferences| {
-            for (slot, name) in names.iter().enumerate() {
-                preferences.set(format!("fav_cat_{slot}"), Value::String(name.clone()));
-            }
+            set_names(preferences, names);
             for (slot, count) in counts.iter().enumerate() {
                 preferences.set(format!("fav_count_{slot}"), Value::Integer(*count));
             }
@@ -198,6 +222,13 @@ impl Settings {
     fn change(&self, edit: impl FnOnce(&mut Preferences)) -> Result<(), Error> {
         self.file.change(edit)?;
         Ok(())
+    }
+}
+
+/// Sets `fav_cat_0` through `fav_cat_9`.
+fn set_names(preferences: &mut Preferences, names: &[String]) {
+    for (slot, name) in names.iter().enumerate() {
+        preferences.set(format!("fav_cat_{slot}"), Value::String(name.clone()));
     }
 }
 

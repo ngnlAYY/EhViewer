@@ -1,25 +1,31 @@
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 
-use super::{Identity, restore};
-use crate::services::Error;
+use ehviewer_data::Error;
+use ehviewer_data::session::{Profile, SessionAuthentication, SessionController};
+use ehviewer_domain::session::GallerySite;
+
+use super::{Identity, Store};
 
 struct Cookies {
     signed_in: AtomicBool,
     removals: Mutex<u32>,
+    flushes: Mutex<u32>,
 }
 
 impl Cookies {
-    fn new(signed_in: bool) -> Self {
-        Self {
+    fn new(signed_in: bool) -> Arc<Self> {
+        Arc::new(Self {
             signed_in: AtomicBool::new(signed_in),
             removals: Mutex::new(0),
-        }
+            flushes: Mutex::new(0),
+        })
     }
 
     fn removals(&self) -> u32 {
@@ -38,6 +44,21 @@ impl Identity for Cookies {
             self.signed_in.store(false, Ordering::SeqCst);
         })
     }
+
+    fn flush(&self) {
+        *self.flushes.lock().unwrap() += 1;
+    }
+}
+
+fn controller(shared: &SharedPreferences, cookies: &Arc<Cookies>) -> SessionController {
+    SessionController::new(Arc::new(Store::new(
+        shared.clone(),
+        Arc::clone(cookies) as Arc<dyn Identity>,
+    )))
+}
+
+async fn restore(shared: &SharedPreferences, cookies: &Arc<Cookies>) -> Result<(), Error> {
+    controller(shared, cookies).restore().await
 }
 
 fn settings(entries: &[(&str, Value)]) -> (tempfile::TempDir, SharedPreferences) {
@@ -177,7 +198,7 @@ fn a_flag_of_another_type_names_its_key() {
     let (_directory, shared) = settings(&[("need_sign_in", Value::Integer(1))]);
     assert!(matches!(
         block_on(restore(&shared, &Cookies::new(false))),
-        Err(Error::Setting("need_sign_in"))
+        Err(Error::SettingType(key)) if key == "need_sign_in"
     ));
 }
 
@@ -188,7 +209,7 @@ fn an_unreadable_settings_file_is_a_settings_error() {
     std::fs::write(&path, [0xff_u8; 8]).unwrap();
     assert!(matches!(
         block_on(restore(&SharedPreferences::new(path), &Cookies::new(false))),
-        Err(Error::Settings(_))
+        Err(Error::Preferences(_))
     ));
 }
 
@@ -201,4 +222,78 @@ fn the_multi_page_viewer_follows_the_hath_perks_of_the_jar() {
     assert!(!super::mpv_available(&jar));
     jar.store(&site, "hath_perks=m1.q-a5; Domain=e-hentai.org; Path=/");
     assert!(super::mpv_available(&jar));
+}
+
+#[test]
+fn a_sign_in_stores_the_name_the_avatar_the_site_and_the_flags() {
+    let (_directory, shared) = settings(&[
+        ("need_sign_in", Value::Boolean(true)),
+        ("avatar", text("stale-avatar")),
+    ]);
+    let cookies = Cookies::new(false);
+    let controller = controller(&shared, &cookies);
+
+    let committed = block_on(async {
+        let attempt = controller.begin_sign_in().await.unwrap();
+        cookies.signed_in.store(true, Ordering::SeqCst);
+        controller
+            .finish_sign_in(attempt, async {
+                SessionAuthentication {
+                    username: Some("reader".to_owned()),
+                    profile: Some(Profile {
+                        display_name: "reader".to_owned(),
+                        avatar: Some("https://example.invalid/a.png".to_owned()),
+                    }),
+                    site: GallerySite::ExHentai,
+                }
+            })
+            .await
+            .unwrap()
+    });
+
+    assert!(committed);
+    let stored = read(&shared);
+    assert_eq!(stored.get("has_signed_in"), Some(&Value::Boolean(true)));
+    assert_eq!(stored.get("need_sign_in"), Some(&Value::Boolean(false)));
+    assert_eq!(stored.get("display_name"), Some(&text("reader")));
+    assert_eq!(
+        stored.get("avatar"),
+        Some(&text("https://example.invalid/a.png"))
+    );
+    assert_eq!(stored.get("gallery_site_2"), Some(&Value::Integer(1)));
+}
+
+#[test]
+fn a_profile_without_an_avatar_removes_the_stored_avatar() {
+    let (_directory, shared) = settings(&[
+        ("has_signed_in", Value::Boolean(true)),
+        ("need_sign_in", Value::Boolean(false)),
+        ("display_name", text("old")),
+        ("avatar", text("old-avatar")),
+    ]);
+    let cookies = Cookies::new(true);
+    let controller = controller(&shared, &cookies);
+
+    let refreshed = block_on(controller.refresh_profile(|| async {
+        Ok(Profile {
+            display_name: "new".to_owned(),
+            avatar: None,
+        })
+    }));
+
+    assert!(refreshed.unwrap());
+    let stored = read(&shared);
+    assert_eq!(stored.get("display_name"), Some(&text("new")));
+    assert_eq!(stored.get("avatar"), None);
+}
+
+#[test]
+fn the_cookie_flush_reaches_the_platform() {
+    let (_directory, shared) = settings(&[]);
+    let cookies = Cookies::new(true);
+    ehviewer_data::session::SessionStore::flush_cookies(&Store::new(
+        shared,
+        Arc::clone(&cookies) as Arc<dyn Identity>,
+    ));
+    assert_eq!(*cookies.flushes.lock().unwrap(), 1);
 }

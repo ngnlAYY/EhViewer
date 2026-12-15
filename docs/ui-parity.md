@@ -47,6 +47,15 @@ input and TalkBack. No tolerance or feature waiver is approved.
   branches. The expanded width threshold is the window-core lower bound of
   840dp; runtime resource resolution is not reproduced.
 
+- `crates/ehviewer-screens/src/sign_in` and `src/web_view_sign_in` are the
+  models of the two screens. Their tests port the cases of the original's
+  `SignInControllerTest`, `WebViewSignInControllerTest` and
+  `SessionControllerTest`, and `crates/ehviewer-data/tests/services/session.rs`
+  those of `SignInFlowParityTest`: the sign-in job states, the failure dialog,
+  guest mode, the links, the page decisions and completion outcomes, the
+  generation rules of the session and the four follow-up requests with the
+  `ExHentai` probe.
+
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 
 ## Android input gates
