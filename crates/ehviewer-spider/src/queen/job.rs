@@ -7,6 +7,7 @@ use tokio::sync::watch;
 
 use super::cancel::{Cancel, Reason};
 use super::{Core, Queen, fetch};
+use crate::error::PageError;
 use crate::event::PageState;
 use crate::locks::Locked;
 
@@ -108,7 +109,11 @@ impl Queen {
         if let Err(reason) = outcome {
             let reading = self.core.locked().read_refs > 0;
             if reading && reason != Reason::ForceRetry {
-                self.update_page_state(index, PageState::Failed, Some("Cancelled".to_owned()));
+                self.update_page_state(
+                    index,
+                    PageState::Failed,
+                    Some(PageError::plain("Cancelled".to_owned())),
+                );
             }
         }
     }

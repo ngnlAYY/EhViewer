@@ -1422,6 +1422,7 @@ version = "0.1.0"
 dependencies = [
  "ehviewer-domain",
  "ehviewer-http",
+ "ehviewer-i18n",
  "ehviewer-net",
  "futures-util",
  "serde",
@@ -1446,6 +1447,14 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "url",
+]
+
+[[package]]
+name = "ehviewer-i18n"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-domain",
+ "quick-xml 0.40.1",
 ]
 
 [[package]]
@@ -1536,6 +1545,7 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-engine",
  "ehviewer-http",
+ "ehviewer-i18n",
  "ehviewer-net",
  "http",
  "log",

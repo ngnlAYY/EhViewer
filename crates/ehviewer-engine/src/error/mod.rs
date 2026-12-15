@@ -3,6 +3,7 @@
 use std::fmt;
 
 use ehviewer_domain::session::{Failure, GallerySite};
+use ehviewer_i18n::{Catalog, Locale, Str};
 
 use crate::engine::failure_of;
 
@@ -34,6 +35,21 @@ pub enum Error {
     ParseFailure,
 }
 
+impl Error {
+    /// The catalog key of the text that shows this error, when the catalog
+    /// has one: an empty response from the public site is an IP ban, and an
+    /// unparsable response is a parse error. The other errors have no catalog
+    /// text.
+    #[must_use]
+    pub const fn key(&self) -> Option<Str> {
+        match self {
+            Self::EmptyResponse(GallerySite::Public) => Some(Str::ErrorIpBanned),
+            Self::ParseFailure => Some(Str::ErrorParseError),
+            _ => None,
+        }
+    }
+}
+
 impl From<ehviewer_http::Error> for Error {
     fn from(error: ehviewer_http::Error) -> Self {
         match error {
@@ -56,6 +72,11 @@ impl From<Failure> for Error {
     }
 }
 
+/// The base locale's text of a catalog key.
+fn english(key: Str) -> &'static str {
+    Catalog::new(Locale::Base).text(key)
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -64,9 +85,9 @@ impl fmt::Display for Error {
             Self::InsufficientGp => f.write_str("insufficient GP"),
             Self::CloudflareChallenge => f.write_str("Cloudflare challenge"),
             Self::EmptyResponse(GallerySite::ExHentai) => f.write_str(SAD_PANDA),
-            Self::EmptyResponse(GallerySite::Public) => f.write_str("empty response"),
+            Self::EmptyResponse(GallerySite::Public) => f.write_str(english(Str::ErrorIpBanned)),
             Self::HttpStatus(status) => write!(f, "HTTP status {status}"),
-            Self::ParseFailure => f.write_str("the response could not be parsed"),
+            Self::ParseFailure => f.write_str(english(Str::ErrorParseError)),
         }
     }
 }

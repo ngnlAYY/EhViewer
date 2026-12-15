@@ -42,6 +42,9 @@ history, local favorites, the event notice) are in `ehviewer-data`.
   five requests of 25 galleries.
 - `user_config` on `exhentai.org` makes two attempts and reports the second's
   failure.
+- `Error::key` names the catalog string of an IP ban (empty response from the
+  public site) and of a parse failure; their `Display` text is the base
+  locale's. The Sad Panda text of `exhentai.org` is a fixed message.
 - Sign-in fields come from `ehviewer_http::Credentials` and the signed API
   requests from `ehviewer_http::ApiKey`; neither is stored.
 

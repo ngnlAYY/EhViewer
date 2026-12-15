@@ -113,6 +113,7 @@ that shows or applies it is not built yet.
 | Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
 | Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
 | Application language | `ehviewer_domain::settings::language` | The settings screen (the locale list and the apply call) |
+| Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen and renderer: screens and renderers map their typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
 | Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The settings screens bind their widgets to it |
 | Archive download name and path | `ehviewer_domain::file_rules::{archive_name, archive_public_path}` | The gallery detail archive action and the platform download manager |
 | Shown path of a document of a granted tree | `ehviewer_android::location::display` | The download settings screen |

@@ -42,13 +42,24 @@ fn every_error_has_a_text_without_data() {
         (Error::InsufficientGp, "insufficient GP"),
         (Error::CloudflareChallenge, "Cloudflare challenge"),
         (Error::EmptyResponse(GallerySite::ExHentai), SAD_PANDA),
-        (Error::EmptyResponse(GallerySite::Public), "empty response"),
+        (Error::EmptyResponse(GallerySite::Public), "IP banned"),
         (Error::HttpStatus(503), "HTTP status 503"),
-        (Error::ParseFailure, "the response could not be parsed"),
+        (Error::ParseFailure, "Parse error"),
     ];
     for (error, text) in cases {
         assert_eq!(error.to_string(), text);
     }
+}
+
+#[test]
+fn the_catalog_texts_have_keys() {
+    assert_eq!(
+        Error::EmptyResponse(GallerySite::Public).key(),
+        Some(Str::ErrorIpBanned)
+    );
+    assert_eq!(Error::ParseFailure.key(), Some(Str::ErrorParseError));
+    assert_eq!(Error::EmptyResponse(GallerySite::ExHentai).key(), None);
+    assert_eq!(Error::CloudflareChallenge.key(), None);
 }
 
 #[test]

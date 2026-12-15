@@ -36,7 +36,7 @@ mod testing;
 
 pub use config::{Config, Services, Source, Timing};
 pub use den::PageImage;
-pub use error::{Error, Fatal};
+pub use error::{Error, Fatal, PageError};
 pub use event::{Event, Mode};
 pub use gallery::Gallery;
 pub use queen::Queen;

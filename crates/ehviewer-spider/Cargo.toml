@@ -12,6 +12,7 @@ bytes = "1"
 ehviewer-domain.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
+ehviewer-i18n.workspace = true
 ehviewer-net.workspace = true
 http = "1"
 log.workspace = true

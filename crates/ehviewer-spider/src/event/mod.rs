@@ -2,7 +2,7 @@
 
 pub use ehviewer_domain::reader_policy::PageState;
 
-use crate::error::Fatal;
+use crate::error::{Fatal, PageError};
 
 /// What a queen is used for; a queen holds any number of read references and
 /// at most one download reference.
@@ -51,8 +51,8 @@ pub enum Event {
     PageFailure {
         /// The page index.
         index: usize,
-        /// The message of the failure.
-        error: Option<String>,
+        /// What the page shows for the failure.
+        error: Option<PageError>,
         /// The pages stored.
         finished: usize,
         /// The pages stored or failed.

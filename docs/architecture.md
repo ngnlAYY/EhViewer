@@ -29,6 +29,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects, screens |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
+| [ehviewer-i18n](../crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
 | [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader and downloads screens, independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
@@ -40,9 +41,9 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-domain](../crates/ehviewer-domain/README.md) | Rules and screen logic as typed state, action, view and effect types | none |
 | [ehviewer-net](../crates/ehviewer-net/README.md) | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | domain |
 | [ehviewer-http](../crates/ehviewer-http/README.md) | HTTP transport: runs `ehviewer-net` request plans with cookies, default headers, timeouts and engine decisions | net |
-| [ehviewer-engine](../crates/ehviewer-engine/README.md) | Site operations: plan, send, decide, parse; typed pages or errors | domain, net, http |
+| [ehviewer-engine](../crates/ehviewer-engine/README.md) | Site operations: plan, send, decide, parse; typed pages or errors | domain, net, http, i18n |
 | [ehviewer-data](../crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, recorded searches, remembered screen state, event notices, the daily check's schedule, the session controller (sign-in, guest mode, sign-out, profile) | domain, net, engine, storage, preferences |
-| [ehviewer-spider](../crates/ehviewer-spider/README.md) | The per-gallery page fetcher: queue, workers, page tokens, image downloads, download directory and read cache | domain, net, http, engine |
+| [ehviewer-spider](../crates/ehviewer-spider/README.md) | The per-gallery page fetcher: queue, workers, page tokens, image downloads, download directory and read cache | domain, net, http, engine, i18n |
 | [ehviewer-reader](../crates/ehviewer-reader/README.md) | Reader page loaders over the spider and over archives: page states, preload window, decoded-image cache, image decoding | domain, spider, archive, image, codec-limits |
 | [ehviewer-thumbnail](../crates/ehviewer-thumbnail/README.md) | The thumbnail and image loader: typed requests, memory and disk caches, network fetch, downloaded thumbnails, decoding into the reader's picture type | domain, net, http, engine, spider, reader |
 | [ehviewer-download](../crates/ehviewer-download/README.md) | The download manager: list and labels, queue states, concurrency, restore, listener events, notification and service decisions as data, CBZ archive and export | domain, net, engine, storage, preferences, spider, archive |
@@ -72,15 +73,16 @@ ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-signin --> ehviewer-net, ehviewer-domain
 ehviewer-http --> ehviewer-net
-ehviewer-engine --> ehviewer-http, ehviewer-net, ehviewer-domain
+ehviewer-engine --> ehviewer-http, ehviewer-net, ehviewer-i18n, ehviewer-domain
 ehviewer-data --> ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-net, ehviewer-domain
-ehviewer-spider --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domain
+ehviewer-spider --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-i18n, ehviewer-domain
 ehviewer-reader --> ehviewer-spider, ehviewer-archive, ehviewer-image, ehviewer-codec-limits, ehviewer-domain
 ehviewer-thumbnail --> ehviewer-reader, ehviewer-spider, ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-domain
 ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-archive, ehviewer-net, ehviewer-domain
 ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ehviewer-effects --> ehviewer-domain
+ehviewer-i18n --> ehviewer-domain
 ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-reader, ehviewer-signin, ehviewer-thumbnail, ehviewer-download, ehviewer-domain
 ```
 

@@ -146,7 +146,9 @@ impl PageSource for EhPageLoader {
                         loader.notify_percent(index, received as f32 / length as f32);
                     }
                     Event::PageReady { index } => loader.notify_source_ready(index),
-                    Event::PageFailure { index, error, .. } => loader.notify_failed(index, error),
+                    Event::PageFailure { index, error, .. } => {
+                        loader.notify_failed(index, error.map(|error| error.to_string()));
+                    }
                     _ => {}
                 }
             }

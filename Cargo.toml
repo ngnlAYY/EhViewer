@@ -27,6 +27,7 @@ ehviewer-effects = { path = "crates/ehviewer-effects" }
 ehviewer-download = { path = "crates/ehviewer-download" }
 ehviewer-engine = { path = "crates/ehviewer-engine" }
 ehviewer-http = { path = "crates/ehviewer-http" }
+ehviewer-i18n = { path = "crates/ehviewer-i18n" }
 ehviewer-image = { path = "crates/ehviewer-image" }
 ehviewer-net = { path = "crates/ehviewer-net" }
 ehviewer-preferences = { path = "crates/ehviewer-preferences" }

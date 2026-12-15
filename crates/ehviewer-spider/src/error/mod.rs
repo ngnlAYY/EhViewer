@@ -6,6 +6,53 @@ use std::io;
 use ehviewer_domain::session::Failure as SiteFailure;
 use ehviewer_engine::Error as EngineError;
 use ehviewer_http::Error as HttpError;
+use ehviewer_i18n::{Catalog, Locale, Str};
+
+/// The base locale's text of a catalog key.
+fn english(key: Str) -> &'static str {
+    Catalog::new(Locale::Base).text(key)
+}
+
+/// The text a failed page shows, with the catalog key a renderer localizes it
+/// by when the text is a catalog string.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PageError {
+    key: Option<Str>,
+    text: String,
+}
+
+impl PageError {
+    /// A catalog string, shown in the base locale until a renderer localizes it.
+    pub(crate) fn keyed(key: Str) -> Self {
+        Self {
+            key: Some(key),
+            text: english(key).to_owned(),
+        }
+    }
+
+    /// A text the site, the transfer or the storage gave.
+    pub(crate) fn plain(text: String) -> Self {
+        Self { key: None, text }
+    }
+
+    /// The catalog key of the text, if the text is a catalog string.
+    #[must_use]
+    pub const fn key(&self) -> Option<Str> {
+        self.key
+    }
+
+    /// The text: the base locale's string of the key, or the text given.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+impl fmt::Display for PageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
 
 /// A failure the user must act on.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -23,7 +70,7 @@ impl fmt::Display for Fatal {
         match self {
             Self::IpBanned(message) => f.write_str(message),
             Self::InsufficientGp => f.write_str("Insufficient GP to download original images"),
-            Self::QuotaExceeded => f.write_str("Image quota exhausted"),
+            Self::QuotaExceeded => f.write_str(english(Str::Error509)),
         }
     }
 }
@@ -129,14 +176,38 @@ impl Failure {
         matches!(self, Self::Storage(error) if error.kind() == io::ErrorKind::NotFound)
     }
 
+    fn is_timeout(&self) -> bool {
+        matches!(
+            self,
+            Self::Engine(EngineError::Http(HttpError::Timeout))
+                | Self::Http(HttpError::Timeout)
+                | Self::ConnectTimeout
+                | Self::LowSpeed
+        )
+    }
+
+    /// What a failed page shows.
+    pub(crate) fn page_error(&self) -> PageError {
+        if self.is_timeout() {
+            return PageError::keyed(Str::ErrorTimeout);
+        }
+        PageError {
+            key: match self {
+                Self::Engine(error) => error.key(),
+                _ => None,
+            },
+            text: self.message(),
+        }
+    }
+
     /// The message a failed page shows.
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::Quota => Fatal::QuotaExceeded.to_string(),
             Self::Engine(EngineError::Http(HttpError::Timeout))
             | Self::Http(HttpError::Timeout)
             | Self::ConnectTimeout
-            | Self::LowSpeed => "Timeout".to_owned(),
+            | Self::LowSpeed => english(Str::ErrorTimeout).to_owned(),
+            Self::Quota => Fatal::QuotaExceeded.to_string(),
             Self::Engine(error) => self
                 .fatal()
                 .map_or_else(|| error.to_string(), |fatal| fatal.to_string()),

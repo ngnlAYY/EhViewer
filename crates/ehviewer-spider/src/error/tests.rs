@@ -4,7 +4,7 @@ use ehviewer_domain::session::{Failure as SiteFailure, GallerySite};
 use ehviewer_engine::Error as EngineError;
 use ehviewer_http::Error as HttpError;
 
-use super::{Error, Failure, Fatal};
+use super::{Error, Failure, Fatal, PageError};
 
 #[test]
 fn only_the_failures_that_need_the_user_are_fatal() {
@@ -22,7 +22,7 @@ fn only_the_failures_that_need_the_user_are_fatal() {
     );
     assert_eq!(
         Failure::Engine(EngineError::EmptyResponse(GallerySite::Public)).fatal(),
-        Some(Fatal::IpBanned("empty response".to_owned()))
+        Some(Fatal::IpBanned("IP banned".to_owned()))
     );
     assert_eq!(Failure::Engine(EngineError::ParseFailure).fatal(), None);
     assert_eq!(Failure::LowSpeed.fatal(), None);
@@ -54,6 +54,29 @@ fn timeouts_show_one_message() {
     ] {
         assert_eq!(failure.message(), "Timeout");
     }
+}
+
+#[test]
+fn page_errors_carry_the_catalog_key_of_their_text() {
+    use ehviewer_i18n::Str;
+
+    let timeout = Failure::LowSpeed.page_error();
+    assert_eq!(timeout.key(), Some(Str::ErrorTimeout));
+    assert_eq!(timeout.text(), "Timeout");
+    assert_eq!(timeout.to_string(), "Timeout");
+    let banned = Failure::Engine(EngineError::EmptyResponse(GallerySite::Public)).page_error();
+    assert_eq!(banned.key(), Some(Str::ErrorIpBanned));
+    assert_eq!(banned.text(), "IP banned");
+    let parse = Failure::Engine(EngineError::ParseFailure).page_error();
+    assert_eq!(parse.key(), Some(Str::ErrorParseError));
+    let panda = Failure::Engine(EngineError::EmptyResponse(GallerySite::ExHentai)).page_error();
+    assert_eq!(panda.key(), None);
+    assert_eq!(Failure::Status(503).page_error().key(), None);
+    assert_eq!(
+        PageError::keyed(Str::ErrorGetPtokenError).text(),
+        "Get pToken error"
+    );
+    assert_eq!(PageError::plain("x".to_owned()).key(), None);
 }
 
 #[test]

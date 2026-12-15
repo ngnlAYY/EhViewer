@@ -1141,3 +1141,30 @@ One entry per commit, newest last.
   runs, with these device checks: the downloads screen's list while the
   services prepare it, starting, stopping and removing downloads with their
   files, moving downloads to a label, and the label sheet.
+- String catalog: the new `ehviewer-i18n` crate holds the original's string
+  resources (base, de, es, fr, ja, ko, nb-rNO, th, tr, zh-rCN, zh-rHK, zh-rTW)
+  unchanged; `build.rs` generates `Str` (563 keys) and `Plural` (8 keys) and
+  compiles every resource with aapt2's rules (entities, whitespace collapsing
+  and trimming, `\'`, `\"`, `\n`, `\u`, `\?`, bare quotes, inline markup as
+  UTF-16 spans, `xliff:g`), failing the build on an unescaped apostrophe, a bad
+  escape, a locale argument list that differs from the base or a plural without
+  `other`. `Catalog` gives `text`, `spans`, `format` (the `java.util.Formatter`
+  subset `%s`, `%d`, `%f`, positions, width, `-`, `0`, `%%`, `%n`; Java's
+  half-up rounding and the locale's decimal separator) and `plural` (CLDR
+  cardinal rules per shipped language, `other` when a category has no item);
+  `Locale::resolve` and `Locale::for_setting` pick the resource directory from
+  a BCP 47 list or the language setting (language decides, Chinese by script
+  then region, `nb`/`no`, base last) and a missing string comes from the next
+  locale of `Locale::chain` (`zh-rHK` and `zh-rTW` fill in for each other, then
+  the base). Roadmap rule table: every screen and renderer maps its typed view
+  data to these keys. The engine's `Error::key` names the catalog strings of an
+  IP ban and a parse failure (their text is the catalog's base text), and the
+  spider reports a failed page as `PageError` (text plus catalog key: the page
+  token error, timeouts, IP ban, parse error; the exact `Invalid page.`
+  comparison on the engine message stays). Open: the reader's
+  `PageStatus::Failed`, the download records and the screens still carry the
+  base-locale text of a page failure, other engine and HTTP error texts and the
+  fatal texts have no key yet, and no renderer holds a `Catalog`. Run twice in
+  the main tree: every gate and lane of the README "Checks", 2762 tests;
+  coverage 493/493 sources at 95% or more; arm64 APK built, not installed. Not
+  run: CI, the x86_64 and armeabi-v7a APKs, device runs.

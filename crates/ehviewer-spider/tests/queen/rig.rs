@@ -182,7 +182,7 @@ pub async fn failure(events: &mut UnboundedReceiver<Event>, index: usize) -> Opt
             index: failed,
             error,
             ..
-        } if *failed == index => Some(error.clone()),
+        } if *failed == index => Some(error.as_ref().map(ToString::to_string)),
         _ => None,
     })
     .await

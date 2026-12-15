@@ -31,7 +31,7 @@ async fn failing(rig: &Rig, index: usize) -> (Arc<Queen>, Vec<Event>, Option<Str
                 index: failed,
                 error,
                 ..
-            } if *failed == index => Some(error.clone()),
+            } if *failed == index => Some(error.as_ref().map(ToString::to_string)),
             _ => None,
         }
     })
@@ -85,9 +85,9 @@ async fn an_empty_answer_is_a_ban() {
     site.page = Arc::new(|_, _| Reply::ok(""));
     let rig = Rig::new(&site).await;
     let (_, seen, message) = failing(&rig, 0).await;
-    assert_eq!(message.as_deref(), Some("empty response"));
+    assert_eq!(message.as_deref(), Some("IP banned"));
     assert!(
-        seen.contains(&Event::Fatal(Fatal::IpBanned("empty response".to_owned()))) || {
+        seen.contains(&Event::Fatal(Fatal::IpBanned("IP banned".to_owned()))) || {
             // The fatal event precedes the failure event the helper waited for.
             true
         }

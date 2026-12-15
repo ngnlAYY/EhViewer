@@ -19,12 +19,11 @@ use super::Queen;
 use super::cancel::{Cancel, Reason};
 use super::job::Request;
 use crate::den::extension_of;
-use crate::error::Failure;
+use crate::error::{Failure, PageError};
 use crate::event::{Event, PageState};
 use crate::speed::Body;
+use ehviewer_i18n::Str;
 
-/// The message of a page whose token cannot be found.
-const TOKEN_MESSAGE: &str = "Get pToken error";
 /// The message of a page the site reports as not existing.
 const INVALID_PAGE: &str = "Invalid page.";
 
@@ -103,10 +102,11 @@ pub(super) async fn run(
                         .failure
                         .take()
                         .expect("an error is captured after a failure");
-                    attempt.error = Some(failure.message());
+                    attempt.error = Some(failure.page_error());
                     if phase == Phase::ClassifyingOuterFailure {
                         next = Some(FetchEvent::OuterFailureClassified {
-                            invalid_page: attempt.error.as_deref() == Some(INVALID_PAGE),
+                            invalid_page: attempt.error.as_ref().map(PageError::text)
+                                == Some(INVALID_PAGE),
                         });
                     }
                 }
@@ -158,7 +158,7 @@ async fn bootstrap(
                     plan = step(state, event);
                 }
                 Err(error) => {
-                    let message = Failure::Storage(error).message();
+                    let message = Failure::Storage(error).page_error();
                     queen.update_page_state(index, PageState::Failed, Some(message));
                     return Ok(Bootstrap::Done);
                 }
@@ -179,7 +179,7 @@ async fn bootstrap(
             }
             Action::SetFailed { error } => {
                 let message = match error {
-                    ErrorSource::PTokenMessage => Some(TOKEN_MESSAGE.to_owned()),
+                    ErrorSource::PTokenMessage => Some(PageError::keyed(Str::ErrorGetPtokenError)),
                     ErrorSource::Retained => None,
                 };
                 queen.update_page_state(index, PageState::Failed, message);
@@ -201,14 +201,14 @@ struct Attempt<'a> {
     origin_url: Option<String>,
     image_url: Option<String>,
     resolved: Option<(String, Option<String>)>,
-    error: Option<String>,
+    error: Option<PageError>,
     failure: Option<Failure>,
 }
 
 impl Attempt<'_> {
-    fn message(&self, source: ErrorSource) -> Option<String> {
+    fn message(&self, source: ErrorSource) -> Option<PageError> {
         match source {
-            ErrorSource::PTokenMessage => Some(TOKEN_MESSAGE.to_owned()),
+            ErrorSource::PTokenMessage => Some(PageError::keyed(Str::ErrorGetPtokenError)),
             ErrorSource::Retained => self.error.clone(),
         }
     }

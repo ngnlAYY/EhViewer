@@ -25,7 +25,7 @@ use job::Job;
 
 use crate::config::{Config, Services, Source};
 use crate::den::{Den, PageImage};
-use crate::error::Error;
+use crate::error::{Error, PageError};
 use crate::event::{Event, Mode, PageState};
 use crate::gallery::Gallery;
 use crate::locks::Locked;
@@ -226,7 +226,12 @@ impl Queen {
     /// A page whose state is terminal is counted once, so the counters stay
     /// consistent however pages are retried; the last page to finish starts
     /// the completion.
-    pub(crate) fn update_page_state(&self, index: usize, state: PageState, error: Option<String>) {
+    pub(crate) fn update_page_state(
+        &self,
+        index: usize,
+        state: PageState,
+        error: Option<PageError>,
+    ) {
         let mut events = Vec::new();
         {
             let mut core = self.core.locked();

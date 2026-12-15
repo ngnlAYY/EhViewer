@@ -1,0 +1,18 @@
+[package]
+name = "ehviewer-i18n"
+description = "The application's string catalog: typed keys over the resource strings and plurals of every shipped locale"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+ehviewer-domain.workspace = true
+
+[build-dependencies]
+quick-xml = { default-features = false, version = "0.40" }
+
+[lints]
+workspace = true
