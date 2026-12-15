@@ -26,10 +26,11 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
-| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects |
+| [apps/ehviewer](../apps/ehviewer/README.md) | Composition root: application services, process entry, eframe start, adapter injection | ui, android, text-input, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects, screens |
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, independent of any UI toolkit | domain, net, effects |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -66,7 +67,7 @@ apps/ehviewer --> ehviewer-android --> ehviewer-ui
       +--> ehviewer-text-input
       +--> ehviewer-http, -engine, -data, -spider, -download, -reader,
            -thumbnail, -updater, -storage, -preferences, -database, -net,
-           -effects
+           -effects, -screens
 ehviewer-storage --> ehviewer-database, ehviewer-domain
 ehviewer-ui --> ehviewer-net --> ehviewer-domain
 ehviewer-signin --> ehviewer-net, ehviewer-domain
@@ -80,6 +81,7 @@ ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehview
 ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ehviewer-effects --> ehviewer-domain
+ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-domain
 ```
 
 - Logic crates depend on no UI toolkit or platform API.

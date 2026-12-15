@@ -12,7 +12,9 @@ Depends on `ehviewer-domain` for the page types it produces.
   return the domain page type or an [`Error`].
 - `tag_translation` bounds its input (`MAX_INPUT_BYTES`) and validates queries
   (`Query::validate`: keyword length, at most `MAX_SUGGESTIONS` rows);
-  `gallery::image_hash` hashes an image file for a search by image.
+  `gallery::image_hash` hashes an image file for a search by image;
+  `gallery::site_links::SiteLinks` implements the shell's `Links` over the
+  list, detail and page URL grammars.
 - `auth`: sign-in and profile response parsing; credentials never enter it.
 - `cookie`: Ktor's cookie codec and the cookie-store steps (`SiteCookies::mpv_available`: the Hath perks include `q`), replayed against
   the oracle corpus `test_data/ktor_cookies.tsv` (`parity/ktor-cookies`).

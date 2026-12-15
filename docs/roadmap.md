@@ -27,6 +27,10 @@ One workspace ([architecture](architecture.md)) holds:
   `ehviewer-theme` (Material 3 colors, dynamic and wallpaper color schemes,
   typography, shapes and motion) and `ehviewer-ui` (the diagnostic page and
   the sign-in artwork).
+- `ehviewer-screens`: the screen models, the stateful layer between the
+  screen decisions of `ehviewer-domain` and a renderer: the back stack over the
+  shell, each screen's work and its platform answers, independent of any UI
+  toolkit.
 - `ehviewer-effects`: the platform effects the screens request (copy, share,
   open a URL or a settings screen, pickers, permissions, authentication, the
   window and the language) as a typed port with its events, the rules the
@@ -76,6 +80,25 @@ loopback servers. No adapter has run on a device: the device runs are open
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for N1 and N3+ |
 | Device runs | Open: every adapter above; a run needs fresh permission |
 | Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` call, the sign-in screen's session attempt and follow-up requests around the `WebView` page, and the screens that consume the queued entries wait for N1 and N3+ |
+
+### Screen models status (N3+)
+
+`ehviewer-screens` holds the screen models. A slice ends by registering its
+screen in the navigator's factory.
+
+| Slice | State |
+| --- | --- |
+| Navigation core: back stack over the shell, work scopes, platform answers by ticket, saved stack, URL opening | Done |
+| Sign-in and session controller | Open |
+| Gallery list | Open |
+| Gallery detail | Open |
+| Reader | Open |
+| Downloads | Open |
+| Favorites | Open |
+| History | Open |
+| Settings | Open |
+| Settings rest | Open |
+| Application root | Open |
 
 ### Rules that wait for the screens
 

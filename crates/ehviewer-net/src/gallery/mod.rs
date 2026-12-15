@@ -57,6 +57,7 @@ pub mod network_policy;
 pub mod preview;
 pub mod rate;
 pub mod request;
+pub mod site_links;
 pub mod tag_vote;
 mod tags;
 pub mod token;

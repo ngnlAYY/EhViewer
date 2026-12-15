@@ -7,7 +7,7 @@
 //!
 //! - `received`: [`Received`], the facts of one intent, and the rules that
 //!   turn them into an [`Entry`].
-//! - `links`: [`SiteLinks`], the site URL grammars the shell reads.
+//! - [`SiteLinks`], the site URL grammars the shell reads, from `ehviewer-net`.
 //! - `shortcut`: [`Shortcut`], the actions of the app shortcuts.
 //! - `queue`: [`Entries`], the entries that wait for the screens, and the
 //!   shortcuts among them that start their download commands.
@@ -36,15 +36,14 @@ mod native;
 mod read;
 
 mod image;
-mod links;
 mod queue;
 mod received;
 mod shortcut;
 
 use ehviewer_domain::screen::shell::intent::Intent;
 
+pub use ehviewer_net::gallery::site_links::SiteLinks;
 pub use image::image_hash;
-pub use links::SiteLinks;
 pub use queue::{CAPACITY, Entries};
 pub use received::{Data, Received};
 pub use shortcut::Shortcut;

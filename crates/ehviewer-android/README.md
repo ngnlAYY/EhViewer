@@ -72,8 +72,8 @@ Android platform adapters. The modules that call the platform are
   `Entry::Shortcut` (`Shortcut::StartAll` and `StopAll`, the actions
   `start_all` and `stop_all`, each with its download service `command`).
   No other intent, nor one without the data, text or stream its action needs,
-  makes an entry. `SiteLinks` implements the shell's `Links` with the gallery-list,
-  detail and page grammars of `ehviewer-net`; a list is the `GalleryListUrlState`
+  makes an entry. `SiteLinks` (`ehviewer-net`) implements the shell's `Links` with the
+  gallery-list, detail and page grammars; a list is the `GalleryListUrlState`
   the list screen opens with. `image_hash` is the SHA-1 the site searches a
   shared image by, read from a `file` URI through a file store and from any
   other URI through a content store. `Entries` holds the entries that wait for

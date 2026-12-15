@@ -1,0 +1,20 @@
+[package]
+name = "ehviewer-screens"
+description = "The screen models: navigation stack, per-screen work and platform answers, independent of any UI toolkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ehviewer-domain.workspace = true
+ehviewer-effects.workspace = true
+ehviewer-net.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
+
+[lints]
+workspace = true

@@ -62,7 +62,7 @@ pub mod startup;
 mod stored;
 pub mod tags;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 pub mod thumbnails;
 pub mod update;
 pub mod zone;

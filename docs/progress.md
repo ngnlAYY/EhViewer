@@ -886,3 +886,19 @@ One entry per commit, newest last.
   and lane of the README "Checks", 2285 tests; coverage 415/415 sources at 95%
   or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
   armeabi-v7a APKs, device runs.
+- N3 screen models slice 1: navigation core (`ehviewer-screens`). `Navigator`
+  owns the shell's `State` and the back stack, one `Model` per entry built by a
+  `Factory`. It starts at the shell's start destination or from a usable
+  `SavedStack`, applies the shell's navigation effects, opens site URLs
+  (gallery list, then detail, then reader page) and offers `navigate`, `pop`,
+  `pop_to`, `save` and `pump`. A `Scope` runs a screen's work on the services'
+  runtime and is aborted when the entry leaves the stack; a `Slot` drops the
+  result of a superseded request; a `Router` owns the platform's events and
+  hands each answer to the entry that asked by ticket. The list query of
+  gallery-list destinations is `GalleryListUrlState`; `SiteLinks` moved from
+  `ehviewer-android::entry` to `ehviewer-net::gallery::site_links` so the
+  navigator and the activity share it. `apps/ehviewer::screens` implements the
+  `Env` port for `Services` and starts the navigator over the one-shot events.
+  Run twice in the main tree: every gate and lane of the README "Checks", 2314
+  tests; coverage 424/424 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.

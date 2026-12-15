@@ -29,6 +29,7 @@ ehviewer-http.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
 ehviewer-reader.workspace = true
+ehviewer-screens.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 ehviewer-thumbnail.workspace = true

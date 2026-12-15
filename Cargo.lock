@@ -1288,6 +1288,7 @@ dependencies = [
  "ehviewer-net",
  "ehviewer-preferences",
  "ehviewer-reader",
+ "ehviewer-screens",
  "ehviewer-spider",
  "ehviewer-storage",
  "ehviewer-text-input",
@@ -1495,6 +1496,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "ehviewer-screens"
+version = "0.1.0"
+dependencies = [
+ "ehviewer-domain",
+ "ehviewer-effects",
+ "ehviewer-net",
+ "tokio",
 ]
 
 [[package]]

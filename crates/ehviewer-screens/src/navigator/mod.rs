@@ -1,0 +1,347 @@
+//! The back stack over the shell's state.
+//!
+//! The [`Navigator`] owns the shell's [`State`] and one [`Model`] per entry
+//! of the back stack. The shell decides what a drawer click, a back press or
+//! an intent does; the navigator applies the navigation effects it returns,
+//! builds a model for each destination through its [`Factory`] and drops the
+//! model, and with it the work in flight, when the entry leaves the stack.
+//!
+//! **Start.** A fresh launch starts at the shell's start destination. A
+//! restored launch rebuilds the saved entries; a [`SavedStack`] of another
+//! version or without entries is not restored.
+//!
+//! **Links.** [`open_url`](Navigator::open_url) opens a URL as the shell's
+//! rules do: a gallery list, then a gallery detail, then a reader page.
+//!
+//! **Work.** [`pump`](Navigator::pump) hands the platform's answers to the
+//! screens that asked, collects what every model asks for and performs it:
+//! platform effects through the host's `Effects`, navigation on the stack.
+//! A renderer calls it each frame or when the [`Changes`] revision moves.
+
+mod entry;
+mod model;
+mod saved;
+
+use std::sync::Arc;
+
+use ehviewer_domain::screen::shell::destination::{Screen, url_destination};
+use ehviewer_domain::screen::shell::intent::Intent;
+use ehviewer_domain::screen::shell::{self, Action, Config, Setup, State};
+use ehviewer_effects::event::Events;
+use ehviewer_effects::port::Outcome;
+use ehviewer_net::gallery::site_links::SiteLinks;
+
+use crate::env::Env;
+use crate::router::Router;
+use crate::view::Changes;
+
+pub use entry::{Entry, EntryId, Query, Target};
+pub use model::{Answer, Blank, Blanks, Command, Context, Factory, Model, Saved, Tag};
+pub use saved::{SavedEntry, SavedStack};
+
+/// What the navigator shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    /// The revision of the view data; it moves on every change.
+    pub revision: u64,
+    /// What the shell renders.
+    pub shell: shell::View,
+    /// The back stack, bottom entry first.
+    pub stack: Vec<EntryView>,
+}
+
+/// One entry of the back stack as the renderer sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EntryView {
+    /// The entry.
+    pub id: EntryId,
+    /// Its destination with the arguments.
+    pub destination: Target,
+}
+
+/// The back stack, its models and the shell.
+pub struct Navigator {
+    env: Arc<dyn Env>,
+    factory: Box<dyn Factory>,
+    links: SiteLinks,
+    shell: State,
+    stack: Vec<Entry>,
+    next_id: u64,
+    router: Router,
+    changes: Changes,
+}
+
+impl Navigator {
+    /// Starts the navigation: the shell of a new activity and its stack.
+    /// `restored` is the stack saved before a restart, `launch` the intent
+    /// that started the activity, `events` the platform's answers.
+    ///
+    /// # Errors
+    ///
+    /// [`shell::Error::LaunchPageOutOfRange`] when the application would start
+    /// on the launch page and the setting names no drawer item.
+    pub fn start(
+        env: Arc<dyn Env>,
+        factory: Box<dyn Factory>,
+        events: Events,
+        config: Config,
+        restored: Option<SavedStack>,
+        launch: Intent,
+    ) -> Result<(Self, Vec<Setup>), shell::Error> {
+        let restored = restored.filter(SavedStack::usable);
+        let top = restored
+            .as_ref()
+            .and_then(|stack| stack.entries.last())
+            .map(|entry| entry.destination.screen());
+        let (shell, setup) = State::create(config, top, launch)?;
+        let entries = restored.map_or_else(
+            || {
+                vec![SavedEntry {
+                    destination: shell.start_destination(),
+                    saved: None,
+                }]
+            },
+            |stack| stack.entries,
+        );
+        let mut navigator = Self {
+            env,
+            factory,
+            links: SiteLinks,
+            shell,
+            stack: Vec::new(),
+            next_id: 0,
+            router: Router::new(events),
+            changes: Changes::new(),
+        };
+        for SavedEntry { destination, saved } in entries {
+            navigator.push(destination, saved.as_ref());
+        }
+        Ok((navigator, setup))
+    }
+
+    /// What the navigator shows now.
+    #[must_use]
+    pub fn view(&self) -> View {
+        View {
+            revision: self.changes.revision(),
+            shell: self.shell.view(),
+            stack: self
+                .stack
+                .iter()
+                .map(|entry| EntryView {
+                    id: entry.id,
+                    destination: entry.destination.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    /// A receiver that wakes when the view data changes.
+    #[must_use]
+    pub fn subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    /// The shell's state.
+    #[must_use]
+    pub const fn shell(&self) -> &State {
+        &self.shell
+    }
+
+    /// The saved back stack.
+    #[must_use]
+    pub fn save(&self) -> SavedStack {
+        SavedStack::new(
+            self.stack
+                .iter()
+                .map(|entry| SavedEntry {
+                    destination: entry.destination.clone(),
+                    saved: Some(entry.model.saved()),
+                })
+                .collect(),
+        )
+    }
+
+    /// Applies a shell action. The navigation effects it returns are applied
+    /// to the stack; the other effects are the host's to run, in order.
+    pub fn dispatch(&mut self, action: Action) -> Vec<shell::Effect<Query>> {
+        let mut rest = Vec::new();
+        for effect in self.shell.update(&self.links, action) {
+            match effect {
+                shell::Effect::Navigate {
+                    destination,
+                    single_top,
+                } => self.navigate(destination, single_top),
+                shell::Effect::PopBackStack => {
+                    self.pop();
+                }
+                shell::Effect::CloseNavDrawer => {
+                    self.shell
+                        .update(&self.links, Action::NavDrawerSettled { open: false });
+                }
+                shell::Effect::CloseSideSheet => {
+                    self.shell
+                        .update(&self.links, Action::SideSheetSettled { open: false });
+                }
+                other => rest.push(other),
+            }
+        }
+        self.changes.bump();
+        rest
+    }
+
+    /// Opens `destination`; `single_top` keeps the top entry when it shows
+    /// the same screen and replaces its model only when the arguments differ.
+    pub fn navigate(&mut self, destination: Target, single_top: bool) {
+        if single_top && self.top_screen() == Some(destination.screen()) {
+            if self
+                .stack
+                .last()
+                .is_some_and(|top| top.destination == destination)
+            {
+                return;
+            }
+            self.truncate(self.stack.len() - 1);
+        }
+        self.push(destination, None);
+        self.arrived();
+    }
+
+    /// Leaves the top entry; `false` when it is the only one.
+    pub fn pop(&mut self) -> bool {
+        if self.stack.len() < 2 {
+            return false;
+        }
+        self.truncate(self.stack.len() - 1);
+        self.arrived();
+        true
+    }
+
+    /// Leaves entries until the topmost one that shows `screen` is on top;
+    /// `false`, with the stack unchanged, when none does.
+    pub fn pop_to(&mut self, screen: Screen) -> bool {
+        let Some(index) = self
+            .stack
+            .iter()
+            .rposition(|entry| entry.destination.screen() == screen)
+        else {
+            return false;
+        };
+        if index + 1 < self.stack.len() {
+            self.truncate(index + 1);
+            self.arrived();
+        }
+        true
+    }
+
+    /// Opens a site URL; `false` for an empty or unrecognised one.
+    pub fn open_url(&mut self, url: &str) -> bool {
+        let Some(destination) = url_destination(&self.links, url) else {
+            return false;
+        };
+        self.navigate(destination, false);
+        true
+    }
+
+    /// Hands the platform's answers to the screens, then performs what every
+    /// model asks for until none asks.
+    pub fn pump(&mut self) {
+        let mut moved = false;
+        loop {
+            for routed in self.router.drain() {
+                if let Some(entry) = self.stack.iter_mut().find(|entry| entry.id == routed.owner) {
+                    entry
+                        .model
+                        .answered(routed.tag, Answer::Event(routed.event));
+                    moved = true;
+                }
+            }
+            let mut commands = Vec::new();
+            for entry in &mut self.stack {
+                commands.extend(
+                    entry
+                        .model
+                        .pump()
+                        .into_iter()
+                        .map(|command| (entry.id, command)),
+                );
+            }
+            if commands.is_empty() {
+                break;
+            }
+            moved = true;
+            for (owner, command) in commands {
+                self.apply(owner, command);
+            }
+        }
+        if moved {
+            self.changes.bump();
+        }
+    }
+
+    fn apply(&mut self, owner: EntryId, command: Command) {
+        let Some(index) = self.stack.iter().position(|entry| entry.id == owner) else {
+            return;
+        };
+        match command {
+            Command::Platform { request, tag } => {
+                let answer = match self.env.effects().perform(request) {
+                    Ok(Outcome::Done) => Answer::Done,
+                    Ok(Outcome::Started(ticket)) => {
+                        self.router.register(ticket, owner, tag);
+                        return;
+                    }
+                    Err(error) => Answer::Failed(error),
+                };
+                self.stack[index].model.answered(tag, answer);
+            }
+            Command::Navigate {
+                destination,
+                single_top,
+            } => self.navigate(destination, single_top),
+            Command::Pop => {
+                if index + 1 == self.stack.len() {
+                    self.pop();
+                }
+            }
+        }
+    }
+
+    fn top_screen(&self) -> Option<Screen> {
+        self.stack.last().map(|entry| entry.destination.screen())
+    }
+
+    fn push(&mut self, destination: Target, saved: Option<&Saved>) {
+        let id = EntryId::new(self.next_id);
+        self.next_id += 1;
+        let context = Context {
+            id,
+            env: Arc::clone(&self.env),
+            changes: self.changes.clone(),
+        };
+        let model = self.factory.create(context, &destination, saved);
+        self.stack.push(Entry {
+            id,
+            destination,
+            model,
+        });
+    }
+
+    fn truncate(&mut self, len: usize) {
+        for entry in self.stack.drain(len..) {
+            self.router.forget(entry.id);
+        }
+    }
+
+    /// Tells the shell which screen is on top.
+    fn arrived(&mut self) {
+        if let Some(screen) = self.top_screen() {
+            self.shell
+                .update(&self.links, Action::DestinationChanged(screen));
+        }
+        self.changes.bump();
+    }
+}
+
+#[cfg(test)]
+mod tests;

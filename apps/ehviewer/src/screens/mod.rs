@@ -1,0 +1,60 @@
+//! The host's side of the screen models: [`Services`] as their
+//! [`Env`] and the navigator started over them.
+
+use std::sync::Arc;
+
+use ehviewer_domain::screen::shell::intent::Intent;
+use ehviewer_domain::screen::shell::{self, Config, Setup};
+use ehviewer_effects::port::Effects;
+use ehviewer_screens::env::Env;
+use ehviewer_screens::navigator::{Blanks, Navigator, SavedStack};
+use tokio::runtime::Handle;
+
+use crate::services::Services;
+
+impl Env for Services {
+    fn handle(&self) -> Handle {
+        Self::handle(self)
+    }
+
+    fn effects(&self) -> Arc<dyn Effects> {
+        Arc::clone(&self.effects)
+    }
+}
+
+/// Why the navigator did not start.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// The platform's answers were taken before; one navigator owns them.
+    EventsTaken,
+    /// The shell cannot start with the configuration.
+    Shell(shell::Error),
+}
+
+/// Starts the navigator over `services`. It takes the platform's answers
+/// ([`Services::take_events`]), so one navigator exists per process.
+///
+/// # Errors
+///
+/// [`Error::EventsTaken`] when the answers were taken before,
+/// [`Error::Shell`] when the launch page names no drawer item.
+pub fn start_navigator(
+    services: &Arc<Services>,
+    config: Config,
+    restored: Option<SavedStack>,
+    launch: Intent,
+) -> Result<(Navigator, Vec<Setup>), Error> {
+    let events = services.take_events().ok_or(Error::EventsTaken)?;
+    Navigator::start(
+        Arc::clone(services) as Arc<dyn Env>,
+        Box::new(Blanks),
+        events,
+        config,
+        restored,
+        launch,
+    )
+    .map_err(Error::Shell)
+}
+
+#[cfg(test)]
+mod tests;

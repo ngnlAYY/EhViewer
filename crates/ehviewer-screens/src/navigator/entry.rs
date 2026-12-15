@@ -1,0 +1,40 @@
+//! One screen on the back stack.
+
+use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
+
+use super::model::Model;
+
+/// The list query a gallery-list destination carries: the state a gallery
+/// list URL describes, which the site's URL parser produces and the list
+/// builders consume.
+pub type Query = GalleryListUrlState;
+
+/// A destination with its arguments.
+pub type Target = Destination<Query>;
+
+/// The identity of one entry of the back stack; never reused.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct EntryId(u64);
+
+impl EntryId {
+    /// The entry numbered `number`.
+    #[must_use]
+    pub const fn new(number: u64) -> Self {
+        Self(number)
+    }
+
+    /// The entry's number.
+    #[must_use]
+    pub const fn number(self) -> u64 {
+        self.0
+    }
+}
+
+/// A destination and the model that serves it. Dropping the entry drops the
+/// model and with it the work in flight.
+pub struct Entry {
+    pub(super) id: EntryId,
+    pub(super) destination: Target,
+    pub(super) model: Box<dyn Model>,
+}

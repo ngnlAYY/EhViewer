@@ -9,6 +9,7 @@
 mod bootstrap;
 #[cfg(target_os = "android")]
 mod daily_check_worker;
+pub mod screens;
 pub mod services;
 
 pub use bootstrap::run;

@@ -1,0 +1,74 @@
+use std::sync::Arc;
+
+use ehviewer_domain::screen::shell::destination::Screen;
+use ehviewer_domain::screen::shell::intent::Intent;
+use ehviewer_domain::screen::shell::{self, Config, Platform};
+use ehviewer_screens::env::Env;
+use ehviewer_screens::navigator::Target;
+
+use super::{Error, start_navigator};
+use crate::services::testing::{closed_origin, routes};
+use crate::services::{Desktop, Services};
+
+fn config(launch_page: i32) -> Config {
+    Config {
+        need_sign_in: false,
+        launch_page,
+        has_network: true,
+        benchmark: false,
+        authentication_supported: false,
+        app_link_verify_tip_shown: true,
+        metered_warning: false,
+        platform: Platform {
+            at_least_r: true,
+            at_least_q: true,
+            at_least_s: true,
+        },
+    }
+}
+
+fn services(root: &std::path::Path) -> Arc<Services> {
+    let services =
+        Services::start(&Desktop::new(root).with_routes(routes(&closed_origin()))).unwrap();
+    services.wait_for_background();
+    Arc::new(services)
+}
+
+#[test]
+fn the_services_are_the_environment_of_the_screens() {
+    let root = tempfile::tempdir().unwrap();
+    let services = services(root.path());
+    let (ran, wait) = std::sync::mpsc::channel();
+    Env::handle(services.as_ref()).spawn(async move { ran.send(()).unwrap() });
+    wait.recv().unwrap();
+    assert!(Arc::ptr_eq(
+        &Env::effects(services.as_ref()),
+        &services.effects
+    ));
+}
+
+#[test]
+fn one_navigator_starts_over_the_services() {
+    let root = tempfile::tempdir().unwrap();
+    let services = services(root.path());
+    let (mut navigator, setup) = start_navigator(&services, config(2), None, Intent::Main).unwrap();
+    assert!(!setup.is_empty());
+    assert_eq!(navigator.shell().current(), Screen::Whatshot);
+    navigator.navigate(Target::Settings, false);
+    assert_eq!(navigator.view().stack.len(), 2);
+    navigator.pump();
+
+    let again = start_navigator(&services, config(2), None, Intent::Main);
+    assert!(matches!(again, Err(Error::EventsTaken)));
+}
+
+#[test]
+fn a_launch_page_outside_the_drawer_does_not_start() {
+    let root = tempfile::tempdir().unwrap();
+    let services = services(root.path());
+    let started = start_navigator(&services, config(9), None, Intent::Main);
+    assert!(matches!(
+        started,
+        Err(Error::Shell(shell::Error::LaunchPageOutOfRange(9)))
+    ));
+}

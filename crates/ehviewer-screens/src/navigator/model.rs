@@ -1,0 +1,121 @@
+//! The model of one screen and the factory that builds it.
+
+use std::sync::Arc;
+
+use ehviewer_effects::event::Event;
+use ehviewer_effects::port;
+use ehviewer_effects::request::Request;
+
+use super::entry::{EntryId, Target};
+use crate::env::Env;
+use crate::view::Changes;
+
+/// A number a model gives a request; the answer returns it.
+pub type Tag = u64;
+
+/// How a platform request ended.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Answer {
+    /// The request was performed.
+    Done,
+    /// The platform refused or could not perform it.
+    Failed(port::Error),
+    /// The user or the platform answered later.
+    Event(Event),
+}
+
+/// What a model asks the navigator to do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// Perform a platform effect; the model gets an [`Answer`] with `tag`.
+    Platform {
+        /// The effect.
+        request: Request,
+        /// The model's number for the request.
+        tag: Tag,
+    },
+    /// Navigate to a destination.
+    Navigate {
+        /// The destination.
+        destination: Target,
+        /// Reuse the top entry when it shows the same screen.
+        single_top: bool,
+    },
+    /// Leave the back stack; ignored unless the model's entry is on top.
+    Pop,
+}
+
+/// What a model keeps across a restart: the query, the selection, the anchor
+/// key and the like, never a dialog or a secret.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Saved {
+    /// A screen without saved state.
+    Blank,
+}
+
+/// A screen's model. The navigator calls it on the thread that drives the
+/// screens; the model's work runs in its own [`Scope`](crate::scope::Scope).
+pub trait Model: Send {
+    /// What to keep of the model.
+    fn saved(&self) -> Saved;
+
+    /// Takes the results that arrived and returns what the model asks for.
+    fn pump(&mut self) -> Vec<Command>;
+
+    /// Delivers the end of a platform request.
+    fn answered(&mut self, tag: Tag, answer: Answer);
+}
+
+/// What a model needs to be built.
+#[derive(Clone)]
+pub struct Context {
+    /// The entry the model serves.
+    pub id: EntryId,
+    /// The host.
+    pub env: Arc<dyn Env>,
+    /// The counter the model bumps when its view data changes.
+    pub changes: Changes,
+}
+
+/// Builds the model of a destination; `saved` is what the model kept before
+/// a restart.
+pub trait Factory {
+    /// The model of `destination`.
+    fn create(
+        &self,
+        context: Context,
+        destination: &Target,
+        saved: Option<&Saved>,
+    ) -> Box<dyn Model>;
+}
+
+/// The model of a screen that keeps no state and asks for nothing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Blank;
+
+impl Model for Blank {
+    fn saved(&self) -> Saved {
+        Saved::Blank
+    }
+
+    fn pump(&mut self) -> Vec<Command> {
+        Vec::new()
+    }
+
+    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+}
+
+/// A factory that builds a [`Blank`] for every destination.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Blanks;
+
+impl Factory for Blanks {
+    fn create(
+        &self,
+        _context: Context,
+        _destination: &Target,
+        _saved: Option<&Saved>,
+    ) -> Box<dyn Model> {
+        Box::new(Blank)
+    }
+}

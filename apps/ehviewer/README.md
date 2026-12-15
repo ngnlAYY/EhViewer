@@ -151,6 +151,9 @@ no product or business rule lives here.
   activity), runs `Data::check_dawn` on them with the `WebView` session and
   posts the notice through `ehviewer_android::daily`. The result is a success
   or a retry request.
+- `screens`: `Services` as the `Env` of `ehviewer-screens`, and
+  `start_navigator`, which takes the platform's events (once per process) and
+  starts the `Navigator` over the services.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 
 This is the only package that depends on eframe, winit's `GameActivity` backend,
