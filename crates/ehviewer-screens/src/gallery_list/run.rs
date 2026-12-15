@@ -40,6 +40,7 @@ impl GalleryListModel {
                     let mut options = self.lists.search_options();
                     options.category = self.query.category;
                     self.lists.set_search_options(options);
+                    self.search.options = options;
                 }
                 Effect::ShowKeyword => self.search_text = keyword,
                 Effect::ShowUploaderKeyword => {

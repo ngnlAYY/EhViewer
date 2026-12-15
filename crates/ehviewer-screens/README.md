@@ -23,7 +23,9 @@ link, a keyword search and a saved list all name a list the same way.
   (`WebPages`, which opens a `WebPage`: its surface, its cookie store and its
   settings) and the gallery lists' port (`Lists`: a page load by query, the
   site, the recent toplist, the search options, tag translation and the random
-  range of a shuffle). `apps/ehviewer` implements it for its `Services`.
+  range of a shuffle) and the search port (`Searches`: the recorded searches,
+  the tag suggestions, the quick searches, the save-progress choice and the
+  fingerprint of a picked image). `apps/ehviewer` implements it for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -60,8 +62,8 @@ link, a keyword search and a saved list all name a list the same way.
     is how a renderer reads its view data and sends it inputs; `pump` then
     performs what the input asked for.
 - `factory`: `Screens` builds the model of each destination that has one
-  (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`) and a `Blank` for
-  the others.
+  (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`)
+  and a `Blank` for the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
   sign-in starts and is never saved, logged or shown in `Debug` output.
@@ -91,7 +93,32 @@ link, a keyword search and a saved list all name a list the same way.
   through `gallery_list::update`; a toplist pick stores the recent toplist.
   `View` holds the rows (a gallery and its thumbnail request), the title, the
   body (spinner, failure, empty, rows), the footer, the buttons, the dialog and
-  the toplist sheet. Leaving the stack cancels the load.
+  the toplist sheet, the search bar, the search filter, the quick search sheet
+  and the message being shown. Leaving the stack cancels the load.
+  - The search bar (`bar`) follows `ehviewer_domain::screen::search_bar`:
+    while it is expanded each change of the field loads the suggestions (a
+    typed gallery or reader link first, then the recorded searches that start
+    with the text, then the tags of the last word); a tap completes the text
+    or opens the link; a submitted search collapses the bar, is recorded
+    unless it is empty and applies like `search_applied`; the delete button of a
+    recorded search asks first. `open_image_search` opens the image search.
+  - The search filter (`filter`) holds the category chips, the language, the
+    minimum rating, the page range (its dialog checks the range before it
+    stores it) and the advanced switches. Each change goes to
+    `Lists::set_search_options`, and a new search starts with them.
+  - The quick search sheet (`quick`) follows
+    `ehviewer_domain::screen::quick_searches`: it loads the saved searches,
+    refuses an image search, names a duplicate, asks for a name (an empty or
+    used one keeps the dialog open) and stores the list as a quick search
+    that resumes after the first gallery shown; a swiped search is deleted
+    after asking and the rest move up; a tap loads it in place, or opens
+    it as another list on What's hot; `quick_moved` stores the rows a drag moved.
+- `image_search`: `ImageSearchModel` wraps `ehviewer_domain::screen::image_search`.
+  The picker opens through `Effects` (`Request::PickImage`) and its answer
+  comes back by ticket. The search reads the picked image's SHA-1 through
+  `Searches::image_hash` and opens the list of the galleries the site finds for
+  it as a `GalleryList` destination with that image hash. `Saved::ImageSearch`
+  keeps the picked image.
 
 ## Tests
 
@@ -104,4 +131,8 @@ the form's checks, a running, accepted, superseded and failed sign-in, the
 failure dialog, guest mode, the links, saved flags, redacted `Debug` output, the
 page's events and cookie facts, the completion outcomes and the removal of
 the `WebView`, and the list's loading and paging, query moves, dialogs and
-title, pull, toplist pick and saved query.
+title, pull, toplist pick and saved query, and the search: the bar's suggestions,
+taps, submitted searches and deletions, the filter's options and page range
+dialog, the quick search sheet (adding, duplicates, deleting, opening,
+reordering) and the image search (picker answers by ticket, the fingerprint,
+the list it opens, the saved image).

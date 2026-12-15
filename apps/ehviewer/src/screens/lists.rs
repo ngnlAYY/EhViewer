@@ -4,6 +4,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use ehviewer_data::remembered::{AdvancedSearch, Remembered};
 use ehviewer_data::session::SessionController;
 use ehviewer_data::{Data, Error};
 use ehviewer_domain::contracts::GalleryPage;
@@ -14,7 +15,7 @@ use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_net::tag_translation::namespace;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_screens::env::{Lists, LoadError, SearchOptions, Work};
+use ehviewer_screens::env::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions, Work};
 
 use crate::services::TagDatabase;
 
@@ -34,8 +35,10 @@ pub(super) struct Library {
     pub session: Arc<SessionController>,
     pub settings: SharedPreferences,
     pub tags: Arc<TagDatabase>,
-    /// The category and the advanced options live as long as the process.
-    pub options: Arc<Mutex<SearchOptions>>,
+    /// The category and the advanced options, which outlive the process.
+    pub remembered: Arc<Remembered>,
+    /// The advanced options' search-in flags, which do not.
+    pub flags: Arc<Mutex<i32>>,
 }
 
 impl Library {
@@ -116,18 +119,49 @@ impl Lists for Library {
     }
 
     fn search_options(&self) -> SearchOptions {
-        let mut options = *self.options.lock().unwrap_or_else(PoisonError::into_inner);
-        options.language = self
-            .read(|preferences| match preferences.get(LANGUAGE_FILTER) {
-                Some(Value::Integer(language)) => Some(*language),
-                _ => None,
-            })
-            .unwrap_or(options.language);
-        options
+        let advanced = self
+            .remembered
+            .advanced_search()
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        SearchOptions {
+            category: self
+                .remembered
+                .search_category()
+                .ok()
+                .flatten()
+                .unwrap_or(ALL_CATEGORIES),
+            language: self
+                .read(|preferences| match preferences.get(LANGUAGE_FILTER) {
+                    Some(Value::Integer(language)) => Some(*language),
+                    _ => None,
+                })
+                .unwrap_or(-1),
+            advanced: Advanced {
+                flags: *self.flags.lock().unwrap_or_else(PoisonError::into_inner),
+                minimum_rating: advanced.min_rating,
+                page_from: advanced.from_page,
+                page_to: advanced.to_page,
+            },
+        }
     }
 
     fn set_search_options(&self, options: SearchOptions) {
-        *self.options.lock().unwrap_or_else(PoisonError::into_inner) = options;
+        *self.flags.lock().unwrap_or_else(PoisonError::into_inner) = options.advanced.flags;
+        let stored = self
+            .remembered
+            .set_search_category(options.category)
+            .and_then(|()| {
+                self.remembered.set_advanced_search(AdvancedSearch {
+                    min_rating: options.advanced.minimum_rating,
+                    from_page: options.advanced.page_from,
+                    to_page: options.advanced.page_to,
+                })
+            });
+        if let Err(error) = stored {
+            log::error!("search options: {error}");
+        }
         self.write(LANGUAGE_FILTER, Value::Integer(options.language));
     }
 

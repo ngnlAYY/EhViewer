@@ -102,8 +102,8 @@ impl Recorder {
         self.state().pictures = directory;
     }
 
-    /// Sets the file that [`Effects::open_for_write`] opens, whatever the
-    /// address.
+    /// Sets the file that [`Effects::open_for_read`] and
+    /// [`Effects::open_for_write`] open, whatever the address.
     pub fn set_document_file(&self, path: Option<PathBuf>) {
         self.state().document = path;
     }
@@ -191,6 +191,15 @@ impl Effects for Recorder {
             "content://media/external/images/{}",
             state.inserted.len()
         )))
+    }
+
+    fn open_for_read(&self, _source: &Uri) -> io::Result<File> {
+        let path = self
+            .state()
+            .document
+            .clone()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        File::open(path)
     }
 
     fn open_for_write(&self, _target: &Uri) -> io::Result<File> {

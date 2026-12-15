@@ -15,9 +15,13 @@ use tokio::sync::oneshot;
 use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
+mod searches;
+
+pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
+
 use crate::env::{
-    Account, Cookies, Env, Failure, Handoff, Lists, LoadError, SearchOptions, Sink, Surface,
-    WebPage, WebPages, Work,
+    Account, Cookies, Env, Failure, Handoff, Lists, LoadError, SearchOptions, Searches, Sink,
+    Surface, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -335,6 +339,9 @@ pub(crate) struct Host {
     events: Mutex<Option<Events>>,
     pub account: Arc<Scripted>,
     pub lists: Arc<ScriptedLists>,
+    pub searches: Arc<ScriptedSearches>,
+    /// The platform's side of the answers, for a test that answers a request.
+    pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
 }
 
@@ -352,10 +359,12 @@ impl Host {
     fn build(page: Option<Arc<Page>>) -> Arc<Self> {
         let (sink, events) = channel();
         Arc::new(Self {
-            effects: Arc::new(Recorder::new(sink)),
+            effects: Arc::new(Recorder::new(sink.clone())),
             events: Mutex::new(Some(events)),
             account: Arc::default(),
             lists: Arc::default(),
+            searches: Arc::default(),
+            sink,
             page,
         })
     }
@@ -383,6 +392,10 @@ impl Env for Host {
 
     fn lists(&self) -> Arc<dyn Lists> {
         self.lists.clone()
+    }
+
+    fn searches(&self) -> Arc<dyn Searches> {
+        self.searches.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

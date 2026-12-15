@@ -2,11 +2,13 @@ use ehviewer_domain::screen::shell::back::BackTarget;
 use ehviewer_domain::screen::shell::destination::Screen;
 use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{Action, Config, Platform};
-use ehviewer_effects::request::Request;
+use ehviewer_effects::event::{Event, Ticket};
+use ehviewer_effects::request::{Request, Uri};
 
 use super::Screens;
 use crate::env::Failure;
 use crate::gallery_list::GalleryListModel;
+use crate::image_search::ImageSearchModel;
 use crate::navigator::{Navigator, Target};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
 use crate::testing::{Call, Host, page, settle};
@@ -173,4 +175,51 @@ async fn a_list_closes_the_side_sheet_through_the_shell() {
         navigator.shell().back_target(false, false),
         BackTarget::SideSheet
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_image_search_picks_an_image_and_opens_its_list() {
+    let host = Host::new();
+    host.lists.pages.expect();
+    let hash = host.searches.hashes.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(Target::ImageSearch, false);
+    let id = navigator.view().stack[1].id;
+    assert_eq!(navigator.shell().current(), Screen::ImageSearch);
+
+    navigator
+        .model_mut::<ImageSearchModel>(id)
+        .unwrap()
+        .select_image();
+    navigator.pump();
+    assert_eq!(host.effects.requests(), [Request::PickImage]);
+    host.sink.send(Event::Picked {
+        ticket: Ticket::new(0),
+        uri: Some(Uri::new("content://image/1")),
+    });
+    settle().await;
+    navigator.pump();
+    let saved = navigator.save();
+    assert_eq!(
+        saved.entries[1].saved,
+        Some(crate::navigator::Saved::ImageSearch(Some(
+            "content://image/1".to_owned()
+        )))
+    );
+
+    host.lists.pages.expect();
+    navigator
+        .model_mut::<ImageSearchModel>(id)
+        .unwrap()
+        .search();
+    settle().await;
+    hash.send(Ok("0123abcd".to_owned())).unwrap();
+    settle().await;
+    navigator.pump();
+    let stack = navigator.view().stack;
+    assert_eq!(stack.len(), 3);
+    assert!(matches!(
+        &stack[2].destination,
+        Target::GalleryList(list) if list.image_hash.as_deref() == Some("0123abcd")
+    ));
 }

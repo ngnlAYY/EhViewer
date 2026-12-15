@@ -14,8 +14,12 @@ pub const APPLICATION_ID: &str = "moe.tarsin.ehviewer.rust.prototype";
 pub struct Layout {
     /// `eh.db`, the gallery and download database.
     pub database: PathBuf,
+    /// `search_database.db`, the recorded searches.
+    pub search_database: PathBuf,
     /// The settings file, `<application id>_preferences.preferences_pb`.
     pub settings: PathBuf,
+    /// `Remembered.preferences_pb`, the state screens keep across launches.
+    pub remembered: PathBuf,
     /// The cache of pages that are being read.
     pub image_cache: PathBuf,
     /// The cache of the metadata files of galleries.
@@ -42,10 +46,15 @@ impl Layout {
     pub fn of(environment: &Environment) -> Self {
         Self {
             database: environment.databases.join("eh.db"),
+            search_database: environment.databases.join("search_database.db"),
             settings: environment
                 .files
                 .join("datastore")
                 .join(format!("{APPLICATION_ID}_preferences.preferences_pb")),
+            remembered: environment
+                .files
+                .join("datastore")
+                .join("Remembered.preferences_pb"),
             image_cache: environment.cache.join("image_cache"),
             info_cache: environment.cache.join("spider_info_v2_1"),
             thumb_cache: environment.cache.join("thumb"),

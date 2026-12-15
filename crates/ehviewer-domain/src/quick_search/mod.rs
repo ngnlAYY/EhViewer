@@ -70,7 +70,7 @@ pub fn check(
     }
     let next = first_gid.wrapping_add(1);
     let duplicate = saved.iter().position(|row| {
-        quick_search_matches(current, Some(&row.query)) && parse_progress(&row.name) == Some(next)
+        quick_search_matches(current, Some(&row.query)) && saved_progress(&row.name) == Some(next)
     });
     Ok(Check { next, duplicate })
 }
@@ -103,9 +103,11 @@ fn is_whitespace(character: char) -> bool {
     matches!(character, '\u{1c}'..='\u{1f}') || (character.is_whitespace() && character != '\u{85}')
 }
 
-/// The progress after the last `@`: an optional sign and at least one
-/// decimal digit that fits a signed 64-bit integer.
-fn parse_progress(name: &str) -> Option<i64> {
+/// The gallery ID a saved name resumes after: the progress after its last
+/// `@`, an optional sign and at least one decimal digit that fits a signed
+/// 64-bit integer.
+#[must_use]
+pub fn saved_progress(name: &str) -> Option<i64> {
     let (_, text) = name.rsplit_once('@')?;
     crate::comment_display::parse_integer(text)
 }

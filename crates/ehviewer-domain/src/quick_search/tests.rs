@@ -102,12 +102,12 @@ fn signed_progress_limits_last_suffix_and_non_ascii_digits() {
         ("\u{664}\u{662}", Some(42)),
     ] {
         assert_eq!(
-            parse_progress(&format!("name@{suffix}")),
+            saved_progress(&format!("name@{suffix}")),
             expected,
             "{suffix}"
         );
     }
-    assert_eq!(parse_progress("42"), None);
+    assert_eq!(saved_progress("42"), None);
     assert_eq!(
         duplicate(&saved(&["x@-9223372036854775808"]), i64::MAX),
         Some(0)

@@ -3,8 +3,8 @@
 
 Reads one `cargo llvm-cov --workspace --lib --tests --json` report; `--run`
 produces it first. Every Rust file under `crates/*/src` and `apps/*/src`
-outside tests is an owner when it defines a function or has a record in the
-report, and each owner is checked on its own. Files in EXEMPT run only on a
+outside tests is an owner when it defines a function with a body or has a
+record in the report, and each owner is checked on its own. Files in EXEMPT run only on a
 device or only draw; this gate measures host tests, not Android or visuals.
 """
 
@@ -92,10 +92,26 @@ def sources(root: Path = ROOT) -> list[str]:
     return sorted(found)
 
 
+def has_body(text: str, start: int) -> bool:
+    """Whether the signature from `start` opens a body before it ends with `;`."""
+    depth = 0
+    for character in text[start:]:
+        if character in "([":
+            depth += 1
+        elif character in ")]":
+            depth -= 1
+        elif depth == 0 and character == "{":
+            return True
+        elif depth == 0 and character == ";":
+            return False
+    return False
+
+
 def defines_function(path: Path) -> bool:
-    """Whether the file defines a function before its first test module."""
+    """Whether the file defines a function with a body before its first test
+    module; a trait's method declarations alone are no code."""
     production = path.read_text(encoding="utf-8").split("#[cfg(test)]", 1)[0]
-    return FUNCTION.search(production) is not None
+    return any(has_body(production, match.end()) for match in FUNCTION.finditer(production))
 
 
 def records(report: dict, source: str) -> list[dict]:

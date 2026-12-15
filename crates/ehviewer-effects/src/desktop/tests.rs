@@ -218,6 +218,7 @@ fn every_other_effect_is_unsupported() {
     let image = crate::gallery::NewImage::new("a.jpg", true, std::path::Path::new("/p"), 0);
     assert_eq!(desktop.insert_image(&image), Err(Error::Unsupported));
     assert!(desktop.open_for_write(&uri).is_err());
+    assert!(desktop.open_for_read(&uri).is_err());
 }
 
 #[test]

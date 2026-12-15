@@ -19,6 +19,8 @@
 //!   destination that has one.
 //! - `gallery_list`: [`GalleryListModel`](gallery_list::GalleryListModel), the
 //!   lists of galleries.
+//! - `image_search`: [`ImageSearchModel`](image_search::ImageSearchModel), the
+//!   search by a picked image.
 //! - `sign_in`: [`SignInModel`](sign_in::SignInModel), the password form and
 //!   guest mode.
 //! - `web_view_sign_in`: [`WebViewSignInModel`](web_view_sign_in::WebViewSignInModel),
@@ -27,6 +29,7 @@
 pub mod env;
 pub mod factory;
 pub mod gallery_list;
+pub mod image_search;
 pub mod navigator;
 pub mod router;
 pub mod scope;

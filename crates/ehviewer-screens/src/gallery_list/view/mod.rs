@@ -1,9 +1,15 @@
 //! What a gallery list shows.
 
+mod search;
+
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_thumbnail::request::Request;
 
 pub use ehviewer_domain::screen::gallery_list::Mode;
+pub use search::{
+    AdvancedFlag, CategoryChip, NameRejection, Notice, PageRangeError, QuickRow, QuickSheet,
+    SearchBar, SearchFilter, Suggestion, SuggestionKind,
+};
 
 use crate::env::LoadError;
 
@@ -106,6 +112,39 @@ pub enum Dialog {
     },
     /// A date, answered with `pick_date`.
     Date,
+    /// The page range of the search filter, edited with `edit_page_range`
+    /// and answered with `submit_page_range`.
+    PageRange {
+        /// The minimum page count, 0 for none.
+        from: i32,
+        /// The maximum page count, 0 for none.
+        to: i32,
+        /// Why the range cannot be used.
+        error: Option<PageRangeError>,
+    },
+    /// What a quick search keeps.
+    QuickSearchHelp,
+    /// The name of a new quick search, answered with `submit_quick_name`.
+    QuickSearchName {
+        /// The name the dialog starts with.
+        initial: String,
+        /// Whether the save-progress box starts checked.
+        save_progress: bool,
+        /// Why the last input was refused.
+        rejection: Option<NameRejection>,
+    },
+    /// Whether to delete a quick search, answered with
+    /// `answer_quick_delete`.
+    DeleteQuickSearch {
+        /// The quick search's name.
+        name: String,
+    },
+    /// Whether to delete a recorded search, answered with
+    /// `answer_search_delete`.
+    DeleteSearch {
+        /// The recorded search.
+        keyword: String,
+    },
 }
 
 /// What fills the list's area.
@@ -171,4 +210,12 @@ pub struct View {
     pub dialog: Option<Dialog>,
     /// The toplists of the side sheet, on a toplist.
     pub toplists: Option<Vec<ToplistEntry>>,
+    /// The search bar.
+    pub search_bar: SearchBar,
+    /// The search filter.
+    pub filter: SearchFilter,
+    /// The quick search sheet.
+    pub quick_searches: QuickSheet,
+    /// The message being shown.
+    pub notice: Option<Notice>,
 }

@@ -43,6 +43,10 @@ impl Env for Fake {
     fn lists(&self) -> Arc<dyn crate::env::Lists> {
         Arc::new(crate::testing::ScriptedLists::default())
     }
+
+    fn searches(&self) -> Arc<dyn crate::env::Searches> {
+        Arc::new(crate::testing::ScriptedSearches::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

@@ -21,8 +21,8 @@ pub enum LoadError {
 /// The advanced search options of the search filter.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Advanced {
-    /// The bit set of the search-in options (name, tags, description, torrent
-    /// file names, low-power tags).
+    /// The bit set of the advanced switches: show expunged galleries, only
+    /// galleries with a torrent, and no language, uploader or tag filter.
     pub flags: i32,
     /// The minimum rating, 0 for none.
     pub minimum_rating: i32,

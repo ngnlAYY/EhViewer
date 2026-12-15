@@ -97,6 +97,12 @@ pub trait Effects: Send + Sync {
     /// the store refuses.
     fn insert_image(&self, image: &NewImage) -> Result<Uri>;
 
+    /// Opens the document `source` for reading.
+    ///
+    /// # Errors
+    /// The failure to open it.
+    fn open_for_read(&self, source: &Uri) -> io::Result<File>;
+
     /// Opens the document `target` for writing, replacing its content.
     ///
     /// # Errors
@@ -157,6 +163,10 @@ impl Effects for Unsupported {
 
     fn insert_image(&self, _image: &NewImage) -> Result<Uri> {
         Err(Error::Unsupported)
+    }
+
+    fn open_for_read(&self, _source: &Uri) -> io::Result<File> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
     fn open_for_write(&self, _target: &Uri) -> io::Result<File> {

@@ -19,6 +19,14 @@ fn paths_follow_the_application_directories() {
             "files/datastore/{APPLICATION_ID}_preferences.preferences_pb"
         ))
     );
+    assert_eq!(
+        layout.search_database,
+        root.join("databases/search_database.db")
+    );
+    assert_eq!(
+        layout.remembered,
+        root.join("files/datastore/Remembered.preferences_pb")
+    );
     assert_eq!(layout.image_cache, root.join("cache/image_cache"));
     assert_eq!(layout.info_cache, root.join("cache/spider_info_v2_1"));
     assert_eq!(layout.thumb_cache, root.join("cache/thumb"));

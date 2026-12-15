@@ -139,8 +139,9 @@ no product or business rule lives here.
     (the startup check is `check(false)` with a network), `download` into
     `Layout::update_package` (`temp/update.apk`, emptied at startup) and
     `install`.
-  - `Layout` is `databases/eh.db`,
+  - `Layout` is `databases/eh.db`, `databases/search_database.db`,
     `files/datastore/<application id>_preferences.preferences_pb`,
+    `files/datastore/Remembered.preferences_pb`,
     `cache/image_cache`, `cache/spider_info_v2_1`, `cache/thumb`,
     `cache/temp`, `files/tag-translations`, and below the external
     directories `files/crash`, `files/parse_error` and `cache/temp`.
@@ -174,10 +175,16 @@ no product or business rule lives here.
   sign-in through the site's page run `SessionController::begin_sign_in`, the
   site's sign-in request where there is one and `post_login`; the "Desktop
   site" switch is a write of the stored setting) and the host's `WebView`
-  pages and the `Lists` of the gallery lists (a page loads through
+  pages, the `Lists` of the gallery lists (a page loads through
   `Data::list_url` and `Data::gallery_list`; the recent toplist and the language
-  filter are settings, the category and the advanced options live as long as the
-  process, tag translations come from the tag dictionary). `start_navigator` takes the platform's events (once per process) and
+  filter are settings, the category and the minimum rating and page range are
+  stored in the `Remembered` file, the advanced search-in flags live as long as
+  the process, tag translations come from the tag dictionary) and the
+  `Searches` of the search screens (the `SearchDatabase` is opened at start and
+  a database that cannot be opened leaves the search bar without history; quick
+  searches go through `Data`; tag suggestions come from the tag dictionary; the
+  fingerprint of a picked image is the SHA-1 of the file `Effects::open_for_read`
+  opens). `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

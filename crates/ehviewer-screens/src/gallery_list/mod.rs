@@ -28,10 +28,14 @@
 //! The model keeps the query and the search field's text across a restart
 //! ([`ListSaved`]); the loaded pages are read again.
 
+mod bar;
+mod filter;
 mod load;
 mod paging;
 mod query;
+mod quick;
 mod run;
+mod search;
 mod title;
 mod view;
 
@@ -49,14 +53,16 @@ use ehviewer_thumbnail::request::Request;
 
 pub use paging::{LoadRequest, LoadState, PAGE_SIZE, PREFETCH_DISTANCE, Page, Paging};
 pub use view::{
-    Body, Dialog, Fab, FabBar, Footer, Mode, PageRejection, Row, SearchHint, Title, ToplistEntry,
-    View,
+    AdvancedFlag, Body, CategoryChip, Dialog, Fab, FabBar, Footer, Mode, NameRejection, Notice,
+    PageRangeError, PageRejection, QuickRow, QuickSheet, Row, SearchBar, SearchFilter, SearchHint,
+    Suggestion, SuggestionKind, Title, ToplistEntry, View,
 };
 
 use crate::env::{Lists, LoadError};
 use crate::navigator::{Answer, Command, Context, Model, Query, Saved, Tag, Target};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
+use search::{Search, SearchMessage};
 
 /// How long the search bar takes to close; a search that opens another list
 /// waits for it.
@@ -84,6 +90,7 @@ enum Message {
         effects: Vec<Effect>,
         query: Query,
     },
+    Search(SearchMessage),
 }
 
 /// What the effects of one action act on.
@@ -112,6 +119,7 @@ pub struct GalleryListModel {
     scope: Scope<Message>,
     loads: Slot,
     searches: Slot,
+    search: Search,
     pulling: Pulling,
     scroll_resets: u64,
     dialog: Option<Dialog>,
@@ -144,6 +152,7 @@ impl GalleryListModel {
             },
             |saved| saved.query.clone(),
         );
+        let options = lists.search_options();
         let mut model = Self {
             lists,
             query,
@@ -154,6 +163,7 @@ impl GalleryListModel {
             scope: Scope::new(context.env.handle()),
             loads: Slot::default(),
             searches: Slot::default(),
+            search: Search::new(context.env.searches(), options),
             pulling: Pulling::default(),
             scroll_resets: 0,
             dialog: None,
@@ -226,6 +236,10 @@ impl GalleryListModel {
                     })
                     .collect()
             }),
+            search_bar: self.bar_view(),
+            filter: self.filter(),
+            quick_searches: self.quick_sheet(),
+            notice: self.search.notice.clone(),
         }
     }
 
@@ -441,6 +455,7 @@ impl Model for GalleryListModel {
                     };
                     self.run(effects, &mut facts);
                 }
+                Message::Search(message) => self.search_message(message),
             }
             self.changes.bump();
         }
@@ -450,6 +465,12 @@ impl Model for GalleryListModel {
     fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 }
 
+#[cfg(test)]
+mod bar_tests;
+#[cfg(test)]
+mod filter_tests;
+#[cfg(test)]
+mod quick_tests;
 #[cfg(test)]
 mod step_tests;
 #[cfg(test)]

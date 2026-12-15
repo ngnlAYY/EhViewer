@@ -62,6 +62,8 @@ pub enum Saved {
     /// A gallery list's query with the cursors of its last load, and the
     /// search field's text; its loaded pages are read again.
     GalleryList(ListSaved),
+    /// The image search screen's picked image.
+    ImageSearch(Option<String>),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

@@ -10,7 +10,7 @@ use crate::navigator::{Command, Model, Query};
 use crate::testing::{Host, page, settle};
 
 /// A list that has loaded `gids` as its first page.
-async fn loaded(
+pub(super) async fn loaded(
     host: &Arc<Host>,
     destination: &Destination<Query>,
     gids: std::ops::Range<i64>,

@@ -95,6 +95,10 @@ impl<R: Runner> Effects for Desktop<R> {
         Unsupported.insert_image(image)
     }
 
+    fn open_for_read(&self, source: &Uri) -> io::Result<File> {
+        Unsupported.open_for_read(source)
+    }
+
     fn open_for_write(&self, target: &Uri) -> io::Result<File> {
         Unsupported.open_for_write(target)
     }

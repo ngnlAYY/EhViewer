@@ -50,6 +50,7 @@ class CoverageTest(unittest.TestCase):
                 OWNER: "pub fn rule() {}\n#[cfg(test)]\nmod support;\n",
                 "crates/ehviewer-demo/src/lib.rs": "pub mod rule;\n",
                 "crates/ehviewer-demo/src/types.rs": "pub struct Kept;\n",
+                "crates/ehviewer-demo/src/port.rs": "pub trait Port {\n    fn read(&self, at: [u8; 2]) -> u8;\n}\n",
                 "crates/ehviewer-demo/src/rule/tests.rs": "fn case() {}\n",
                 "crates/ehviewer-demo/tests/flow.rs": "fn case() {}\n",
                 "crates/ehviewer-demo/src/only_tests.rs": "#[cfg(test)]\nmod tests { fn case() {} }\n",

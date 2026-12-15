@@ -131,7 +131,7 @@ fn the_toplist_is_remembered_in_the_settings() {
 }
 
 #[test]
-fn the_search_options_keep_the_language_in_the_settings_and_the_rest_in_memory() {
+fn the_search_options_keep_the_language_in_the_settings_and_the_rest_in_the_remembered_file() {
     let rig = rig();
     let lists = rig.services.lists();
     assert_eq!(lists.search_options(), SearchOptions::default());
@@ -152,7 +152,49 @@ fn the_search_options_keep_the_language_in_the_settings_and_the_rest_in_memory()
         Some(&Value::Integer(3))
     );
     store(&rig, "language_filter", Value::Boolean(true));
-    assert_eq!(lists.search_options().language, 3);
+    assert_eq!(lists.search_options().language, -1);
+}
+
+#[test]
+fn the_category_and_the_page_range_outlive_the_process_but_the_flags_do_not() {
+    let rig = rig();
+    let options = SearchOptions {
+        category: 0x2ff,
+        language: -1,
+        advanced: Advanced {
+            flags: 2,
+            minimum_rating: 4,
+            page_from: 10,
+            page_to: 20,
+        },
+    };
+    rig.services.lists().set_search_options(options);
+
+    // Another process reads the file the screens' state is kept in.
+    let file = ehviewer_data::remembered::Remembered::new(
+        ehviewer_preferences::shared::SharedPreferences::new(&rig.services.layout.remembered),
+    );
+    assert_eq!(file.search_category().unwrap(), Some(0x2ff));
+    assert_eq!(
+        file.advanced_search().unwrap(),
+        Some(ehviewer_data::remembered::AdvancedSearch {
+            min_rating: 4,
+            from_page: 10,
+            to_page: 20,
+        })
+    );
+
+    let restarted = Library {
+        data: Arc::clone(&rig.services.data),
+        session: Arc::clone(&rig.services.session),
+        settings: rig.services.settings.clone(),
+        tags: Arc::clone(&rig.services.tags),
+        remembered: Arc::new(file),
+        flags: Arc::default(),
+    };
+    let read = restarted.search_options();
+    assert_eq!((read.category, read.advanced.minimum_rating), (0x2ff, 4));
+    assert_eq!(read.advanced.flags, 0);
 }
 
 #[test]
@@ -193,7 +235,8 @@ fn a_loaded_dictionary_translates_the_namespace_and_the_tag() {
         session: Arc::clone(&rig.services.session),
         settings: rig.services.settings.clone(),
         tags,
-        options: Arc::default(),
+        remembered: Arc::clone(&rig.services.remembered),
+        flags: Arc::default(),
     };
     store(&rig, "show_tag_translations", Value::Boolean(true));
     assert_eq!(

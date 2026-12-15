@@ -7,8 +7,8 @@ holds an `ehviewer_engine::Engine`, the writer of the current `EhDatabase`
 shared with the other parts of the application); its API is
 plain async and sync Rust with typed results and no UI. Depends on
 `ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage` and
-`ehviewer-preferences`, plus `fancy-regex`, `futures-util`, `log` and `tokio`'s `rt` and
-`sync`.
+`ehviewer-preferences`, plus `fancy-regex`, `futures-util`, `log`, `serde`,
+`serde_cbor` and `tokio`'s `rt` and `sync`.
 
 ## Modules
 
@@ -49,6 +49,15 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `quick_searches`: `quick_searches`, `check_quick_search`, `add_quick_search`,
   `remove_quick_search`, `save_quick_search_order`, over
   `ehviewer_domain::quick_search` and the storage lists.
+- `search_history`: `SearchHistory` over the writer of the current
+  `SearchDatabase`: `suggestions` (the recent searches for a blank prefix,
+  otherwise those that start with it), `record` (dated by the `Clock`),
+  `delete` and `clear`.
+- `remembered`: `Remembered` over the `Remembered` preferences file: the
+  search category and the advanced search options (`AdvancedSearch`: minimum
+  rating and page range), each stored as a CBOR byte array under
+  `SearchCategory` and `AdvancedSearchOption`; a value of another shape is
+  `Error::SettingType`.
 - `dawn`: `event_notice` (the monster event can be hidden), `check_dawn` (the
   daily news read for a signed-in account once per UTC day) and the last-seen
   day in the settings. Notices are returned as HTML for the caller to show.

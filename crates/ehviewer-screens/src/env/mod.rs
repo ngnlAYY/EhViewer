@@ -2,6 +2,7 @@
 
 mod account;
 mod lists;
+mod search;
 
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use tokio::runtime::Handle;
 pub use account::{Account, Failure, Handoff, Work};
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
+pub use search::{QuickSearch, Searches};
 
 /// Receives the sign-in page's events, on the thread that reports them.
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -49,6 +51,9 @@ pub trait Env: Send + Sync {
 
     /// The gallery lists' pages, search options and tag dictionary.
     fn lists(&self) -> Arc<dyn Lists>;
+
+    /// The search bar's history, the quick searches and the image search.
+    fn searches(&self) -> Arc<dyn Searches>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -70,6 +75,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn lists(&self) -> Arc<dyn Lists> {
         (**self).lists()
+    }
+
+    fn searches(&self) -> Arc<dyn Searches> {
+        (**self).searches()
     }
 }
 

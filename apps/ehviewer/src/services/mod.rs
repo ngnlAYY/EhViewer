@@ -21,6 +21,7 @@
 //! - `desktop`: [`Desktop`], the host application's platform.
 //! - `android`: the Android platform (Android builds only).
 //! - `layout`: the paths below the environment's directories.
+//! - `databases`: the opening of the database files.
 //! - `startup`: the settings read while starting and when a loader opens.
 //! - `changes`: the settings the screens change, with their effects on the
 //!   platform.
@@ -52,6 +53,7 @@ mod changes;
 pub mod cleanup;
 pub mod crash;
 pub mod daily;
+mod databases;
 pub mod desktop;
 mod environment;
 mod error;
@@ -77,8 +79,9 @@ use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::{Clock, LocalClock, Zone};
+use ehviewer_data::remembered::Remembered;
+use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
-use ehviewer_database::schema::Database;
 use ehviewer_download::{Library, Location, Manager, Pacing, SystemClock};
 use ehviewer_effects::event::{Events, Sink};
 use ehviewer_effects::port::{Effects, Unsupported};
@@ -89,7 +92,6 @@ use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_screens::env::WebPages;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{BlobCache, Downloads, Registry};
-use ehviewer_storage::writer::{self, Writer};
 use ehviewer_updater::{Endpoint, Updater};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
@@ -209,8 +211,13 @@ pub struct Services {
     /// The platform effects the screens request.
     pub effects: Arc<dyn Effects>,
     pub(crate) web_pages: Option<Arc<dyn WebPages>>,
-    /// The search category and advanced options the lists start a search with.
-    pub(crate) search_options: Arc<std::sync::Mutex<ehviewer_screens::env::SearchOptions>>,
+    /// The category and the advanced options the search filter keeps.
+    pub(crate) remembered: Arc<Remembered>,
+    /// The advanced options' search-in flags, which live as long as the
+    /// process.
+    pub(crate) search_flags: Arc<std::sync::Mutex<i32>>,
+    /// The recorded searches; none when the database cannot be opened.
+    pub(crate) search_history: Option<Arc<SearchHistory>>,
     events: std::sync::Mutex<Option<Events>>,
     scheduler: Option<Arc<dyn DailyScheduler>>,
     progress: Arc<Progress>,
@@ -288,10 +295,12 @@ impl Services {
 
         let data = Arc::new(Data::new(
             engine.clone(),
-            open_database(&layout, environment)?,
+            databases::open_database(&layout, environment)?,
             settings.clone(),
             Arc::clone(&clock),
         ));
+        let remembered = Arc::new(Remembered::new(SharedPreferences::new(&layout.remembered)));
+        let search_history = databases::open_search_history(&layout, environment, &clock);
         let daily_check = daily::plan(startup.request_news, startup.request_news_time, &*clock)?;
         let updater = Updater::new(
             engine.clone(),
@@ -305,7 +314,7 @@ impl Services {
             .download_location(&target)
             .map_err(|error| Error::Location(error.kind()))?;
         let library = Library::open(
-            open_database(&layout, environment)?,
+            databases::open_database(&layout, environment)?,
             location,
             settings.clone(),
             Arc::new(SystemClock),
@@ -401,7 +410,9 @@ impl Services {
             clock,
             effects,
             web_pages: host.web_pages(),
-            search_options: Arc::default(),
+            remembered,
+            search_flags: Arc::default(),
+            search_history,
             events: std::sync::Mutex::new(Some(events)),
             scheduler,
             progress,
@@ -468,15 +479,6 @@ impl Drop for Services {
             runtime.shutdown_background();
         }
     }
-}
-
-/// A writer of the `EhDatabase` file under `layout`.
-fn open_database(layout: &Layout, environment: &Environment) -> Result<Writer, Error> {
-    Ok(writer::open(
-        &layout.database,
-        Database::Eh,
-        &environment.database,
-    )?)
 }
 
 #[cfg(test)]

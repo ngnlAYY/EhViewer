@@ -1367,6 +1367,8 @@ dependencies = [
  "fancy-regex",
  "futures-util",
  "log",
+ "serde",
+ "serde_cbor",
  "tokio",
 ]
 

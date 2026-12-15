@@ -1,6 +1,7 @@
 //! The factory of the screen models.
 
 use crate::gallery_list::GalleryListModel;
+use crate::image_search::ImageSearchModel;
 use crate::navigator::{Blank, Context, Factory, Model, Saved, Target};
 use crate::sign_in::SignInModel;
 use crate::web_view_sign_in::WebViewSignInModel;
@@ -27,6 +28,7 @@ impl Factory for Screens {
             | Target::GalleryList(_) => {
                 Box::new(GalleryListModel::new(&context, destination, saved))
             }
+            Target::ImageSearch => Box::new(ImageSearchModel::new(&context, saved)),
             _ => Box::new(Blank),
         }
     }

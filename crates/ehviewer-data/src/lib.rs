@@ -14,7 +14,8 @@
 //! - favorite changes across the local and cloud stores, and the typed stream
 //!   of favorite status changes ([`favorites`]);
 //! - the stored filters and the quick searches ([`filters`],
-//!   [`quick_searches`]);
+//!   [`quick_searches`]), the recorded searches ([`search_history`]) and the
+//!   state screens remember ([`remembered`]);
 //! - the daily event check ([`dawn`]);
 //! - the session: sign-in, guest mode, sign-out and the profile, serialized by
 //!   a [`session::SessionController`] over the platform's [`session::SessionStore`],
@@ -33,6 +34,8 @@ pub mod filters;
 pub mod library;
 pub mod listing;
 pub mod quick_searches;
+pub mod remembered;
+pub mod search_history;
 pub mod session;
 pub mod settings;
 

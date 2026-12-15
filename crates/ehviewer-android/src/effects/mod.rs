@@ -237,6 +237,10 @@ impl Effects for Android {
         gallery::insert(self, image)
     }
 
+    fn open_for_read(&self, source: &Uri) -> io::Result<File> {
+        gallery::open_for_read(self, source)
+    }
+
     fn open_for_write(&self, target: &Uri) -> io::Result<File> {
         gallery::open_for_write(self, target)
     }

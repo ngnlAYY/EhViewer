@@ -33,6 +33,8 @@ pub enum Screen {
     Progress,
     /// The reader.
     Reader,
+    /// The image search.
+    ImageSearch,
 }
 
 /// A destination with its typed arguments. `L` is the caller's gallery-list
@@ -84,6 +86,9 @@ pub enum Destination<L> {
         /// The path or URI text.
         source: String,
     },
+    /// The image search, which opens a list of the galleries with a picked
+    /// image.
+    ImageSearch,
 }
 
 impl<L> Destination<L> {
@@ -106,6 +111,7 @@ impl<L> Destination<L> {
             Self::GalleryDetail { .. } => Screen::GalleryDetail,
             Self::Progress { .. } => Screen::Progress,
             Self::ReaderArchive { .. } => Screen::Reader,
+            Self::ImageSearch => Screen::ImageSearch,
         }
     }
 }

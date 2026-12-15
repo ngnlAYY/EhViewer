@@ -97,6 +97,11 @@ pub(super) fn insert(android: &Android, image: &NewImage) -> Result<Uri, EffectE
     }
 }
 
+/// Opens the document for reading.
+pub(super) fn open_for_read(android: &Android, source: &Uri) -> io::Result<File> {
+    ContentStore::new(android.runtime).open(source.as_str(), "r")
+}
+
 /// Opens the document for writing, replacing its content.
 pub(super) fn open_for_write(android: &Android, target: &Uri) -> io::Result<File> {
     ContentStore::new(android.runtime).open(target.as_str(), "wt")

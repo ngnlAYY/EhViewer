@@ -991,3 +991,23 @@ One entry per commit, newest last.
   built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
   runs, with these device checks: the list, its dialogs, the toplist sheet and
   the pull.
+- N3 screen models slice 3, search: `ehviewer-screens` has the gallery list's
+  search bar (suggestions from the search history, the tag dictionary and typed
+  gallery links, expansion, deletion of a suggestion), the search filter
+  (categories, language, rating, advanced switches, page range), the quick
+  searches (sheet, help, name dialog, delete, drag order, opening a saved
+  search with its progress) and the `image_search` model, over the new
+  `Searches` port of `Env`. The category and the advanced options persist in
+  the `Remembered` file as CBOR byte arrays under `SearchCategory` and
+  `AdvancedSearchOption` (`ehviewer_data::remembered`); the search-in flags
+  stay in memory. The services open `search_database.db` for
+  `ehviewer_data::search_history`. `Effects::open_for_read` lets the image
+  search read a picked document; its SHA-1 opens the list with `f_shash`.
+  `Destination::ImageSearch` is in the shell and every new model is registered
+  in the factory. `scripts/check_coverage.py` counts a file as an owner when it
+  defines a function with a body, so a file of trait declarations alone is not
+  one. Run twice in the main tree: every gate and lane of the README "Checks",
+  2511 tests; coverage 456/456 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
+  these device checks: the image picker, the search history database and the
+  persisted options.
