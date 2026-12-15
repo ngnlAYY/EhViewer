@@ -90,7 +90,8 @@ screen in the navigator's factory.
 | --- | --- |
 | Navigation core: back stack over the shell, work scopes, platform answers by ticket, saved stack, URL opening | Done |
 | Sign-in and session controller | Done |
-| Gallery list | Open |
+| Gallery list: loading, paging, query moves, pull, page and date dialogs, title, toplist sheet, saved query | Done |
+| Gallery list: search bar, search filter, quick searches, image search | Open |
 | Gallery detail | Open |
 | Reader | Open |
 | Downloads | Open |

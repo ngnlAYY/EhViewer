@@ -174,7 +174,10 @@ no product or business rule lives here.
   sign-in through the site's page run `SessionController::begin_sign_in`, the
   site's sign-in request where there is one and `post_login`; the "Desktop
   site" switch is a write of the stored setting) and the host's `WebView`
-  pages. `start_navigator` takes the platform's events (once per process) and
+  pages and the `Lists` of the gallery lists (a page loads through
+  `Data::list_url` and `Data::gallery_list`; the recent toplist and the language
+  filter are settings, the category and the advanced options live as long as the
+  process, tag translations come from the tag dictionary). `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

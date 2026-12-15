@@ -321,7 +321,10 @@ fn append_matches(
     }
 }
 
-fn namespace(value: &str) -> Option<&'static str> {
+/// The prefix a namespace's tags are stored under in the dictionary
+/// (`female` is `f`), `None` for a name that is not a namespace.
+#[must_use]
+pub fn namespace(value: &str) -> Option<&'static str> {
     match value {
         "rows" => Some("n"),
         "artist" => Some("a"),

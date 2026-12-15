@@ -10,6 +10,7 @@ use ehviewer_signin::state::LoginParts;
 
 use super::entry::{EntryId, Target};
 use crate::env::Env;
+use crate::gallery_list::ListSaved;
 use crate::view::Changes;
 
 /// A number a model gives a request; the answer returns it.
@@ -45,6 +46,8 @@ pub enum Command {
     },
     /// Leave the back stack; ignored unless the model's entry is on top.
     Pop,
+    /// Close the shell's side sheet.
+    CloseSideSheet,
 }
 
 /// What a model keeps across a restart: the query, the selection, the anchor
@@ -56,6 +59,9 @@ pub enum Saved {
     /// The sign-in screen's flags; its job, its dialog and its fields are not
     /// kept.
     SignIn(LoginParts),
+    /// A gallery list's query with the cursors of its last load, and the
+    /// search field's text; its loaded pages are read again.
+    GalleryList(ListSaved),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

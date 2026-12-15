@@ -321,6 +321,10 @@ impl Navigator {
                     self.pop();
                 }
             }
+            Command::CloseSideSheet => {
+                self.shell
+                    .update(&self.links, Action::SideSheetSettled { open: false });
+            }
         }
     }
 

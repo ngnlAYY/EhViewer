@@ -12,7 +12,9 @@ plain async and sync Rust with typed results and no UI. Depends on
 
 ## Modules
 
-- `listing`: `gallery_list`, `favorites`, `cloud_favorites`. The stored filters
+- `listing`: `list_url` and `favorites_url` (the request URL of a list query on
+  the stored site, the session's sign-in state and the language filter),
+  `gallery_list`, `favorites`, `cloud_favorites`. The stored filters
   drop galleries by title and uploader before the metadata fill and by uploader,
   tag and namespace after it. The fill runs when the filters need tags no
   gallery shows, when page counts are shown and none is known, or when a gallery

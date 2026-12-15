@@ -30,7 +30,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in and `WebView` sign-in screens, independent of any UI toolkit | domain, net, effects, signin |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in and gallery list screens, independent of any UI toolkit | domain, net, effects, signin, thumbnail |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -81,7 +81,7 @@ ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehview
 ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ehviewer-effects --> ehviewer-domain
-ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-signin, ehviewer-domain
+ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-signin, ehviewer-thumbnail, ehviewer-domain
 ```
 
 - Logic crates depend on no UI toolkit or platform API.
@@ -133,6 +133,10 @@ through it, and the screens reach it through the `Account` port of
 `ehviewer-screens`, which `Services` implements. `Services::set_gallery_site`
 stores the site and, for a signed-in account whose site changed, reads the new
 site's settings page, which stores the favorite category names.
+
+The gallery lists load through `Data::list_url`, which turns a list query into
+the request URL of the stored site, and `Data::gallery_list`; the screens reach
+them through the `Lists` port of `ehviewer-screens`, which `Services` implements.
 
 ## Source layout rules
 

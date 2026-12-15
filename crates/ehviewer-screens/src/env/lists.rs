@@ -1,0 +1,88 @@
+//! What the gallery lists need of the host: pages, the stored search
+//! options and the tag dictionary.
+
+use ehviewer_domain::contracts::GalleryPage;
+use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
+
+use super::{Failure, Work};
+
+/// The category mask that selects every category.
+pub const ALL_CATEGORIES: i32 = 0x3ff;
+
+/// Why a page did not load.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LoadError {
+    /// The site answered with no galleries for the query.
+    NoHits,
+    /// The request failed; the failure's text is the reason.
+    Failed(Failure),
+}
+
+/// The advanced search options of the search filter.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Advanced {
+    /// The bit set of the search-in options (name, tags, description, torrent
+    /// file names, low-power tags).
+    pub flags: i32,
+    /// The minimum rating, 0 for none.
+    pub minimum_rating: i32,
+    /// The minimum page count, 0 for none.
+    pub page_from: i32,
+    /// The maximum page count, 0 for none.
+    pub page_to: i32,
+}
+
+/// The options a new search starts with.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SearchOptions {
+    /// The category mask.
+    pub category: i32,
+    /// The language filter: an index of the language table, -1 for any.
+    pub language: i32,
+    /// The advanced options.
+    pub advanced: Advanced,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        Self {
+            category: ALL_CATEGORIES,
+            language: -1,
+            advanced: Advanced::default(),
+        }
+    }
+}
+
+/// The gallery lists' side of the host.
+///
+/// Settings the host cannot read or write behave as their defaults; the lists
+/// have nothing to tell the user about them.
+pub trait Lists: Send + Sync {
+    /// Reads the page `query` describes: builds its URL from the stored site
+    /// and session, loads it, applies the stored filters and prepares the
+    /// galleries for display.
+    fn load(&self, query: GalleryListUrlState) -> Work<Result<GalleryPage, LoadError>>;
+
+    /// Whether the selected gallery site is the restricted one.
+    fn ex_hentai(&self) -> bool;
+
+    /// The toplist the toplist screen opens, as its keyword.
+    fn recent_toplist(&self) -> String;
+
+    /// Remembers the toplist the toplist screen opens.
+    fn set_recent_toplist(&self, keyword: &str);
+
+    /// The stored search options.
+    fn search_options(&self) -> SearchOptions;
+
+    /// Stores the search options.
+    fn set_search_options(&self, options: SearchOptions);
+
+    /// The translated namespace and tag of a `namespace:tag` keyword, when
+    /// translations are shown and the dictionary is loaded; an untranslated
+    /// part is returned as it is.
+    fn translate_tag(&self, keyword: &str) -> Option<(String, String)>;
+
+    /// A random range selector for a shuffle, in `0..100`.
+    fn random_range(&self) -> i32;
+}

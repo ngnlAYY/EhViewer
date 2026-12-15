@@ -306,3 +306,106 @@ async fn a_favorites_page_without_ten_categories_is_not_remembered() {
         Err(Error::FavoriteCategories)
     ));
 }
+
+fn query(mode: i32) -> ehviewer_net::gallery::list_url_parser::GalleryListUrlState {
+    ehviewer_net::gallery::list_url_parser::GalleryListUrlState {
+        mode,
+        previous: None,
+        next: None,
+        seek: None,
+        range: 0,
+        category: -1,
+        keyword: None,
+        image_hash: None,
+        language: -1,
+        advanced_search: -1,
+        minimum_rating: -1,
+        page_from: -1,
+        page_to: -1,
+    }
+}
+
+#[tokio::test]
+async fn the_list_url_follows_the_stored_site_the_session_and_the_language() {
+    let guest = Harness::start().await;
+    let mut home = query(0);
+    assert_eq!(
+        guest.data.list_url(&home, false).unwrap(),
+        "https://e-hentai.org/?f_cats=767"
+    );
+    assert_eq!(
+        guest.data.list_url(&home, true).unwrap(),
+        "https://e-hentai.org/"
+    );
+
+    let signed_in = Harness::with(
+        &[
+            ("gallery_site_2", Value::Integer(1)),
+            ("has_signed_in", Value::Boolean(true)),
+        ],
+        site,
+    )
+    .await;
+    home.keyword = Some("cats".to_owned());
+    home.language = 1;
+    home.next = Some("20-1".to_owned());
+    assert_eq!(
+        signed_in.data.list_url(&home, false).unwrap(),
+        "https://exhentai.org/?f_search=language%3Achinese+cats&next=20-1"
+    );
+    home.language = 14;
+    assert_eq!(
+        signed_in.data.list_url(&home, false).unwrap(),
+        "https://exhentai.org/?f_search=cats&next=20-1"
+    );
+}
+
+#[tokio::test]
+async fn a_list_url_needs_a_known_mode_and_the_keyword_its_mode_reads() {
+    let harness = Harness::start().await;
+    assert!(matches!(
+        harness.data.list_url(&query(7), false),
+        Err(Error::InvalidInput)
+    ));
+    assert!(matches!(
+        harness.data.list_url(&query(1), false),
+        Err(Error::Engine(_))
+    ));
+    let mut toplist = query(6);
+    toplist.keyword = Some("11".to_owned());
+    toplist.seek = Some("3".to_owned());
+    assert_eq!(
+        harness.data.list_url(&toplist, false).unwrap(),
+        "https://e-hentai.org/toplist.php?tl=11&p=3"
+    );
+    for (mode, expected) in [
+        (5, "https://e-hentai.org/watched?f_cats=767"),
+        (3, "https://e-hentai.org/popular"),
+    ] {
+        assert_eq!(
+            harness.data.list_url(&query(mode), false).unwrap(),
+            expected
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_favorites_url_follows_the_stored_site_and_the_cursors() {
+    use ehviewer_domain::catalog_state::Navigation;
+    let navigation = Navigation {
+        next: Some("30-2".to_owned()),
+        ..Navigation::default()
+    };
+    let harness = Harness::start().await;
+    assert_eq!(
+        harness.data.favorites_url(-1, None, &navigation).unwrap(),
+        "https://e-hentai.org/favorites.php?favcat=all&next=30-2"
+    );
+    let ex = Harness::with(&[("gallery_site_2", Value::Integer(1))], site).await;
+    assert_eq!(
+        ex.data
+            .favorites_url(3, Some("a b"), &Navigation::default())
+            .unwrap(),
+        "https://exhentai.org/favorites.php?favcat=3&f_search=a+b"
+    );
+}

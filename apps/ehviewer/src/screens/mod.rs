@@ -2,13 +2,14 @@
 //! [`Env`] and the navigator started over them.
 
 mod account;
+mod lists;
 
 use std::sync::Arc;
 
 use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
-use ehviewer_screens::env::{Account, Env, WebPages};
+use ehviewer_screens::env::{Account, Env, Lists, WebPages};
 use ehviewer_screens::factory::Screens;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
 use tokio::runtime::Handle;
@@ -34,6 +35,16 @@ impl Env for Services {
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
         self.web_pages.clone()
+    }
+
+    fn lists(&self) -> Arc<dyn Lists> {
+        Arc::new(lists::Library {
+            data: Arc::clone(&self.data),
+            session: Arc::clone(&self.session),
+            settings: self.settings.clone(),
+            tags: Arc::clone(&self.tags),
+            options: Arc::clone(&self.search_options),
+        })
     }
 }
 

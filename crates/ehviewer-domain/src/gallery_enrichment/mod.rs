@@ -74,6 +74,17 @@ static TITLE_PATTERNS: LazyLock<[Regex; 14]> = LazyLock::new(|| {
     PATTERNS.map(|pattern| Regex::new(pattern).expect("source-controlled language pattern"))
 });
 
+/// The `language:` tag of the language filter at `index` (0 is English), the
+/// text a search is prefixed with; `None` outside the fourteen languages.
+#[must_use]
+pub fn language_tag(index: i32) -> Option<String> {
+    let index = usize::try_from(index).ok()?;
+    TAGS.get(index).map(|name| format!("language:{name}"))
+}
+
+/// The number of languages the language filter offers.
+pub const LANGUAGE_COUNT: usize = TAGS.len();
+
 /// The display code of the language label a gallery detail page names
 /// (`English`, `Chinese`, ...): the exact capitalized English name of one of
 /// the fourteen supported languages, otherwise `None`.

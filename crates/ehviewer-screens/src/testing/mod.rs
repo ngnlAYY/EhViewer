@@ -12,7 +12,13 @@ use ehviewer_signin::web_page::{Area, Settings};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
-use crate::env::{Account, Cookies, Env, Failure, Handoff, Sink, Surface, WebPage, WebPages, Work};
+use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
+use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
+
+use crate::env::{
+    Account, Cookies, Env, Failure, Handoff, Lists, LoadError, SearchOptions, Sink, Surface,
+    WebPage, WebPages, Work,
+};
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -126,6 +132,118 @@ impl Account for Scripted {
     }
 }
 
+/// A gallery as a list shows it.
+pub(crate) fn gallery(gid: i64) -> GalleryItemSummary {
+    GalleryItemSummary {
+        gallery_id: gid,
+        title: format!("gallery {gid}"),
+        token: format!("token{gid}"),
+        title_japanese: None,
+        thumbnail_key: format!("key{gid}"),
+        category: 2,
+        posted: "2026-01-01 00:00".to_owned(),
+        uploader: Some("uploader".to_owned()),
+        disowned: false,
+        rating: 4.5,
+        rated: false,
+        tags: Vec::new(),
+        page_count: 10,
+        thumbnail_width: 200,
+        thumbnail_height: 280,
+        language: None,
+        favorite_slot: -2,
+        favorite_name: None,
+        favorite_note: None,
+    }
+}
+
+/// A page of the galleries `gids` with the cursors around it.
+pub(crate) fn page(
+    gids: std::ops::Range<i64>,
+    previous: Option<&str>,
+    next: Option<&str>,
+) -> GalleryPage {
+    GalleryPage {
+        previous: previous.map(str::to_owned),
+        next: next.map(str::to_owned),
+        items: gids.map(gallery).collect(),
+    }
+}
+
+/// The lists of the host: the pages a test releases one by one, the queries
+/// asked for, and the settings the lists read and write.
+pub(crate) struct ScriptedLists {
+    pub pages: Queue<Result<GalleryPage, LoadError>>,
+    queries: Mutex<Vec<GalleryListUrlState>>,
+    pub ex_hentai: Mutex<bool>,
+    pub toplist: Mutex<String>,
+    pub options: Mutex<SearchOptions>,
+    pub translation: Mutex<Option<(String, String)>>,
+    pub range: Mutex<i32>,
+}
+
+impl Default for ScriptedLists {
+    fn default() -> Self {
+        Self {
+            pages: Queue::default(),
+            queries: Mutex::default(),
+            ex_hentai: Mutex::default(),
+            toplist: Mutex::new("11".to_owned()),
+            options: Mutex::default(),
+            translation: Mutex::default(),
+            range: Mutex::new(42),
+        }
+    }
+}
+
+impl ScriptedLists {
+    /// The search options now stored.
+    pub(crate) fn search_options_now(&self) -> SearchOptions {
+        *lock(&self.options)
+    }
+
+    /// The queries the lists loaded, in order.
+    pub(crate) fn queries(&self) -> Vec<GalleryListUrlState> {
+        lock(&self.queries).clone()
+    }
+}
+
+impl Lists for ScriptedLists {
+    fn load(&self, query: GalleryListUrlState) -> Work<Result<GalleryPage, LoadError>> {
+        lock(&self.queries).push(query);
+        let answer = self.pages.next();
+        Box::pin(async move { answer.await.expect("an answer") })
+    }
+
+    fn ex_hentai(&self) -> bool {
+        *lock(&self.ex_hentai)
+    }
+
+    fn recent_toplist(&self) -> String {
+        lock(&self.toplist).clone()
+    }
+
+    fn set_recent_toplist(&self, keyword: &str) {
+        keyword.clone_into(&mut lock(&self.toplist));
+    }
+
+    fn search_options(&self) -> SearchOptions {
+        *lock(&self.options)
+    }
+
+    fn set_search_options(&self, options: SearchOptions) {
+        *lock(&self.options) = options;
+    }
+
+    fn translate_tag(&self, _keyword: &str) -> Option<(String, String)> {
+        lock(&self.translation).clone()
+    }
+
+    fn random_range(&self) -> i32 {
+        *lock(&self.range)
+    }
+}
+
 /// What the page's surface was asked to do.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Surfaced {
@@ -216,6 +334,7 @@ pub(crate) struct Host {
     pub effects: Arc<Recorder>,
     events: Mutex<Option<Events>>,
     pub account: Arc<Scripted>,
+    pub lists: Arc<ScriptedLists>,
     pub page: Option<Arc<Page>>,
 }
 
@@ -236,6 +355,7 @@ impl Host {
             effects: Arc::new(Recorder::new(sink)),
             events: Mutex::new(Some(events)),
             account: Arc::default(),
+            lists: Arc::default(),
             page,
         })
     }
@@ -259,6 +379,10 @@ impl Env for Host {
 
     fn account(&self) -> Arc<dyn Account> {
         self.account.clone()
+    }
+
+    fn lists(&self) -> Arc<dyn Lists> {
+        self.lists.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

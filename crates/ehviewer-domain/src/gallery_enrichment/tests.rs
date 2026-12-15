@@ -113,3 +113,13 @@ fn detail_language_labels_are_the_exact_capitalized_names() {
     assert_eq!(detail_language_code("Klingon"), None);
     assert_eq!(detail_language_code(""), None);
 }
+
+#[test]
+fn the_language_filter_names_its_tags_in_order() {
+    assert_eq!(LANGUAGE_COUNT, 14);
+    assert_eq!(language_tag(0).as_deref(), Some("language:english"));
+    assert_eq!(language_tag(1).as_deref(), Some("language:chinese"));
+    assert_eq!(language_tag(13).as_deref(), Some("language:dutch"));
+    assert_eq!(language_tag(14), None);
+    assert_eq!(language_tag(-1), None);
+}

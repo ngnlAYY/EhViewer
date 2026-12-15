@@ -19,6 +19,7 @@ async fn a_shared_host_is_a_host() {
     assert_eq!(again.handle().spawn(async { 3 }).await.unwrap(), 3);
     assert!(again.web_pages().is_some());
     assert!(again.account().disable_desktop_site().is_ok());
+    assert_eq!(again.lists().recent_toplist(), "11");
 }
 
 #[test]

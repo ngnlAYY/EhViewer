@@ -55,6 +55,10 @@ input and TalkBack. No tolerance or feature waiver is approved.
   guest mode, the links, the page decisions and completion outcomes, the
   generation rules of the session and the four follow-up requests with the
   `ExHentai` probe.
+- `crates/ehviewer-screens/src/gallery_list` is the model of the gallery list
+  destinations. Its tests port the paging cases of `ListPagingTest` and
+  `ListPullTest` (page size 25, prefetch 20, numbered and linked loads, the pull
+  at the start and elsewhere) at commit `11c2e80c3`.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 

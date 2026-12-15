@@ -5,7 +5,8 @@ The screen models: the stateful layer between the screen decisions of
 view data is semantic (rows, states, typed dialogs, text keys), never colors or
 sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-net` (the site's URL
 grammars), `ehviewer-effects` (the platform port and its events),
-`ehviewer-signin` (the sign-in rules) and `tokio`.
+`ehviewer-signin` (the sign-in rules), `ehviewer-thumbnail` (thumbnail
+requests) and `tokio`.
 
 The list query of every gallery-list destination is
 `ehviewer_net::gallery::list_url_parser::GalleryListUrlState`, because it is the
@@ -20,7 +21,9 @@ link, a keyword search and a saved list all name a list the same way.
   through the site's page that returns a one-shot `Handoff`, and the stored
   "Desktop site" switch) and the platform's `WebView` of the sign-in page
   (`WebPages`, which opens a `WebPage`: its surface, its cookie store and its
-  settings). `apps/ehviewer` implements it for its `Services`.
+  settings) and the gallery lists' port (`Lists`: a page load by query, the
+  site, the recent toplist, the search options, tag translation and the random
+  range of a shuffle). `apps/ehviewer` implements it for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -57,7 +60,8 @@ link, a keyword search and a saved list all name a list the same way.
     is how a renderer reads its view data and sends it inputs; `pump` then
     performs what the input asked for.
 - `factory`: `Screens` builds the model of each destination that has one
-  (`SignInModel`, `WebViewSignInModel`) and a `Blank` for the others.
+  (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`) and a `Blank` for
+  the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
   sign-in starts and is never saved, logged or shown in `Debug` output.
@@ -77,6 +81,17 @@ link, a keyword search and a saved list all name a list the same way.
   when the sign-in is superseded, fails, cannot begin or the platform has no
   `WebView`. `place` gives the page its area, `back` goes through the page's
   history first, and leaving the stack removes the `WebView`.
+- `gallery_list`: `GalleryListModel` serves the home, subscription, what's hot,
+  toplist and search destinations. The query is the destination's
+  `GalleryListUrlState`, saved with the keyword text. `paging` keeps the rows
+  and the load states: pages of 25, a prefetch distance of 20, one load in
+  flight, numbered links for a toplist and cursors for the other lists; each
+  load moves the query as `list_paging::plan` says. A pull goes through
+  `list_pull`; the go-to-page, last-page and date dialogs and the title go
+  through `gallery_list::update`; a toplist pick stores the recent toplist.
+  `View` holds the rows (a gallery and its thumbnail request), the title, the
+  body (spinner, failure, empty, rows), the footer, the buttons, the dialog and
+  the toplist sheet. Leaving the stack cancels the load.
 
 ## Tests
 
@@ -88,4 +103,5 @@ ticket, cancellation on leaving and stale results, and the sign-in screens:
 the form's checks, a running, accepted, superseded and failed sign-in, the
 failure dialog, guest mode, the links, saved flags, redacted `Debug` output, the
 page's events and cookie facts, the completion outcomes and the removal of
-the `WebView`.
+the `WebView`, and the list's loading and paging, query moves, dialogs and
+title, pull, toplist pick and saved query.

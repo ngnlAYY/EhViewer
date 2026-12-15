@@ -1,12 +1,17 @@
 //! Gallery lists and favorites pages: what the application does around the
 //! engine's list reads.
 
+use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary, GalleryPage};
 use ehviewer_domain::entry_actions::Slot;
 use ehviewer_domain::favorite_batch::needs_local_overlay;
+use ehviewer_domain::gallery_enrichment::language_tag;
 use ehviewer_domain::gallery_enrichment::{MetadataFacts, infer_language};
 use ehviewer_domain::gallery_filter::{keep_after_enrichment, keep_before_enrichment, needs_tags};
 use ehviewer_net::gallery::GallerySite;
+use ehviewer_net::gallery::favorites_url::{self, FavoritesUrlRequest};
+use ehviewer_net::gallery::list_url::{self, GalleryListMode, GalleryListUrlRequest};
+use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 use crate::clock::format_posted;
 use crate::data::Data;
@@ -15,6 +20,65 @@ use crate::filters::filtered_fields;
 use crate::library::LOCAL_FAVORITED;
 
 impl Data {
+    /// The request URL of the gallery list `query` describes, for the stored
+    /// gallery site. `session_signed_in` answers while the signed-in setting
+    /// is absent; a guest's home list is limited to non-H galleries. The
+    /// query's language index selects its `language:` tag; an index outside
+    /// the table, such as -1, selects none.
+    ///
+    /// # Errors
+    /// The error of reading the settings, and [`Error::Engine`] for a mode
+    /// without its keyword or image hash or a mode outside the list modes.
+    pub fn list_url(
+        &self,
+        query: &GalleryListUrlState,
+        session_signed_in: bool,
+    ) -> Result<String, Error> {
+        let mode = list_mode(query.mode).ok_or(Error::InvalidInput)?;
+        let request = GalleryListUrlRequest {
+            site: self.site()?,
+            signed_in: self.settings().has_signed_in(session_signed_in)?,
+            mode,
+            previous: query.previous.clone(),
+            next: query.next.clone(),
+            seek: query.seek.clone(),
+            range: query.range,
+            category: query.category,
+            keyword: query.keyword.clone(),
+            image_hash: query.image_hash.clone(),
+            language_tag: language_tag(query.language),
+            advanced_search: query.advanced_search,
+            minimum_rating: query.minimum_rating,
+            page_from: query.page_from,
+            page_to: query.page_to,
+        };
+        let plan = list_url::build(&request).map_err(ehviewer_engine::Error::from)?;
+        Ok(plan.url)
+    }
+
+    /// The request URL of a cloud favorites page for the stored gallery site:
+    /// `category` is -1 for all or a slot `0..=9`, `keyword` the search
+    /// text and `navigation` the cursors.
+    ///
+    /// # Errors
+    /// The error of reading the settings.
+    pub fn favorites_url(
+        &self,
+        category: i32,
+        keyword: Option<&str>,
+        navigation: &Navigation,
+    ) -> Result<String, Error> {
+        let request = FavoritesUrlRequest {
+            site: self.site()?,
+            favorite_category: category,
+            keyword: keyword.map(str::to_owned),
+            previous: navigation.previous.clone(),
+            next: navigation.next.clone(),
+            seek: navigation.seek.clone(),
+        };
+        Ok(favorites_url::build(&request).url)
+    }
+
     /// Reads the gallery list at `url` and prepares it for display.
     ///
     /// Galleries are filtered by the stored filters before and after the
@@ -140,4 +204,18 @@ impl Data {
         }
         Ok(())
     }
+}
+
+/// The list mode a numeric mode code names.
+const fn list_mode(code: i32) -> Option<GalleryListMode> {
+    Some(match code {
+        0 => GalleryListMode::Normal,
+        1 => GalleryListMode::Uploader,
+        2 => GalleryListMode::Tag,
+        3 => GalleryListMode::WhatsHot,
+        4 => GalleryListMode::ImageSearch,
+        5 => GalleryListMode::Subscription,
+        6 => GalleryListMode::Toplist,
+        _ => return None,
+    })
 }

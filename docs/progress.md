@@ -977,3 +977,17 @@ One entry per commit, newest last.
   95% or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
   armeabi-v7a APKs, device runs, with this device check: a parse failure writes
   a file into the external files directory's parse_error directory.
+- N3 screen models slice 3: the gallery list model. `Data::list_url` and
+  `Data::favorites_url` build a list request URL from a query on the stored
+  site, the session's sign-in state and the language filter
+  (`gallery_enrichment::language_tag`). `ehviewer-screens` gains the `Lists`
+  port, `GalleryListModel` (loading and paging with pages of 25, prefetch 20
+  and one load in flight, query moves, pull, page, last-page and date dialogs,
+  title, toplist sheet, cancellation on pop, saved query and keyword), and
+  registers the model for the list destinations; `apps/ehviewer` implements
+  `Lists`. The search bar, the search filter, quick searches and image search
+  are open. Run twice in the main tree: every gate and lane of the README
+  "Checks", 2460 tests; coverage 445/445 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: the list, its dialogs, the toplist sheet and
+  the pull.

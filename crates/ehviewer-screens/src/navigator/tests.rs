@@ -39,6 +39,10 @@ impl Env for Fake {
     fn web_pages(&self) -> Option<Arc<dyn crate::env::WebPages>> {
         None
     }
+
+    fn lists(&self) -> Arc<dyn crate::env::Lists> {
+        Arc::new(crate::testing::ScriptedLists::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

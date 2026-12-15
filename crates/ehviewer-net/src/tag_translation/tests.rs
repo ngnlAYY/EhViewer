@@ -114,6 +114,13 @@ fn handles_case_utf16_lengths_unknown_namespaces_and_all_weights() {
     assert!(!starts_ignore_case("a", "aa"));
 }
 #[test]
+fn namespaces_name_their_dictionary_prefix() {
+    assert_eq!(super::namespace("female"), Some("f"));
+    assert_eq!(super::namespace("rows"), Some("n"));
+    assert_eq!(super::namespace("nothing"), None);
+}
+
+#[test]
 fn empty_and_malformed_inputs_are_fixed_body_free_failures() {
     assert!(
         TagIndex::parse(b"{}".as_slice(), false)

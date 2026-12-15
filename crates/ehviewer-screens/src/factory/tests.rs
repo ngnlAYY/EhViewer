@@ -1,3 +1,4 @@
+use ehviewer_domain::screen::shell::back::BackTarget;
 use ehviewer_domain::screen::shell::destination::Screen;
 use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{Action, Config, Platform};
@@ -5,9 +6,10 @@ use ehviewer_effects::request::Request;
 
 use super::Screens;
 use crate::env::Failure;
+use crate::gallery_list::GalleryListModel;
 use crate::navigator::{Navigator, Target};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
-use crate::testing::{Call, Host, settle};
+use crate::testing::{Call, Host, page, settle};
 use crate::web_view_sign_in::WebViewSignInModel;
 
 fn config(need_sign_in: bool) -> Config {
@@ -103,11 +105,72 @@ async fn the_links_go_through_the_platform_and_the_stack() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_other_destinations_have_no_model_yet() {
+async fn the_gallery_list_destinations_have_the_list_model() {
     let host = Host::new();
+    let first = host.lists.pages.expect();
+    let mut navigator = start(&host, false);
+    let home = navigator.view().stack[0].id;
+    assert!(navigator.model::<SignInModel>(home).is_none());
+    assert!(navigator.model::<GalleryListModel>(home).is_some());
+    settle().await;
+    first.send(Ok(page(0..3, None, None))).unwrap();
+    settle().await;
+    navigator.pump();
+    assert_eq!(
+        navigator
+            .model::<GalleryListModel>(home)
+            .unwrap()
+            .rows()
+            .len(),
+        3
+    );
+
+    host.lists.pages.expect();
+    navigator.navigate(Target::Settings, false);
+    let settings = navigator.view().stack[1].id;
+    assert!(navigator.model::<GalleryListModel>(settings).is_none());
+
+    host.lists.pages.expect();
+    navigator.navigate(Target::Toplist, false);
+    host.lists.pages.expect();
+    navigator.navigate(Target::Whatshot, false);
+    host.lists.pages.expect();
+    navigator.navigate(Target::Subscription, false);
+    host.lists.pages.expect();
+    navigator.navigate(
+        Target::GalleryList(
+            ehviewer_net::gallery::list_url_text::parse("https://e-hentai.org/tag/female%3Acat")
+                .unwrap()
+                .unwrap(),
+        ),
+        false,
+    );
+    let saved = navigator.save();
+    assert!(matches!(
+        saved.entries[5].saved,
+        Some(crate::navigator::Saved::GalleryList(_))
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_closes_the_side_sheet_through_the_shell() {
+    let host = Host::new();
+    host.lists.pages.expect();
     let mut navigator = start(&host, false);
     let id = navigator.view().stack[0].id;
-    assert!(navigator.model::<SignInModel>(id).is_none());
-    navigator.dispatch(Action::NavDrawerSettled { open: false });
+    navigator.dispatch(Action::SideSheetSettled { open: true });
+    assert_eq!(
+        navigator.shell().back_target(false, false),
+        BackTarget::SideSheet
+    );
+    host.lists.pages.expect();
+    navigator
+        .model_mut::<GalleryListModel>(id)
+        .unwrap()
+        .pick_toplist("12");
     navigator.pump();
+    assert_ne!(
+        navigator.shell().back_target(false, false),
+        BackTarget::SideSheet
+    );
 }

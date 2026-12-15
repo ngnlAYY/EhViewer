@@ -209,6 +209,8 @@ pub struct Services {
     /// The platform effects the screens request.
     pub effects: Arc<dyn Effects>,
     pub(crate) web_pages: Option<Arc<dyn WebPages>>,
+    /// The search category and advanced options the lists start a search with.
+    pub(crate) search_options: Arc<std::sync::Mutex<ehviewer_screens::env::SearchOptions>>,
     events: std::sync::Mutex<Option<Events>>,
     scheduler: Option<Arc<dyn DailyScheduler>>,
     progress: Arc<Progress>,
@@ -399,6 +401,7 @@ impl Services {
             clock,
             effects,
             web_pages: host.web_pages(),
+            search_options: Arc::default(),
             events: std::sync::Mutex::new(Some(events)),
             scheduler,
             progress,
