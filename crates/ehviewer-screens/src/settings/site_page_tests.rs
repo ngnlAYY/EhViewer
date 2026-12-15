@@ -55,6 +55,7 @@ async fn the_page_reports_its_loading_history_and_failures() {
     model.place(AREA);
     assert_eq!(model.view().loading, Loading::Initializing);
     assert!(!model.back());
+    assert!(!Model::handles_back(&model));
 
     page(&host).send(Event::Started {
         url: "https://e-hentai.org/mytags".to_owned(),
@@ -70,7 +71,8 @@ async fn the_page_reports_its_loading_history_and_failures() {
     assert!(!view.can_apply);
     assert_eq!(view.notice, None);
 
-    assert!(model.back());
+    assert!(Model::handles_back(&model));
+    assert!(Model::back(&mut model));
     let moved = Area {
         height: 1500,
         ..AREA

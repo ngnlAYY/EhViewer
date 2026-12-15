@@ -1,6 +1,8 @@
 package moe.tarsin.ehviewer.rust
 
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -11,7 +13,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.os.LocaleListCompat
+import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhApp
+import uniffi.ehviewer.PlatformFacts
 
 /**
  * The application's activity: platform glue between Android and the Compose UI over the Rust core.
@@ -25,7 +29,10 @@ class MainActivity : AppCompatActivity() {
     if (savedInstanceState != null) intent = Intent(Intent.ACTION_MAIN)
     super.onCreate(savedInstanceState)
     val installedQueue = NativeHost.install(this)
-    if (!installedQueue && savedInstanceState == null) deliver(intent)
+    if (!installedQueue && savedInstanceState == null) {
+      deliver(intent)
+      ShellHolder.receiveIntents()
+    }
     enableEdgeToEdge()
     setContent {
       val dark = isSystemInDarkTheme()
@@ -36,7 +43,11 @@ class MainActivity : AppCompatActivity() {
         } else {
           null
         }
-      EhApp(locales = deviceLocales(), dynamicScheme = dynamic)
+      EhApp(
+        start = { restored -> ShellHolder.obtain(deviceLocales(), platformFacts(), restored) },
+        labels = DialogLabels(getString(android.R.string.ok), getString(android.R.string.cancel)),
+        dynamicScheme = dynamic,
+      )
     }
   }
 
@@ -44,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     deliver(intent)
+    ShellHolder.receiveIntents()
   }
 
   override fun onDestroy() {
@@ -53,6 +65,15 @@ class MainActivity : AppCompatActivity() {
 
   private fun deliver(intent: Intent) {
     received(intent)
+  }
+
+  private fun platformFacts(): PlatformFacts {
+    val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    return PlatformFacts(
+      hasNetwork = connectivity.activeNetwork != null,
+      sdk = Build.VERSION.SDK_INT.toUInt(),
+      benchmark = false,
+    )
   }
 
   private fun deviceLocales(): List<String> {

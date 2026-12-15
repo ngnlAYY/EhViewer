@@ -49,14 +49,16 @@ One workspace ([architecture](architecture.md)) holds:
   worker share it), restores the session, refreshes the tag dictionary,
   prepares the download list, cleans its directories and schedules the daily
   check. Its `ffi` module is the UniFFI surface the Compose UI binds: the
-  shell's snapshot (the drawer's destinations with their labels in the device's
-  locale, the selection and whether the services started), the selection and
-  the locale as inputs, and a change callback. No product screen uses the
-  services yet.
-- `shared/` is the Kotlin Multiplatform library (the Compose shell screen, the
-  theme, the generated bindings) and `android/` the Android application: the
-  manifest, resources, `MainActivity`, the download service, the daily check
-  worker, the shortcuts activity and the `WebView` and effects result classes.
+  navigator's snapshot (the back stack with typed destinations, the drawer with
+  its labels in the device's locale, the application root and whether the
+  services started), the drawer, Back, URLs, intents, the saved stack and the
+  locale as inputs, and a change callback that names the entries that moved. No
+  product screen uses the services yet.
+- `shared/` is the Kotlin Multiplatform library (the navigation host with its
+  drawer, the theme, the generated bindings) and `android/` the Android
+  application: the manifest, resources, `MainActivity`, the download service,
+  the daily check worker, the shortcuts activity and the `WebView` and effects
+  result classes.
   The Gradle tasks of `build-logic` build the Rust library with Cargo and
   generate the bindings; Gradle builds the debug APK for the requested ABIs and
   `scripts/build_apk.py` checks it.
@@ -69,9 +71,8 @@ runs are open ([progress](progress.md) lists the checks per step).
 
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| C1 | The FFI surface of the navigator and of every screen model: snapshots per change, inputs as calls, change callbacks | `ehviewer-screens` models | Host tests of each surface; the generated Kotlin builds |
 | C2 | The Compose theme and shared components: the seed and wallpaper schemes, dynamic color, motion, the drawer, insets, back handling; the decision on `ehviewer-theme` | `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
-| C3.. | One Compose screen per step, in the order of the screen models: sign-in, gallery list, gallery detail, reader, downloads, favorites, history, settings, then the application root | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original |
+| C3.. | One Compose screen per step, each with its handle object over its model ([ADR 0013](adr/0013-compose-multiplatform-ui.md)), in the order of the screen models: sign-in, gallery list, gallery detail, reader, downloads, favorites, history, settings, then the application root's own surfaces (snackbars, startup dialogs) | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original |
 | iOS | The Kotlin/Native build on macOS and the iOS platform adapter for the services | none | An iOS build of the shared UI; offline adapter tests; device runs with fresh permission |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |
 
@@ -87,7 +88,7 @@ runs are open ([progress](progress.md) lists the checks per step).
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for the Compose steps |
 | Device runs | Partly run on one device: the services' start, the platform TLS trust with the verifier's CRL hosts, the tag translation download and the dynamic shortcuts' registration ([progress](progress.md)). Open: every other adapter; a run needs fresh permission |
-| Screen wiring | Open: the notification permission request, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for the Compose steps. Done: the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
+| Screen wiring | Open: the screens that consume the queued entries wait for the Compose steps. Done: the notification permission request and the navigation after a sign-in (the application root), the activity intents (the navigator takes the queued entries), the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
 
 ### Screen models status
 
@@ -110,7 +111,7 @@ screen in the navigator's factory.
 | Gallery action sheet of a long press (gallery list and history): read, download with the notification permission and label choice, favorite with slot and note, remove and move the download | Done; open: the reader opening a gallery from its cached page only (the sheet reads the page first) |
 | Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock, and their host services (log dump, database export and import, backup before an update, package install, download location changes) | Done; open: the package install continuing on its own once the screen that allows installs closes (it takes a second tap) |
 | Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`scripts/export_licenses.py`); the EH and about rows navigate to them | Done |
-| Application root | Open |
+| Application root: the sign-in gate and the navigation after a sign-in, the drawer's registrations, the notification permission request, the URL prompt, Back over the drawer, the screen and the stack | Done; open: the shell's snackbars, startup checks (download location, app links, update), the clipboard offer, the metered-network warning and the shared image's hash, which wait for the screens that show them |
 
 ### Rules that wait for the screens
 

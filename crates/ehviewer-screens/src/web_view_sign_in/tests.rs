@@ -99,7 +99,7 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
     assert!(finished(&mut rig, false, true).await.is_empty());
     rig.complete(Ok(true));
     settle().await;
-    assert!(rig.model.pump().is_empty());
+    assert_eq!(rig.model.pump(), [Command::SignedIn]);
     loading(&rig);
     assert!(finished(&mut rig, true, true).await.is_empty());
 
@@ -167,11 +167,13 @@ async fn a_failed_setting_write_does_not_stop_the_sign_in() {
 async fn back_navigates_inside_the_page_while_it_has_history() {
     let mut rig = begun().await;
     assert!(!rig.model.back());
+    assert!(!Model::handles_back(&rig.model));
     page(&rig.host).send(Event::History { can_go_back: true });
     rig.model.pump();
     assert!(rig.model.view().can_go_back);
+    assert!(Model::handles_back(&rig.model));
 
-    assert!(rig.model.back());
+    assert!(Model::back(&mut rig.model));
 
     assert_eq!(page(&rig.host).surfaced().last(), Some(&Surfaced::GoBack));
 }
@@ -226,6 +228,7 @@ async fn a_platform_without_a_webview_leaves_the_screen_at_once() {
     assert!(!view.shown);
     model.place(AREA);
     assert!(!model.back());
+    assert!(!Model::handles_back(&model));
     assert!(host.account.calls().is_empty());
     assert_eq!(model.saved(), Saved::Blank);
     assert!(format!("{model:?}").contains("WebViewSignInModel"));

@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_download::service::Command;
 
 use super::{Entry, Shortcut};
@@ -36,6 +37,21 @@ impl Entries {
     /// Takes every waiting entry, oldest first.
     pub fn take(&self) -> Vec<Entry> {
         self.lock().drain(..).collect()
+    }
+
+    /// Takes the waiting intents of the shell, oldest first; the shortcuts
+    /// keep their place.
+    pub fn take_shell(&self) -> Vec<Intent> {
+        let mut waiting = self.lock();
+        let mut intents = Vec::new();
+        waiting.retain(|entry| match entry {
+            Entry::Shell(intent) => {
+                intents.push(intent.clone());
+                false
+            }
+            Entry::Shortcut(_) => true,
+        });
+        intents
     }
 
     /// Takes the waiting shortcuts, oldest first, and passes the download

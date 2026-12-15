@@ -25,6 +25,7 @@ kotlin {
       implementation(compose.runtime)
       implementation(compose.foundation)
       implementation(compose.material3)
+      implementation(libs.compose.material.icons.core)
       implementation(libs.kotlinx.coroutines.core)
       // The generated bindings count calls and guard objects with atomics and locks.
       implementation(libs.kotlinx.atomicfu)
@@ -32,6 +33,7 @@ kotlin {
     androidMain.dependencies {
       // The generated bindings load the library through JNA; the AAR carries libjnidispatch.so.
       implementation("${libs.jna.get()}@aar")
+      implementation(libs.androidx.navigationevent.compose)
     }
   }
 }

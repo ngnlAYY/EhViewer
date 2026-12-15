@@ -50,6 +50,9 @@ pub enum Command {
     },
     /// Leave the back stack; ignored unless the model's entry is on top.
     Pop,
+    /// The session signed in (or entered guest mode): the sign-in gate lifts
+    /// and the stack becomes the start destination.
+    SignedIn,
     /// Close the shell's side sheet.
     CloseSideSheet,
 }
@@ -108,6 +111,18 @@ pub trait Model: Any + Send {
 
     /// Delivers the end of a platform request.
     fn answered(&mut self, tag: Tag, answer: Answer);
+
+    /// Whether the screen has a step back of its own (a page history) before
+    /// the stack pops.
+    fn handles_back(&self) -> bool {
+        false
+    }
+
+    /// Takes the step back [`handles_back`](Self::handles_back) announced;
+    /// `false` when there was none.
+    fn back(&mut self) -> bool {
+        false
+    }
 }
 
 /// What a model needs to be built.
@@ -123,7 +138,7 @@ pub struct Context {
 
 /// Builds the model of a destination; `saved` is what the model kept before
 /// a restart.
-pub trait Factory {
+pub trait Factory: Send {
     /// The model of `destination`.
     fn create(
         &self,

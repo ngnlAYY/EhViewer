@@ -4,12 +4,23 @@
 //! inputs as calls and learns that something changed through a callback; it
 //! never calls per frame. Every value is a typed record or enum.
 //!
-//! - [`Shell`] starts the application's services and holds the state of the
-//!   application shell: the drawer's destinations with their labels in the
-//!   device's locale, and the selected destination.
-//! - [`ShellSnapshot`] is what the UI renders, [`ShellListener`] is told when
-//!   it changed.
+//! - [`Shell`] starts the application's services and the navigator over them.
+//!   It is the surface of the application root: its snapshot holds the back
+//!   stack (each entry's id and typed destination), the drawer with its labels
+//!   in the device's locale and the root's state, and its inputs are the
+//!   drawer, Back, URLs and intents, the saved stack, the notification
+//!   permission and the locale.
+//! - [`ShellListener`] is told when the snapshot or the view data of an entry
+//!   changed. The navigator is pumped on the services' runtime, when its
+//!   revision moves, when a screen's work delivers a result and at an idle
+//!   interval for the sources that cannot wake it; every input pumps it too.
+//! - A screen's surface follows [`Access`]: a handle object for one entry
+//!   with a `snapshot` and its inputs, found by the entry id of the stack.
 
+mod access;
+mod destination;
+mod inner;
+mod intent;
 mod launch;
 mod shell;
 mod types;
@@ -17,5 +28,11 @@ mod types;
 #[cfg(test)]
 mod tests;
 
+pub use access::Access;
+pub use destination::{Destination, ListQuery};
+pub use intent::ShellIntent;
 pub use shell::Shell;
-pub use types::{DrawerDestination, DrawerEntry, Phase, ShellListener, ShellSnapshot};
+pub use types::{
+    DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
+    RootSnapshot, SavedEntry, SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,
+};

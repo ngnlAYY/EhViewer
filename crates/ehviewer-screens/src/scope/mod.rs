@@ -11,8 +11,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::runtime::Handle;
+use tokio::sync::Notify;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinSet;
+
+static WAKE: Notify = Notify::const_new();
+
+/// Waits until the work of any scope delivered a result since the last wake.
+/// A host that pumps the screens when work finished waits here; a wake that
+/// came while nobody waited is kept, so it may be spurious.
+pub async fn delivered() {
+    WAKE.notified().await;
+}
 
 /// The number of one request of a [`Slot`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -86,6 +96,7 @@ impl<M: Send + 'static> Scope<M> {
                     token,
                     message,
                 });
+                WAKE.notify_one();
             },
             &self.handle,
         );

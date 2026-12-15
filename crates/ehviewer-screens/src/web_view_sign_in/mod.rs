@@ -227,7 +227,10 @@ impl WebViewSignInModel {
             }
             Message::Completed(result) => {
                 let outcome = match result {
-                    Ok(true) => Outcome::Committed,
+                    Ok(true) => {
+                        self.commands.push(Command::SignedIn);
+                        Outcome::Committed
+                    }
                     Ok(false) => Outcome::Superseded,
                     Err(_) => {
                         log::warn!("Session handoff failed");
@@ -255,20 +258,35 @@ impl Model for WebViewSignInModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
+        let mut moved = false;
         while let Ok(event) = self.events.try_recv() {
+            moved = true;
             if let Some(screen) = &mut self.screen {
                 let requests = screen.event(event);
                 self.run(requests);
             }
         }
         while let Some(message) = self.scope.try_next() {
+            moved = true;
             self.finished(message);
         }
-        self.changes.bump();
+        if moved {
+            self.changes.bump();
+        }
         std::mem::take(&mut self.commands)
     }
 
     fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+
+    fn handles_back(&self) -> bool {
+        self.screen
+            .as_ref()
+            .is_some_and(|screen| screen.shown() && screen.page().can_go_back())
+    }
+
+    fn back(&mut self) -> bool {
+        Self::back(self)
+    }
 }
 
 #[cfg(test)]

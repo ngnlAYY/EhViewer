@@ -154,16 +154,62 @@ or business rule lives here.
     `image_authority`, `image_path`, `image_query`, `image_fragment`): none
     selects the default directory, `file` a directory, `content` a document
     tree.
-- `ffi`: the UniFFI surface. `Shell::start(locales, listener)` returns the
-  shell object at once and starts the services of the process on a worker
-  thread (`Shell::with_launcher` takes another start for tests). `snapshot()`
-  is a `ShellSnapshot`: the resolved locale, the `Phase` (`Starting`,
-  `Ready`, `Failed { message }`), the drawer's `DrawerEntry` values (a
-  `DrawerDestination` and its label from `ehviewer-i18n` in that locale) and
-  the selected destination. `select(destination)` and `set_locales(locales)`
-  change it; each change, and the end of the start, calls
-  `ShellListener::changed`, never under a lock. The non-Android start
-  reports that the platform is not available.
+- `screens`: `Services` as the `Env` of the screen models, `start_navigator`
+  and `shell_config(services, Facts)`, which reads the shell's configuration
+  from the stored settings (`need_sign_in`, `launch_page`, the app-link and
+  metered-network switches, whether the platform can authenticate) and the
+  platform's facts (network, API level, benchmark build).
+- `ffi`: the UniFFI surface, the navigator and the application root.
+  `Shell::start(locales, facts, restored, listener)` returns the shell object
+  at once; on a worker thread it starts the services of the process, then the
+  navigator over them (the `PlatformFacts` of the device, the `SavedStack`
+  the platform's saved state kept), reports the content composed so the shell
+  handles its launch intent, and spawns the pump on the services' runtime
+  (`Shell::with_launcher` takes another start for tests). The non-Android
+  start reports that the platform is not available.
+  - `snapshot()` is a `ShellSnapshot`: the navigator's revision, the resolved
+    locale, the `Phase` (`Starting`, `Ready`, `Failed { message }`), the back
+    stack (`StackEntry`: the entry's id, never reused, its typed `Destination`
+    with its arguments and whether it is the bottom entry) and the
+    `RootSnapshot`: the drawer (`DrawerEntry` values with their label from
+    `ehviewer-i18n` in that locale and whether the current screen is theirs,
+    whether the drawer is open, whether its gestures are on), whether the
+    session still needs a sign-in, the notification permission, the URL
+    prompt (a link the site does not read, with its title) and whether Back
+    does anything in the application.
+  - Inputs: `select(destination)` (opens a drawer entry, closes the drawer),
+    `drawer_settled(open)`, `back()` (closes the drawer, goes back inside a
+    screen, pops the stack; `false` when the system handles it),
+    `open_url(url)`, `open_intent(ShellIntent)`, `receive_intents()` (takes the
+    intents the activities delivered to the platform's queue),
+    `confirm_url_text(text)`, `dismiss_dialog()`, `ask_notifications()`,
+    `save_stack()` (the `SavedStack` of destinations for the platform's saved
+    state) and `set_locales(locales)`. A call before the services run does
+    nothing. Every input pumps the navigator.
+  - `ShellListener` has `changed()` (the snapshot moved) and
+    `entry_changed(entry)` (the view data of an entry moved; `changed` is
+    called for the same change). Both are called after the change, on an
+    arbitrary thread, with no lock held. The navigator is pumped on the
+    services' runtime when its revision moves, when a screen's work delivers a
+    result (`ehviewer_screens::scope::delivered`) and every 250 ms for the
+    sources that cannot wake it (the platform's answers, the page events of a
+    `WebView`); the listener is called only for what moved, never per frame.
+  - **Screen surfaces.** A screen model reaches Kotlin as a `uniffi::Object`
+    handle for one entry: it holds an `Access` (`Shell::access(entry)`), its
+    `snapshot()` calls `Access::read::<Model>` and builds the screen's records
+    from the model's view data, each input is a method that calls
+    `Access::write::<Model>` (which pumps and notifies), and a handle is found by
+    the entry id of the stack snapshot; `entry_changed(entry)` tells Kotlin to
+    read its snapshot. Types the screen holds with `usize`, borrowed or
+    trait-object fields are mirrored as records and enums in `ffi`; no other
+    crate depends on `uniffi`. The root has no entry: `Shell` is its surface.
+    A screen's `SavedStack` state is added as a field of `SavedEntry` when its
+    surface lands; until then an entry saves its destination only.
+  - `Destination` mirrors the navigator's `Target` (the gallery list's query is
+    `ListQuery`) and `ShellIntent` the shell's `Intent`. The shell effects that
+    need a screen to show them (snackbars, the startup checks, the clipboard
+    offer, the shared image's hash) are not run yet; the URL prompt and the
+    copy to the clipboard are.
 - `entry` (Android only): the native methods of `NativeHost`.
   `install(activity)` initializes logging, installs the JNI runtime from the
   activity and the platform TLS trust of `ehviewer_android`, and installs the

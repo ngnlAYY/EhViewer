@@ -1,18 +1,46 @@
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use ehviewer_domain::screen::shell::destination::DrawerItem;
+use ehviewer_domain::settings::catalog;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_screens::navigator::Blank;
+use ehviewer_screens::sign_in::SignInModel;
 
-use super::{DrawerDestination, Phase, Shell, ShellListener};
+use super::launch::{self, Started};
+use super::{
+    Destination, DrawerDestination, ListQuery, Notifications, Phase, PlatformFacts, SavedEntry,
+    SavedStack, Shell, ShellIntent, ShellListener, ShellSnapshot,
+};
+use crate::screens::Facts;
+use crate::services::testing::{closed_origin, routes};
+use crate::services::{Desktop, Services};
 
-/// Counts the notifications through a channel.
-struct Changes(Sender<()>);
+/// What the listener was told.
+#[derive(Debug, Eq, PartialEq)]
+enum Notice {
+    Changed,
+    Entry(u64),
+}
 
-impl ShellListener for Changes {
+struct Notices(Sender<Notice>);
+
+impl ShellListener for Notices {
     fn changed(&self) {
-        self.0.send(()).unwrap();
+        self.0.send(Notice::Changed).unwrap();
+    }
+
+    fn entry_changed(&self, entry: u64) {
+        self.0.send(Notice::Entry(entry)).unwrap();
     }
 }
+
+const FACTS: Facts = Facts {
+    has_network: true,
+    sdk: 34,
+    benchmark: false,
+};
 
 fn tags(tags: &[&str]) -> Vec<String> {
     tags.iter().map(|tag| (*tag).to_owned()).collect()
@@ -20,24 +48,82 @@ fn tags(tags: &[&str]) -> Vec<String> {
 
 fn started(
     locales: &[&str],
-    launch: impl FnOnce() -> Result<(), String> + Send + 'static,
-) -> (std::sync::Arc<Shell>, Receiver<()>) {
+    launch: impl FnOnce() -> Result<Started, String> + Send + 'static,
+) -> (Arc<Shell>, Receiver<Notice>) {
     let (sender, receiver) = channel();
-    let shell = Shell::with_launcher(tags(locales), Box::new(Changes(sender)), launch);
+    let shell = Shell::with_launcher(tags(locales), Box::new(Notices(sender)), launch);
     (shell, receiver)
 }
 
-fn wait(changes: &Receiver<()>) {
-    changes.recv_timeout(Duration::from_secs(10)).unwrap();
+/// A shell over services in a temporary directory; `setup` stores settings
+/// before the navigator reads them.
+fn running(
+    locales: &[&str],
+    restored: Option<ehviewer_screens::navigator::SavedStack>,
+    setup: impl FnOnce(&Services) + Send + 'static,
+) -> (Arc<Shell>, Receiver<Notice>) {
+    started(locales, move || {
+        let root = tempfile::tempdir().unwrap();
+        let services =
+            Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin())))
+                .unwrap();
+        services.wait_for_background();
+        setup(&services);
+        let started = launch::begin(&Arc::new(services), FACTS, restored);
+        // The directory outlives the test process's use of the services.
+        std::mem::forget(root);
+        started
+    })
+}
+
+fn signed_in(services: &Services) {
+    services
+        .settings
+        .change(|preferences| {
+            preferences.set(catalog::NEED_SIGN_IN.key.to_owned(), Value::Boolean(false));
+        })
+        .unwrap();
+}
+
+/// Waits for notices until `done` accepts the snapshot.
+fn until(
+    shell: &Shell,
+    notices: &Receiver<Notice>,
+    done: impl Fn(&ShellSnapshot) -> bool,
+) -> ShellSnapshot {
+    loop {
+        let snapshot = shell.snapshot();
+        if done(&snapshot) {
+            return snapshot;
+        }
+        notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+}
+
+fn ready(snapshot: &ShellSnapshot) -> bool {
+    snapshot.phase == Phase::Ready && !snapshot.stack.is_empty()
+}
+
+fn destinations(snapshot: &ShellSnapshot) -> Vec<Destination> {
+    snapshot
+        .stack
+        .iter()
+        .map(|entry| entry.destination.clone())
+        .collect()
 }
 
 #[test]
 fn the_drawer_lists_the_destinations_in_the_base_locale() {
-    let (shell, changes) = started(&[], || Ok(()));
-    wait(&changes);
-    let snapshot = shell.snapshot();
+    let (shell, notices) = running(&[], None, signed_in);
+    let snapshot = until(&shell, &notices, ready);
     assert_eq!(snapshot.locale, "en-US");
-    let labels: Vec<_> = snapshot.drawer.iter().map(|e| e.label.as_str()).collect();
+    let labels: Vec<_> = snapshot
+        .application
+        .drawer
+        .entries
+        .iter()
+        .map(|entry| entry.label.as_str())
+        .collect();
     assert_eq!(
         labels,
         [
@@ -51,42 +137,48 @@ fn the_drawer_lists_the_destinations_in_the_base_locale() {
             "Settings"
         ]
     );
-    assert_eq!(snapshot.drawer[0].destination, DrawerDestination::HomePage);
-    assert_eq!(snapshot.selected, DrawerDestination::HomePage);
+    let selected: Vec<_> = snapshot
+        .application
+        .drawer
+        .entries
+        .iter()
+        .filter(|entry| entry.selected)
+        .map(|entry| entry.destination)
+        .collect();
+    assert_eq!(selected, [DrawerDestination::HomePage]);
+    assert!(snapshot.application.drawer.gestures);
+    assert!(!snapshot.application.sign_in_required);
 }
 
 #[test]
 fn the_labels_follow_the_device_locale() {
-    let (shell, changes) = started(&["zh-Hans-CN"], || Ok(()));
-    wait(&changes);
-    let snapshot = shell.snapshot();
+    let (shell, notices) = running(&["zh-Hans-CN"], None, signed_in);
+    let snapshot = until(&shell, &notices, ready);
     assert_eq!(snapshot.locale, "zh-CN");
-    assert_eq!(snapshot.drawer[0].label, "主页");
+    assert_eq!(snapshot.application.drawer.entries[0].label, "主页");
     shell.set_locales(tags(&["de-DE"]));
-    wait(&changes);
-    assert_eq!(shell.snapshot().locale, "de");
-    assert_eq!(shell.snapshot().drawer[0].label, "Startseite");
+    let snapshot = until(&shell, &notices, |snapshot| snapshot.locale == "de");
+    assert_eq!(snapshot.application.drawer.entries[0].label, "Startseite");
 }
 
 #[test]
 fn the_phase_follows_the_start() {
     let (release, wait_for_release) = channel::<()>();
-    let (shell, changes) = started(&[], move || {
+    let (shell, notices) = started(&[], move || {
         wait_for_release.recv().unwrap();
-        Ok(())
+        Err("no platform".to_owned())
     });
-    assert_eq!(shell.snapshot().phase, Phase::Starting);
+    let snapshot = shell.snapshot();
+    assert_eq!(snapshot.phase, Phase::Starting);
+    assert!(snapshot.stack.is_empty());
+    assert_eq!(snapshot.application.drawer.entries.len(), 8);
+    assert!(!snapshot.application.back_enabled);
     release.send(()).unwrap();
-    wait(&changes);
-    assert_eq!(shell.snapshot().phase, Phase::Ready);
-}
-
-#[test]
-fn a_failed_start_carries_its_message() {
-    let (shell, changes) = started(&[], || Err("no platform".to_owned()));
-    wait(&changes);
+    let snapshot = until(&shell, &notices, |snapshot| {
+        snapshot.phase != Phase::Starting
+    });
     assert_eq!(
-        shell.snapshot().phase,
+        snapshot.phase,
         Phase::Failed {
             message: "no platform".to_owned()
         }
@@ -94,19 +186,273 @@ fn a_failed_start_carries_its_message() {
 }
 
 #[test]
-fn selecting_changes_the_snapshot_and_notifies() {
-    let (shell, changes) = started(&[], || Ok(()));
-    wait(&changes);
+fn inputs_before_the_start_do_nothing() {
+    let (shell, notices) = started(&[], || Err("later".to_owned()));
+    until(&shell, &notices, |snapshot| {
+        snapshot.phase != Phase::Starting
+    });
     shell.select(DrawerDestination::Downloads);
-    wait(&changes);
-    assert_eq!(shell.snapshot().selected, DrawerDestination::Downloads);
+    shell.drawer_settled(true);
+    shell.open_intent(ShellIntent::Main);
+    shell.receive_intents();
+    shell.confirm_url_text("x".to_owned());
+    shell.dismiss_dialog();
+    shell.ask_notifications();
+    assert!(!shell.back());
+    assert!(!shell.open_url("https://e-hentai.org/"));
+    assert_eq!(shell.save_stack(), None);
+    assert!(shell.snapshot().stack.is_empty());
 }
 
 #[test]
 fn a_host_without_a_platform_fails_to_start() {
-    let (sender, changes) = channel();
-    let shell = Shell::start(Vec::new(), Box::new(Changes(sender)));
-    wait(&changes);
+    let (sender, notices) = channel();
+    let shell = Shell::start(
+        Vec::new(),
+        PlatformFacts {
+            has_network: true,
+            sdk: 34,
+            benchmark: false,
+        },
+        None,
+        Box::new(Notices(sender)),
+    );
+    notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(matches!(shell.snapshot().phase, Phase::Failed { .. }));
+}
+
+#[test]
+fn a_setting_that_cannot_be_read_fails_the_start() {
+    let (shell, notices) = running(&[], None, |services| {
+        services
+            .settings
+            .change(|preferences| {
+                preferences.set(catalog::LAUNCH_PAGE.key.to_owned(), Value::Boolean(true));
+            })
+            .unwrap();
+    });
+    let snapshot = until(&shell, &notices, |snapshot| {
+        snapshot.phase != Phase::Starting
+    });
+    assert!(matches!(snapshot.phase, Phase::Failed { .. }));
+}
+
+#[test]
+fn the_drawer_opens_the_destination_and_back_unwinds() {
+    let (shell, notices) = running(&[], None, signed_in);
+    let first = until(&shell, &notices, ready);
+    assert_eq!(first.stack.len(), 1);
+    assert!(first.stack[0].root);
+    assert!(!first.application.back_enabled);
+
+    shell.drawer_settled(true);
+    assert!(shell.snapshot().application.drawer.open);
+    shell.select(DrawerDestination::Settings);
+    let snapshot = shell.snapshot();
+    assert!(!snapshot.application.drawer.open);
+    assert_eq!(
+        destinations(&snapshot),
+        [Destination::HomePage, Destination::Settings]
+    );
+    assert!(!snapshot.stack[1].root);
+    assert!(snapshot.stack[1].id > snapshot.stack[0].id);
+    assert!(snapshot.application.back_enabled);
+    assert!(snapshot.revision > first.revision);
+
+    shell.drawer_settled(true);
+    assert!(shell.back());
+    assert!(!shell.snapshot().application.drawer.open);
+    assert!(shell.back());
+    assert_eq!(destinations(&shell.snapshot()), [Destination::HomePage]);
+    assert!(!shell.back());
+}
+
+#[test]
+fn urls_and_intents_open_their_destinations() {
+    let (shell, notices) = running(&[], None, signed_in);
+    until(&shell, &notices, ready);
+    assert!(shell.open_url("https://e-hentai.org/g/1/0123456789/"));
+    assert!(!shell.open_url("https://example.com/"));
+    shell.open_intent(ShellIntent::StartDownloadScene {
+        clear_download_service: false,
+    });
+    shell.open_intent(ShellIntent::ViewFile {
+        path: "/data/a.zip".to_owned(),
+    });
+    let snapshot = shell.snapshot();
+    assert_eq!(
+        destinations(&snapshot)[1..],
+        [
+            Destination::GalleryDetail {
+                gid: 1,
+                token: "0123456789".to_owned(),
+                page: 0
+            },
+            Destination::Downloads,
+            Destination::ReaderArchive {
+                source: "/data/a.zip".to_owned()
+            }
+        ]
+    );
+    shell.receive_intents();
+}
+
+#[test]
+fn a_link_nobody_reads_is_offered_for_editing() {
+    let (shell, notices) = running(&[], None, signed_in);
+    until(&shell, &notices, ready);
+    shell.open_intent(ShellIntent::SendText {
+        text: Some("cat".to_owned()),
+    });
+    assert!(matches!(
+        destinations(&shell.snapshot())[1],
+        Destination::GalleryList { .. }
+    ));
+    shell.open_intent(ShellIntent::ViewUrl {
+        text: "nonsense".to_owned(),
+    });
+    let prompt = shell.snapshot().application.url_prompt.unwrap();
+    assert_eq!(
+        (prompt.title.as_str(), prompt.text.as_str()),
+        ("Can't parse the URL", "nonsense")
+    );
+    shell.confirm_url_text("edited".to_owned());
+    assert_eq!(shell.snapshot().application.url_prompt, None);
+    shell.open_intent(ShellIntent::ViewUrl {
+        text: "again".to_owned(),
+    });
+    shell.dismiss_dialog();
+    assert_eq!(shell.snapshot().application.url_prompt, None);
+}
+
+#[test]
+fn the_notification_permission_is_asked_through_the_platform() {
+    let (shell, notices) = running(&[], None, signed_in);
+    assert_eq!(
+        until(&shell, &notices, ready).application.notifications,
+        Notifications::NotAsked
+    );
+    shell.ask_notifications();
+    assert_ne!(
+        shell.snapshot().application.notifications,
+        Notifications::NotAsked
+    );
+}
+
+#[test]
+fn a_sign_in_replaces_the_gated_stack_and_notifies_the_entry() {
+    let (shell, notices) = running(&[], None, |_| ());
+    let gated = until(&shell, &notices, ready);
+    assert_eq!(destinations(&gated), [Destination::SignIn]);
+    assert!(gated.application.sign_in_required);
+    assert!(!gated.application.drawer.gestures);
+    let sign_in = gated.stack[0].id;
+
+    shell
+        .access(sign_in)
+        .write::<SignInModel, _>(SignInModel::enter_guest)
+        .unwrap();
+    let mut told = Vec::new();
+    let after = loop {
+        let snapshot = shell.snapshot();
+        if destinations(&snapshot) != [Destination::SignIn] {
+            break snapshot;
+        }
+        told.push(notices.recv_timeout(Duration::from_secs(10)).unwrap());
+    };
+    assert_eq!(destinations(&after), [Destination::HomePage]);
+    assert!(!after.application.sign_in_required);
+    assert_ne!(after.stack[0].id, sign_in);
+    assert!(told.contains(&Notice::Entry(sign_in)));
+    assert!(told.contains(&Notice::Changed));
+}
+
+#[test]
+fn an_access_reaches_the_model_of_its_entry_by_type() {
+    let (shell, notices) = running(&[], None, signed_in);
+    let snapshot = until(&shell, &notices, ready);
+    let access = shell.access(snapshot.stack[0].id);
+    assert_eq!(access.entry().number(), snapshot.stack[0].id);
+    assert_eq!(access.read::<SignInModel, _>(|_| 1), None);
+    assert_eq!(access.write::<Blank, _>(|_| 1), None);
+    assert!(shell.access(99).read::<Blank, _>(|_| 1).is_none());
+    let (idle, _) = started(&[], || Err("none".to_owned()));
+    assert!(idle.access(0).read::<Blank, _>(|_| 1).is_none());
+}
+
+#[test]
+fn the_saved_stack_restores_the_destinations() {
+    let (shell, notices) = running(&[], None, signed_in);
+    until(&shell, &notices, ready);
+    shell.select(DrawerDestination::Favourites);
+    assert!(shell.open_url("https://e-hentai.org/g/7/0123456789/"));
+    let saved = shell.save_stack().unwrap();
+    assert_eq!(saved.entries.len(), 3);
+
+    let restored = ehviewer_screens::navigator::SavedStack {
+        version: saved.version,
+        entries: saved
+            .entries
+            .iter()
+            .map(|entry| ehviewer_screens::navigator::SavedEntry {
+                destination: entry.destination.clone().into(),
+                saved: None,
+            })
+            .collect(),
+    };
+    let (again, notices) = running(&[], Some(restored), signed_in);
+    let snapshot = until(&again, &notices, ready);
+    assert_eq!(destinations(&snapshot), destinations(&shell.snapshot()));
+    assert_eq!(again.save_stack(), Some(saved));
+    let selected = snapshot
+        .application
+        .drawer
+        .entries
+        .iter()
+        .filter(|e| e.selected)
+        .count();
+    assert_eq!(selected, 0);
+}
+
+#[test]
+fn the_start_takes_the_stack_the_platform_saved() {
+    let saved = SavedStack {
+        version: 1,
+        entries: vec![
+            SavedEntry {
+                destination: Destination::History,
+            },
+            SavedEntry {
+                destination: Destination::GalleryList {
+                    query: ListQuery {
+                        mode: 0,
+                        previous: None,
+                        next: Some("n".to_owned()),
+                        seek: None,
+                        range: 0,
+                        category: -1,
+                        keyword: Some("cat".to_owned()),
+                        image_hash: None,
+                        language: -1,
+                        advanced_search: -1,
+                        minimum_rating: -1,
+                        page_from: -1,
+                        page_to: -1,
+                    },
+                },
+            },
+        ],
+    };
+    let (sender, notices) = channel();
+    let facts = PlatformFacts {
+        has_network: true,
+        sdk: 34,
+        benchmark: false,
+    };
+    // Off Android the services do not start; the restored value reaches the
+    // launcher all the same.
+    let shell = Shell::start(Vec::new(), facts, Some(saved), Box::new(Notices(sender)));
+    notices.recv_timeout(Duration::from_secs(10)).unwrap();
     assert!(matches!(shell.snapshot().phase, Phase::Failed { .. }));
 }
 
@@ -115,5 +461,140 @@ fn every_drawer_item_has_its_destination() {
     for item in DrawerItem::ALL {
         let destination = DrawerDestination::from(item);
         assert_eq!(DrawerItem::from(destination), item);
+    }
+}
+
+#[test]
+fn every_destination_round_trips_through_the_boundary() {
+    use ehviewer_screens::navigator::{Query, Target};
+    let query = Query {
+        mode: 2,
+        previous: Some("p".to_owned()),
+        next: None,
+        seek: Some("s".to_owned()),
+        range: 3,
+        category: 5,
+        keyword: Some("k".to_owned()),
+        image_hash: Some("h".to_owned()),
+        language: 1,
+        advanced_search: 2,
+        minimum_rating: 3,
+        page_from: 4,
+        page_to: 5,
+    };
+    let targets = [
+        Target::SignIn,
+        Target::WebViewSignIn,
+        Target::HomePage,
+        Target::Subscription,
+        Target::Whatshot,
+        Target::Toplist,
+        Target::Favourites,
+        Target::History,
+        Target::Downloads,
+        Target::Settings,
+        Target::DownloadSettings,
+        Target::EhSettings,
+        Target::PrivacySettings,
+        Target::AdvancedSettings,
+        Target::AboutSettings,
+        Target::Filter,
+        Target::MyTags,
+        Target::UserConfig,
+        Target::Licenses,
+        Target::GalleryList(query),
+        Target::GalleryDetail {
+            gid: 1,
+            token: "t".to_owned(),
+            page: 2,
+        },
+        Target::GalleryComments { gid: 3 },
+        Target::Progress {
+            gid: 4,
+            page_token: "p".to_owned(),
+            page_index: 5,
+        },
+        Target::Reader {
+            gid: 6,
+            token: "r".to_owned(),
+            page: -1,
+        },
+        Target::ReaderArchive {
+            source: "/a.zip".to_owned(),
+        },
+        Target::ImageSearch,
+    ];
+    for target in targets {
+        assert_eq!(Target::from(Destination::from(&target)), target);
+    }
+}
+
+#[test]
+fn every_intent_reaches_the_shell_as_the_intent_it_names() {
+    use ehviewer_domain::screen::shell::intent::{Intent, Shared, Uri};
+    let cases = [
+        (ShellIntent::Main, Intent::Main),
+        (
+            ShellIntent::ViewFile {
+                path: "p".to_owned(),
+            },
+            Intent::View(Some(Uri::File {
+                path: "p".to_owned(),
+            })),
+        ),
+        (
+            ShellIntent::ViewContent {
+                text: "c".to_owned(),
+            },
+            Intent::View(Some(Uri::Content {
+                text: "c".to_owned(),
+            })),
+        ),
+        (
+            ShellIntent::ViewUrl {
+                text: "u".to_owned(),
+            },
+            Intent::View(Some(Uri::Other {
+                text: "u".to_owned(),
+            })),
+        ),
+        (ShellIntent::ViewNothing, Intent::View(None)),
+        (
+            ShellIntent::SendText { text: None },
+            Intent::Send(Shared::Text(None)),
+        ),
+        (
+            ShellIntent::SendImage {
+                stream: Some("s".to_owned()),
+            },
+            Intent::Send(Shared::Image(Some("s".to_owned()))),
+        ),
+        (ShellIntent::SendOther, Intent::Send(Shared::Other)),
+        (
+            ShellIntent::StartDownloadScene {
+                clear_download_service: true,
+            },
+            Intent::StartDownloadScene {
+                clear_download_service: true,
+            },
+        ),
+        (ShellIntent::Other, Intent::Other),
+    ];
+    for (typed, expected) in cases {
+        assert_eq!(Intent::from(typed), expected);
+    }
+}
+
+#[test]
+fn every_notification_state_reaches_the_boundary() {
+    use ehviewer_screens::root;
+    let states = [
+        (root::Notifications::NotAsked, Notifications::NotAsked),
+        (root::Notifications::Asking, Notifications::Asking),
+        (root::Notifications::Granted, Notifications::Granted),
+        (root::Notifications::Denied, Notifications::Denied),
+    ];
+    for (inner, outer) in states {
+        assert_eq!(Notifications::from(inner), outer);
     }
 }

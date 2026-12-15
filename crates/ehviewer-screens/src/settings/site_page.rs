@@ -219,12 +219,24 @@ impl Model for SitePageModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
+        let mut moved = false;
         while let Ok(event) = self.events.try_recv() {
+            moved = true;
             self.state.apply(event);
         }
-        self.changes.bump();
+        if moved {
+            self.changes.bump();
+        }
         std::mem::take(&mut self.commands)
     }
 
     fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+
+    fn handles_back(&self) -> bool {
+        self.opened.is_some() && self.shown && self.state.can_go_back()
+    }
+
+    fn back(&mut self) -> bool {
+        Self::back(self)
+    }
 }

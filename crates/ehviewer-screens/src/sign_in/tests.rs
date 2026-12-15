@@ -45,7 +45,7 @@ async fn an_accepted_sign_in_keeps_the_spinner_for_the_navigation_that_follows()
     assert!(model.view().form.busy);
     assert_eq!(model.view().focus_clears, 1);
     answer.send(Ok(true)).unwrap();
-    assert!(settled(&mut model).await.is_empty());
+    assert_eq!(settled(&mut model).await, [Command::SignedIn]);
     assert!(!model.view().form.busy);
     assert!(model.view().form.progress_indicator_visible);
 }
@@ -234,4 +234,20 @@ async fn the_fields_never_reach_debug_output() {
     let text = format!("{model:?}");
     assert!(!text.contains("hunter2"));
     assert!(!text.contains("reader"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn guest_mode_lifts_the_gate_only_when_the_session_took_it() {
+    let (host, mut model) = rig();
+    host.account.guest.expect().send(Ok(())).unwrap();
+    model.enter_guest();
+    assert_eq!(settled(&mut model).await, [Command::SignedIn]);
+
+    host.account
+        .guest
+        .expect()
+        .send(Err(crate::env::Failure::new("no")))
+        .unwrap();
+    model.enter_guest();
+    assert!(settled(&mut model).await.is_empty());
 }

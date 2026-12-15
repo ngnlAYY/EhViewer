@@ -4,6 +4,7 @@ use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 use super::model::Model;
+use crate::view::Changes;
 
 /// The list query a gallery-list destination carries: the state a gallery
 /// list URL describes, which the site's URL parser produces and the list
@@ -37,4 +38,5 @@ pub struct Entry {
     pub(super) id: EntryId,
     pub(super) destination: Target,
     pub(super) model: Box<dyn Model>,
+    pub(super) changes: Changes,
 }

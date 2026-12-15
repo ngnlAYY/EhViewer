@@ -15,6 +15,9 @@
 //!   polls or waits on.
 //! - `navigator`: [`Navigator`](navigator::Navigator), the back stack over
 //!   the shell's state, and the saved stack.
+//! - `root`: [`Root`](root::Root), the application root the navigator holds:
+//!   the sign-in gate, the drawer, the notification permission and the URL
+//!   prompt.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
 //! - `downloads`: [`DownloadsModel`](downloads::DownloadsModel), the download list,
@@ -55,6 +58,7 @@ pub mod image_search;
 pub mod navigator;
 pub mod progress;
 pub mod reader;
+pub mod root;
 pub mod router;
 pub mod scope;
 pub mod settings;

@@ -3,24 +3,26 @@ use std::time::Duration;
 
 use ehviewer_domain::screen::shell::back::BackTarget;
 use ehviewer_domain::screen::shell::destination::{DrawerItem, Screen};
-use ehviewer_domain::screen::shell::intent::Intent;
+use ehviewer_domain::screen::shell::intent::{Intent, Shared as Share, Uri};
 use ehviewer_domain::screen::shell::{Action, Config, Effect, Error, Platform};
-use ehviewer_effects::event::{Sink, channel};
+use ehviewer_effects::event::{Event, Sink, Ticket, channel};
 use ehviewer_effects::port::{self, Effects};
 use ehviewer_effects::recorder::Recorder;
-use ehviewer_effects::request::Request;
+use ehviewer_effects::request::{Permission, Request};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
 use super::{
-    Answer, Blanks, Command, Context, EntryId, Factory, Model, Navigator, Saved, SavedEntry,
+    Answer, Blank, Blanks, Command, Context, EntryId, Factory, Model, Navigator, Saved, SavedEntry,
     SavedStack, Target,
 };
 use crate::env::Env;
+use crate::root::{Notifications, SignInGate};
 use crate::scope::{Scope, Slot};
 
 struct Fake {
     effects: Arc<Recorder>,
+    downloads: Arc<crate::testing::ScriptedDownloads>,
 }
 
 impl Env for Fake {
@@ -65,7 +67,7 @@ impl Env for Fake {
     }
 
     fn downloads(&self) -> Arc<dyn crate::env::Downloads> {
-        Arc::new(crate::testing::ScriptedDownloads::default())
+        self.downloads.clone()
     }
 
     fn favorites(&self) -> Arc<dyn crate::env::Favorites> {
@@ -96,6 +98,9 @@ struct Shared {
     jobs: Vec<std::pin::Pin<Box<dyn Future<Output = u32> + Send>>>,
     answers: Vec<(u64, Answer)>,
     received: Vec<u32>,
+    handles_back: bool,
+    takes_back: bool,
+    backs: u32,
 }
 
 type Control = Arc<Mutex<Shared>>;
@@ -128,6 +133,16 @@ impl Model for Probe {
 
     fn answered(&mut self, tag: u64, answer: Answer) {
         lock(&self.control).answers.push((tag, answer));
+    }
+
+    fn handles_back(&self) -> bool {
+        lock(&self.control).handles_back
+    }
+
+    fn back(&mut self) -> bool {
+        let mut control = lock(&self.control);
+        control.backs += 1;
+        control.takes_back
     }
 }
 
@@ -199,6 +214,7 @@ fn config() -> Config {
 }
 
 struct Rig {
+    downloads: Arc<crate::testing::ScriptedDownloads>,
     navigator: Navigator,
     probes: Probes,
     recorder: Arc<Recorder>,
@@ -209,9 +225,11 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
     let (sink, events) = channel();
     let recorder = Arc::new(Recorder::new(sink.clone()));
     let probes = Probes::default();
+    let downloads = Arc::new(crate::testing::ScriptedDownloads::default());
     let (navigator, _) = Navigator::start(
         Arc::new(Fake {
             effects: recorder.clone(),
+            downloads: downloads.clone(),
         }),
         Box::new(probes.clone()),
         events,
@@ -220,6 +238,7 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
         Intent::Main,
     )?;
     Ok(Rig {
+        downloads,
         navigator,
         probes,
         recorder,
@@ -600,7 +619,10 @@ async fn the_blank_factory_builds_screens_without_state() {
     let (sink, events) = channel();
     let recorder = Arc::new(Recorder::new(sink));
     let (mut navigator, setup) = Navigator::start(
-        Arc::new(Fake { effects: recorder }),
+        Arc::new(Fake {
+            effects: recorder,
+            downloads: Arc::default(),
+        }),
         Box::new(Blanks),
         events,
         config(),
@@ -636,4 +658,230 @@ async fn a_typed_model_is_reachable_by_its_entry() {
     let gone = EntryId::new(99);
     assert!(rig.navigator.model::<Probe>(gone).is_none());
     assert!(rig.navigator.model_mut::<Probe>(gone).is_none());
+}
+
+fn click(rig: &mut Rig, item: DrawerItem) {
+    rig.navigator.select(item);
+    rig.navigator.pump();
+}
+
+#[tokio::test]
+async fn signing_in_replaces_the_gated_stack_with_the_start_destination() {
+    let gated = Config {
+        need_sign_in: true,
+        launch_page: 2,
+        ..config()
+    };
+    let mut rig = rig_with(gated, None).unwrap();
+    assert_eq!(rig.navigator.root_view().gate, SignInGate::Closed);
+    rig.navigator.navigate(Target::WebViewSignIn, false);
+    lock(&rig.probes.control(0)).outbox.push(Command::SignedIn);
+    rig.navigator.pump();
+    assert_eq!(screens(&rig), [Screen::Whatshot]);
+    assert_eq!(rig.navigator.shell().current(), Screen::Whatshot);
+    assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
+    assert_eq!(rig.probes.count(), 3);
+
+    lock(&rig.probes.control(2)).outbox.push(Command::SignedIn);
+    rig.navigator.pump();
+    assert_eq!(rig.probes.count(), 3);
+}
+
+#[tokio::test]
+async fn a_launch_page_outside_the_drawer_keeps_the_gate_closed() {
+    let gated = Config {
+        need_sign_in: true,
+        launch_page: 9,
+        ..config()
+    };
+    let mut rig = rig_with(gated, None).unwrap();
+    lock(&rig.probes.control(0)).outbox.push(Command::SignedIn);
+    rig.navigator.pump();
+    assert_eq!(screens(&rig), [Screen::SignIn]);
+    assert_eq!(rig.navigator.root_view().gate, SignInGate::Closed);
+}
+
+#[tokio::test]
+async fn the_drawer_follows_the_screens_that_registered_for_it() {
+    let mut rig = rig_with(
+        Config {
+            launch_page: 7,
+            ..config()
+        },
+        None,
+    )
+    .unwrap();
+    assert!(!rig.navigator.root_view().drawer.gestures);
+    rig.navigator.navigate(Target::History, false);
+    assert!(rig.navigator.root_view().drawer.gestures);
+    rig.navigator.navigate(detail(1), false);
+    assert!(rig.navigator.root_view().drawer.gestures);
+    assert!(rig.navigator.pop_to(Screen::Settings));
+    assert!(!rig.navigator.root_view().drawer.gestures);
+}
+
+#[tokio::test]
+async fn a_click_opens_the_destination_and_closes_the_drawer() {
+    let mut rig = rig();
+    rig.navigator.drawer_settled(true);
+    let view = rig.navigator.root_view();
+    assert!(view.drawer.open);
+    assert!(view.back_enabled);
+    click(&mut rig, DrawerItem::Settings);
+    assert_eq!(screens(&rig), [Screen::HomePage, Screen::Settings]);
+    let view = rig.navigator.root_view();
+    assert!(!view.drawer.open);
+    let selected: Vec<_> = view
+        .drawer
+        .items
+        .iter()
+        .filter(|entry| entry.selected)
+        .map(|entry| entry.item)
+        .collect();
+    assert_eq!(selected, [DrawerItem::Settings]);
+}
+
+#[tokio::test]
+async fn back_closes_the_drawer_then_pops_then_leaves_to_the_system() {
+    let mut rig = rig();
+    assert!(!rig.navigator.root_view().back_enabled);
+    click(&mut rig, DrawerItem::Settings);
+    rig.navigator.drawer_settled(true);
+    assert!(rig.navigator.back());
+    assert!(!rig.navigator.root_view().drawer.open);
+    assert_eq!(screens(&rig).len(), 2);
+    assert!(rig.navigator.back());
+    assert_eq!(screens(&rig), [Screen::HomePage]);
+    assert!(!rig.navigator.back());
+}
+
+#[tokio::test]
+async fn a_screen_with_a_step_of_its_own_takes_back_first() {
+    let mut rig = rig();
+    click(&mut rig, DrawerItem::Settings);
+    let top = rig.probes.control(1);
+    lock(&top).handles_back = true;
+    lock(&top).takes_back = true;
+    assert!(rig.navigator.root_view().back_enabled);
+    assert!(rig.navigator.back());
+    assert_eq!((lock(&top).backs, screens(&rig).len()), (1, 2));
+
+    lock(&top).takes_back = false;
+    assert!(rig.navigator.back());
+    assert_eq!((lock(&top).backs, screens(&rig).len()), (2, 1));
+}
+
+#[tokio::test]
+async fn intents_wait_for_the_content_then_navigate() {
+    let mut rig = rig();
+    rig.navigator.deliver(Intent::StartDownloadScene {
+        clear_download_service: false,
+    });
+    assert_eq!(screens(&rig), [Screen::HomePage]);
+    rig.navigator.initialized();
+    assert_eq!(screens(&rig), [Screen::HomePage, Screen::Downloads]);
+    rig.navigator.deliver(Intent::Send(Share::Text(Some(
+        "https://e-hentai.org/g/1/0123456789/".to_owned(),
+    ))));
+    assert_eq!(rig.navigator.shell().current(), Screen::GalleryDetail);
+}
+
+#[tokio::test]
+async fn a_link_nobody_reads_is_offered_as_text_to_edit() {
+    let mut rig = rig();
+    rig.navigator.initialized();
+    let other = |text: &str| {
+        Intent::View(Some(Uri::Other {
+            text: text.to_owned(),
+        }))
+    };
+    rig.navigator.deliver(other("nonsense"));
+    assert_eq!(
+        rig.navigator.root_view().url_prompt.as_deref(),
+        Some("nonsense")
+    );
+    rig.navigator.confirm_url_text("edited".to_owned());
+    assert_eq!(rig.navigator.root_view().url_prompt, None);
+    assert_eq!(
+        rig.recorder.requests(),
+        [Request::CopyText {
+            text: "edited".to_owned(),
+            sensitive: false
+        }]
+    );
+
+    rig.navigator.deliver(other("again"));
+    assert!(rig.navigator.root_view().url_prompt.is_some());
+    rig.navigator.dismiss_dialog();
+    assert_eq!(rig.navigator.root_view().url_prompt, None);
+    rig.recorder.fail_with(Some(port::Error::NoHandler));
+    rig.navigator.deliver(other("later"));
+    rig.navigator.deliver(Intent::Main);
+    assert_eq!(rig.navigator.root_view().url_prompt, None);
+}
+
+#[tokio::test]
+async fn the_notification_permission_is_asked_once_and_its_answer_kept() {
+    let mut rig = rig();
+    rig.navigator.ask_notifications();
+    assert_eq!(
+        rig.navigator.root_view().notifications,
+        Notifications::Granted
+    );
+    assert!(rig.recorder.requests().is_empty());
+
+    *lock_flag(&rig.downloads) = true;
+    let mut rig = rig_with(config(), None).unwrap_or_else(|_| unreachable!());
+    *lock_flag(&rig.downloads) = true;
+    rig.navigator.ask_notifications();
+    assert_eq!(
+        rig.navigator.root_view().notifications,
+        Notifications::Asking
+    );
+    rig.sink.send(Event::PermissionAnswered {
+        ticket: Ticket::new(0),
+        granted: false,
+    });
+    rig.navigator.pump();
+    assert_eq!(rig.navigator.root().notifications(), Notifications::Denied);
+    rig.recorder.grant(Permission::Notifications);
+    rig.navigator.ask_notifications();
+    rig.navigator.pump();
+    assert_eq!(rig.navigator.root().notifications(), Notifications::Granted);
+    assert_eq!(rig.recorder.requests().len(), 2);
+
+    rig.recorder.fail_with(Some(port::Error::Failed));
+    let mut failing = rig_with(config(), None).unwrap_or_else(|_| unreachable!());
+    *lock_flag(&failing.downloads) = true;
+    failing.recorder.fail_with(Some(port::Error::Failed));
+    failing.navigator.ask_notifications();
+    assert_eq!(
+        failing.navigator.root().notifications(),
+        Notifications::Denied
+    );
+}
+
+fn lock_flag(downloads: &crate::testing::ScriptedDownloads) -> MutexGuard<'_, bool> {
+    downloads
+        .asks_notifications
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+#[tokio::test]
+async fn each_entry_counts_its_own_changes() {
+    let mut rig = rig();
+    rig.navigator.navigate(Target::History, false);
+    let before = rig.navigator.entry_revisions();
+    rig.navigator.pump();
+    assert_eq!(rig.navigator.entry_revisions(), before);
+    assert_eq!(before.len(), 2);
+    assert!(rig.navigator.revision() > 0);
+}
+
+#[test]
+fn a_blank_model_has_no_step_back_of_its_own() {
+    let mut blank = Blank;
+    assert!(!blank.handles_back());
+    assert!(!blank.back());
 }

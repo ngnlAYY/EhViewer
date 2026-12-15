@@ -4,11 +4,12 @@ The EhViewer application: a Rust core under a Compose Multiplatform UI
 ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md),
 [ADR 0003](docs/adr/0003-rust-application-repository.md)).
 
-The UI is Compose Multiplatform (Kotlin), Android first, then iOS. It is at its
-skeleton: the first screen shows the drawer's destinations with their labels
-from the Rust core in the device's locale. The UI must match the
-original EhViewer Android application pixel for pixel, with its Roborazzi
-screenshot baselines read from commit `11c2e80c3` through
+The UI is Compose Multiplatform (Kotlin), Android first, then iOS. Its
+navigation host renders the Rust core's back stack, the modal drawer with its
+labels in the device's locale, system and predictive Back and the restored
+stack; each destination shows a placeholder until its screen lands. The UI
+must match the original EhViewer Android application pixel for pixel, with its
+Roborazzi screenshot baselines read from commit `11c2e80c3` through
 `parity/tools/original.py`; see [the UI contract](docs/ui-parity.md).
 
 ## Layout

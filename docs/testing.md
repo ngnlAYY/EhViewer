@@ -10,7 +10,8 @@
 - Screen logic is tested through its typed API: construct a state, apply
   actions, assert the effects and the view.
 - The Compose UI is tested with Robolectric (`android/src/test`) over view
-  data the test builds; the Rust library does not load on the host.
+  data the test builds and a fake `ShellSession`; the Rust library does not
+  load on the host.
 - Parity lanes under `parity/` check behaviour against the original
   application's sources, JVM oracles and frozen records.
 - Credentials never appear in test output or logs.
@@ -26,9 +27,10 @@ device-only or drawing files it exempts, each with its reason:
 python3 -B scripts/check_coverage.py --run
 ```
 
-Every Kotlin source file must reach at least 95% line coverage under the
-Robolectric tests (Kover); `scripts/check_kotlin_coverage.py` exempts the
-activity, the Rust start and the Java classes whose natives Rust registers:
+Every Kotlin source file with code must reach at least 95% line coverage under
+the Robolectric tests (Kover); `scripts/check_kotlin_coverage.py` exempts the
+activity, the process's Rust session and the Java classes whose natives Rust
+registers:
 
 ```sh
 python3 -B scripts/check_kotlin_coverage.py --run

@@ -317,6 +317,7 @@ APPLICATION_CLASSES = {
     "MainActivity",
     "MainThreadJob",
     "NativeHost",
+    "ShellHolder",
     "ShortcutsActivity",
     "WebPageClient",
     "WebPageProgress",

@@ -38,6 +38,24 @@ toolkit.
   string-coded or serialized values; the crate also builds as `staticlib` for
   the iOS link. A crate between the screens and the application would only
   forward.
+- **Screen surfaces.** The surface is the navigator's. `Shell` is the surface
+  of the application root: its snapshot holds the back stack (per entry an
+  id that is never reused, a typed `Destination` enum with its arguments and
+  whether it is the root), the drawer, the root's state and the services'
+  phase; its inputs are calls; its listener has `changed()` and
+  `entry_changed(entry)`. A screen's surface is one `uniffi::Object` handle
+  per entry, found by the entry id of the stack: `snapshot()` returns a record
+  built from the model's view data, each input is a method, and
+  `entry_changed(entry)` tells Kotlin to read it again. The handle reaches its
+  model through `Access`. Types that hold `usize`, borrowed or trait-object
+  fields are mirrored as records and enums in `ffi`; `uniffi` stays in
+  `apps/ehviewer`. The saved stack is a typed record of destinations that
+  Kotlin keeps in the platform's saved state; a screen adds the state its
+  model keeps as a typed field of the saved entry when its handle lands.
+  Kotlin keeps the one session of the process (the navigator exists once per
+  process), renders the snapshot, follows the drawer's open state the
+  snapshot says and reports the drawer's settling, and sends system and
+  predictive Back to `back()`.
 - **Layout.** One Gradle build at the repository root (wrapper 9.5.1).
   `shared` is the Kotlin Multiplatform library
   (`com.android.kotlin.multiplatform.library`): the shared Compose UI and the
@@ -106,9 +124,11 @@ toolkit.
   Gradle sources of `shared`, `android` and `build-logic` to ktfmt's Google style.
   Kover measures the unit tests over `shared` and `android`;
   `scripts/check_kotlin_coverage.py` requires 95% of the lines of every source
-  file (Kover reports lines per file), except the activity, the Rust start in
-  `EhApp` and the Java classes whose natives Rust registers, which run only on
-  a device.
+  file with code (Kover reports lines per file; a file of `expect` declarations
+  or bodiless interfaces has no record), except the activity, the process's Rust
+  session (`ShellHolder`, `RustShellSession`) and the Java classes whose
+  natives Rust registers, which run only on a device. The UI takes the session
+  as the `ShellSession` interface, so the tests drive it with a fake.
 
 ## Consequences
 

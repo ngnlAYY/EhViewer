@@ -1460,3 +1460,41 @@ One entry per commit, newest last.
   x86_64 and armeabi-v7a Clippy and APKs), device runs, the iOS tasks (macOS
   only), with these device checks: the first screen, the generated bindings
   loading `libehviewer.so` through JNA, and the services' start.
+- C1 navigator surface and application root: the `ffi` module is now the
+  navigator's surface. `Shell::start(locales, facts, restored, listener)`
+  starts the services, then the navigator over them (`shell_config` reads
+  `need_sign_in`, `launch_page` and the other settings and the platform's
+  facts), and pumps it on the services' runtime when its revision moves, a
+  screen's work delivers (`scope::delivered`) or 250 ms pass; the snapshot
+  holds the back stack (entry ids, typed `Destination`), the drawer with
+  `ehviewer-i18n` labels, the root's state and the URL prompt; the inputs are
+  the drawer, `back`, `open_url`, `open_intent`, `receive_intents`, the saved
+  stack, the notification permission and the locale; `ShellListener` has
+  `changed` and `entry_changed(entry)` (each entry has its own `Changes`
+  child). `Access` is the convention of a screen's handle (ADR 0013).
+  `ehviewer-screens::root` is the application root: the sign-in gate (a sign-in
+  or guest mode ends in `Command::SignedIn`, which replaces the stack with the
+  start destination), the drawer registrations, the notification permission
+  through `ehviewer-effects`, the URL prompt; the navigator gained the root's
+  inputs and Back over the drawer, the screen (`Model::handles_back`) and the
+  stack. `shell::State` gained `signed_in` and `nav_drawer_open`,
+  `Entries::take_shell` takes the shell's intents and leaves the shortcuts, and
+  the two page models bump their revision only when something happened.
+  Compose: `EhNavHost` (placeholder per destination, modal drawer with the
+  original's entries, icons, width, insets and blur, `NavigationBackHandler`
+  with the predictive progress), `ShellSession` over the generated bindings,
+  `StackSaver` for the platform's saved state and `ShellHolder` (one session
+  per process); the drawer's glyphs are the shared module's own vectors. In the
+  main tree `RustShellSession` has its own file, which the Kotlin coverage gate
+  exempts with `ShellHolder` (both start or hold the Rust session, device
+  only); `EhApp` is measured; a file without code (only `expect` declarations
+  or bodiless interfaces) needs no record; `PlaceholderTest` and `EhThemeTest`
+  cover the placeholders' names and the theme. Run twice in the main tree:
+  every gate and lane of the README "Checks" with the aarch64-linux-android
+  target, 3009 tests; coverage 541/541 sources and 7/7 Kotlin files at 95% or
+  more; arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), device runs, the iOS build (macOS only), with these device
+  checks: the drawer's look and blur against the original's baselines, the
+  predictive Back animation, the restored stack after process death, the launch
+  and later intents, the notification permission dialog and the locale change
+  on a running activity.

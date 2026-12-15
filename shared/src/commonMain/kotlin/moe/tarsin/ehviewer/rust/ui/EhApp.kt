@@ -3,38 +3,38 @@ package moe.tarsin.ehviewer.rust.ui
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import uniffi.ehviewer.Shell
-import uniffi.ehviewer.ShellListener
-import uniffi.ehviewer.ShellSnapshot
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import uniffi.ehviewer.SavedStack
+
+/** The key the back stack has in the platform's saved state. */
+private const val STACK_KEY = "moe.tarsin.ehviewer.rust.stack"
+
+/** The texts the platform supplies for the buttons of the application's dialogs. */
+data class DialogLabels(val confirm: String, val dismiss: String)
 
 /**
- * The application: starts the Rust services, renders the shell snapshot and sends the inputs.
- * [locales] are the device's language tags, most preferred first.
+ * The application: starts the session over the stack the platform's saved state kept, renders the
+ * snapshot Rust shows and sends the inputs. [start] gets the restored stack, or null on a fresh
+ * start, and returns the session; the saved state takes the stack back from the session when the
+ * platform asks for it.
  */
 @Composable
-fun EhApp(locales: List<String>, dynamicScheme: ColorScheme? = null) {
-  var snapshot by remember { mutableStateOf<ShellSnapshot?>(null) }
-  val shell = remember {
-    lateinit var started: Shell
-    val listener =
-      object : ShellListener {
-        override fun changed() {
-          snapshot = started.snapshot()
-        }
-      }
-    started = Shell.start(locales, listener)
-    snapshot = started.snapshot()
-    started
+fun EhApp(
+  start: (restored: SavedStack?) -> ShellSession,
+  labels: DialogLabels,
+  dynamicScheme: ColorScheme? = null,
+) {
+  val registry = LocalSaveableStateRegistry.current
+  val session =
+    remember(registry) { start(registry?.consumeRestored(STACK_KEY)?.let(StackSaver::decode)) }
+  DisposableEffect(registry, session) {
+    val provider =
+      registry?.registerProvider(STACK_KEY) { session.saveStack()?.let(StackSaver::encode) }
+    onDispose { provider?.unregister() }
   }
-  DisposableEffect(locales) {
-    shell.setLocales(locales)
-    onDispose {}
-  }
-  EhTheme(dynamicScheme = dynamicScheme) {
-    snapshot?.let { ShellScreen(it, onSelect = shell::select) }
-  }
+  val snapshot by session.snapshot.collectAsState()
+  EhTheme(dynamicScheme = dynamicScheme) { EhNavHost(snapshot, session, labels) }
 }

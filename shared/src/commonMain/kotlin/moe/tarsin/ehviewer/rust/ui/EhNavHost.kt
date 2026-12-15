@@ -1,0 +1,215 @@
+package moe.tarsin.ehviewer.rust.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.Phase
+import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.UrlPrompt
+
+/** The test tag of the drawer's entry for [destination]. */
+fun drawerEntryTag(destination: DrawerDestination): String = "drawer-entry-" + destination.name
+
+/** The test tag of the top bar's title. */
+const val TITLE_TAG = "shell-title"
+
+/** The test tag of the services' failure message. */
+const val FAILURE_TAG = "shell-failure"
+
+/** The test tag of the top bar's menu button. */
+const val MENU_TAG = "shell-menu"
+
+/** The test tag of the top bar's back button. */
+const val UP_TAG = "shell-up"
+
+/** The test tag of the URL prompt's text field. */
+const val PROMPT_FIELD_TAG = "shell-prompt-field"
+
+/** The test tag of the URL prompt's confirm button. */
+const val PROMPT_CONFIRM_TAG = "shell-prompt-confirm"
+
+/** How far the content scales while a back gesture is under way. */
+private const val BACK_SCALE = 0.1f
+
+/** The strongest blur of the content behind the open drawer, in dp. */
+private const val MAX_BLUR = 10
+
+/**
+ * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
+ * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
+ * progress. Each destination shows a [Placeholder] until its screen is built.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabels) {
+  val application = snapshot.application
+  val drawer = application.drawer
+  val drawerState = rememberDrawerState(if (drawer.open) DrawerValue.Open else DrawerValue.Closed)
+  val scope = rememberCoroutineScope()
+  val open by rememberUpdatedState(drawer.open)
+  LaunchedEffect(drawer.open) { if (drawer.open) drawerState.open() else drawerState.close() }
+  LaunchedEffect(drawerState) {
+    snapshotFlow { drawerState.currentValue == DrawerValue.Open }
+      .collect { settled -> if (settled != open) session.drawerSettled(settled) }
+  }
+  val backProgress = backProgress(application.backEnabled) { session.back() }
+  val density = LocalDensity.current
+  val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+  var sheetWidth by remember { mutableFloatStateOf(0f) }
+  val blur =
+    if (sheetWidth == 0f) 0
+    else (MAX_BLUR * drawerFraction(drawerState.offset(), sheetWidth)).toInt()
+  ModalNavigationDrawer(
+    drawerContent = {
+      ModalDrawerSheet(
+        modifier =
+          Modifier.widthIn(max = (windowWidth - 56.dp).coerceAtLeast(0.dp)).onSizeChanged {
+            sheetWidth = it.width.toFloat()
+          },
+        windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Start),
+      ) {
+        Column(
+          Modifier.verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+        ) {
+          for (entry in drawer.entries) {
+            NavigationDrawerItem(
+              label = { Text(entry.label) },
+              selected = entry.selected,
+              onClick = { session.select(entry.destination) },
+              modifier =
+                Modifier.padding(horizontal = 12.dp).testTag(drawerEntryTag(entry.destination)),
+              icon = { Icon(entry.destination.icon(), contentDescription = null) },
+            )
+          }
+        }
+      }
+    },
+    drawerState = drawerState,
+    gesturesEnabled = drawer.gestures || drawer.open,
+  ) {
+    val content =
+      Modifier.graphicsLayer {
+          scaleX = 1f - BACK_SCALE * backProgress
+          scaleY = 1f - BACK_SCALE * backProgress
+        }
+        .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
+    Scaffold(
+      modifier = content,
+      topBar = {
+        val top = snapshot.stack.lastOrNull()
+        TopAppBar(
+          title = {
+            Text(
+              top?.let { destinationName(it.destination) }.orEmpty(),
+              Modifier.testTag(TITLE_TAG),
+            )
+          },
+          navigationIcon = {
+            if (drawer.gestures) {
+              IconButton(
+                onClick = { scope.launch { drawerState.open() } },
+                modifier = Modifier.testTag(MENU_TAG),
+              ) {
+                Icon(Icons.Default.Menu, contentDescription = null)
+              }
+            } else if (snapshot.stack.size > 1) {
+              IconButton(onClick = { session.back() }, modifier = Modifier.testTag(UP_TAG)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+              }
+            }
+          },
+        )
+      },
+    ) { padding ->
+      Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        when (val phase = snapshot.phase) {
+          is Phase.Starting -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+          is Phase.Failed -> Text(phase.message, Modifier.padding(16.dp).testTag(FAILURE_TAG))
+          is Phase.Ready -> snapshot.stack.lastOrNull()?.let { Placeholder(it.id, it.destination) }
+        }
+      }
+    }
+  }
+  application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
+}
+
+/** How much of the drawer shows, from 0 closed to 1 open. */
+private fun drawerFraction(offset: Float?, width: Float): Float =
+  if (offset == null) 0f else ((width + offset) / width).coerceIn(0f, 1f)
+
+/** The link the site does not read, offered for editing. */
+@Composable
+private fun UrlPromptDialog(prompt: UrlPrompt, labels: DialogLabels, session: ShellSession) {
+  var text by remember(prompt.text) { mutableStateOf(prompt.text) }
+  AlertDialog(
+    onDismissRequest = session::dismissDialog,
+    title = { Text(prompt.title, style = MaterialTheme.typography.headlineSmall) },
+    text = {
+      OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        modifier = Modifier.fillMaxWidth().testTag(PROMPT_FIELD_TAG),
+      )
+    },
+    confirmButton = {
+      TextButton(
+        onClick = { session.confirmUrlText(text) },
+        modifier = Modifier.testTag(PROMPT_CONFIRM_TAG),
+      ) {
+        Text(labels.confirm)
+      }
+    },
+    dismissButton = { TextButton(onClick = session::dismissDialog) { Text(labels.dismiss) } },
+  )
+}

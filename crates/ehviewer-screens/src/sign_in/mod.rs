@@ -14,7 +14,8 @@
 //!   hides it; a failed one hides it and shows a [`FailureDialog`] with the
 //!   failure's text until `dismiss_failure`.
 //! - **Guest mode.** `enter_guest` selects anonymous browsing and is busy
-//!   until the session answers.
+//!   until the session answers. An accepted sign-in and guest mode ask the
+//!   navigator to lift the sign-in gate (`Command::SignedIn`).
 //! - **Links.** `open_registration` asks the platform to open the site's
 //!   registration page; `open_web_view` goes to the `WebView` sign-in screen.
 //!
@@ -249,7 +250,10 @@ impl SignInModel {
         match message {
             Message::SignedIn { job, result } => {
                 let outcome = match result {
-                    Ok(true) => SignInOutcome::Accepted,
+                    Ok(true) => {
+                        self.commands.push(Command::SignedIn);
+                        SignInOutcome::Accepted
+                    }
                     Ok(false) => SignInOutcome::Obsolete,
                     Err(failure) => {
                         log::warn!("Password sign-in failed");
@@ -262,6 +266,8 @@ impl SignInModel {
             Message::Guest { job, result } => {
                 if result.is_err() {
                     log::warn!("Guest mode failed");
+                } else {
+                    self.commands.push(Command::SignedIn);
                 }
                 self.apply(LoginAction::GuestCompleted { job });
             }

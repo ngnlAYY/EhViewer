@@ -1,13 +1,25 @@
-//! The application shell: services, drawer and selection.
+//! The application shell: the services, the navigator over them and the
+//! application root.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread;
 
 use ehviewer_domain::screen::shell::destination::DrawerItem;
 use ehviewer_i18n::{Catalog, Locale, Str};
+use ehviewer_screens::navigator::{EntryId, Navigator, SavedEntry, SavedStack as Stack};
+use ehviewer_screens::root::SignInGate;
 
-use super::launch;
-use super::types::{DrawerDestination, DrawerEntry, Phase, ShellListener, ShellSnapshot};
+use super::access::Access;
+use super::destination::Destination;
+use super::inner::Inner;
+use super::intent::ShellIntent;
+use super::launch::{self, Started};
+use super::types::{
+    DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
+    RootSnapshot, SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry,
+    UrlPrompt,
+};
+use crate::screens::Facts;
 
 /// The label key of a drawer item.
 const fn label(item: DrawerItem) -> Str {
@@ -23,76 +35,137 @@ const fn label(item: DrawerItem) -> Str {
     }
 }
 
-struct State {
-    locales: Vec<String>,
-    phase: Phase,
-    selected: DrawerItem,
-}
-
-struct Inner {
-    state: Mutex<State>,
-    listener: Box<dyn ShellListener>,
-}
-
-impl Inner {
-    fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Applies `change` to the state, then tells the listener with no lock
-    /// held.
-    fn update(&self, change: impl FnOnce(&mut State)) {
-        change(&mut self.state());
-        self.listener.changed();
+fn restored(saved: SavedStack) -> Stack {
+    Stack {
+        version: saved.version,
+        entries: saved
+            .entries
+            .into_iter()
+            .map(|entry| SavedEntry {
+                destination: entry.destination.into(),
+                saved: None,
+            })
+            .collect(),
     }
 }
 
-/// The application shell the UI binds: it starts the services, answers the
-/// snapshot and takes the inputs.
+/// The application shell the UI binds: it starts the services and the
+/// navigator over them, answers the snapshot and takes the inputs.
 #[derive(uniffi::Object)]
 pub struct Shell {
     inner: Arc<Inner>,
 }
 
 impl Shell {
-    /// A shell whose services start in `launch`, which runs on its own
-    /// thread.
+    /// A shell whose services and navigator start in `launch`, which runs on
+    /// its own thread.
     pub(super) fn with_launcher(
         locales: Vec<String>,
         listener: Box<dyn ShellListener>,
-        launch: impl FnOnce() -> Result<(), String> + Send + 'static,
+        launch: impl FnOnce() -> Result<Started, String> + Send + 'static,
     ) -> Arc<Self> {
-        let inner = Arc::new(Inner {
-            state: Mutex::new(State {
-                locales,
-                phase: Phase::Starting,
-                selected: DrawerItem::HomePage,
-            }),
-            listener,
-        });
-        let started = Arc::clone(&inner);
+        let inner = Inner::new(locales, listener);
+        let starting = Arc::clone(&inner);
         // The thread ends with the start; the shell does not wait for it.
-        thread::spawn(move || {
-            let outcome = launch();
-            started.update(|state| match outcome {
-                Ok(()) => state.phase = Phase::Ready,
-                Err(message) => state.phase = Phase::Failed { message },
-            });
+        thread::spawn(move || match launch() {
+            Ok(Started {
+                mut navigator,
+                handle,
+            }) => {
+                navigator.initialized();
+                launch::receive(&mut navigator);
+                navigator.pump();
+                let changes = navigator.subscribe();
+                starting.change(|state| {
+                    state.navigator = Some(navigator);
+                    state.phase = Phase::Ready;
+                });
+                handle.spawn(Inner::drive(Arc::downgrade(&starting), changes));
+            }
+            Err(message) => starting.change(|state| state.phase = Phase::Failed { message }),
         });
         Arc::new(Self { inner })
     }
+
+    /// The access of the handle of entry `entry`; see [`Access`].
+    #[must_use]
+    pub fn access(&self, entry: u64) -> Access {
+        Access::new(Arc::clone(&self.inner), EntryId::new(entry))
+    }
+}
+
+fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEntry>, RootSnapshot) {
+    let view = navigator.map(Navigator::root_view);
+    let items = view.as_ref().map_or_else(
+        || DrawerItem::ALL.map(|item| (item, false)),
+        |view| view.drawer.items.map(|entry| (entry.item, entry.selected)),
+    );
+    let stack = navigator.map_or_else(Vec::new, |navigator| {
+        navigator
+            .view()
+            .stack
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| StackEntry {
+                id: entry.id.number(),
+                destination: Destination::from(&entry.destination),
+                root: index == 0,
+            })
+            .collect()
+    });
+    let application = RootSnapshot {
+        drawer: DrawerSnapshot {
+            entries: items
+                .into_iter()
+                .map(|(item, selected)| DrawerEntry {
+                    destination: item.into(),
+                    label: catalog.text(label(item)).to_owned(),
+                    selected,
+                })
+                .collect(),
+            open: view.as_ref().is_some_and(|view| view.drawer.open),
+            gestures: view.as_ref().is_some_and(|view| view.drawer.gestures),
+        },
+        sign_in_required: view
+            .as_ref()
+            .is_some_and(|view| view.gate == SignInGate::Closed),
+        notifications: view
+            .as_ref()
+            .map_or(Notifications::NotAsked, |view| view.notifications.into()),
+        url_prompt: view
+            .as_ref()
+            .and_then(|view| view.url_prompt.clone())
+            .map(|text| UrlPrompt {
+                title: catalog.text(Str::ErrorCannotParseTheUrl).to_owned(),
+                text,
+            }),
+        back_enabled: view.as_ref().is_some_and(|view| view.back_enabled),
+    };
+    (stack, application)
 }
 
 #[uniffi::export]
 impl Shell {
-    /// Starts the application's services on a thread of their own and returns
-    /// at once. `locales` are the device's language tags, most preferred
-    /// first; `listener` is told after every change, the end of the start
-    /// included.
+    /// Starts the application's services and the navigator on a thread of
+    /// their own and returns at once. `locales` are the device's language
+    /// tags, most preferred first; `facts` are what the platform reports;
+    /// `restored` is the stack the platform's saved state kept; `listener`
+    /// is told after every change, the end of the start included.
     #[uniffi::constructor]
     #[must_use]
-    pub fn start(locales: Vec<String>, listener: Box<dyn ShellListener>) -> Arc<Self> {
-        Self::with_launcher(locales, listener, launch::services)
+    pub fn start(
+        locales: Vec<String>,
+        facts: PlatformFacts,
+        restored: Option<SavedStack>,
+        listener: Box<dyn ShellListener>,
+    ) -> Arc<Self> {
+        let facts = Facts {
+            has_network: facts.has_network,
+            sdk: facts.sdk,
+            benchmark: facts.benchmark,
+        };
+        let stack = restored.map(self::restored);
+        Self::with_launcher(locales, listener, move || launch::start(facts, stack))
     }
 
     /// The shell as it is now.
@@ -101,28 +174,88 @@ impl Shell {
         let state = self.inner.state();
         let locale = Locale::resolve(&state.locales);
         let catalog = Catalog::new(locale);
+        let (stack, application) = snapshot_of(state.navigator.as_ref(), catalog);
         ShellSnapshot {
+            revision: state.navigator.as_ref().map_or(0, Navigator::revision),
             locale: locale.tag().to_owned(),
             phase: state.phase.clone(),
-            drawer: DrawerItem::ALL
-                .into_iter()
-                .map(|item| DrawerEntry {
-                    destination: item.into(),
-                    label: catalog.text(label(item)).to_owned(),
-                })
-                .collect(),
-            selected: state.selected.into(),
+            stack,
+            application,
         }
     }
 
-    /// Selects a drawer entry.
+    /// The back stack for the platform's saved state; `None` until the
+    /// services run.
+    #[must_use]
+    pub fn save_stack(&self) -> Option<SavedStack> {
+        let state = self.inner.state();
+        let saved = state.navigator.as_ref()?.save();
+        Some(SavedStack {
+            version: saved.version,
+            entries: saved
+                .entries
+                .into_iter()
+                .map(|entry| SavedRecord {
+                    destination: Destination::from(&entry.destination),
+                })
+                .collect(),
+        })
+    }
+
+    /// Opens a drawer entry and closes the drawer.
     pub fn select(&self, destination: DrawerDestination) {
         self.inner
-            .update(|state| state.selected = destination.into());
+            .act(|navigator| navigator.select(destination.into()));
+    }
+
+    /// The drawer settled open or closed after the user's gesture.
+    pub fn drawer_settled(&self, open: bool) {
+        self.inner.act(|navigator| navigator.drawer_settled(open));
+    }
+
+    /// Back was pressed or swiped. `false` when nothing in the application
+    /// took it and the system handles it.
+    pub fn back(&self) -> bool {
+        self.inner.act(Navigator::back).unwrap_or(false)
+    }
+
+    /// Opens a site URL; `false` for an empty or unrecognised one.
+    #[must_use]
+    pub fn open_url(&self, url: &str) -> bool {
+        self.inner
+            .act(|navigator| navigator.open_url(url))
+            .unwrap_or(false)
+    }
+
+    /// The activity received an intent.
+    pub fn open_intent(&self, intent: ShellIntent) {
+        self.inner.act(|navigator| navigator.deliver(intent.into()));
+    }
+
+    /// Takes the intents the activities delivered to the platform's queue.
+    pub fn receive_intents(&self) {
+        self.inner.act(launch::receive);
+    }
+
+    /// The URL prompt was confirmed with the edited text, which goes to the
+    /// clipboard.
+    pub fn confirm_url_text(&self, text: String) {
+        self.inner.act(|navigator| navigator.confirm_url_text(text));
+    }
+
+    /// The URL prompt was dismissed.
+    pub fn dismiss_dialog(&self) {
+        self.inner.act(Navigator::dismiss_dialog);
+    }
+
+    /// Asks for the permission to post notifications where the platform asks
+    /// for it.
+    pub fn ask_notifications(&self) {
+        self.inner.act(Navigator::ask_notifications);
     }
 
     /// Replaces the device's language tags, most preferred first.
     pub fn set_locales(&self, locales: Vec<String>) {
-        self.inner.update(|state| state.locales = locales);
+        self.inner.change(|state| state.locales = locales);
     }
 }

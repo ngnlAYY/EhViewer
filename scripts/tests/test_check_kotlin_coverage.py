@@ -37,6 +37,35 @@ class KotlinCoverageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "empty line coverage"):
             gate.check("a/Empty.kt", measured)
 
+    def test_only_declarations_with_bodies_are_code(self):
+        self.assertFalse(gate.has_code("@Composable internal expect fun progress(on: Boolean): Float\n"))
+        self.assertFalse(
+            gate.has_code("/** A session. */\ninterface Session {\n  fun back(): Boolean\n  val name: String\n}\n")
+        )
+        self.assertFalse(gate.has_code("// fun f() = 1\n/* class A\n object B */\n"))
+        self.assertTrue(gate.has_code("fun f() = 1\n"))
+        self.assertTrue(gate.has_code("fun f() {\n}\n"))
+        self.assertTrue(gate.has_code("data class A(val b: Int)\n"))
+        self.assertTrue(gate.has_code("object Holder\n"))
+        self.assertTrue(gate.has_code("private val x = 1\n"))
+        self.assertTrue(gate.has_code("interface A {\n  fun b() = 1\n}\n"))
+
+    def test_a_file_without_code_needs_no_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "shared/src/commonMain/kotlin/p"
+            source.mkdir(parents=True)
+            (source / "Seam.kt").write_text("expect fun seam(): Int\n")
+            (source / "Body.kt").write_text("fun body() = 1\n")
+            path = root / "report.xml"
+            ET.ElementTree(report()).write(path)
+            output = io.StringIO()
+            with mock.patch.object(gate, "EXEMPT", {}), contextlib.redirect_stdout(output):
+                self.assertEqual(gate.main([str(path)], root), 1)
+            self.assertIn("p/Seam.kt: no code", output.getvalue())
+            self.assertIn("FAIL p/Body.kt: no coverage record", output.getvalue())
+            self.assertIn("0/1 files at 95% or more", output.getvalue())
+
     def test_files_without_a_line_counter_are_not_records(self):
         root = ET.Element("report")
         ET.SubElement(ET.SubElement(root, "package", name="a"), "sourcefile", name="X.kt")
@@ -46,12 +75,12 @@ class KotlinCoverageTest(unittest.TestCase):
         self.assertTrue(gate.exempt("moe/tarsin/ehviewer/rust/NativeHost.java"))
         for source in gate.EXEMPT:
             self.assertTrue(gate.exempt(source))
-        self.assertFalse(gate.exempt("moe/tarsin/ehviewer/rust/ui/ShellScreen.kt"))
+        self.assertFalse(gate.exempt("moe/tarsin/ehviewer/rust/ui/EhNavHost.kt"))
 
     def test_the_repository_exemptions_name_existing_files(self):
         found = set(gate.sources(ROOT))
         self.assertLessEqual(set(gate.EXEMPT), found)
-        self.assertIn("moe/tarsin/ehviewer/rust/ui/ShellScreen.kt", found)
+        self.assertIn("moe/tarsin/ehviewer/rust/ui/EhNavHost.kt", found)
 
     def test_the_gate_reports_every_failing_file(self):
         with tempfile.TemporaryDirectory() as directory:

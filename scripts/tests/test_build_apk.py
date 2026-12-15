@@ -457,7 +457,7 @@ class ApkChecksTest(unittest.TestCase):
             "Lmoe/tarsin/ehviewer/rust/WebPageClient;",
             "Lmoe/tarsin/ehviewer/rust/WebPageProgress;",
             "Lmoe/tarsin/ehviewer/rust/shared/R$string;",
-            "Lmoe/tarsin/ehviewer/rust/ui/ComposableSingletons$ShellScreenKt;",
+            "Lmoe/tarsin/ehviewer/rust/ui/ComposableSingletons$EhNavHostKt;",
             "Luniffi/ehviewer/ShellSnapshot;",
         ):
             with self.subTest(allowed=allowed):

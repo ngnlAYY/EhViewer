@@ -3,6 +3,7 @@
 
 mod account;
 mod comments;
+mod config;
 mod configuration;
 mod details;
 mod downloads;
@@ -29,6 +30,8 @@ use ehviewer_screens::navigator::{Navigator, SavedStack};
 use tokio::runtime::Handle;
 
 use crate::services::Services;
+
+pub use config::{Facts, shell_config};
 
 impl Env for Services {
     fn handle(&self) -> Handle {
@@ -177,6 +180,9 @@ pub enum Error {
     EventsTaken,
     /// The shell cannot start with the configuration.
     Shell(shell::Error),
+    /// A setting the shell reads is unreadable or holds a value of another
+    /// type; the key names it.
+    Setting(&'static str),
 }
 
 /// Starts the navigator over `services`. It takes the platform's answers

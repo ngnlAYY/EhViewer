@@ -754,3 +754,35 @@ fn a_file_view_intent_opens_the_reader_on_top() {
         }]
     );
 }
+
+#[test]
+fn signing_in_lifts_the_start_gate_and_the_drawer_reports_its_state() {
+    let (mut state, _) = State::create(
+        Config {
+            need_sign_in: true,
+            launch_page: 3,
+            ..CONFIG
+        },
+        None,
+        Intent::Main,
+    )
+    .unwrap();
+    assert_eq!(state.start_destination::<String>(), Destination::SignIn);
+    state.signed_in().unwrap();
+    assert_eq!(state.start_destination::<String>(), Destination::Toplist);
+    state.update(&FakeLinks, Action::NavDrawerSettled { open: true });
+    assert!(state.nav_drawer_open());
+
+    let (mut bad, _) = State::create(
+        Config {
+            need_sign_in: true,
+            launch_page: 9,
+            ..CONFIG
+        },
+        None,
+        Intent::Main,
+    )
+    .unwrap();
+    assert_eq!(bad.signed_in(), Err(Error::LaunchPageOutOfRange(9)));
+    assert_eq!(bad.start_destination::<String>(), Destination::SignIn);
+}

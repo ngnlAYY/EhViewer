@@ -355,3 +355,14 @@ fn an_image_is_hashed_from_a_file_uri_or_a_content_uri() {
     let error: io::Error = image_hash(&FileStore, &content, "file:///no/such/image").unwrap_err();
     assert_eq!(error.kind(), ErrorKind::NotFound);
 }
+
+#[test]
+fn the_shell_takes_its_intents_and_leaves_the_shortcuts() {
+    let entries = Entries::new();
+    entries.push(Entry::Shell(Intent::Main));
+    entries.push(Entry::Shortcut(Shortcut::StopAll));
+    entries.push(Entry::Shell(Intent::Other));
+    assert_eq!(entries.take_shell(), [Intent::Main, Intent::Other]);
+    assert!(entries.take_shell().is_empty());
+    assert_eq!(entries.take(), [Entry::Shortcut(Shortcut::StopAll)]);
+}

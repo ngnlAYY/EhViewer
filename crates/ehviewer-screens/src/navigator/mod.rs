@@ -19,6 +19,7 @@
 //! A renderer calls it each frame or when the [`Changes`] revision moves.
 
 mod entry;
+mod inputs;
 mod model;
 mod saved;
 
@@ -29,16 +30,21 @@ use ehviewer_domain::screen::shell::destination::{Screen, url_destination};
 use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Action, Config, Setup, State};
 use ehviewer_effects::event::Events;
-use ehviewer_effects::port::Outcome;
 use ehviewer_net::gallery::site_links::SiteLinks;
 
 use crate::env::Env;
+use crate::root::{Root, SignInGate, drawer_screen};
 use crate::router::Router;
 use crate::view::Changes;
 
 pub use entry::{Entry, EntryId, Query, Target};
 pub use model::{Answer, Blank, Blanks, Command, Context, Factory, Model, Saved, Tag};
 pub use saved::{SavedEntry, SavedStack};
+
+/// The key a screen's drawer registration has in the shell.
+fn handle_key(id: EntryId) -> i64 {
+    i64::try_from(id.number()).unwrap_or(i64::MAX)
+}
 
 /// What the navigator shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +76,7 @@ pub struct Navigator {
     next_id: u64,
     router: Router,
     changes: Changes,
+    root: Root,
 }
 
 impl Navigator {
@@ -113,6 +120,7 @@ impl Navigator {
             next_id: 0,
             router: Router::new(events),
             changes: Changes::new(),
+            root: Root::new(config.need_sign_in),
         };
         for SavedEntry { destination, saved } in entries {
             navigator.push(destination, saved.as_ref());
@@ -266,12 +274,7 @@ impl Navigator {
         let mut moved = false;
         loop {
             for routed in self.router.drain() {
-                if let Some(entry) = self.stack.iter_mut().find(|entry| entry.id == routed.owner) {
-                    entry
-                        .model
-                        .answered(routed.tag, Answer::Event(routed.event));
-                    moved = true;
-                }
+                moved |= self.answer(routed.owner, routed.tag, Answer::Event(routed.event));
             }
             let mut commands = Vec::new();
             for entry in &mut self.stack {
@@ -302,15 +305,9 @@ impl Navigator {
         };
         match command {
             Command::Platform { request, tag } => {
-                let answer = match self.env.effects().perform(request) {
-                    Ok(Outcome::Done) => Answer::Done,
-                    Ok(Outcome::Started(ticket)) => {
-                        self.router.register(ticket, owner, tag);
-                        return;
-                    }
-                    Err(error) => Answer::Failed(error),
-                };
-                self.stack[index].model.answered(tag, answer);
+                if let Some(answer) = self.platform(owner, request, tag) {
+                    self.stack[index].model.answered(tag, answer);
+                }
             }
             Command::Navigate {
                 destination,
@@ -321,6 +318,7 @@ impl Navigator {
                     self.pop();
                 }
             }
+            Command::SignedIn => self.signed_in(),
             Command::CloseSideSheet => {
                 self.shell
                     .update(&self.links, Action::SideSheetSettled { open: false });
@@ -335,23 +333,52 @@ impl Navigator {
     fn push(&mut self, destination: Target, saved: Option<&Saved>) {
         let id = EntryId::new(self.next_id);
         self.next_id += 1;
+        let changes = self.changes.child();
         let context = Context {
             id,
             env: Arc::clone(&self.env),
-            changes: self.changes.clone(),
+            changes: changes.clone(),
         };
         let model = self.factory.create(context, &destination, saved);
+        if drawer_screen(destination.screen()) {
+            self.shell
+                .update(&self.links, Action::DrawerHandleAdded(handle_key(id)));
+        }
         self.stack.push(Entry {
             id,
             destination,
             model,
+            changes,
         });
     }
 
     fn truncate(&mut self, len: usize) {
         for entry in self.stack.drain(len..) {
             self.router.forget(entry.id);
+            if drawer_screen(entry.destination.screen()) {
+                self.shell.update(
+                    &self.links,
+                    Action::DrawerHandleRemoved(handle_key(entry.id)),
+                );
+            }
         }
+    }
+
+    /// The session signed in: the gate lifts and the stack becomes the start
+    /// destination.
+    fn signed_in(&mut self) {
+        if self.root.gate() == SignInGate::Open {
+            return;
+        }
+        if let Err(error) = self.shell.signed_in() {
+            log::warn!("The start destination after a sign-in is unusable: {error:?}");
+            return;
+        }
+        self.root.signed_in();
+        let start = self.shell.start_destination();
+        self.truncate(0);
+        self.push(start, None);
+        self.arrived();
     }
 
     /// Tells the shell which screen is on top.

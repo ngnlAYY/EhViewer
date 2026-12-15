@@ -59,7 +59,8 @@ link, a keyword search and a saved list all name a list the same way.
   versions, licenses and web pages). `apps/ehviewer` implements them for its
   `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
-  returns their results as messages; dropping or cancelling it aborts the work
+  returns their results as messages; `delivered` wakes a host that pumps the
+  screens when work of any scope delivered a result; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
   ones, and a result whose `Token` is no longer the slot's latest never reaches
   the model.
@@ -68,7 +69,25 @@ link, a keyword search and a saved list all name a list the same way.
   `drain` returns the answers for entries still on the stack and drops the
   others.
 - `view`: `Changes` is the revision counter models and the navigator bump when
-  view data changes; a renderer reads `revision` or waits on `subscribe`.
+  view data changes; a renderer reads `revision` or waits on `subscribe`. A
+  `child` counts one screen's changes and moves its parent too, so the
+  navigator's revision follows every entry while each entry's own revision
+  tells which one changed.
+- `root`: `Root`, the application root the navigator holds. The sign-in gate
+  (`SignInGate`) is closed while the session needs a sign-in and lifts when a
+  sign-in or guest mode ends (`Command::SignedIn`): the stack then becomes the
+  start destination a launch without the gate has, and an unusable launch-page
+  setting leaves the gate closed. `drawer_screen` names the screens that
+  register for the drawer (the gallery lists, the favourites, the history, the
+  downloads); the navigator registers each while it is on the stack, and the
+  shell's state decides the drawer's gestures. `Notifications` is the
+  permission to post notifications: `ask_notifications` requests it once through
+  `ehviewer-effects` where `Downloads::asks_notifications` says the platform
+  asks, a refusal can be asked again, and the answer comes back by ticket under
+  `NOTIFICATIONS_TAG`. The URL prompt holds the text of a link the site grammars
+  reject until it is confirmed (the text goes to the clipboard) or dismissed.
+  `View` is what the root shows: the drawer (`Drawer`: rows, open, gestures), the
+  gate, the permission, the prompt and whether Back does anything.
 - `navigator`: `Navigator` owns the shell's `State` and the back stack, one
   `Model` per `Entry`.
   - `start` builds the shell (start destination, restored top, launch intent)
@@ -88,8 +107,17 @@ link, a keyword search and a saved list all name a list the same way.
     the stack) and performs them through `Env::effects` until none is left.
   - `save` returns the `SavedStack`: each entry's destination and what its
     model kept (`Saved`). The crate performs no IO; the host persists the value.
-  - `Factory` builds the `Model` of a destination; `Blanks` builds a `Blank`
-    for every one.
+  - `initialized` (the content composed, which starts the handling of the
+    intents), `deliver(intent)`, `select(item)`, `drawer_settled(open)`, `back()`,
+    `confirm_url_text`, `dismiss_dialog` and `ask_notifications` are the inputs of
+    the application root; `root_view` is what it shows. `back` closes the open
+    drawer, then lets the top screen take its own step back
+    (`Model::handles_back` and `Model::back`: the `WebView` pages go back inside
+    their history), then pops, and returns `false` when the system handles
+    Back. The effects of the shell that need a screen to show them are left to
+    the host. `revision` and `entry_revisions` tell what moved.
+  - `Factory` builds the `Model` of a destination (it is `Send`, so the navigator
+    can live behind a lock); `Blanks` builds a `Blank` for every one.
   - `model` and `model_mut` return the model of an entry as its own type, which
     is how a renderer reads its view data and sends it inputs; `pump` then
     performs what the input asked for.

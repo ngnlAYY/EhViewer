@@ -26,10 +26,15 @@ Kotlin renders view data and sends inputs; it holds no business logic. The
 boundary to Rust is the `ffi` module of `apps/ehviewer`: a typed snapshot per
 change, inputs as calls and a callback interface that says a snapshot changed.
 `libehviewer.so` is the one native library of the process; it holds the
-services, the JNI natives and the UniFFI surface. Today the surface is the
-shell: it starts the services and gives the drawer's destinations with their
-labels from `ehviewer-i18n` in the device's locale. The surface of the
-navigator and of every screen model follows in the [roadmap](roadmap.md).
+services, the JNI natives and the UniFFI surface. The surface is the navigator
+and the application root: it starts the services and the navigator, and its
+snapshot holds the back stack (each entry's id and typed destination), the
+drawer with its labels from `ehviewer-i18n` in the device's locale and the
+root's state; the inputs are the drawer, Back, URLs and intents, the saved
+stack, the notification permission and the locale, and a listener says when the
+snapshot or an entry's view data changed. A screen's surface is a handle object
+for one entry ([ADR 0013](adr/0013-compose-multiplatform-ui.md)); each screen
+step of the [roadmap](roadmap.md) adds its own.
 
 ## Layout
 
@@ -58,7 +63,7 @@ navigator and of every screen model follows in the [roadmap](roadmap.md).
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: JNI access and the main-thread queue, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-i18n](../crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the application root (sign-in gate, drawer, notification permission, URL prompt), the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | Secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |

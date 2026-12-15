@@ -124,16 +124,7 @@ impl State {
         restored: Option<Screen>,
         launch: Intent,
     ) -> Result<(Self, Vec<Setup>), Error> {
-        let start = if config.need_sign_in {
-            Start::SignIn
-        } else if config.has_network {
-            Start::Item(
-                DrawerItem::from_launch_page(config.launch_page)
-                    .ok_or(Error::LaunchPageOutOfRange(config.launch_page))?,
-            )
-        } else {
-            Start::Item(DrawerItem::Downloads)
-        };
+        let start = Self::start_for(&config)?;
         let mut intents = VecDeque::new();
         if restored.is_none() && launch != Intent::Main {
             intents.push_back(launch);
@@ -167,6 +158,43 @@ impl State {
             bars: SystemBars::default(),
         };
         Ok((state, setup))
+    }
+
+    fn start_for(config: &Config) -> Result<Start, Error> {
+        Ok(if config.need_sign_in {
+            Start::SignIn
+        } else if config.has_network {
+            Start::Item(
+                DrawerItem::from_launch_page(config.launch_page)
+                    .ok_or(Error::LaunchPageOutOfRange(config.launch_page))?,
+            )
+        } else {
+            Start::Item(DrawerItem::Downloads)
+        })
+    }
+
+    /// Records that the application is signed in (or browses as a guest): the
+    /// sign-in no longer gates the start, and the start destination is the
+    /// one a launch without the gate has.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LaunchPageOutOfRange`] when the launch-page setting names no
+    /// drawer item; the state is unchanged.
+    pub fn signed_in(&mut self) -> Result<(), Error> {
+        let config = Config {
+            need_sign_in: false,
+            ..self.config
+        };
+        self.start = Self::start_for(&config)?;
+        self.config = config;
+        Ok(())
+    }
+
+    /// Whether the navigation drawer is open.
+    #[must_use]
+    pub const fn nav_drawer_open(&self) -> bool {
+        self.nav_drawer_open
     }
 
     /// The destination the navigation host starts at.
