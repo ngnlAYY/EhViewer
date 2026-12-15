@@ -39,6 +39,17 @@ pub struct SiteCookies {
     pub cloudflare_bypassed: bool,
 }
 
+impl SiteCookies {
+    /// Whether the account can read page tokens from the multi-page viewer:
+    /// its Hath perks include `q`.
+    #[must_use]
+    pub fn mpv_available(&self) -> bool {
+        self.hath_perks
+            .as_deref()
+            .is_some_and(|perks| perks.contains('q'))
+    }
+}
+
 /// The cookie-store writes for one step, in order, and the error raised
 /// after them.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

@@ -102,10 +102,10 @@ fn a_report_lists_the_package_the_device_the_memory_and_the_failure() {
         memory,
         &failure(),
     );
+    let build = crate::services::build::Build::current();
     let commit = format!(
         "CommitSha={}\nCommitTime={}\n",
-        super::COMMIT_SHA,
-        super::COMMIT_TIME
+        build.commit_sha, build.commit_time
     );
     assert_eq!(
         text,

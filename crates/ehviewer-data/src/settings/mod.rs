@@ -4,6 +4,7 @@
 //! as the setting's default and a key holding another value type is
 //! [`Error::SettingType`].
 
+use ehviewer_domain::settings::catalog;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
@@ -13,13 +14,13 @@ use crate::error::Error;
 /// The number of favorite categories the site has.
 pub const FAVORITE_CATEGORIES: usize = 10;
 
-const GALLERY_SITE: &str = "gallery_site_2";
-const SHOW_GALLERY_PAGES: &str = "show_gallery_pages";
-const COMMENT_THRESHOLD: &str = "comment_threshold";
-const HIDE_HV_EVENTS: &str = "hide_hv_events";
-const HAS_SIGNED_IN: &str = "has_signed_in";
-const LAST_DAWN_DAYS: &str = "last_dawn_days";
-const FAVORITE_CLOUD_COUNT: &str = "fav_cloud";
+const GALLERY_SITE: &str = catalog::GALLERY_SITE.key;
+const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
+const COMMENT_THRESHOLD: &str = catalog::COMMENT_THRESHOLD.key;
+const HIDE_HV_EVENTS: &str = catalog::HIDE_HV_EVENTS.key;
+const HAS_SIGNED_IN: &str = catalog::HAS_SIGNED_IN.key;
+const LAST_DAWN_DAYS: &str = catalog::LAST_DAWN_DAYS.key;
+const FAVORITE_CLOUD_COUNT: &str = catalog::FAVORITE_CLOUD_COUNT.key;
 const SITE_EX: i32 = 1;
 
 /// The settings file, shared with every other reader and writer of it.

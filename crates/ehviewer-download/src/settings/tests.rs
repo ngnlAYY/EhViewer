@@ -25,6 +25,7 @@ fn absent_keys_read_as_the_defaults() {
     assert!(!settings.original_images && !settings.save_as_cbz && !settings.japanese_title);
     assert_eq!(settings.sort_mode, sort_mode::DEFAULT);
     assert_eq!(settings.filter_mode, FilterMode::Artist);
+    assert_eq!(settings.timeout_speed_level, 6);
 }
 
 #[test]
@@ -69,15 +70,17 @@ fn the_spider_configuration_takes_the_download_settings() {
         ("download_thread_2", Value::Integer(0)),
         ("download_delay_3", Value::Integer(0)),
         ("download_origin_image", Value::Boolean(true)),
+        ("timeout_speed_level", Value::Integer(4)),
     ]))
     .unwrap();
     let config = settings.spider_config(
         GallerySite::ExHentai,
         &Config {
-            timeout_speed_level: 4,
+            mpv_available: true,
             ..Config::new(GallerySite::Public)
         },
     );
+    assert!(config.mpv_available);
     assert_eq!(config.site, GallerySite::ExHentai);
     assert_eq!(config.threads, 1);
     assert_eq!(config.delay, Duration::ZERO);

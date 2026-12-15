@@ -70,3 +70,13 @@ fn linear_shortening_matches_middle_deletion() {
         assert_eq!(shorten(&chars), reference_shorten(&chars));
     }
 }
+
+#[test]
+fn an_archive_is_named_by_gallery_and_title_and_saved_under_the_application_directory() {
+    assert_eq!(archive_name(42, "A/B"), "42-A/B.zip");
+    assert_eq!(
+        archive_public_path(&archive_name(42, "A/B")).unwrap(),
+        "EhViewer/42-A_B.zip"
+    );
+    assert!(archive_public_path("...").is_err());
+}

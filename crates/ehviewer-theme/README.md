@@ -40,6 +40,9 @@ platform values, such as Android's system colors, enter as arguments.
   `TonalPalette`. The formulas keep the reference's operation order; hue and
   chroma are within a few units in the last place of the reference's and every
   recorded color is exact.
+- `harmony`: `harmonize` (the hue of one color with the chroma and tone of a
+  container color) and `text_takes_surface` (whether text on a badge color
+  takes the surface color).
 - `scheme` (internal): the tonal spot scheme of the wallpaper colors, the tone
   rules of its 48 roles, contrast curves and tone pairs included, behind
   `ColorScheme::wallpaper`. `test_data/materialkolor-cases.tsv`, written by

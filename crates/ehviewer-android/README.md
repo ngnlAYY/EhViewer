@@ -104,7 +104,10 @@ Android platform adapters. The modules that call the platform are
   directory document (its `root` is that document when it is a directory): a directory is the child directory of that name, created
   on request, and removal deletes it with its content.
   `mime_type` picks the type a created file is given from its extension.
-- `location`: `Location` is a plain directory or a granted tree.
+- `location`: `Location` is a plain directory or a granted tree;
+  `location::display::display_path` is the path a document of a granted tree
+  is shown as (the primary volume below the external storage directory, any
+  other volume below its directory found in an external cache directory).
   `choose_tree` takes the persistable grant, checks that the root is a
   directory that accepts a new file and then releases every other grant;
   a tree that fails is not left granted. `choose_directory` creates and

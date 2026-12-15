@@ -1,21 +1,22 @@
 //! The settings the services read once while they start.
 
+use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Preferences;
 use ehviewer_spider::storage::DEFAULT_READ_CACHE_MIB;
 
 use super::Error;
 use super::stored::{boolean, integer, unsigned};
 
-const READ_CACHE_SIZE: &str = "read_cache_size_2";
-const DESKTOP_SITE: &str = "desktop_site";
-const PRELOAD_IMAGE: &str = "preload_image_2";
-const HARDWARE_BITMAP_THRESHOLD: &str = "hardware_bitmap_threshold";
-const CROP_BORDERS: &str = "crop_borders";
-const SHOW_JAPANESE_TITLE: &str = "show_jpn_title";
-pub(super) const REQUEST_NEWS: &str = "request_news";
-pub(super) const REQUEST_NEWS_TIME: &str = "request_news_time";
-const SAVE_CRASH_LOG: &str = "save_crash_log";
-const MEDIA_SCAN: &str = "media_scan";
+const READ_CACHE_SIZE: &str = catalog::READ_CACHE_SIZE.key;
+const DESKTOP_SITE: &str = catalog::DESKTOP_SITE.key;
+const PRELOAD_IMAGE: &str = catalog::PRELOAD_IMAGE.key;
+const HARDWARE_BITMAP_THRESHOLD: &str = catalog::HARDWARE_BITMAP_THRESHOLD.key;
+const CROP_BORDERS: &str = catalog::CROP_BORDER.key;
+const SHOW_JAPANESE_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
+pub(super) const REQUEST_NEWS: &str = catalog::REQUEST_NEWS.key;
+pub(super) const REQUEST_NEWS_TIME: &str = catalog::REQUEST_NEWS_TIME.key;
+const SAVE_CRASH_LOG: &str = catalog::SAVE_CRASH_LOG.key;
+const MEDIA_SCAN: &str = catalog::MEDIA_SCAN.key;
 
 /// The startup settings; an absent key reads as its default.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

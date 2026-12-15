@@ -796,3 +796,73 @@ One entry per commit, newest last.
   `zh` and `nb`; saving an image to the pictures directory pending and
   published on API 29 and up and by path below, and removing a failed one; the
   metered query.
+
+- Kotlin non-UI audit: every Kotlin file of the original application at
+  `11c2e80c3` outside composable drawing code is assigned an owner; the files
+  that were read rule by rule are listed below, and each missing rule is ported
+  as typed Rust with tests. Method: the `bridge` files and their owners are the
+  JNI crate audit's; the other non-UI files were read and each rule was looked
+  up with `git grep` in the workspace. Read in full: `util/*`,
+  `client/EhUtils.kt`, the exception and reader-setting types, `Settings.kt`
+  (every key was looked up in the workspace: the reader and screen settings had none), `SortMode`,
+  `DownloadsFilterMode`, `AppConfig`, `UrlOpener` and `ViewerNavigation`;
+  read by function list: `EhDB`, `CrashHandler`, `CommonOperationsState`,
+  `SecurityScreenState`, `DailyCheckWork`, `EhRequestBuilder`,
+  `FavListUrlBuilder` and `SpiderDen`. `EhEngine`, the parsers, `coil`,
+  `DownloadManager`, `DownloadService`, `SpiderQueen` and the screen state
+  files are assigned to their owners by the bridge audit and by name; their rules
+  were not read again. Roadmap step: native feature parity.
+
+  | Kotlin file or package | Owner in the workspace |
+  | --- | --- |
+  | `bridge/**` (every Rust bridge) | Marshalling; its rules are the JNI crate audit's owners above |
+  | `client/EhEngine.kt`, `EhRequestBuilder.kt`, `EhUrl.kt`, `client/data/*UrlBuilder.kt`, `client/parser/*` | `ehviewer-engine`, `ehviewer-net` `gallery`, `home`, `news`, `torrent`, `user_config`, `reader`, `auth` and `http_defaults`, `exchange`, `engine_decision` |
+  | `client/EhUtils.kt` | Category names `ehviewer-domain::gallery_rules`; badge colors ported to `gallery_rules::category_color` and `ehviewer-theme::harmony`; suitable title `ehviewer-download::item`, `ehviewer-reader::eh`; archive name and path ported to `file_rules::{archive_name, archive_public_path}`; the multi-page viewer flag ported to `ehviewer-net::cookie::store::SiteCookies::mpv_available` and wired by `services::session::mpv_available` |
+  | `client/EhCookieStore.kt`, `ktor/EhCookies.kt` | `ehviewer-net::cookie`, `ehviewer-http::jar` |
+  | `client/EhFilter.kt`, `client/EhCacheKeyFactory.kt`, `client/EhTagDatabase.kt` | `ehviewer-domain::gallery_filter`, `ehviewer-net::cache_keys`, `ehviewer-net::tag_translation` with `services::tags` |
+  | `client/exception/*` | `ehviewer-net::error`, `ehviewer-domain::session` (failure classification); the messages are screen text |
+  | `client/session/SessionController.kt`, `ui/login/*State.kt` | `ehviewer-domain::session`, `ehviewer-signin`, `services::session` |
+  | `dao` (Room entities), `EhDB.kt` | `ehviewer-database`, `ehviewer-storage`, `ehviewer-domain::{library, backup_import, quick_search}` |
+  | `Settings.kt`, `SettingsCollector.kt` | Keys and defaults ported to `ehviewer-domain::settings::catalog`; the repairs are `settings::plan_repair`; `ehviewer-preferences` stores them; the timeout speed level reaches the page fetcher through `ehviewer-download::settings` (ported) |
+  | `download/DownloadManager.kt`, `DownloadService.kt`, `SortMode.kt`, `DownloadsFilterMode.kt` | `ehviewer-download` (`queue`, `service`, `sort_mode`, `filter_mode`, `notification`), `ehviewer-android::service` |
+  | `spider/*`, `gallery/*` | `ehviewer-spider`, `ehviewer-reader`, `ehviewer-domain::{reader, reader_policy, spider_info, comic_info}` |
+  | `coil/*`, `image/*`, `jni/*`, `ktbuilder/Coil.kt` | `ehviewer-thumbnail`, `ehviewer-image`, `ehviewer-net::gallery::image_hash` |
+  | `ktor/Cronet*`, `OkhttpExtensions.kt`, `okhttp3/*` | `ehviewer-http` (the transport; no Cronet) |
+  | `dailycheck/DailyCheckWork.kt` | `ehviewer-data::dawn`, `ehviewer-domain::daily`, `ehviewer-android::daily` |
+  | `updater/*`, `tachiyomi/data/release/*` | `ehviewer-updater`, `ehviewer-domain::update_policy`; the installed commit, its time and the channel ported to `services::Build` embedded by `apps/ehviewer/build.rs` |
+  | `shortcuts/ShortcutsActivity.kt`, `ui/MainActivity.kt` intents | `ehviewer-android::entry`, `ehviewer-domain::screen::shell` |
+  | `ui/*State.kt`, `ui/screen/*State.kt`, `*ViewModel.kt`, `ui/settings/*State.kt`, `ui/reader/*State.kt` | `ehviewer-domain::screen` module of the same name |
+  | `ui/CommonOperations*.kt`, `ui/SecurityScreen*.kt` | `ehviewer-domain::screen::{common_operations, security}` |
+  | `ui/UrlOpener.kt` | `openBrowser` is the custom tab of `ehviewer-effects` (`ehviewer-android::effects`), its no-browser toast is screen text; `jumpToReaderByPage` reads the page address with `ehviewer-net::gallery::navigation` |
+  | `ui/legacy/*`, `ui/tools/*`, `ui/main/*`, `ui/reader/*` drawing, `eu/kanade/**` views | Composable UI: waits for the screens (roadmap) |
+  | `eu/kanade/tachiyomi/ui/reader/setting/*`, `viewer/ViewerNavigation.kt` | Reading mode and taps `ehviewer-domain::reader_navigation`; orientation and tap inversion ported to `ehviewer-domain::reader_options` |
+  | `ui/Theme.kt`, `ui/theme/*` | `ehviewer-theme` |
+  | `util/ReadableTime.kt` | Ported to `ehviewer-domain::readable_time`; the file-name time is `ehviewer-data::clock::format_file_time`; `ParserUtils.formatDate` is `clock::format_posted` (now public) |
+  | `util/FileUtils.kt`, `PathUtils.kt` | `ehviewer-domain::{file_rules, storage_rules}`, `crash::human_readable_byte_count`; the shown path of a document ported to `ehviewer-android::location::display` |
+  | `util/LanguageUtils.kt` | Ported to `ehviewer-domain::settings::language`; the locale list is the platform's |
+  | `util/AppConfig.kt`, `ContextUtil.kt`, `ClipboardUtil.kt`, `AppHelper.kt`, `LauncherUtils.kt` | `services::Layout`, `ehviewer-domain::screen::shell::clipboard`, `ehviewer-android::{entry, install}`; the sensitive mark, the clipboard and the chooser are `ehviewer-effects` (`ehviewer-android::effects`) |
+  | `util/OSUtils.kt` | Memory facts in `services::Environment`; the desktop RAM read ported to `services::desktop::memory` |
+  | `util/CrashHandler.kt`, `ExceptionUtils.kt` | `services::crash`; the timeout classification is `ehviewer-spider::error` |
+  | `util/FavouriteStatusRouter.kt`, `moe/tarsin/**` | `ehviewer-data::favorites` and the host runtime (coroutine helpers have no rule) |
+  | `gallery/ReaderMemoryPolicy.kt` | `ehviewer-reader` memory accounting |
+  | Low-RAM device flag | Ported: `Environment::low_ram` feeds `MemoryBudget::plan` |
+
+  Ported: `services::Build` (commit, commit time and channel;
+  `apps/ehviewer/build.rs` embeds `EHVIEWER_COMMIT_SHA` and
+  `EHVIEWER_COMMIT_TIME` from the environment or the checkout's `HEAD`, for the
+  Android library and the desktop binary; `EHVIEWER_RELEASE` makes a release),
+  which the updater's `Installed`, the crash report and the CI channel default
+  use; `Environment::low_ram` (Android `isLowRamDevice`, desktop `false`) for
+  the thumbnail memory budget; `ehviewer-domain` `readable_time`,
+  `reader_options`, `settings::catalog` (the services, data, download and
+  updater key constants now come from it), `settings::language`,
+  `gallery_rules::category_color`, `file_rules::{archive_name,
+  archive_public_path}`; `ehviewer-theme::harmony`;
+  `ehviewer-android::location::display`; `ehviewer-net`
+  `SiteCookies::mpv_available`;
+  `ehviewer-download::Settings::timeout_speed_level`; the registry's multi-page
+  viewer flag; the desktop RAM. UI-only gaps are in the roadmap.
+
+  Run twice in the main tree: every gate and lane of the README "Checks", 2272
+  tests; coverage 414/414 sources at 95% or more; arm64 APK built, not
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.

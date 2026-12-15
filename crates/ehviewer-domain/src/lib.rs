@@ -28,6 +28,8 @@
 //! - [`gallery_actions`], [`comment_display`], [`display_rules`],
 //!   [`preview_paging`]: gallery detail menus, comment links, display labels
 //!   and preview paging.
+//! - [`reader_options`]: the reader's stored orientation and tap inversion.
+//! - [`readable_time`]: how long ago an instant was, spans and dates.
 //! - [`bbcode`], [`text_spans`], [`file_rules`], [`comic_info`],
 //!   [`comic_info_policy`]: text, file name and archive metadata rules.
 //!
@@ -71,8 +73,10 @@ pub mod list_order;
 pub mod preview_paging;
 pub mod preview_tokens;
 pub mod quick_search;
+pub mod readable_time;
 pub mod reader;
 pub mod reader_navigation;
+pub mod reader_options;
 pub mod reader_policy;
 pub mod screen;
 pub mod search;

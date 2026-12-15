@@ -133,3 +133,11 @@ fn clearing_igneous_is_the_rendered_expired_cookie() {
         Ok(CLEAR_IGNEOUS)
     );
 }
+
+#[test]
+fn the_multi_page_viewer_needs_the_q_perk() {
+    assert!(site_cookies(Some("hath_perks=m1.q-a5")).mpv_available());
+    assert!(!site_cookies(Some("hath_perks=m1.m2-q")).mpv_available());
+    assert!(!site_cookies(Some("ipb_member_id=1")).mpv_available());
+    assert!(!site_cookies(None).mpv_available());
+}

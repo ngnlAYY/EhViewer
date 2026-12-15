@@ -24,7 +24,7 @@ pub struct Images {
 
 impl Images {
     /// A loader over `engine` and the disk cache `cache`, for the device of
-    /// `environment`: the memory cache is a quarter of the heap, and the
+    /// `environment`: the memory cache is a quarter of the heap (15% on a low-RAM device), and the
     /// thumbnails of downloaded galleries live in the download directories of
     /// `library`.
     pub(super) fn new(
@@ -36,7 +36,7 @@ impl Images {
     ) -> Self {
         let config = Config::new(
             environment.device,
-            MemoryBudget::plan(environment.app_max_memory, false),
+            MemoryBudget::plan(environment.app_max_memory, environment.low_ram),
         );
         let loader = Thumbnails::new(
             config,

@@ -17,6 +17,8 @@ use ehviewer_reader::decode::Device;
 use ehviewer_storage::writer::{JournalMode, Platform};
 use url::Url;
 
+mod memory;
+
 use super::Error;
 use super::layout::APPLICATION_ID;
 use super::location::Target;
@@ -79,8 +81,9 @@ impl Desktop {
                     screen_width: SCREEN.0,
                     screen_height: SCREEN.1,
                 },
+                low_ram: false,
                 app_max_memory: 0,
-                total_memory: 0,
+                total_memory: memory::total_bytes(),
                 package: Package {
                     name: APPLICATION_ID.to_owned(),
                     version_name: env!("CARGO_PKG_VERSION").to_owned(),

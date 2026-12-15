@@ -191,3 +191,14 @@ fn an_unreadable_settings_file_is_a_settings_error() {
         Err(Error::Settings(_))
     ));
 }
+
+#[test]
+fn the_multi_page_viewer_follows_the_hath_perks_of_the_jar() {
+    use ehviewer_http::CookieJar as _;
+
+    let jar = ehviewer_http::MemoryJar::new();
+    let site = url::Url::parse("https://e-hentai.org").unwrap();
+    assert!(!super::mpv_available(&jar));
+    jar.store(&site, "hath_perks=m1.q-a5; Domain=e-hentai.org; Path=/");
+    assert!(super::mpv_available(&jar));
+}

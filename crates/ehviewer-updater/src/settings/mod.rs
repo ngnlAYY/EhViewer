@@ -3,15 +3,16 @@
 //! An absent key reads as the setting's default; a key holding a value of
 //! another type is [`Error::SettingType`].
 
+use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 
 use crate::{Error, Installed};
 
-const CI_CHANNEL: &str = "ci_update_channel";
-const INTERVAL_DAYS: &str = "update_interval_days";
-const LAST_UPDATE_TIME: &str = "last_update_time";
-const TIMEOUT_SPEED_LEVEL: &str = "timeout_speed_level";
+const CI_CHANNEL: &str = catalog::CI_UPDATE_CHANNEL.key;
+const INTERVAL_DAYS: &str = catalog::UPDATE_INTERVAL_DAYS.key;
+const LAST_UPDATE_TIME: &str = catalog::LAST_UPDATE_TIME.key;
+const TIMEOUT_SPEED_LEVEL: &str = catalog::TIMEOUT_SPEED.key;
 
 /// The days between two checks unless the setting says otherwise.
 pub const DEFAULT_INTERVAL_DAYS: i32 = 7;

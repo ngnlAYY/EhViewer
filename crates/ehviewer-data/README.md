@@ -60,7 +60,7 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `clock`: `Clock` (time and local offset), `UtcClock`, `Zone` (the offset of a
   time zone at an instant), `LocalClock` over a `Zone`, `Clock::local_to_epoch`
   (a local date and time to an instant; a time in a daylight-saving gap moves
-  forward, an overlapping time takes the earlier instant) and `format_file_time`
+  forward, an overlapping time takes the earlier instant) and `format_file_time`, `format_posted` (`yyyy-MM-dd HH:mm`)
   (`yyyy-MM-dd-HH-mm-ss-SSS` in local time).
 - `error`: `Error`.
 

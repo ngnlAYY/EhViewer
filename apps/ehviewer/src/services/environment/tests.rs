@@ -26,6 +26,7 @@ fn environment(locale: &str) -> Environment {
             screen_width: 1,
             screen_height: 1,
         },
+        low_ram: false,
         app_max_memory: 0,
         total_memory: 0,
         package: Package {

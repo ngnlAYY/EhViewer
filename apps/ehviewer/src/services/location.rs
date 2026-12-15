@@ -1,5 +1,6 @@
 //! The download location the settings name.
 
+use ehviewer_domain::settings::catalog;
 use std::path::{Path, PathBuf};
 
 use ehviewer_preferences::preferences::{Preferences, Value};
@@ -7,11 +8,11 @@ use url::Url;
 
 use super::Error;
 
-const SCHEME: &str = "image_scheme";
-const AUTHORITY: &str = "image_authority";
-const PATH: &str = "image_path";
-const QUERY: &str = "image_query";
-const FRAGMENT: &str = "image_fragment";
+const SCHEME: &str = catalog::DOWNLOAD_SCHEME.key;
+const AUTHORITY: &str = catalog::DOWNLOAD_AUTHORITY.key;
+const PATH: &str = catalog::DOWNLOAD_PATH.key;
+const QUERY: &str = catalog::DOWNLOAD_QUERY.key;
+const FRAGMENT: &str = catalog::DOWNLOAD_FRAGMENT.key;
 
 /// Where downloads are stored.
 #[derive(Clone, Debug, Eq, PartialEq)]

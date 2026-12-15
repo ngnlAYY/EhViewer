@@ -11,19 +11,8 @@ use std::sync::Arc;
 use ehviewer_data::clock::{Clock, format_file_time};
 
 use super::redact::redact;
+use crate::services::build::Build;
 use crate::services::environment::Package;
-
-/// The commit the application was built from; empty when the build names none.
-const COMMIT_SHA: &str = match option_env!("EHVIEWER_COMMIT_SHA") {
-    Some(sha) => sha,
-    None => "",
-};
-
-/// The commit time, in seconds since the epoch; empty when the build names none.
-const COMMIT_TIME: &str = match option_env!("EHVIEWER_COMMIT_TIME") {
-    Some(time) => time,
-    None => "",
-};
 
 const UNITS: &str = "KMGTPE";
 
@@ -138,6 +127,7 @@ pub fn render(
     memory: Memory,
     failure: &Failure,
 ) -> String {
+    let build = Build::current();
     let mut text = String::new();
     let _ = write!(
         text,
@@ -146,8 +136,8 @@ pub fn render(
          PackageName={}\n\
          VersionName={}\n\
          VersionCode={}\n\
-         CommitSha={COMMIT_SHA}\n\
-         CommitTime={COMMIT_TIME}\n\n\
+         CommitSha={}\n\
+         CommitTime={}\n\n\
          ======== DeviceInfo ========\n\
          {device_info}\n\
          MEMORY={}\n\
@@ -159,6 +149,8 @@ pub fn render(
         package.name,
         package.version_name,
         package.version_code,
+        build.commit_sha,
+        build.commit_time,
         human_readable_byte_count(memory.allocated),
         human_readable_byte_count(memory.native),
         human_readable_byte_count(memory.max),

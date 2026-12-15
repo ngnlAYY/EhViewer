@@ -7,6 +7,7 @@
 
 pub mod cam;
 pub mod color;
+pub mod harmony;
 pub mod hct;
 pub mod motion;
 mod scheme;

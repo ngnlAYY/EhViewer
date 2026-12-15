@@ -1,6 +1,7 @@
 //! The session at startup: the stored sign-in flags reconciled with the
 //! identity cookies the platform holds.
 
+use ehviewer_domain::settings::catalog;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -12,14 +13,18 @@ use ehviewer_domain::session::lifecycle::{
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 
+use ehviewer_http::CookieJar;
+use ehviewer_net::cookie::store::site_cookies;
+use url::Url;
+
 use super::Error;
 use super::stored::{boolean, integer, optional_text};
 
-const HAS_SIGNED_IN: &str = "has_signed_in";
-const NEED_SIGN_IN: &str = "need_sign_in";
-const DISPLAY_NAME: &str = "display_name";
-const AVATAR: &str = "avatar";
-const GALLERY_SITE: &str = "gallery_site_2";
+const HAS_SIGNED_IN: &str = catalog::HAS_SIGNED_IN.key;
+const NEED_SIGN_IN: &str = catalog::NEED_SIGN_IN.key;
+const DISPLAY_NAME: &str = catalog::DISPLAY_NAME.key;
+const AVATAR: &str = catalog::AVATAR.key;
+const GALLERY_SITE: &str = catalog::GALLERY_SITE.key;
 const SITE_EX: i32 = 1;
 const SITE_PUBLIC: i32 = 0;
 
@@ -90,6 +95,16 @@ async fn commit(
         );
     })?;
     Ok(())
+}
+
+/// Whether the account can read page tokens from the multi-page viewer, by the
+/// Hath perks the cookie jar holds.
+///
+/// # Panics
+/// Never: the site URL is a constant.
+pub fn mpv_available(jar: &dyn CookieJar) -> bool {
+    let site = Url::parse("https://e-hentai.org").expect("a valid constant URL");
+    site_cookies(jar.stored(&site).as_deref()).mpv_available()
 }
 
 #[cfg(test)]

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::documents::{DocumentStore, FileStore};
 
+pub mod display;
+
 /// The name of the file that proves a location is writable.
 const PROBE: &str = ".ehviewer-probe";
 

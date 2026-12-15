@@ -106,6 +106,7 @@ impl Android {
                     screen_width: facts.screen_width,
                     screen_height: facts.screen_height,
                 },
+                low_ram: facts.low_ram,
                 app_max_memory: facts.max_memory,
                 total_memory: facts.total_memory,
                 package: Package {

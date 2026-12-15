@@ -77,6 +77,23 @@ loopback servers. No adapter has run on a device: the device runs are open
 | Device runs | Open: every adapter above; a run needs fresh permission |
 | Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` call, the sign-in screen's session attempt and follow-up requests around the `WebView` page, and the screens that consume the queued entries wait for N1 and N3+ |
 
+### Rules that wait for the screens
+
+Each decision below is a typed value or function in the workspace; the screen
+that shows or applies it is not built yet.
+
+| Rule | Owner | Waits for |
+| --- | --- | --- |
+| Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
+| Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
+| Reader orientation and tap inversion | `ehviewer_domain::reader_options` | The reader screen and its settings |
+| Application language | `ehviewer_domain::settings::language` | The settings screen (the locale list and the apply call) |
+| Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The settings screens bind their widgets to it |
+| Archive download name and path | `ehviewer_domain::file_rules::{archive_name, archive_public_path}` | The gallery detail archive action and the platform download manager |
+| Shown path of a document of a granted tree | `ehviewer_android::location::display` | The download settings screen |
+| Build time shown in the about screen | `ehviewer_data::clock::format_posted` over `Build::commit_time` | The about screen |
+| Sensitive clipboard writes, the share chooser, the custom tab launch, the activity-result launcher, the wait dialog | none | N1 and the screens that call them: platform calls and drawing, no rule |
+
 ## Rules
 
 - One finished, bounded feature per commit.

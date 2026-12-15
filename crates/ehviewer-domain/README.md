@@ -22,16 +22,20 @@ other crates depend on this one, never the reverse.
   entry and menu rows), `favorite_batch` (delete and move across stores).
 - Session: `session` (lifecycle plans, sign-in follow-up, failure
   classification).
+- Reader options: `reader_options` (the stored orientation with its platform
+  value, the tap inversion).
 - Library: `library`, `backup_import`, `label_rules`, `list_order`,
   `quick_search`, `storage_rules`.
-- Catalog and settings: `gallery_filter`, `gallery_rules`,
-  `gallery_enrichment`, `catalog_state`, `search`, `daily`, `settings`,
-  `update_policy`.
+- Catalog and settings: `gallery_filter`, `gallery_rules` (categories and their badge colors),
+  `gallery_enrichment`, `catalog_state`, `search`, `daily`, `settings`
+  (startup repairs, `settings::catalog`: every stored setting's key and default,
+  `settings::language`: the stored application language), `update_policy`.
 - Gallery display: `gallery_actions` (comment and tag menus, vote feedback,
   comment anchors), `comment_display` (comment links, image sizes),
   `display_rules` (rating buckets, archive labels, download sort flags),
   `preview_paging` (detail preview windows).
-- Text and files: `bbcode`, `text_spans`, `file_rules`.
+- Text and files: `bbcode`, `text_spans`, `file_rules` (file names, the
+  archive download name and path), `readable_time` (time ago, spans, dates).
 
 Rule violations in the input are reported as `InvalidInput` or a
 module-specific error enum.

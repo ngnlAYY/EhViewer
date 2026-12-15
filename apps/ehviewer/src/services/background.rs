@@ -7,6 +7,7 @@
 //! emptied, and, while the setting is on, the daily event check runs. A task
 //! that fails is logged; the others go on.
 
+use ehviewer_domain::settings::catalog;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -24,8 +25,8 @@ use super::stored::boolean;
 use super::tags::TagDatabase;
 use super::{Error, Layout};
 
-const DOWNLOAD_FILTER_MODE: &str = "download_filter_mode";
-const MEDIA_SCAN: &str = "media_scan";
+const DOWNLOAD_FILTER_MODE: &str = catalog::DOWNLOAD_FILTER_MODE.key;
+const MEDIA_SCAN: &str = catalog::MEDIA_SCAN.key;
 
 /// What the background tasks report to the rest of the application.
 #[derive(Debug, Default)]

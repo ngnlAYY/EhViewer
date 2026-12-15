@@ -16,7 +16,7 @@ no product or business rule lives here.
   `Registry`, the download `Manager` (with its `Library`), the reader
   `Loaders`, the thumbnail `DiskCache` (80 MiB, `cache/thumb`) and the
   `Images` loader over it (`ehviewer-thumbnail`: the memory cache is a quarter
-  of the heap, `Images::cover` builds a gallery's request with its download,
+  of the heap, 15% on a low-RAM device, `Images::cover` builds a gallery's request with its download,
   and a downloaded gallery's thumbnail file is read from and written to its
   download directory), the
   `TagDatabase`, the shared settings handle (`SharedPreferences`), the
@@ -32,7 +32,9 @@ no product or business rule lives here.
     (`save_crash_log`); the background runtime; the transport and engine
     (routed through `Environment::routes`); the `EhDatabase` writer; the data
     services; the daily plan in local time; the download location and the library
-    (restoring the download list); the registry; the queue, with
+    (restoring the download list); the registry (worker limit, request delay,
+    image kind and timeout speed level from the settings, the multi-page
+    viewer when the Hath perks in the cookie jar include `q`); the queue, with
     `Host::attach_downloads`; the loaders, with `Host::platform_decoder`; the
     thumbnail cache and its loader; the tag database.
   - Then `background` runs on the runtime, and `start` does not wait for it.
@@ -55,7 +57,7 @@ no product or business rule lives here.
   - `crash`: `install` sets one panic hook that writes
     `crash-<yyyy-MM-dd-HH-mm-ss-SSS>.log` into the `crash` directory with the
     sections `TIME`, `PackageInfo`, `DeviceInfo` (with the memory lines) and
-    `CrashInfo`, and then runs the previous hook; `set_enabled` follows the
+    `CrashInfo` (`PackageInfo` lists the build's commit and time), and then runs the previous hook; `set_enabled` follows the
     `save_crash_log` setting. `LOG` is the process logger switch: it forwards
     to the platform logger at every level for this application's targets and
     from warnings up for other crates while the setting is on, and silences
@@ -70,7 +72,8 @@ no product or business rule lives here.
     of a `Target`, an optional platform image decoder and the attachment of
     the download service. `Desktop` keeps the files under the per-user data
     directory (`$XDG_DATA_HOME` or `$HOME/.local/share`, then the application
-    id), uses a `MemoryJar` and reaches directories only.
+    id), uses a `MemoryJar`, reports its RAM from `/proc/meminfo` (-1 when unreadable)
+    and reaches directories only.
     `services::android::Android` (Android only) reads the directories and
     device facts through `ehviewer_android::environment`, keeps cookies in the
     `WebView` jar, reaches a `file` location by path and a `content` location
@@ -104,8 +107,10 @@ no product or business rule lives here.
   - `update`: `Services::updater` is the updater of `ehviewer-updater` over the
     engine, the shared settings handle, `Host::update_endpoint` (the GitHub API
     of the package's repository) and the installed build (package name and
-    version name of the environment, the running library's ABI, no commit and
-    release channel). It runs nothing by itself: the screens call `check`
+    version name of the environment, the running library's ABI, and the commit,
+    its time and the channel of `services::Build`, which `build.rs` embeds from
+    `EHVIEWER_COMMIT_SHA` and `EHVIEWER_COMMIT_TIME` or the checkout's `HEAD`;
+    a build with `EHVIEWER_RELEASE` set is a release, any other a snapshot). It runs nothing by itself: the screens call `check`
     (the startup check is `check(false)` with a network), `download` into
     `Layout::update_package` (`temp/update.apk`, emptied at startup) and
     `install`.

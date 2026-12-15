@@ -4,6 +4,9 @@
 //! side effect. This module receives sanitized snapshots and returns complete
 //! repair or clamp plans.
 
+pub mod catalog;
+pub mod language;
+
 const DOWNLOAD_FILTER_MODE_ARTIST: i32 = 1;
 const READ_CACHE_SIZE_MIN_MIB: i32 = 320;
 const READ_CACHE_SIZE_MAX_MIB: i32 = 5120;

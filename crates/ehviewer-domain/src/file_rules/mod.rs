@@ -32,6 +32,25 @@ pub fn sanitize(input: &str) -> Result<String, InvalidInput> {
     Ok(shorten(&name))
 }
 
+/// The directory of the application below the shared downloads directory.
+pub const APP_DIRNAME: &str = "EhViewer";
+
+/// The name of the archive of gallery `gid` titled `title`.
+#[must_use]
+pub fn archive_name(gid: i64, title: &str) -> String {
+    format!("{gid}-{title}.zip")
+}
+
+/// The path of an archive below the shared downloads directory: its
+/// sanitized name in the application's directory.
+///
+/// # Errors
+/// Returns [`InvalidInput`] when nothing remains of the name after
+/// sanitizing.
+pub fn archive_public_path(name: &str) -> Result<String, InvalidInput> {
+    Ok(format!("{APP_DIRNAME}/{}", sanitize(name)?))
+}
+
 /// Returns the nonempty suffix after the last dot.
 #[must_use]
 pub fn extension(input: &str) -> Option<&str> {

@@ -16,6 +16,7 @@
 //! host's [`Environment`]; a second start over the same directories finds the
 //! state the first one left.
 //!
+//! - `build`: the commit and the channel the application was built from.
 //! - `environment`: the [`Environment`] a [`Host`] reports.
 //! - `desktop`: [`Desktop`], the host application's platform.
 //! - `android`: the Android platform (Android builds only).
@@ -42,6 +43,7 @@
 #[cfg(target_os = "android")]
 pub mod android;
 pub mod background;
+pub mod build;
 pub mod cleanup;
 pub mod crash;
 pub mod daily;
@@ -63,6 +65,7 @@ pub mod thumbnails;
 pub mod update;
 pub mod zone;
 
+use ehviewer_domain::settings::catalog;
 use std::io;
 use std::sync::Arc;
 
@@ -85,6 +88,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
 
 pub use background::Progress;
+pub use build::Build;
 pub use daily::DailyScheduler;
 pub use desktop::Desktop;
 pub use environment::{Environment, Package};
@@ -102,7 +106,7 @@ use startup::{REQUEST_NEWS, REQUEST_NEWS_TIME};
 
 /// The most bytes the thumbnail cache holds.
 const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
-const SAVE_CRASH_LOG: &str = "save_crash_log";
+const SAVE_CRASH_LOG: &str = catalog::SAVE_CRASH_LOG.key;
 
 /// The platform side of the services: where files live, which cookie store the
 /// transport uses, how a download location is reached and which time zone the
@@ -270,7 +274,7 @@ impl Services {
         let updater = Updater::new(
             engine.clone(),
             host.update_endpoint(),
-            update::installed(environment),
+            update::installed(environment, Build::current()),
             settings.clone(),
         );
 
@@ -299,9 +303,13 @@ impl Services {
                         .map_err(|error| Error::Cache(error.kind()))?,
                 ),
             },
-            library
-                .settings()?
-                .spider_config(site, &ehviewer_spider::Config::new(site)),
+            library.settings()?.spider_config(
+                site,
+                &ehviewer_spider::Config {
+                    mpv_available: session::mpv_available(&*host.cookies()),
+                    ..ehviewer_spider::Config::new(site)
+                },
+            ),
         ));
         let downloads = Manager::new(
             Arc::clone(&library),

@@ -1,5 +1,7 @@
 //! The repairs of the stored settings, which run before any setting is read.
 
+use ehviewer_domain::reader_options::Orientation;
+use ehviewer_domain::settings::catalog;
 use ehviewer_domain::settings::{RepairFacts, plan_repair};
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -7,17 +9,15 @@ use ehviewer_preferences::shared::SharedPreferences;
 use super::Error;
 use super::stored::{integer, optional_text};
 
-const SHOW_TAG_TRANSLATIONS: &str = "show_tag_translations";
-const DOWNLOAD_FILTER_MODE: &str = "download_filter_mode";
-const RECENT_DOWNLOAD_LABEL: &str = "recent_download_label";
-const ORIENTATION_MODE: &str = "pref_default_orientation_type_key";
+const SHOW_TAG_TRANSLATIONS: &str = catalog::SHOW_TAG_TRANSLATIONS.key;
+const DOWNLOAD_FILTER_MODE: &str = catalog::DOWNLOAD_FILTER_MODE.key;
+const RECENT_DOWNLOAD_LABEL: &str = catalog::RECENT_DOWNLOAD_LABEL.key;
+const ORIENTATION_MODE: &str = catalog::ORIENTATION_MODE.key;
 
+/// The orientation mode a setting that was never stored reads as.
+const DEFAULT_ORIENTATION_MODE: i32 = Orientation::Default.preference();
 /// The download filter mode a setting that was never stored reads as.
 const DEFAULT_FILTER_MODE: i32 = 1;
-/// The orientation mode a setting that was never stored reads as.
-const DEFAULT_ORIENTATION_MODE: i32 = 0;
-/// The orientation modes the reader knows.
-const ORIENTATION_MODES: [i32; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// The country whose locale turns tag translations on until the user chooses.
 const TRANSLATION_COUNTRY: &str = "CN";
@@ -76,7 +76,7 @@ pub fn initialize(settings: &SharedPreferences, country: &str) -> Result<(), Err
         download_filter_mode: integer(&preferences, DOWNLOAD_FILTER_MODE, DEFAULT_FILTER_MODE)?,
         recent_download_label: optional_text(&preferences, RECENT_DOWNLOAD_LABEL)?,
         orientation_mode: integer(&preferences, ORIENTATION_MODE, DEFAULT_ORIENTATION_MODE)?,
-        valid_orientation_modes: ORIENTATION_MODES.to_vec(),
+        valid_orientation_modes: Orientation::ALL.map(Orientation::preference).to_vec(),
     });
     settings.change(|preferences| {
         for key in RETIRED {

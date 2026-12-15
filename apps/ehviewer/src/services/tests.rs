@@ -665,6 +665,12 @@ fn the_updater_checks_the_host_endpoint_and_stores_the_check_in_the_shared_setti
     };
     let services = Services::start(&host).unwrap();
     services.wait_for_background();
+    services
+        .settings
+        .change(|preferences| {
+            preferences.set("ci_update_channel".to_owned(), Value::Boolean(false));
+        })
+        .unwrap();
     let found = runtime
         .block_on(services.updater.check(true))
         .unwrap()

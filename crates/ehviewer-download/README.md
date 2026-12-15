@@ -24,7 +24,8 @@ adapter renders; the crate makes no platform call. Depends on
   (`Library::subscribe`).
 - `archive`: `archive`, `post_archive`, `export_as_cbz`, `find_archive`.
 - `settings`, `sort_mode`, `filter_mode`: the download settings read from the
-  preferences file and the stored list modes.
+  preferences file (worker limit, request delay, original images, CBZ,
+  timeout speed level, title language) and the stored list modes.
 - `location`: `Location`, where download directories live (`root` is its
   directory, when it exists), and `HostLocation` over `std::fs`.
 - `notification`: `Notifier` turns events into notification operations

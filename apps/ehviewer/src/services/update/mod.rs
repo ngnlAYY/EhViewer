@@ -2,7 +2,7 @@
 
 use ehviewer_updater::{Endpoint, Installed};
 
-use super::Environment;
+use super::{Build, Environment};
 
 const GITHUB: &str = "https://github.com/";
 
@@ -14,10 +14,16 @@ pub fn endpoint() -> Endpoint {
 }
 
 /// The installed build: the package's id and version name of the
-/// environment, for the running library's ABI.
+/// environment, the commit and the channel of `build`, for the running
+/// library's ABI.
 #[must_use]
-pub fn installed(environment: &Environment) -> Installed {
-    Installed::new(&environment.package.name, &environment.package.version_name)
+pub fn installed(environment: &Environment, build: Build) -> Installed {
+    let mut installed =
+        Installed::new(&environment.package.name, &environment.package.version_name);
+    build.commit_sha.clone_into(&mut installed.commit_sha);
+    installed.commit_time = build.commit_time;
+    installed.snapshot = build.snapshot;
+    installed
 }
 
 #[cfg(test)]

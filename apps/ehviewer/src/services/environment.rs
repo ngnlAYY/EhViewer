@@ -42,6 +42,8 @@ pub struct Environment {
     pub database: Platform,
     /// The display and API level the image decoding decides by.
     pub device: Device,
+    /// Whether the device is a low-RAM device.
+    pub low_ram: bool,
     /// The most bytes the heap may grow to; non-positive when unknown.
     pub app_max_memory: i64,
     /// The device's RAM in bytes; non-positive when unknown.

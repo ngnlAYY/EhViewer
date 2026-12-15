@@ -143,6 +143,28 @@ pub const fn invert_category(category: i32) -> i32 {
     !category & ALL_CATEGORIES
 }
 
+/// The color of the favorite icon, as `0xAARRGGBB`.
+pub const FAVORITE_ICON_COLOR: u32 = 0xFFFF_3040;
+
+/// The badge color of a category, as `0xAARRGGBB`; black for any value that
+/// names no single selectable category.
+#[must_use]
+pub const fn category_color(category: i32) -> u32 {
+    match category {
+        CATEGORY_DOUJINSHI => 0xFFF4_4336,
+        CATEGORY_MANGA => 0xFFFF_9800,
+        CATEGORY_ARTIST_CG => 0xFFFB_C02D,
+        CATEGORY_GAME_CG => 0xFF4C_AF50,
+        CATEGORY_WESTERN => 0xFF8B_C34A,
+        CATEGORY_NON_H => 0xFF21_96F3,
+        CATEGORY_IMAGE_SET => 0xFF3F_51B5,
+        CATEGORY_COSPLAY => 0xFF9C_27B0,
+        CATEGORY_ASIAN_PORN => 0xFF95_75CD,
+        CATEGORY_MISC => 0xFFF0_6292,
+        _ => 0xFF00_0000,
+    }
+}
+
 /// Applies the similar-gallery title cleanup.
 ///
 /// Prefix and suffix delimiter groups are removed first. The suffix preserves
@@ -258,5 +280,18 @@ mod tests {
             extract_gallery_title(Some("[Group] Title | Translation CHx 1-2")).as_deref(),
             Some("Title")
         );
+    }
+
+    #[test]
+    fn category_colors_are_the_badge_colors() {
+        assert_eq!(category_color(CATEGORY_DOUJINSHI), 0xFFF4_4336);
+        assert_eq!(category_color(CATEGORY_MISC), 0xFFF0_6292);
+        assert_eq!(category_color(CATEGORY_PRIVATE), 0xFF00_0000);
+        assert_eq!(category_color(CATEGORY_UNKNOWN), 0xFF00_0000);
+        assert_eq!(category_color(-1), 0xFF00_0000);
+        assert_eq!(FAVORITE_ICON_COLOR, 0xFFFF_3040);
+        let distinct: std::collections::HashSet<u32> =
+            (0..10).map(|bit| category_color(1 << bit)).collect();
+        assert_eq!(distinct.len(), 10);
     }
 }

@@ -3,6 +3,7 @@
 //! Settings live in the preferences file under fixed keys; an absent key reads
 //! as the setting's default.
 
+use ehviewer_domain::settings::catalog;
 use std::time::Duration;
 
 use ehviewer_net::gallery::GallerySite;
@@ -13,13 +14,14 @@ use crate::error::Error;
 use crate::filter_mode::FilterMode;
 use crate::sort_mode::{self, SortMode};
 
-const THREADS: &str = "download_thread_2";
-const DELAY: &str = "download_delay_3";
-const ORIGINAL: &str = "download_origin_image";
-const SAVE_AS_CBZ: &str = "save_as_cbz";
-const SORT_MODE: &str = "download_sort_mode";
-const FILTER_MODE: &str = "download_filter_mode";
-const JAPANESE_TITLE: &str = "show_jpn_title";
+const THREADS: &str = catalog::MULTI_THREAD_DOWNLOAD.key;
+const DELAY: &str = catalog::DOWNLOAD_DELAY.key;
+const ORIGINAL: &str = catalog::DOWNLOAD_ORIGIN_IMAGE.key;
+const SAVE_AS_CBZ: &str = catalog::SAVE_AS_CBZ.key;
+const SORT_MODE: &str = catalog::DOWNLOAD_SORT_MODE.key;
+const FILTER_MODE: &str = catalog::DOWNLOAD_FILTER_MODE.key;
+const TIMEOUT_SPEED_LEVEL: &str = catalog::TIMEOUT_SPEED.key;
+const JAPANESE_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
 
 /// The download settings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,6 +40,9 @@ pub struct Settings {
     pub sort_mode: SortMode,
     /// The grouping of the download list (default by artist).
     pub filter_mode: FilterMode,
+    /// The speed exponent below which a transfer times out (default 6): the
+    /// speed is 2^level KiB/s, and level 3 disables the watchdog.
+    pub timeout_speed_level: i32,
     /// Whether the Japanese title is shown where there is one (default
     /// `false`).
     pub japanese_title: bool,
@@ -62,6 +67,7 @@ impl Settings {
             sort_mode: SortMode::decode(integer(preferences, SORT_MODE, sort_mode::DEFAULT_FLAG)?),
             filter_mode: FilterMode::from_flag(filter)
                 .ok_or_else(|| Error::Setting(FILTER_MODE.to_owned()))?,
+            timeout_speed_level: integer(preferences, TIMEOUT_SPEED_LEVEL, 6)?,
             japanese_title: boolean(preferences, JAPANESE_TITLE)?,
         })
     }
@@ -76,6 +82,7 @@ impl Settings {
             threads: usize::try_from(self.threads).unwrap_or(0).max(1),
             delay: self.delay,
             download_original: self.original_images,
+            timeout_speed_level: self.timeout_speed_level,
             ..base.clone()
         }
     }
