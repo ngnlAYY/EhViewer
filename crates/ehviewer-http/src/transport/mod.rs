@@ -23,7 +23,7 @@ use crate::credentials::Credentials;
 use crate::error::Error;
 use crate::headers::Headers;
 use crate::jar::CookieJar;
-use crate::response::{Download, Response};
+use crate::response::{Download, Head, Response};
 
 /// Where the desktop `User-Agent` choice comes from.
 enum DesktopSite {
@@ -108,6 +108,30 @@ impl Transport {
         credentials: Option<&Credentials>,
     ) -> Result<Response, Error> {
         self.read_page(plan, credentials, None, false).await
+    }
+
+    /// Sends the plan and returns the response head, whatever the status; the
+    /// body is not read, so its size and content cannot fail the request.
+    ///
+    /// # Errors
+    /// Request failures, [`Error::Timeout`] when the response head takes longer
+    /// than the request timeout, and [`Error::Cookie`].
+    pub async fn send_head(
+        &self,
+        plan: &Plan,
+        credentials: Option<&Credentials>,
+    ) -> Result<Head, Error> {
+        self.within(async {
+            let Exchanged { response, url } = self
+                .chain(&self.client, plan, credentials, None, None)
+                .await?;
+            Ok(Head {
+                status: response.status().as_u16(),
+                url,
+                headers: headers_of(response.headers()),
+            })
+        })
+        .await
     }
 
     /// Sends the plan for a page to parse: like [`Transport::send`], and a

@@ -18,7 +18,8 @@ impl Engine {
     /// Moves a gallery to the favorites category `destination` (`0..=9`)
     /// with `note`, or removes it with `-1`.
     ///
-    /// The response is not read: the site answers with a page whatever it did.
+    /// Only the response head is read: the site answers with a page whatever
+    /// it did.
     ///
     /// # Errors
     /// `Failure::Other` for a category outside `-1` and `0..=9`, and the
@@ -41,7 +42,7 @@ impl Engine {
                 note: note.to_owned(),
             },
         )?;
-        self.transport().send(&post(plan), None).await?;
+        self.transport().send_head(&post(plan), None).await?;
         Ok(())
     }
 

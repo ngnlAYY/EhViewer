@@ -952,3 +952,14 @@ One entry per commit, newest last.
   built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
   runs, with this device check: signing out clears the WebView cookies and
   flushes them when the caller is dropped.
+- Favorite changes: `Transport::send_head` sends a plan within the request
+  timeout and returns a `Head` (status, final URL, headers) without reading the
+  body; `Engine::modify_favorite` uses it, as the original application reads
+  nothing of the answer. A loopback test answers with a body above the
+  transport's body limit and the change succeeds, while the page read of the
+  bulk change still fails with `BodyTooLarge`; transport tests cover the head
+  with a body over the limit, a slow body and a slow head. Run twice in the
+  main tree: every gate and lane of the README "Checks", 2396 tests; coverage
+  435/435 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs, with this device check: a
+  favorite change against the site.

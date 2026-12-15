@@ -24,8 +24,8 @@ const HOSTS: [&str; 5] = [
 pub const PUBLIC: GallerySite = GallerySite::Public;
 pub const EX: GallerySite = GallerySite::ExHentai;
 
-/// An engine whose every site host is served by `server`, and its cookie jar.
-pub fn engine_for(server: &Server) -> (Engine, Arc<MemoryJar>) {
+/// The configuration that serves every site host from `server`.
+pub fn routed(server: &Server) -> Config {
     let mut config = Config::new(CHROME);
     config.routes = HOSTS
         .iter()
@@ -34,6 +34,12 @@ pub fn engine_for(server: &Server) -> (Engine, Arc<MemoryJar>) {
             origin: server.origin(),
         })
         .collect();
+    config
+}
+
+/// An engine whose every site host is served by `server`, and its cookie jar.
+pub fn engine_for(server: &Server) -> (Engine, Arc<MemoryJar>) {
+    let config = routed(server);
     let jar = Arc::new(MemoryJar::new());
     let engine = Engine::new(config, jar.clone()).expect("engine");
     (engine, jar)

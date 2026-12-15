@@ -1,9 +1,14 @@
+use std::sync::Arc;
+
 use ehviewer_domain::session::Failure;
-use ehviewer_engine::Error;
+use ehviewer_engine::{Engine, Error};
+use ehviewer_http::{Config, MemoryJar};
 use ehviewer_net::gallery::favorites;
 
-use crate::server::Reply;
-use crate::support::{EX, PUBLIC, answering, failure, fixture, serving, unreachable_engine};
+use crate::server::{Reply, Server};
+use crate::support::{
+    CHROME, EX, PUBLIC, answering, failure, fixture, routed, serving, unreachable_engine,
+};
 
 #[tokio::test]
 async fn a_favorite_is_posted_to_the_popup_without_reading_the_answer() {
@@ -27,6 +32,26 @@ async fn a_favorite_is_posted_to_the_popup_without_reading_the_answer() {
         Some("https://e-hentai.org/gallerypopups.php?gid=42&t=0123456789&act=addfav")
     );
     assert_eq!(request.header("Origin"), Some("https://e-hentai.org"));
+}
+
+#[tokio::test]
+async fn a_favorite_change_does_not_buffer_the_answer() {
+    let limit = Config::new(CHROME).body_limit;
+    let server = Server::start(move |_| Reply::ok(vec![b'x'; limit + 1])).await;
+    let engine = Engine::new(routed(&server), Arc::new(MemoryJar::new())).unwrap();
+    engine
+        .modify_favorite(PUBLIC, 42, "0123456789", 3, "")
+        .await
+        .unwrap();
+    assert_eq!(server.requests().len(), 1);
+    let error = engine.modify_favorites(PUBLIC, &[42], 0, 3).await;
+    assert!(
+        matches!(
+            error,
+            Err(Error::Http(ehviewer_http::Error::BodyTooLarge { .. }))
+        ),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]

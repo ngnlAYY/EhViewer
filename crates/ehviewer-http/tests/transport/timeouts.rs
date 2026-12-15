@@ -48,6 +48,29 @@ async fn the_request_timeout_covers_the_body() {
 }
 
 #[tokio::test]
+async fn the_head_does_not_wait_for_a_slow_body() {
+    let server = Server::start(|_| Reply::Chunked {
+        headers: Vec::new(),
+        chunks: vec![(Duration::ZERO, b"head".to_vec()), (LONG, b"tail".to_vec())],
+    })
+    .await;
+    let (transport, _) = with_config(config(Some(100), None, None));
+    let plan = get(&server.url("/"), true);
+    let head = transport.send_head(&plan, None).await.unwrap();
+    assert_eq!(head.status, 200);
+}
+
+#[tokio::test]
+async fn the_request_timeout_covers_the_head() {
+    let server = Server::start(|_| Reply::ok("late").after(LONG)).await;
+    let (transport, _) = with_config(config(Some(100), None, None));
+    let error = transport
+        .send_head(&get(&server.url("/"), true), None)
+        .await;
+    assert!(matches!(error, Err(Error::Timeout)), "{error:?}");
+}
+
+#[tokio::test]
 async fn the_request_timeout_covers_every_redirect() {
     let server = Server::start(|request| match request.path() {
         "/end" => Reply::ok("end"),

@@ -44,6 +44,17 @@ impl Response {
     }
 }
 
+/// The head of a response whose body was not read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Head {
+    /// The HTTP status code.
+    pub status: u16,
+    /// The URL of the last request: the final URL after the redirects followed.
+    pub url: Url,
+    /// The headers.
+    pub headers: Headers,
+}
+
 /// A response whose body the caller drains chunk by chunk.
 #[derive(Debug)]
 pub struct Download {
