@@ -941,3 +941,14 @@ One entry per commit, newest last.
   x86_64 and armeabi-v7a APKs, device runs, device checks of the password
   sign-in, the WebView sign-in, the Cloudflare desktop-site switch, guest, the
   registration link, the avatar refresh and the site change request.
+- Cookie removal: `WebViewCookies::remove_all_cookies` runs the removal and the
+  flush on their own Tokio task through `ehviewer_android::detached::
+  run_to_completion`, so the flush happens although the caller's future is
+  dropped while it waits, as the original's non-cancellable removal does.
+  `CookieManager::remove_all_cookies` documents the guarantee. Covered by host
+  tests of `run_to_completion` (waits, survives a dropped caller, forwards a
+  panic). Run twice in the main tree: every gate and lane of the README
+  "Checks", 2391 tests; coverage 435/435 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with this device check: signing out clears the WebView cookies and
+  flushes them when the caller is dropped.

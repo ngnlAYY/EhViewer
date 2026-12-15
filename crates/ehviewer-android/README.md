@@ -33,7 +33,12 @@ Android platform adapters. The modules that call the platform are
   `removeAllCookies`), and `WebViewJar`, the `ManagedJar` over it. A removal
   starts on the main thread and resolves when the platform callback arrives:
   `CookieCompletion`, a Java class of the APK, calls back into Rust through
-  one registered native method. Cookie text is never logged.
+  one registered native method. The removal and the flush that follows it run
+  on their own task, so they finish when the caller stops waiting. Cookie text
+  is never logged.
+- `detached`: `run_to_completion` runs work on its own Tokio task and waits
+  for it; dropping the wait does not stop the work, and a panic of the work
+  reaches the caller (host-tested).
 
 - `webview`: the sign-in page's `WebView`. `Listeners` routes the page events
   of each `WebView` to its sink by token and drops a report for a removed

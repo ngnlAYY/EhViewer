@@ -16,6 +16,7 @@
 //! - `environment` reads the application's directories and the device's facts.
 //! - `trust` gives TLS the platform's trust store.
 //! - `cookies` is the `WebView` cookie manager behind the cookie jar.
+//! - `detached` runs work that finishes although its caller stops waiting.
 //! - `saf` is the Storage Access Framework behind the document store and the
 //!   location grants.
 //! - `daily` is the daily check of the event pane as background work: its
@@ -32,6 +33,7 @@
 #[cfg(target_os = "android")]
 pub mod cookies;
 pub mod daily;
+pub mod detached;
 pub mod documents;
 #[cfg(target_os = "android")]
 pub mod effects;

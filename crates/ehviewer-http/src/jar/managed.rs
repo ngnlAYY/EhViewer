@@ -27,7 +27,8 @@ pub trait CookieManager: Send + Sync {
     fn flush(&self);
 
     /// Removes every cookie. Resolves once the platform reports completion
-    /// and the removal is flushed.
+    /// and the removal is flushed; the removal and the flush finish even when
+    /// the caller drops the returned future.
     fn remove_all_cookies(&self) -> impl Future<Output = ()> + Send;
 }
 

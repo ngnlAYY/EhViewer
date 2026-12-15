@@ -6,6 +6,7 @@ use ehviewer_http::CookieManager;
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
+use crate::detached;
 use crate::runtime::{Error, Runtime};
 
 /// The `ehviewer_http` cookie jar of the application: the `WebView` cookie
@@ -15,7 +16,8 @@ pub type WebViewJar = ehviewer_http::ManagedJar<WebViewCookies>;
 /// `android.webkit.CookieManager`, reached through JNI from any thread.
 ///
 /// A failed call is logged without its cookie text; a read then finds no
-/// cookies and a write stores none.
+/// cookies and a write stores none. A removal and its flush run to the end
+/// even when the caller stops waiting.
 #[derive(Clone, Copy, Debug)]
 pub struct WebViewCookies {
     runtime: &'static Runtime,
@@ -99,7 +101,11 @@ impl CookieManager for WebViewCookies {
     }
 
     async fn remove_all_cookies(&self) {
-        completion::remove_all(self.runtime).await;
-        self.flush();
+        let cookies = *self;
+        detached::run_to_completion(async move {
+            completion::remove_all(cookies.runtime).await;
+            cookies.flush();
+        })
+        .await;
     }
 }
