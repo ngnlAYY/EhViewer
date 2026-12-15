@@ -66,6 +66,10 @@ impl Surface for PlatformSurface {
         self.0.go_back();
     }
 
+    fn load_url(&mut self, url: &str) {
+        self.0.load_url(url);
+    }
+
     fn remove(&mut self) {
         self.0.remove();
     }

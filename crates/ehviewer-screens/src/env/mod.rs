@@ -6,7 +6,9 @@ mod configuration;
 mod details;
 mod downloads;
 mod favorites;
+mod filters;
 mod history;
+mod libraries;
 mod lists;
 mod readers;
 mod search;
@@ -29,7 +31,9 @@ pub use downloads::{
 };
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use favorites::{CloudQuery, Favorites, LOCAL_PAGE_SIZE, LocalPage};
+pub use filters::Filters;
 pub use history::{Histories, Options as HistoryOptions, Page as HistoryPage};
+pub use libraries::{Libraries, Library};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
 pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
@@ -99,6 +103,12 @@ pub trait Env: Send + Sync {
 
     /// The stored settings and what the settings screens run.
     fn configuration(&self) -> Arc<dyn Configuration>;
+
+    /// The stored filters.
+    fn filters(&self) -> Arc<dyn Filters>;
+
+    /// The libraries the application is built from.
+    fn libraries(&self) -> Arc<dyn Libraries>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -156,6 +166,14 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn configuration(&self) -> Arc<dyn Configuration> {
         (**self).configuration()
+    }
+
+    fn filters(&self) -> Arc<dyn Filters> {
+        (**self).filters()
+    }
+
+    fn libraries(&self) -> Arc<dyn Libraries> {
+        (**self).libraries()
     }
 }
 

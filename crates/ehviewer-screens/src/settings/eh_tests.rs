@@ -1,4 +1,5 @@
 use ehviewer_domain::screen::eh_settings::FavSlotSummary;
+use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
 
@@ -287,13 +288,31 @@ async fn the_other_rows_store_their_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn links_open_in_the_browser_and_unrouted_rows_do_nothing() {
+async fn the_filter_user_config_and_my_tags_rows_open_their_pages() {
+    let host = Host::new();
+    let mut model = model(&host);
+    for (id, destination) in [
+        (Id::Filter, Destination::Filter),
+        (Id::UserConfig, Destination::UserConfig),
+        (Id::MyTags, Destination::MyTags),
+    ] {
+        model.tap(id);
+        assert_eq!(
+            model.pump(),
+            [Command::Navigate {
+                destination,
+                single_top: false
+            }]
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn links_open_in_the_browser_and_other_rows_do_nothing() {
     let host = Host::new();
     let mut model = model(&host);
     model.open_link("https://tags.test".to_owned());
-    for id in [Id::Filter, Id::UserConfig, Id::MyTags, Id::ThumbColumns] {
-        model.tap(id);
-    }
+    model.tap(Id::ThumbColumns);
     model.answered(0, Answer::Done);
     assert_eq!(
         model.pump(),

@@ -52,8 +52,11 @@ link, a keyword search and a saved list all name a list the same way.
   setting makes (the gallery site, the daily news, the crash log), the search
   history, the tag dictionary's availability, the log dump, the database export
   and import, the favorites backup, the updater's check, download and install,
-  the build facts and the download location). `apps/ehviewer` implements
-  them for its `Services`.
+  the build facts and the download location), the filter port (`Filters`:
+  the stored filters, adding one, flipping and deleting) and the licenses port
+  (`Libraries`: the libraries the application is built from, with their
+  versions, licenses and web pages). `apps/ehviewer` implements them for its
+  `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -93,7 +96,8 @@ link, a keyword search and a saved list all name a list the same way.
   (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
   `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`,
   `DownloadsModel`, `FavoritesModel`, `HistoryModel`, `SettingsModel`, `EhModel`,
-  `PrivacyModel`, `AdvancedModel`, `DownloadModel`, `AboutModel`).
+  `PrivacyModel`, `AdvancedModel`, `DownloadModel`, `AboutModel`, `FilterModel`,
+  `SitePageModel`, `LicensesModel`).
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
   sign-in starts and is never saved, logged or shown in `Debug` output.
@@ -371,8 +375,8 @@ link, a keyword search and a saved list all name a list the same way.
     `Configuration::set_gallery_site`), the account (the sign-out dialog with
     its identity cookies and the clearing of the restricted host's cookie), the
     favorite slot dialog over `eh_settings`, the news switch and its time
-    (`request_news`) and the other EH switches. The filter, my tags and user
-    config rows are action rows that no model routes yet.
+    (`request_news`) and the other EH switches. Its filter, user config and my
+    tags rows navigate to the `Filter`, `UserConfig` and `MyTags` destinations.
   - `PrivacyModel` holds the screenshot, history and clipboard switches, the
     history clearing after a confirmation and the security row, which is enabled
     when the platform can authenticate. `Lock` wraps `security::State` for the
@@ -387,7 +391,25 @@ link, a keyword search and a saved list all name a list the same way.
     directory that is not empty and the storage permission of an old platform)
     and the other download options.
   - `AboutModel` shows the build, checks for a release and, once confirmed,
-    backs up the database, downloads and installs it.
+    backs up the database, downloads and installs it; its licenses row
+    navigates to the `Licenses` destination.
+  - `FilterModel` wraps `ehviewer_domain::screen::filter::State` over
+    `Filters`. The view holds the groups by mode, the tip of an empty list, the
+    add dialog with its refusal (`AddError`), the deletion to confirm (named by
+    the filter's text), the help dialog and the animation setting. `submit_add`
+    decides blankness, a flip and a deletion go through `Filters` by id, and a
+    failed step is a `Notice`; a failed add keeps the dialog open.
+  - `SitePageModel` serves the `MyTags` and `UserConfig` destinations: the
+    site's own pages in the platform's `WebView` (`WebPages`), at the URL of
+    the gallery site the setting names when the screen starts
+    (`GallerySite::my_tags_url`, `user_config_url`). `place` shows the page,
+    `back` goes through its history first, and the page's events give the
+    loading state and failure. On the user config page the apply button runs the
+    page's own apply control through `Surface::load_url` and leaves; the apply
+    tip is its notice; leaving writes the cookies to persistent storage. Leaving
+    the stack removes the `WebView`; a host without one leaves at once.
+  - `LicensesModel` lists `Libraries` and opens a library's web page in the
+    browser.
 
 ## Tests
 
@@ -430,4 +452,8 @@ rows and their snapping sliders, the hub's routes, the site, account, favorite
 slot and news changes, the privacy switches and history clearing, the lock's
 resume rules, the language, picker, backup and open-by-default flows, the
 download location's picks, warnings and permission, and the release check, the
-confirmation and the update steps, over a scripted `Configuration`.
+confirmation and the update steps, over a scripted `Configuration`, and the
+filter page (loading, grouping, the add dialog's refusals, flips, the
+confirmed deletion, failures), the site pages (the URL by site, the page's
+events, back, apply, the flush on leaving, a host without a `WebView`) and
+the licenses page.

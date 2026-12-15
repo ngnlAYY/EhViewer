@@ -15,7 +15,8 @@
 //! expect it changes nothing.
 //!
 //! A second submission while a filter is being stored is ignored, so a
-//! dialog cannot resume twice. A filter stored before the list loaded joins
+//! dialog cannot resume twice; a failed store leaves the dialog open for
+//! another submission. A filter stored before the list loaded joins
 //! the list when it loads.
 
 use std::collections::HashSet;
@@ -92,6 +93,9 @@ pub enum Action {
         /// The filter's id.
         id: i64,
     },
+    /// Storing the submitted filter failed; the dialog stays open for another
+    /// submission.
+    AddFailed,
     /// The filter was flipped and stored.
     FilterTriggered {
         /// The filter's id.
@@ -293,6 +297,13 @@ impl State {
             }
             Action::AddDismissed => self.dialog = None,
             Action::FilterRemembered { id } => self.remembered(id, &mut effects),
+            Action::AddFailed => {
+                if self.adding.take().is_some()
+                    && let Some(dialog) = self.dialog.as_mut()
+                {
+                    dialog.submitted = false;
+                }
+            }
             Action::ToggleTapped { id }
                 if self.phase == Phase::Loaded && self.position(id).is_some() =>
             {

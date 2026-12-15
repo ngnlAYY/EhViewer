@@ -26,6 +26,7 @@ enum Call {
     Show(Area, String),
     Place(Area),
     GoBack,
+    Load(String),
     Remove,
     Flush,
 }
@@ -44,6 +45,9 @@ impl Surface for FakeSurface {
     }
     fn go_back(&mut self) {
         self.0.borrow_mut().push(Call::GoBack);
+    }
+    fn load_url(&mut self, url: &str) {
+        self.0.borrow_mut().push(Call::Load(url.to_owned()));
     }
     fn remove(&mut self) {
         self.0.borrow_mut().push(Call::Remove);

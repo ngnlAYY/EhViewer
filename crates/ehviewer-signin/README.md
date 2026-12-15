@@ -15,7 +15,7 @@ and no I/O; it depends on `ehviewer-domain` (the `WebView` sign-in reducer) and
   `Settings` the `WebView` configuration (scripts, pinch zoom without buttons,
   the mobile `User-Agent`), `Event` and `Page` the page callbacks as typed
   events and the loading state they make, and `Screen` the screen over a
-  `Surface` (the platform `WebView`: show, place, back, remove) and `Cookies`
+  `Surface` (the platform `WebView`: show, place, back, load a URL, remove) and `Cookies`
   (the cookie store's facts and flush). `Screen` runs the reducer of
   `ehviewer_domain::screen::web_view_sign_in`: each change of the page between
   loading and finished is reported with the cookie facts read at that moment,

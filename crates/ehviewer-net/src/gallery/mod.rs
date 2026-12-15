@@ -58,6 +58,7 @@ pub mod preview;
 pub mod rate;
 pub mod request;
 pub mod site_links;
+mod site_pages;
 pub mod tag_vote;
 mod tags;
 pub mod token;

@@ -11,7 +11,8 @@ use crate::navigator::{Context, Factory, Model, Saved, Target};
 use crate::progress::ProgressModel;
 use crate::reader::ReaderModel;
 use crate::settings::{
-    AboutModel, AdvancedModel, DownloadModel, EhModel, PrivacyModel, SettingsModel,
+    AboutModel, AdvancedModel, DownloadModel, EhModel, FilterModel, LicensesModel, PrivacyModel,
+    SettingsModel, SitePage, SitePageModel,
 };
 use crate::sign_in::SignInModel;
 use crate::web_view_sign_in::WebViewSignInModel;
@@ -67,6 +68,10 @@ impl Factory for Screens {
             Target::PrivacySettings => Box::new(PrivacyModel::new(&context)),
             Target::AdvancedSettings => Box::new(AdvancedModel::new(&context)),
             Target::AboutSettings => Box::new(AboutModel::new(&context)),
+            Target::Filter => Box::new(FilterModel::new(&context)),
+            Target::MyTags => Box::new(SitePageModel::new(&context, SitePage::MyTags)),
+            Target::UserConfig => Box::new(SitePageModel::new(&context, SitePage::UserConfig)),
+            Target::Licenses => Box::new(LicensesModel::new(&context)),
         }
     }
 }

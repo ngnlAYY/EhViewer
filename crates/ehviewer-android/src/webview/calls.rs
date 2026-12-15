@@ -65,6 +65,18 @@ pub(super) fn go_back(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
     Ok(())
 }
 
+/// `WebView.loadUrl`.
+pub(super) fn load_url(env: &mut Env<'_>, view: &WebView, url: &str) -> Result<(), Error> {
+    let url = env.new_string(url)?;
+    env.call_method(
+        view,
+        jni_str!("loadUrl"),
+        jni_sig!((url: JString) -> void),
+        &[JValue::Object(&url)],
+    )?;
+    Ok(())
+}
+
 /// Removes `view` from its parent and destroys it.
 pub(super) fn remove(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
     let parent = env

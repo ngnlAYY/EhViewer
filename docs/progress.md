@@ -1263,3 +1263,32 @@ One entry per commit, newest last.
   and the file in the downloads directory for an archive address no application
   takes, and the `ComicInfo.xml` in the gallery's download directory after an
   archive request.
+- N3 screen models slice 10, settings rest: `ehviewer-screens` gains
+  `FilterModel` (the stored filters grouped by mode over
+  `ehviewer_domain::screen::filter`, the add dialog with its refusals, flips, a
+  deletion after a confirmation, the help dialog and the animation setting; a
+  failed step is a notice and a failed add keeps the dialog open),
+  `SitePageModel` (the my tags and user config pages in the platform's
+  `WebView` through `WebPages`, at the URL of the selected gallery site; the
+  user config page's apply button runs the page's apply control and leaves,
+  shows the apply tip and writes the cookies to persistent storage on leaving)
+  and `LicensesModel` (the libraries and a tap opening a library's page). `Env`
+  gains `Filters` and `Libraries`; `Destination` gains `Filter`, `MyTags`,
+  `UserConfig` and `Licenses`; the EH page's filter, my tags and user config
+  rows and the about page's licenses row navigate to them and the factory
+  builds the models. `ehviewer_domain::screen::filter` gains
+  `Action::AddFailed`; `ehviewer_signin::web_page::Surface` gains `load_url`
+  (implemented by `AndroidSurface` over `WebView.loadUrl`); `ehviewer-net`
+  gains `GallerySite::user_config_url` and `my_tags_url`. `apps/ehviewer`
+  implements `Filters` over `Data` and `Libraries` over
+  `apps/ehviewer/licenses.tsv`, the dependency list of the Android build that
+  `scripts/export_licenses.py` writes from `cargo metadata` (its `--check` is a
+  CI step). Run twice in the main tree: every gate and lane of the README
+  "Checks", 2923 tests; coverage 525/525 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: the filter page's list, add dialog, flips and
+  deletion, the my tags and user config pages in the `WebView` with a signed-in
+  account, the apply button on the user config page and its saved result, and
+  the licenses page's rows and links. The first coverage run after the merge
+  found `apps/ehviewer/src/screens/mod.rs` at 94.12% of functions; the
+  environment test now also reads the libraries and the stored filters.

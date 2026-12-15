@@ -99,6 +99,10 @@ fn destinations_report_their_screens() {
         (Destination::PrivacySettings, Screen::PrivacySettings),
         (Destination::AdvancedSettings, Screen::AdvancedSettings),
         (Destination::AboutSettings, Screen::AboutSettings),
+        (Destination::Filter, Screen::Filter),
+        (Destination::MyTags, Screen::MyTags),
+        (Destination::UserConfig, Screen::UserConfig),
+        (Destination::Licenses, Screen::Licenses),
     ] {
         assert_eq!(destination.screen(), screen);
     }

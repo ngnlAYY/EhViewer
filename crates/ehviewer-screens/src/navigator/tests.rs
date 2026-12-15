@@ -79,6 +79,14 @@ impl Env for Fake {
     fn configuration(&self) -> Arc<dyn crate::env::Configuration> {
         Arc::new(crate::testing::ScriptedConfiguration::default())
     }
+
+    fn filters(&self) -> Arc<dyn crate::env::Filters> {
+        Arc::new(crate::testing::ScriptedFilters::default())
+    }
+
+    fn libraries(&self) -> Arc<dyn crate::env::Libraries> {
+        Arc::new(crate::testing::ScriptedLibraries::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

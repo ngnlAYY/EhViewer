@@ -11,20 +11,26 @@ pub mod about;
 pub mod advanced;
 pub mod download;
 pub mod eh;
+pub mod filter;
 pub mod hub;
+pub mod licenses;
 pub mod lock;
 pub mod privacy;
 mod rows;
+pub mod site_page;
 mod store;
 
 pub use about::AboutModel;
 pub use advanced::AdvancedModel;
 pub use download::DownloadModel;
 pub use eh::EhModel;
+pub use filter::FilterModel;
 pub use hub::SettingsModel;
+pub use licenses::LicensesModel;
 pub use lock::Lock;
 pub use privacy::PrivacyModel;
 pub use rows::{Choice, Id, Kind, Label, Row, Summary};
+pub use site_page::{SitePage, SitePageModel};
 
 #[cfg(test)]
 mod about_tests;
@@ -35,11 +41,17 @@ mod download_tests;
 #[cfg(test)]
 mod eh_tests;
 #[cfg(test)]
+mod filter_tests;
+#[cfg(test)]
 mod hub_tests;
+#[cfg(test)]
+mod licenses_tests;
 #[cfg(test)]
 mod lock_tests;
 #[cfg(test)]
 mod privacy_tests;
+#[cfg(test)]
+mod site_page_tests;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]

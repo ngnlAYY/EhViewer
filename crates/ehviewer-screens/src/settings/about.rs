@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_domain::screen::about::{Action, Effect, plan};
+use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::settings::catalog;
 
 use super::rows::{Id, Kind, Row, Summary};
@@ -116,11 +117,17 @@ impl AboutModel {
         }
     }
 
-    /// A row that runs an action was tapped. The licenses row leads to a
-    /// page a later step routes; tapping it does nothing.
+    /// A row that runs an action was tapped. The licenses row opens the
+    /// licenses page.
     pub fn tap(&mut self, id: Id) {
         if id == Id::CheckForUpdates && !self.running {
             self.act(Action::CheckTapped, None, None);
+        } else if id == Id::License {
+            self.commands.push(Command::Navigate {
+                destination: Destination::Licenses,
+                single_top: false,
+            });
+            self.changes.bump();
         }
     }
 

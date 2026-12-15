@@ -31,7 +31,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-i18n](../crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens, independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -189,6 +189,15 @@ the history through the `Histories` port, which `Services` implements over
 `Data` (`history_first`, `history_after`, `delete_history`, `clear_history`).
 The screen reads the page-count, reading-progress and animation settings from
 the settings file when it shows them.
+
+The filter page reaches the stored filters through the `Filters` port, which
+`Services` implements over `Data` (`filters`, `add_filter`, `toggle_filter`,
+`delete_filter`). The my tags and user config pages open the site's pages in the
+platform's `WebView` through `WebPages`; the user config page's apply control
+runs through `Surface::load_url`. The licenses page reaches the libraries
+through the `Libraries` port, which `Services` implements over
+`apps/ehviewer/licenses.tsv`, the dependency list `scripts/export_licenses.py`
+writes from `cargo metadata` (`--check` compares it).
 
 ## Source layout rules
 

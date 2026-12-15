@@ -13,6 +13,7 @@ use crate::gallery_list::GalleryListModel;
 use crate::history::HistoryModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Navigator, Target};
+use crate::settings::{FilterModel, LicensesModel, SitePageModel};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
 use crate::testing::{Call, Host, gallery, page, settle};
 use crate::web_view_sign_in::WebViewSignInModel;
@@ -444,4 +445,25 @@ async fn the_history_destination_has_the_history_model() {
         saved.entries[1].saved,
         Some(crate::navigator::Saved::History(_))
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_remaining_settings_destinations_have_their_models() {
+    let host = Host::with_page();
+    let mut navigator = start(&host, false);
+    for (destination, check) in [
+        (Target::Filter, 0),
+        (Target::MyTags, 1),
+        (Target::UserConfig, 1),
+        (Target::Licenses, 2),
+    ] {
+        navigator.navigate(destination, false);
+        let id = navigator.view().stack.last().unwrap().id;
+        let found = match check {
+            0 => navigator.model::<FilterModel>(id).is_some(),
+            1 => navigator.model::<SitePageModel>(id).is_some(),
+            _ => navigator.model::<LicensesModel>(id).is_some(),
+        };
+        assert!(found);
+    }
 }

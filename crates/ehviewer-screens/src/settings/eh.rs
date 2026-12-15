@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use ehviewer_domain::screen::eh_settings::{Action, Effect, plan};
+use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
 
@@ -161,9 +162,22 @@ impl EhModel {
     }
 
     /// A row that runs an action was tapped. The filter, user config and
-    /// my tags rows lead to pages a later step routes; tapping them does
-    /// nothing.
+    /// my tags rows open their pages.
     pub fn tap(&mut self, id: Id) {
+        let page = match id {
+            Id::Filter => Some(Destination::Filter),
+            Id::UserConfig => Some(Destination::UserConfig),
+            Id::MyTags => Some(Destination::MyTags),
+            _ => None,
+        };
+        if let Some(destination) = page {
+            self.commands.push(Command::Navigate {
+                destination,
+                single_top: false,
+            });
+            self.changes.bump();
+            return;
+        }
         let action = match id {
             Id::Account => Action::AccountTapped {
                 igneous: self.config.has_igneous(),

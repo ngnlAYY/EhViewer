@@ -1,3 +1,4 @@
+use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
 
@@ -55,6 +56,13 @@ async fn the_rows_show_the_build_and_the_update_options() {
     model.set_switch(Id::BackupBeforeUpdate, true);
     model.choose(Id::AutoUpdates, 30);
     model.tap(Id::License);
+    assert_eq!(
+        model.pump(),
+        [Command::Navigate {
+            destination: Destination::Licenses,
+            single_top: false
+        }]
+    );
     model.answered(0, Answer::Done);
     assert_eq!(
         host.configuration.calls(),

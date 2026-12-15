@@ -1,8 +1,8 @@
 use super::{Action, AddError, Effect, Error, Group, Mode, ShownFilter, State, StoredFilter};
 
 use Action::{
-    AddDismissed, AddSubmitted, AddTapped, DeleteConfirmed, DeleteTapped, FilterForgotten,
-    FilterRemembered, FilterTriggered, FiltersLoaded, Launched, ToggleTapped,
+    AddDismissed, AddFailed, AddSubmitted, AddTapped, DeleteConfirmed, DeleteTapped,
+    FilterForgotten, FilterRemembered, FilterTriggered, FiltersLoaded, Launched, ToggleTapped,
 };
 use Effect::{
     CloseAddDialog, ConfirmDelete, ForgetFilter, LoadFilters, OpenAddDialog, RememberFilter,
@@ -166,6 +166,23 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
     assert_eq!(state.view().groups, groups);
     // The dialog closed, so the button opens a new one.
     assert_eq!(apply(&mut state, AddTapped), vec![OpenAddDialog]);
+}
+
+#[test]
+fn a_failed_store_leaves_the_dialog_open_for_another_submission() {
+    let mut state = adding_dialog();
+    assert!(apply(&mut state, AddFailed).is_empty());
+    apply(&mut state, submit(Tag, NEW_TEXT));
+    assert!(apply(&mut state, AddFailed).is_empty());
+    assert_eq!(state.view().add_error, None);
+    assert_eq!(
+        apply(&mut state, submit(Tag, NEW_TEXT)),
+        vec![RememberFilter]
+    );
+    apply(&mut state, AddDismissed);
+    assert!(apply(&mut state, AddFailed).is_empty());
+    assert!(apply(&mut state, AddFailed).is_empty());
+    assert_eq!(state.view(), listed().view());
 }
 
 #[test]

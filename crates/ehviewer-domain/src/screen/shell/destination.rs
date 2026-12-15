@@ -33,6 +33,14 @@ pub enum Screen {
     AdvancedSettings,
     /// The about page.
     AboutSettings,
+    /// The filter list.
+    Filter,
+    /// The site's tag subscriptions in a `WebView`.
+    MyTags,
+    /// The site's own configuration in a `WebView`.
+    UserConfig,
+    /// The libraries the application uses and their licenses.
+    Licenses,
     /// A gallery list opened with a query.
     GalleryList,
     /// A gallery's detail page.
@@ -81,6 +89,14 @@ pub enum Destination<L> {
     AdvancedSettings,
     /// The about page.
     AboutSettings,
+    /// The filter list.
+    Filter,
+    /// The site's tag subscriptions in a `WebView`.
+    MyTags,
+    /// The site's own configuration in a `WebView`.
+    UserConfig,
+    /// The libraries the application uses and their licenses.
+    Licenses,
     /// A gallery list with its query.
     GalleryList(L),
     /// A gallery's detail page, opened from its identifier and token.
@@ -147,6 +163,10 @@ impl<L> Destination<L> {
             Self::PrivacySettings => Screen::PrivacySettings,
             Self::AdvancedSettings => Screen::AdvancedSettings,
             Self::AboutSettings => Screen::AboutSettings,
+            Self::Filter => Screen::Filter,
+            Self::MyTags => Screen::MyTags,
+            Self::UserConfig => Screen::UserConfig,
+            Self::Licenses => Screen::Licenses,
             Self::GalleryList(_) => Screen::GalleryList,
             Self::GalleryDetail { .. } => Screen::GalleryDetail,
             Self::GalleryComments { .. } => Screen::GalleryComments,

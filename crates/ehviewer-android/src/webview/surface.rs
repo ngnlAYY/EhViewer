@@ -95,6 +95,15 @@ impl Surface for AndroidSurface {
         });
     }
 
+    fn load_url(&mut self, url: &str) {
+        let url = url.to_owned();
+        self.queue("load url", move |_, view, env| {
+            locked(view)
+                .as_ref()
+                .map_or(Ok(()), |view| calls::load_url(env, view, &url))
+        });
+    }
+
     fn remove(&mut self) {
         listeners().remove(self.token);
         self.queue("remove", |_, view, env| {

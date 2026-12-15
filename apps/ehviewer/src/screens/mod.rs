@@ -7,7 +7,9 @@ mod configuration;
 mod details;
 mod downloads;
 mod favorites;
+mod filters;
 mod histories;
+mod libraries;
 mod lists;
 mod readers;
 mod searches;
@@ -19,8 +21,8 @@ use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
 use ehviewer_screens::env::{
-    Account, Comments, Configuration, Details, Downloads, Env, Favorites, Histories, Lists,
-    Readers, Searches, Transfers, WebPages,
+    Account, Comments, Configuration, Details, Downloads, Env, Favorites, Filters, Histories,
+    Libraries, Lists, Readers, Searches, Transfers, WebPages,
 };
 use ehviewer_screens::factory::Screens;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
@@ -137,6 +139,16 @@ impl Env for Services {
             sdk: self.sdk,
             locations: Arc::clone(&self.locations),
         })
+    }
+
+    fn filters(&self) -> Arc<dyn Filters> {
+        Arc::new(filters::Stored {
+            data: Arc::clone(&self.data),
+        })
+    }
+
+    fn libraries(&self) -> Arc<dyn Libraries> {
+        Arc::new(libraries::Embedded)
     }
 
     fn searches(&self) -> Arc<dyn Searches> {

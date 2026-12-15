@@ -14,6 +14,9 @@ pub trait Surface {
     fn place(&mut self, area: Area);
     /// Navigates the `WebView` back one page.
     fn go_back(&mut self);
+    /// Loads `url` in the `WebView`; a `javascript:` URL runs the script
+    /// in the current page.
+    fn load_url(&mut self, url: &str);
     /// Removes the `WebView` and destroys it.
     fn remove(&mut self);
 }

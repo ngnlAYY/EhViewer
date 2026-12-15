@@ -53,6 +53,7 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
 python3 -B parity/jvm-utf8/verify.py          # also writes the oracle a test replays
 cargo test --locked --workspace --all-features
+python3 -B scripts/export_licenses.py --check
 # Parity lanes
 python3 -B scripts/export_signin_artwork.py --check
 python3 -B parity/tools/export_signin_baseline.py --output parity/fixtures/signin --check

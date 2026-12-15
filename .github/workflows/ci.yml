@@ -92,6 +92,9 @@ jobs:
       - name: Rust Workspace Unit Test
         run: cargo test --locked --workspace --all-features
 
+      - name: Licenses List
+        run: python3 -B scripts/export_licenses.py --check
+
       - name: Parity Lanes
         run: |
           python3 -B scripts/export_signin_artwork.py --check

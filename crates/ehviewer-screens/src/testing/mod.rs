@@ -20,7 +20,9 @@ mod configuration;
 mod details;
 mod downloads;
 mod favorites;
+mod filters;
 mod history;
+mod libraries;
 mod readers;
 mod searches;
 mod transfers;
@@ -32,15 +34,17 @@ pub(crate) use configuration::{
 pub(crate) use details::{ScriptedDetails, detail_page, previews};
 pub(crate) use downloads::{Call as DownloadCall, ScriptedDownloads, item as download_item};
 pub(crate) use favorites::{Call as FavoriteCall, ScriptedFavorites, cloud_page};
+pub(crate) use filters::{Call as FilterCall, ScriptedFilters};
 pub(crate) use history::{Call as HistoryCall, ScriptedHistories};
+pub(crate) use libraries::ScriptedLibraries;
 pub(crate) use readers::{PASSWORD, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 
 use crate::env::{
     Account, Comments, Configuration, Cookies, Details, Downloads, Env, Failure, Favorites,
-    Handoff, Histories, Lists, LoadError, Readers, SearchOptions, Searches, Sink, Surface,
-    Transfers, WebPage, WebPages, Work,
+    Filters, Handoff, Histories, Libraries, Lists, LoadError, Readers, SearchOptions, Searches,
+    Sink, Surface, Transfers, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -273,6 +277,7 @@ pub(crate) enum Surfaced {
     Show(Area, String),
     Place(Area),
     GoBack,
+    Load(String),
     Remove,
 }
 
@@ -317,6 +322,10 @@ impl Surface for FakeSurface {
 
     fn go_back(&mut self) {
         lock(&self.0).push(Surfaced::GoBack);
+    }
+
+    fn load_url(&mut self, url: &str) {
+        lock(&self.0).push(Surfaced::Load(url.to_owned()));
     }
 
     fn remove(&mut self) {
@@ -367,6 +376,8 @@ pub(crate) struct Host {
     pub favorites: Arc<ScriptedFavorites>,
     pub history: Arc<ScriptedHistories>,
     pub configuration: Arc<ScriptedConfiguration>,
+    pub filters: Arc<ScriptedFilters>,
+    pub libraries: Arc<ScriptedLibraries>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -399,6 +410,8 @@ impl Host {
             favorites: Arc::default(),
             history: Arc::default(),
             configuration: Arc::default(),
+            filters: Arc::default(),
+            libraries: Arc::default(),
             sink,
             page,
         })
@@ -463,6 +476,14 @@ impl Env for Host {
 
     fn configuration(&self) -> Arc<dyn Configuration> {
         self.configuration.clone()
+    }
+
+    fn filters(&self) -> Arc<dyn Filters> {
+        self.filters.clone()
+    }
+
+    fn libraries(&self) -> Arc<dyn Libraries> {
+        self.libraries.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
