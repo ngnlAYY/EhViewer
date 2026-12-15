@@ -7,8 +7,9 @@ use ehviewer_domain::screen::gallery_detail::{self as steps, Action, Effect, Fet
 use ehviewer_effects::request::{Request as Platform, Uri};
 use ehviewer_thumbnail::request::Request;
 
+use super::view::open_reader;
 use super::view::{Dialog, Notice};
-use super::{GalleryDetailModel, Message, Previews, ReaderRequest, Shown};
+use super::{GalleryDetailModel, Message, Previews, Shown};
 use crate::env::{Failure, Fetched};
 
 /// The media type of the exported archive.
@@ -99,10 +100,7 @@ impl GalleryDetailModel {
             }
             Effect::OpenReader => {
                 if let Some(gallery) = self.summary().cloned() {
-                    self.readers.push(ReaderRequest {
-                        gallery,
-                        page: self.link_page,
-                    });
+                    self.commands.push(open_reader(&gallery, self.link_page));
                 }
             }
         }

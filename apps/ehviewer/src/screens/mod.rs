@@ -5,6 +5,7 @@ mod account;
 mod comments;
 mod details;
 mod lists;
+mod readers;
 mod searches;
 mod transfers;
 
@@ -14,7 +15,7 @@ use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
 use ehviewer_screens::env::{
-    Account, Comments, Details, Env, Lists, Searches, Transfers, WebPages,
+    Account, Comments, Details, Env, Lists, Readers, Searches, Transfers, WebPages,
 };
 use ehviewer_screens::factory::Screens;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
@@ -76,6 +77,18 @@ impl Env for Services {
         Arc::new(transfers::Offers {
             data: Arc::clone(&self.data),
             settings: self.settings.clone(),
+        })
+    }
+
+    fn readers(&self) -> Arc<dyn Readers> {
+        Arc::new(readers::Viewers {
+            data: Arc::clone(&self.data),
+            loaders: self.loaders.clone(),
+            settings: self.settings.clone(),
+            effects: Arc::clone(&self.effects),
+            clock: Arc::clone(&self.clock),
+            handle: Self::handle(self),
+            temp: self.layout.external_temp.clone(),
         })
     }
 

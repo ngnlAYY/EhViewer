@@ -5,7 +5,7 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::request::{Request as Platform, Uri};
 
-use super::{Body, Detail, Dialog, GalleryDetailModel, Notice, ReaderRequest};
+use super::{Body, Detail, Dialog, GalleryDetailModel, Notice, open_reader};
 use crate::env::Details as _;
 use crate::env::{Download, Failure, FavoriteChange, Fetched};
 use crate::navigator::{Answer, Command, Context, EntryId, Model, Saved};
@@ -363,16 +363,10 @@ async fn a_link_to_a_page_offers_to_read_from_it() {
     assert_eq!(model.view().dialog, Some(Dialog::ReadFrom { page: 3 }));
     model.read_from_answered(true);
     assert_eq!(model.view().dialog, None);
-    assert_eq!(
-        model.take_reader_requests(),
-        [ReaderRequest {
-            gallery: gallery(5),
-            page: 3
-        }]
-    );
-    assert!(model.take_reader_requests().is_empty());
+    assert_eq!(model.pump(), [open_reader(&gallery(5), 3)]);
+    assert!(model.pump().is_empty());
     model.read_from_answered(true);
-    assert!(model.take_reader_requests().is_empty());
+    assert!(model.pump().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -382,7 +376,7 @@ async fn declining_the_offer_opens_nothing() {
     let mut model = model(&host).at_page(2).listed(gallery(5));
     assert_eq!(model.view().dialog, Some(Dialog::ReadFrom { page: 2 }));
     model.read_from_answered(false);
-    assert!(model.take_reader_requests().is_empty());
+    assert!(model.pump().is_empty());
 }
 
 #[tokio::test(start_paused = true)]

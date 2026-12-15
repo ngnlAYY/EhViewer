@@ -9,7 +9,7 @@ use ehviewer_net::gallery::site_links::SiteLinks;
 use super::view::{Dialog, Notice, Voter};
 use super::{GalleryCommentsModel, Message, Waiting, text};
 use crate::env::Failure;
-use crate::gallery_detail::{ReaderRequest, list};
+use crate::gallery_detail::{list, open_reader};
 use crate::navigator::Command;
 
 /// The mode code of the galleries of one uploader.
@@ -254,10 +254,8 @@ impl GalleryCommentsModel {
         if let (Some(page), Some(link)) = (&self.page, SiteLinks.page(&self.flow.url, true))
             && link.gid == self.gallery_id
         {
-            self.readers.push(ReaderRequest {
-                gallery: page.detail.gallery_info.clone(),
-                page: link.page_index,
-            });
+            self.commands
+                .push(open_reader(&page.detail.gallery_info, link.page_index));
             return Step::Go;
         }
         Step::Report(Action::ReaderDeclined)

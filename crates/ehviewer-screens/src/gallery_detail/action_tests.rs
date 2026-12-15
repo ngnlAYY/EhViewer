@@ -4,7 +4,7 @@ use ehviewer_effects::request::Request as Platform;
 use super::tests::{fetched, loaded, pumped};
 use super::{
     Body, CommentsFooter, CommentsPreview, Detail, Dialog, Fetched, GalleryDetailModel, Notice,
-    ReaderRequest,
+    open_reader,
 };
 use crate::env::{Download, Failure, FavoriteChange};
 use crate::navigator::{Command, Model as _, Target};
@@ -256,13 +256,7 @@ async fn the_comments_open_from_the_preview_and_its_links_go_where_they_point() 
     assert_eq!(model.pump(), [comments.clone(), comments]);
 
     model.comment_link("https://e-hentai.org/s/0123456789/5-3");
-    assert_eq!(
-        model.take_reader_requests(),
-        [ReaderRequest {
-            gallery: gallery(5),
-            page: 2
-        }]
-    );
+    assert_eq!(model.pump(), [open_reader(&gallery(5), 2)]);
     model.comment_link("https://e-hentai.org/g/9/0123456789/");
     model.comment_link("https://e-hentai.org/s/0123456789/9-3");
     model.comment_link("https://example.org/");

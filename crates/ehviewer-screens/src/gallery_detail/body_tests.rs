@@ -2,7 +2,7 @@ use ehviewer_domain::contracts::{GalleryRating, GalleryVersionSummary};
 use ehviewer_domain::download::DownloadState;
 
 use super::tests::{fetched, loaded, model, pumped};
-use super::{Body, Content, Detail, Dialog, Notice, ReaderRequest};
+use super::{Body, Content, Detail, Dialog, Notice, open_reader};
 use crate::env::Details as _;
 use crate::env::{Download, Failure};
 use crate::navigator::Model as _;
@@ -30,19 +30,13 @@ async fn read_opens_the_reader_where_reading_stopped_once_the_page_loaded() {
     let _answer = host.details.fetches.expect();
     let mut waiting = model(&host).listed(gallery(5));
     waiting.read();
-    assert!(waiting.take_reader_requests().is_empty());
+    assert!(waiting.pump().is_empty());
 
     let mut model = loaded(&host).await;
     *host.details.read.lock().unwrap() = 7;
     assert_eq!(content(&model).read_page, 7);
     model.read();
-    assert_eq!(
-        model.take_reader_requests(),
-        [ReaderRequest {
-            gallery: gallery(5),
-            page: 7
-        }]
-    );
+    assert_eq!(model.pump(), [open_reader(&gallery(5), 7)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -56,7 +50,7 @@ async fn a_downloaded_gallery_reads_before_its_page_loads() {
     let mut model = model(&host).listed(gallery(5));
     assert_eq!(content(&model).download, Some(DownloadState::Finished));
     model.read();
-    assert_eq!(model.take_reader_requests().len(), 1);
+    assert_eq!(model.pump().len(), 1);
 }
 
 #[tokio::test(start_paused = true)]

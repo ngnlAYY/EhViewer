@@ -48,6 +48,12 @@ impl Loaders {
         }
     }
 
+    /// The device the loaders decode for.
+    #[must_use]
+    pub const fn device(&self) -> Device {
+        self.device
+    }
+
     fn startup(&self) -> Startup {
         let stored = self
             .settings

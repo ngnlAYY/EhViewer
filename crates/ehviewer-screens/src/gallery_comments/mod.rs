@@ -16,8 +16,7 @@
 //! - **Loading.** The more button and a pull load every comment.
 //! - **Links.** A link that anchors a listed comment scrolls to it
 //!   ([`take_scroll`](GalleryCommentsModel::take_scroll)); one to a page of
-//!   the gallery asks the host to open the reader
-//!   ([`take_reader_requests`](GalleryCommentsModel::take_reader_requests));
+//!   the gallery opens the reader;
 //!   any other opens the screen of the application for it, else the browser.
 //!
 //! While a request or a dialog waits for an answer, the actions that start
@@ -41,7 +40,6 @@ use ehviewer_domain::screen::gallery_comments::{Action, Effect, Link, update};
 pub use view::{Dialog, Notice, Padding, View, Voter};
 
 use crate::env::{Comments, Details, Failure};
-use crate::gallery_detail::ReaderRequest;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
@@ -108,7 +106,6 @@ pub struct GalleryCommentsModel {
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     scroll: Option<usize>,
-    readers: Vec<ReaderRequest>,
     commands: Vec<Command>,
     changes: Changes,
 }
@@ -141,7 +138,6 @@ impl GalleryCommentsModel {
             dialog: None,
             notice: None,
             scroll: None,
-            readers: Vec::new(),
             commands: Vec::new(),
             changes: context.changes.clone(),
         }
@@ -180,11 +176,6 @@ impl GalleryCommentsModel {
     /// The index of the comment the list scrolls to, once.
     pub fn take_scroll(&mut self) -> Option<usize> {
         self.scroll.take()
-    }
-
-    /// The galleries to open in the reader since the last call.
-    pub fn take_reader_requests(&mut self) -> Vec<ReaderRequest> {
-        std::mem::take(&mut self.readers)
     }
 
     /// The draft's `BBCode` text changed.

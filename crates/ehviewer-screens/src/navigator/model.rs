@@ -75,6 +75,13 @@ pub enum Saved {
     },
     /// The progress screen's state: the link and the saved error.
     Progress(ProgressState),
+    /// The reader: the gallery (none for an archive) and the page it was on.
+    Reader {
+        /// The gallery.
+        gallery_id: Option<i64>,
+        /// The zero-based page.
+        page: usize,
+    },
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

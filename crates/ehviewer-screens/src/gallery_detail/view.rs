@@ -11,6 +11,7 @@ use ehviewer_thumbnail::request::Request;
 use super::previews::{Item, LoadState};
 use super::{GalleryDetailModel, Shown};
 use crate::env::Failure;
+use crate::navigator::{Command, Target};
 
 /// A dialog the screen shows; the answers are the model's inputs.
 #[derive(Clone, Debug, PartialEq)]
@@ -277,13 +278,16 @@ pub struct View {
     pub notice: Option<Notice>,
 }
 
-/// A gallery to open in the reader, at a page.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ReaderRequest {
-    /// The gallery.
-    pub gallery: GalleryItemSummary,
-    /// The page to open, from zero.
-    pub page: i32,
+/// The navigation that opens the reader on `gallery` at `page` (from zero).
+pub(crate) fn open_reader(gallery: &GalleryItemSummary, page: i32) -> Command {
+    Command::Navigate {
+        destination: Target::Reader {
+            gid: gallery.gallery_id,
+            token: gallery.token.clone(),
+            page,
+        },
+        single_top: false,
+    }
 }
 
 impl GalleryDetailModel {

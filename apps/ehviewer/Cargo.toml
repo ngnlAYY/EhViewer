@@ -55,6 +55,7 @@ eframe = { workspace = true, features = ["x11", "wayland"] }
 
 [dev-dependencies]
 tempfile = "3"
+zip = { version = "=8.6.0", default-features = false, features = ["aes-crypto"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 
 [lints]

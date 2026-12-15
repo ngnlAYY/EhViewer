@@ -95,7 +95,7 @@ screen in the navigator's factory.
 | Gallery detail: load and cache, toolbar, tag votes, archive export, read-from offer, body buttons and chips, uploader filter, rating, favorite changes, previews with paging, concurrency and aggressive preload; progress screen | Done |
 | Gallery detail: comments screen (load, show all, votes, post and edit, the preview on the body), the favorite toggle, removing a download, the page of a link, deleting the document of a failed export | Done |
 | Gallery detail: torrent list (magnet link), archive list with funds and the archive request | Done; open: the download manager's download of an archive address no application takes (the browser opens it) and the archive metadata written to the download directory |
-| Reader | Open |
+| Reader: opening a gallery or an archive, the password dialog, page states, slider and viewer sync, tap zones and keys, settings with their window effects, page actions, the reading progress on leaving | Done; open: opening the archive a download holds, saving an accepted archive password, the share copy's address through the file provider, the border-cropping switch reaching a running decoder and the history row on leaving |
 | Downloads | Open |
 | Favorites | Open |
 | History | Open |
@@ -112,7 +112,6 @@ that shows or applies it is not built yet.
 | --- | --- | --- |
 | Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
 | Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
-| Reader orientation and tap inversion | `ehviewer_domain::reader_options` | The reader screen and its settings |
 | Application language | `ehviewer_domain::settings::language` | The settings screen (the locale list and the apply call) |
 | Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The settings screens bind their widgets to it |
 | Archive download name and path | `ehviewer_domain::file_rules::{archive_name, archive_public_path}` | The gallery detail archive action and the platform download manager |

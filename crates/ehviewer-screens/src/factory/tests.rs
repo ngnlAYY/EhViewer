@@ -11,7 +11,7 @@ use crate::gallery_list::GalleryListModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Navigator, Target};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
-use crate::testing::{Call, Host, page, settle};
+use crate::testing::{Call, Host, gallery, page, settle};
 use crate::web_view_sign_in::WebViewSignInModel;
 
 fn config(need_sign_in: bool) -> Config {
@@ -298,4 +298,87 @@ async fn a_linked_page_and_the_comments_have_their_models() {
         navigator.save().entries[2].saved,
         Some(Saved::GalleryComments { commenting: false })
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn reading_a_gallery_opens_the_reader_and_leaving_it_stores_the_progress() {
+    use ehviewer_reader::loader::ReadProgress;
+
+    use crate::gallery_detail::GalleryDetailModel;
+    use crate::navigator::Saved;
+    use crate::reader::ReaderModel;
+    use crate::testing::{detail_page, loader, opened, previews};
+
+    let host = Host::new();
+    host.details
+        .cache
+        .lock()
+        .unwrap()
+        .insert(5, detail_page(5, previews(0, 2), 2));
+    let (pages, probe) = loader(4, Some(5), 0);
+    let answer = host.readers.galleries.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(
+        Target::GalleryDetail {
+            gid: 5,
+            token: "token5".to_owned(),
+            page: 0,
+        },
+        false,
+    );
+    let detail = navigator.view().stack[1].id;
+    navigator
+        .model_mut::<GalleryDetailModel>(detail)
+        .unwrap()
+        .read();
+    navigator.pump();
+    let stack = navigator.view().stack;
+    assert_eq!(stack.len(), 3);
+    assert!(matches!(
+        stack[2].destination,
+        Target::Reader { gid: 5, .. }
+    ));
+    assert!(navigator.model::<ReaderModel>(stack[2].id).is_some());
+
+    assert!(answer.send(opened(pages, gallery(5))).is_ok());
+    settle().await;
+    navigator.pump();
+    navigator
+        .model_mut::<ReaderModel>(stack[2].id)
+        .unwrap()
+        .page_shown(2);
+    assert_eq!(
+        navigator.save().entries[2].saved,
+        Some(Saved::Reader {
+            gallery_id: Some(5),
+            page: 2
+        })
+    );
+
+    navigator.pop();
+    assert!(probe.closed.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(
+        *host.readers.progress.lock().unwrap(),
+        [ReadProgress {
+            gallery_id: 5,
+            page: 2
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_archive_destination_has_the_reader_model() {
+    use crate::reader::ReaderModel;
+
+    let host = Host::new();
+    let _answer = host.readers.archives.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(
+        Target::ReaderArchive {
+            source: "/books/a.cbz".to_owned(),
+        },
+        false,
+    );
+    let id = navigator.view().stack[1].id;
+    assert!(navigator.model::<ReaderModel>(id).is_some());
 }

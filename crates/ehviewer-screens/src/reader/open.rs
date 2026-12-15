@@ -1,0 +1,308 @@
+//! Opening the pages, the archive's password, the settings and the window.
+
+use std::collections::HashSet;
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::reader_navigation;
+use ehviewer_domain::screen::reader::{Action, Effect, update};
+use ehviewer_domain::screen::shell::system_bars::{BarsBehavior, BarsEffect};
+use ehviewer_effects::request::Request;
+use ehviewer_effects::window::{Brightness, Orientation};
+use ehviewer_reader::loader::PageLoader;
+
+use super::{
+    Archive, Choice, Dialog, Flag, Message, Open, PasswordError, ReaderModel, Setting,
+    SettingsPage, Source, State,
+};
+use crate::navigator::Command;
+
+impl ReaderModel {
+    /// Asks the host for the pages.
+    pub(super) fn start(&mut self) {
+        match &self.source {
+            Source::Gallery {
+                gallery_id,
+                token,
+                page,
+            } => {
+                let page = self
+                    .restored
+                    .and_then(|page| i32::try_from(page).ok())
+                    .unwrap_or(*page);
+                let work = self.readers.open_gallery(*gallery_id, token.clone(), page);
+                self.scope.spawn(&self.slots.open, async move {
+                    Message::Gallery(work.await.map(Box::new))
+                });
+            }
+            Source::Archive { source } => {
+                let work = self.readers.open_archive(source.clone());
+                self.scope.spawn(
+                    &self.slots.open,
+                    async move { Message::Archive(work.await) },
+                );
+            }
+        }
+    }
+
+    pub(super) fn deliver(&mut self, message: Message) {
+        match message {
+            Message::Gallery(Ok(opened)) => {
+                self.begin(opened.loader, Some(opened.gallery));
+            }
+            Message::Archive(Ok(Archive::Ready(loader))) | Message::Unlocked(Ok(loader)) => {
+                self.begin(loader, None);
+            }
+            Message::Archive(Ok(Archive::Locked(prompt))) => {
+                self.state = State::Locked {
+                    prompt,
+                    error: None,
+                    busy: false,
+                };
+            }
+            Message::Gallery(Err(failure))
+            | Message::Archive(Err(failure))
+            | Message::Unlocked(Err(failure)) => {
+                self.state = State::Failed(failure.to_string());
+            }
+            Message::Tried(result) => self.tried(&result),
+            Message::Provided(image) => self.provided(image.as_ref()),
+        }
+    }
+
+    /// The pages are open: reads the settings, applies the window's effects
+    /// and shows the first pages.
+    fn begin(&mut self, loader: PageLoader, gallery: Option<GalleryItemSummary>) {
+        if let Some(page) = self.restored {
+            loader.set_start_page(page);
+        }
+        self.settings = self.readers.settings();
+        let start = loader.start_page();
+        let mode = self.mode_of(gallery.as_ref());
+        self.state = State::Reading(Box::new(Open {
+            loader,
+            gallery,
+            mode,
+            slider: start + 1,
+            follows: true,
+            shown: start,
+            bars: false,
+            overlay: false,
+            watched: HashSet::new(),
+        }));
+        self.apply_window();
+        self.apply_bars();
+        let effects = update(Action::Opened {
+            new_user: self.settings.flag(Flag::NavigationOverlayNewUser),
+            on_start: self.settings.flag(Flag::NavigationOverlayOnStart),
+        });
+        for effect in effects {
+            match effect {
+                Effect::ShowOverlay => {
+                    if let Some(open) = self.reading_mut() {
+                        open.overlay = true;
+                    }
+                }
+                Effect::ForgetNewUser => {
+                    self.store(Setting::Flag(Flag::NavigationOverlayNewUser, false));
+                }
+                _ => {}
+            }
+        }
+        self.page_shown(start);
+    }
+
+    fn mode_of(&self, gallery: Option<&GalleryItemSummary>) -> reader_navigation::Mode {
+        let tags: Vec<&str> = gallery
+            .map(|gallery| gallery.tags.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        reader_navigation::mode(self.settings.choice(Choice::ReadingMode), &tags)
+    }
+
+    /// The password dialog's button.
+    pub fn password_entered(&mut self, password: &str) {
+        let State::Locked {
+            prompt,
+            error,
+            busy,
+        } = &mut self.state
+        else {
+            return;
+        };
+        if *busy {
+            return;
+        }
+        let prompt = prompt.clone();
+        for effect in update(Action::PasswordEntered {
+            blank: password.trim().is_empty(),
+        }) {
+            match effect {
+                Effect::RejectEmpty => *error = Some(PasswordError::Empty),
+                Effect::TryPassword => {
+                    *busy = true;
+                    *error = None;
+                    let work = prompt.try_password(password.to_owned());
+                    self.scope.spawn(
+                        &self.slots.password,
+                        async move { Message::Tried(work.await) },
+                    );
+                }
+                _ => {}
+            }
+        }
+        self.changes.bump();
+    }
+
+    fn tried(&mut self, result: &Result<bool, crate::env::Failure>) {
+        let State::Locked {
+            prompt,
+            error,
+            busy,
+        } = &mut self.state
+        else {
+            return;
+        };
+        *busy = false;
+        let accepted = match result {
+            Ok(accepted) => *accepted,
+            Err(failure) => {
+                *error = Some(PasswordError::Failed(failure.to_string()));
+                return;
+            }
+        };
+        for effect in update(Action::PasswordTried { accepted }) {
+            if effect == Effect::RejectWrong {
+                *error = Some(PasswordError::Wrong);
+            }
+        }
+        if accepted {
+            *busy = true;
+            let work = prompt.open();
+            self.scope.spawn(&self.slots.password, async move {
+                Message::Unlocked(work.await)
+            });
+        }
+    }
+
+    /// The password dialog was dismissed: leaves the screen.
+    pub fn password_dismissed(&mut self) {
+        for effect in update(Action::PasswordDismissed) {
+            if effect == Effect::Leave {
+                self.commands.push(Command::Pop);
+            }
+        }
+    }
+
+    /// Stores `setting` and applies what it changes: the window's effects,
+    /// the reading mode and the navigation overlay.
+    pub fn set(&mut self, setting: Setting) {
+        let setting = setting.clamped();
+        self.store(setting);
+        match setting {
+            Setting::Choice(Choice::Orientation | Choice::BrightnessValue, _)
+            | Setting::Flag(Flag::KeepScreenOn | Flag::CustomBrightness, _) => {
+                self.apply_window();
+            }
+            Setting::Flag(Flag::Fullscreen, _) => self.apply_bars(),
+            Setting::Flag(Flag::CropBorders, _) => self.restart(),
+            Setting::Choice(Choice::PagerNav | Choice::WebtoonNav, _) => {
+                if let Some(open) = self.reading_mut() {
+                    open.overlay = true;
+                }
+            }
+            Setting::Choice(Choice::ReadingMode, _) => {
+                let gallery = self.reading_ref().and_then(|open| open.gallery.clone());
+                let mode = self.mode_of(gallery.as_ref());
+                if let Some(open) = self.reading_mut() {
+                    open.mode = mode;
+                }
+            }
+            _ => {}
+        }
+        self.changes.bump();
+    }
+
+    fn store(&mut self, setting: Setting) {
+        self.readers.store(setting);
+        self.settings.apply(setting);
+    }
+
+    /// Decodes every page again.
+    fn restart(&mut self) {
+        let Some(open) = self.reading_ref() else {
+            return;
+        };
+        open.loader.restart();
+        let shown = open.shown;
+        self.page_shown(shown);
+    }
+
+    /// The settings sheet opens on its first page.
+    pub fn open_settings(&mut self) {
+        if self.reading_ref().is_some() {
+            self.dialog = Some(Dialog::Settings {
+                page: SettingsPage::Mode,
+            });
+            self.changes.bump();
+        }
+    }
+
+    /// The settings sheet shows `page`; the color filter's page hides the bars
+    /// so the pages can be seen through the filter.
+    pub fn settings_page(&mut self, page: SettingsPage) {
+        if matches!(self.dialog, Some(Dialog::Settings { .. })) {
+            self.dialog = Some(Dialog::Settings { page });
+            self.set_bars(page != SettingsPage::ColorFilter);
+        }
+    }
+
+    /// The sheet or dialog was dismissed.
+    pub fn dismiss_dialog(&mut self) {
+        self.dialog = None;
+        self.changes.bump();
+    }
+
+    /// Applies the orientation, the screen kept on and the brightness.
+    pub(super) fn apply_window(&self) {
+        let settings = &self.settings;
+        self.perform(Request::HoldOrientation(Orientation::from_preference(
+            settings.choice(Choice::Orientation),
+        )));
+        self.perform(Request::KeepScreenOn(settings.flag(Flag::KeepScreenOn)));
+        self.perform(Request::SetBrightness(
+            if settings.flag(Flag::CustomBrightness) {
+                Brightness::from_setting(settings.choice(Choice::BrightnessValue))
+            } else {
+                Brightness::System
+            },
+        ));
+    }
+
+    /// Shows the system bars while the app bars show or the reader is not
+    /// fullscreen, and hides them otherwise.
+    pub(super) fn apply_bars(&self) {
+        let show = self.reading_ref().is_some_and(|open| open.bars)
+            || !self.settings.flag(Flag::Fullscreen);
+        self.perform(Request::Bars(BarsEffect::SetBehavior(
+            BarsBehavior::TransientBySwipe,
+        )));
+        let (status, navigation) = if show {
+            (BarsEffect::ShowStatusBar, BarsEffect::ShowNavigationBar)
+        } else {
+            (BarsEffect::HideStatusBar, BarsEffect::HideNavigationBar)
+        };
+        self.perform(Request::Bars(status));
+        self.perform(Request::Bars(navigation));
+    }
+
+    /// Gives the orientation, the screen, the brightness and the bars back.
+    pub(super) fn release_window(&self) {
+        self.perform(Request::ReleaseOrientation);
+        self.perform(Request::KeepScreenOn(false));
+        self.perform(Request::SetBrightness(Brightness::System));
+        self.perform(Request::Bars(BarsEffect::ShowStatusBar));
+        self.perform(Request::Bars(BarsEffect::ShowNavigationBar));
+        self.perform(Request::Bars(BarsEffect::SetBehavior(
+            BarsBehavior::Default,
+        )));
+    }
+}

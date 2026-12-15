@@ -27,6 +27,8 @@
 //!   search by a picked image.
 //! - `progress`: [`ProgressModel`](progress::ProgressModel), the screen that
 //!   resolves a link to a gallery's page.
+//! - `reader`: [`ReaderModel`](reader::ReaderModel), a gallery's or an archive's
+//!   pages, slider, taps, settings and page actions.
 //! - `sign_in`: [`SignInModel`](sign_in::SignInModel), the password form and
 //!   guest mode.
 //! - `web_view_sign_in`: [`WebViewSignInModel`](web_view_sign_in::WebViewSignInModel),
@@ -40,6 +42,7 @@ pub mod gallery_list;
 pub mod image_search;
 pub mod navigator;
 pub mod progress;
+pub mod reader;
 pub mod router;
 pub mod scope;
 pub mod sign_in;

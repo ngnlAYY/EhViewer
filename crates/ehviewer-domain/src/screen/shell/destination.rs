@@ -91,6 +91,16 @@ pub enum Destination<L> {
         /// The zero-based page index.
         page_index: i32,
     },
+    /// The reader on a gallery, from its identifier and token.
+    Reader {
+        /// The gallery identifier.
+        gid: i64,
+        /// The gallery token.
+        token: String,
+        /// The page to open, counted from zero; `-1` continues where the
+        /// reader stopped.
+        page: i32,
+    },
     /// The reader on an archive, by file path or content URI text.
     ReaderArchive {
         /// The path or URI text.
@@ -121,7 +131,7 @@ impl<L> Destination<L> {
             Self::GalleryDetail { .. } => Screen::GalleryDetail,
             Self::GalleryComments { .. } => Screen::GalleryComments,
             Self::Progress { .. } => Screen::Progress,
-            Self::ReaderArchive { .. } => Screen::Reader,
+            Self::Reader { .. } | Self::ReaderArchive { .. } => Screen::Reader,
             Self::ImageSearch => Screen::ImageSearch,
         }
     }

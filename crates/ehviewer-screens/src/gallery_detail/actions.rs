@@ -6,8 +6,8 @@ use ehviewer_domain::screen::shell::destination::{Links as _, url_destination};
 use ehviewer_effects::request::Request as Platform;
 use ehviewer_net::gallery::site_links::SiteLinks;
 
-use super::view::{CommentsFooter, CommentsPreview, Dialog, Notice};
-use super::{GalleryDetailModel, Message, ReaderRequest, Shown};
+use super::view::{CommentsFooter, CommentsPreview, Dialog, Notice, open_reader};
+use super::{GalleryDetailModel, Message, Shown};
 use crate::env::Failure;
 use crate::navigator::{Command, Target};
 
@@ -207,10 +207,8 @@ impl GalleryDetailModel {
         } else if let (Shown::Detail(page), Some(link)) = (&self.shown, SiteLinks.page(url, true))
             && link.gid == self.gallery_id
         {
-            self.readers.push(ReaderRequest {
-                gallery: page.detail.gallery_info.clone(),
-                page: link.page_index,
-            });
+            self.commands
+                .push(open_reader(&page.detail.gallery_info, link.page_index));
         } else if let Some(destination) = url_destination(&SiteLinks, url) {
             self.commands.push(Command::Navigate {
                 destination,

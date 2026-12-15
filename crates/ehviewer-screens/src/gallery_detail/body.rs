@@ -123,7 +123,7 @@ impl GalleryDetailModel {
             Effect::OpenReader => {
                 if let Some(gallery) = self.summary().cloned() {
                     let page = self.details.read_page(self.gallery_id);
-                    self.readers.push(super::ReaderRequest { gallery, page });
+                    self.commands.push(super::view::open_reader(&gallery, page));
                 }
             }
             Effect::StartDownload => {

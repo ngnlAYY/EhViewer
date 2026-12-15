@@ -11,6 +11,17 @@ async fn a_gallery_that_was_not_read_stops_at_the_first_page() {
 }
 
 #[tokio::test]
+async fn the_page_the_reader_stopped_at_is_stored_and_replaced() {
+    let harness = Harness::start().await;
+    let gid = listed()[0].gallery_id;
+    harness.data.record_history(&listed()[0]).unwrap();
+    harness.data.put_read_page(gid, 7).unwrap();
+    assert_eq!(harness.data.read_page(gid).unwrap(), 7);
+    harness.data.put_read_page(gid, 3).unwrap();
+    assert_eq!(harness.data.read_page(gid).unwrap(), 3);
+}
+
+#[tokio::test]
 async fn a_visit_stores_the_gallery_and_a_history_row_at_the_current_time() {
     let harness = Harness::start().await;
     let gallery = &listed()[0];

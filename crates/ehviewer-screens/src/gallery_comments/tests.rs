@@ -6,7 +6,7 @@ use ehviewer_effects::request::Request as Platform;
 
 use super::{Dialog, GalleryCommentsModel, Notice, Padding, Voter};
 use crate::env::{Details as _, Failure};
-use crate::gallery_detail::ReaderRequest;
+use crate::gallery_detail::open_reader;
 use crate::navigator::{Command, Context, EntryId, Model, Saved, Target};
 use crate::testing::{Host, comment, detail_page, gallery, previews, settle};
 use crate::view::Changes;
@@ -407,14 +407,7 @@ async fn a_link_scrolls_to_a_comment_opens_the_reader_the_app_or_the_browser() {
     assert!(model.pump().is_empty());
 
     model.link_tapped("https://e-hentai.org/s/0123456789/5-3");
-    assert_eq!(
-        model.take_reader_requests(),
-        [ReaderRequest {
-            gallery: gallery(5),
-            page: 2
-        }]
-    );
-    assert!(model.take_reader_requests().is_empty());
+    assert_eq!(model.pump(), [open_reader(&gallery(5), 2)]);
 
     model.link_tapped("https://e-hentai.org/s/0123456789/9-3");
     model.link_tapped("https://example.org/x");
@@ -443,7 +436,13 @@ async fn a_screen_without_its_page_shows_nothing_and_fails_what_it_cannot_do() {
     model.more();
     assert!(!model.view().loading_more);
     model.link_tapped("https://e-hentai.org/s/0123456789/5-3");
-    assert!(model.take_reader_requests().is_empty());
+    assert!(!model.pump().iter().any(|command| matches!(
+        command,
+        Command::Navigate {
+            destination: Target::Reader { .. },
+            ..
+        }
+    )));
     model.action_picked(CommentAction::Copy);
 }
 

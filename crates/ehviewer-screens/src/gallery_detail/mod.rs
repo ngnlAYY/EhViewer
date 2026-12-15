@@ -20,9 +20,8 @@
 //!   browser, the document picker) goes out as a `Command` and its answer comes
 //!   back by tag.
 //! - **Body.** Read and download, the category and uploader chips, the uploader
-//!   filter, the information sheet and the rating. A reader is not a
-//!   destination of the back stack: [`take_reader_requests`](GalleryDetailModel::take_reader_requests)
-//!   hands the host what to open.
+//!   filter, the information sheet and the rating. Read navigates to the
+//!   reader destination.
 //! - **Favorites.** The favorite changes of the host update the shown gallery;
 //!   the favorite button changes the status where the default slot says or
 //!   asks.
@@ -56,9 +55,10 @@ use ehviewer_effects::request::Uri;
 use ehviewer_thumbnail::request::Request;
 
 pub use previews::{Item, LoadState};
+pub(crate) use view::open_reader;
 pub use view::{
     ArchiveLabel, ArchiveRow, Body, CommentsFooter, CommentsPreview, Content, CostLabel, Detail,
-    Dialog, Favorite, Loaded, Notice, Rating, ReaderRequest, Transferring, View,
+    Dialog, Favorite, Loaded, Notice, Rating, Transferring, View,
 };
 
 use crate::env::{Details, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists, Torrents};
@@ -149,7 +149,6 @@ pub struct GalleryDetailModel {
     /// Whether the favorite dialog offers removing, while the note loads.
     favoring: Option<bool>,
     next_tag: Tag,
-    readers: Vec<ReaderRequest>,
     commands: Vec<Command>,
     transfer: Transfer,
     changes: Changes,
@@ -194,7 +193,6 @@ impl GalleryDetailModel {
             picking: None,
             favoring: None,
             next_tag: 0,
-            readers: Vec::new(),
             commands: Vec::new(),
             transfer: Transfer::new(context.env.transfers()),
             changes: context.changes.clone(),
@@ -254,11 +252,6 @@ impl GalleryDetailModel {
             self.load_previews(load, key);
         }
         self.changes.bump();
-    }
-
-    /// The galleries to open in the reader since the last call.
-    pub fn take_reader_requests(&mut self) -> Vec<ReaderRequest> {
-        std::mem::take(&mut self.readers)
     }
 
     /// The share button.

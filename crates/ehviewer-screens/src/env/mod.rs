@@ -4,6 +4,7 @@ mod account;
 mod comments;
 mod details;
 mod lists;
+mod readers;
 mod search;
 mod transfers;
 
@@ -19,6 +20,7 @@ pub use details::{
 };
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
+pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
 pub use transfers::{Torrents, Transfers};
 
@@ -71,6 +73,9 @@ pub trait Env: Send + Sync {
 
     /// The torrent and archive lists of a gallery.
     fn transfers(&self) -> Arc<dyn Transfers>;
+
+    /// The reader's page loaders, settings and progress.
+    fn readers(&self) -> Arc<dyn Readers>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -108,6 +113,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn transfers(&self) -> Arc<dyn Transfers> {
         (**self).transfers()
+    }
+
+    fn readers(&self) -> Arc<dyn Readers> {
+        (**self).readers()
     }
 }
 

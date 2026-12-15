@@ -23,6 +23,8 @@ async fn a_shared_host_is_a_host() {
     assert!(again.details().signed_in());
     assert!(again.comments().filter_commenter("someone").is_ok());
     assert!(!again.transfers().prefers_japanese_title());
+    assert_eq!(again.readers().now(), 1_000);
+    let _ = again.searches();
 }
 
 #[test]

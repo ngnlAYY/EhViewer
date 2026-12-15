@@ -59,6 +59,10 @@ impl Env for Fake {
     fn transfers(&self) -> Arc<dyn crate::env::Transfers> {
         Arc::new(crate::testing::ScriptedTransfers::default())
     }
+
+    fn readers(&self) -> Arc<dyn crate::env::Readers> {
+        Arc::new(crate::testing::ScriptedReaders::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

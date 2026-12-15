@@ -30,7 +30,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-ui](../crates/ehviewer-ui/README.md) | Diagnostic page, `ImeProbe` port, sign-in artwork renderer | net |
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments and progress screens, independent of any UI toolkit | domain, net, effects, signin, thumbnail |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress and reader screens, independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -81,7 +81,7 @@ ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehview
 ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
 ehviewer-effects --> ehviewer-domain
-ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-signin, ehviewer-thumbnail, ehviewer-domain
+ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-reader, ehviewer-signin, ehviewer-thumbnail, ehviewer-domain
 ```
 
 - Logic crates depend on no UI toolkit or platform API.
@@ -142,6 +142,14 @@ The search bar's history is a `SearchHistory` of `ehviewer-data` over
 are kept in `files/datastore/Remembered.preferences_pb`, and the quick searches
 are `Data`'s; the screens reach them through the `Searches` port. A picked
 image is read through `Effects::open_for_read`.
+
+The reader screen reaches the page loaders, the stored reader settings, the
+copy of a page for a share and the reading progress through the `Readers` port
+of `ehviewer-screens`, which `Services` implements over `Data`, `Loaders`, the
+settings file and the effects. A gallery opens through the spider from its
+cached detail page at the stored page; an archive opens from a path or a
+content address. A reader that closes stores its page through
+`Data::put_read_page` on a background task.
 
 The gallery detail screen reaches the detail page and its cache, the history,
 the preview pages, tag votes and ratings, the download list, the archive export

@@ -1089,3 +1089,32 @@ One entry per commit, newest last.
   installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
   these device checks: the install beside the release app, the shortcuts and
   the download service actions.
+- N3 screen models slice 5: `ehviewer-screens` gains `ReaderModel` over
+  `ehviewer_reader::loader::PageLoader` (opening a gallery or an archive, the
+  archive password dialog, every page's state and decoded image with watchers
+  that wake the renderer, the preload window through `request`, the start and
+  current page, the slider and viewer sync, tap zones, keys and the double tap
+  of `reader_navigation`, the settings sheet and every reader setting with its
+  orientation, screen, brightness and system-bar effects, the color overlay and
+  dimming as view data, the page sheet and the retry, share, copy, save and
+  save-to actions of `page_actions` through `Effects`, and closing the loader
+  and storing the reading progress when the entry leaves the stack) over the
+  new `Readers` port of `Env`, with `Destination::Reader` in the shell and the
+  factory. The detail and comments models navigate to the reader and
+  `take_reader_requests` is gone. `apps/ehviewer` implements `Readers` over
+  `Loaders`, the settings file and `Data::put_read_page`, which stores the
+  progress of a closed reader on a background task (the gap that no caller
+  stored `PageLoader::close`'s result). Open: the archive a download holds is
+  not opened as a gallery archive (the download directory gives no file
+  handle), a password an archive accepted is not saved, the share's temporary
+  copy is a `file:` address that the Android adapter must map to its file
+  provider, the border-cropping switch restarts the pages but the decoder keeps
+  the option it was built with, and no history row is written when the reader
+  leaves. Run twice in the main tree: every gate and lane of the README
+  "Checks", 2667 tests; coverage 483/483 sources at 95% or more; arm64 APK
+  built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device
+  runs, with these device checks: opening a gallery and an archive on the
+  device, the password dialog, the slider, taps and keys on the pager and the
+  webtoon, the orientation, brightness and system bars, the color filter,
+  share, copy, save and save to a document, and the stored reading progress
+  after leaving.

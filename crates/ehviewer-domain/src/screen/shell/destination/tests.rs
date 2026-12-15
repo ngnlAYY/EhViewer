@@ -75,6 +75,15 @@ fn destinations_report_their_screens() {
         Screen::Progress
     );
     assert_eq!(
+        Destination::<()>::Reader {
+            gid: 1,
+            token: "t".to_owned(),
+            page: -1,
+        }
+        .screen(),
+        Screen::Reader
+    );
+    assert_eq!(
         Destination::<()>::ReaderArchive {
             source: String::new()
         }

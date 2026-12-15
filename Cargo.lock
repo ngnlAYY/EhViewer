@@ -1301,6 +1301,7 @@ dependencies = [
  "tokio",
  "url",
  "winit",
+ "zip",
 ]
 
 [[package]]
@@ -1509,9 +1510,11 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-effects",
  "ehviewer-net",
+ "ehviewer-reader",
  "ehviewer-signin",
  "ehviewer-thumbnail",
  "log",
+ "tempfile",
  "tokio",
 ]
 

@@ -59,6 +59,15 @@ input and TalkBack. No tolerance or feature waiver is approved.
   destinations. Its tests port the paging cases of `ListPagingTest` and
   `ListPullTest` (page size 25, prefetch 20, numbered and linked loads, the pull
   at the start and elsewhere) at commit `11c2e80c3`.
+- `crates/ehviewer-screens/src/reader` is the model of the reader. Its tests
+  follow `ReaderScreen.kt`, `ReaderScreenState.kt`, `SliderPagerDoubleSync.kt`,
+  `KeyEventHandler.kt`, `PageActionsState.kt`, `Utils.kt` and the settings
+  pages at commit `11c2e80c3`: the first pages and the navigation overlay, the
+  archive password dialog, the slider and pager sync, the volume keys, the
+  window effects of the orientation and the brightness, the color overlay
+  modes and every page action with its messages. A gallery archive that a
+  download holds is not opened (the download directory gives no file handle),
+  and a password an archive accepted is not saved.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 

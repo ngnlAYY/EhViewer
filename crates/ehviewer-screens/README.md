@@ -5,8 +5,8 @@ The screen models: the stateful layer between the screen decisions of
 view data is semantic (rows, states, typed dialogs, text keys), never colors or
 sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-net` (the site's URL
 grammars), `ehviewer-effects` (the platform port and its events),
-`ehviewer-signin` (the sign-in rules), `ehviewer-thumbnail` (thumbnail
-requests) and `tokio`.
+`ehviewer-reader` (the page loaders), `ehviewer-signin` (the sign-in rules),
+`ehviewer-thumbnail` (thumbnail requests) and `tokio`.
 
 The list query of every gallery-list destination is
 `ehviewer_net::gallery::list_url_parser::GalleryListUrlState`, because it is the
@@ -34,7 +34,11 @@ link, a keyword search and a saved list all name a list the same way.
   (`Comments`: every comment, posting and editing, a comment vote and the
   commenter filter) and the torrent and archive port (`Transfers`: a gallery's
   torrents with the tracker key, its archive options with the funds, the
-  archive request and the Japanese-title setting). `apps/ehviewer` implements
+  archive request and the Japanese-title setting) and the reader port
+  (`Readers`: the loader of a gallery or of an archive, which may ask for a
+  password through `Locked`, the stored reader settings, the platform's
+  storage rules, the copy of a page for a share and the storing of the reading
+  progress). `apps/ehviewer` implements
   them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
@@ -73,7 +77,7 @@ link, a keyword search and a saved list all name a list the same way.
     performs what the input asked for.
 - `factory`: `Screens` builds the model of each destination that has one
   (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
-  `GalleryDetailModel`, `ProgressModel`)
+  `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`)
   and a `Blank` for the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
@@ -143,10 +147,8 @@ link, a keyword search and a saved list all name a list the same way.
     and exports the finished download as an archive: the document picker opens
     through `Effects` and answers by tag, the archive is written to the picked
     document, and a failed export removes it.
-  - The body follows `gallery_detail_body`: read opens the reader at the
-    stored page (a reader is not a destination of the back stack, so
-    `take_reader_requests` hands the host what to open), download starts the
-    download, the category, uploader and tag chips open a gallery list, the
+  - The body follows `gallery_detail_body`: read navigates to the reader
+    destination at the stored page, download starts the download, the category, uploader and tag chips open a gallery list, the
     uploader filter is confirmed first, the information sheet and the rating
     dialog are typed `Dialog`s, and a rating updates the shown and cached page.
   - A link to a page (`at_page`; the `GalleryDetail` destination and the progress
@@ -197,8 +199,8 @@ link, a keyword search and a saved list all name a list the same way.
   details (`ehviewer_domain::gallery_actions`); a vote reloads every comment and
   says what it did. The more button and a pull load every comment. An author
   lists their uploads, a link that anchors a listed comment scrolls to it
-  (`take_scroll`), one to a page of the gallery asks for the reader
-  (`take_reader_requests`), and any other opens the screen of the application
+  (`take_scroll`), one to a page of the gallery navigates to the
+  reader, and any other opens the screen of the application
   for it or the browser. The comments shown are written back to the cached
   page. `Saved::GalleryComments` keeps whether the composer is open.
 - `progress`: `ProgressModel` serves the destination of a link to a gallery's
@@ -206,6 +208,46 @@ link, a keyword search and a saved list all name a list the same way.
   gallery's detail destination, or shows the failure's text (a tap asks again)
   or `Problem::InvalidLink` for a link without gallery, token or page.
   `Saved::Progress` keeps the domain state, whose error survives a restart.
+- `reader`: `ReaderModel` serves the reader destinations of a gallery
+  (`Destination::Reader`: gallery, token and page, `-1` for where the reader
+  stopped) and of an archive (`Destination::ReaderArchive`).
+  - Opening goes through `Readers`. A locked archive shows
+    `Dialog::Password`; an empty, a wrong and an unreadable password say why
+    (`PasswordError`), and dismissing the dialog pops the screen
+    (`ehviewer_domain::screen::reader`). The first pages show the navigation
+    overlay for a new user or when the setting says so, and forget the new
+    user.
+  - `View` holds the body (opening, failure, locked, or `Reading` with every
+    page's `PageStatus` and decoded image, the title, the mode, the slider
+    value and direction, the bars, the overlay and its tap zones, the page
+    number, the seekbar, the dimming of the custom brightness and the color
+    overlay with its blend), the dialog, the message being shown and the
+    settings. The page watchers wake the renderer when a requested page moves.
+  - The viewer reports the page it shows (`page_shown`), which requests it and
+    its preload window and, while the slider follows, moves the slider, records
+    the page the loader continues from and hides the bars. A drag
+    (`slider_to`) asks the viewer for the page (`take_moves`) and the slider
+    ignores the viewer until `touch_released`. `tap`, `key` and `double_tap`
+    follow `ehviewer_domain::reader_navigation`: the layout and the inversion
+    come from the settings of the viewer kind, a step turns the page or, in
+    a continuous mode, scrolls, a pan comes first when the page has room, and
+    a tap in no zone toggles the bars. The volume keys need their setting and
+    hidden bars.
+  - `set` stores a `Setting` and applies its effect through `Effects`: the
+    orientation, the screen kept on, the brightness, the system bars (shown
+    with the app bars or when the reader is not fullscreen), the reading mode,
+    the overlay when the layout changes and a restart of the pages when the
+    border cropping changes. The settings sheet has the pages of
+    `SettingsPage`; the color filter's page hides the bars.
+  - A long tap opens `Dialog::Page`; `retry`, `share`, `copy`, `save` and
+    `save_to` run `ehviewer_domain::screen::page_actions` through the effects
+    (`insert_image`, `open_for_write`, `publish_image`, the storage permission
+    and the document picker answered by tag) and queue their messages as
+    `Notice`s.
+  - Leaving the stack closes the loader, hands its `ReadProgress` to
+    `Readers::save_progress` and gives the orientation, the screen, the
+    brightness and the bars back. `Saved::Reader` keeps the gallery and the
+    page.
 
 ## Tests
 
@@ -232,4 +274,7 @@ preview windows with
 their concurrency limit, aggressive preloading and failures, and the progress
 screen's token request, failure, retry and saved error, and the comments
 screen: the composer, posting and editing, the comment actions, blocking, votes,
-loading, links and the saved composer.
+loading, links and the saved composer, and the reader screen: opening and its failure, the
+password dialog, the page states, the slider and viewer sync, taps, keys and
+the double tap, the settings' effects and overlays, the settings sheet, every
+page action, leaving, the saved page and the factory's reader destinations.

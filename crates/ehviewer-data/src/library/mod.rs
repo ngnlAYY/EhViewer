@@ -4,7 +4,7 @@
 //! has no size limit. A local favorite row keeps the time it was added.
 
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_storage::library::{self, Gallery};
+use ehviewer_storage::library::{self, Gallery, Progress};
 
 use crate::data::Data;
 use crate::error::Error;
@@ -55,6 +55,21 @@ impl Data {
     /// The error of the database read.
     pub fn read_page(&self, gallery_id: i64) -> Result<i32, Error> {
         Ok(library::progress_page(&self.database(), gallery_id)?)
+    }
+
+    /// Stores the page the reader stopped at in the gallery.
+    ///
+    /// # Errors
+    /// The error of the database write.
+    pub fn put_read_page(&self, gallery_id: i64, page: i32) -> Result<(), Error> {
+        library::put_read_progress(
+            &mut self.database(),
+            &Progress {
+                gid: gallery_id,
+                page,
+            },
+        )?;
+        Ok(())
     }
 
     /// Whether the gallery is a local favorite.

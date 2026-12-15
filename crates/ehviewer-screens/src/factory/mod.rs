@@ -6,6 +6,7 @@ use crate::gallery_list::GalleryListModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Blank, Context, Factory, Model, Saved, Target};
 use crate::progress::ProgressModel;
+use crate::reader::ReaderModel;
 use crate::sign_in::SignInModel;
 use crate::web_view_sign_in::WebViewSignInModel;
 
@@ -49,6 +50,9 @@ impl Factory for Screens {
                 *page_index,
                 saved,
             )),
+            Target::Reader { .. } | Target::ReaderArchive { .. } => {
+                Box::new(ReaderModel::new(&context, destination, saved))
+            }
             _ => Box::new(Blank),
         }
     }
