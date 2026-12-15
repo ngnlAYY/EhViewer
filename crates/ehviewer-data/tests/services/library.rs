@@ -204,3 +204,59 @@ async fn a_random_local_favorite_is_one_of_them() {
     let chosen = harness.data.random_local_favorite().unwrap().unwrap();
     assert_eq!(chosen.gallery_id, galleries[0].gallery_id);
 }
+
+#[tokio::test]
+async fn the_history_pages_newest_first_and_a_keyword_selects_by_title() {
+    let harness = Harness::start().await;
+    let galleries = listed();
+    harness.data.record_history(&galleries[0]).unwrap();
+    harness.clock.set(NOW_MILLIS + 1_000);
+    harness.data.record_history(&galleries[1]).unwrap();
+
+    let first = harness.data.history_first(None, 1).unwrap();
+    assert_eq!(first.total, 2);
+    assert_eq!(first.galleries.len(), 1);
+    assert_eq!(first.galleries[0].gallery_id, galleries[1].gallery_id);
+    assert_eq!(first.galleries[0].title, galleries[1].title);
+    let key = first.next.expect("a second page");
+    let second = harness
+        .data
+        .history_after(None, key, 1, first.total)
+        .unwrap();
+    assert_eq!(second.galleries[0].gallery_id, galleries[0].gallery_id);
+    assert_eq!(second.next, None);
+
+    let word = galleries[0]
+        .title
+        .split_whitespace()
+        .max_by_key(|word| word.len())
+        .unwrap();
+    let found = harness.data.history_first(Some(word), 20).unwrap();
+    assert!(
+        found
+            .galleries
+            .iter()
+            .any(|gallery| gallery.gallery_id == galleries[0].gallery_id)
+    );
+    let none = harness.data.history_first(Some("zzzqqqxxx"), 20).unwrap();
+    assert_eq!((none.total, none.galleries.len()), (0, 0));
+    assert!(harness.data.history_first(Some("\""), 20).is_err());
+}
+
+#[tokio::test]
+async fn a_gallery_leaves_the_history_and_the_history_clears() {
+    let harness = Harness::start().await;
+    let galleries = listed();
+    for gallery in &galleries {
+        harness.data.record_history(gallery).unwrap();
+    }
+    harness
+        .data
+        .delete_history(galleries[0].gallery_id)
+        .unwrap();
+    let rest = harness.data.history_first(None, 20).unwrap();
+    assert_eq!(rest.total, 1);
+    assert_eq!(rest.galleries[0].gallery_id, galleries[1].gallery_id);
+    harness.data.clear_history().unwrap();
+    assert_eq!(harness.data.history_first(None, 20).unwrap().total, 0);
+}

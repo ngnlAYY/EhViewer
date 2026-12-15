@@ -6,6 +6,7 @@ mod comments;
 mod details;
 mod downloads;
 mod favorites;
+mod histories;
 mod lists;
 mod readers;
 mod searches;
@@ -17,8 +18,8 @@ use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
 use ehviewer_screens::env::{
-    Account, Comments, Details, Downloads, Env, Favorites, Lists, Readers, Searches, Transfers,
-    WebPages,
+    Account, Comments, Details, Downloads, Env, Favorites, Histories, Lists, Readers, Searches,
+    Transfers, WebPages,
 };
 use ehviewer_screens::factory::Screens;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
@@ -107,6 +108,13 @@ impl Env for Services {
         Arc::new(favorites::Shelf {
             data: Arc::clone(&self.data),
             session: Arc::clone(&self.session),
+            settings: self.settings.clone(),
+        })
+    }
+
+    fn histories(&self) -> Arc<dyn Histories> {
+        Arc::new(histories::Visits {
+            data: Arc::clone(&self.data),
             settings: self.settings.clone(),
         })
     }

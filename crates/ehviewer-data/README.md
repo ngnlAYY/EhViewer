@@ -35,6 +35,10 @@ plain async and sync Rust with typed results and no UI. Depends on
   with `is_local_favorite`; `local_favorites` pages them newest first, narrowed by a
   full-text keyword, with `local_favorite_count` and `random_local_favorite`;
   `read_page` is the page the reader stopped at and `put_read_page` stores it.
+  `history_first` and `history_after` page the history, newest visit first, or
+  the galleries whose title matches a keyword (`HistoryPage`: the galleries, the
+  count and the key of the next page); `delete_history` removes one gallery
+  from the history and `clear_history` all of them.
 - `favorites`: `modify_favorite` plans one local or cloud transition
   (`ehviewer_domain::library`), runs its single effect, updates the gallery and
   publishes a `FavoriteStatus`. `publish_favorite` updates the cached detail,

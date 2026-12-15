@@ -10,6 +10,7 @@ use crate::downloads::DownloadsModel;
 use crate::env::Failure;
 use crate::favorites::FavoritesModel;
 use crate::gallery_list::GalleryListModel;
+use crate::history::HistoryModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Navigator, Target};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
@@ -422,5 +423,25 @@ async fn the_favourites_destination_has_the_favorites_model() {
     assert!(matches!(
         saved.entries[1].saved,
         Some(crate::navigator::Saved::Favorites(_))
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_history_destination_has_the_history_model() {
+    let host = Host::new();
+    host.lists.pages.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(Target::History, false);
+    let id = navigator.view().stack[1].id;
+    navigator
+        .model_mut::<HistoryModel>(id)
+        .unwrap()
+        .search_submitted("cats");
+    settle().await;
+    navigator.pump();
+    let saved = navigator.save();
+    assert!(matches!(
+        saved.entries[1].saved,
+        Some(crate::navigator::Saved::History(_))
     ));
 }

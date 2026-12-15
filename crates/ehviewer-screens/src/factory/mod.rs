@@ -5,6 +5,7 @@ use crate::favorites::FavoritesModel;
 use crate::gallery_comments::GalleryCommentsModel;
 use crate::gallery_detail::GalleryDetailModel;
 use crate::gallery_list::GalleryListModel;
+use crate::history::HistoryModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Blank, Context, Factory, Model, Saved, Target};
 use crate::progress::ProgressModel;
@@ -57,6 +58,7 @@ impl Factory for Screens {
             }
             Target::Downloads => Box::new(DownloadsModel::new(&context, saved)),
             Target::Favourites => Box::new(FavoritesModel::new(&context, saved)),
+            Target::History => Box::new(HistoryModel::new(&context, saved)),
             _ => Box::new(Blank),
         }
     }

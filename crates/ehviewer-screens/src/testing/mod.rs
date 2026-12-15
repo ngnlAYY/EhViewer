@@ -19,6 +19,7 @@ mod comments;
 mod details;
 mod downloads;
 mod favorites;
+mod history;
 mod readers;
 mod searches;
 mod transfers;
@@ -27,13 +28,15 @@ pub(crate) use comments::{ScriptedComments, comment};
 pub(crate) use details::{ScriptedDetails, detail_page, previews};
 pub(crate) use downloads::{Call as DownloadCall, ScriptedDownloads, item as download_item};
 pub(crate) use favorites::{Call as FavoriteCall, ScriptedFavorites, cloud_page};
+pub(crate) use history::{Call as HistoryCall, ScriptedHistories};
 pub(crate) use readers::{PASSWORD, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 
 use crate::env::{
-    Account, Comments, Cookies, Details, Downloads, Env, Failure, Favorites, Handoff, Lists,
-    LoadError, Readers, SearchOptions, Searches, Sink, Surface, Transfers, WebPage, WebPages, Work,
+    Account, Comments, Cookies, Details, Downloads, Env, Failure, Favorites, Handoff, Histories,
+    Lists, LoadError, Readers, SearchOptions, Searches, Sink, Surface, Transfers, WebPage,
+    WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -358,6 +361,7 @@ pub(crate) struct Host {
     pub readers: Arc<ScriptedReaders>,
     pub downloads: Arc<ScriptedDownloads>,
     pub favorites: Arc<ScriptedFavorites>,
+    pub history: Arc<ScriptedHistories>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -388,6 +392,7 @@ impl Host {
             readers: Arc::default(),
             downloads: Arc::default(),
             favorites: Arc::default(),
+            history: Arc::default(),
             sink,
             page,
         })
@@ -444,6 +449,10 @@ impl Env for Host {
 
     fn favorites(&self) -> Arc<dyn Favorites> {
         self.favorites.clone()
+    }
+
+    fn histories(&self) -> Arc<dyn Histories> {
+        self.history.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

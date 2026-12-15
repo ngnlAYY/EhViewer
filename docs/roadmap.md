@@ -98,7 +98,7 @@ screen in the navigator's factory.
 | Reader: opening a gallery or an archive, the password dialog, page states, slider and viewer sync, tap zones and keys, settings with their window effects, page actions, the reading progress on leaving | Done; open: opening the archive a download holds, saving an accepted archive password, the share copy's address through the file provider, the border-cropping switch reaching a running decoder and the history row on leaving |
 | Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the download settings screen, the renderer's label drag, the default group's localized name and the artist groups refreshing when a download's artists are written |
 | Favorites: category sheet, local and cloud paging, search, action buttons, selection, download, delete and move batches with their dialogs, saved query | Done |
-| History | Open |
+| History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done; open: the long-press gallery action sheet |
 | Settings | Open |
 | Settings rest | Open |
 | Application root | Open |

@@ -192,10 +192,11 @@ no product or business rule lives here.
   spider registry and the thumbnail loader; a failed export's document goes
   through `Effects::delete_document`) and the `Downloads` of the downloads
   screen (over the download manager and its library, the settings file, and
-  `Services::initialized` for the prepared list) and the `Favorites` of the
+  `Services::initialized` for the prepared list), the `Favorites` of the
   favorites screen (over `Data`: the local pages and their search, the cloud
   pages, the stored categories and `run_favorite_batch`, and the settings file
-  for the category the screen opens with). `start_navigator` takes the platform's events (once per process) and
+  for the category the screen opens with) and the `Histories` of the history
+  screen (over `Data` and the settings file). `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

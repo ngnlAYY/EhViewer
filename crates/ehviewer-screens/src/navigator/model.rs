@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
+use ehviewer_domain::screen::history::State as HistoryState;
 use ehviewer_domain::screen::progress::State as ProgressState;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port;
@@ -90,6 +91,8 @@ pub enum Saved {
     /// The favorites screen's category, keyword, cursors and search text; the
     /// list is read again.
     Favorites(FavoritesSaved),
+    /// The history screen's applied keyword; the list is read again.
+    History(HistoryState),
 }
 
 /// A screen's model. The navigator calls it on the thread that drives the

@@ -29,6 +29,8 @@
 //!   lists of galleries.
 //! - `image_search`: [`ImageSearchModel`](image_search::ImageSearchModel), the
 //!   search by a picked image.
+//! - `history`: [`HistoryModel`](history::HistoryModel), the visited galleries,
+//!   their search and their deletion.
 //! - `progress`: [`ProgressModel`](progress::ProgressModel), the screen that
 //!   resolves a link to a gallery's page.
 //! - `reader`: [`ReaderModel`](reader::ReaderModel), a gallery's or an archive's
@@ -45,6 +47,7 @@ pub mod favorites;
 pub mod gallery_comments;
 pub mod gallery_detail;
 pub mod gallery_list;
+pub mod history;
 pub mod image_search;
 pub mod navigator;
 pub mod progress;

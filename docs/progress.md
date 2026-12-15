@@ -1185,4 +1185,26 @@ One entry per commit, newest last.
   `local_favorite_count` and `random_local_favorite` over the storage paging.
   Run twice in the main tree: every gate and lane of the README "Checks", 2806
   tests; coverage 500/500 sources at 95% or more; arm64 APK built, not
-  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.
+  installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs, with
+  these device checks: the favorites screen's category sheet and counts on a
+  signed-in account, paging a cloud category and the local favorites, the go-to
+  date and last page, deleting and moving favorites between the device and the
+  cloud categories, and downloading a selection.
+- N3 screen models slice 8, history: `ehviewer-screens` gains `HistoryModel`
+  (the paged list with its first page of 60, pages of 20 and prefetch distance
+  of 20, the loading, failed, empty and rows body, rows with the favorite
+  category name, the cover request and the page count and reading progress the
+  settings show, favorite changes of the host, the search bar as a local search
+  over `search_bar`, the keyword search, the clear confirmation, swipe to
+  delete, a tap that opens the detail destination and the saved keyword over
+  `ehviewer_domain::screen::history`) over the new `Histories` port of `Env`,
+  which `apps/ehviewer` implements over `Data` and the settings file;
+  `ehviewer-data` gains `history_first`, `history_after`, `delete_history` and
+  `clear_history` over `ehviewer_storage::paging` and the library writes, and
+  the factory builds the model for `Destination::History`. Open: the long-press
+  gallery action sheet. Run twice in the main tree: every gate and lane of the
+  README "Checks", 2834 tests; coverage 506/506 sources at 95% or more; arm64
+  APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs, with these device checks: the history screen's list, its paging
+  while scrolling, the search bar and its suggestions, the clear confirmation,
+  swiping a row away, and a tap on a row.

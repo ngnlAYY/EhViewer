@@ -5,6 +5,7 @@ mod comments;
 mod details;
 mod downloads;
 mod favorites;
+mod history;
 mod lists;
 mod readers;
 mod search;
@@ -26,6 +27,7 @@ pub use downloads::{
 };
 pub use ehviewer_signin::web_page::{Cookies, Event, Settings, Surface};
 pub use favorites::{CloudQuery, Favorites, LOCAL_PAGE_SIZE, LocalPage};
+pub use history::{Histories, Options as HistoryOptions, Page as HistoryPage};
 pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
 pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
@@ -89,6 +91,9 @@ pub trait Env: Send + Sync {
 
     /// The favorites lists, their categories and the batch actions.
     fn favorites(&self) -> Arc<dyn Favorites>;
+
+    /// The paged history and its deletions.
+    fn histories(&self) -> Arc<dyn Histories>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -138,6 +143,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn favorites(&self) -> Arc<dyn Favorites> {
         (**self).favorites()
+    }
+
+    fn histories(&self) -> Arc<dyn Histories> {
+        (**self).histories()
     }
 }
 

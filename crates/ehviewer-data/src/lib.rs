@@ -41,3 +41,4 @@ pub mod settings;
 
 pub use data::Data;
 pub use error::Error;
+pub use library::HistoryPage;

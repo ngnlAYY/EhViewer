@@ -1,0 +1,374 @@
+use std::sync::Arc;
+
+use ehviewer_domain::screen::history::{EmptyHint, State};
+use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_thumbnail::request::Request;
+
+use super::{Body, Dialog, HistoryModel, INITIAL_LOAD, Notice, PAGE_SIZE, Pages, View};
+use crate::env::{Failure, FavoriteChange};
+use crate::navigator::{Command, Context, EntryId, Model, Saved};
+use crate::testing::{HistoryCall as Call, Host, gallery, settle};
+use crate::view::Changes;
+
+pub(super) fn context(host: &Arc<Host>) -> Context {
+    Context {
+        id: EntryId::new(1),
+        env: host.clone(),
+        changes: Changes::new(),
+    }
+}
+
+/// A host whose history holds the galleries `gids`, newest first.
+pub(super) fn host(gids: impl IntoIterator<Item = i64>) -> Arc<Host> {
+    let host = Host::new();
+    *host.history.galleries.lock().unwrap() = gids.into_iter().map(gallery).collect();
+    host
+}
+
+pub(super) fn model(host: &Arc<Host>) -> HistoryModel {
+    HistoryModel::new(&context(host), None)
+}
+
+pub(super) async fn pumped(model: &mut HistoryModel) -> Vec<Command> {
+    settle().await;
+    model.pump()
+}
+
+pub(super) fn ids(view: &View) -> Vec<i64> {
+    view.rows.iter().map(|row| row.gallery.gallery_id).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_first_page_shows_the_rows_newest_first() {
+    let host = host(1..=3);
+    let mut model = model(&host);
+    assert_eq!(model.view().body, Body::Loading);
+    assert!(model.view().drawer_swipe);
+    pumped(&mut model).await;
+
+    let view = model.view();
+    assert_eq!(view.body, Body::Rows);
+    assert_eq!(ids(&view), [1, 2, 3]);
+    assert_eq!(view.keyword, None);
+    assert!(!view.loading_more);
+    assert!(view.animate_items);
+    assert_eq!(
+        view.rows[0].thumbnail,
+        Request::gallery("key1", false, None)
+    );
+    assert_eq!(
+        view.rows[0].pages,
+        Some(Pages {
+            total: 10,
+            read: None
+        })
+    );
+    assert_eq!(host.history.calls(), [Call::First(None, INITIAL_LOAD)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_history_says_there_is_none() {
+    let host = host([]);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    assert_eq!(model.view().body, Body::Empty(EmptyHint::NoHistory));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_shows_its_text_and_a_retry_reads_again() {
+    let host = host(1..=2);
+    *host.history.failure.lock().unwrap() = Some(Failure::new("disk"));
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    assert_eq!(model.view().body, Body::Failed(Failure::new("disk")));
+    assert!(model.view().rows.is_empty());
+
+    model.retry();
+    assert_eq!(model.view().body, Body::Loading);
+    pumped(&mut model).await;
+    assert_eq!(ids(&model.view()), [1, 2]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn rows_near_the_end_read_the_next_page_one_at_a_time() {
+    let host = host(1..=100);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    assert_eq!(model.view().rows.len(), 60);
+
+    model.row_shown(10);
+    assert!(!model.view().loading_more);
+    model.row_shown(40);
+    assert!(model.view().loading_more);
+    model.row_shown(41);
+    pumped(&mut model).await;
+    let view = model.view();
+    assert!(!view.loading_more);
+    assert_eq!(view.rows.len(), 80);
+    assert_eq!(view.rows[79].gallery.gallery_id, 80);
+    assert_eq!(
+        host.history.calls(),
+        [
+            Call::First(None, INITIAL_LOAD),
+            Call::After(None, 60, PAGE_SIZE, 100)
+        ]
+    );
+
+    model.row_shown(79);
+    pumped(&mut model).await;
+    assert_eq!(model.view().rows.len(), 100);
+    model.row_shown(99);
+    assert_eq!(host.history.calls().len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_next_page_is_a_notice_and_the_rows_stay() {
+    let host = host(1..=100);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    *host.history.failure.lock().unwrap() = Some(Failure::new("busy"));
+    model.row_shown(59);
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(view.rows.len(), 60);
+    assert!(!view.loading_more);
+    assert_eq!(view.notice, Some(Notice::Failed(Failure::new("busy"))));
+    model.dismiss_notice();
+    assert_eq!(model.view().notice, None);
+
+    model.row_shown(59);
+    pumped(&mut model).await;
+    assert_eq!(model.view().rows.len(), 80);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_shows_the_settings_and_the_favorite_category() {
+    let host = host(1..=3);
+    {
+        let mut galleries = host.history.galleries.lock().unwrap();
+        galleries[0].favorite_slot = 3;
+        galleries[1].page_count = 0;
+        galleries[2].favorite_slot = -1;
+    }
+    host.history.options.lock().unwrap().show_progress = true;
+    *host.details.read.lock().unwrap() = 4;
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    let rows = model.view().rows;
+    assert_eq!(
+        rows[0].gallery.favorite_name.as_deref(),
+        Some("Favorites 3")
+    );
+    assert_eq!(
+        rows[0].pages,
+        Some(Pages {
+            total: 10,
+            read: Some(5)
+        })
+    );
+    assert_eq!(rows[1].pages, None);
+    assert_eq!(rows[2].gallery.favorite_name, None);
+
+    *host.details.read.lock().unwrap() = 0;
+    host.history.options.lock().unwrap().show_pages = false;
+    host.history.options.lock().unwrap().animate_items = false;
+    model.retry();
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(view.rows[0].pages, None);
+    assert!(!view.animate_items);
+    host.history.options.lock().unwrap().show_pages = true;
+    model.retry();
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().rows[0].pages,
+        Some(Pages {
+            total: 10,
+            read: None
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn favorite_changes_of_the_host_update_the_rows() {
+    let host = host(1..=2);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    let change = FavoriteChange {
+        gallery_id: 2,
+        slot: 4,
+        name: Some("Books".to_owned()),
+        note: Some("note".to_owned()),
+    };
+    host.details.publish(&change);
+    pumped(&mut model).await;
+    let rows = model.view().rows;
+    assert_eq!(rows[0].gallery.favorite_slot, -2);
+    assert_eq!(rows[1].gallery.favorite_slot, 4);
+    assert_eq!(rows[1].gallery.favorite_name.as_deref(), Some("Books"));
+    assert_eq!(rows[1].gallery.favorite_note.as_deref(), Some("note"));
+    host.details.publish(&FavoriteChange {
+        slot: -2,
+        name: None,
+        note: None,
+        ..change
+    });
+    pumped(&mut model).await;
+    assert_eq!(model.view().rows[1].gallery.favorite_name, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_search_reads_the_matches_and_an_empty_one_the_whole_history() {
+    let host = host([1, 2, 12, 22]);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+
+    model.search_submitted("gallery 2");
+    // The rows stay until the matches arrive.
+    assert_eq!(ids(&model.view()), [1, 2, 12, 22]);
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(view.keyword.as_deref(), Some("gallery 2"));
+    assert_eq!(ids(&view), [2, 22]);
+
+    model.search_submitted("nothing");
+    pumped(&mut model).await;
+    assert_eq!(model.view().body, Body::Empty(EmptyHint::NoMatch));
+
+    model.search_submitted("");
+    pumped(&mut model).await;
+    assert_eq!(model.view().keyword, None);
+    assert_eq!(model.view().rows.len(), 4);
+    assert_eq!(
+        host.history.calls()[1..],
+        [
+            Call::First(Some("gallery 2".to_owned()), INITIAL_LOAD),
+            Call::First(Some("nothing".to_owned()), INITIAL_LOAD),
+            Call::First(None, INITIAL_LOAD)
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_latest_search_shows() {
+    let host = host([1, 2, 3]);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    model.search_submitted("gallery 1");
+    model.search_submitted("gallery 3");
+    pumped(&mut model).await;
+    assert_eq!(ids(&model.view()), [3]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_swiped_row_leaves_the_history_and_the_list_is_read_again() {
+    let host = host(1..=3);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+
+    model.dismissed(2);
+    assert_eq!(ids(&model.view()), [1, 2, 3]);
+    pumped(&mut model).await;
+    pumped(&mut model).await;
+    assert_eq!(ids(&model.view()), [1, 3]);
+    assert_eq!(
+        host.history.calls()[1..],
+        [Call::Delete(2), Call::First(None, INITIAL_LOAD)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_deletion_is_a_notice_and_the_list_stays() {
+    let host = host(1..=3);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    *host.history.failure.lock().unwrap() = Some(Failure::new("locked"));
+    model.dismissed(2);
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(ids(&view), [1, 2, 3]);
+    assert_eq!(view.notice, Some(Notice::Failed(Failure::new("locked"))));
+    assert_eq!(host.history.calls().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn clearing_asks_first_and_then_empties_the_list() {
+    let host = host(1..=3);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+
+    model.clear_tapped();
+    assert_eq!(model.view().dialog, Some(Dialog::ConfirmClear));
+    model.answer_clear(false);
+    assert_eq!(model.view().dialog, None);
+    settle().await;
+    assert_eq!(host.history.calls().len(), 1);
+
+    model.clear_tapped();
+    model.dismiss();
+    assert_eq!(model.view().dialog, None);
+    model.answer_clear(true);
+    settle().await;
+    assert_eq!(host.history.calls().len(), 1);
+
+    model.clear_tapped();
+    model.answer_clear(true);
+    pumped(&mut model).await;
+    pumped(&mut model).await;
+    assert_eq!(model.view().body, Body::Empty(EmptyHint::NoHistory));
+    assert_eq!(
+        host.history.calls()[1..],
+        [Call::Clear, Call::First(None, INITIAL_LOAD)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tap_opens_the_detail_of_the_gallery() {
+    let host = host(1..=2);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    model.open(2);
+    model.open(9);
+    assert_eq!(
+        model.pump(),
+        [Command::Navigate {
+            destination: Destination::GalleryDetail {
+                gid: 2,
+                token: "token2".to_owned(),
+                page: 0
+            },
+            single_top: false
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_keyword_is_saved_and_read_again_after_a_restart() {
+    let host = host([1, 2, 12]);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    model.search_submitted("gallery 1");
+    pumped(&mut model).await;
+    let saved = model.saved();
+    assert!(matches!(saved, Saved::History(_)));
+
+    let mut restored = HistoryModel::new(&context(&host), Some(&saved));
+    pumped(&mut restored).await;
+    assert_eq!(restored.view().keyword.as_deref(), Some("gallery 1"));
+    assert_eq!(ids(&restored.view()), [1, 12]);
+    assert_eq!(
+        host.history.calls().last(),
+        Some(&Call::First(Some("gallery 1".to_owned()), INITIAL_LOAD))
+    );
+
+    let other = HistoryModel::new(&context(&host), Some(&Saved::Blank));
+    assert_eq!(other.saved(), Saved::History(State::new()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_platform_answers_are_not_used() {
+    let host = host([]);
+    let mut model = model(&host);
+    model.answered(1, crate::navigator::Answer::Done);
+    assert!(model.pump().is_empty());
+}

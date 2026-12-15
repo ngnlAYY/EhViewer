@@ -44,7 +44,9 @@ link, a keyword search and a saved list all name a list the same way.
   commands and the manager's events) and the favorites port (`Favorites`: the
   stored category, the cloud categories' names and counts, the pages of the
   local and the cloud favorites, the random local favorite and the batch
-  actions). `apps/ehviewer` implements them for its `Services`.
+  actions) and the history port (`Histories`: the paged history, optionally by
+  title keyword, its two deletions and the settings the screen reads).
+  `apps/ehviewer` implements them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -83,7 +85,7 @@ link, a keyword search and a saved list all name a list the same way.
 - `factory`: `Screens` builds the model of each destination that has one
   (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
   `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`,
-  `DownloadsModel`, `FavoritesModel`)
+  `DownloadsModel`, `FavoritesModel`, `HistoryModel`)
   and a `Blank` for the others.
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
@@ -323,6 +325,28 @@ link, a keyword search and a saved list all name a list the same way.
     labels and artists. The search field filters by keyword and suggests the
     labels that `label:` names.
 
+- `history`: `HistoryModel` serves the history destination over the
+  `Histories` port. What a search, the clear button, the clearing and a swipe
+  do is decided by `ehviewer_domain::screen::history`.
+  - The list: the first page holds 60 galleries and each later page 20;
+    `row_shown` reads the next page when a row within 20 of the end is shown,
+    one read at a time, and a refresh supersedes it. The body is loading,
+    failed (a retry reads again), empty (`EmptyHint`: no history, or no match
+    for the keyword) or the rows. A `Row` holds the gallery with the name of
+    its favorite category, its cover request and, when the settings show them,
+    its page count and how far it was read. The host's favorite changes update
+    the rows. A tap opens the gallery's detail destination.
+  - The search bar follows `ehviewer_domain::screen::search_bar` as a local
+    search: recorded searches that start with the text, then the tags of the
+    last word; a tap completes the text, the delete button of a recorded
+    search asks first, a submitted search is recorded unless it is empty,
+    collapses the bar and applies as the keyword, and the list is read again
+    after every search. The drawer swipe is off while the bar is expanded.
+  - A swiped row leaves the history and the list is read again; the clear
+    button asks first (`Dialog::ConfirmClear`); a failed read of a later page
+    or a failed deletion is a `Notice`. `Saved::History` keeps the applied
+    keyword.
+
 ## Tests
 
 The tests run on a paused tokio clock with a recording platform, scripted
@@ -352,7 +376,7 @@ loading, links and the saved composer, the reader screen: opening and its
 failure, the password dialog, the page states, the slider and viewer sync,
 taps, keys and the double tap, the settings' effects and overlays, the
 settings sheet, every page action, leaving, the saved page and the factory's
-reader destinations, and the downloads screen: the cards and their statuses,
+reader destinations, and the history screen: the pages and their prefetch, the body states, the rows' page counts, progress and favorite names, favorite changes, searching and its stale answers, the search bar, swiping, clearing, failures and the saved keyword, and the downloads screen: the cards and their statuses,
 the restoring list, events, selection, the queue commands, the removal and
 move dialogs, sorting and filtering, the groups and labels, the default label,
 the search suggestions and the saved filter, and the favorites screen: the

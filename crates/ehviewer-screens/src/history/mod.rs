@@ -1,0 +1,337 @@
+//! The history screen's model.
+//!
+//! [`HistoryModel`] shows the galleries the user visited, newest first, over
+//! [`Histories`]: the whole history, or the galleries whose title matches the
+//! applied keyword. What a search, the clear button, the clearing and a swipe
+//! do is decided by `ehviewer_domain::screen::history`; the model keeps the
+//! rows and runs its effects.
+//!
+//! - **List.** The first page holds [`INITIAL_LOAD`] galleries and each
+//!   later page [`PAGE_SIZE`]; `row_shown` reads the next page when a row
+//!   within [`PREFETCH_DISTANCE`] of the end is shown. One read is in flight at
+//!   a time and a refresh supersedes it. A row holds the gallery with the name
+//!   of its favorite category, its cover request and, when the settings show
+//!   them, its page count and how far it was read. Favorite changes of the
+//!   host update the rows.
+//! - **Search.** The bar follows `ehviewer_domain::screen::search_bar` as a
+//!   local search: the recorded searches that start with the text, then the
+//!   tags of the last word. A submitted search is recorded unless it is
+//!   empty, collapses the bar and applies as the keyword; the list is read
+//!   again after every search.
+//! - **Deleting.** A swiped row leaves the history and the list is read again;
+//!   the clear button asks first (`Dialog::ConfirmClear`). A failed
+//!   deletion is a `Notice`.
+//! - **Rows.** A tap opens the gallery's detail destination.
+//!
+//! The model keeps the applied keyword across a restart; the list is read
+//! again.
+
+mod actions;
+mod bar;
+mod view;
+
+use std::sync::Arc;
+
+use ehviewer_domain::screen::history::{Effect, State};
+use ehviewer_domain::screen::search_bar::LoadedTag;
+use ehviewer_thumbnail::request::Request;
+
+pub use view::{Body, Dialog, EmptyHint, Notice, Pages, Row, View};
+
+use crate::env::{
+    Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage, Lists,
+    Searches,
+};
+use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
+use crate::scope::{Scope, Slot};
+use crate::view::Changes;
+use bar::Bar;
+
+/// How many galleries the first page of a list holds.
+pub const INITIAL_LOAD: i32 = 60;
+
+/// How many galleries each later page holds.
+pub const PAGE_SIZE: i32 = 20;
+
+/// How near the end a shown row makes the next page load.
+pub const PREFETCH_DISTANCE: usize = 20;
+
+enum Message {
+    Page {
+        append: bool,
+        result: Result<HistoryPage, Failure>,
+    },
+    Written(Result<(), Failure>),
+    Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
+    Suggestions {
+        text: String,
+        history: Vec<String>,
+        tags: Vec<LoadedTag>,
+    },
+    Recorded,
+}
+
+#[derive(Default)]
+struct Slots {
+    list: Slot,
+    favorites: Slot,
+    suggestions: Slot,
+    records: Slot,
+}
+
+/// The model of the history screen.
+pub struct HistoryModel {
+    histories: Arc<dyn Histories>,
+    details: Arc<dyn Details>,
+    lists: Arc<dyn Lists>,
+    searches: Arc<dyn Searches>,
+    scope: Scope<Message>,
+    slots: Slots,
+    changes: Changes,
+    commands: Vec<Command>,
+    state: State,
+    rows: Vec<Row>,
+    total: i32,
+    next: Option<i32>,
+    refreshing: bool,
+    appending: bool,
+    failure: Option<Failure>,
+    bar: Bar,
+    search_text: String,
+    dialog: Option<Dialog>,
+    notice: Option<Notice>,
+}
+
+impl HistoryModel {
+    /// The screen, with the keyword `saved` kept.
+    #[must_use]
+    pub fn new(context: &Context, saved: Option<&Saved>) -> Self {
+        let details = context.env.details();
+        let mut model = Self {
+            histories: context.env.histories(),
+            lists: context.env.lists(),
+            searches: context.env.searches(),
+            scope: Scope::new(context.env.handle()),
+            slots: Slots::default(),
+            changes: context.changes.clone(),
+            commands: Vec::new(),
+            state: match saved {
+                Some(Saved::History(state)) => state.clone(),
+                _ => State::new(),
+            },
+            rows: Vec::new(),
+            total: 0,
+            next: None,
+            refreshing: false,
+            appending: false,
+            failure: None,
+            bar: Bar::new(),
+            search_text: String::new(),
+            dialog: None,
+            notice: None,
+            details,
+        };
+        let feed = model.details.favorites();
+        model
+            .scope
+            .spawn(&model.slots.favorites, actions::feed_next(feed));
+        model.refresh(INITIAL_LOAD);
+        model
+    }
+
+    /// What the screen shows.
+    #[must_use]
+    pub fn view(&self) -> View {
+        let domain = self.state.view();
+        let body = if let Some(failure) = &self.failure {
+            Body::Failed(failure.clone())
+        } else if !self.rows.is_empty() {
+            Body::Rows
+        } else if self.refreshing {
+            Body::Loading
+        } else {
+            Body::Empty(domain.empty_hint)
+        };
+        View {
+            body,
+            rows: self.rows.clone(),
+            keyword: domain.search,
+            loading_more: self.appending,
+            search_bar: self.bar_view(),
+            drawer_swipe: !self.bar.expanded,
+            animate_items: self.histories.options().animate_items,
+            dialog: self.dialog.clone(),
+            notice: self.notice.clone(),
+        }
+    }
+
+    /// Closes the dialog.
+    pub fn dismiss(&mut self) {
+        self.dialog = None;
+        self.changes.bump();
+    }
+
+    /// Forgets the message shown.
+    pub fn dismiss_notice(&mut self) {
+        self.notice = None;
+        self.changes.bump();
+    }
+
+    /// Reads `size` galleries from the start of the list.
+    fn refresh(&mut self, size: i32) {
+        self.refreshing = true;
+        self.appending = false;
+        self.failure = None;
+        let histories = Arc::clone(&self.histories);
+        let keyword = self.state.view().search;
+        self.scope.spawn(&self.slots.list, async move {
+            Message::Page {
+                append: false,
+                result: histories.first(keyword, size).await,
+            }
+        });
+    }
+
+    /// The row of `gallery` as the settings show it.
+    fn row(
+        &self,
+        mut gallery: ehviewer_domain::contracts::GalleryItemSummary,
+        options: HistoryOptions,
+        categories: &[String],
+        ex_hentai: bool,
+    ) -> Row {
+        gallery.favorite_name = usize::try_from(gallery.favorite_slot)
+            .ok()
+            .and_then(|slot| categories.get(slot))
+            .cloned();
+        let pages = (options.show_pages && gallery.page_count != 0).then(|| Pages {
+            total: gallery.page_count,
+            read: if options.show_progress {
+                Some(self.details.read_page(gallery.gallery_id))
+                    .filter(|page| *page > 0)
+                    .map(|page| page + 1)
+            } else {
+                None
+            },
+        });
+        Row {
+            thumbnail: Request::gallery(&gallery.thumbnail_key, ex_hentai, None),
+            gallery,
+            pages,
+        }
+    }
+
+    fn deliver(&mut self, message: Message) {
+        match message {
+            Message::Page { append, result } => self.page(append, result),
+            Message::Written(Ok(())) => {
+                let shown = i32::try_from(self.rows.len()).unwrap_or(i32::MAX);
+                self.refresh(INITIAL_LOAD.max(shown));
+            }
+            Message::Written(Err(failure)) => self.notice = Some(Notice::Failed(failure)),
+            Message::Favorite(feed, change) => self.favorite(feed, change),
+            Message::Suggestions {
+                text,
+                history,
+                tags,
+            } => self.suggestions_loaded(text, history, tags),
+            Message::Recorded => {}
+        }
+    }
+
+    fn page(&mut self, append: bool, result: Result<HistoryPage, Failure>) {
+        match result {
+            Ok(page) => {
+                let options = self.histories.options();
+                let categories = self.details.favorite_categories();
+                let ex_hentai = self.lists.ex_hentai();
+                let rows: Vec<Row> = page
+                    .galleries
+                    .into_iter()
+                    .map(|gallery| self.row(gallery, options, &categories, ex_hentai))
+                    .collect();
+                if append {
+                    self.rows.extend(rows);
+                } else {
+                    self.rows = rows;
+                }
+                self.total = page.total;
+                self.next = page.next;
+                self.refreshing = false;
+                self.appending = false;
+            }
+            Err(failure) if append => {
+                self.appending = false;
+                self.notice = Some(Notice::Failed(failure));
+            }
+            Err(failure) => {
+                self.rows.clear();
+                self.total = 0;
+                self.next = None;
+                self.refreshing = false;
+                self.failure = Some(failure);
+            }
+        }
+    }
+
+    fn favorite(&mut self, feed: Box<dyn FavoriteFeed>, change: Option<FavoriteChange>) {
+        let Some(change) = change else { return };
+        for row in &mut self.rows {
+            if row.gallery.gallery_id == change.gallery_id {
+                row.gallery.favorite_slot = change.slot;
+                row.gallery.favorite_name.clone_from(&change.name);
+                row.gallery.favorite_note.clone_from(&change.note);
+            }
+        }
+        self.scope
+            .spawn(&self.slots.favorites, actions::feed_next(feed));
+    }
+}
+
+impl Model for HistoryModel {
+    fn saved(&self) -> Saved {
+        Saved::History(self.state.clone())
+    }
+
+    fn pump(&mut self) -> Vec<Command> {
+        while let Some(message) = self.scope.try_next() {
+            self.deliver(message);
+            self.changes.bump();
+        }
+        std::mem::take(&mut self.commands)
+    }
+
+    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+}
+
+impl HistoryModel {
+    /// Runs the effects the domain asked for; `target` is the gallery a swipe
+    /// named.
+    fn run(&mut self, effects: Vec<Effect>, target: Option<i64>) {
+        for effect in effects {
+            match effect {
+                Effect::RefreshList => self.refresh(INITIAL_LOAD),
+                Effect::ConfirmClear => self.dialog = Some(Dialog::ConfirmClear),
+                Effect::ClearHistory => {
+                    let histories = Arc::clone(&self.histories);
+                    self.scope.spawn(&Slot::default(), async move {
+                        Message::Written(histories.clear().await)
+                    });
+                }
+                Effect::DeleteGallery => {
+                    if let Some(gallery_id) = target {
+                        let histories = Arc::clone(&self.histories);
+                        self.scope.spawn(&Slot::default(), async move {
+                            Message::Written(histories.delete(gallery_id).await)
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod bar_tests;
+#[cfg(test)]
+mod tests;

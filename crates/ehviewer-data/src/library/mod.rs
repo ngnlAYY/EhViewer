@@ -3,6 +3,8 @@
 //! The history keeps one row per gallery at the time of its latest visit and
 //! has no size limit. A local favorite row keeps the time it was added.
 
+mod history;
+
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_storage::library::{self, Gallery, Progress};
 
@@ -11,6 +13,7 @@ use crate::error::Error;
 
 mod local;
 
+pub use history::HistoryPage;
 pub use local::LocalFavoritesPage;
 
 /// The favorite slot of a gallery that is not a favorite.
