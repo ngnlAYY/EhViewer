@@ -19,7 +19,7 @@ use crate::services::{Desktop, Services};
 
 /// What the listener was told.
 #[derive(Debug, Eq, PartialEq)]
-enum Notice {
+pub(super) enum Notice {
     Changed,
     Entry(u64),
 }
@@ -36,7 +36,7 @@ impl ShellListener for Notices {
     }
 }
 
-const FACTS: Facts = Facts {
+pub(super) const FACTS: Facts = Facts {
     has_network: true,
     sdk: 34,
     benchmark: false,
@@ -46,7 +46,7 @@ fn tags(tags: &[&str]) -> Vec<String> {
     tags.iter().map(|tag| (*tag).to_owned()).collect()
 }
 
-fn started(
+pub(super) fn started(
     locales: &[&str],
     launch: impl FnOnce() -> Result<Started, String> + Send + 'static,
 ) -> (Arc<Shell>, Receiver<Notice>) {
@@ -86,7 +86,7 @@ fn signed_in(services: &Services) {
 }
 
 /// Waits for notices until `done` accepts the snapshot.
-fn until(
+pub(super) fn until(
     shell: &Shell,
     notices: &Receiver<Notice>,
     done: impl Fn(&ShellSnapshot) -> bool,
@@ -100,11 +100,11 @@ fn until(
     }
 }
 
-fn ready(snapshot: &ShellSnapshot) -> bool {
+pub(super) fn ready(snapshot: &ShellSnapshot) -> bool {
     snapshot.phase == Phase::Ready && !snapshot.stack.is_empty()
 }
 
-fn destinations(snapshot: &ShellSnapshot) -> Vec<Destination> {
+pub(super) fn destinations(snapshot: &ShellSnapshot) -> Vec<Destination> {
     snapshot
         .stack
         .iter()

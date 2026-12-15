@@ -108,13 +108,46 @@ materialkolor's `dynamicColorScheme` and Material 3's baseline schemes.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 
+### Compose sign-in screens
+
+`SignInScreen` and `WebViewSignInScreen` (`shared/.../ui/login`) render the
+snapshots of the handles of `apps/ehviewer::ffi` (flags, texts and dialog are
+Rust's; the field text goes to Rust as typed). `SignInOriginalBaselineTest`
+compares the Rust application's baselines in `android/src/test/screenshots/signin`
+and `webviewsignin` with the original's `signin/*` and `webviewsignin/*` at the
+original's configurations (Android 16, xhdpi, compact 411x891 dp and expanded
+960x600 dp, light dynamic scheme), pixel by pixel over the logo, field, notice
+and button bands of the compact window and over the whole expanded window. The
+focus is cleared before each capture, as the original's capture does. The
+states are set the way Rust sets them: the flags come from the snapshot, the
+text is typed through the field.
+
+| Original baseline | Result |
+| --- | --- |
+| `signin/compact_initial`, `compact_username_error`, `compact_password_error`, `compact_sticky_errors`, `compact_password_hidden`, `compact_password_hidden_again`, `compact_password_visible` | Pixel-identical |
+| `signin/expanded_initial`, `expanded_sticky_errors`, `expanded_password_visible` | Pixel-identical |
+| `webviewsignin/compact_attempt_begun`, `expanded_attempt_begun` | Pixel-identical; Robolectric draws no page, so both show the window the page fills |
+
+The baselines the original lacks (the spinner and the failure dialog) are the
+Rust application's own (`compact_busy`, `compact_failure_dialog`); the dialog
+follows the original's `awaitConfirmationOrCancel` (title, text, one text
+button). The sw600dp dimensions (24 dp keyline, 480 dp fields) follow the
+window's smaller side, and the expanded layout the window's width of 840 dp
+(the original's window size class), both read from the Compose window; the
+original reads the qualifier of the configuration. The password field's
+keyboard action is set to Done, which the library's default resolves to for a
+single line field. Not compared: the real WebView page (the platform draws it
+outside Compose), autofill, the IME, TalkBack and the reveal timing; see the
+input gates below.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:
 
-- The password field's mask differs from the original's 1500 ms reveal of the
-  last typed character, its blur, selection, paste and secure clipboard
-  behaviour. Never log real input.
+- The password field is the library control the original uses
+  (`OutlinedSecureTextField`, last typed character revealed); its reveal
+  timing, blur, selection, paste and secure clipboard behaviour are the
+  library's and are unchecked on a device. Never log real input.
 - Username and password autofill needs the platform's autofill structure and
   TalkBack's focus order.
 - Mixed-direction caret behaviour and the system font fallback are open.

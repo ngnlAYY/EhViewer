@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use ehviewer_i18n::{Catalog, Locale};
 use ehviewer_screens::navigator::{EntryId, Model};
 
 use super::inner::Inner;
@@ -29,6 +30,12 @@ impl Access {
     #[must_use]
     pub const fn entry(&self) -> EntryId {
         self.entry
+    }
+
+    /// The catalog of the shell's locale, for the texts a snapshot carries.
+    #[must_use]
+    pub fn catalog(&self) -> Catalog {
+        Catalog::new(Locale::resolve(&self.inner.state().locales))
     }
 
     /// Reads the model of the entry as an `M`.

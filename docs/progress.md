@@ -1531,3 +1531,34 @@ One entry per commit, newest last.
   checks: dynamic color, the wallpaper-seed scheme on Android 8.1 to 11 and the
   black dark theme on a device, the fast scroller's drag, the components under
   font scaling, RTL and TalkBack, and the screenshot comparison on a device.
+- C3 sign-in screens: the handles of the two sign-in screens in
+  `apps/ehviewer::ffi` (`Shell::sign_in` and `Shell::web_view_sign_in` return
+  `SignInScreen`, whose `SignInSnapshot` carries the texts from `ehviewer-i18n`
+  in the shell's locale, the field errors, the password icon and reveal mode,
+  the spinner, the busy flag, the failure dialog and the focus counter, with
+  the typing, submit, guest, link, visibility and dialog inputs, and
+  `WebViewSignInScreen`, whose `WebViewSignInSnapshot` carries the page state
+  and whose `place(PageArea)` gives the activity's `WebView` the window area;
+  `Access::catalog`; the typed text is in no snapshot or `Debug` output) and
+  the Compose screens in `shared/.../ui/login` (`SignInScreen` in the compact,
+  medium and expanded layouts with the original's fields, icons, notice,
+  buttons, spinner and failure dialog; `WebViewSignInScreen` with the
+  `expect/actual` `WebViewArea`, whose iOS actual shows nothing yet;
+  `SignInSession` and `WebViewSignInSession` as the interfaces `ShellSession`
+  returns per entry, with `RustShellSession` following the entry's change
+  notices; `EhNavHost` shows both screens without a top bar;
+  `EhIcons.Visibility` and `VisibilityOff`; `scripts/build_apk.py` accepts the
+  `ui/login` classes). Roborazzi baselines cover both screens, and all twelve
+  of the original's sign-in and WebView sign-in baselines are pixel-identical
+  to this application's at the original's configurations
+  (`SignInOriginalBaselineTest`); interaction tests cover typing, the keyboard
+  action, errors, the toggle, the spinner, the dialog, focus clearing, the
+  WebView area and the navigation host. Run twice in the main tree: every gate
+  and lane of the README "Checks" with the aarch64-linux-android target, 2949
+  tests; coverage 518/518 sources and 22/22 Kotlin files at 95% or more; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), device runs, the iOS build (macOS only), with these device checks: the
+  real `WebView` in the Compose window (its area, insets and the page's
+  cookies), the password field's reveal timing, autofill, the IME and TalkBack,
+  the screenshot comparison on a device, and the registration link in a
+  browser.

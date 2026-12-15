@@ -205,6 +205,24 @@ or business rule lives here.
     crate depends on `uniffi`. The root has no entry: `Shell` is its surface.
     A screen's `SavedStack` state is added as a field of `SavedEntry` when its
     surface lands; until then an entry saves its destination only.
+  - `Shell::sign_in(entry)` and `Shell::web_view_sign_in(entry)` return the
+    handles of the sign-in screens. `SignInScreen::snapshot()` is a
+    `SignInSnapshot` (`None` once the entry left the stack): the screen's texts
+    from `ehviewer-i18n` in the shell's locale (`SignInTexts`), the error flags
+    of both fields, the password's reveal mode and trailing `PasswordIcon`, the
+    spinner, the busy flag, the failure `SignInDialog` (title, the failure's text,
+    a line feed and the hint to sign in through the `WebView`, the button's text)
+    and the focus-clear counter. Its inputs are `set_username`, `set_password`
+    (the text goes to the model as typed and is in no snapshot, log or `Debug`
+    output), `submit`, `enter_guest`, `toggle_password_visibility`,
+    `open_registration`, `open_web_view` and `dismiss_failure`.
+    `WebViewSignInScreen::snapshot()` is a `WebViewSignInSnapshot` (whether the
+    platform has a `WebView`, whether it is shown, the `PageLoading` state, whether
+    Back goes inside the page and the page's last error code); its one input is
+    `place(PageArea)`, the window rectangle in pixels the page fills. The platform's
+    `WebView` belongs to `ehviewer-android::webview`: its Java clients report the
+    page events to the model, whose page rules decide the cookies and the
+    completion; Back reaches the model through `Shell::back`.
   - `Destination` mirrors the navigator's `Target` (the gallery list's query is
     `ListQuery`) and `ShellIntent` the shell's `Intent`. The shell effects that
     need a screen to show them (snackbars, the startup checks, the clipboard

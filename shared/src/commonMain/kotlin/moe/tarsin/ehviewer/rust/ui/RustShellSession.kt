@@ -1,14 +1,21 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onSubscription
+import moe.tarsin.ehviewer.rust.ui.login.SignInSession
+import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PlatformFacts
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.Shell
@@ -73,6 +80,46 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun confirmUrlText(text: String) = shell.confirmUrlText(text)
 
   override fun dismissDialog() = shell.dismissDialog()
+
+  override fun signIn(entry: ULong): SignInSession =
+    object : SignInSession {
+      private val screen = shell.signIn(entry)
+
+      override val snapshots = follow(entry, screen::snapshot)
+
+      override fun read() = screen.snapshot()
+
+      override fun setUsername(text: String) = screen.setUsername(text)
+
+      override fun setPassword(text: String) = screen.setPassword(text)
+
+      override fun submit() = screen.submit()
+
+      override fun enterGuest() = screen.enterGuest()
+
+      override fun togglePasswordVisibility() = screen.togglePasswordVisibility()
+
+      override fun openRegistration() = screen.openRegistration()
+
+      override fun openWebView() = screen.openWebView()
+
+      override fun dismissFailure() = screen.dismissFailure()
+    }
+
+  override fun webViewSignIn(entry: ULong): WebViewSignInSession =
+    object : WebViewSignInSession {
+      private val screen = shell.webViewSignIn(entry)
+
+      override val snapshots = follow(entry, screen::snapshot)
+
+      override fun read() = screen.snapshot()
+
+      override fun place(area: PageArea) = screen.place(area)
+    }
+
+  /** The values [read] gives now and after each change notice of [entry]. */
+  private fun <T> follow(entry: ULong, read: () -> T): Flow<T> =
+    entries.onSubscription { emit(entry) }.filter { it == entry }.map { read() }
 
   override fun saveStack(): SavedStack? = shell.saveStack()
 

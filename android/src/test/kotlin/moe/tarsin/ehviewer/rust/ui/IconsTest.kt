@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SentimentDissatisfied
 import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +81,17 @@ class IconsTest {
   @Test
   fun history() =
     assertEquals(0, differingPixels("history", EhIcons.History, Icons.Default.History))
+
+  @Test
+  fun visibility() =
+    assertEquals(0, differingPixels("visibility", EhIcons.Visibility, Icons.Default.Visibility))
+
+  @Test
+  fun visibilityOff() =
+    assertEquals(
+      0,
+      differingPixels("visibility_off", EhIcons.VisibilityOff, Icons.Default.VisibilityOff),
+    )
 
   @Test
   fun sentimentDissatisfied() =

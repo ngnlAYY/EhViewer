@@ -52,6 +52,13 @@ toolkit.
   `apps/ehviewer`. The saved stack is a typed record of destinations that
   Kotlin keeps in the platform's saved state; a screen adds the state its
   model keeps as a typed field of the saved entry when its handle lands.
+  A screen's Kotlin side takes its handle as an interface (`SignInSession`,
+  `WebViewSignInSession`: the snapshot read and followed per change notice, the
+  inputs), which `ShellSession` returns by entry id, so the tests drive the
+  screen with a fake. A platform `WebView` is created and attached by its
+  Rust adapter; the screen only gives it the window area it fills
+  (`expect/actual` `WebViewArea`: the Android actual reports the area in pixels,
+  the iOS actual shows nothing yet).
   Kotlin keeps the one session of the process (the navigator exists once per
   process), renders the snapshot, follows the drawer's open state the
   snapshot says and reports the drawer's settling, and sends system and
@@ -130,11 +137,13 @@ toolkit.
   verify them with no tolerance. The comparison with the original's baselines is
   recorded in [ui-parity](../ui-parity.md).
 - **Icons.** The core icon set is used; the few extended icons the components
-  need (star outline and half, download, history, sad face) are drawn in
+  need (star outline and half, download, history, sad face, visibility and its off state) are drawn in
   `EhIcons`, because the extended set adds thousands of classes to the debug
   APK. A test compares each with the library's icon pixel for pixel.
-- **Rust UI crates.** `ehviewer-text-input::secure_text` stays with its lane
-  until the sign-in screen decides whether its rules serve the password field.
+- **Rust UI crates.** The sign-in screen's password field is Compose's
+  `OutlinedSecureTextField` with the last typed character revealed, the control
+  the original uses, so `ehviewer-text-input::secure_text` stays with its lane
+  and no screen calls it.
   The host platform `Desktop` of `apps/ehviewer` serves the tests.
 - **Gates.** Gradle builds the debug APK. `scripts/build_apk.py` runs the build
   and checks the result: identity, SDK levels, permissions, exported components,

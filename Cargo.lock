@@ -557,6 +557,7 @@ dependencies = [
  "ehviewer-preferences",
  "ehviewer-reader",
  "ehviewer-screens",
+ "ehviewer-signin",
  "ehviewer-spider",
  "ehviewer-storage",
  "ehviewer-thumbnail",

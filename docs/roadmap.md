@@ -51,8 +51,8 @@ One workspace ([architecture](architecture.md)) holds:
   navigator's snapshot (the back stack with typed destinations, the drawer with
   its labels in the device's locale, the application root and whether the
   services started), the drawer, Back, URLs, intents, the saved stack and the
-  locale as inputs, and a change callback that names the entries that moved. No
-  product screen uses the services yet.
+  locale as inputs, a change callback that names the entries that moved, and the
+  handles of the sign-in screens. The other destinations show a placeholder.
 - `shared/` is the Kotlin Multiplatform library (the navigation host with its
   drawer, the theme, the generated bindings) and `android/` the Android
   application: the manifest, resources, `MainActivity`, the download service,
@@ -84,7 +84,7 @@ runs are open ([progress](progress.md) lists the checks per step).
 | Notifications | Done: the download service's notifications and the daily check's notice |
 | Background work | Done: the foreground download service and the daily check job |
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
-| WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for the Compose steps |
+| WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the Compose WebView sign-in screen gives it its window area |
 | Device runs | Partly run on one device: the services' start, the platform TLS trust with the verifier's CRL hosts, the tag translation download and the dynamic shortcuts' registration ([progress](progress.md)). Open: every other adapter; a run needs fresh permission |
 | Screen wiring | Open: the screens that consume the queued entries wait for the Compose steps. Done: the notification permission request and the navigation after a sign-in (the application root), the activity intents (the navigator takes the queued entries), the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
 
@@ -110,6 +110,13 @@ screen in the navigator's factory.
 | Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock, and their host services (log dump, database export and import, backup before an update, package install, download location changes) | Done; open: the package install continuing on its own once the screen that allows installs closes (it takes a second tap) |
 | Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`scripts/export_licenses.py`); the EH and about rows navigate to them | Done |
 | Application root: the sign-in gate and the navigation after a sign-in, the drawer's registrations, the notification permission request, the URL prompt, Back over the drawer, the screen and the stack | Done; open: the shell's snackbars, startup checks (download location, app links, update), the clipboard offer, the metered-network warning and the shared image's hash, which wait for the screens that show them |
+
+### Compose screens status
+
+| Screen | State |
+| --- | --- |
+| Sign-in | Done: compact, medium and expanded layouts, the error and visibility icons, the failure dialog and the spinner over `SignInScreen` of `ffi`; baselines pixel-identical to the original's |
+| WebView sign-in | Done: the window area for the activity's `WebView`, whose page events and cookies Rust's page rules decide; the iOS host shows nothing yet |
 
 ### Rules that wait for the screens
 

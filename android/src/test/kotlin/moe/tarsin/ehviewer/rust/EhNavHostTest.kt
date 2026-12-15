@@ -34,6 +34,11 @@ import moe.tarsin.ehviewer.rust.ui.StackSaver
 import moe.tarsin.ehviewer.rust.ui.TITLE_TAG
 import moe.tarsin.ehviewer.rust.ui.UP_TAG
 import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
+import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
+import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
+import moe.tarsin.ehviewer.rust.ui.login.SignInSession
+import moe.tarsin.ehviewer.rust.ui.login.USERNAME_TAG
+import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.placeholderTag
 import org.junit.Rule
 import org.junit.Test
@@ -91,6 +96,14 @@ private class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun dismissDialog() {
     dismissed++
   }
+
+  val signIns = mutableMapOf<ULong, FakeSignInSession>()
+  val webViews = mutableMapOf<ULong, FakeWebViewSession>()
+
+  override fun signIn(entry: ULong): SignInSession = signIns.getOrPut(entry) { FakeSignInSession() }
+
+  override fun webViewSignIn(entry: ULong): WebViewSignInSession =
+    webViews.getOrPut(entry) { FakeWebViewSession() }
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })
@@ -188,6 +201,23 @@ class EhNavHostTest {
     host(FakeSession(snapshot(listOf(Destination.HomePage, Destination.GalleryDetail(7L, "t", 0)))))
     rule.onNodeWithTag(TITLE_TAG).assertTextEquals("Gallery 7")
     rule.onNodeWithTag(placeholderTag(1uL)).assertIsDisplayed()
+  }
+
+  @Test
+  fun theSignInScreensFillTheWindowWithNoTopBar() {
+    val session = FakeSession(snapshot(listOf(Destination.SignIn), gestures = false))
+    host(session)
+    rule.onNodeWithTag(USERNAME_TAG).assertIsDisplayed()
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    rule.onNodeWithTag(placeholderTag(0uL)).assertDoesNotExist()
+    session.snapshot.value =
+      snapshot(listOf(Destination.SignIn, Destination.WebViewSignIn), gestures = false)
+    rule.waitForIdle()
+    rule.onNodeWithTag(USERNAME_TAG).assertDoesNotExist()
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    rule.onNodeWithTag(UP_TAG).assertDoesNotExist()
+    assertEquals(listOf(1uL), session.webViews.keys.toList())
+    assert(session.webViews.getValue(1uL).areas.isNotEmpty())
   }
 
   @Test

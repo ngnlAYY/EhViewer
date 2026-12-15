@@ -1,6 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui
 
 import kotlinx.coroutines.flow.StateFlow
+import moe.tarsin.ehviewer.rust.ui.login.SignInSession
+import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.ShellSnapshot
@@ -28,6 +30,12 @@ interface ShellSession {
 
   /** The URL prompt was dismissed. */
   fun dismissDialog()
+
+  /** The sign-in screen of the stack entry [entry]. */
+  fun signIn(entry: ULong): SignInSession
+
+  /** The WebView sign-in screen of the stack entry [entry]. */
+  fun webViewSignIn(entry: ULong): WebViewSignInSession
 
   /** The back stack for the platform's saved state; null until the services run. */
   fun saveStack(): SavedStack?

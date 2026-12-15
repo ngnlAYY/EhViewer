@@ -38,6 +38,15 @@ theme takes (dark mode, black dark theme, harmonized category colors) and
 for one entry ([ADR 0013](adr/0013-compose-multiplatform-ui.md)); each screen
 step of the [roadmap](roadmap.md) adds its own.
 
+### Sign-in screens
+
+`SignInScreen` and `WebViewSignInScreen` (`shared/.../ui/login`) read the
+snapshots of the handles `Shell::sign_in` and `Shell::web_view_sign_in` through
+the `SignInSession` and `WebViewSignInSession` interfaces and send the inputs
+back; the form's rules are `ehviewer-signin`'s, the texts the catalog's. The
+platform `WebView` is the Rust adapter's, which Compose only gives its window
+area.
+
 ### Theme and components
 
 `EhTheme` (`shared/.../ui/EhTheme.kt`) is Compose Material 3 with the

@@ -14,11 +14,13 @@ use super::destination::Destination;
 use super::inner::Inner;
 use super::intent::ShellIntent;
 use super::launch::{self, Started};
+use super::sign_in::SignInScreen;
 use super::types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry,
     UrlPrompt,
 };
+use super::web_view_sign_in::WebViewSignInScreen;
 use crate::screens::Facts;
 
 /// The label key of a drawer item.
@@ -166,6 +168,18 @@ impl Shell {
         };
         let stack = restored.map(self::restored);
         Self::with_launcher(locales, listener, move || launch::start(facts, stack))
+    }
+
+    /// The handle of the sign-in screen of entry `entry`.
+    #[must_use]
+    pub fn sign_in(&self, entry: u64) -> Arc<SignInScreen> {
+        Arc::new(SignInScreen::new(self.access(entry)))
+    }
+
+    /// The handle of the `WebView` sign-in screen of entry `entry`.
+    #[must_use]
+    pub fn web_view_sign_in(&self, entry: u64) -> Arc<WebViewSignInScreen> {
+        Arc::new(WebViewSignInScreen::new(self.access(entry)))
     }
 
     /// The shell as it is now.

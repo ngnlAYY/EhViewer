@@ -26,8 +26,12 @@ mod inner;
 mod intent;
 mod launch;
 mod shell;
+mod sign_in;
 mod types;
+mod web_view_sign_in;
 
+#[cfg(test)]
+mod probe;
 #[cfg(test)]
 mod tests;
 
@@ -38,7 +42,9 @@ pub use appearance::{
 pub use destination::{Destination, ListQuery};
 pub use intent::ShellIntent;
 pub use shell::Shell;
+pub use sign_in::{PasswordIcon, SignInDialog, SignInScreen, SignInSnapshot, SignInTexts};
 pub use types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry, SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,
 };
+pub use web_view_sign_in::{PageArea, PageLoading, WebViewSignInScreen, WebViewSignInSnapshot};

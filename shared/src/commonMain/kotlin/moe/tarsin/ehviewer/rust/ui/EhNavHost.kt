@@ -28,6 +28,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,9 +53,13 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
+import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
+import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.UrlPrompt
 
 /** The test tag of the drawer's entry for [destination]. */
@@ -144,44 +149,62 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
           scaleY = 1f - BACK_SCALE * backProgress
         }
         .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
+    val top = snapshot.stack.lastOrNull()
+    val bare = snapshot.phase is Phase.Ready && top?.destination.isBare()
     Scaffold(
       modifier = content,
+      contentWindowInsets = if (bare) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
       topBar = {
-        val top = snapshot.stack.lastOrNull()
-        TopAppBar(
-          title = {
-            Text(
-              top?.let { destinationName(it.destination) }.orEmpty(),
-              Modifier.testTag(TITLE_TAG),
-            )
-          },
-          navigationIcon = {
-            if (drawer.gestures) {
-              IconButton(
-                onClick = { scope.launch { drawerState.open() } },
-                modifier = Modifier.testTag(MENU_TAG),
-              ) {
-                Icon(Icons.Default.Menu, contentDescription = null)
+        if (!bare)
+          TopAppBar(
+            title = {
+              Text(
+                top?.let { destinationName(it.destination) }.orEmpty(),
+                Modifier.testTag(TITLE_TAG),
+              )
+            },
+            navigationIcon = {
+              if (drawer.gestures) {
+                IconButton(
+                  onClick = { scope.launch { drawerState.open() } },
+                  modifier = Modifier.testTag(MENU_TAG),
+                ) {
+                  Icon(Icons.Default.Menu, contentDescription = null)
+                }
+              } else if (snapshot.stack.size > 1) {
+                IconButton(onClick = { session.back() }, modifier = Modifier.testTag(UP_TAG)) {
+                  Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                }
               }
-            } else if (snapshot.stack.size > 1) {
-              IconButton(onClick = { session.back() }, modifier = Modifier.testTag(UP_TAG)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-              }
-            }
-          },
-        )
+            },
+          )
       },
     ) { padding ->
       Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         when (val phase = snapshot.phase) {
           is Phase.Starting -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
           is Phase.Failed -> Text(phase.message, Modifier.padding(16.dp).testTag(FAILURE_TAG))
-          is Phase.Ready -> snapshot.stack.lastOrNull()?.let { Placeholder(it.id, it.destination) }
+          is Phase.Ready -> top?.let { EntryScreen(it, session) }
         }
       }
     }
   }
   application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
+}
+
+/** Whether [this] fills the window with no top bar: the screens that sign in. */
+private fun Destination?.isBare(): Boolean =
+  this == Destination.SignIn || this == Destination.WebViewSignIn
+
+/** The screen of the top entry: its own where one is built, a placeholder before. */
+@Composable
+private fun EntryScreen(entry: StackEntry, session: ShellSession) {
+  when (entry.destination) {
+    Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
+    Destination.WebViewSignIn ->
+      WebViewSignInScreen(remember(entry.id, session) { session.webViewSignIn(entry.id) })
+    else -> Placeholder(entry.id, entry.destination)
+  }
 }
 
 /** How much of the drawer shows, from 0 closed to 1 open. */
