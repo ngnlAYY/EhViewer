@@ -12,6 +12,14 @@ pub enum Error {
     UserData,
     /// The platform's directories or facts could not be read.
     Platform(io::ErrorKind),
+    /// A platform call failed.
+    PlatformCall {
+        /// The step the call served.
+        step: &'static str,
+        /// What failed: the Java exception's class or the JNI failure, never
+        /// a message text.
+        cause: String,
+    },
     /// A directory or the database file could not be created.
     Directory(io::ErrorKind),
     /// The settings file could not be read.
@@ -37,6 +45,7 @@ impl fmt::Display for Error {
         match self {
             Self::UserData => f.write_str("no per-user data directory"),
             Self::Platform(kind) => write!(f, "platform: {kind}"),
+            Self::PlatformCall { step, cause } => write!(f, "platform {step}: {cause}"),
             Self::Directory(kind) => write!(f, "application directory: {kind}"),
             Self::Settings(error) => write!(f, "settings file: {error}"),
             Self::Setting(key) => write!(f, "setting {key} has an unusable value"),

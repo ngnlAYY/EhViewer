@@ -132,7 +132,7 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
             external_cache_dirs: external_cache_dirs(env, context)?,
             package: device::package(env, context)?,
             build_fields: device::build_fields(env)?,
-            webview_version: webview_version(env, context)?,
+            webview_version: webview_version(runtime, env, context)?,
             sdk: sdk(env)?,
             screen_width,
             screen_height,
@@ -189,26 +189,33 @@ fn system_service<'local>(
 }
 
 /// The version name of the current `WebView` package, through
-/// `WebViewCompat.getCurrentWebViewPackage`.
-fn webview_version(env: &mut Env<'_>, context: &JObject<'_>) -> Result<String, JniError> {
+/// `WebViewCompat.getCurrentWebViewPackage`. The class is the application's:
+/// a thread the JVM did not start finds it through the application's class
+/// loader only.
+fn webview_version(
+    runtime: &Runtime,
+    env: &mut Env<'_>,
+    context: &JObject<'_>,
+) -> Result<String, Error> {
+    let class = runtime.load_class(env, jni_str!("androidx.webkit.WebViewCompat"))?;
     let package = env
         .call_static_method(
-            jni_str!("androidx/webkit/WebViewCompat"),
+            &class,
             jni_str!("getCurrentWebViewPackage"),
             jni_sig!((context: android.content.Context) -> android.content.pm.PackageInfo),
             &[JValue::Object(context)],
         )?
         .l()?;
     if package.is_null() {
-        return Err(JniError::NullPtr("WebView package"));
+        return Err(JniError::NullPtr("WebView package").into());
     }
     let version = env
         .get_field(&package, jni_str!("versionName"), jni_sig!(JString))?
         .l()?;
     if version.is_null() {
-        return Err(JniError::NullPtr("WebView version name"));
+        return Err(JniError::NullPtr("WebView version name").into());
     }
-    text(env, version)
+    Ok(text(env, version)?)
 }
 
 /// `Environment.getExternalStorageDirectory`.

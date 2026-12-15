@@ -1407,3 +1407,33 @@ One entry per commit, newest last.
   the services through `NativeHost.install`, the activity intents and shortcuts
   delivered once per process, the download service, the daily check worker, the
   effects' main-thread jobs, rotation and restore.
+- C0 device checks and start fixes: the C0 debug APK ran on a Redmi 22127RK46C
+  (Android 15, HyperOS 3.0, arm64-v8a, locale zh-CN) over wireless debugging,
+  installed beside the release application with the owner's permission. The
+  services did not start: the environment read looked
+  `androidx.webkit.WebViewCompat` up by name on the start thread, which the JVM
+  did not start and which sees only the platform's classes; it now goes through
+  `Runtime::load_class`, and `crates/ehviewer-android/tests/class_lookup.rs`
+  keeps the application's classes off lookups by name. A platform call that
+  fails names its step and the Java exception's class or the JNI failure
+  (`services::Error::PlatformCall`, `runtime::Error::cause`). The tag
+  translation download then failed its TLS revocation check: the application's
+  empty `network_security_config.xml` replaced the platform verifier's, which
+  allows the CRL hosts over HTTP, so the Let's Encrypt certificate (no OCSP
+  address) read as revoked; the empty file and its manifest attribute are gone
+  and the verifier's configuration applies. On the device after the fixes: a
+  cold start in about 1 s, the services start, the 4.3 MB tag translation file
+  downloads over TLS, the dynamic color follows the wallpaper, the drawer shows
+  its eight entries in Chinese and the selection moves the title, an
+  application language of English relabels the shell, landscape lays out
+  without recreating the activity, and the start-all and stop-all shortcuts are
+  registered with Chinese labels. The selected destination is lost when the
+  activity is recreated (a language change) and after the process dies; the
+  saved stack of C1 restores it. Run: the checks above on the device. Run twice
+  in the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, 2976 tests; coverage 534/534 sources at 95% or
+  more; arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), device runs, with these device checks: the shortcuts from
+  the launcher (the shell may not start the unexported activity), the download
+  service and the daily check worker (no screen starts them yet), the effects'
+  main-thread jobs.

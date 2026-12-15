@@ -579,6 +579,10 @@ fn errors_name_their_step_without_paths() {
     let errors = [
         Error::UserData,
         Error::Platform(std::io::ErrorKind::NotFound),
+        Error::PlatformCall {
+            step: "environment",
+            cause: "java.lang.NoSuchMethodError".to_owned(),
+        },
         Error::Directory(std::io::ErrorKind::NotFound),
         Error::Settings(ehviewer_preferences::store::Error::Io(
             std::io::ErrorKind::NotFound,
@@ -602,7 +606,7 @@ fn errors_name_their_step_without_paths() {
     ];
     assert_eq!(
         converted.map(|error| error.to_string()),
-        [&errors[3], &errors[5], &errors[6], &errors[7], &errors[10]].map(ToString::to_string)
+        [&errors[4], &errors[6], &errors[7], &errors[8], &errors[11]].map(ToString::to_string)
     );
     for error in errors {
         let text = error.to_string();

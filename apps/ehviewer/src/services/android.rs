@@ -89,7 +89,10 @@ struct DailyJob(&'static Runtime);
 
 impl DailyScheduler for DailyJob {
     fn schedule(&self, schedule: Option<&Schedule>) -> Result<(), Error> {
-        daily::update(self.0, schedule).map_err(|error| Error::Platform(error.kind()))
+        daily::update(self.0, schedule).map_err(|error| Error::PlatformCall {
+            step: "daily check schedule",
+            cause: error.cause(),
+        })
     }
 }
 
@@ -110,7 +113,10 @@ impl Android {
     /// call fails.
     pub fn installed() -> Result<Self, Error> {
         let runtime = runtime::installed().ok_or(Error::Platform(io::ErrorKind::NotConnected))?;
-        let facts = environment::read(runtime).map_err(|error| Error::Platform(error.kind()))?;
+        let facts = environment::read(runtime).map_err(|error| Error::PlatformCall {
+            step: "environment",
+            cause: error.cause(),
+        })?;
         let downloads = facts
             .external_files_dir
             .as_ref()
@@ -271,7 +277,10 @@ impl Host for Android {
             handle.clone(),
         )
         .map(drop)
-        .map_err(|error| Error::Platform(error.kind()))
+        .map_err(|error| Error::PlatformCall {
+            step: "download service",
+            cause: error.cause(),
+        })
     }
 
     fn locations(&self) -> Arc<dyn Locations> {

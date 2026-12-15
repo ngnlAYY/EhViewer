@@ -61,8 +61,8 @@ One workspace ([architecture](architecture.md)) holds:
   `scripts/build_apk.py` checks it.
 
 Every adapter is tested on the host against fakes, temporary directories and
-loopback servers. No adapter has run on a device: the device runs are open
-([progress](progress.md) lists the checks per step).
+loopback servers. The application has started on one device; the other device
+runs are open ([progress](progress.md) lists the checks per step).
 
 ## Next
 
@@ -86,7 +86,7 @@ loopback servers. No adapter has run on a device: the device runs are open
 | Background work | Done: the foreground download service and the daily check job |
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for the Compose steps |
-| Device runs | Open: every adapter above; a run needs fresh permission |
+| Device runs | Partly run on one device: the services' start, the platform TLS trust with the verifier's CRL hosts, the tag translation download and the dynamic shortcuts' registration ([progress](progress.md)). Open: every other adapter; a run needs fresh permission |
 | Screen wiring | Open: the notification permission request, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for the Compose steps. Done: the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
 
 ### Screen models status

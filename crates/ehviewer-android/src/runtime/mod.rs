@@ -49,6 +49,16 @@ impl Error {
 }
 
 impl Error {
+    /// What failed, without message text: the Java exception's class, or the
+    /// JNI failure, which names classes, methods and fields but no values.
+    #[must_use]
+    pub fn cause(&self) -> String {
+        match &self.0 {
+            JniError::CaughtJavaException { name, .. } => name.clone(),
+            other => other.to_string(),
+        }
+    }
+
     /// The class name of the Java exception behind this error, if any.
     #[must_use]
     pub fn exception(&self) -> Option<&str> {
