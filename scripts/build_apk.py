@@ -63,7 +63,8 @@ DOWNLOAD_PERMISSIONS = {
     "android.permission.POST_NOTIFICATIONS",
 }
 # The Maven groups the APK's JVM classes may come from: the AndroidX and Compose libraries, the
-# Kotlin runtime and the libraries they need, the TLS verifier component and JNA, which loads the
+# Kotlin runtime and the libraries they need, the color library of the theme (materialkolor with
+# its color math and annotation dependencies), the TLS verifier component and JNA, which loads the
 # generated bindings' native library. Every artifact of these groups is hash-recorded by Gradle.
 REVIEWED_GROUP_PREFIXES = ("androidx.", "org.jetbrains.compose.")
 REVIEWED_GROUPS = {
@@ -71,6 +72,9 @@ REVIEWED_GROUPS = {
     "org.jetbrains.kotlin",
     "org.jetbrains.kotlinx",
     "org.jspecify",
+    "com.materialkolor",
+    "com.github.ajalt.colormath",
+    "dev.drewhamilton.poko",
     "com.google.guava",
     "org.rustls",
     "net.java.dev.jna",
@@ -89,6 +93,8 @@ NATIVE_EXPORTS = {
     "Java_moe_tarsin_ehviewer_rust_NativeHost_release__Landroid_app_Activity_2",
     "ffi_ehviewer_uniffi_contract_version",
     "uniffi_ehviewer_fn_constructor_shell_start",
+    "uniffi_ehviewer_fn_constructor_appearance_open",
+    "uniffi_ehviewer_fn_func_category_colors",
 }
 # The native libraries of one ABI: the application's, the bindings' JNA dispatcher and the
 # Compose graphics path library.
@@ -327,7 +333,7 @@ APPLICATION_CLASS = re.compile(
     + r"(?:(?:"
     + "|".join(sorted(APPLICATION_CLASSES))
     + r")(?:\$[A-Za-z0-9_$-]+)?"
-    + r"|ui/[A-Za-z0-9_$-]+"
+    + r"|ui/(?:component/)?[A-Za-z0-9_$-]+"
     + r"|shared/R(?:\$[a-z_]+)?"
     + r"|R(?:\$(?:bool|drawable|mipmap|plurals|string|style|xml))?);"
 )

@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import uniffi.ehviewer.Appearance
+import uniffi.ehviewer.AppearanceListener
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.PlatformFacts
 import uniffi.ehviewer.SavedStack
@@ -13,11 +15,12 @@ import uniffi.ehviewer.Shell
 import uniffi.ehviewer.ShellIntent
 import uniffi.ehviewer.ShellListener
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.ThemeSnapshot
 
 /**
  * The session over the Rust shell: it starts the services and the navigator, mirrors the snapshot
- * on each change notice and passes the inputs on. [entryChanges] carries the id of an entry whose
- * view data changed, for the screens that follow a handle of their entry.
+ * and the theme's settings on each change notice and passes the inputs on. [entryChanges] carries
+ * the id of an entry whose view data changed, for the screens that follow a handle of their entry.
  */
 class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: SavedStack?) :
   ShellSession {
@@ -25,8 +28,16 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   private val entries = MutableSharedFlow<ULong>(extraBufferCapacity = 64)
   private val shell: Shell
   private val state: MutableStateFlow<ShellSnapshot>
+  private val appearance: Appearance
+  private val themeState: MutableStateFlow<ThemeSnapshot>
 
   init {
+    val themeListener =
+      object : AppearanceListener {
+        override fun changed() {
+          synchronized(lock) { themeState.value = appearance.snapshot() }
+        }
+      }
     val listener =
       object : ShellListener {
         override fun changed() {
@@ -39,6 +50,8 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
         }
       }
     synchronized(lock) {
+      appearance = Appearance.open(themeListener)
+      themeState = MutableStateFlow(appearance.snapshot())
       shell = Shell.start(locales, facts, restored, listener)
       state = MutableStateFlow(shell.snapshot())
     }
@@ -62,6 +75,11 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun dismissDialog() = shell.dismissDialog()
 
   override fun saveStack(): SavedStack? = shell.saveStack()
+
+  override val theme: StateFlow<ThemeSnapshot>
+    get() = themeState.asStateFlow()
+
+  override fun reloadTheme() = appearance.reload()
 
   /** Replaces the device's language tags, most preferred first. */
   fun setLocales(locales: List<String>) = shell.setLocales(locales)

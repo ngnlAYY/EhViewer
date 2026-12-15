@@ -8,10 +8,6 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.os.LocaleListCompat
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhApp
@@ -35,18 +31,9 @@ class MainActivity : AppCompatActivity() {
     }
     enableEdgeToEdge()
     setContent {
-      val dark = isSystemInDarkTheme()
-      val context = LocalContext.current
-      val dynamic =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-          null
-        }
       EhApp(
         start = { restored -> ShellHolder.obtain(deviceLocales(), platformFacts(), restored) },
         labels = DialogLabels(getString(android.R.string.ok), getString(android.R.string.cancel)),
-        dynamicScheme = dynamic,
       )
     }
   }

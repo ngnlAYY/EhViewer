@@ -7,9 +7,11 @@ The EhViewer application: a Rust core under a Compose Multiplatform UI
 The UI is Compose Multiplatform (Kotlin), Android first, then iOS. Its
 navigation host renders the Rust core's back stack, the modal drawer with its
 labels in the device's locale, system and predictive Back and the restored
-stack; each destination shows a placeholder until its screen lands. The UI
-must match the original EhViewer Android application pixel for pixel, with its
-Roborazzi screenshot baselines read from commit `11c2e80c3` through
+stack; each destination shows a placeholder until its screen lands. The
+Material 3 theme and the shared components (`shared/.../ui/component`) have
+screenshot baselines. The UI must match the original EhViewer Android
+application pixel for pixel, with its Roborazzi screenshot baselines read from
+commit `11c2e80c3` through
 `parity/tools/original.py`; see [the UI contract](docs/ui-parity.md).
 
 ## Layout
@@ -22,7 +24,7 @@ Roborazzi screenshot baselines read from commit `11c2e80c3` through
 | `crates/ehviewer-i18n` | The string catalog: typed keys, the resources of every shipped locale, formatting, plural rules and locale resolution |
 | `crates/ehviewer-effects` | The platform effects the screens request: a typed port, its events and rules, a desktop implementation |
 | `crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, the sign-in, gallery list, gallery detail, progress and reader screens |
-| `crates/ehviewer-{signin,text-input,theme,android}` | Sign-in rules, secure-text policy, Material 3 theme values, Android adapter |
+| `crates/ehviewer-{signin,text-input,android}` | Sign-in rules, secure-text policy, Android adapter |
 | `shared/` | Kotlin Multiplatform library: the Compose UI and the generated UniFFI bindings |
 | `android/` | The Android application module: manifest, resources, `MainActivity`, platform classes |
 | `build-logic/` | Included Gradle build: the Cargo, bindings, formatting and coverage plugins |
@@ -50,6 +52,12 @@ Roborazzi screenshot baselines read from commit `11c2e80c3` through
 The CI workflow (`.github/workflows/ci.yml`) runs these; every commit runs them
 first, the unit tests twice.
 
+The Gradle test task verifies the Roborazzi screenshots of the theme and the
+shared components (`android/src/test/screenshots`, no tolerance) and compares
+them with the original's baselines extracted from commit `11c2e80c3` (the
+clone needs that commit). Record a changed baseline with
+`-Proborazzi.test.verify=false -Proborazzi.test.record=true`.
+
 ```sh
 cargo fmt --all -- --check
 python3 -B scripts/check_source_layout.py
@@ -61,7 +69,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-de
 python3 -B parity/jvm-utf8/verify.py          # also writes the oracle a test replays
 cargo test --locked --workspace --all-features
 python3 -B scripts/export_licenses.py --check
-./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest   # Compose tests on Robolectric
+./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest   # Compose tests on Robolectric, with the screenshot verification
 ./gradlew --no-daemon --max-workers=2 spotlessCheck               # ktfmt Google style of the Kotlin and Gradle sources
 # Parity lanes
 python3 -B parity/tools/export_signin_baseline.py --output parity/fixtures/signin --check
@@ -74,10 +82,6 @@ python3 -B parity/java-regex/verify.py
 python3 -I parity/room-paging/verify.py
 python3 -I parity/room-delegate/export.py --check
 python3 -I parity/room-migrations/export.py --check
-python3 -B parity/material3-colors/export.py --check   # --fetch downloads its pinned jars once
-python3 -B parity/material3-tokens/export.py --check   # reads the same pinned jars
-python3 -B parity/material3-cam/export.py --check      # --fetch downloads the AAR and Kotlin stdlib once
-python3 -B parity/materialkolor/export.py --check      # --fetch downloads the materialkolor and Compose artifacts once
 # Coverage: every production source with code at 95% lines and functions
 python3 -B scripts/check_coverage.py --run
 python3 -B scripts/check_kotlin_coverage.py --run   # Kover: 95% of the lines of every Kotlin source file

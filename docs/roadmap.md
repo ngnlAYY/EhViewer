@@ -23,11 +23,10 @@ One workspace ([architecture](architecture.md)) holds:
 - State: `ehviewer-database`, `ehviewer-storage` and `ehviewer-preferences`
   (Room schemas, SQLite access, DataStore files).
 - Interface pieces: `ehviewer-signin` (sign-in reducer, layout and the
-  `WebView` sign-in page's rules), `ehviewer-text-input` (secure-text policy)
-  and `ehviewer-theme` (Material 3 colors, dynamic and wallpaper color schemes,
-  typography, shapes and motion). The Compose UI takes its theme from Compose, so
-  `ehviewer-theme` has no user until the theme step (C2) decides whether to
-  remove it.
+  `WebView` sign-in page's rules) and `ehviewer-text-input` (secure-text
+  policy). The theme, typography and shapes are Compose Material 3 in `shared/`;
+  the Rust core holds only the settings the theme reads and the category badge
+  colors, through `ehviewer::ffi`.
 - `ehviewer-screens`: the screen models, the stateful layer between the
   screen decisions of `ehviewer-domain` and the Compose UI: the back stack
   over the shell, each screen's work and its platform answers, independent of any
@@ -71,7 +70,6 @@ runs are open ([progress](progress.md) lists the checks per step).
 
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| C2 | The Compose theme and shared components: the seed and wallpaper schemes, dynamic color, motion, the drawer, insets, back handling; the decision on `ehviewer-theme` | `ui/Theme.kt`, `core/ui` | Pixel comparison with the original's Roborazzi baselines; interaction tests |
 | C3.. | One Compose screen per step, each with its handle object over its model ([ADR 0013](adr/0013-compose-multiplatform-ui.md)), in the order of the screen models: sign-in, gallery list, gallery detail, reader, downloads, favorites, history, settings, then the application root's own surfaces (snackbars, startup dialogs) | The screen's sources and baselines ([ui-parity.md](ui-parity.md)) | Screenshots and interactions match the original |
 | iOS | The Kotlin/Native build on macOS and the iOS platform adapter for the services | none | An iOS build of the shared UI; offline adapter tests; device runs with fresh permission |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |
@@ -121,7 +119,7 @@ that shows or applies it is not built yet.
 | Rule | Owner | Waits for |
 | --- | --- | --- |
 | Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
-| Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
+| Category badge colors | `ehviewer_domain::gallery_rules::category_color` through `ehviewer::ffi::category_colors` | Gallery list and detail screens |
 | Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen: the Compose UI maps the screens' typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
 | Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The Compose settings widgets |
 | Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |

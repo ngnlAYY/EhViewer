@@ -6,6 +6,7 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.compose.multiplatform)
   id("ehviewer.rust-jni-libs")
+  alias(libs.plugins.roborazzi)
 }
 
 val repositoryRoot = rootDir
@@ -90,7 +91,7 @@ val verifierVersion =
 
 dependencies {
   implementation(project(":shared"))
-  implementation(compose.material3)
+  implementation(libs.compose.material3)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.appcompat)
   implementation(libs.androidx.core)
@@ -109,7 +110,12 @@ dependencies {
   testImplementation(kotlin("test"))
   testImplementation("androidx.test:core:1.7.0")
   testImplementation(libs.robolectric)
-  testImplementation("androidx.compose.ui:ui-test-junit4:1.11.1")
+  testImplementation(libs.roborazzi)
+  testImplementation(libs.material.kolor)
+  // The extended icons the components redraw, to compare them with.
+  testImplementation(libs.compose.material.icons.extended)
+  testImplementation(platform(libs.compose.bom))
+  testImplementation(libs.compose.ui.test.junit4)
 }
 
 // The origin of every JVM class the APK may hold: the resolved runtime artifacts, by coordinate,
@@ -142,4 +148,32 @@ val recordFrameworkOrigins by tasks.registering {
 
 tasks.named("preBuild") {
   dependsOn(recordFrameworkOrigins)
+}
+
+// The original application's screenshot baselines at the commit parity/tools/original.py names,
+// extracted for the tests that compare the components with them.
+val originalCommit =
+  Regex("""ORIGINAL_COMMIT = "([0-9a-f]{40})"""")
+    .find(rootDir.resolve("parity/tools/original.py").readText())!!
+    .groupValues[1]
+val originalBaselines = layout.buildDirectory.dir("original-baselines")
+val extractOriginalBaselines by
+  tasks.registering(Exec::class) {
+    description = "Extracts the original application's screenshot baselines from Git."
+    val target = originalBaselines.get().asFile
+    outputs.dir(target)
+    commandLine(
+      "sh",
+      "-c",
+      "rm -rf \"$1\" && mkdir -p \"$1\" && git -C \"$2\" archive $3 app/src/test/screenshots | tar x -C \"$1\"",
+      "extract-original-baselines",
+      target.absolutePath,
+      rootDir.absolutePath,
+      originalCommit,
+    )
+  }
+
+tasks.withType<Test>().configureEach {
+  inputs.files(extractOriginalBaselines).withPropertyName("originalBaselines")
+  systemProperty("original.baselines", originalBaselines.get().asFile.absolutePath)
 }

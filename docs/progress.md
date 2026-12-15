@@ -1498,3 +1498,36 @@ One entry per commit, newest last.
   predictive Back animation, the restored stack after process death, the launch
   and later intents, the notification permission dialog and the locale change
   on a running activity.
+- C2 Compose theme and shared components: `EhTheme` in `shared/` is Compose
+  Material 3 with the original's colors (dynamic color on Android 12 and later,
+  the materialkolor scheme seeded by the wallpaper's colors on Android 8.1 to
+  11, the baseline dark and expressive light schemes, black dark theme,
+  Material 3 typography, shapes and the effects-spring motion scheme);
+  `apps/ehviewer::ffi` has `Appearance` (`ThemeSnapshot`: `DarkMode`, black
+  dark theme, harmonized category colors, with a listener) and
+  `category_colors()` (the typed badge table of `gallery_rules`); the shared
+  components are the top app bars, the search bar frame, the gallery list and
+  grid cards, the category chip (Rust table, harmonized with materialkolor's
+  `Hct`), the rating bar, the dialog and bottom sheet frames, the fast scroller
+  and the empty, error, loading and failure states, with `EhIcons` for the
+  extended icons (the extended set overflows the DEX inspection budget).
+  `ehviewer-theme` and the lanes `material3-colors`, `material3-tokens`,
+  `material3-cam` and `materialkolor` are removed (ADR 0013): the core needs
+  only `category_color`. Roborazzi 1.81.0 baselines (Robolectric native
+  graphics, Android 16, 411x891 dp at xhdpi, no tolerance) cover the theme and
+  every component; regions of the original's `compact_gallery_actions` baseline
+  (scrim, search bar, dialog frame, list item text column with the harmonized
+  chip and stars) are pixel-identical, and every redrawn icon is
+  pixel-identical to Material's. In the main tree the theme's settings reach
+  the UI through `ShellSession` (`theme`, `reloadTheme`; `RustShellSession`
+  opens `Appearance`), the theme sources sit in the directory of their package,
+  and `ComponentBehaviourTest` and `EhThemeTest` cover the frames' defaults,
+  the fast scroller's thumb drag (`FAST_SCROLL_THUMB_TAG`), the harmonize
+  setting and the skipped recompositions. Run twice in the main tree: every
+  gate and lane of the README "Checks" with the aarch64-linux-android target,
+  2941 tests; coverage 516/516 sources and 18/18 Kotlin files at 95% or more;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), device runs, the iOS build (macOS only), with these device
+  checks: dynamic color, the wallpaper-seed scheme on Android 8.1 to 11 and the
+  black dark theme on a device, the fast scroller's drag, the components under
+  font scaling, RTL and TalkBack, and the screenshot comparison on a device.

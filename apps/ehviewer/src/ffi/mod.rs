@@ -14,10 +14,13 @@
 //!   changed. The navigator is pumped on the services' runtime, when its
 //!   revision moves, when a screen's work delivers a result and at an idle
 //!   interval for the sources that cannot wake it; every input pumps it too.
+//! - [`Appearance`] reads the settings the theme takes (`ThemeSnapshot`) and
+//!   [`category_colors`] lists the category badges.
 //! - A screen's surface follows [`Access`]: a handle object for one entry
 //!   with a `snapshot` and its inputs, found by the entry id of the stack.
 
 mod access;
+mod appearance;
 mod destination;
 mod inner;
 mod intent;
@@ -29,6 +32,9 @@ mod types;
 mod tests;
 
 pub use access::Access;
+pub use appearance::{
+    Appearance, AppearanceListener, CategoryColor, DarkMode, ThemeSnapshot, category_colors,
+};
 pub use destination::{Destination, ListQuery};
 pub use intent::ShellIntent;
 pub use shell::Shell;

@@ -11,4 +11,5 @@ plugins {
   id("ehviewer.rust-jni-libs") apply false
   id("ehviewer.uniffi-bindings") apply false
   id("ehviewer.kotlin-quality")
+  alias(libs.plugins.roborazzi) apply false
 }

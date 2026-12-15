@@ -106,12 +106,33 @@ toolkit.
     run on macOS only and are skipped elsewhere; they have not run.
   - The generated Kotlin needs JNA (Android), `kotlinx-coroutines-core` and
     `atomicfu` at run time; `shared` declares them.
-- **Theme.** The theme is Compose's Material 3: dynamic color on Android 12 and
-  later and a baseline scheme otherwise; the wallpaper seed scheme of the
-  original for Android 8.1 to 11 comes with the theme step. `ehviewer-theme`
-  (Material 3 values in Rust) has no user once the UI is Kotlin; it stays with its
-  parity lanes until that step decides whether to remove it, which is its own
-  step.
+- **Theme.** The theme is Compose's Material 3 with the original's colors:
+  dynamic color on Android 12 and later, the scheme materialkolor 4.1.1 seeds
+  from the wallpaper's colors on Android 8.1 to 11, the baseline dark scheme and
+  the expressive light scheme otherwise, black surfaces in the dark scheme when
+  `black_dark_theme` is set. Typography and shapes are Material 3's defaults and
+  the motion scheme is the expressive one with the effects spring for spatial
+  motion. The dark mode (`theme_2`), `black_dark_theme` and
+  `harmonize_category_color` reach Kotlin as `ThemeSnapshot` of the
+  `Appearance` object of the `ffi` module; the category badge colors reach it
+  as the typed table `category_colors()` of `ehviewer_domain::gallery_rules`.
+  The Material 3 libraries are the original's: `org.jetbrains.compose.material3`
+  1.9.0 in common code, resolved to Material 3 1.5.0-alpha19 on Android through
+  the Compose BOM 2026.05.00.
+- **Colors in the core.** The Material 3 values (colors, typography, shapes,
+  motion, dynamic and wallpaper schemes, CAM16, HCT) are the Compose library's;
+  the core holds the badge color of each category, which `gallery_rules` owns.
+  The harmonized badge color depends on the theme's primary container, which
+  exists in Compose only, so the chip computes it with materialkolor's `Hct`.
+- **Screenshots.** Roborazzi 1.81.0 with Robolectric 4.18.1 native graphics
+  (Android 16, a 411x891 dp window at xhdpi) records a baseline for the theme and
+  every shared component under `android/src/test/screenshots`; the unit tests
+  verify them with no tolerance. The comparison with the original's baselines is
+  recorded in [ui-parity](../ui-parity.md).
+- **Icons.** The core icon set is used; the few extended icons the components
+  need (star outline and half, download, history, sad face) are drawn in
+  `EhIcons`, because the extended set adds thousands of classes to the debug
+  APK. A test compares each with the library's icon pixel for pixel.
 - **Rust UI crates.** `ehviewer-text-input::secure_text` stays with its lane
   until the sign-in screen decides whether its rules serve the password field.
   The host platform `Desktop` of `apps/ehviewer` serves the tests.
@@ -120,7 +141,7 @@ toolkit.
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the
   application's reviewed classes and classes of hash-recorded artifacts of
   reviewed Maven groups), the manifest, resources and signature. Kotlin unit
-  tests run with Robolectric. `./gradlew spotlessCheck` holds the Kotlin and
+  tests run with Robolectric and verify the screenshots. `./gradlew spotlessCheck` holds the Kotlin and
   Gradle sources of `shared`, `android` and `build-logic` to ktfmt's Google style.
   Kover measures the unit tests over `shared` and `android`;
   `scripts/check_kotlin_coverage.py` requires 95% of the lines of every source
@@ -128,7 +149,8 @@ toolkit.
   or bodiless interfaces has no record), except the activity, the process's Rust
   session (`ShellHolder`, `RustShellSession`) and the Java classes whose
   natives Rust registers, which run only on a device. The UI takes the session
-  as the `ShellSession` interface, so the tests drive it with a fake.
+  (the shell and the theme settings) as the `ShellSession` interface, so the
+  tests drive it with a fake.
 
 ## Consequences
 

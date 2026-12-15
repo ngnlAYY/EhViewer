@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.StateFlow
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.ThemeSnapshot
 
 /**
  * What the UI reads of the application root and the inputs it sends. The snapshot is Rust's; every
@@ -30,4 +31,10 @@ interface ShellSession {
 
   /** The back stack for the platform's saved state; null until the services run. */
   fun saveStack(): SavedStack?
+
+  /** The settings the theme takes, as Rust reads them. */
+  val theme: StateFlow<ThemeSnapshot>
+
+  /** Reads the theme's settings again; [theme] moves when they differ. */
+  fun reloadTheme()
 }

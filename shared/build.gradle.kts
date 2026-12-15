@@ -24,13 +24,17 @@ kotlin {
     commonMain.dependencies {
       implementation(compose.runtime)
       implementation(compose.foundation)
-      implementation(compose.material3)
-      implementation(libs.compose.material.icons.core)
+      api(libs.compose.material3)
+      api(libs.compose.material.icons.core)
+      implementation(libs.material.kolor)
       implementation(libs.kotlinx.coroutines.core)
       // The generated bindings count calls and guard objects with atomics and locks.
       implementation(libs.kotlinx.atomicfu)
     }
     androidMain.dependencies {
+      // The Android build resolves the Material 3 and Compose libraries the BOM names.
+      api(project.dependencies.platform(libs.compose.bom))
+      api(libs.compose.foundation)
       // The generated bindings load the library through JNA; the AAR carries libjnidispatch.so.
       implementation("${libs.jna.get()}@aar")
       implementation(libs.androidx.navigationevent.compose)

@@ -107,10 +107,6 @@ jobs:
           python3 -I parity/room-paging/verify.py
           python3 -I parity/room-delegate/export.py --check
           python3 -I parity/room-migrations/export.py --check
-          python3 -B parity/material3-colors/export.py --fetch --check
-          python3 -B parity/material3-tokens/export.py --fetch --check
-          python3 -B parity/material3-cam/export.py --fetch --check
-          python3 -B parity/materialkolor/export.py --fetch --check
 
       - name: Install cargo-llvm-cov
         # taiki-e/install-action v2
@@ -131,6 +127,9 @@ jobs:
       - name: Checkout
         # actions/checkout v6
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          # The screenshot comparison extracts the original's baselines from its commit.
+          fetch-depth: 0
 
       - name: Setup Java
         # actions/setup-java v5
@@ -167,7 +166,7 @@ jobs:
       - name: Kotlin Format
         run: ./gradlew --no-daemon --max-workers=2 spotlessCheck
 
-      - name: Kotlin Unit Tests
+      - name: Kotlin Unit Tests and Screenshot Verification
         run: ./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest
 
       - name: Kotlin Coverage

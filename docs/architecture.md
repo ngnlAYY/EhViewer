@@ -32,9 +32,27 @@ snapshot holds the back stack (each entry's id and typed destination), the
 drawer with its labels from `ehviewer-i18n` in the device's locale and the
 root's state; the inputs are the drawer, Back, URLs and intents, the saved
 stack, the notification permission and the locale, and a listener says when the
-snapshot or an entry's view data changed. A screen's surface is a handle object
+snapshot or an entry's view data changed; `Appearance` gives the settings the
+theme takes (dark mode, black dark theme, harmonized category colors) and
+`category_colors` the badge colors of `ehviewer_domain::gallery_rules`. A screen's surface is a handle object
 for one entry ([ADR 0013](adr/0013-compose-multiplatform-ui.md)); each screen
 step of the [roadmap](roadmap.md) adds its own.
+
+### Theme and components
+
+`EhTheme` (`shared/.../ui/EhTheme.kt`) is Compose Material 3 with the
+original's colors: dynamic color on Android 12 and later, the scheme
+materialkolor seeds from the wallpaper's colors on Android 8.1 to 11, and the
+baseline dark and expressive light schemes otherwise, with black surfaces in
+the dark scheme by the setting; typography and shapes are Material 3's, the
+motion scheme the expressive one with the effects spring for spatial motion.
+The platform part is `expect/actual` (`platformColorScheme`), the settings
+come from Rust (`Appearance`). The shared components are in
+`shared/.../ui/component`: they take display-ready texts and the Rust badge
+table, hold no rules, and each has a Roborazzi baseline under
+`android/src/test/screenshots`. The category chip harmonizes the Rust badge
+color with the theme's primary container through materialkolor's `Hct`, the
+library the original used, because that color exists only in the theme.
 
 ## Layout
 
@@ -66,7 +84,6 @@ step of the [roadmap](roadmap.md) adds its own.
 | [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the application root (sign-in gate, drawer, notification permission, URL prompt), the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | Secure-text policy | none |
-| [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
 | [ehviewer-database](../crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
 | [ehviewer-storage](../crates/ehviewer-storage/README.md) | Bundled SQLite access to Room databases | database, domain |
 | [ehviewer-preferences](../crates/ehviewer-preferences/README.md) | DataStore codec, single-process file store, JVM UTF-8 | none |
@@ -269,11 +286,5 @@ application's files are read from commit `11c2e80c3` through
 `parity/tools/original.py`. Std-only lanes (secure-text, jvm-utf8,
 database-schema) compile owner sources with rustc through a harness rlib that
 carries the real crate name. The datastore-serializer lane runs a JVM oracle
-whose corpus the preferences tests replay. The material3-colors and
-material3-tokens lanes read the Maven sources jars (and the Material 3 AAR) of
-the versions the original resolved, pinned by hash; the material3-cam lane runs
-the compiled CAM16 classes of the pinned Material 3 AAR on the host JDK, and the
-materialkolor lane runs the compiled `dynamicColorScheme` of materialkolor 4.1.1
-with the Compose classes it links against; the theme tests replay both lanes'
-cases. Moving a bound source rebinds its lane in the
-same commit.
+whose corpus the preferences tests replay. Moving a bound source rebinds its
+lane in the same commit.

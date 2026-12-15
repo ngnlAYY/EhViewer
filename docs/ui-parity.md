@@ -23,6 +23,45 @@ states, ripple, shapes and motion, scroll position, animations and Back
 cancellation. It includes CJK composition, paste, selection, autofill, hardware
 input and TalkBack. No tolerance or feature waiver is approved.
 
+## Screenshot baselines and the shared components
+
+`android/src/test/screenshots` holds the Roborazzi baselines of the Compose UI:
+`theme/` (the dynamic color scheme, light, dark and black dark, typography and
+shapes), `components/` (every shared component), `icons/` and
+`original_comparison/`. They render on the original's configuration: Robolectric
+4.18.1 native graphics, Android 16, a 411x891 dp window at xhdpi, and are verified
+with no tolerance. The original's baselines of equivalent components are screens
+with their own data; the shared components are compared with them where a screen
+shows one.
+
+`OriginalBaselineTest` renders the search bar, the first list item and the
+dialog frame in the places of the original's
+`common_operations/compact_gallery_actions.png` (the history list under the
+gallery actions dialog) and compares regions pixel by pixel:
+
+| Region | Result |
+| --- | --- |
+| The scrim over the background below the dialog | Pixel-identical |
+| The search bar: both caps, top and bottom strips, the menu icon and the title | Pixel-identical |
+| The dialog frame: top and bottom strips, left and right margins | Pixel-identical |
+| The list item's text column: title, uploader, stars, language, pages, the harmonized category chip and the posted date | Pixel-identical |
+
+Not compared: the trailing icon of the search bar, the rows of the dialog (the
+screen's content), the thumbnails and the dialog's top left corner, which lies
+over the original's second list item. The dynamic color of this baseline and of
+the test are the same Android 16 scheme, so the match also fixes the role mapping
+of the Material 3 libraries in use.
+
+`IconsTest` renders each icon the components draw themselves (`EhIcons`) beside
+Material's extended icon: all are pixel-identical.
+
+No original baseline exists for the fast scroller, the app bar variants, the
+rating input, the list states or the grid card alone, and the wallpaper-seed
+scheme of Android 8.1 to 11 renders from the system's wallpaper colors, which
+the baselines do not cover: their baselines are the Rust application's own, and
+`ThemeSchemeTest` checks the scheme selection per Android level against
+materialkolor's `dynamicColorScheme` and Material 3's baseline schemes.
+
 ## Sign-in
 
 - `crates/ehviewer-signin/src/state` holds the sign-in reducer; its tests are

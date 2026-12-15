@@ -210,6 +210,14 @@ or business rule lives here.
     need a screen to show them (snackbars, the startup checks, the clipboard
     offer, the shared image's hash) are not run yet; the URL prompt and the
     copy to the clipboard are.
+  - `Appearance::open(listener)` reads the settings the theme takes from the
+    settings file of the services (defaults before they run): `snapshot()` is
+    a `ThemeSnapshot` (the `DarkMode` `FollowSystem`, `Light` or `Dark` from
+    `theme_2`, `black_dark_theme` and `harmonize_category_color`), `reload()`
+    reads again and calls `AppearanceListener::changed` when the values
+    differ. `category_colors()` lists the ten selectable categories and the
+    unknown one with their upper-case labels and the badge colors of
+    `ehviewer_domain::gallery_rules::category_color`.
 - `entry` (Android only): the native methods of `NativeHost`.
   `install(activity)` initializes logging, installs the JNI runtime from the
   activity and the platform TLS trust of `ehviewer_android`, and installs the

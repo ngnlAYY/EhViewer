@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhApp
 import moe.tarsin.ehviewer.rust.ui.EhNavHost
@@ -54,6 +55,7 @@ import uniffi.ehviewer.SavedEntry
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.StackEntry
+import uniffi.ehviewer.ThemeSnapshot
 import uniffi.ehviewer.UrlPrompt
 
 /** A session whose snapshot a test sets and whose inputs it records. */
@@ -92,6 +94,13 @@ private class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })
+
+  override val theme: MutableStateFlow<ThemeSnapshot> = MutableStateFlow(DefaultThemeSnapshot)
+  var reloads = 0
+
+  override fun reloadTheme() {
+    reloads++
+  }
 }
 
 private val labels =
@@ -253,6 +262,17 @@ class EhNavHostTest {
   fun aFailedStartShowsItsMessage() {
     host(FakeSession(snapshot(listOf(), phase = Phase.Failed("no platform"))))
     rule.onNodeWithTag(FAILURE_TAG).assertTextEquals("no platform")
+  }
+
+  @Test
+  fun theApplicationReadsTheThemeAgainWhenTheServicesStart() {
+    val session = FakeSession(snapshot(phase = Phase.Starting))
+    rule.setContent { EhApp(start = { session }, labels = dialogLabels) }
+    rule.waitForIdle()
+    assertEquals(1, session.reloads)
+    session.snapshot.value = snapshot()
+    rule.waitForIdle()
+    assertEquals(2, session.reloads)
   }
 
   @OptIn(ExperimentalTestApi::class)

@@ -19,14 +19,9 @@ root; lanes that run Java need `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`.
 | `room-paging` | Room paging 2.8.4 | `python3 -I parity/room-paging/verify.py` |
 | `icu-like` | SQLite ICU `LIKE` | `python3 -B parity/icu-like/verify.py` |
 | `java-regex` | `java.util.regex` outcomes for user-written expressions (host JDK and ICU) | `python3 -B parity/java-regex/verify.py` |
-| `material3-colors` | Material 3 colors | `python3 -B parity/material3-colors/export.py --check` |
-| `material3-tokens` | Material 3 typography, shapes and motion | `python3 -B parity/material3-tokens/export.py --check` |
-| `material3-cam` | CAM16 behind the API 31 to 33 dynamic colors | `python3 -B parity/material3-cam/export.py --check` |
-| `materialkolor` | Wallpaper color scheme of API 27 to 30 (HCT, tonal palettes, `dynamicColorScheme`) | `python3 -B parity/materialkolor/export.py --check` |
 
 `python3 -B -m unittest discover -s parity/tests` runs the tests of the sign-in
-exporter, the original-commit reader, the Material 3 color and token exporters,
-the CAM16 driver, the materialkolor driver and the java-regex corpus encoding.
+exporter, the original-commit reader and the java-regex corpus encoding.
 
 ## Sign-in baseline
 

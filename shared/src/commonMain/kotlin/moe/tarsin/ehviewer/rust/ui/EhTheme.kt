@@ -2,22 +2,50 @@ package moe.tarsin.ehviewer.rust.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import uniffi.ehviewer.DarkMode
+import uniffi.ehviewer.ThemeSnapshot
 
 /**
- * The application's Material 3 theme. [dynamicScheme] is the platform's own scheme (dynamic color
- * on Android 12 and later); without one the theme uses the baseline dark scheme in dark mode and
- * the baseline light scheme otherwise.
+ * The theme settings before Rust has answered: follow the system, no black surfaces, harmonized.
+ */
+val DefaultThemeSnapshot =
+  ThemeSnapshot(
+    darkMode = DarkMode.FOLLOW_SYSTEM,
+    blackDarkTheme = false,
+    harmonizeCategoryColor = true,
+  )
+
+/** Whether the category badges take the hue of the theme's primary container. */
+val LocalHarmonizeCategoryColor = staticCompositionLocalOf { true }
+
+/**
+ * The application's Material 3 theme: the platform's colors for the system and the settings in
+ * [settings] ([platformColorScheme]), Material 3's typography and shapes, and the motion scheme of
+ * [EhMotionScheme]. A non-null [dynamicScheme] replaces the platform's colors.
  */
 @Composable
 fun EhTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
+  settings: ThemeSnapshot = DefaultThemeSnapshot,
   dynamicScheme: ColorScheme? = null,
   content: @Composable () -> Unit,
 ) {
-  val colors = dynamicScheme ?: if (darkTheme) darkColorScheme() else lightColorScheme()
-  MaterialTheme(colorScheme = colors, content = content)
+  val dark =
+    when (settings.darkMode) {
+      DarkMode.LIGHT -> false
+      DarkMode.DARK -> true
+      DarkMode.FOLLOW_SYSTEM -> isSystemInDarkTheme()
+    }
+  val colors = dynamicScheme ?: platformColorScheme(dark, settings.blackDarkTheme)
+  MaterialTheme(colorScheme = colors, motionScheme = EhMotionScheme) {
+    CompositionLocalProvider(
+      LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+      LocalHarmonizeCategoryColor provides settings.harmonizeCategoryColor,
+      content = content,
+    )
+  }
 }
