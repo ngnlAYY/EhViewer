@@ -26,6 +26,7 @@ ehviewer-effects.workspace = true
 ehviewer-download.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
+ehviewer-i18n.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
 ehviewer-reader.workspace = true

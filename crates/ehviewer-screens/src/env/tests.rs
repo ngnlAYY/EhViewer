@@ -28,6 +28,7 @@ async fn a_shared_host_is_a_host() {
     assert!(again.downloads().initialized());
     assert_eq!(again.favorites().recent_category(), -2);
     assert!(again.histories().options().show_pages);
+    let _ = again.configuration();
 }
 
 #[test]

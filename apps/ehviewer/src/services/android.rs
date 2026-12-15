@@ -11,8 +11,9 @@ use ehviewer_android::daily;
 use ehviewer_android::environment;
 use ehviewer_android::images::android_images;
 use ehviewer_android::location::{Location, Permissions, Tree};
+use ehviewer_android::location::{choose_directory, choose_tree};
 use ehviewer_android::runtime::{self, Runtime};
-use ehviewer_android::saf::{self, TreePermissions};
+use ehviewer_android::saf::{self, ContentStore, TreePermissions};
 use ehviewer_android::webview::{AndroidSurface, JarCookies};
 use ehviewer_data::clock::Zone;
 use ehviewer_data::dawn::Schedule;
@@ -25,7 +26,7 @@ use ehviewer_screens::env::{Settings, Sink as PageSink, WebPage, WebPages};
 use ehviewer_storage::writer::{JournalMode, Platform};
 use tokio::runtime::Handle;
 
-use super::location::Target;
+use super::location::{Locations, Target};
 use super::{DailyScheduler, Environment, Error, Host, Identity, Package};
 
 /// The `WebView` cookie store as the account of the application.
@@ -150,6 +151,38 @@ impl Android {
     }
 }
 
+/// The grants of document trees through the application's content resolver.
+struct TreeLocations(&'static Runtime);
+
+impl Locations for TreeLocations {
+    fn choose_tree(&self, tree: &str) -> io::Result<Target> {
+        let location = choose_tree(
+            &TreePermissions::new(self.0),
+            &ContentStore::new(self.0),
+            tree,
+        )?;
+        Ok(match location {
+            Location::Tree(tree) => Target::Tree(tree.uri),
+            Location::Directory(path) => Target::Directory(path),
+        })
+    }
+
+    fn choose_directory(&self, path: &std::path::Path) -> io::Result<Target> {
+        match choose_directory(path)? {
+            Location::Directory(path) => Ok(Target::Directory(path)),
+            Location::Tree(tree) => Ok(Target::Tree(tree.uri)),
+        }
+    }
+
+    fn release_trees(&self) -> io::Result<()> {
+        let permissions = TreePermissions::new(self.0);
+        for tree in permissions.held()? {
+            permissions.release(&tree)?;
+        }
+        Ok(())
+    }
+}
+
 impl Host for Android {
     fn environment(&self) -> &Environment {
         &self.environment
@@ -207,6 +240,10 @@ impl Host for Android {
             }),
         };
         Ok(saf::download_location(self.runtime, &location))
+    }
+
+    fn locations(&self) -> Arc<dyn Locations> {
+        Arc::new(TreeLocations(self.runtime))
     }
 
     fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {

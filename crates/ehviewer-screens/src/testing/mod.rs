@@ -16,6 +16,7 @@ use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 mod comments;
+mod configuration;
 mod details;
 mod downloads;
 mod favorites;
@@ -25,6 +26,9 @@ mod searches;
 mod transfers;
 
 pub(crate) use comments::{ScriptedComments, comment};
+pub(crate) use configuration::{
+    Call as ConfigCall, ScriptedConfiguration, offer, page as favorites_page,
+};
 pub(crate) use details::{ScriptedDetails, detail_page, previews};
 pub(crate) use downloads::{Call as DownloadCall, ScriptedDownloads, item as download_item};
 pub(crate) use favorites::{Call as FavoriteCall, ScriptedFavorites, cloud_page};
@@ -34,9 +38,9 @@ pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 
 use crate::env::{
-    Account, Comments, Cookies, Details, Downloads, Env, Failure, Favorites, Handoff, Histories,
-    Lists, LoadError, Readers, SearchOptions, Searches, Sink, Surface, Transfers, WebPage,
-    WebPages, Work,
+    Account, Comments, Configuration, Cookies, Details, Downloads, Env, Failure, Favorites,
+    Handoff, Histories, Lists, LoadError, Readers, SearchOptions, Searches, Sink, Surface,
+    Transfers, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -362,6 +366,7 @@ pub(crate) struct Host {
     pub downloads: Arc<ScriptedDownloads>,
     pub favorites: Arc<ScriptedFavorites>,
     pub history: Arc<ScriptedHistories>,
+    pub configuration: Arc<ScriptedConfiguration>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
     pub page: Option<Arc<Page>>,
@@ -393,6 +398,7 @@ impl Host {
             downloads: Arc::default(),
             favorites: Arc::default(),
             history: Arc::default(),
+            configuration: Arc::default(),
             sink,
             page,
         })
@@ -453,6 +459,10 @@ impl Env for Host {
 
     fn histories(&self) -> Arc<dyn Histories> {
         self.history.clone()
+    }
+
+    fn configuration(&self) -> Arc<dyn Configuration> {
+        self.configuration.clone()
     }
 
     fn web_pages(&self) -> Option<Arc<dyn WebPages>> {

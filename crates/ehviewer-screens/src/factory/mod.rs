@@ -7,14 +7,16 @@ use crate::gallery_detail::GalleryDetailModel;
 use crate::gallery_list::GalleryListModel;
 use crate::history::HistoryModel;
 use crate::image_search::ImageSearchModel;
-use crate::navigator::{Blank, Context, Factory, Model, Saved, Target};
+use crate::navigator::{Context, Factory, Model, Saved, Target};
 use crate::progress::ProgressModel;
 use crate::reader::ReaderModel;
+use crate::settings::{
+    AboutModel, AdvancedModel, DownloadModel, EhModel, PrivacyModel, SettingsModel,
+};
 use crate::sign_in::SignInModel;
 use crate::web_view_sign_in::WebViewSignInModel;
 
-/// Builds the model of each destination that has one; the others get a
-/// [`Blank`].
+/// Builds the model of every destination.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Screens;
 
@@ -59,7 +61,12 @@ impl Factory for Screens {
             Target::Downloads => Box::new(DownloadsModel::new(&context, saved)),
             Target::Favourites => Box::new(FavoritesModel::new(&context, saved)),
             Target::History => Box::new(HistoryModel::new(&context, saved)),
-            _ => Box::new(Blank),
+            Target::Settings => Box::new(SettingsModel::new(&context)),
+            Target::EhSettings => Box::new(EhModel::new(&context)),
+            Target::DownloadSettings => Box::new(DownloadModel::new(&context)),
+            Target::PrivacySettings => Box::new(PrivacyModel::new(&context)),
+            Target::AdvancedSettings => Box::new(AdvancedModel::new(&context)),
+            Target::AboutSettings => Box::new(AboutModel::new(&context)),
         }
     }
 }

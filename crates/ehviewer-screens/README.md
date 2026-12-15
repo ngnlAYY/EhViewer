@@ -44,9 +44,15 @@ link, a keyword search and a saved list all name a list the same way.
   commands and the manager's events) and the favorites port (`Favorites`: the
   stored category, the cloud categories' names and counts, the pages of the
   local and the cloud favorites, the random local favorite and the batch
-  actions) and the history port (`Histories`: the paged history, optionally by
-  title keyword, its two deletions and the settings the screen reads).
-  `apps/ehviewer` implements them for its `Services`.
+  actions), the history port (`Histories`: the paged history, optionally by
+  title keyword, its two deletions and the settings the screen reads) and the settings
+  port (`Configuration`:
+  the stored values by catalog setting, the account, the calls a changed
+  setting makes (the gallery site, the daily news, the crash log), the search
+  history, the tag dictionary's availability, the log dump, the database export
+  and import, the favorites backup, the updater's check, download and install,
+  the build facts and the download location). `apps/ehviewer` implements
+  them for its `Services`.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; dropping or cancelling it aborts the work
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
@@ -82,11 +88,11 @@ link, a keyword search and a saved list all name a list the same way.
   - `model` and `model_mut` return the model of an entry as its own type, which
     is how a renderer reads its view data and sends it inputs; `pump` then
     performs what the input asked for.
-- `factory`: `Screens` builds the model of each destination that has one
+- `factory`: `Screens` builds the model of every destination
   (`SignInModel`, `WebViewSignInModel`, `GalleryListModel`, `ImageSearchModel`,
   `GalleryDetailModel`, `GalleryCommentsModel`, `ProgressModel`, `ReaderModel`,
-  `DownloadsModel`, `FavoritesModel`, `HistoryModel`)
-  and a `Blank` for the others.
+  `DownloadsModel`, `FavoritesModel`, `HistoryModel`, `SettingsModel`, `EhModel`,
+  `PrivacyModel`, `AdvancedModel`, `DownloadModel`, `AboutModel`).
 - `sign_in`: `SignInModel` wraps `ehviewer_signin::state::LoginState`. The model
   owns the text of the two fields; the text goes to the session only when a
   sign-in starts and is never saved, logged or shown in `Debug` output.
@@ -346,6 +352,35 @@ link, a keyword search and a saved list all name a list the same way.
     button asks first (`Dialog::ConfirmClear`); a failed read of a later page
     or a failed deletion is a `Notice`. `Saved::History` keeps the applied
     keyword.
+- `settings`: the settings screens as typed rows. A `Row` has an `Id`, a
+  `Summary` (a text key, the state of a switch, a number, the favorite slot or
+  the build), whether it is enabled and a `Kind`: a page, an action, a piece of
+  information, a link, a switch, a list choice, a slider (with the value shown
+  for it) or the language list. `store` maps the rows that stand for a catalog
+  setting to their controls and reads and writes them through `Configuration`;
+  a slider snaps to its steps.
+  - `SettingsModel` is the hub: each row navigates to its page.
+  - `EhModel` holds the site (a change goes to
+    `Configuration::set_gallery_site`), the account (the sign-out dialog with
+    its identity cookies and the clearing of the restricted host's cookie), the
+    favorite slot dialog over `eh_settings`, the news switch and its time
+    (`request_news`) and the other EH switches. The filter, my tags and user
+    config rows are action rows that no model routes yet.
+  - `PrivacyModel` holds the screenshot, history and clipboard switches, the
+    history clearing after a confirmation and the security row, which is enabled
+    when the platform can authenticate. `Lock` wraps `security::State` for the
+    application root: it asks for authentication through `Effects` when the
+    application resumes after the delay and answers `locked`.
+  - `AdvancedModel` holds the crash log switch, the language (`Request::SetAppLanguage`),
+    the log dump, the database export and import (document pickers answered by
+    tag), the favorites backup in rounds that wait between pages, the open-by-default
+    action and the other switches; messages are queued as `Notice`s.
+  - `DownloadModel` holds the download location (a document tree picked by
+    ticket, the app directory, the default directory, the warning for a
+    directory that is not empty and the storage permission of an old platform)
+    and the other download options.
+  - `AboutModel` shows the build, checks for a release and, once confirmed,
+    backs up the database, downloads and installs it.
 
 ## Tests
 
@@ -383,4 +418,9 @@ the search suggestions and the saved filter, and the favorites screen: the
 opening category, the local and cloud paging, keywords, the category sheet and
 its pick, the cursors of the action buttons, a pull, the search bar, shuffle,
 the selection, downloads, the delete and move batches with their dialogs and
-failures, and the saved query.
+failures, and the saved query, and the settings screens: the
+rows and their snapping sliders, the hub's routes, the site, account, favorite
+slot and news changes, the privacy switches and history clearing, the lock's
+resume rules, the language, picker, backup and open-by-default flows, the
+download location's picks, warnings and permission, and the release check, the
+confirmation and the update steps, over a scripted `Configuration`.

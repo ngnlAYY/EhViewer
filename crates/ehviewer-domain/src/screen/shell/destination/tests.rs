@@ -94,6 +94,14 @@ fn destinations_report_their_screens() {
         Destination::<()>::DownloadSettings.screen(),
         Screen::DownloadSettings
     );
+    for (destination, screen) in [
+        (Destination::<()>::EhSettings, Screen::EhSettings),
+        (Destination::PrivacySettings, Screen::PrivacySettings),
+        (Destination::AdvancedSettings, Screen::AdvancedSettings),
+        (Destination::AboutSettings, Screen::AboutSettings),
+    ] {
+        assert_eq!(destination.screen(), screen);
+    }
     assert_eq!(DrawerItem::selected(Screen::Reader), None);
 }
 

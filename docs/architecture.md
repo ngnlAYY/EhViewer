@@ -31,7 +31,7 @@ egui/`GameActivity` bootstrap; the final toolkit is decided later.
 | [ehviewer-android](../crates/ehviewer-android/README.md) | Android adapters: SDK IME implementing `ImeProbe`, JNI access, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | ui, text-input, signin, http, data, reader, spider, storage, download, updater, effects |
 | [ehviewer-i18n](../crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites and history screens, independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
+| [ehviewer-screens](../crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens, independent of any UI toolkit | domain, net, effects, reader, signin, thumbnail, download |
 | [ehviewer-signin](../crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../crates/ehviewer-text-input/README.md) | IME session transport, secure-text policy | none |
 | [ehviewer-theme](../crates/ehviewer-theme/README.md) | Material 3 colors, dynamic and wallpaper color schemes, CAM16 and HCT, typography, shapes, motion and theme source selection, independent of any UI toolkit | none |
@@ -134,7 +134,11 @@ flush). Restore, sign-in, guest mode, sign-out and the profile refresh all go
 through it, and the screens reach it through the `Account` port of
 `ehviewer-screens`, which `Services` implements. `Services::set_gallery_site`
 stores the site and, for a signed-in account whose site changed, reads the new
-site's settings page, which stores the favorite category names.
+site's settings page, which stores the favorite category names; the settings
+screens make that call, `Services::request_news` and `set_save_crash_log`
+through the `Configuration` port of `ehviewer-screens`, which `Services`
+implements over the settings file, the session, the updater, the cloud favorites
+and the download location.
 
 The gallery lists load through `Data::list_url`, which turns a list query into
 the request URL of the stored site, and `Data::gallery_list`; the screens reach

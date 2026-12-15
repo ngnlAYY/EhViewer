@@ -101,6 +101,21 @@ impl Locale {
         }
     }
 
+    /// The language tag the application's locale configuration lists for the
+    /// locale: the base is `en-US`, a qualified directory its language and
+    /// region.
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::Base => "en-US",
+            Self::NbNo => "nb-NO",
+            Self::ZhCn => "zh-CN",
+            Self::ZhHk => "zh-HK",
+            Self::ZhTw => "zh-TW",
+            other => other.directory(),
+        }
+    }
+
     /// The locale one language tag selects; `None` when no shipped locale has
     /// the tag's language or the tag is malformed.
     ///

@@ -75,6 +75,10 @@ impl Env for Fake {
     fn histories(&self) -> Arc<dyn crate::env::Histories> {
         Arc::new(crate::testing::ScriptedHistories::default())
     }
+
+    fn configuration(&self) -> Arc<dyn crate::env::Configuration> {
+        Arc::new(crate::testing::ScriptedConfiguration::default())
+    }
 }
 
 /// What a test steers in a [`Probe`] and reads back from it.

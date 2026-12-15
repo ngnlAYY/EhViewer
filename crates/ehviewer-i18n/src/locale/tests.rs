@@ -138,3 +138,17 @@ fn languages_carry_their_plural_rule_and_decimal_separator() {
         assert_eq!(locale.decimal_separator(), expected, "{locale:?}");
     }
 }
+
+#[test]
+fn each_locale_names_its_configuration_tag_and_the_tag_selects_it() {
+    let tags: Vec<&str> = Locale::ALL.iter().map(|locale| locale.tag()).collect();
+    assert_eq!(
+        tags,
+        [
+            "en-US", "de", "es", "fr", "ja", "ko", "nb-NO", "th", "tr", "zh-CN", "zh-HK", "zh-TW"
+        ]
+    );
+    for locale in Locale::ALL {
+        assert_eq!(Locale::from_tag(locale.tag()), Some(locale));
+    }
+}

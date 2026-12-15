@@ -1,6 +1,8 @@
 //! The download location the settings name.
 
 use ehviewer_domain::settings::catalog;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use ehviewer_preferences::preferences::{Preferences, Value};
@@ -58,6 +60,85 @@ impl Target {
             "content" => Ok(Self::Tree(uri)),
             _ => Err(Error::Setting(SCHEME)),
         }
+    }
+}
+
+impl Target {
+    /// Removes the stored location, which is the default directory.
+    pub fn reset(preferences: &mut Preferences) {
+        for key in [SCHEME, AUTHORITY, PATH, QUERY, FRAGMENT] {
+            preferences.remove(key);
+        }
+    }
+
+    /// Stores the location in `preferences` as the parts of a URI.
+    pub fn store(&self, preferences: &mut Preferences) {
+        Self::reset(preferences);
+        let uri = match self {
+            Self::Directory(path) => Url::from_file_path(path).ok(),
+            Self::Tree(uri) => Url::parse(uri).ok(),
+        };
+        let Some(uri) = uri else { return };
+        let mut set = |key: &str, value: Option<&str>| {
+            if let Some(value) = value {
+                preferences.set(key.to_owned(), Value::String(value.to_owned()));
+            }
+        };
+        set(SCHEME, Some(uri.scheme()));
+        set(
+            AUTHORITY,
+            Some(uri.host_str().unwrap_or_default()).filter(|host| !host.is_empty()),
+        );
+        set(PATH, Some(uri.path()));
+        set(QUERY, uri.query());
+        set(FRAGMENT, uri.fragment());
+    }
+}
+
+/// How the platform grants a download location.
+pub trait Locations: Send + Sync {
+    /// Takes a persistable grant on the document tree `tree`, proves its root
+    /// accepts files and releases the grants of every other tree.
+    ///
+    /// # Errors
+    /// The failure of the step the platform refused.
+    fn choose_tree(&self, tree: &str) -> io::Result<Target>;
+
+    /// Proves the directory `path` accepts files, creating it first.
+    ///
+    /// # Errors
+    /// The failure to create it or to write into it.
+    fn choose_directory(&self, path: &Path) -> io::Result<Target>;
+
+    /// Releases the grant of every document tree.
+    ///
+    /// # Errors
+    /// The failure to release one.
+    fn release_trees(&self) -> io::Result<()>;
+}
+
+/// A platform whose locations are plain directories.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FileLocations;
+
+impl Locations for FileLocations {
+    fn choose_tree(&self, _tree: &str) -> io::Result<Target> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "document trees exist on Android only",
+        ))
+    }
+
+    fn choose_directory(&self, path: &Path) -> io::Result<Target> {
+        fs::create_dir_all(path)?;
+        let probe = path.join(".ehviewer-probe");
+        fs::write(&probe, [])?;
+        fs::remove_file(probe)?;
+        Ok(Target::Directory(path.to_owned()))
+    }
+
+    fn release_trees(&self) -> io::Result<()> {
+        Ok(())
     }
 }
 

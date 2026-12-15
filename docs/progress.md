@@ -1208,3 +1208,34 @@ One entry per commit, newest last.
   device runs, with these device checks: the history screen's list, its paging
   while scrolling, the search bar and its suggestions, the clear confirmation,
   swiping a row away, and a tap on a row.
+- N3 screen models slice 9, settings: `ehviewer-screens` gains the settings
+  models over the new `Configuration` port of `Env`: `SettingsModel` (the hub),
+  `EhModel` (site, account and sign-out dialog, favorite slot, news switch and
+  time, over `eh_settings`), `PrivacyModel` and `Lock` (history clearing, the
+  security lock over `security` with authentication tickets), `AdvancedModel`
+  (crash log, language, pickers, favorites backup, open by default),
+  `DownloadModel` (the location by document tree or directory, the warning, the
+  permission, other options) and `AboutModel` (build, release check, backup,
+  download and install), all as typed rows (page, action, info, link, switch,
+  choice, slider, language) read and written through the catalog. `Destination`
+  gains `EhSettings`, `PrivacySettings`, `AdvancedSettings` and
+  `AboutSettings`; the factory builds the models. `apps/ehviewer` implements
+  `Configuration` over `Services` (`Changes` now holds the parts of
+  `request_news`, `set_gallery_site` and `set_save_crash_log`; `Locations`
+  takes a document tree on Android and proves a directory on the desktop; the
+  language list is the catalog's locales by their configuration tags,
+  `ehviewer_i18n::Locale::tag`, and the factory builds a model for every
+  destination). Open: the filter, my tags, user config and licenses pages
+  (their rows are typed rows a later step routes); the log dump, the database
+  export and import, the backup before an update and the package install, which
+  the host answers as not available; a changed download location reaching the
+  running download manager (it applies at the next start); the shown path of a
+  tree location (the tree's address shows); the Cronet switch (the application
+  has no Cronet); the application root that drives `Lock`. Run twice in the
+  main tree: every gate and lane of the README "Checks", 2891 tests; coverage
+  517/517 sources at 95% or more; arm64 APK built, not installed. Not run: CI,
+  the x86_64 and armeabi-v7a APKs, device runs, with these device checks: the
+  settings pages' rows and their stored values, the sign-out and the site
+  change on a signed-in account, the lock's prompt after the delay, the
+  download location's tree picker and permission, the language change, the
+  pickers and the release check, download and install.

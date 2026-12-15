@@ -2,6 +2,7 @@
 
 mod account;
 mod comments;
+mod configuration;
 mod details;
 mod downloads;
 mod favorites;
@@ -18,6 +19,7 @@ use tokio::runtime::Handle;
 
 pub use account::{Account, Failure, Handoff, Work};
 pub use comments::Comments;
+pub use configuration::{Backup, Build, Cleared, Configuration, FavoritesPage, Offer};
 pub use details::{
     Borrowed, Details, Download, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
 };
@@ -94,6 +96,9 @@ pub trait Env: Send + Sync {
 
     /// The paged history and its deletions.
     fn histories(&self) -> Arc<dyn Histories>;
+
+    /// The stored settings and what the settings screens run.
+    fn configuration(&self) -> Arc<dyn Configuration>;
 }
 
 impl<E: Env + ?Sized> Env for Arc<E> {
@@ -147,6 +152,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn histories(&self) -> Arc<dyn Histories> {
         (**self).histories()
+    }
+
+    fn configuration(&self) -> Arc<dyn Configuration> {
+        (**self).configuration()
     }
 }
 

@@ -35,6 +35,8 @@
 //!   resolves a link to a gallery's page.
 //! - `reader`: [`ReaderModel`](reader::ReaderModel), a gallery's or an archive's
 //!   pages, slider, taps, settings and page actions.
+//! - `settings`: [`SettingsModel`](settings::SettingsModel) and the settings
+//!   pages, with the application lock.
 //! - `sign_in`: [`SignInModel`](sign_in::SignInModel), the password form and
 //!   guest mode.
 //! - `web_view_sign_in`: [`WebViewSignInModel`](web_view_sign_in::WebViewSignInModel),
@@ -54,6 +56,7 @@ pub mod progress;
 pub mod reader;
 pub mod router;
 pub mod scope;
+pub mod settings;
 pub mod sign_in;
 pub mod view;
 pub mod web_view_sign_in;

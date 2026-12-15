@@ -49,7 +49,7 @@
 pub mod android;
 pub mod background;
 pub mod build;
-mod changes;
+pub(crate) mod changes;
 pub mod cleanup;
 pub mod crash;
 pub mod daily;
@@ -75,6 +75,7 @@ pub mod update;
 pub mod zone;
 
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ehviewer_data::Data;
@@ -104,7 +105,7 @@ pub use environment::{Environment, Package};
 pub use error::Error;
 pub use layout::Layout;
 pub use loaders::Loaders;
-pub use location::Target;
+pub use location::{FileLocations, Locations, Target};
 pub use process::{Process, process};
 pub use session::Identity;
 pub use startup::Startup;
@@ -167,6 +168,12 @@ pub trait Host {
         None
     }
 
+    /// How the platform grants a download location; plain directories unless
+    /// a host says otherwise.
+    fn locations(&self) -> Arc<dyn Locations> {
+        Arc::new(FileLocations)
+    }
+
     /// The platform effects the screens request (clipboard, share, browser,
     /// settings, pickers, permissions, authentication, window and language);
     /// the answers that come later are sent to `sink`. A host without them
@@ -195,7 +202,7 @@ pub struct Services {
     pub startup: Startup,
     /// The updater: the release check, the package download and the install
     /// steps. Nothing runs by itself; the screens call it.
-    pub updater: Updater,
+    pub updater: Arc<Updater>,
     /// The files the services opened.
     pub layout: Layout,
     /// The settings file every part of the application shares.
@@ -211,6 +218,10 @@ pub struct Services {
     /// The platform effects the screens request.
     pub effects: Arc<dyn Effects>,
     pub(crate) web_pages: Option<Arc<dyn WebPages>>,
+    /// The download directory used while no location is set.
+    pub(crate) default_downloads: PathBuf,
+    pub(crate) sdk: u32,
+    pub(crate) locations: Arc<dyn Locations>,
     /// The category and the advanced options the search filter keeps.
     pub(crate) remembered: Arc<Remembered>,
     /// The advanced options' search-in flags, which live as long as the
@@ -219,7 +230,7 @@ pub struct Services {
     /// The recorded searches; none when the database cannot be opened.
     pub(crate) search_history: Option<Arc<SearchHistory>>,
     events: std::sync::Mutex<Option<Events>>,
-    scheduler: Option<Arc<dyn DailyScheduler>>,
+    pub(crate) scheduler: Option<Arc<dyn DailyScheduler>>,
     pub(crate) progress: Arc<Progress>,
     background: std::sync::Mutex<Option<JoinHandle<()>>>,
     runtime: Option<Runtime>,
@@ -302,12 +313,12 @@ impl Services {
         let remembered = Arc::new(Remembered::new(SharedPreferences::new(&layout.remembered)));
         let search_history = databases::open_search_history(&layout, environment, &clock);
         let daily_check = daily::plan(startup.request_news, startup.request_news_time, &*clock)?;
-        let updater = Updater::new(
+        let updater = Arc::new(Updater::new(
             engine.clone(),
             host.update_endpoint(),
             update::installed(environment, Build::current()),
             settings.clone(),
-        );
+        ));
 
         let target = Target::from_preferences(&preferences, &environment.downloads)?;
         let location = host
@@ -410,6 +421,9 @@ impl Services {
             clock,
             effects,
             web_pages: host.web_pages(),
+            default_downloads: environment.downloads.clone(),
+            sdk: environment.device.sdk,
+            locations: host.locations(),
             remembered,
             search_flags: Arc::default(),
             search_history,

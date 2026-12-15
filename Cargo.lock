@@ -1285,6 +1285,7 @@ dependencies = [
  "ehviewer-effects",
  "ehviewer-engine",
  "ehviewer-http",
+ "ehviewer-i18n",
  "ehviewer-net",
  "ehviewer-preferences",
  "ehviewer-reader",

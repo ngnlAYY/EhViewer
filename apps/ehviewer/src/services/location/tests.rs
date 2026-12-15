@@ -2,7 +2,7 @@ use std::path::Path;
 
 use ehviewer_preferences::preferences::{Preferences, Value};
 
-use super::Target;
+use super::{FileLocations, Locations, Target};
 use crate::services::Error;
 
 fn preferences(entries: &[(&str, Value)]) -> Preferences {
@@ -78,4 +78,30 @@ fn other_schemes_and_malformed_parts_are_rejected() {
         Target::from_preferences(&number, default),
         Err(Error::Setting("image_scheme"))
     ));
+}
+
+#[test]
+fn plain_directories_are_proved_writable_and_trees_are_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("a").join("b");
+    assert_eq!(
+        FileLocations.choose_directory(&path).unwrap(),
+        Target::Directory(path.clone())
+    );
+    assert!(path.is_dir());
+    assert!(path.read_dir().unwrap().next().is_none());
+    assert_eq!(
+        FileLocations
+            .choose_tree("content://tree")
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::Unsupported
+    );
+    FileLocations.release_trees().unwrap();
+    std::fs::write(root.path().join("file"), "x").unwrap();
+    assert!(
+        FileLocations
+            .choose_directory(&root.path().join("file"))
+            .is_err()
+    );
 }

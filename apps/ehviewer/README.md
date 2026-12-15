@@ -105,9 +105,11 @@ no product or business rule lives here.
     `Services::start_for_job` is the start in a process the scheduler started
     for the job, which does not schedule it again.
     `Services::request_news(enabled, time_of_day)` is the call the settings
-    screen makes when either setting changes: it validates the time (`Error::Setting`
+    screens make when the switch or the time changes (through `Configuration`): it validates the time (`Error::Setting`
     outside one day), stores both settings and reschedules or cancels the job.
-  - `changes`: the settings the screens change with effects beyond the file.
+  - `changes`: the settings the screens change with effects beyond the file;
+    `Changes` holds the parts they run on, so the screens' `Configuration` and
+    `Services` make the same calls.
     `Services::set_gallery_site(site)` stores the site and, when the account is
     signed in and the site changed, reads the new site's settings page, which
     stores the favorite category names (a failed read is logged, not an error);
@@ -195,8 +197,21 @@ no product or business rule lives here.
   `Services::initialized` for the prepared list), the `Favorites` of the
   favorites screen (over `Data`: the local pages and their search, the cloud
   pages, the stored categories and `run_favorite_batch`, and the settings file
-  for the category the screen opens with) and the `Histories` of the history
-  screen (over `Data` and the settings file). `start_navigator` takes the platform's events (once per process) and
+  for the category the screen opens with), the `Histories` of the history
+  screen (over `Data` and the settings file) and the `Configuration` of
+  the settings screens: stored values read and written through the settings
+  file with the catalog's defaults (the update channel is the updater's
+  setting), the account (the identity cookies and the restricted host's cookie
+  in the cookie store, `SessionController::sign_out`, the favorite names), the
+  calls of `Services::request_news`, `set_gallery_site` and
+  `set_save_crash_log`, the search history's clearing, the tag dictionary's
+  availability, the cloud favorites backup (`Data::favorites_url`,
+  `Data::cloud_favorites`, `Data::add_local_favorites`), the updater's release
+  check and package download, the build facts, and the download location
+  (`Target` stored as the parts of its URI; `Host::locations` takes a document
+  tree or proves a directory writable, and the app directory is the default
+  download directory). The log dump, the database export and import, the backup
+  before an update and the package install answer that they are not available. `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 - `main.rs`: desktop entry with a phone-sized Glow window.
 

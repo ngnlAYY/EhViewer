@@ -79,7 +79,7 @@ loopback servers. No adapter has run on a device: the device runs are open
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the app bar and the session steps wait for N1 and N3+ |
 | Device runs | Open: every adapter above; a run needs fresh permission |
-| Screen wiring | Open: the notification permission request, the settings screen's `Services::request_news` and `Services::set_gallery_site` calls, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for N1 and N3+ |
+| Screen wiring | Open: the notification permission request, the application root's navigation after a sign-in, and the screens that consume the queued entries wait for N1 and N3+. Done: the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
 
 ### Screen models status (N3+)
 
@@ -96,10 +96,10 @@ screen in the navigator's factory.
 | Gallery detail: comments screen (load, show all, votes, post and edit, the preview on the body), the favorite toggle, removing a download, the page of a link, deleting the document of a failed export | Done |
 | Gallery detail: torrent list (magnet link), archive list with funds and the archive request | Done; open: the download manager's download of an archive address no application takes (the browser opens it) and the archive metadata written to the download directory |
 | Reader: opening a gallery or an archive, the password dialog, page states, slider and viewer sync, tap zones and keys, settings with their window effects, page actions, the reading progress on leaving | Done; open: opening the archive a download holds, saving an accepted archive password, the share copy's address through the file provider, the border-cropping switch reaching a running decoder and the history row on leaving |
-| Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the download settings screen, the renderer's label drag, the default group's localized name and the artist groups refreshing when a download's artists are written |
+| Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done; open: the renderer's label drag, the default group's localized name and the artist groups refreshing when a download's artists are written |
 | Favorites: category sheet, local and cloud paging, search, action buttons, selection, download, delete and move batches with their dialogs, saved query | Done |
 | History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done; open: the long-press gallery action sheet |
-| Settings | Open |
+| Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock | Done; open: the filter, my tags, user config and licenses pages (their rows exist and wait for the step that routes them), the log dump, the database export and import, the backup before an update and the package install (the host answers that they are not available) and a changed download location reaching the running download manager |
 | Settings rest | Open |
 | Application root | Open |
 
@@ -112,12 +112,10 @@ that shows or applies it is not built yet.
 | --- | --- | --- |
 | Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
 | Category badge colors, harmonizing and text color | `ehviewer_domain::gallery_rules::category_color`, `ehviewer_theme::harmony` | Gallery list and detail screens |
-| Application language | `ehviewer_domain::settings::language` | The settings screen (the locale list and the apply call) |
 | Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen and renderer: screens and renderers map their typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
-| Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The settings screens bind their widgets to it |
+| Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The remaining screens' widgets (the filter, my tags and user config pages) |
 | Archive download name and path | `ehviewer_domain::file_rules::{archive_name, archive_public_path}` | The gallery detail archive action and the platform download manager |
-| Shown path of a document of a granted tree | `ehviewer_android::location::display` | The download settings screen |
-| Build time shown in the about screen | `ehviewer_data::clock::format_posted` over `Build::commit_time` | The about screen |
+| Shown path of a document of a granted tree | `ehviewer_android::location::display` | The download settings row, which shows the tree's address until the host maps it |
 | Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |
 
 ## Rules
