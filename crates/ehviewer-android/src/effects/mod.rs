@@ -10,6 +10,7 @@
 
 mod authentication;
 mod clipboard;
+mod downloads;
 mod gallery;
 mod intents;
 mod locale;
@@ -178,6 +179,9 @@ impl Effects for Android {
             }
             Request::OpenUrl(url) if url.is_empty() => Ok(Outcome::Done),
             Request::OpenUrl(url) => intents::open_url(self, &url).map(|()| Outcome::Done),
+            Request::QueueDownload { url, path } => {
+                downloads::queue(self, &url, &path).map(|()| Outcome::Done)
+            }
             Request::OpenWith { url, mime } => {
                 intents::open_with(self, &url, mime.as_deref()).map(|()| Outcome::Done)
             }

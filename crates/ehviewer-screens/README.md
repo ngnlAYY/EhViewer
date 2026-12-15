@@ -35,7 +35,8 @@ link, a keyword search and a saved list all name a list the same way.
   (`Comments`: every comment, posting and editing, a comment vote and the
   commenter filter) and the torrent and archive port (`Transfers`: a gallery's
   torrents with the tracker key, its archive options with the funds, the
-  archive request and the Japanese-title setting) and the reader port
+  archive request, the Japanese-title setting, the archive metadata setting
+  and the metadata file of a requested archive) and the reader port
   (`Readers`: the loader of a gallery or of an archive, which may ask for a
   password through `Locked`, the stored reader settings, the platform's
   storage rules, the copy of a page for a share and the storing of the reading
@@ -189,8 +190,14 @@ link, a keyword search and a saved list all name a list the same way.
     `display_rules::archive_options` says); `archive_chosen` requests the
     option. A download address opens as a zip through `Request::OpenWith` and
     the archive's name (`file_rules::archive_name`) is copied when an
-    application took it, else the address opens in the browser; a request
-    without an address only says the download started. The lists are kept
+    application took it, else the address is queued with the platform's
+    download manager (`Request::QueueDownload`, stored as
+    `file_rules::archive_public_path` says; a queue the platform refuses says
+    the archive download failed); a request without an address only says the
+    download started. With the archive metadata setting, the gallery's metadata
+    file (`Transfers::write_archive_metadata`, with the detail page's tags)
+    is written to its download directory once an application took the address
+    or the download manager queued it. The lists are kept
     until the page is replaced; `Loaded::transferring` says which requests
     run.
   - Previews: the page gives the first preview page and the grid has a position

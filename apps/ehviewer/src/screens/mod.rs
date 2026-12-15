@@ -82,6 +82,7 @@ impl Env for Services {
         Arc::new(transfers::Offers {
             data: Arc::clone(&self.data),
             settings: self.settings.clone(),
+            library: Arc::clone(self.downloads.library()),
         })
     }
 

@@ -292,7 +292,7 @@ async fn an_archive_address_opens_as_a_zip_and_its_name_is_copied() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_archive_nobody_opens_downloads_through_the_browser() {
+async fn an_archive_nobody_opens_is_queued_with_the_download_manager() {
     let host = Host::new();
     *host.transfers.japanese.lock().unwrap() = true;
     let mut model = archive_dialog(&host).await;
@@ -303,10 +303,107 @@ async fn an_archive_nobody_opens_downloads_through_the_browser() {
         .unwrap();
     let opened = platform(&pumped(&mut model).await);
     model.answered(opened[0].1, Answer::Failed(PortError::NoHandler));
+    let queued = platform(&model.pump());
     assert_eq!(
-        platform(&model.pump())[0].0,
-        Platform::OpenUrl("https://archive.example/zip".to_owned())
+        queued[0].0,
+        Platform::QueueDownload {
+            url: "https://archive.example/zip".to_owned(),
+            path: "EhViewer/5-gallery 5.zip".to_owned(),
+        }
     );
+    model.answered(queued[0].1, Answer::Done);
+    assert!(model.pump().is_empty());
+    assert_eq!(model.view().notice, Some(Notice::ArchiveStarted));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_queue_says_the_archive_download_failed_and_writes_nothing() {
+    let host = Host::new();
+    *host.transfers.metadata.lock().unwrap() = true;
+    let mut model = archive_dialog(&host).await;
+    let answer = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    answer
+        .send(Ok(Some("https://archive.example/zip".to_owned())))
+        .unwrap();
+    let opened = platform(&pumped(&mut model).await);
+    model.answered(opened[0].1, Answer::Failed(PortError::NoHandler));
+    let queued = platform(&model.pump());
+    model.dismiss_notice();
+    model.answered(queued[0].1, Answer::Failed(PortError::Unsupported));
+    assert_eq!(model.view().notice, Some(Notice::ArchiveDownloadFailed));
+    settle().await;
+    assert!(host.transfers.written.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_metadata_of_a_delivered_archive_is_written_when_the_setting_asks() {
+    let host = Host::new();
+    *host.transfers.metadata.lock().unwrap() = true;
+    let mut model = archive_dialog(&host).await;
+    let answer = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    answer
+        .send(Ok(Some("https://archive.example/zip".to_owned())))
+        .unwrap();
+    let opened = platform(&pumped(&mut model).await);
+    assert!(host.transfers.written.lock().unwrap().is_empty());
+    let write = host.transfers.writes.expect();
+    model.answered(opened[0].1, Answer::Done);
+    write.send(Ok(())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().notice, Some(Notice::ArchiveStarted));
+    let written = host.transfers.written.lock().unwrap().clone();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, 5);
+    assert_eq!(written[0].1, fetched().page.tag_groups);
+}
+
+#[tokio::test(start_paused = true)]
+async fn metadata_that_cannot_be_written_says_why_and_the_setting_can_switch_it_off() {
+    let host = Host::new();
+    *host.transfers.metadata.lock().unwrap() = true;
+    let mut model = archive_dialog(&host).await;
+    let answer = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    answer
+        .send(Ok(Some("https://archive.example/zip".to_owned())))
+        .unwrap();
+    let opened = platform(&pumped(&mut model).await);
+    let write = host.transfers.writes.expect();
+    model.dismiss_notice();
+    model.answered(opened[0].1, Answer::Done);
+    write.send(Err(Failure::new("disk full"))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::TransferFailed(Failure::new("disk full")))
+    );
+
+    let host = Host::new();
+    let mut model = archive_dialog(&host).await;
+    let answer = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    answer
+        .send(Ok(Some("https://archive.example/zip".to_owned())))
+        .unwrap();
+    let opened = platform(&pumped(&mut model).await);
+    model.answered(opened[0].1, Answer::Done);
+    settle().await;
+    assert!(host.transfers.written.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_archive_without_an_address_writes_no_metadata() {
+    let host = Host::new();
+    *host.transfers.metadata.lock().unwrap() = true;
+    let mut model = archive_dialog(&host).await;
+    let answer = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    answer.send(Ok(None)).unwrap();
+    pumped(&mut model).await;
+    settle().await;
+    assert!(host.transfers.written.lock().unwrap().is_empty());
 }
 
 #[tokio::test(start_paused = true)]

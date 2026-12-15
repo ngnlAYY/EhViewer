@@ -2,7 +2,9 @@
 
 use std::sync::Mutex;
 
-use ehviewer_domain::contracts::{ArchiveFunds, ArchiveListPage, ArchiveOption, TorrentEntry};
+use ehviewer_domain::contracts::{
+    ArchiveFunds, ArchiveListPage, ArchiveOption, GalleryItemSummary, GalleryTagGroup, TorrentEntry,
+};
 
 use super::details::answer;
 use super::{Queue, lock};
@@ -51,6 +53,9 @@ pub(crate) struct ScriptedTransfers {
     pub requests: Queue<Result<Option<String>, Failure>>,
     pub requested: Mutex<Vec<String>>,
     pub japanese: Mutex<bool>,
+    pub metadata: Mutex<bool>,
+    pub written: Mutex<Vec<(i64, Vec<GalleryTagGroup>)>>,
+    pub writes: Queue<Result<(), Failure>>,
     pub reads: Mutex<usize>,
 }
 
@@ -77,5 +82,18 @@ impl Transfers for ScriptedTransfers {
 
     fn prefers_japanese_title(&self) -> bool {
         *lock(&self.japanese)
+    }
+
+    fn archive_metadata(&self) -> bool {
+        *lock(&self.metadata)
+    }
+
+    fn write_archive_metadata(
+        &self,
+        gallery: GalleryItemSummary,
+        tag_groups: Vec<GalleryTagGroup>,
+    ) -> Work<Result<(), Failure>> {
+        lock(&self.written).push((gallery.gallery_id, tag_groups));
+        answer(&self.writes)
     }
 }

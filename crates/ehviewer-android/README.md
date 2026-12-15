@@ -151,7 +151,9 @@ Android platform adapters. The modules that call the platform are
   title from the string resources `share` and `share_image`), a
   `CustomTabsIntent` that shows the title, and the settings screens (open by
   default and application details of `package:<id>`, the internet panel);
-  an `ActivityNotFoundException` is `NoHandler`. Pickers and permission
+  an `ActivityNotFoundException` is `NoHandler`. A queued download is a
+  `DownloadManager.Request` for the address, stored below the public
+  downloads directory, with the notification visible once it is complete. Pickers and permission
   requests register an `ActivityResultContract` (`OpenDocumentTree`,
   `CreateDocument`, `GetContent`, `PickVisualMedia` of images,
   `RequestPermission`) on the activity's result registry with an

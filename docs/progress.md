@@ -1239,3 +1239,27 @@ One entry per commit, newest last.
   change on a signed-in account, the lock's prompt after the delay, the
   download location's tree picker and permission, the language change, the
   pickers and the release check, download and install.
+- Torrent and archive open items: an archive address that no application takes
+  is queued with the platform's download manager, and the archive's metadata
+  file is written to the download directory.
+  `ehviewer_effects::request::Request` gains `QueueDownload { url, path }` (the
+  desktop answers unsupported, the recorder done); `ehviewer-android`
+  implements it with `DownloadManager.Request`
+  (`setDestinationInExternalPublicDir` of `Download`, notification visible when
+  complete, `enqueue`). The domain's `gallery_transfers` gains
+  `ArchiveDelivered { metadata }` and `ArchiveQueueFailed` with the effects
+  `WriteArchiveMetadata` and `SayArchiveDownloadFailed`; the model queues the
+  address with the path of `archive_public_path`, shows
+  `Notice::ArchiveDownloadFailed` when the queue is refused, and, when the
+  `archive_metadata` setting is on, asks the `Transfers` port
+  (`archive_metadata`, `write_archive_metadata`) to write the file once the
+  address was taken or queued. `ehviewer_download::archive::write_comic_info`
+  writes `ComicInfo.xml` into the gallery's download directory, made when
+  missing, and reports the artists to the library; `apps/ehviewer` implements
+  the port over the library. Run twice in the main tree: every gate and lane of
+  the README "Checks", 2900 tests; coverage 517/517 sources at 95% or more;
+  arm64 APK built, not installed. Not run: CI, the x86_64 and armeabi-v7a APKs,
+  device runs, with these device checks: the download manager's notification
+  and the file in the downloads directory for an archive address no application
+  takes, and the `ComicInfo.xml` in the gallery's download directory after an
+  archive request.

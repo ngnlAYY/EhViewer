@@ -393,3 +393,43 @@ fn every_archive_error_has_a_message() {
     ];
     assert!(errors.iter().all(|error| !error.to_string().is_empty()));
 }
+
+#[test]
+fn comic_info_is_written_into_the_made_download_directory() {
+    let rig = Rig::new();
+    let gallery = gallery(3);
+    super::write_comic_info(&rig.downloads, GallerySite::Public, &gallery).unwrap();
+    let bytes = std::fs::read(rig.temp.path().join("42-Title").join("ComicInfo.xml")).unwrap();
+    let comic = decode_xml(&bytes).unwrap();
+    assert_eq!(
+        (comic.page_count, comic.penciller),
+        (3, Some(vec!["someone".to_owned()]))
+    );
+    assert_eq!(rig.downloads.artists(42), Some(vec!["someone".to_owned()]));
+}
+
+#[test]
+fn comic_info_of_a_gallery_without_a_directory_is_not_written() {
+    struct Nowhere;
+    impl ehviewer_spider::Downloads for Nowhere {
+        fn directory(
+            &self,
+            _: &ehviewer_domain::contracts::GalleryItemSummary,
+            _: bool,
+        ) -> io::Result<Option<Arc<dyn Directory>>> {
+            Ok(None)
+        }
+        fn artists_written(&self, _: i64, _: &[String]) {
+            panic!("nothing was written");
+        }
+    }
+    super::write_comic_info(&Nowhere, GallerySite::Public, &gallery(3)).unwrap();
+}
+
+#[test]
+fn comic_info_that_cannot_be_stored_is_an_error() {
+    let rig = Rig::new();
+    std::fs::write(rig.temp.path().join("42-Title"), b"a file").unwrap();
+    let written = super::write_comic_info(&rig.downloads, GallerySite::Public, &gallery(3));
+    assert!(matches!(written, Err(Error::Io(_))));
+}

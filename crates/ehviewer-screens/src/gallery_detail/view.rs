@@ -152,6 +152,8 @@ pub enum Notice {
     NoArchives,
     /// The archive download started.
     ArchiveStarted,
+    /// The download manager refused the archive's address.
+    ArchiveDownloadFailed,
     /// The torrents, the archive options or the archive could not be read.
     TransferFailed(Failure),
     /// The gallery was added to the favorites.

@@ -31,7 +31,9 @@
 //!   destination.
 //! - **Torrents and archives.** The torrent button lists the torrents and a
 //!   pick opens the magnet link; the archive button lists the options with the
-//!   funds and a pick requests the archive, which opens as a zip.
+//!   funds and a pick requests the archive, which opens as a zip, else goes
+//!   to the download manager; with the metadata setting the gallery's metadata
+//!   file is written to its download directory once the address was delivered.
 //!
 //! The model keeps the text of a shown error across a restart; the page is read
 //! from the cache or the site again.
@@ -91,6 +93,7 @@ enum Message {
     Torrents(Result<Torrents, Failure>),
     Archives(Result<ArchiveListPage, Failure>),
     ArchiveRequested(Result<Option<String>, Failure>),
+    ArchiveMetadata(Result<(), Failure>),
 }
 
 /// What the screen shows of the gallery.
@@ -117,6 +120,7 @@ struct Slots {
     torrents: Slot,
     archives: Slot,
     requests: Slot,
+    metadata: Slot,
 }
 
 /// The model of a gallery's detail screen.

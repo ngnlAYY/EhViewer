@@ -72,6 +72,16 @@ pub enum Request {
     /// Open an address in the browser, as a custom tab where there is one.
     /// An empty address does nothing.
     OpenUrl(String),
+    /// Queue a download of an address with the platform's download manager,
+    /// which fetches it in the background and posts a notification when it is
+    /// complete. The file is stored at `path` below the shared downloads
+    /// directory.
+    QueueDownload {
+        /// The address to fetch.
+        url: String,
+        /// The relative path of the stored file.
+        path: String,
+    },
     /// Open an address with the application that handles its scheme and,
     /// when given, its media type, such as a magnet link or a zip; no such
     /// application is [`Error::NoHandler`](crate::port::Error::NoHandler).

@@ -36,6 +36,7 @@ impl GalleryDetailModel {
             Message::Torrents(result) => self.torrents_read(result),
             Message::Archives(result) => self.archives_read(result),
             Message::ArchiveRequested(result) => self.archive_requested(result),
+            Message::ArchiveMetadata(result) => self.archive_metadata_written(result),
         }
         self.settle();
     }

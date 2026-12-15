@@ -1,8 +1,11 @@
 //! The `ComicInfo.xml` an archive carries.
 
 use ehviewer_domain::comic_info::{ComicInfo, decode_xml, encode_xml, from_gallery};
-use ehviewer_domain::comic_info_policy::{Action, FetchMode, Metadata, prepare, resolve_export};
-use ehviewer_spider::{Directory, Gallery};
+use ehviewer_domain::comic_info_policy::{
+    Action, FetchMode, Metadata, prepare, resolve_export, write as plan_write,
+};
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_spider::{Directory, Downloads, Gallery};
 
 use super::{COMIC_INFO_FILE, Context, Error};
 
@@ -100,4 +103,28 @@ pub(super) fn resolve_export_pages(
     ))?;
     gallery.summary.page_count = resolved;
     Ok(usize::try_from(resolved).unwrap_or_default())
+}
+
+/// Writes `ComicInfo.xml` into the download directory of `gallery`, which is
+/// made when it is missing. A gallery without its tag groups would need its
+/// metadata refreshed first, which this does not do: it is written from what
+/// the gallery holds.
+pub(super) fn write_file(
+    downloads: &dyn Downloads,
+    site: GallerySite,
+    gallery: &Gallery,
+) -> Result<(), Error> {
+    let directory = downloads.directory(&gallery.summary, true)?;
+    let step = plan_write(directory.is_some(), gallery.tag_groups.is_some(), false);
+    let Some(directory) = directory.filter(|_| step.action == Action::Create) else {
+        return Ok(());
+    };
+    let comic = from_gallery(gallery.comic_source(site));
+    let xml = encode_xml(&comic).map_err(Error::Xml)?;
+    directory.write_file(COMIC_INFO_FILE, &xml)?;
+    downloads.artists_written(
+        gallery.summary.gallery_id,
+        &comic.penciller.unwrap_or_default(),
+    );
+    Ok(())
 }

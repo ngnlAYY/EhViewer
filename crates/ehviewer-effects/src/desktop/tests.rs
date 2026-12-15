@@ -200,6 +200,10 @@ fn every_other_effect_is_unsupported() {
     for request in [
         Request::PickDirectory,
         Request::ShareText("a".to_owned()),
+        Request::QueueDownload {
+            url: "https://example.org/a.zip".to_owned(),
+            path: "EhViewer/a.zip".to_owned(),
+        },
         Request::OpenSettings(Screen::ApplicationDetails),
         Request::KeepScreenOn(true),
     ] {

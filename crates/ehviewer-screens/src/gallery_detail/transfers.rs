@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ehviewer_domain::contracts::{ArchiveListPage, ArchiveOption};
 use ehviewer_domain::display_rules::{ArchiveCost, ArchiveFacts, ArchiveName, archive_options};
-use ehviewer_domain::file_rules::archive_name;
+use ehviewer_domain::file_rules::{archive_name, archive_public_path};
 use ehviewer_domain::screen::gallery_transfers::{
     self as steps, Action, Effect, magnet_link, suitable_title,
 };
@@ -18,13 +18,14 @@ use super::{GalleryDetailModel, Message, Shown};
 use crate::env::{Failure, Torrents, Transfers};
 use crate::navigator::{Answer, Tag};
 
-/// The media type of a downloaded archive.
+/// The media type of an archive.
 const ARCHIVE_MIME: &str = "application/zip";
 
 /// What an opened address is, to follow up on how it went.
 enum Opening {
     Magnet(String),
     Archive { url: String, name: String },
+    Download,
 }
 
 /// The state of the torrent and archive lists.
@@ -308,15 +309,50 @@ impl GalleryDetailModel {
         let (_, opening) = self.transfer.opening.remove(at);
         let taken = matches!(answer, Answer::Done);
         let action = match &opening {
-            Opening::Magnet(_) if taken => None,
+            Opening::Magnet(_) | Opening::Download if taken => None,
             Opening::Magnet(_) => Some(Action::MagnetNotOpened),
             Opening::Archive { .. } => Some(Action::ArchiveOpened { taken }),
+            Opening::Download => Some(Action::ArchiveQueueFailed),
         };
         for effect in action.into_iter().flat_map(steps::update) {
             self.follow_up(effect, &opening);
         }
+        if taken && !matches!(opening, Opening::Magnet(_)) {
+            self.archive_delivered();
+        }
         self.changes.bump();
         true
+    }
+
+    /// An application took the archive's address or the download manager
+    /// queued it.
+    fn archive_delivered(&mut self) {
+        let metadata = self.transfer.port.archive_metadata();
+        for effect in steps::update(Action::ArchiveDelivered { metadata }) {
+            if effect == Effect::WriteArchiveMetadata {
+                self.write_archive_metadata();
+            }
+        }
+    }
+
+    /// The gallery's metadata file was written, or not.
+    pub(super) fn archive_metadata_written(&mut self, result: Result<(), Failure>) {
+        if let Err(failure) = result {
+            self.transfer_failed(failure);
+        }
+    }
+
+    fn write_archive_metadata(&mut self) {
+        let Shown::Detail(page) = &self.shown else {
+            return;
+        };
+        let work = self
+            .transfer
+            .port
+            .write_archive_metadata(page.detail.gallery_info.clone(), page.tag_groups.clone());
+        self.scope.spawn(&self.slots.metadata, async move {
+            Message::ArchiveMetadata(work.await)
+        });
     }
 
     fn follow_up(&mut self, effect: Effect, opening: &Opening) {
@@ -329,8 +365,22 @@ impl GalleryDetailModel {
                 text: name.clone(),
                 sensitive: false,
             },
-            (Effect::DownloadArchive, Opening::Archive { url, .. }) => {
-                Platform::OpenUrl(url.clone())
+            (Effect::DownloadArchive, Opening::Archive { url, name }) => {
+                let Ok(path) = archive_public_path(name) else {
+                    self.notice = Some(Notice::ArchiveDownloadFailed);
+                    return;
+                };
+                let request = Platform::QueueDownload {
+                    url: url.clone(),
+                    path,
+                };
+                let tag = self.command(request);
+                self.transfer.opening.push((tag, Opening::Download));
+                return;
+            }
+            (Effect::SayArchiveDownloadFailed, _) => {
+                self.notice = Some(Notice::ArchiveDownloadFailed);
+                return;
             }
             _ => return,
         };

@@ -1,7 +1,10 @@
 //! What the gallery detail screen's torrent and archive lists need of the
-//! host: the lists, the archive request and the title an archive is named by.
+//! host: the lists, the archive request, the title an archive is named by and
+//! the metadata written for a requested archive.
 
-use ehviewer_domain::contracts::{ArchiveListPage, ArchiveOption, TorrentEntry};
+use ehviewer_domain::contracts::{
+    ArchiveListPage, ArchiveOption, GalleryItemSummary, GalleryTagGroup, TorrentEntry,
+};
 
 use super::{Failure, Work};
 
@@ -34,4 +37,16 @@ pub trait Transfers: Send + Sync {
 
     /// Whether the setting shows the Japanese titles.
     fn prefers_japanese_title(&self) -> bool;
+
+    /// Whether the setting writes the metadata of a gallery whose archive was
+    /// requested to its download directory.
+    fn archive_metadata(&self) -> bool;
+
+    /// Writes the metadata file of the gallery, with the tags of its detail
+    /// page, to its download directory, which is made when it is missing.
+    fn write_archive_metadata(
+        &self,
+        gallery: GalleryItemSummary,
+        tag_groups: Vec<GalleryTagGroup>,
+    ) -> Work<Result<(), Failure>>;
 }

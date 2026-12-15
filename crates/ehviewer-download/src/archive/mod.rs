@@ -144,6 +144,21 @@ pub async fn archive(
     made
 }
 
+/// Writes `ComicInfo.xml` into the download directory of `gallery`, made when
+/// it is missing, and reports the artists to the library. The file is written
+/// from what the gallery holds; its metadata is not refreshed.
+///
+/// # Errors
+/// [`Error::Io`] for a directory or a file that cannot be made and
+/// [`Error::Xml`] for metadata that cannot be encoded.
+pub fn write_comic_info(
+    downloads: &dyn Downloads,
+    site: GallerySite,
+    gallery: &Gallery,
+) -> Result<(), Error> {
+    comic::write_file(downloads, site, gallery)
+}
+
 /// Deletes the page files and the metadata file of a download directory when
 /// the archive exists and archives are enabled. Returns whether the directory
 /// was archived.

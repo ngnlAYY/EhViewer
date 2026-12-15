@@ -7,9 +7,13 @@
 //! sign in first, else lists the archive options with the account's funds; an
 //! empty list says so. The option picked is requested: a download address the
 //! site hands out opens as a zip, and the archive's name is copied when an
-//! application took it, else the address is downloaded through the browser; a
-//! request without an address (a download through the site's own clients) just
-//! says the download started. A list or a request that failed says why.
+//! application took it, else the address is queued with the platform's download
+//! manager; a request without an address (a download through the site's own
+//! clients) just says the download started. When the setting asks for it, the
+//! gallery's metadata is written to its download directory once an application
+//! took the address or the download manager queued it. A list or a request
+//! that failed says why; a queue the download manager refused says the
+//! archive download failed.
 //!
 //! Nothing is kept between steps: each action carries the facts its step
 //! reads. The lists, the dialogs and the site's requests stay with the caller.
@@ -55,6 +59,14 @@ pub enum Action {
         /// Whether an application took it.
         taken: bool,
     },
+    /// An application took the archive's address, or the download manager
+    /// queued it.
+    ArchiveDelivered {
+        /// Whether the setting writes the gallery's metadata.
+        metadata: bool,
+    },
+    /// The download manager refused to queue the archive's address.
+    ArchiveQueueFailed,
     /// A list or the request failed.
     Failed,
 }
@@ -88,8 +100,12 @@ pub enum Effect {
     SayArchiveStarted,
     /// Copy the archive's name to the clipboard.
     CopyArchiveName,
-    /// Download the archive's address through the browser.
+    /// Queue the archive's address with the download manager.
     DownloadArchive,
+    /// Write the gallery's metadata to its download directory.
+    WriteArchiveMetadata,
+    /// Say the archive download failed.
+    SayArchiveDownloadFailed,
     /// Say why the list or the request failed.
     SayFailed,
 }
@@ -115,6 +131,9 @@ pub fn update(action: Action) -> Vec<Effect> {
         Action::ArchiveRequested { address: false } => vec![Effect::SayArchiveStarted],
         Action::ArchiveOpened { taken: true } => vec![Effect::CopyArchiveName],
         Action::ArchiveOpened { taken: false } => vec![Effect::DownloadArchive],
+        Action::ArchiveDelivered { metadata: true } => vec![Effect::WriteArchiveMetadata],
+        Action::ArchiveDelivered { metadata: false } => Vec::new(),
+        Action::ArchiveQueueFailed => vec![Effect::SayArchiveDownloadFailed],
         Action::Failed => vec![Effect::SayFailed],
     }
 }

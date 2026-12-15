@@ -61,6 +61,15 @@ fn an_archive_address_opens_and_says_the_download_started() {
         update(Action::ArchiveOpened { taken: false }),
         [Effect::DownloadArchive]
     );
+    assert_eq!(
+        update(Action::ArchiveDelivered { metadata: true }),
+        [Effect::WriteArchiveMetadata]
+    );
+    assert_eq!(update(Action::ArchiveDelivered { metadata: false }), []);
+    assert_eq!(
+        update(Action::ArchiveQueueFailed),
+        [Effect::SayArchiveDownloadFailed]
+    );
     assert_eq!(update(Action::Failed), [Effect::SayFailed]);
 }
 
