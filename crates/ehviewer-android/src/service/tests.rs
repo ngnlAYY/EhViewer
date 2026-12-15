@@ -19,8 +19,6 @@ enum Call {
     Notify(Slot),
     Foreground(Slot),
     Cancel(Slot),
-    Hold,
-    Release,
     Start(Request),
     Stop,
     StopSelf,
@@ -77,14 +75,6 @@ impl Platform for Recording {
 
     fn sdk_level(&self) -> u32 {
         self.sdk
-    }
-
-    fn hold_wake_lock(&self) {
-        self.record(Call::Hold);
-    }
-
-    fn release_wake_lock(&self) {
-        self.record(Call::Release);
     }
 
     fn start_service(&self, request: Request) {
@@ -228,7 +218,6 @@ fn notifications_need_the_permission_but_the_foreground_and_removal_do_not() {
             Call::Channel(CHANNEL.id_suffix),
             Call::Foreground(Slot::Downloading),
             Call::Cancel(Slot::Downloaded),
-            Call::Hold,
         ]
     );
     platform.allowed.store(true, Ordering::SeqCst);
@@ -237,21 +226,17 @@ fn notifications_need_the_permission_but_the_foreground_and_removal_do_not() {
 }
 
 #[test]
-fn the_wake_lock_is_held_exactly_while_the_keep_is_hold() {
+fn only_a_release_decision_stops_the_service() {
     let platform = Recording::new(34, true);
     let adapter = Adapter::new(Arc::clone(&platform));
     adapter.apply_keep(Keep::Hold);
-    adapter.apply_keep(Keep::Hold);
     adapter.apply_keep(Keep::Release);
     adapter.apply_keep(Keep::Release);
-    assert_eq!(
-        platform.take(),
-        vec![Call::Hold, Call::Release, Call::StopSelf, Call::StopSelf]
-    );
+    assert_eq!(platform.take(), vec![Call::StopSelf, Call::StopSelf]);
 }
 
 #[test]
-fn closing_posts_what_waits_except_the_foreground_and_releases_the_lock() {
+fn closing_posts_what_waits_except_the_foreground() {
     let platform = Recording::new(34, true);
     let adapter = Adapter::new(Arc::clone(&platform));
     adapter.apply(
@@ -272,10 +257,7 @@ fn closing_posts_what_waits_except_the_foreground_and_releases_the_lock() {
         Some(Duration::from_millis(900))
     );
     adapter.close();
-    assert_eq!(
-        platform.take(),
-        vec![Call::Notify(Slot::Fatal), Call::Release]
-    );
+    assert_eq!(platform.take(), vec![Call::Notify(Slot::Fatal)]);
     assert!(adapter.is_closed());
     adapter.close();
     adapter.apply(&step(vec![fatal()], Keep::Release), SECOND);
@@ -294,11 +276,7 @@ fn flushing_runs_what_the_interval_released() {
     adapter.flush(SECOND);
     assert_eq!(
         platform.take(),
-        vec![
-            Call::Notify(Slot::Fatal),
-            Call::Hold,
-            Call::Notify(Slot::Fatal)
-        ]
+        vec![Call::Notify(Slot::Fatal), Call::Notify(Slot::Fatal)]
     );
 }
 
@@ -534,7 +512,6 @@ async fn starting_queues_the_command_and_the_service_runs_it() {
         vec![
             Call::Channel("download"),
             Call::Foreground(Slot::Downloading),
-            Call::Hold,
         ]
     );
     fixture.controller.on_command(Some(Request::Queued));
@@ -553,7 +530,7 @@ async fn the_service_stops_when_a_command_leaves_nothing_to_run() {
     fixture.platform.take();
     fixture.controller.on_command(Some(Request::StopAll));
     settle(Duration::from_millis(1)).await;
-    assert_eq!(fixture.platform.take(), vec![Call::Release, Call::StopSelf]);
+    assert_eq!(fixture.platform.take(), vec![Call::StopSelf]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -578,7 +555,7 @@ async fn a_restart_without_an_intent_stops_an_idle_service() {
     fixture.platform.take();
     fixture.controller.on_command(None);
     settle(Duration::from_millis(1)).await;
-    assert_eq!(fixture.platform.take(), vec![Call::Release, Call::StopSelf]);
+    assert_eq!(fixture.platform.take(), vec![Call::StopSelf]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -621,10 +598,7 @@ async fn destroying_the_service_posts_the_last_notification_and_releases_the_loc
     settle(Duration::from_millis(1)).await;
     fixture.platform.take();
     fixture.controller.on_destroy();
-    assert_eq!(
-        fixture.platform.take(),
-        vec![Call::Notify(Slot::Fatal), Call::Release]
-    );
+    assert_eq!(fixture.platform.take(), vec![Call::Notify(Slot::Fatal)]);
     fixture.controller.on_destroy();
     assert!(fixture.platform.calls().is_empty());
 }
@@ -640,8 +614,6 @@ async fn creating_the_service_again_ends_the_previous_run() {
         vec![
             Call::Channel("download"),
             Call::Foreground(Slot::Downloading),
-            Call::Hold,
-            Call::Release,
         ]
     );
 }

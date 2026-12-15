@@ -4,9 +4,8 @@
 //! notifications, screens and the download buttons), runs them on the manager,
 //! turns the manager's events into notification operations and answers after
 //! each step whether the process must stay alive. The platform adapter owns
-//! the foreground service, the notifications and any wake lock; it holds the
-//! lock and the foreground state exactly while the answer is [`Keep::Hold`] and
-//! restarts the service after the system killed it.
+//! the foreground service and the notifications; it stops the service when
+//! the answer is [`Keep::Release`] and restarts it after the system killed it.
 
 use std::sync::{Arc, Mutex};
 
@@ -41,10 +40,9 @@ pub enum Command {
 /// Whether the service must keep the process alive.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Keep {
-    /// A download runs or waits: stay in the foreground and hold the wake
-    /// lock.
+    /// A download runs or waits: the service keeps running.
     Hold,
-    /// Nothing runs or waits: release the lock and stop the service.
+    /// Nothing runs or waits: stop the service.
     Release,
 }
 

@@ -1,4 +1,4 @@
-//! The Android service, its notifications and its wake lock through JNI.
+//! The Android service and its notifications through JNI.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -19,23 +19,17 @@ use crate::runtime::{Error, Runtime};
 /// `NotificationManager.IMPORTANCE_LOW`.
 const IMPORTANCE_LOW: jint = 2;
 
-/// `PowerManager.PARTIAL_WAKE_LOCK`.
-const PARTIAL_WAKE_LOCK: jint = 1;
-
 /// `PackageManager.PERMISSION_GRANTED`.
 const PERMISSION_GRANTED: jint = 0;
 
-const WAKE_LOCK_TAG: &str = "ehviewer:download";
-
 type Reference = Global<JObject<'static>>;
 
-/// The platform of the download service: the notification manager, the power
-/// manager and the `Service` instance the Java class reports.
+/// The platform of the download service: the notification manager and the
+/// `Service` instance the Java class reports.
 #[derive(Debug)]
 pub struct System {
     runtime: &'static Runtime,
     service: Mutex<Option<Reference>>,
-    wake_lock: Mutex<Option<Reference>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -109,7 +103,6 @@ impl System {
         Self {
             runtime,
             service: Mutex::new(None),
-            wake_lock: Mutex::new(None),
         }
     }
 
@@ -264,51 +257,6 @@ impl Platform for System {
         })
         .and_then(|level| u32::try_from(level).ok())
         .unwrap_or(0)
-    }
-
-    fn hold_wake_lock(&self) {
-        let mut held = locked(&self.wake_lock);
-        if held.is_some() {
-            return;
-        }
-        *held = self.call("wake lock", |env, context| {
-            let name = env.new_string("power")?;
-            let power = env
-                .call_method(
-                    context,
-                    jni_str!("getSystemService"),
-                    jni_sig!((name: JString) -> java.lang.Object),
-                    &[JValue::Object(&name)],
-                )?
-                .l()?;
-            let tag = env.new_string(WAKE_LOCK_TAG)?;
-            let lock = env
-                .call_method(
-                    &power,
-                    jni_str!("newWakeLock"),
-                    jni_sig!((level: jint, tag: JString) -> android.os.PowerManager::WakeLock),
-                    &[JValue::Int(PARTIAL_WAKE_LOCK), JValue::Object(&tag)],
-                )?
-                .l()?;
-            env.call_method(
-                &lock,
-                jni_str!("setReferenceCounted"),
-                jni_sig!((counted: boolean) -> void),
-                &[JValue::Bool(false)],
-            )?;
-            env.call_method(&lock, jni_str!("acquire"), jni_sig!(() -> void), &[])?;
-            Ok(env.new_global_ref(&lock)?)
-        });
-    }
-
-    fn release_wake_lock(&self) {
-        let Some(lock) = locked(&self.wake_lock).take() else {
-            return;
-        };
-        self.call("wake lock release", |env, _| {
-            env.call_method(&lock, jni_str!("release"), jni_sig!(() -> void), &[])?;
-            Ok(())
-        });
     }
 
     fn start_service(&self, request: Request) {

@@ -191,12 +191,12 @@ Android platform adapters. The modules that call the platform are
   `false` asks the scheduler to retry.
 - `service`: the foreground service of the downloads. The rules build on
   every target and run in host tests. `Platform` is the trait of the platform
-  calls (channel, post, foreground, cancel, permission, SDK level, wake lock,
+  calls (channel, post, foreground, cancel, permission, SDK level,
   start and stop); `Adapter` applies each `ehviewer_download::service::Step`
   to it: notification operations pass `Pacer`, one per slot and
   `POST_INTERVAL` with the latest winning, a post needs the user's permission,
-  the wake lock is held exactly while the keep decision is `Keep::Hold`, and
-  `Keep::Release` stops the service. `Controller` queues the commands the
+  `Keep::Release` stops the service and `Keep::Hold` leaves it running. The
+  service takes no wake lock. `Controller` queues the commands the
   screens send (`start`), starts and stops the service, follows the download
   events through the life of one service run (`on_create`, `on_command`,
   `on_destroy`) and posts a waiting notification when its interval ends;
@@ -213,8 +213,7 @@ Android platform adapters. The modules that call the platform are
   On Android, `install` registers the native methods of the Java class
   `DownloadService` and returns the `AndroidController`; `System` is the
   `Platform` over `NotificationManagerCompat` (channel `<package>.download`,
-  low importance), `NotificationCompat.Builder`, `PendingIntent`, the power
-  manager's partial wake lock and the `Service` instance the class reports.
+  low importance), `NotificationCompat.Builder`, `PendingIntent`, and the `Service` instance the class reports.
   The service is a `dataSync` foreground service that returns
   `START_STICKY`; the system restarts it with a null intent.
 

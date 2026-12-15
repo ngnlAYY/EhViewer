@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 use super::intent::Request;
 use super::pacing::Pacer;
 
-/// What the Android service, its notifications and its wake lock do.
+/// What the Android service and its notifications do.
 ///
 /// Every method returns after the platform finished; a failed call is logged
 /// by the implementation and not reported, so one failed notification does not
@@ -28,10 +28,6 @@ pub trait Platform: Send + Sync + 'static {
     fn notifications_allowed(&self) -> bool;
     /// The SDK level of the device.
     fn sdk_level(&self) -> u32;
-    /// Takes the partial wake lock; holding it again is harmless.
-    fn hold_wake_lock(&self);
-    /// Releases the wake lock.
-    fn release_wake_lock(&self);
     /// Starts the service in the foreground with `request`.
     fn start_service(&self, request: Request);
     /// Stops the service from outside.
@@ -42,7 +38,6 @@ pub trait Platform: Send + Sync + 'static {
 
 struct State {
     pacer: Pacer,
-    wake_lock: bool,
     closed: bool,
 }
 
@@ -52,8 +47,7 @@ struct State {
 ///   [`POST_INTERVAL`](ehviewer_download::notification::POST_INTERVAL), the
 ///   latest winning. A post needs the user's permission; the foreground
 ///   notification and the removal do not.
-/// - The wake lock is held exactly while the last [`Keep`] is
-///   [`Keep::Hold`]; [`Keep::Release`] also stops the service.
+/// - [`Keep::Release`] stops the service; [`Keep::Hold`] leaves it running.
 /// - After [`Adapter::close`] no call reaches the platform.
 pub struct Adapter<P> {
     platform: Arc<P>,
@@ -69,7 +63,6 @@ impl<P: Platform> Adapter<P> {
             platform,
             state: Mutex::new(State {
                 pacer: Pacer::default(),
-                wake_lock: false,
                 closed: false,
             }),
             changed: Notify::new(),
@@ -96,16 +89,16 @@ impl<P: Platform> Adapter<P> {
         }
         let due = state.pacer.due(now);
         self.run(&due);
-        self.keep(&mut state, step.keep);
+        self.keep(step.keep);
         drop(state);
         self.changed.notify_one();
     }
 
     /// Applies a keep decision alone.
     pub fn apply_keep(&self, keep: Keep) {
-        let mut state = self.state();
+        let state = self.state();
         if !state.closed {
-            self.keep(&mut state, keep);
+            self.keep(keep);
         }
     }
 
@@ -137,7 +130,7 @@ impl<P: Platform> Adapter<P> {
     }
 
     /// Ends the run: posts the notifications and removals that still wait,
-    /// whatever their interval, and releases the wake lock. The foreground
+    /// whatever their interval. The foreground
     /// notification that waits is dropped with the service.
     pub fn close(&self) {
         let mut state = self.state();
@@ -149,10 +142,6 @@ impl<P: Platform> Adapter<P> {
             if !matches!(operation, Operation::Foreground(_)) {
                 self.run(&[operation]);
             }
-        }
-        if state.wake_lock {
-            state.wake_lock = false;
-            self.platform.release_wake_lock();
         }
         state.closed = true;
         drop(state);
@@ -173,20 +162,9 @@ impl<P: Platform> Adapter<P> {
         }
     }
 
-    fn keep(&self, state: &mut State, keep: Keep) {
-        match keep {
-            Keep::Hold if !state.wake_lock => {
-                state.wake_lock = true;
-                self.platform.hold_wake_lock();
-            }
-            Keep::Release => {
-                if state.wake_lock {
-                    state.wake_lock = false;
-                    self.platform.release_wake_lock();
-                }
-                self.platform.stop_self();
-            }
-            Keep::Hold => {}
+    fn keep(&self, keep: Keep) {
+        if keep == Keep::Release {
+            self.platform.stop_self();
         }
     }
 }

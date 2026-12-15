@@ -33,7 +33,7 @@ adapter renders; the crate makes no platform call. Depends on
 - `service`: `Service` runs the commands a service receives and answers
   whether the process must stay alive (`Keep`). The Android adapter in
   [`ehviewer-android`](../ehviewer-android/README.md) (`service`) renders its
-  notification operations, holds the wake lock and runs the foreground service.
+  notification operations and runs the foreground service.
 - `clock`: `Clock` and `SystemClock`.
 
 ## Behaviour
@@ -54,7 +54,7 @@ adapter renders; the crate makes no platform call. Depends on
   is an `Event::Fatal` and stops every download.
 - `Service::on_event` and `Service::handle` return the notification
   operations and `Keep::Hold` while a download runs or waits, else
-  `Keep::Release`; the adapter holds its wake lock exactly while `Hold`.
+  `Keep::Release`; the adapter stops the service on `Release`.
 
 ## Checks
 

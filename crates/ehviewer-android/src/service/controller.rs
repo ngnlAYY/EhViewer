@@ -167,8 +167,7 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         });
     }
 
-    /// The service was destroyed: stops following, posts what waits and
-    /// releases the wake lock.
+    /// The service was destroyed: stops following and posts what waits.
     pub fn on_destroy(&self) {
         let run = locked(&self.run).take();
         if let Some(run) = run {

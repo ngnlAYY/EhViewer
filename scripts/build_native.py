@@ -37,9 +37,9 @@ VERIFIER_CLASSES = {
     "Lorg/rustls/platformverifier/VerificationResult;",
 }
 # The permissions of the manifest: the network, the download service's
-# foreground service, wake lock and notifications, storage up to API 28, the
-# install of the downloaded update package, and the job scheduler's network
-# state and boot receiver.
+# foreground service and notifications, storage up to API 28, the install of
+# the downloaded update package, and the job scheduler's network state, wake
+# lock and boot receiver.
 NETWORK_PERMISSIONS = {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.INTERNET",
@@ -54,12 +54,12 @@ STORAGE_MAX_SDK = "28"
 JOB_PERMISSIONS = {
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.WAKE_LOCK",
 }
 DOWNLOAD_PERMISSIONS = {
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
     "android.permission.POST_NOTIFICATIONS",
-    "android.permission.WAKE_LOCK",
 }
 # The version of androidx.work in the packaging project.
 WORK_VERSION = "2.11.2"

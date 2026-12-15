@@ -7,7 +7,7 @@ use crate::rig::{Rig, gallery, until};
 use crate::site::{GID, Site};
 
 #[tokio::test]
-async fn the_service_holds_while_downloads_run_and_releases_when_they_end() {
+async fn the_service_keeps_running_while_downloads_run_and_stops_when_they_end() {
     let rig = Rig::new(&Site::new(2)).await;
     let service = Service::new(rig.manager.clone());
     assert_eq!(service.created().keep, Keep::Hold);

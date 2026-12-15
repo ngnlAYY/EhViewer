@@ -10,7 +10,7 @@
 //! - `pacing`: one post per slot and interval, the latest winning.
 //! - `adapter`: [`Platform`], the calls the adapter makes, and [`Adapter`],
 //!   which applies the steps of the download service to a platform: paced
-//!   notifications, the wake lock and the stop.
+//!   notifications and the stop.
 //! - `controller`: [`Controller`] follows the events through the life of
 //!   the service and queues the commands the screens send.
 //! - `text`: notification texts rendered from string and plural resources.

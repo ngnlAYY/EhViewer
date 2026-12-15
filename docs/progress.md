@@ -913,3 +913,14 @@ One entry per commit, newest last.
   twice in the main tree: every gate and lane of the README "Checks", 2316
   tests; coverage 424/424 sources at 95% or more; arm64 APK built, not
   installed. Not run: CI, the x86_64 and armeabi-v7a APKs, device runs.
+- Download service without a wake lock: the download service takes no wake
+  lock, as the original application does not. `Platform` loses `hold_wake_lock`
+  and `release_wake_lock`, `System` the JNI power manager calls and `Adapter`
+  the lock state; `Keep::Release` stops the service. The manifest does not
+  declare `WAKE_LOCK`; androidx.work merges it for the job scheduler, so
+  `scripts/build_native.py` counts it with the job permissions and does not
+  require it of the download service. Run twice in the main tree: every gate
+  and lane of the README "Checks", 2316 tests; coverage 424/424 sources at 95%
+  or more; arm64 APK built, not installed. Not run: CI, the x86_64 and
+  armeabi-v7a APKs, device runs, with this device check: the service holds no
+  wake lock while downloads run.
