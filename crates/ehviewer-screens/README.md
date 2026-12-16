@@ -213,7 +213,9 @@ link, a keyword search and a saved list all name a list the same way.
   and loads the limits again.
 - `gallery_actions`: `GalleryActions`, the action sheet a long press on a
   gallery opens, held by `GalleryListModel` and `HistoryModel`
-  (`long_pressed`, `actions_mut`, `View::actions`). What is offered and the order of every
+  (`long_pressed`, `actions_mut`, `View::actions`). `GalleryDetailModel`
+  and `FavoritesModel` hold one for their downloads: the detail's download
+  button and the favorites' selection go through `GalleryActions::download`. What is offered and the order of every
   step is decided by `ehviewer_domain::screen::common_operations`; the label of
   a new download and the favorite slot by `ehviewer_domain::entry_actions`.
   `Sheet` is the question being asked (`Actions`, `DownloadLabel`,
@@ -227,9 +229,10 @@ link, a keyword search and a saved list all name a list the same way.
   - Download asks the platform for the notification permission first where
     `Downloads::asks_notifications` says it asks (the answer comes back through
     `GalleryActions::answered` under `PERMISSION_TAG` and the download goes on
-    whatever it is), resumes a listed download, and starts a new one in the
-    default label, in the default group or in the label picked, which is
-    remembered as the default label or forgotten as the answer says.
+    whatever it is), resumes the listed downloads, and starts the new ones
+    together in the default label, in the default group or in the label
+    picked, which is remembered as the default label or forgotten as the
+    answer says.
   - Favorite applies the slot the settings decide or asks (`FavoriteSlot`,
     after loading the note of a cloud favorite, a note of at most
     `NOTE_LIMIT` characters); unfavorite removes it. A dismissed question says
@@ -257,7 +260,8 @@ link, a keyword search and a saved list all name a list the same way.
     through `Effects` and answers by tag, the archive is written to the picked
     document, and a failed export removes it.
   - The body follows `gallery_detail_body`: read navigates to the reader
-    destination at the stored page, download starts the download, the category, uploader and tag chips open a gallery list, the
+    destination at the stored page, download downloads the gallery as the action
+    sheet does (`View::actions`), the category, uploader and tag chips open a gallery list, the
     uploader filter is confirmed first, the information sheet and the rating
     dialog are typed `Dialog`s, and a rating updates the shown and cached page.
   - A link to a page (`at_page`; the `GalleryDetail` destination and the progress
@@ -390,7 +394,8 @@ link, a keyword search and a saved list all name a list the same way.
     deselects while anything is selected and otherwise opens the detail
     screen; opening the search bar clears it. `open_reader` opens the reader at
     the stored page and records the visit.
-  - Batches: download starts each selected gallery's download; delete takes the
+  - Batches: download takes the selection and downloads it through
+    `GalleryActions::download` (`View::actions`); delete takes the
     selection, asks (`Dialog::ConfirmDelete`) and runs the batch for the list's
     category; move asks where to (`Dialog::Move`: the local favorites and, when
     signed in, the ten cloud categories), takes the selection and runs the

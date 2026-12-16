@@ -269,7 +269,6 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     let key = match notice {
         Notice::Event(html) => return plain(html),
         Notice::VoteFailed(failure)
-        | Notice::DownloadFailed(failure)
         | Notice::RemoveFailed(failure)
         | Notice::TransferFailed(failure) => return failure.text(catalog),
         Notice::SignInFirst => Str::SignInFirst,

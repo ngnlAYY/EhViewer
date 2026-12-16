@@ -61,6 +61,16 @@ internal class FakeGalleryDetailSession(initial: DetailSnapshot? = null) : Galle
     state.value = state.value?.copy(notice = null)
   }
 
+  override fun pickDownloadLabel(row: Int, remember: Boolean) =
+    call("pickDownloadLabel:$row:$remember")
+
+  override fun dismissSheet() = call("dismissSheet")
+
+  override fun dismissSheetNotice() {
+    call("dismissSheetNotice")
+    state.value = state.value?.let { it.copy(actions = it.actions.copy(notice = null)) }
+  }
+
   override fun read() = call("read")
 
   override fun download() = call("download")

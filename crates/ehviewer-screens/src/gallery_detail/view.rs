@@ -11,6 +11,7 @@ use ehviewer_thumbnail::request::Request;
 use super::previews::{Item, LoadState};
 use super::{GalleryDetailModel, Shown};
 use crate::env::Failure;
+use crate::gallery_actions;
 use crate::navigator::{Command, Target};
 
 /// A dialog the screen shows; the answers are the model's inputs.
@@ -147,8 +148,6 @@ pub enum Notice {
     Rated,
     /// The rating could not be sent.
     RateFailed,
-    /// The download could not be started.
-    DownloadFailed(Failure),
     /// The download could not be removed.
     RemoveFailed(Failure),
     /// The gallery has no torrents.
@@ -283,6 +282,27 @@ pub struct View {
     pub dialog: Option<Dialog>,
     /// The message being shown.
     pub notice: Option<Notice>,
+    /// The label question and the message of the gallery's download.
+    pub actions: gallery_actions::View,
+}
+
+/// The destination of a link to a gallery's list of galleries.
+pub(crate) fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
+    Target::GalleryList(crate::navigator::Query {
+        mode,
+        previous: None,
+        next: None,
+        seek: None,
+        range: 0,
+        category,
+        keyword,
+        image_hash: None,
+        language: -1,
+        advanced_search: -1,
+        minimum_rating: -1,
+        page_from: -1,
+        page_to: -1,
+    })
 }
 
 /// The navigation that opens the reader on `gallery` at `page` (from zero).

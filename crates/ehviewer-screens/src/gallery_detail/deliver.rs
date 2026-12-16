@@ -15,11 +15,6 @@ impl GalleryDetailModel {
             Message::Rated(result) => self.rated(result),
             Message::Cleared => self.notice = Some(Notice::CacheCleared),
             Message::Exported { target, result } => self.exported(&target, result.is_err()),
-            Message::DownloadStarted(result) => {
-                if let Err(failure) = result {
-                    self.notice = Some(Notice::DownloadFailed(failure));
-                }
-            }
             Message::Previews(landed) => self.previews_landed(landed),
             Message::Note(result) => self.note_fetched(result),
             Message::FavoriteChanged { adding, result } => match result {

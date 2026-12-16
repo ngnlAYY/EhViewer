@@ -260,7 +260,7 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
     let info = summary();
     assert!(details.download(info.gallery_id).is_none());
     rig.runtime
-        .block_on(details.start_download(info.clone()))
+        .block_on(rig.services.downloads.start_download(&info, None))
         .unwrap();
     let download = details.download(info.gallery_id).unwrap();
     let dirname = download.dirname.unwrap();
@@ -404,7 +404,7 @@ fn a_removed_download_leaves_the_list_with_or_without_its_files() {
         session: Arc::clone(&rig.services.session),
     };
     rig.runtime
-        .block_on(details.start_download(info.clone()))
+        .block_on(rig.services.downloads.start_download(&info, None))
         .unwrap();
     assert!(details.download(info.gallery_id).is_some());
     rig.runtime

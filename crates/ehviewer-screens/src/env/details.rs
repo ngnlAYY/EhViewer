@@ -118,9 +118,6 @@ pub trait Details: Send + Sync {
     /// The gallery's download, when it has one.
     fn download(&self, gallery_id: i64) -> Option<Download>;
 
-    /// Adds the gallery to the downloads and starts it.
-    fn start_download(&self, gallery: GalleryItemSummary) -> Work<Result<(), Failure>>;
-
     /// Writes the gallery's downloaded pages in `dirname` as an archive to the
     /// document `target`.
     fn export_archive(

@@ -43,6 +43,7 @@ import moe.tarsin.ehviewer.rust.ui.ProvideAssistContent
 import moe.tarsin.ehviewer.rust.ui.component.EhCollapsingTopAppBar
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
+import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.DetailBody
 
 /** The test tag of the gallery detail screen's error before the page exists. */
@@ -81,6 +82,13 @@ fun GalleryDetailScreen(
     if (notice != null) {
       tip(notice)
       session.dismissNotice()
+    }
+  }
+  val sheetNotice = state.actions.notice
+  LaunchedEffect(sheetNotice) {
+    if (sheetNotice != null) {
+      tip(sheetNotice)
+      session.dismissSheetNotice()
     }
   }
   val offer = state.readOffer
@@ -171,5 +179,6 @@ fun GalleryDetailScreen(
       }
     }
     state.dialog?.let { GalleryDetailDialogs(it, session, labels) }
+    (state.actions.sheet as? ActionSheet.DownloadLabel)?.let { DownloadLabelDialog(it, session) }
   }
 }

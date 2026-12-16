@@ -1,5 +1,6 @@
-//! Adding the gallery to the downloads.
+//! Adding galleries to the downloads.
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::entry_actions::{DefaultLabel as Default, Start, default_start, partition};
 use ehviewer_domain::screen::common_operations::{Action as Step, Effect, LabelStart, plan};
 use ehviewer_effects::request::{Permission, Request};
@@ -10,8 +11,14 @@ use crate::navigator::Command;
 use crate::scope::Slot;
 
 impl GalleryActions {
-    /// Starts the download: the permission first where the platform asks.
-    pub(super) fn download(&mut self) {
+    /// Downloads `galleries`: the notification permission first where the
+    /// platform asks, then the listed ones resume and the new ones start in
+    /// one label.
+    pub fn download(&mut self, galleries: Vec<GalleryItemSummary>) {
+        if galleries.is_empty() {
+            return;
+        }
+        self.downloading = galleries;
         let notifications = self.downloads.asks_notifications();
         for effect in plan(Step::DownloadRequested { notifications }) {
             if effect == Effect::AskNotifications {
@@ -20,26 +27,42 @@ impl GalleryActions {
                     request: Request::RequestPermission(Permission::Notifications),
                     tag: PERMISSION_TAG,
                 });
-                return;
+                break;
             }
             if effect == Effect::SortEntries {
                 self.sort_entries();
             }
         }
+        self.changes.bump();
     }
 
-    /// A listed download resumes, a new one needs a label.
+    /// The listed downloads resume, the new ones need a label.
     pub(super) fn sort_entries(&mut self) {
-        let Some(gallery_id) = self.gallery.as_ref().map(|gallery| gallery.gallery_id) else {
+        let galleries = std::mem::take(&mut self.downloading);
+        if galleries.is_empty() {
             return;
-        };
-        let sorted = partition(&[self.details.download(gallery_id).is_some()]);
+        }
+        let listed: Vec<bool> = galleries
+            .iter()
+            .map(|gallery| self.details.download(gallery.gallery_id).is_some())
+            .collect();
+        let sorted = partition(&listed);
+        let existing: Vec<i64> = sorted
+            .existing
+            .iter()
+            .map(|&position| galleries[position].gallery_id)
+            .collect();
+        self.downloading = sorted
+            .new
+            .iter()
+            .map(|&position| galleries[position].clone())
+            .collect();
         for effect in plan(Step::EntriesSorted {
-            existing: !sorted.existing.is_empty(),
-            added: !sorted.new.is_empty(),
+            existing: !existing.is_empty(),
+            added: !self.downloading.is_empty(),
         }) {
             if effect == Effect::ResumeExisting {
-                let work = self.downloads.start_range(vec![gallery_id]);
+                let work = self.downloads.start_range(existing.clone());
                 self.scope.spawn(
                     &Slot::default(),
                     async move { Message::Started(work.await) },
@@ -70,7 +93,7 @@ impl GalleryActions {
         for effect in plan(Step::LabelChecked(start)) {
             if effect == Effect::StartWithDefault {
                 let label = match &default {
-                    DefaultLabel::Label(label) => Some(label.clone()),
+                    DefaultLabel::Label(label) => Some(label.as_str()),
                     DefaultLabel::Ask | DefaultLabel::Ungrouped => None,
                 };
                 self.start(label);
@@ -86,9 +109,9 @@ impl GalleryActions {
         }
     }
 
-    /// The label of the new download was picked: row `0` is the default group
-    /// and row `n` the label at position `n - 1`; `remember` says whether
-    /// the box to keep it as the default label was checked.
+    /// The label of the new downloads was picked: row `0` is the default
+    /// group and row `n` the label at position `n - 1`; `remember` says
+    /// whether the box to keep it as the default label was checked.
     pub fn pick_download_label(&mut self, row: usize, remember: bool) {
         let Some(Sheet::DownloadLabel { labels }) = &self.sheet else {
             return;
@@ -99,7 +122,7 @@ impl GalleryActions {
         self.sheet = None;
         for effect in plan(Step::LabelPicked { remember }) {
             if effect == Effect::StartWithPicked {
-                self.start(label.clone());
+                self.start(label.as_deref());
             } else if effect == Effect::RememberLabel {
                 self.downloads.set_default_label(
                     label
@@ -115,14 +138,14 @@ impl GalleryActions {
         self.changes.bump();
     }
 
-    pub(super) fn start(&mut self, label: Option<String>) {
-        let Some(gallery) = self.gallery.clone() else {
-            return;
-        };
-        let work = self.downloads.start(gallery, label);
-        self.scope.spawn(
-            &Slot::default(),
-            async move { Message::Started(work.await) },
-        );
+    /// Starts every new download in `label`.
+    pub(super) fn start(&mut self, label: Option<&str>) {
+        for gallery in std::mem::take(&mut self.downloading) {
+            let work = self.downloads.start(gallery, label.map(str::to_owned));
+            self.scope.spawn(
+                &Slot::default(),
+                async move { Message::Started(work.await) },
+            );
+        }
     }
 }

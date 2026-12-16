@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use super::super::appearance::CategoryColor;
 use super::super::comments::{CommentCard, cards};
+use super::super::gallery_list::actions_snapshot;
 use super::super::images::{PreviewKey, ThumbnailKey};
 use super::dialogs::{dialog, info_rows, notice, rating_text};
 use super::records::{
@@ -252,6 +253,7 @@ pub(super) fn snapshot(
         dialog,
         read_offer,
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
+        actions: actions_snapshot(catalog, &view.actions),
         web_url: model.url().to_owned(),
     }
 }

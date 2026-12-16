@@ -102,28 +102,32 @@ internal fun ActionSheetDialog(
 ) {
   when (sheet) {
     is ActionSheet.Menu -> ActionMenu(sheet, surface)
-    is ActionSheet.DownloadLabel -> {
-      var remembered by remember(sheet) { mutableStateOf(false) }
-      LabelChoices(
-        sheet.title,
-        sheet.rows,
-        surface::dismissSheet,
-        { surface.pickDownloadLabel(it, remembered) },
-      ) {
-        LabeledCheckbox(
-          checked = remembered,
-          onCheckedChange = { remembered = it },
-          label = sheet.rememberText,
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag(REMEMBER_TAG),
-        )
-      }
-    }
+    is ActionSheet.DownloadLabel -> DownloadLabelDialog(sheet, surface)
     is ActionSheet.MoveLabel ->
       LabelChoices(sheet.title, sheet.rows, surface::dismissSheet, surface::pickMoveLabel) {}
     is ActionSheet.FavoriteSlot ->
       FavoriteSlotDialog(sheet, surface::pickFavoriteSlot, surface::dismissSheet)
     is ActionSheet.ConfirmRemove ->
       ConfirmRemoveDialog(sheet, labels, surface::confirmRemove, surface::dismissSheet)
+  }
+}
+
+/** The question of the label of new downloads, with the box that keeps the pick as the default. */
+@Composable
+internal fun DownloadLabelDialog(sheet: ActionSheet.DownloadLabel, surface: DownloadLabelSurface) {
+  var remembered by remember(sheet) { mutableStateOf(false) }
+  LabelChoices(
+    sheet.title,
+    sheet.rows,
+    surface::dismissSheet,
+    { surface.pickDownloadLabel(it, remembered) },
+  ) {
+    LabeledCheckbox(
+      checked = remembered,
+      onCheckedChange = { remembered = it },
+      label = sheet.rememberText,
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag(REMEMBER_TAG),
+    )
   }
 }
 

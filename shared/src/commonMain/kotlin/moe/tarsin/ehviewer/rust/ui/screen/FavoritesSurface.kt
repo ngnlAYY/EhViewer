@@ -9,7 +9,7 @@ import uniffi.ehviewer.ThumbnailKey
  * What the favorites screen reads of the handle of its entry and the inputs it sends. The snapshot
  * is Rust's: it is read again whenever the entry's view data changed.
  */
-interface FavoritesSurface {
+interface FavoritesSurface : DownloadLabelSurface {
   /** The screen as Rust shows it now; null when the entry left the stack. */
   val snapshot: Flow<FavoritesSnapshot?>
 
@@ -84,6 +84,9 @@ interface FavoritesSurface {
 
   /** The message was shown. */
   fun dismissNotice()
+
+  /** The message of the selection's download was shown. */
+  fun dismissSheetNotice()
 }
 
 /** The inputs of the account button's dialogs of this screen. */

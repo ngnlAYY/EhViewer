@@ -26,7 +26,9 @@
 //!   the favorite button changes the status where the default slot says or
 //!   asks.
 //! - **Downloads.** The download button follows the events of the download
-//!   manager; the button of a downloaded gallery asks to remove the download.
+//!   manager. It downloads the gallery as the gallery action sheet does
+//!   ([`GalleryActions`]); the button of a downloaded gallery asks to remove
+//!   the download.
 //! - **Comments.** The body previews the first comments and opens the comments
 //!   destination.
 //! - **Torrents and archives.** The torrent button lists the torrents and a
@@ -58,17 +60,18 @@ use ehviewer_effects::request::Uri;
 use ehviewer_thumbnail::request::Request;
 
 pub use previews::{Item, LoadState};
-pub(crate) use view::open_reader;
 pub use view::{
     ArchiveLabel, ArchiveRow, Body, CommentsFooter, CommentsPreview, Content, CostLabel, Detail,
     Dialog, Favorite, Loaded, Notice, Rating, Transferring, View,
 };
+pub(crate) use view::{list, open_reader};
 
 use crate::env::{
     Details, DownloadEvent, DownloadFeed, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists,
     Torrents,
 };
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag, Target};
+use crate::gallery_actions::GalleryActions;
+use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
 use deliver::{download_next, feed_next};
@@ -84,7 +87,6 @@ enum Message {
         target: Uri,
         result: Result<(), Failure>,
     },
-    DownloadStarted(Result<(), Failure>),
     Previews(Landed),
     Note(Result<String, Failure>),
     FavoriteChanged {
@@ -116,7 +118,6 @@ struct Slots {
     ratings: Slot,
     clears: Slot,
     exports: Slot,
-    downloads: Slot,
     favorites: Slot,
     download_events: Slot,
     notes: Slot,
@@ -161,6 +162,7 @@ pub struct GalleryDetailModel {
     next_tag: Tag,
     commands: Vec<Command>,
     transfer: Transfer,
+    actions: GalleryActions,
     changes: Changes,
 }
 
@@ -207,6 +209,7 @@ impl GalleryDetailModel {
             next_tag: 0,
             commands: Vec::new(),
             transfer: Transfer::new(context.env.transfers()),
+            actions: GalleryActions::new(context),
             changes: context.changes.clone(),
         };
         model.settle();
@@ -241,7 +244,13 @@ impl GalleryDetailModel {
             body: self.body(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
+            actions: self.actions.view(),
         }
+    }
+
+    /// The download of the gallery, for the answer to its label question.
+    pub const fn actions_mut(&mut self) -> &mut GalleryActions {
+        &mut self.actions
     }
 
     /// The images to load into the caches while the preview at `index` shows.
@@ -447,11 +456,13 @@ impl Model for GalleryDetailModel {
             self.deliver(message);
             self.changes.bump();
         }
-        std::mem::take(&mut self.commands)
+        let mut commands = std::mem::take(&mut self.commands);
+        commands.extend(self.actions.pump());
+        commands
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
-        if self.opened(tag, &answer) {
+        if self.actions.answered(tag, &answer) || self.opened(tag, &answer) {
             return;
         }
         if self.picking == Some(tag) {
@@ -461,25 +472,6 @@ impl Model for GalleryDetailModel {
             }
         }
     }
-}
-
-/// The destination of a link to a gallery's list of galleries.
-pub(crate) fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
-    Target::GalleryList(crate::navigator::Query {
-        mode,
-        previous: None,
-        next: None,
-        seek: None,
-        range: 0,
-        category,
-        keyword,
-        image_hash: None,
-        language: -1,
-        advanced_search: -1,
-        minimum_rating: -1,
-        page_from: -1,
-        page_to: -1,
-    })
 }
 
 #[cfg(test)]

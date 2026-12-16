@@ -98,6 +98,7 @@ import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
+import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.FavoritesDialog
 import uniffi.ehviewer.FavoritesFab
 import uniffi.ehviewer.FavoritesItem
@@ -257,8 +258,16 @@ fun FavoritesScreen(
         surface.dismissNotice()
       }
     }
+    val sheetNotice = state.actions.notice
+    LaunchedEffect(sheetNotice) {
+      if (sheetNotice != null) {
+        tip(sheetNotice)
+        surface.dismissSheetNotice()
+      }
+    }
   }
   state.dialog?.let { FavoritesDialogs(it, surface, labels) }
+  (state.actions.sheet as? ActionSheet.DownloadLabel)?.let { DownloadLabelDialog(it, surface) }
   AccountDialogs(state.account, surface.accountActions(), labels, tip)
 }
 

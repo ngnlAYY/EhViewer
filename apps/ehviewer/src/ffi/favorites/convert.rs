@@ -3,7 +3,9 @@
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::favorites::{Dialog, FabAction, FavoritesModel, Name, Notice, Title};
 
-use super::super::gallery_list::convert::{item, layout, list_body, list_footer, text};
+use super::super::gallery_list::convert::{
+    actions_snapshot, item, layout, list_body, list_footer, text,
+};
 use super::super::list_search::convert::account;
 use super::records::{
     FavoritesDialog, FavoritesFab, FavoritesItem, FavoritesSheetRow, FavoritesSnapshot,
@@ -121,5 +123,6 @@ pub(super) fn snapshot(model: &FavoritesModel, catalog: Catalog) -> FavoritesSna
         notice: view.notice.as_ref().map(|shown| match shown {
             Notice::Failed(failure) => failure.text(catalog),
         }),
+        actions: actions_snapshot(catalog, &view.actions),
     }
 }

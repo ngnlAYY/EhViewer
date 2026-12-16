@@ -72,6 +72,7 @@ impl FavoritesModel {
             sheet: self.sheet(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
+            actions: self.actions.view(),
         }
     }
 

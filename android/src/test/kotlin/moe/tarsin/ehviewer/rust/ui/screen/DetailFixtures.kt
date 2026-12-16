@@ -1,6 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.screen
 
 import uniffi.ehviewer.ActionSheet
+import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.ArchiveItem
 import uniffi.ehviewer.BodyRun
 import uniffi.ehviewer.CategoryColor
@@ -108,6 +109,7 @@ internal fun detail(
   dialog: DetailDialog? = null,
   notice: String? = null,
   readOffer: uniffi.ehviewer.ReadOffer? = null,
+  actions: ActionsSnapshot = ActionsSnapshot(null, null),
 ) =
   DetailSnapshot(
     "Commented gallery",
@@ -116,6 +118,7 @@ internal fun detail(
     dialog,
     readOffer,
     notice,
+    actions,
     "https://e-hentai.org/g/1/token/",
   )
 

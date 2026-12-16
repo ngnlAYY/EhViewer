@@ -3,6 +3,7 @@
 use ehviewer_domain::screen::favorites::Category;
 
 use crate::env::Failure;
+use crate::gallery_actions;
 use crate::gallery_list::{Body, Footer, Row};
 
 /// What a list or a row of the category sheet is named after.
@@ -123,7 +124,7 @@ pub enum Dialog {
 /// A message about an action that failed.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Notice {
-    /// A download or a batch failed.
+    /// A batch failed.
     Failed(Failure),
 }
 
@@ -169,4 +170,6 @@ pub struct View {
     pub dialog: Option<Dialog>,
     /// The message being shown.
     pub notice: Option<Notice>,
+    /// The label question and the message of the selection's download.
+    pub actions: gallery_actions::View,
 }

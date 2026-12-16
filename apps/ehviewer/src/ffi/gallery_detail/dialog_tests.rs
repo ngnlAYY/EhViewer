@@ -198,7 +198,6 @@ fn every_notice_has_a_text() {
         Notice::FilterAdded,
         Notice::Rated,
         Notice::RateFailed,
-        Notice::DownloadFailed(failure()),
         Notice::RemoveFailed(failure()),
         Notice::NoTorrents,
         Notice::NoArchives,

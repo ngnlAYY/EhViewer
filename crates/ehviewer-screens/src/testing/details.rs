@@ -71,7 +71,6 @@ pub(crate) struct ScriptedDetails {
     pub votes: Queue<Result<GalleryDetailPage, Failure>>,
     pub rates: Queue<Result<GalleryRating, Failure>>,
     pub exports: Queue<Result<(), Failure>>,
-    pub starts: Queue<Result<(), Failure>>,
     pub tokens: Queue<Result<String, Failure>>,
     pub cache: Mutex<HashMap<i64, GalleryDetailPage>>,
     pub history: Mutex<Vec<i64>>,
@@ -108,7 +107,6 @@ impl Default for ScriptedDetails {
             votes: Queue::default(),
             rates: Queue::default(),
             exports: Queue::default(),
-            starts: Queue::default(),
             tokens: Queue::default(),
             cache: Mutex::default(),
             history: Mutex::default(),
@@ -225,10 +223,6 @@ impl Details for ScriptedDetails {
 
     fn download(&self, _gallery_id: i64) -> Option<Download> {
         lock(&self.download).clone()
-    }
-
-    fn start_download(&self, _gallery: GalleryItemSummary) -> Work<Result<(), Failure>> {
-        answer(&self.starts)
     }
 
     fn export_archive(

@@ -71,7 +71,10 @@ impl FavoritesModel {
                     self.navigation = self.navigation.apply(&index);
                 }
                 Effect::TakeSelection => self.take_selection(),
-                Effect::DownloadSelection => self.download_batch(),
+                Effect::DownloadSelection => {
+                    let galleries = std::mem::take(&mut self.batch.galleries);
+                    self.actions.download(galleries);
+                }
                 Effect::ConfirmDelete => {
                     self.dialog = Some(Dialog::ConfirmDelete {
                         count: self.batch.galleries.len(),
@@ -132,19 +135,6 @@ impl FavoritesModel {
             .map(|row| row.gallery.clone())
             .collect();
         self.fab_expanded = false;
-    }
-
-    fn download_batch(&mut self) {
-        let galleries = std::mem::take(&mut self.batch.galleries);
-        let details = std::sync::Arc::clone(&self.details);
-        self.scope.spawn(&Slot::default(), async move {
-            for gallery in galleries {
-                if let Err(failure) = details.start_download(gallery).await {
-                    return Message::Downloaded(Err(failure));
-                }
-            }
-            Message::Downloaded(Ok(()))
-        });
     }
 
     /// Runs the planned batch on the taken galleries; `rest` runs once it

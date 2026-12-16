@@ -3,7 +3,9 @@
 //! [`GalleryActions`] is one reusable piece that the gallery list and the
 //! history hold. A long press ([`open`](GalleryActions::open)) offers the
 //! gallery's actions; each answer is one input and the model asks the next
-//! question as a [`Sheet`]. What is offered and the order of every step is
+//! question as a [`Sheet`]. The detail screen's download button and the
+//! favorites' selection hand their galleries to
+//! [`download`](GalleryActions::download), which runs the same download. What is offered and the order of every step is
 //! decided by `ehviewer_domain::screen::common_operations`; the label of a
 //! new download and the favorite slot by `ehviewer_domain::entry_actions`.
 //!
@@ -11,10 +13,11 @@
 //!   gallery the row holds (the reader finds its page through the history's
 //!   record of the visit).
 //! - **Download.** Where the platform asks for the notification permission,
-//!   the sheet asks the platform first and goes on whatever the answer. A
-//!   listed download resumes; a new one starts in the default label, in the
-//!   default group, or in the label picked in [`Sheet::DownloadLabel`], which
-//!   is remembered as the default or forgotten as the answer says.
+//!   the sheet asks the platform first and goes on whatever the answer. The
+//!   listed downloads resume; the new ones start together in the default
+//!   label, in the default group, or in the label picked in
+//!   [`Sheet::DownloadLabel`], which is remembered as the default or
+//!   forgotten as the answer says.
 //! - **Favorite.** The favorite slot is applied at once where the settings
 //!   decide it, else [`Sheet::FavoriteSlot`] asks, after loading the note of a
 //!   cloud favorite. The result is a [`Notice`]; a dismissed question says
@@ -77,6 +80,8 @@ pub struct GalleryActions {
     sheet: Option<Sheet>,
     /// Whether the favorite question has a remove row, while the note loads.
     favoring: Option<bool>,
+    /// The galleries the download being asked about adds.
+    downloading: Vec<GalleryItemSummary>,
     /// Whether the download waits for the notification permission's answer.
     permission: bool,
     notice: Option<Notice>,
@@ -95,6 +100,7 @@ impl GalleryActions {
             gallery: None,
             sheet: None,
             favoring: None,
+            downloading: Vec::new(),
             permission: false,
             notice: None,
         }
@@ -173,7 +179,7 @@ impl GalleryActions {
             } else if effect == Effect::OpenReader {
                 self.open_reader();
             } else if effect == Effect::StartDownload {
-                self.download();
+                self.download(self.gallery.clone().into_iter().collect());
             } else if effect == Effect::RemoveDownload {
                 self.ask_remove();
             } else if effect == Effect::AddFavourite {
@@ -239,6 +245,7 @@ impl GalleryActions {
     pub fn dismiss(&mut self) {
         self.sheet = None;
         self.favoring = None;
+        self.downloading.clear();
         self.changes.bump();
     }
 

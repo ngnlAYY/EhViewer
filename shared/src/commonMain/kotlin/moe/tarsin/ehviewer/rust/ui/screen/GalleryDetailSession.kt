@@ -7,7 +7,7 @@ import uniffi.ehviewer.TagAction
 import uniffi.ehviewer.TagMenuRow
 
 /** What the gallery detail screen reads of its entry and the inputs it sends. */
-interface GalleryDetailSession {
+interface GalleryDetailSession : DownloadLabelSurface {
   /** The snapshot now, then after every change of the entry; null once the entry left the stack. */
   val snapshots: Flow<DetailSnapshot?>
 
@@ -61,6 +61,9 @@ interface GalleryDetailSession {
 
   /** The shown notice was seen. */
   fun dismissNotice()
+
+  /** The message of the download was seen. */
+  fun dismissSheetNotice()
 
   /** The read button. */
   fun read()

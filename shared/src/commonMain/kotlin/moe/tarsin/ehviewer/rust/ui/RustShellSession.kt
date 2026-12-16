@@ -249,6 +249,13 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
       override fun dismissNotice() = screen.dismissNotice()
 
+      override fun pickDownloadLabel(row: Int, remember: Boolean) =
+        screen.pickDownloadLabel(row.toUInt(), remember)
+
+      override fun dismissSheet() = screen.dismissSheet()
+
+      override fun dismissSheetNotice() = screen.dismissSheetNotice()
+
       override fun read() = screen.read()
 
       override fun download() = screen.download()
@@ -567,6 +574,13 @@ private class RustFavoritesSurface(
   override fun dismissAccountNotice() = handle.dismissAccountNotice()
 
   override fun dismissNotice() = handle.dismissNotice()
+
+  override fun pickDownloadLabel(row: Int, remember: Boolean) =
+    handle.pickDownloadLabel(row.toUInt(), remember)
+
+  override fun dismissSheet() = handle.dismissSheet()
+
+  override fun dismissSheetNotice() = handle.dismissSheetNotice()
 }
 
 /** The history entry: Rust's handle, read again on each notice of the entry. */

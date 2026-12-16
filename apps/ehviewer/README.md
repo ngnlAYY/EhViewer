@@ -267,7 +267,8 @@ or business rule lives here.
     comments and the page-link progress screens. `GalleryDetailScreen::snapshot()`
     is a `DetailSnapshot` (display-ready texts from `ehviewer-i18n` and
     `readable_time`: the load state, toolbar, info card, body buttons, rating,
-    tag rows, comment preview, preview grid, the open dialog or notice and the web
+    tag rows, comment preview, preview grid, the open dialog or notice, the
+    `ActionsSnapshot` of the download's label question and notice, and the web
     page of the gallery, which the assistant sees); its
     previews are `PreviewKey`s that `ImageLoader::request_preview` loads and
     `prefetch` / `prefetch_previews` warm, and every input (reading, downloading,
@@ -335,7 +336,8 @@ or business rule lives here.
     signed in every cloud favorite and the ten cloud categories, each with its
     name, count and whether the list shows it), the `FavoritesDialog` (the date,
     the delete question with its count, the places to move to), the notice of a
-    failed download or batch and the `AccountSnapshot` of the account button. Inputs:
+    failed batch, the `ActionsSnapshot` of the selection's download (its label
+    question and notice) and the `AccountSnapshot` of the account button. Inputs:
     `item_shown(index)`, `retry()`, `pull()`, `tap(gid)` (selects or deselects
     while anything is selected, otherwise opens the gallery's detail),
     `long_press(gid)` (selects), `pick_category(category)` (the site's number: -2
@@ -343,8 +345,10 @@ or business rule lives here.
     `set_fabs_hidden`, `set_fabs_expanded` (closing the menu clears the
     selection), `set_search_text`, `search(text)`, `set_search_expanded`,
     `open_image_search`, `pick_date(date)`, `confirm_delete()`, `move_to(row)`,
-    `cancel_dialog()`, `dismiss_notice()`, the account button's inputs of
-    `ListSearch` and `prefetch(index)`. While the search bar or the action menu is
+    `cancel_dialog()`, `dismiss_notice()`, the label question's
+    `pick_download_label(row, remember)`, `dismiss_sheet()` and
+    `dismiss_sheet_notice()`, the account button's inputs of `ListSearch` and
+    `prefetch(index)`. While the search bar or the action menu is
     open the screen handles Back and the drawer's gestures are off.
   - `ListSearch::open(shell, entry)` is the search of a gallery list screen
     (the same entry as its `GalleryList`). `snapshot()` is a

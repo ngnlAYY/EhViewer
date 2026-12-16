@@ -1,6 +1,6 @@
 //! The records of the favorites screen's surface.
 
-use super::super::gallery_list::{GalleryItem, ListBody, ListFooter, ListLayout};
+use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListBody, ListFooter, ListLayout};
 use super::super::list_search::AccountSnapshot;
 
 /// One favorite of the list.
@@ -123,6 +123,8 @@ pub struct FavoritesSnapshot {
     pub dialog: Option<FavoritesDialog>,
     /// The message being shown.
     pub notice: Option<String>,
+    /// The label question and the message of the selection's download.
+    pub actions: ActionsSnapshot,
     /// The account button and its dialogs.
     pub account: AccountSnapshot,
 }

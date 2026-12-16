@@ -2,7 +2,7 @@
 
 use super::super::appearance::CategoryColor;
 use super::super::comments::CommentCard;
-use super::super::gallery_list::ActionSheet;
+use super::super::gallery_list::{ActionSheet, ActionsSnapshot};
 use super::super::images::{PreviewKey, ThumbnailKey};
 
 /// The labels of the toolbar's actions.
@@ -385,6 +385,8 @@ pub struct DetailSnapshot {
     pub read_offer: Option<ReadOffer>,
     /// The message being shown.
     pub notice: Option<String>,
+    /// The label question and the message of the gallery's download.
+    pub actions: ActionsSnapshot,
     /// The web page of the gallery, which the assistant sees.
     pub web_url: String,
 }

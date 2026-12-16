@@ -128,10 +128,7 @@ impl GalleryDetailModel {
             }
             Effect::StartDownload => {
                 if let Some(gallery) = self.summary().cloned() {
-                    let work = self.details.start_download(gallery);
-                    self.scope.spawn(&self.slots.downloads, async move {
-                        Message::DownloadStarted(work.await)
-                    });
+                    self.actions.download(vec![gallery]);
                 }
             }
             Effect::ListCategory => {

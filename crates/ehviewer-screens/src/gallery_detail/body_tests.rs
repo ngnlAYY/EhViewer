@@ -4,10 +4,11 @@ use ehviewer_domain::download::DownloadState;
 use super::tests::{context, fetched, loaded, model, pumped};
 use super::{Body, Content, Detail, Dialog, Notice, open_reader};
 use crate::env::Details as _;
-use crate::env::{Download, DownloadEvent, Failure};
+use crate::env::{DefaultLabel, Download, DownloadEvent, Failure};
+use crate::gallery_actions::{Notice as ActionsNotice, Sheet};
 use crate::navigator::Model as _;
 use crate::navigator::{Command, Target};
-use crate::testing::{Host, detail_page, download_item, gallery, previews};
+use crate::testing::{DownloadCall, Host, detail_page, download_item, gallery, previews};
 use ehviewer_domain::gallery_rules::CATEGORY_PRIVATE;
 
 fn content(model: &super::GalleryDetailModel) -> Content {
@@ -79,30 +80,45 @@ async fn an_event_of_the_download_manager_redraws_the_download_button() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn download_starts_the_loaded_gallery_and_reports_a_failure() {
+async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
     let host = Host::new();
+    host.downloads.set_labels(&["a"]);
     let _answer = host.details.fetches.expect();
     let mut waiting = model(&host).listed(gallery(5));
     waiting.download();
     pumped(&mut waiting).await;
+    assert!(host.downloads.calls().is_empty());
 
     let mut model = loaded(&host).await;
-    host.details
-        .starts
-        .expect()
-        .send(Err(Failure::new("full")))
-        .unwrap();
     model.download();
+    assert_eq!(
+        model.view().actions.sheet,
+        Some(Sheet::DownloadLabel {
+            labels: vec!["a".to_owned()]
+        })
+    );
+    model.actions_mut().pick_download_label(1, false);
+    pumped(&mut model).await;
+    assert_eq!(model.view().actions.notice, Some(ActionsNotice::Added));
+
+    *host.downloads.failure.lock().unwrap() = Some(Failure::new("full"));
+    model.actions_mut().dismiss_notice();
+    model.download();
+    model.actions_mut().pick_download_label(0, false);
     pumped(&mut model).await;
     assert_eq!(
-        model.view().notice,
-        Some(Notice::DownloadFailed(Failure::new("full")))
+        model.view().actions.notice,
+        Some(ActionsNotice::Failed(Failure::new("full")))
     );
-    host.details.starts.expect().send(Ok(())).unwrap();
-    model.dismiss_notice();
-    model.download();
-    pumped(&mut model).await;
-    assert_eq!(model.view().notice, None);
+    assert_eq!(
+        host.downloads.calls(),
+        [
+            DownloadCall::Start(5, Some("a".to_owned())),
+            DownloadCall::Default(DefaultLabel::Ask),
+            DownloadCall::Start(5, None),
+            DownloadCall::Default(DefaultLabel::Ask)
+        ]
+    );
 
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Waiting,

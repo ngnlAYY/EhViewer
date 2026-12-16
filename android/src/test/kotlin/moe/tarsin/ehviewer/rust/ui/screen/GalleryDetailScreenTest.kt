@@ -39,6 +39,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.ActionSheet
+import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.DetailBody
 import uniffi.ehviewer.DetailState
 import uniffi.ehviewer.PreviewState
@@ -332,6 +334,26 @@ class GalleryDetailScreenTest {
     composeRule.mainClock.advanceTimeBy(10_000)
     composeRule.waitForIdle()
     assertTrue("dismissNotice" in session.calls)
+  }
+
+  @Test
+  fun theLabelQuestionOfTheDownloadSendsItsPickAndItsMessageShowsOnce() {
+    val question =
+      ActionsSnapshot(
+        ActionSheet.DownloadLabel("Download to", listOf("Default", "Later"), "Remember"),
+        null,
+      )
+    val session = session(detail(actions = question))
+    show(session)
+    composeRule.onNodeWithTag(REMEMBER_TAG).performClick()
+    composeRule.onNodeWithTag(choiceTag(1)).performClick()
+    assertEquals("pickDownloadLabel:1:true", session.calls.last())
+
+    session.state.value = detail(actions = ActionsSnapshot(null, "Added to download list"))
+    composeRule.onNodeWithText("Added to download list").assertIsDisplayed()
+    composeRule.mainClock.advanceTimeBy(10_000)
+    composeRule.waitForIdle()
+    assertTrue("dismissSheetNotice" in session.calls)
   }
 
   @Test

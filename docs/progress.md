@@ -2176,3 +2176,30 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the sheets on the phone).
+- Downloads of the detail and the favorites: the detail's download button and
+  the download of the favorites' selection go through the gallery action
+  sheet's download, as the original's `CommonOperations.startDownload` did for
+  both, instead of starting unlabelled downloads at once.
+  `GalleryActions::download` takes a list of galleries: the notification
+  permission first where the platform asks, the listed downloads resume, the
+  new ones start together in the default label, the default group or the label
+  picked in one question, and the added notice follows. `GalleryDetailModel`
+  and `FavoritesModel` hold a `GalleryActions` (`View::actions`, `actions_mut`)
+  whose question and notice `ffi` hands to the screens (`ActionsSnapshot`,
+  `pick_download_label`, `dismiss_sheet`, `dismiss_sheet_notice`), and both
+  screens show the label question through the new `DownloadLabelDialog` over
+  the new `DownloadLabelSurface`. `Details::start_download` and the detail's
+  `Notice::DownloadFailed` are gone.
+  `download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure`,
+  `the_selection_is_taken_and_downloads_as_the_action_sheet_does`,
+  `the_listed_downloads_of_the_selection_resume` and
+  `theLabelQuestionOfTheDownloadSendsItsPickAndItsMessageShowsOnce` cover it.
+  The first run failed the source layout (`gallery_detail/mod.rs` grew past 500
+  production lines; `list` moved to `view.rs`) and Clippy
+  (`needless_pass_by_value` on the label `start` takes, now `Option<&str>`).
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3121 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (the label question and the notification
+  permission on the phone).

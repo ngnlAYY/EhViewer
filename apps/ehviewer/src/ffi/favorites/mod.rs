@@ -180,6 +180,23 @@ impl FavoritesScreen {
         self.write(FavoritesModel::dismiss_notice);
     }
 
+    /// The label of the selection's new downloads was picked: row `0` is
+    /// the default group.
+    pub fn pick_download_label(&self, row: u32, remember: bool) {
+        let row = widen(row);
+        self.write(|model| model.actions_mut().pick_download_label(row, remember));
+    }
+
+    /// The label question was dismissed.
+    pub fn dismiss_sheet(&self) {
+        self.write(|model| model.actions_mut().dismiss());
+    }
+
+    /// The message of the selection's download was shown.
+    pub fn dismiss_sheet_notice(&self) {
+        self.write(|model| model.actions_mut().dismiss_notice());
+    }
+
     /// The account button was tapped.
     pub fn account_tapped(&self) {
         self.write(|model| model.account_mut().tapped());

@@ -24,8 +24,10 @@
 //! - **Selection.** A long press selects, a tap selects or deselects while
 //!   anything is selected and otherwise opens the gallery's detail screen.
 //!   Opening the search bar clears the selection.
-//! - **Batches.** Delete takes the selection, asks to confirm and runs the
-//!   batch for the list's category; move asks where to (the local favorites
+//! - **Batches.** Download takes the selection and downloads it as the
+//!   gallery action sheet does ([`GalleryActions`]): the listed downloads
+//!   resume and the new ones start in one label. Delete takes the selection,
+//!   asks to confirm and runs the batch for the list's category; move asks where to (the local favorites
 //!   and, when signed in, the ten cloud categories), takes the selection and
 //!   runs the batch from the list's category to the pick. The list reloads
 //!   after a batch unless it changed nothing; a failure is a [`Notice`] and
@@ -57,6 +59,7 @@ pub use view::{
 
 use crate::account_button::AccountButton;
 use crate::env::{Details, Failure, Favorites, ListDisplay, Lists, LocalPage};
+use crate::gallery_actions::GalleryActions;
 use crate::gallery_list::{Paging, Row};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
@@ -88,7 +91,6 @@ enum Message {
         rest: Vec<Effect>,
         result: Result<(), Failure>,
     },
-    Downloaded(Result<(), Failure>),
 }
 
 /// What an action's effects act on, besides the model.
@@ -136,6 +138,7 @@ pub struct FavoritesModel {
     fab_expanded: bool,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
+    actions: GalleryActions,
     commands: Vec<Command>,
     changes: Changes,
     account: AccountButton,
@@ -171,6 +174,7 @@ impl FavoritesModel {
             fab_expanded: false,
             dialog: None,
             notice: None,
+            actions: GalleryActions::new(context),
             commands: Vec::new(),
             changes: context.changes.clone(),
             account: AccountButton::new(context),
@@ -299,6 +303,11 @@ impl FavoritesModel {
         &mut self.account
     }
 
+    /// The download of the selection, for the answer to its label question.
+    pub const fn actions_mut(&mut self) -> &mut GalleryActions {
+        &mut self.actions
+    }
+
     /// How the list lays out its rows, as the settings store it.
     #[must_use]
     pub fn display(&self) -> ListDisplay {
@@ -323,11 +332,6 @@ impl FavoritesModel {
                 }
                 self.run(rest, &mut Facts::default());
             }
-            Message::Downloaded(result) => {
-                if let Err(failure) = result {
-                    self.notice = Some(Notice::Failed(failure));
-                }
-            }
         }
     }
 }
@@ -349,10 +353,13 @@ impl Model for FavoritesModel {
         }
         let mut commands = std::mem::take(&mut self.commands);
         commands.extend(self.account.pump());
+        commands.extend(self.actions.pump());
         commands
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, tag: Tag, answer: Answer) {
+        self.actions.answered(tag, &answer);
+    }
 
     fn drawer_wanted(&self) -> bool {
         !self.search_expanded && self.selected.is_empty()

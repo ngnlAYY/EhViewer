@@ -178,6 +178,23 @@ impl GalleryDetailScreen {
         self.write(GalleryDetailModel::dismiss_notice);
     }
 
+    /// The label of the new download was picked: row `0` is the default
+    /// group.
+    pub fn pick_download_label(&self, row: u32, remember: bool) {
+        let row = widen(row);
+        self.write(|model| model.actions_mut().pick_download_label(row, remember));
+    }
+
+    /// The label question was dismissed.
+    pub fn dismiss_sheet(&self) {
+        self.write(|model| model.actions_mut().dismiss());
+    }
+
+    /// The message of the download was shown.
+    pub fn dismiss_sheet_notice(&self) {
+        self.write(|model| model.actions_mut().dismiss_notice());
+    }
+
     /// The read button.
     pub fn read(&self) {
         self.write(GalleryDetailModel::read);

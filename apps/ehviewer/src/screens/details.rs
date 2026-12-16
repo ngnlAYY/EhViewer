@@ -249,16 +249,6 @@ impl Details for Pages {
         })
     }
 
-    fn start_download(&self, gallery: GalleryItemSummary) -> Work<Result<(), Failure>> {
-        let downloads = Arc::clone(&self.downloads);
-        Box::pin(async move {
-            downloads
-                .start_download(&gallery, None)
-                .await
-                .map_err(failure)
-        })
-    }
-
     fn export_archive(
         &self,
         gallery: GalleryItemSummary,
