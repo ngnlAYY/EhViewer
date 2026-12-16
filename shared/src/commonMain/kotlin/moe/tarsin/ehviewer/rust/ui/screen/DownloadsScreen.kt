@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.LocalTip
-import moe.tarsin.ehviewer.rust.ui.backProgress
 import moe.tarsin.ehviewer.rust.ui.component.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EmptyState
@@ -144,7 +143,6 @@ fun DownloadsScreen(
   val navigation = WindowInsets.navigationBars.asPaddingValues()
   val direction = LocalLayoutDirection.current
   var sheetOpen by remember { mutableStateOf(false) }
-  backProgress(sheetOpen) { sheetOpen = false }
   val slop = LocalViewConfiguration.current.touchSlop
   val hidden by rememberUpdatedState(state.fab.hidden)
   val hide =

@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.rust.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -14,7 +15,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
@@ -338,6 +341,28 @@ class GalleryListScreenTest {
     val surface = show(fakeList().copy(title = "Toplist", toplists = toplists))
     composeRule.onNodeWithTag(TOPLIST_BUTTON_TAG).performClick()
     composeRule.onNodeWithTag(SIDE_SHEET_SCRIM_TAG).performTouchInput { click(topLeft) }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(SIDE_SHEET_TAG).assertDoesNotExist()
+    assertTrue(surface.calls.none { it.startsWith("toplist:") })
+  }
+
+  @Test
+  fun backAndADragTowardTheEndCloseTheToplistSheet() {
+    val surface = show(fakeList().copy(title = "Toplist", toplists = toplists))
+    composeRule.onNodeWithTag(TOPLIST_BUTTON_TAG).performClick()
+    composeRule.waitForIdle()
+    composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(SIDE_SHEET_TAG).assertDoesNotExist()
+
+    composeRule.onNodeWithTag(TOPLIST_BUTTON_TAG).performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(SIDE_SHEET_TAG).performTouchInput {
+      swipe(center, center + Offset(30f, 0f), durationMillis = 2000)
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(SIDE_SHEET_TAG).assertIsDisplayed()
+    composeRule.onNodeWithTag(SIDE_SHEET_TAG).performTouchInput { swipeRight() }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(SIDE_SHEET_TAG).assertDoesNotExist()
     assertTrue(surface.calls.none { it.startsWith("toplist:") })

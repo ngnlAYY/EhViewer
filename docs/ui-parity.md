@@ -221,6 +221,12 @@ compact window and compared by eye; the original has no baseline of them.
   the offer.
 - Assistant: the gallery detail provides the gallery's web page
   (`ProvideAssistContent`) as the original's `GalleryDetailScreen` does.
+- Side sheets (the toplists, the quick searches, the favorites' and the
+  downloads' groups): Back closes the open sheet, which follows a back gesture
+  in progress, and a drag toward the end closes it past half its width or when
+  quick, as the original's `ModalSideDrawer` does. The sheet opens from its
+  bar button only: the original also opened it with a swipe from the end edge,
+  which the system's back gesture takes on a phone with gesture navigation.
 - App lock: while it covers the application an opaque surface lies over the
   drawer and the screens and takes their touches, and each time the window
   gains focus the biometric prompt opens, as the original's `SecurityScreen`

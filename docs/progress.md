@@ -2165,3 +2165,14 @@ One entry per commit, newest last.
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (a finished download and its notification on
   the phone).
+- Side sheets: Back closes an open side sheet instead of leaving the screen,
+  and a drag toward the end closes it past half its width or when quick, as the
+  original's `ModalSideDrawer` did, for the toplists and the quick searches of
+  the gallery lists and the favorites' groups; the downloads' sheet already
+  closed on Back through its own handler, which `SideSheet` now holds for all
+  four. `backAndADragTowardTheEndCloseTheToplistSheet` covers it. Run twice in
+  the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3120 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the sheets on the phone).
