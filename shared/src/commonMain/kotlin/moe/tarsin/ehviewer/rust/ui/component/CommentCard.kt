@@ -30,6 +30,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -163,8 +164,9 @@ private inline fun <R : Any> AnnotatedString.Builder.withLink(
 }
 
 /**
- * A comment: the commenter and the time above the text. A tap on the card is [onClick], one on the
- * commenter [onAuthor]; a tap on a link goes to [onLink].
+ * A comment: the commenter and the time above the text, which ends with an ellipsis past
+ * [maxLines]. A tap on the card is [onClick], one on the commenter [onAuthor]; a tap on a link goes
+ * to [onLink].
  */
 @Composable
 fun CommentCardView(
@@ -173,6 +175,7 @@ fun CommentCardView(
   onAuthor: () -> Unit,
   onLink: (String) -> Unit,
   modifier: Modifier = Modifier,
+  maxLines: Int = Int.MAX_VALUE,
 ) {
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -194,6 +197,8 @@ fun CommentCardView(
         Modifier.padding(top = 10.dp, bottom = 1.dp),
         style =
           MaterialTheme.typography.bodyMedium.copy(lineHeight = 16.5.sp, letterSpacing = 0.sp),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
         inlineContent = commentImages(card, onLink),
       )
     }

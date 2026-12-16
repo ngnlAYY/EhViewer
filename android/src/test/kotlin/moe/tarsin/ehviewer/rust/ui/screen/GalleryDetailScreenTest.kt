@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.rust.ui.screen
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.filter
@@ -16,7 +17,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
@@ -183,6 +186,27 @@ class GalleryDetailScreenTest {
     scrollTo(DETAIL_COMMENTS_FOOTER_TAG)
     composeRule.onNodeWithText(address, useUnmergedTree = true).performClick()
     assertEquals(listOf("commentLink:$address"), session.calls)
+  }
+
+  @Test
+  fun aPreviewedCommentShowsAtMostFiveLines() {
+    val long = (1..8).joinToString("\n") { "Line $it" }
+    val page =
+      loadedPage(
+        comments =
+          uniffi.ehviewer.CommentsPreview(
+            listOf(card(5, "bob", listOf(run(long)))),
+            "No more comments",
+          )
+      )
+    show(session(detail(DetailBody.Content(content(DetailState.Loaded(page))))))
+    scrollTo(DETAIL_COMMENTS_FOOTER_TAG)
+    val layouts = mutableListOf<TextLayoutResult>()
+    composeRule
+      .onNodeWithText("Line 1", substring = true, useUnmergedTree = true)
+      .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    assertEquals(5, layouts.single().lineCount)
+    assertTrue(layouts.single().hasVisualOverflow)
   }
 
   @Test

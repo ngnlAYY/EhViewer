@@ -11,7 +11,7 @@ use ehviewer_screens::gallery_detail::{
 use std::sync::Arc;
 
 use super::super::appearance::CategoryColor;
-use super::super::comments::cards;
+use super::super::comments::{CommentCard, cards};
 use super::super::images::{PreviewKey, ThumbnailKey};
 use super::dialogs::{dialog, info_rows, notice, rating_text};
 use super::records::{
@@ -116,7 +116,14 @@ fn page(
         tags: tags(model, loaded),
         no_tags_text: text(catalog, Str::NoTags),
         comments: loaded.comments.as_ref().map(|preview| CommentsPreview {
-            comments: cards(catalog, clock, &preview.comments),
+            comments: cards(catalog, clock, &preview.comments)
+                .into_iter()
+                .map(|card| CommentCard {
+                    score: String::new(),
+                    edited: String::new(),
+                    ..card
+                })
+                .collect(),
             footer: text(
                 catalog,
                 match preview.footer {

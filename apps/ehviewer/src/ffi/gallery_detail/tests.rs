@@ -287,6 +287,21 @@ fn a_tap_on_the_comments_opens_them() {
 }
 
 #[test]
+fn a_previewed_comment_leaves_its_score_and_edit_time_to_the_comments() {
+    let (rig, screen) = rig(|| Reply::ok(DETAIL));
+    let snapshot = loaded(&rig, &screen);
+    let preview = &page_of(&snapshot).comments.as_ref().unwrap().comments[0];
+    assert_eq!(preview.user, "Alice & Bob");
+    assert_eq!(preview.score, "");
+    assert_eq!(preview.edited, "");
+    screen.comments();
+    let after = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 3);
+    let comments = rig.shell.comments(after.stack[2].id).snapshot().unwrap();
+    assert_eq!(comments.comments[0].score, "-7");
+    assert!(!comments.comments[0].edited.is_empty());
+}
+
+#[test]
 fn a_preview_opens_the_reader_and_the_tags_the_list() {
     let (rig, screen) = rig(|| Reply::ok(DETAIL));
     loaded(&rig, &screen);

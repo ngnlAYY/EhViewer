@@ -145,6 +145,9 @@ private val ButtonsWidth = 192.dp
 /** The width of the header card where the window is wide. */
 private val CardWidth = 480.dp
 
+/** The lines of a previewed comment's text. */
+private const val PREVIEW_COMMENT_LINES = 5
+
 /** The narrowest preview. */
 private val PreviewWidth = 120.dp
 
@@ -221,6 +224,7 @@ private fun LazyGridScope.loaded(
             onClick = session::comments,
             onAuthor = session::comments,
             onLink = session::commentLink,
+            maxLines = PREVIEW_COMMENT_LINES,
           )
         }
         Text(

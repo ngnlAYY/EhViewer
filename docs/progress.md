@@ -2107,3 +2107,18 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the details sheet and the block question on the phone).
+- Gallery detail, comment previews: a previewed comment shows its text in at
+  most five lines, the last ending with an ellipsis (`CommentCardView`'s
+  `maxLines`), and without the score or the time of the last edit, as the
+  original's preview (`maxLines = 5`, `ellipsis = true`, the plain comment
+  text) shows it; the comments screen keeps both. `ffi` clears the two fields
+  of the previewed cards.
+  `a_previewed_comment_leaves_its_score_and_edit_time_to_the_comments` and
+  `aPreviewedCommentShowsAtMostFiveLines` cover it. The first run stopped at
+  Spotless, whose formatter wraps the new KDoc of `CommentCardView`
+  differently; `spotlessApply` fixed it. Run twice in the main tree: every gate
+  and lane of the README "Checks" with the aarch64-linux-android target except
+  the coverage scripts, 3115 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (a long comment on
+  the phone).
