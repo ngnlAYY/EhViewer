@@ -108,10 +108,14 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
             .stack
             .iter()
             .enumerate()
-            .map(|(index, entry)| StackEntry {
-                id: entry.id.number(),
-                destination: Destination::from(&entry.destination),
-                root: index == 0,
+            .map(|(index, entry)| {
+                let destination = Destination::from(&entry.destination);
+                StackEntry {
+                    id: entry.id.number(),
+                    title: destination.title(catalog),
+                    destination,
+                    root: index == 0,
+                }
             })
             .collect()
     });

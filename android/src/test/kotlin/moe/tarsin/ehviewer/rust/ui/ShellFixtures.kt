@@ -1,0 +1,125 @@
+package moe.tarsin.ehviewer.rust.ui
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
+import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
+import moe.tarsin.ehviewer.rust.ui.login.SignInSession
+import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import uniffi.ehviewer.Destination
+import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.DrawerEntry
+import uniffi.ehviewer.DrawerSnapshot
+import uniffi.ehviewer.Notifications
+import uniffi.ehviewer.Phase
+import uniffi.ehviewer.RootSnapshot
+import uniffi.ehviewer.SavedEntry
+import uniffi.ehviewer.SavedStack
+import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.StackEntry
+import uniffi.ehviewer.ThemeSnapshot
+import uniffi.ehviewer.UrlPrompt
+
+/** A session whose snapshot a test sets and whose inputs it records. */
+internal class FakeSession(initial: ShellSnapshot) : ShellSession {
+  override val snapshot: MutableStateFlow<ShellSnapshot> = MutableStateFlow(initial)
+  val selected = mutableListOf<DrawerDestination>()
+  val settled = mutableListOf<Boolean>()
+  val confirmed = mutableListOf<String>()
+  var dismissed = 0
+  var backs = 0
+
+  override fun select(destination: DrawerDestination) {
+    selected += destination
+  }
+
+  override fun drawerSettled(open: Boolean) {
+    settled += open
+  }
+
+  /** Pops like the navigator: the top entry leaves while another one is below it. */
+  override fun back(): Boolean {
+    backs++
+    val current = snapshot.value
+    if (current.stack.size < 2) return false
+    snapshot.value = current.copy(stack = current.stack.dropLast(1))
+    return true
+  }
+
+  override fun confirmUrlText(text: String) {
+    confirmed += text
+  }
+
+  override fun dismissDialog() {
+    dismissed++
+  }
+
+  val signIns = mutableMapOf<ULong, FakeSignInSession>()
+  val webViews = mutableMapOf<ULong, FakeWebViewSession>()
+
+  override fun signIn(entry: ULong): SignInSession = signIns.getOrPut(entry) { FakeSignInSession() }
+
+  override fun webViewSignIn(entry: ULong): WebViewSignInSession =
+    webViews.getOrPut(entry) { FakeWebViewSession() }
+
+  override fun saveStack(): SavedStack =
+    SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })
+
+  override val theme: MutableStateFlow<ThemeSnapshot> = MutableStateFlow(DefaultThemeSnapshot)
+  var reloads = 0
+
+  override fun reloadTheme() {
+    reloads++
+  }
+}
+
+internal val labels =
+  listOf(
+    DrawerDestination.HOME_PAGE to "主页",
+    DrawerDestination.SUBSCRIPTION to "订阅",
+    DrawerDestination.WHATSHOT to "热门",
+    DrawerDestination.TOPLIST to "排行榜",
+    DrawerDestination.FAVOURITES to "收藏",
+    DrawerDestination.HISTORY to "历史",
+    DrawerDestination.DOWNLOADS to "下载",
+    DrawerDestination.SETTINGS to "设置",
+  )
+
+internal fun snapshot(
+  stack: List<Destination> = listOf(Destination.HomePage),
+  selected: DrawerDestination = DrawerDestination.HOME_PAGE,
+  open: Boolean = false,
+  gestures: Boolean = true,
+  phase: Phase = Phase.Ready,
+  prompt: UrlPrompt? = null,
+  back: Boolean = stack.size > 1,
+) =
+  ShellSnapshot(
+    revision = 0uL,
+    locale = "zh-CN",
+    phase = phase,
+    stack = stack.mapIndexed { index, d -> StackEntry(index.toULong(), d, titleOf(d), index == 0) },
+    application =
+      RootSnapshot(
+        drawer =
+          DrawerSnapshot(
+            entries = labels.map { (d, label) -> DrawerEntry(d, label, d == selected) },
+            open = open,
+            gestures = gestures,
+          ),
+        signInRequired = false,
+        notifications = Notifications.NOT_ASKED,
+        urlPrompt = prompt,
+        backEnabled = back,
+      ),
+  )
+
+internal val dialogLabels = DialogLabels("OK", "Cancel")
+
+/** The titles Rust gives the destinations the tests use, in zh-CN. */
+private fun titleOf(destination: Destination): String =
+  when (destination) {
+    Destination.HomePage -> "主页"
+    Destination.Settings -> "设置"
+    Destination.History -> "历史"
+    else -> ""
+  }

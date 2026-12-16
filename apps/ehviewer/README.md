@@ -170,13 +170,17 @@ or business rule lives here.
   - `snapshot()` is a `ShellSnapshot`: the navigator's revision, the resolved
     locale, the `Phase` (`Starting`, `Ready`, `Failed { message }`), the back
     stack (`StackEntry`: the entry's id, never reused, its typed `Destination`
-    with its arguments and whether it is the bottom entry) and the
+    with its arguments, its title and whether it is the bottom entry) and the
     `RootSnapshot`: the drawer (`DrawerEntry` values with their label from
     `ehviewer-i18n` in that locale and whether the current screen is theirs,
     whether the drawer is open, whether its gestures are on), whether the
     session still needs a sign-in, the notification permission, the URL
     prompt (a link the site does not read, with its title) and whether Back
-    does anything in the application.
+    does anything in the application. An entry's title is the text of the
+    top bar from `ehviewer-i18n` in that locale: the drawer label of a drawer
+    destination, the title of the screen for the others; the gallery list, a
+    gallery's detail, the page resolver and the readers have an empty title,
+    because their screens show their own content.
   - Inputs: `select(destination)` (opens a drawer entry, closes the drawer),
     `drawer_settled(open)`, `back()` (closes the drawer, goes back inside a
     screen, pops the stack; `false` when the system handles it),

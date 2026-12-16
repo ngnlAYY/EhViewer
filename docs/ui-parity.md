@@ -27,7 +27,7 @@ input and TalkBack. No tolerance or feature waiver is approved.
 
 `android/src/test/screenshots` holds the Roborazzi baselines of the Compose UI:
 `theme/` (the dynamic color scheme, light, dark and black dark, typography and
-shapes), `components/` (every shared component), `icons/` and
+shapes), `components/` (every shared component), `drawer/`, `icons/` and
 `original_comparison/`. They render on the original's configuration: Robolectric
 4.18.1 native graphics, Android 16, a 411x891 dp window at xhdpi, and are verified
 with no tolerance. The original's baselines of equivalent components are screens
@@ -51,6 +51,15 @@ screen's content), the thumbnails and the dialog's top left corner, which lies
 over the original's second list item. The dynamic color of this baseline and of
 the test are the same Android 16 scheme, so the match also fixes the role mapping
 of the Material 3 libraries in use.
+
+The drawer (`drawer/light.png`, `drawer/dark.png`, the open sheet with the
+header image above the entries) has no original baseline: commit `11c2e80c3`
+has no screenshot test of the drawer. It follows the original's
+`ModalDrawerSheet` in `ui/MainActivity.kt`: the `sadpanda_low_poly` image
+from the original's `drawable-{mdpi,hdpi,xhdpi,xxhdpi}` files, full width,
+`FillWidth` scale, 8 dp below, at the sheet's top edge under the status bar,
+then the entries. `EhNavHostTest` checks that the header starts at the top of the sheet
+and ends above the first entry.
 
 `IconsTest` renders each icon the components draw themselves (`EhIcons`) beside
 Material's extended icon: all are pixel-identical.

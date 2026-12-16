@@ -137,6 +137,9 @@ pub struct StackEntry {
     pub id: u64,
     /// The destination with its arguments.
     pub destination: Destination,
+    /// The title of the top bar in the shell's locale; empty for a screen
+    /// that names its own content.
+    pub title: String,
     /// The bottom entry: the start of the stack.
     pub root: bool,
 }

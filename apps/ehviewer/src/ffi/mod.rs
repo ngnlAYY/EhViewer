@@ -6,10 +6,10 @@
 //!
 //! - [`Shell`] starts the application's services and the navigator over them.
 //!   It is the surface of the application root: its snapshot holds the back
-//!   stack (each entry's id and typed destination), the drawer with its labels
-//!   in the device's locale and the root's state, and its inputs are the
-//!   drawer, Back, URLs and intents, the saved stack, the notification
-//!   permission and the locale.
+//!   stack (each entry's id, typed destination and title), the drawer with
+//!   its labels in the device's locale and the root's state, and its inputs
+//!   are the drawer, Back, URLs and intents, the saved stack, the
+//!   notification permission and the locale.
 //! - [`ShellListener`] is told when the snapshot or the view data of an entry
 //!   changed. The navigator is pumped on the services' runtime, when its
 //!   revision moves, when a screen's work delivers a result and at an idle
@@ -34,6 +34,8 @@ mod web_view_sign_in;
 mod probe;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod titles;
 
 pub use access::Access;
 pub use appearance::{

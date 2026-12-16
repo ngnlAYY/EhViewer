@@ -39,30 +39,29 @@ toolkit.
   the iOS link. A crate between the screens and the application would only
   forward.
 - **Screen surfaces.** The surface is the navigator's. `Shell` is the surface
-  of the application root: its snapshot holds the back stack (per entry an
-  id that is never reused, a typed `Destination` enum with its arguments and
-  whether it is the root), the drawer, the root's state and the services'
-  phase; its inputs are calls; its listener has `changed()` and
-  `entry_changed(entry)`. A screen's surface is one `uniffi::Object` handle
-  per entry, found by the entry id of the stack: `snapshot()` returns a record
-  built from the model's view data, each input is a method, and
-  `entry_changed(entry)` tells Kotlin to read it again. The handle reaches its
-  model through `Access`. Types that hold `usize`, borrowed or trait-object
-  fields are mirrored as records and enums in `ffi`; `uniffi` stays in
-  `apps/ehviewer`. The saved stack is a typed record of destinations that
-  Kotlin keeps in the platform's saved state; a screen adds the state its
-  model keeps as a typed field of the saved entry when its handle lands.
-  A screen's Kotlin side takes its handle as an interface (`SignInSession`,
+  of the application root: its snapshot holds the back stack (per entry an id
+  that is never reused, a typed `Destination` enum with its arguments, the
+  title of the top bar in the shell's locale and whether it is the root), the
+  drawer, the root's state and the services' phase; its inputs are calls; its
+  listener has `changed()` and `entry_changed(entry)`. A screen's surface is
+  one `uniffi::Object` handle per entry, found by the entry id of the stack:
+  `snapshot()` returns a record built from the model's view data, each input is
+  a method, and `entry_changed(entry)` tells Kotlin to read it again. The
+  handle reaches its model through `Access`. Types that hold `usize`, borrowed
+  or trait-object fields are mirrored as records and enums in `ffi`; `uniffi`
+  stays in `apps/ehviewer`. The saved stack is a typed record of destinations
+  that Kotlin keeps in the platform's saved state; a screen adds the state its
+  model keeps as a typed field of the saved entry when its handle lands. A
+  screen's Kotlin side takes its handle as an interface (`SignInSession`,
   `WebViewSignInSession`: the snapshot read and followed per change notice, the
   inputs), which `ShellSession` returns by entry id, so the tests drive the
-  screen with a fake. A platform `WebView` is created and attached by its
-  Rust adapter; the screen only gives it the window area it fills
-  (`expect/actual` `WebViewArea`: the Android actual reports the area in pixels,
-  the iOS actual shows nothing yet).
-  Kotlin keeps the one session of the process (the navigator exists once per
-  process), renders the snapshot, follows the drawer's open state the
-  snapshot says and reports the drawer's settling, and sends system and
-  predictive Back to `back()`.
+  screen with a fake. A platform `WebView` is created and attached by its Rust
+  adapter; the screen only gives it the window area it fills (`expect/actual`
+  `WebViewArea`: the Android actual reports the area in pixels, the iOS actual
+  shows nothing yet). Kotlin keeps the one session of the process (the
+  navigator exists once per process), renders the snapshot, follows the
+  drawer's open state the snapshot says and reports the drawer's settling, and
+  sends system and predictive Back to `back()`.
 - **Layout.** One Gradle build at the repository root (wrapper 9.5.1).
   `shared` is the Kotlin Multiplatform library
   (`com.android.kotlin.multiplatform.library`): the shared Compose UI and the
@@ -145,6 +144,16 @@ toolkit.
   the original uses, so `ehviewer-text-input::secure_text` stays with its lane
   and no screen calls it.
   The host platform `Desktop` of `apps/ehviewer` serves the tests.
+- **Images.** The drawer's header image is a Compose Multiplatform resource of
+  `shared` (`shared/src/commonMain/composeResources/drawable-{mdpi,hdpi,xhdpi,xxhdpi}`,
+  the original's `sadpanda_low_poly.webp` files), drawn with `painterResource`
+  from the generated `moe.tarsin.ehviewer.rust.ui.resources.Res`. Android
+  resources behind an `expect/actual` would need an iOS asset catalog and a
+  second declaration of the same image; a common resource builds on both
+  targets from one set of files and keeps the drawer in common code. The
+  library target sets `androidResources.enable`, so the files travel as the
+  library's Android assets, which the Robolectric tests and the APK carry;
+  `scripts/build_apk.py` accepts the generated `ui/resources` classes.
 - **Gates.** Gradle builds the debug APK. `scripts/build_apk.py` runs the build
   and checks the result: identity, SDK levels, permissions, exported components,
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the

@@ -333,7 +333,7 @@ APPLICATION_CLASS = re.compile(
     + r"(?:(?:"
     + "|".join(sorted(APPLICATION_CLASSES))
     + r")(?:\$[A-Za-z0-9_$-]+)?"
-    + r"|ui/(?:component/|login/)?[A-Za-z0-9_$-]+"
+    + r"|ui/(?:component/|login/|resources/)?[A-Za-z0-9_$-]+"
     + r"|shared/R(?:\$[a-z_]+)?"
     + r"|R(?:\$(?:bool|drawable|mipmap|plurals|string|style|xml))?);"
 )

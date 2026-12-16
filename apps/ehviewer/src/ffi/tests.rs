@@ -42,7 +42,7 @@ pub(super) const FACTS: Facts = Facts {
     benchmark: false,
 };
 
-fn tags(tags: &[&str]) -> Vec<String> {
+pub(super) fn tags(tags: &[&str]) -> Vec<String> {
     tags.iter().map(|tag| (*tag).to_owned()).collect()
 }
 
@@ -57,7 +57,7 @@ pub(super) fn started(
 
 /// A shell over services in a temporary directory; `setup` stores settings
 /// before the navigator reads them.
-fn running(
+pub(super) fn running(
     locales: &[&str],
     restored: Option<ehviewer_screens::navigator::SavedStack>,
     setup: impl FnOnce(&Services) + Send + 'static,
@@ -76,7 +76,7 @@ fn running(
     })
 }
 
-fn signed_in(services: &Services) {
+pub(super) fn signed_in(services: &Services) {
     services
         .settings
         .change(|preferences| {

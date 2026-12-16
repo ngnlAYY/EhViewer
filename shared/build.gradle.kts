@@ -9,6 +9,11 @@ plugins {
   id("ehviewer.uniffi-bindings")
 }
 
+compose.resources {
+  packageOfResClass = "moe.tarsin.ehviewer.rust.ui.resources"
+  generateResClass = always
+}
+
 kotlin {
   androidLibrary {
     namespace = "moe.tarsin.ehviewer.rust.shared"
@@ -16,6 +21,8 @@ kotlin {
     buildToolsVersion = "37.0.0"
     minSdk = 23
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    // The Compose resources travel as the library's Android assets.
+    androidResources.enable = true
   }
   iosArm64()
   iosSimulatorArm64()
@@ -24,6 +31,7 @@ kotlin {
     commonMain.dependencies {
       implementation(compose.runtime)
       implementation(compose.foundation)
+      implementation(compose.components.resources)
       api(libs.compose.material3)
       api(libs.compose.material.icons.core)
       implementation(libs.material.kolor)

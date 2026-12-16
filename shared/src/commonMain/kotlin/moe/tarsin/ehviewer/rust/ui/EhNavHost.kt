@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -55,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
+import moe.tarsin.ehviewer.rust.ui.resources.Res
+import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
+import org.jetbrains.compose.resources.painterResource
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.Phase
@@ -64,6 +69,9 @@ import uniffi.ehviewer.UrlPrompt
 
 /** The test tag of the drawer's entry for [destination]. */
 fun drawerEntryTag(destination: DrawerDestination): String = "drawer-entry-" + destination.name
+
+/** The test tag of the drawer's header image. */
+const val DRAWER_HEADER_TAG = "drawer-header"
 
 /** The test tag of the top bar's title. */
 const val TITLE_TAG = "shell-title"
@@ -127,6 +135,12 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
           Modifier.verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
         ) {
+          Image(
+            painter = painterResource(Res.drawable.sadpanda_low_poly),
+            contentDescription = null,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(DRAWER_HEADER_TAG),
+            contentScale = ContentScale.FillWidth,
+          )
           for (entry in drawer.entries) {
             NavigationDrawerItem(
               label = { Text(entry.label) },
@@ -159,7 +173,7 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
           TopAppBar(
             title = {
               Text(
-                top?.let { destinationName(it.destination) }.orEmpty(),
+                top?.title.orEmpty(),
                 Modifier.testTag(TITLE_TAG),
               )
             },
@@ -203,7 +217,7 @@ private fun EntryScreen(entry: StackEntry, session: ShellSession) {
     Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
     Destination.WebViewSignIn ->
       WebViewSignInScreen(remember(entry.id, session) { session.webViewSignIn(entry.id) })
-    else -> Placeholder(entry.id, entry.destination)
+    else -> Placeholder(entry.id, entry.title)
   }
 }
 

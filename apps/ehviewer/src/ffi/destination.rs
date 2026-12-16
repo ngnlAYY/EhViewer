@@ -1,5 +1,6 @@
 //! The destinations of the back stack as typed values of the boundary.
 
+use ehviewer_i18n::{Catalog, Str};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_screens::navigator::Target;
 
@@ -160,6 +161,46 @@ pub enum Destination {
     },
     /// The image search.
     ImageSearch,
+}
+
+impl Destination {
+    /// The title the top bar shows for the destination, in the locale of
+    /// `catalog`: the drawer label of a drawer destination, the title of
+    /// the screen otherwise. A gallery list, a gallery's detail, the page
+    /// resolver and the readers have no fixed title: their screens name
+    /// their own content, and the title is empty.
+    #[must_use]
+    pub fn title(&self, catalog: Catalog) -> String {
+        let key = match self {
+            Self::SignIn => Str::SignIn,
+            Self::WebViewSignIn => Str::SignInViaWebview,
+            Self::HomePage => Str::Homepage,
+            Self::Subscription => Str::Subscription,
+            Self::Whatshot => Str::WhatsHot,
+            Self::Toplist => Str::Toplist,
+            Self::Favourites => Str::Favourite,
+            Self::History => Str::History,
+            Self::Downloads => Str::Downloads,
+            Self::Settings => Str::Settings,
+            Self::DownloadSettings => Str::SettingsDownload,
+            Self::EhSettings => Str::SettingsEh,
+            Self::PrivacySettings => Str::SettingsPrivacy,
+            Self::AdvancedSettings => Str::SettingsAdvanced,
+            Self::AboutSettings => Str::SettingsAbout,
+            Self::Filter => Str::Filter,
+            Self::MyTags => Str::MyTags,
+            Self::UserConfig => Str::UConfig,
+            Self::Licenses => Str::License,
+            Self::ImageSearch => Str::ImageSearch,
+            Self::GalleryComments { .. } => Str::GalleryComments,
+            Self::GalleryList { .. }
+            | Self::GalleryDetail { .. }
+            | Self::Progress { .. }
+            | Self::Reader { .. }
+            | Self::ReaderArchive { .. } => return String::new(),
+        };
+        catalog.text(key).to_owned()
+    }
 }
 
 impl From<&Target> for Destination {

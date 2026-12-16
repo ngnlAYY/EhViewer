@@ -1562,3 +1562,34 @@ One entry per commit, newest last.
   cookies), the password field's reveal timing, autofill, the IME and TalkBack,
   the screenshot comparison on a device, and the registration link in a
   browser.
+- C7 drawer header and screen titles, after the device check of commit
+  `4f439fbfe`: its debug APK (`moe.tarsin.ehviewer.rust`) on a Redmi phone
+  (Android 15, HyperOS, zh-CN) over wireless debugging. On the device the
+  native library loads and the services start (cold start 1.5 s); the sign-in
+  screen shows in Chinese with the wallpaper colors and its eye button switches
+  its icon; the guest path opens the homepage; the drawer lists its eight
+  entries in Chinese and opens History; Back pops to the homepage, then leaves
+  the application; an application-locale change to en-US recreates the activity
+  with History kept and the drawer in English; after the process is killed in
+  the background, the stack comes back; the sign-in through the site's page
+  loads the forum's login page in the `WebView`, which fills the window under
+  the status bar like the original's, and Back returns to the sign-in screen.
+  Two findings are fixed here. The drawer's first entry drew under the status
+  bar: the drawer now starts with the original's `sadpanda_low_poly` image
+  (Compose Multiplatform resources of `shared`, the original's four density
+  files; `androidResources.enable` on the library target; ADR 0013 records the
+  choice; `scripts/build_apk.py` accepts the generated `ui/resources` classes),
+  full width, 8 dp below, under the status bar, with Roborazzi baselines
+  `drawer/light` and `drawer/dark` (the original has no drawer baseline). The
+  top bar showed an English name on the zh-CN device: `StackEntry` of
+  `apps/ehviewer::ffi` carries `title` from `ehviewer-i18n` in the shell's
+  locale (the drawer label for the drawer destinations, the original's screen
+  title for the others, an empty title for the gallery list, a gallery's
+  detail, the page resolver and the readers, whose screens show their own
+  content); the top bar and the placeholder show it. Host tests cover every
+  title in en-US and zh-CN and the stack entries' title in the shell's locale;
+  the Kotlin tests follow. Run twice in the main tree: every gate and lane of
+  the README "Checks" with the aarch64-linux-android target, 2952 tests;
+  coverage 518/518 sources and 22/22 Kotlin files at 95% or more; arm64 APK
+  built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), a device run of this build.

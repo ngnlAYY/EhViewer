@@ -127,11 +127,13 @@ cannot upgrade the original application.
 
 ## Device gates not yet run
 
-Min SDK 23 and target SDK 37 are build settings, not device evidence. The first
-screen, the device-locale labels, CJK fonts and IME, selection and autofill,
-TalkBack, lifecycle, system bars, predictive Back, touch, rotation, restore,
-low memory and the screenshot comparison are unrun on a device. Credentials
-never go through logs; see [input gates](docs/ui-parity.md#android-input-gates).
+Min SDK 23 and target SDK 37 are build settings, not device evidence. A debug
+build ran on one phone (Android 15, zh-CN; see `docs/progress.md`): the first
+screen, the device and application locales, CJK text, touch, the drawer, Back
+and the stack after recreation and process death. The IME, selection and
+autofill, TalkBack, the system bars, predictive Back, rotation, low memory,
+other Android versions and the screenshot comparison are unrun on a device.
+Credentials never go through logs; see [input gates](docs/ui-parity.md#android-input-gates).
 
 ## License
 

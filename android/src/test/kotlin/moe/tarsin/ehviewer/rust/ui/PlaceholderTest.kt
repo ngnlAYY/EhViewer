@@ -1,44 +1,28 @@
 package moe.tarsin.ehviewer.rust.ui
 
-import kotlin.test.assertEquals
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onChild
+import androidx.compose.ui.test.onNodeWithTag
+import org.junit.Rule
 import org.junit.Test
-import uniffi.ehviewer.Destination
-import uniffi.ehviewer.ListQuery
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** Each destination's placeholder names it until the screen of its step replaces it. */
+/** A placeholder shows the title of its entry until the screen of its step replaces it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class PlaceholderTest {
+  private val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+  @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
+
   @Test
-  fun everyDestinationHasItsName() {
-    val query = ListQuery(0, null, null, null, 0, -1, null, null, -1, -1, -1, -1, -1)
-    val names =
-      mapOf(
-        Destination.SignIn to "Sign in",
-        Destination.WebViewSignIn to "Sign in on the site",
-        Destination.HomePage to "Homepage",
-        Destination.Subscription to "Subscription",
-        Destination.Whatshot to "What's hot",
-        Destination.Toplist to "Toplist",
-        Destination.Favourites to "Favourites",
-        Destination.History to "History",
-        Destination.Downloads to "Downloads",
-        Destination.Settings to "Settings",
-        Destination.DownloadSettings to "Download settings",
-        Destination.EhSettings to "EH settings",
-        Destination.PrivacySettings to "Privacy settings",
-        Destination.AdvancedSettings to "Advanced settings",
-        Destination.AboutSettings to "About",
-        Destination.Filter to "Filter",
-        Destination.MyTags to "My tags",
-        Destination.UserConfig to "User config",
-        Destination.Licenses to "Open source licenses",
-        Destination.ImageSearch to "Image search",
-        Destination.GalleryList(query) to "Gallery list",
-        Destination.GalleryDetail(7L, "t", 0) to "Gallery 7",
-        Destination.GalleryComments(7L) to "Comments of gallery 7",
-        Destination.Progress(7L, "p", 2) to "Opening page of gallery 7",
-        Destination.Reader(7L, "t", -1) to "Reader of gallery 7",
-        Destination.ReaderArchive("content://a") to "Reader of an archive",
-      )
-    for ((destination, name) in names) assertEquals(name, destinationName(destination))
+  fun itShowsTheTitleItIsGiven() {
+    composeRule.setContent { EhTheme { Placeholder(3uL, "设置") } }
+    composeRule.onNodeWithTag(placeholderTag(3uL)).onChild().assertTextEquals("设置")
   }
 }
