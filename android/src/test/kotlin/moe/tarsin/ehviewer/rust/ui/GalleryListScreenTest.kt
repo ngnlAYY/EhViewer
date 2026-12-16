@@ -24,6 +24,7 @@ import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.component.FAB_MAIN_TAG
+import moe.tarsin.ehviewer.rust.ui.component.FAB_OUTSIDE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.SIDE_SHEET_SCRIM_TAG
 import moe.tarsin.ehviewer.rust.ui.component.SIDE_SHEET_TAG
 import moe.tarsin.ehviewer.rust.ui.component.fabTag
@@ -221,6 +222,14 @@ class GalleryListScreenTest {
     surface.state.value = surface.state.value!!.copy(fabsExpanded = false)
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(FAB_MAIN_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun aTapOutsideClosesTheOpenButtons() {
+    val surface = show(fakeList().copy(fabsExpanded = true))
+    composeRule.onNodeWithTag(FAB_OUTSIDE_TAG).performTouchInput { click(topCenter) }
+    composeRule.waitForIdle()
+    assertEquals("expanded:false", surface.calls.last())
   }
 
   @Test

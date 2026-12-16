@@ -2248,3 +2248,14 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the date picker on the phone).
+- Action buttons: a tap anywhere outside the open buttons closes them, as the
+  original's `FabLayout` did with `autoCancel`: always in the gallery lists,
+  and in the favorites and the downloads unless a selection pins them open.
+  `FabLayout` is a `BoxScope` composable that lays a tap area over the screen's
+  box while the buttons are open and `closesOnTapOutside` says so.
+  `aTapOutsideClosesTheOpenButtons` covers it. Run twice in the main tree:
+  every gate and lane of the README "Checks" with the aarch64-linux-android
+  target except the coverage scripts, 3125 tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
+  coverage scripts and new tests (deferred until the rewrite is complete), a
+  device (the buttons on the phone).

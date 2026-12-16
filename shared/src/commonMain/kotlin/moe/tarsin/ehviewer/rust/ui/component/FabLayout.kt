@@ -8,7 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -25,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.backProgress
@@ -50,21 +54,33 @@ const val FAB_MAIN_TAG = "fab-main"
 /** The test tag of a small button. */
 fun fabTag(index: Int): String = "fab-$index"
 
+/** The test tag of the area whose tap closes the open buttons. */
+const val FAB_OUTSIDE_TAG = "fab-outside"
+
 /**
  * The action buttons of a list: a main button that opens the small buttons of [icons] above it, the
  * first one the farthest. [hidden] scales the whole layout away; [onClick] gets the index of a
  * small button. While [expanded], system Back and its predictive gesture close the buttons through
- * [onExpandedChange]; the gesture's progress closes them in step.
+ * [onExpandedChange]; the gesture's progress closes them in step. Where [closesOnTapOutside], a tap
+ * anywhere else in the box closes them too, and the content under them takes no touch meanwhile.
  */
 @Composable
-fun FabLayout(
+fun BoxScope.FabLayout(
   icons: List<ImageVector>,
   expanded: Boolean,
   hidden: Boolean,
   onExpandedChange: (Boolean) -> Unit,
   onClick: (Int) -> Unit,
   modifier: Modifier = Modifier,
+  closesOnTapOutside: Boolean = true,
 ) {
+  if (expanded && closesOnTapOutside) {
+    Spacer(
+      Modifier.matchParentSize()
+        .pointerInput(onExpandedChange) { detectTapGestures { onExpandedChange(false) } }
+        .testTag(FAB_OUTSIDE_TAG)
+    )
+  }
   val gesture = backProgress(expanded) { onExpandedChange(false) }
   val opened = remember { Animatable(if (expanded) 1f else 0f) }
   LaunchedEffect(expanded, gesture) {

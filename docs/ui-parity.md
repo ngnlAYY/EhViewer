@@ -288,7 +288,9 @@ The dialogs of the long press are rendered with the fake data of the original's
 
 The action buttons close with system Back (Rust's list model decides, the
 shell's `back_enabled` follows) and the buttons fold with the predictive
-gesture's progress as the original's `FabLayout` does; the page dialog's field
+gesture's progress as the original's `FabLayout` does; a tap anywhere outside
+the open buttons closes them too, except while a selection of the favorites or
+the downloads pins them open, as the original's `autoCancel`; the page dialog's field
 is a state-based text field. The interactions are Robolectric tests of
 `GalleryListScreenTest`; the predictive animation on a device is not compared.
 

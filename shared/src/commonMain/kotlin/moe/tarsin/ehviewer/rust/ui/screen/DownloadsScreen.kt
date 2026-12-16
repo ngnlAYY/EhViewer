@@ -207,6 +207,7 @@ fun DownloadsScreen(
         onExpandedChange = surface::setFabExpanded,
         onClick = { surface.fab(state.fab.actions[it]) },
         modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
+        closesOnTapOutside = !state.selecting,
       )
     }
     GroupSheet(state.sheet, sheetOpen, { sheetOpen = false }, surface)

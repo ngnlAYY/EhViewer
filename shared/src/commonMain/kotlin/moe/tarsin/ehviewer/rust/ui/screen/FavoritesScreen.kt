@@ -239,6 +239,7 @@ fun FavoritesScreen(
         onExpandedChange = surface::setFabsExpanded,
         onClick = { surface.fab(state.fabs[it]) },
         modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
+        closesOnTapOutside = !state.selecting,
       )
     }
     CategorySheet(
