@@ -665,6 +665,7 @@ dependencies = [
  "ehviewer-spider",
  "ehviewer-storage",
  "log",
+ "serde",
  "tempfile",
  "tokio",
  "zip",
@@ -789,6 +790,8 @@ dependencies = [
  "ehviewer-spider",
  "ehviewer-thumbnail",
  "log",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
@@ -799,6 +802,7 @@ version = "0.1.0"
 dependencies = [
  "ehviewer-domain",
  "ehviewer-net",
+ "serde",
 ]
 
 [[package]]

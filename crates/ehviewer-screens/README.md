@@ -116,6 +116,8 @@ link, a keyword search and a saved list all name a list the same way.
     the stack) and performs them through `Env::effects` until none is left.
   - `save` returns the `SavedStack`: each entry's destination and what its
     model kept (`Saved`). The crate performs no IO; the host persists the value.
+    `Saved::encode` writes a state as text for the platform's saved state and
+    `Saved::decode` reads it back, `None` for a text it did not write.
   - `initialized` (the content composed, which starts the handling of the
     intents), `deliver(intent)`, `select(item)`, `drawer_settled(open)`, `back()`,
     `confirm_url_text`, `dismiss_dialog` and `ask_notifications` are the inputs of

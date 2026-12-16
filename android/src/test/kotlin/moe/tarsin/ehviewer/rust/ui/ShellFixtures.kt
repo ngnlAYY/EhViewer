@@ -187,7 +187,7 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun downloads(entry: ULong): DownloadsSurface = error("no downloads in this test")
 
   override fun saveStack(): SavedStack =
-    SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })
+    SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination, null) })
 
   override val theme: MutableStateFlow<ThemeSnapshot> = MutableStateFlow(DefaultThemeSnapshot)
   var reloads = 0

@@ -390,18 +390,10 @@ fn the_saved_stack_restores_the_destinations() {
     assert!(shell.open_url("https://e-hentai.org/g/7/0123456789/"));
     let saved = shell.save_stack().unwrap();
     assert_eq!(saved.entries.len(), 3);
+    assert!(saved.entries.iter().all(|entry| entry.state.is_some()));
 
-    let restored = ehviewer_screens::navigator::SavedStack {
-        version: saved.version,
-        entries: saved
-            .entries
-            .iter()
-            .map(|entry| ehviewer_screens::navigator::SavedEntry {
-                destination: entry.destination.clone().into(),
-                saved: None,
-            })
-            .collect(),
-    };
+    let restored = super::shell::restored(saved.clone());
+    assert!(restored.entries.iter().all(|entry| entry.saved.is_some()));
     let (again, notices) = running(&[], Some(restored), signed_in);
     let snapshot = until(&again, &notices, ready);
     assert_eq!(destinations(&snapshot), destinations(&shell.snapshot()));
@@ -423,6 +415,7 @@ fn the_start_takes_the_stack_the_platform_saved() {
         entries: vec![
             SavedEntry {
                 destination: Destination::History,
+                state: None,
             },
             SavedEntry {
                 destination: Destination::GalleryList {
@@ -442,6 +435,7 @@ fn the_start_takes_the_stack_the_platform_saved() {
                         page_to: -1,
                     },
                 },
+                state: None,
             },
         ],
     };

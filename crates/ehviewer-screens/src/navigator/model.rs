@@ -59,7 +59,7 @@ pub enum Command {
 
 /// What a model keeps across a restart: the query, the selection, the anchor
 /// key and the like, never a dialog or a secret.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub enum Saved {
     /// A screen without saved state.
     Blank,

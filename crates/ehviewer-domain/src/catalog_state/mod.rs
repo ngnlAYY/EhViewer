@@ -1,7 +1,7 @@
 //! Search controls and cursor transitions.
 
 /// Cursor fields shared by gallery and favorites lists.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct Navigation {
     /// Previous cursor, including empty strings.
     pub previous: Option<String>,

@@ -227,8 +227,9 @@ or business rule lives here.
     failure's key (timeout, quota, funds, Cloudflare, IP ban, parse error), or
     the text the site, the transfer or the storage gave; a failure without a
     message shows the catalog's unknown-error text.
-    A screen's `SavedStack` state is added as a field of `SavedEntry` when its
-    surface lands; until then an entry saves its destination only.
+    Each `SavedEntry` of the saved stack holds its destination and, as text the
+    platform stores unchanged, what the screen kept (`Saved::encode`); a text
+    `Saved::decode` cannot read restores the screen without it.
   - `Reader::open(shell, entry)` is the handle of a reader entry (a gallery or
     an archive). `snapshot()` has the body (opening, the password prompt, the
     pages with their states and the reading position, or the failure), the open

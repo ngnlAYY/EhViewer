@@ -366,11 +366,23 @@ class EhNavHostTest {
         Destination.Reader(6L, "r", -1),
         Destination.ReaderArchive("/a.zip"),
       )
-    val saved = SavedStack(1u, destinations.map { SavedEntry(it) })
+    val saved =
+      SavedStack(
+        1u,
+        destinations.mapIndexed { index, destination ->
+          SavedEntry(destination, if (index % 2 == 0) "{\"kept\":$index}" else null)
+        },
+      )
     assertEquals(saved, StackSaver.decode(StackSaver.encode(saved)))
     assertNull(StackSaver.decode(null))
     assertNull(StackSaver.decode(listOf(1L)))
     assertNull(StackSaver.decode(listOf(1L, listOf(listOf("Unknown")))))
     assertNull(StackSaver.decode(listOf(1L, listOf(listOf("Reader", 1L)))))
+    assertNull(StackSaver.decode(listOf(1L, listOf(listOf(listOf("Unknown"), null)))))
+    assertNull(StackSaver.decode(listOf(1L, listOf(listOf(listOf("Reader", 1L), "s")))))
+    assertEquals(
+      SavedStack(1u, listOf(SavedEntry(Destination.History, null))),
+      StackSaver.decode(listOf(1L, listOf(listOf(listOf("History"), 5)))),
+    )
   }
 }

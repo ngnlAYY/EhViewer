@@ -190,6 +190,8 @@ pub struct ShellSnapshot {
 pub struct SavedEntry {
     /// The destination with its arguments.
     pub destination: Destination,
+    /// What the screen kept, as text the platform stores unchanged.
+    pub state: Option<String>,
 }
 
 /// The back stack as the platform's saved state keeps it.

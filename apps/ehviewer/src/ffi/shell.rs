@@ -6,7 +6,7 @@ use std::thread;
 
 use ehviewer_domain::screen::shell::destination::DrawerItem;
 use ehviewer_i18n::{Catalog, Locale, Str};
-use ehviewer_screens::navigator::{EntryId, Navigator, SavedEntry, SavedStack as Stack};
+use ehviewer_screens::navigator::{EntryId, Navigator, Saved, SavedEntry, SavedStack as Stack};
 use ehviewer_screens::root::SignInGate;
 
 use super::access::Access;
@@ -43,7 +43,9 @@ const fn label(item: DrawerItem) -> Str {
     }
 }
 
-fn restored(saved: SavedStack) -> Stack {
+/// The navigator's stack of the one the platform saved, with what each screen
+/// kept.
+pub(super) fn restored(saved: SavedStack) -> Stack {
     Stack {
         version: saved.version,
         entries: saved
@@ -51,7 +53,7 @@ fn restored(saved: SavedStack) -> Stack {
             .into_iter()
             .map(|entry| SavedEntry {
                 destination: entry.destination.into(),
-                saved: None,
+                saved: entry.state.as_deref().and_then(Saved::decode),
             })
             .collect(),
     }
@@ -267,6 +269,7 @@ impl Shell {
                 .into_iter()
                 .map(|entry| SavedRecord {
                     destination: Destination::from(&entry.destination),
+                    state: entry.saved.as_ref().map(Saved::encode),
                 })
                 .collect(),
         })

@@ -2036,3 +2036,30 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (no behaviour changed).
+- Screen state across a process death: the saved stack the platform keeps
+  holds, beside each entry's destination, what the screen kept (`Saved`: the
+  list's query and search text, the favorites' category and cursors, the
+  downloads' filter, the history's keyword, the reader's page, the sign-in
+  flags, the picked image, the detail's and progress screen's errors and the
+  open comment composer). Until now the `ffi` stack carried the destinations
+  only, so a screen restored after a process death started afresh, while the
+  original keeps such state with `rememberSaveable`. `Saved::encode` writes a
+  state as JSON text (serde derives on the state types of `ehviewer-net`,
+  `ehviewer-domain`, `ehviewer-download`, `ehviewer-signin` and
+  `ehviewer-screens`; a failure's catalog key by its resource name) and
+  `Saved::decode` reads it back, `None` for a text it did not write, which
+  restores the screen without it. `SavedEntry` of `ffi` gains `state`, which
+  `StackSaver` stores per entry next to the destination.
+  `every_saved_state_survives_its_text` round-trips a state of every screen and
+  rejects texts it did not write; `the_saved_stack_restores_the_destinations`
+  restores every entry's state through the platform's record, and
+  `everyDestinationSurvivesTheSavedState` carries the texts through the bundle
+  values. The first gate run failed Clippy on the reference argument of the
+  key's serde function (`ref_option`, `trivially_copy_pass_by_ref`), which
+  serde's `with` requires; the two lints are allowed there with that reason.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3112 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (a screen restored after the process was
+  killed).

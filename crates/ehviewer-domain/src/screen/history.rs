@@ -57,7 +57,7 @@ pub enum Effect {
 }
 
 /// The screen's state: the applied keyword, empty for the whole history.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct State {
     keyword: String,
 }

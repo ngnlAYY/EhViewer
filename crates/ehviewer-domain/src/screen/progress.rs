@@ -22,7 +22,7 @@
 const INVALID_TOKEN: &str = "invalid";
 
 /// A text the screen may show, with whether it is blank.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Message {
     text: String,
     blank: bool,
@@ -100,7 +100,7 @@ pub enum Effect {
 }
 
 /// The screen's state: the link, the saved error and the running request.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct State {
     gid: i64,
     token: String,

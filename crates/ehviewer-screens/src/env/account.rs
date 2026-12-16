@@ -15,10 +15,43 @@ pub type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 ///
 /// The text is a catalog string, shown in the locale of the catalog it is
 /// rendered with, or a message the site, the transfer or the storage gave.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Failure {
+    #[serde(with = "key_name")]
     key: Option<Str>,
     message: String,
+}
+
+/// A catalog key kept by its resource name.
+mod key_name {
+    use ehviewer_i18n::Str;
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[allow(
+        clippy::ref_option,
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's `with` functions take the field by reference."
+    )]
+    pub(super) fn serialize<S: Serializer>(
+        key: &Option<Str>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        key.map(Str::name).serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Str>, D::Error> {
+        Option::<String>::deserialize(deserializer)?
+            .map(|name| {
+                Str::ALL
+                    .into_iter()
+                    .find(|key| key.name() == name)
+                    .ok_or_else(|| D::Error::custom("unknown catalog key"))
+            })
+            .transpose()
+    }
 }
 
 impl Failure {

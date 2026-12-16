@@ -3,7 +3,7 @@
 use ehviewer_domain::download_catalog::DownloadFilterMode;
 
 /// The grouping of the download list: by label or by artist.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub enum FilterMode {
     /// Downloads are grouped by their label.
     Custom,

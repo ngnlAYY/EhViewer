@@ -20,7 +20,7 @@ pub mod progress;
 /// Persisted lifecycle state of one gallery download.
 ///
 /// Each variant is a distinct scheduler state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum DownloadState {
     /// A corrupted state that bulk commands must ignore.
     Invalid,

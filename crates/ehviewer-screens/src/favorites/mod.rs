@@ -63,7 +63,7 @@ use crate::scope::{Scope, Slot};
 use crate::view::Changes;
 
 /// What the model keeps of the screen across a restart.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct FavoritesSaved {
     /// The category the list shows.
     pub category: Category,

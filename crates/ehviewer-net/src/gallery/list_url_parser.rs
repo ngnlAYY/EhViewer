@@ -72,7 +72,7 @@ pub struct GalleryListUrlSnapshot {
 }
 
 /// Complete list-builder state described by a gallery URL.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct GalleryListUrlState {
     /// Integer mode discriminant.
     pub mode: i32,

@@ -22,6 +22,21 @@ pub struct SavedStack {
     pub entries: Vec<SavedEntry>,
 }
 
+impl Saved {
+    /// The text the platform keeps for this state.
+    #[must_use]
+    pub fn encode(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// The state `text` holds; `None` for a text [`encode`](Self::encode)
+    /// did not write.
+    #[must_use]
+    pub fn decode(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+}
+
 impl SavedStack {
     /// The current layout.
     pub const VERSION: u32 = 1;

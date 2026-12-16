@@ -66,7 +66,7 @@ pub const LABEL_PREFIX: &str = "label:";
 const SUGGESTIONS: usize = 10;
 
 /// What the list shows: the group, the state and the keyword.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct FilterState {
     /// What the groups are: labels or artists.
     pub mode: FilterMode,

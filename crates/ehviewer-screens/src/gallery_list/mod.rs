@@ -80,7 +80,7 @@ pub const SEARCH_BAR_CLOSE: Duration = Duration::from_millis(300);
 const TOPLISTS: [&str; 4] = ["11", "12", "13", "15"];
 
 /// What the model keeps of a list across a restart.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct ListSaved {
     /// The list's query, with the cursors of the last load.
     pub query: Query,

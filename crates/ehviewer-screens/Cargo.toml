@@ -17,6 +17,8 @@ ehviewer-reader.workspace = true
 ehviewer-signin.workspace = true
 ehviewer-thumbnail.workspace = true
 log.workspace = true
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]

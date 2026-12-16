@@ -26,7 +26,7 @@ pub struct FieldEmptiness {
 }
 
 /// Opaque local UI job identity; unrelated to canonical session generation tokens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct JobId(u64);
 
 impl JobId {
@@ -164,7 +164,7 @@ enum ActiveJob {
 }
 
 /// Phase of the job a [`LoginState`] is running.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum JobPhase {
     /// Password sign-in request in flight.
     Password,
@@ -178,7 +178,7 @@ pub enum JobPhase {
 ///
 /// Field text never occurs here. Hosts store these values unchanged and rebuild the state with
 /// [`LoginState::from_parts`]; they must not edit them to decide anything themselves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "Mirror the independent screen flags one to one."

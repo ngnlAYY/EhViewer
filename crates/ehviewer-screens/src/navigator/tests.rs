@@ -915,3 +915,92 @@ fn a_blank_model_has_no_step_back_of_its_own() {
     assert!(!blank.handles_back());
     assert!(!blank.back());
 }
+
+#[test]
+fn every_saved_state_survives_its_text() {
+    use ehviewer_domain::catalog_state::Navigation;
+    use ehviewer_domain::download::DownloadState;
+    use ehviewer_domain::screen::favorites::Category;
+    use ehviewer_domain::screen::history::{Action as HistoryAction, State as HistoryState};
+    use ehviewer_domain::screen::progress::State as ProgressState;
+    use ehviewer_i18n::Str;
+    use ehviewer_signin::state::{JobId, JobPhase, LoginParts};
+
+    use crate::downloads::FilterState;
+    use crate::env::{Failure, FilterMode};
+    use crate::favorites::FavoritesSaved;
+    use crate::gallery_list::ListSaved;
+    use crate::navigator::Query;
+
+    let mut history = HistoryState::new();
+    history.update(HistoryAction::SearchApplied("cat".to_owned()));
+    let states = [
+        Saved::Blank,
+        Saved::SignIn(LoginParts {
+            show_username_error: true,
+            show_password_error: false,
+            password_hidden: true,
+            progress_indicator_visible: true,
+            job: Some((JobPhase::Guest, JobId::new(2))),
+            last_job_id: 2,
+        }),
+        Saved::GalleryList(ListSaved {
+            query: Query {
+                mode: 1,
+                previous: None,
+                next: Some("n".to_owned()),
+                seek: Some("2024-01-01".to_owned()),
+                range: 3,
+                category: 8,
+                keyword: Some("artist:a".to_owned()),
+                image_hash: Some("hash".to_owned()),
+                language: 2,
+                advanced_search: 5,
+                minimum_rating: 4,
+                page_from: 10,
+                page_to: 99,
+            },
+            search_text: "artist:a".to_owned(),
+        }),
+        Saved::ImageSearch(Some("content://picked".to_owned())),
+        Saved::GalleryDetail(Some(Failure::keyed(Str::ErrorTimeout))),
+        Saved::GalleryDetail(Some(Failure::new("gone"))),
+        Saved::GalleryComments { commenting: true },
+        Saved::Progress(ProgressState::new(7, "token", 3)),
+        Saved::Reader {
+            gallery_id: Some(9),
+            page: 12,
+        },
+        Saved::Reader {
+            gallery_id: None,
+            page: 0,
+        },
+        Saved::Downloads(FilterState {
+            mode: FilterMode::Custom,
+            label: None,
+            state: Some(DownloadState::Failed),
+            keyword: "k".to_owned(),
+        }),
+        Saved::Favorites(FavoritesSaved {
+            category: Category::Cloud(3),
+            keyword: Some("f".to_owned()),
+            navigation: Navigation {
+                previous: None,
+                next: Some("n".to_owned()),
+                seek: None,
+                range: 2,
+            },
+            search_text: "f".to_owned(),
+        }),
+        Saved::History(history),
+    ];
+    for state in states {
+        assert_eq!(Saved::decode(&state.encode()), Some(state));
+    }
+    assert_eq!(Saved::decode(""), None);
+    assert_eq!(Saved::decode(r#"{"Reader":{}}"#), None);
+    assert_eq!(
+        Saved::decode(r#"{"GalleryDetail":{"key":"no_such_key","message":""}}"#),
+        None
+    );
+}
