@@ -108,7 +108,7 @@ class GalleryDetailScreenTest {
     click(DETAIL_READ_TAG)
     click(DETAIL_DOWNLOAD_TAG)
     click(DETAIL_CATEGORY_TAG)
-    click(DETAIL_UPLOADER_TAG)
+    composeRule.onNodeWithText("alice", useUnmergedTree = true).performClick()
     click(DETAIL_FAVORITE_TAG)
     click(DETAIL_SIMILAR_TAG)
     click(DETAIL_ARCHIVE_TAG)
@@ -128,6 +128,15 @@ class GalleryDetailScreenTest {
       ),
       session.calls,
     )
+  }
+
+  @Test
+  fun theCardOfFactsOpensTheDetailsAndTheUploaderIconAsksToBlock() {
+    val session = session()
+    show(session)
+    click(DETAIL_INFO_TAG)
+    click(DETAIL_BLOCK_UPLOADER_TAG)
+    assertEquals(listOf("info", "blockUploader"), session.calls)
   }
 
   @Test

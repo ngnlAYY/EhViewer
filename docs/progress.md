@@ -2092,3 +2092,18 @@ One entry per commit, newest last.
   tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
   armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
   until the rewrite is complete), a device (no behaviour changed).
+- Gallery detail, header card: the card of facts opens the details sheet
+  (`GalleryDetailSession.info`, which the original's `onInfoCardClick` is), and
+  the uploader chip leads with the original's no-account icon, whose tap asks
+  to block the uploader (`blockUploader`, the original's
+  `onBlockUploaderIconClick`); the Rust side of both was there, but no input of
+  the screen reached it. The detail baselines that show the header were
+  recorded again for the icon.
+  `theCardOfFactsOpensTheDetailsAndTheUploaderIconAsksToBlock` covers it, and
+  `theButtonsAndChipsSendTheirInputs` taps the uploader chip on its name, since
+  a tap at its middle lands in the icon's touch target as in the original. Run
+  twice in the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3114 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the details sheet and the block question on the phone).

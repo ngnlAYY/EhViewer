@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
@@ -97,6 +96,12 @@ const val DETAIL_CATEGORY_TAG = "detail-category"
 
 /** The test tag of the uploader chip. */
 const val DETAIL_UPLOADER_TAG = "detail-uploader"
+
+/** The test tag of the uploader chip's block icon. */
+const val DETAIL_BLOCK_UPLOADER_TAG = "detail-block-uploader"
+
+/** The test tag of the card of facts. */
+const val DETAIL_INFO_TAG = "detail-info"
 
 /** The test tag of the rating. */
 const val DETAIL_RATING_TAG = "detail-rating"
@@ -258,7 +263,7 @@ private fun Header(
           verticalArrangement = Arrangement.SpaceBetween,
           horizontalAlignment = Alignment.End,
         ) {
-          content.info?.let { Facts(it) }
+          content.info?.let { Facts(it, onClick = session::info) }
           AssistChip(
             onClick = session::category,
             label = { Text(content.category.label) },
@@ -279,8 +284,11 @@ private fun Header(
                 modifier = Modifier.testTag(DETAIL_UPLOADER_TAG),
                 leadingIcon = {
                   Icon(
-                    Icons.Default.AccountCircle,
+                    EhIcons.NoAccounts,
                     contentDescription = null,
+                    modifier =
+                      Modifier.clickable(onClick = session::blockUploader)
+                        .testTag(DETAIL_BLOCK_UPLOADER_TAG),
                     tint = MaterialTheme.colorScheme.primary,
                   )
                 },
@@ -298,10 +306,12 @@ private fun Header(
   }
 }
 
-/** The language, size, favorite count, page count and time of posting. */
+/** The language, size, favorite count, page count and time of posting; a tap opens the details. */
 @Composable
-private fun Facts(info: InfoCard) {
+private fun Facts(info: InfoCard, onClick: () -> Unit) {
   Surface(
+    onClick = onClick,
+    modifier = Modifier.testTag(DETAIL_INFO_TAG),
     shape = MaterialTheme.shapes.large,
     color = MaterialTheme.colorScheme.surfaceContainerHighest,
   ) {

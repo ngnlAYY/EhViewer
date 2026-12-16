@@ -74,10 +74,10 @@ interface GalleryDetailSession {
   /** The uploader chip. */
   fun uploader()
 
-  /** The uploader's block was confirmed. */
+  /** The uploader chip's icon: asks to block the uploader. */
   fun blockUploader()
 
-  /** The info action. */
+  /** The card of facts: opens the details. */
   fun info()
 
   /** The rating was tapped. */
