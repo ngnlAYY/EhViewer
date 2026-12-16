@@ -1865,3 +1865,18 @@ One entry per commit, newest last.
   on a phone. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
   coverage scripts and new tests (deferred until the rewrite is complete), the
   reader of a downloaded gallery and of an archive on the phone.
+- Reader pages keep their pixels: a page of `ehviewer-reader` stays ready only
+  while its image has pixels. A decode that publishes its page after another
+  decode evicted the image, a request that uses a cached image the cache evicts
+  meanwhile, and a viewer that finds the pixels of a ready page gone each send
+  the page back to waiting, so it loads again; such a reset only touches a page
+  that still shows that image. On a phone, pages visited before stayed black
+  after turning pages back and forth with a page cache of three to four pages.
+  The stress test
+  `a_ready_page_always_has_its_pixels_while_the_reader_pages_back_and_forth`
+  turns 24 pages back and forth with a cache of three pages, two decoders and
+  five preloads. Run twice in the main tree: every gate and lane of the README
+  "Checks" with the aarch64-linux-android target except the coverage scripts,
+  3110 tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
+  armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
+  until the rewrite is complete), a device run of this fix.

@@ -9,7 +9,6 @@ use super::{Inner, Job, PageLoader};
 use crate::decode;
 use crate::locks::Locked;
 use crate::memory::{Removal, retry_after_trim};
-use crate::page::PageStatus;
 use crate::picture::{Image, Pin};
 
 /// Why a page could not be loaded from its bytes.
@@ -39,23 +38,28 @@ impl Inner {
         self.pages[index].reset();
     }
 
-    pub(super) fn notify_succeed(&self, index: usize, image: Arc<Image>, replace_cache: bool) {
+    pub(super) fn notify_succeed(&self, index: usize, image: &Arc<Image>, replace_cache: bool) {
         if replace_cache {
             let size = self.policy.entry_size(image.allocation_size());
-            let removals = self.cache.locked().put(index, Arc::clone(&image), size);
+            let removals = self.cache.locked().put(index, Arc::clone(image), size);
             self.release(removals);
         }
-        self.pages[index].ready(image);
+        self.pages[index].ready(Arc::clone(image));
+        // Another decode may have evicted the image between its put and the
+        // page showing it; that eviction found the page not showing it yet.
+        if image.users() == 0 {
+            self.pages[index].reset_if_showing(image);
+        }
     }
 
-    /// Gives the cache's count of each removed image back; a page whose image
-    /// nobody else uses goes back to waiting.
+    /// Gives the cache's count of each removed image back; a page that shows
+    /// an image nobody else uses goes back to waiting.
     pub(super) fn release(&self, removals: Vec<Removal>) {
         for removal in removals {
             match removal {
                 Removal::Gone { index, image } => {
                     if image.unpin() {
-                        self.notify_wait(index);
+                        self.pages[index].reset_if_showing(&image);
                     }
                 }
                 Removal::Replaced { image } => {
@@ -94,7 +98,7 @@ impl Inner {
             },
         );
         self.finish_job(index, id);
-        self.notify_succeed(index, Image::new(decoded?), true);
+        self.notify_succeed(index, &Image::new(decoded?), true);
         Ok(())
     }
 }
@@ -163,10 +167,19 @@ impl PageLoader {
         if !pin.release() {
             return;
         }
-        if let Some(page) = self.inner.pages.get(index)
-            && matches!(page.status(), PageStatus::Ready(shown) if Arc::ptr_eq(&shown, &image))
+        if let Some(page) = self.inner.pages.get(index) {
+            page.reset_if_showing(&image);
+        }
+    }
+
+    /// Sends page `index` back to waiting when it still shows `image` after
+    /// the image lost its last user, so a viewer that cannot pin it asks for
+    /// the page again.
+    pub fn reset_released(&self, index: usize, image: &Arc<Image>) {
+        if image.users() == 0
+            && let Some(page) = self.inner.pages.get(index)
         {
-            self.inner.notify_wait(index);
+            page.reset_if_showing(image);
         }
     }
 

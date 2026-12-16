@@ -52,6 +52,11 @@ impl PageLoader {
             },
         )?;
         self.apply(&plan, cached.as_ref());
+        if let Some(pin) = cached {
+            // The last user of an image the cache evicted meanwhile frees it
+            // and sends the page showing it back to waiting.
+            self.release_pin(index, pin);
+        }
         Ok(())
     }
 
@@ -105,7 +110,7 @@ impl PageLoader {
                             .expect("a cached plan comes from a pinned image")
                             .image(),
                     );
-                    inner.notify_succeed(*index as usize, image, false);
+                    inner.notify_succeed(*index as usize, &image, false);
                 }
                 ReaderScheduleAction::ResetAll => inner.pages.iter().for_each(Page::reset),
                 ReaderScheduleAction::RemoveCache { index } => {

@@ -650,3 +650,45 @@ async fn a_weak_handle_does_not_keep_the_loader_alive() {
     drop(loader);
     assert!(weak.upgrade().is_none());
 }
+
+/// Pages that show an image whose pixels were freed, found after the loader
+/// went quiet.
+fn dead_pages(loader: &PageLoader) -> Vec<usize> {
+    (0..loader.size())
+        .filter(|&index| match loader.pages()[index].status() {
+            PageStatus::Ready(image) => image.content().is_none(),
+            _ => false,
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_ready_page_always_has_its_pixels_while_the_reader_pages_back_and_forth() {
+    let fake = Fake::new(24);
+    // Three pages fit in the cache while five are preloaded by two decoders.
+    let loader = loader_with(&fake, Arc::new(Scripted::new(40, Vec::new())), 130);
+    let mut pins = std::collections::HashMap::new();
+    for round in 0..40 {
+        for index in (0..24).chain((0..24).rev()) {
+            loader.request(index).unwrap();
+            if let PageStatus::Ready(image) = loader.pages()[index].status()
+                && let Some(pin) = image.pin()
+                && let Some(old) = pins.insert(index, pin)
+            {
+                loader.release_pin(index, old);
+            }
+            if index % 3 == 0 {
+                for gone in [index.saturating_sub(2), index.saturating_sub(1)] {
+                    if let Some(pin) = pins.remove(&gone) {
+                        loader.release_pin(gone, pin);
+                    }
+                }
+            }
+        }
+        for (index, pin) in pins.drain() {
+            loader.release_pin(index, pin);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(dead_pages(&loader), Vec::<usize>::new(), "round {round}");
+    }
+}

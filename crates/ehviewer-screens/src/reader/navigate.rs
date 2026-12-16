@@ -68,7 +68,10 @@ impl ReaderModel {
         {
             return Some(image);
         }
-        let pin = image.pin()?;
+        let Some(pin) = image.pin() else {
+            open.loader.reset_released(index, &image);
+            return None;
+        };
         if let Some(old) = open.pins.insert(index, pin) {
             open.loader.release_pin(index, old);
         }
