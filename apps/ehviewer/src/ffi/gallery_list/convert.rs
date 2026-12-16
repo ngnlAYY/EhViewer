@@ -19,7 +19,7 @@ use ehviewer_screens::gallery_list::{Mode, PageRejection};
 /// The cloud favorite categories come after the removal row and the local one.
 const LOCAL_FAVORITE: i32 = -1;
 
-fn text(catalog: Catalog, key: Str) -> String {
+pub(in crate::ffi) fn text(catalog: Catalog, key: Str) -> String {
     catalog.text(key).to_owned()
 }
 
@@ -39,7 +39,7 @@ pub(super) fn title_text(catalog: Catalog, title: &Title) -> String {
     }
 }
 
-pub(super) fn error_text(error: &LoadError, empty: String) -> String {
+pub(in crate::ffi) fn error_text(error: &LoadError, empty: String) -> String {
     match error {
         LoadError::NoHits => empty,
         LoadError::Failed(failure) => failure.message().to_owned(),
@@ -169,12 +169,8 @@ pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<ListDialog> {
     }
 }
 
-fn item(
-    model: &GalleryListModel,
-    row: &Row,
-    display: ListDisplay,
-    catalog: Catalog,
-) -> GalleryItem {
+/// One row as the records of the surface show it.
+pub(in crate::ffi) fn item(downloaded: bool, row: &Row, display: ListDisplay) -> GalleryItem {
     let gallery = &row.gallery;
     let pages = (display.show_pages && gallery.page_count > 0).then_some(gallery.page_count);
     #[allow(
@@ -186,7 +182,6 @@ fn item(
     } else {
         0.0
     };
-    let _ = catalog;
     GalleryItem {
         gid: gallery.gallery_id,
         title: suitable_title(
@@ -200,7 +195,7 @@ fn item(
         badge: CategoryColor::of(gallery.category),
         favorite: gallery.favorite_slot != -2,
         favorite_text: gallery.favorite_name.clone(),
-        downloaded: model.downloaded(gallery.gallery_id),
+        downloaded,
         language: gallery.language.clone(),
         pages: pages.map(|pages| format!("{pages}P")),
         badge_pages: pages.map(|pages| pages.to_string()),
@@ -210,6 +205,40 @@ fn item(
             gid: gallery.gallery_id,
         },
         thumbnail_ratio: ratio,
+    }
+}
+
+/// How the list lays out its rows under `display`.
+pub(in crate::ffi) fn layout(display: ListDisplay) -> ListLayout {
+    ListLayout {
+        grid: display.grid,
+        thumb_columns: u32::try_from(display.thumb_columns).unwrap_or(1).max(1),
+        wide_columns: display.wide_columns,
+        thumb_size: u32::try_from(display.thumb_size).unwrap_or_default(),
+    }
+}
+
+/// What fills the list's area; `empty` is what an empty list says.
+pub(in crate::ffi) fn list_body(body: &Body, empty: String) -> ListBody {
+    match body {
+        Body::Spinner => ListBody::Spinner,
+        Body::Failed(error) => ListBody::Failed {
+            message: error_text(error, empty),
+        },
+        Body::Empty => ListBody::Empty { message: empty },
+        Body::Rows => ListBody::Rows,
+    }
+}
+
+/// What follows the last row.
+pub(in crate::ffi) fn list_footer(footer: &Footer, catalog: Catalog) -> ListFooter {
+    match footer {
+        Footer::None => ListFooter::Nothing,
+        Footer::Loading => ListFooter::Loading,
+        Footer::Failed(error) => ListFooter::Failed {
+            message: error_text(error, String::new()),
+            retry_text: text(catalog, Str::ActionRetry),
+        },
     }
 }
 
@@ -238,32 +267,13 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> GalleryLis
                 }
             },
         ),
-        layout: ListLayout {
-            grid: display.grid,
-            thumb_columns: u32::try_from(display.thumb_columns).unwrap_or(1).max(1),
-            wide_columns: display.wide_columns,
-            thumb_size: u32::try_from(display.thumb_size).unwrap_or_default(),
-        },
-        body: match &view.body {
-            Body::Spinner => ListBody::Spinner,
-            Body::Failed(error) => ListBody::Failed {
-                message: error_text(error, empty),
-            },
-            Body::Empty => ListBody::Empty { message: empty },
-            Body::Rows => ListBody::Rows,
-        },
-        footer: match &view.footer {
-            Footer::None => ListFooter::Nothing,
-            Footer::Loading => ListFooter::Loading,
-            Footer::Failed(error) => ListFooter::Failed {
-                message: error_text(error, String::new()),
-                retry_text: text(catalog, Str::ActionRetry),
-            },
-        },
+        layout: layout(display),
+        body: list_body(&view.body, empty),
+        footer: list_footer(&view.footer, catalog),
         items: model
             .rows()
             .iter()
-            .map(|row| item(model, row, display, catalog))
+            .map(|row| item(model.downloaded(row.gallery.gallery_id), row, display))
             .collect(),
         refreshing: view.refreshing,
         pull_offered: view.pull_offered,

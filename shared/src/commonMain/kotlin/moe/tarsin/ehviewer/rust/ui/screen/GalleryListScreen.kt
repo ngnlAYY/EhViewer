@@ -117,19 +117,19 @@ const val LIST_FAILURE_TAG = "list-failure"
 const val LIST_FOOTER_TAG = "list-footer"
 
 /** How blurred the screen is behind the open toplist sheet. */
-private val SheetBlur = 10.dp
+internal val SheetBlur = 10.dp
 
-private val MarginHorizontal = 12.dp
-private val MarginVertical = 4.dp
-private val DetailInterval = 12.dp
-private val GridInterval = 4.dp
-private val WideColumn = 480.dp
-private val NarrowColumn = 320.dp
-private val FailureWidth = 228.dp
-private val MinimumItemHeight = 120.dp
-private const val ITEM_HEIGHT_FACTOR = 9
-private const val RATIO_MIN = 0.5f
-private const val RATIO_MAX = 1.5f
+internal val MarginHorizontal = 12.dp
+internal val MarginVertical = 4.dp
+internal val DetailInterval = 12.dp
+internal val GridInterval = 4.dp
+internal val WideColumn = 480.dp
+internal val NarrowColumn = 320.dp
+internal val FailureWidth = 228.dp
+internal val MinimumItemHeight = 120.dp
+internal const val ITEM_HEIGHT_FACTOR = 9
+internal const val RATIO_MIN = 0.5f
+internal const val RATIO_MAX = 1.5f
 private const val PREFETCH_DETAIL = 5
 
 private fun ListFab.icon() =
@@ -140,7 +140,7 @@ private fun ListFab.icon() =
     ListFab.LAST_PAGE -> EhIcons.LastPage
   }
 
-private fun GalleryItem.card(grid: Boolean) =
+internal fun GalleryItem.card(grid: Boolean) =
   GalleryCardData(
     title = title,
     uploader = uploader,
@@ -300,7 +300,7 @@ fun GalleryListScreen(
   state.dialog?.let { ListDialogs(it, surface, labels) }
   state.actions.sheet?.let { ActionSheetDialog(it, surface, labels) }
   searching?.dialog?.let { SearchDialogs(it, search, labels) }
-  searching?.let { AccountDialogs(it.account, search, labels, LocalTip.current) }
+  searching?.let { AccountDialogs(it.account, search.accountActions(), labels, LocalTip.current) }
 }
 
 /**
@@ -431,7 +431,7 @@ private fun Rows(
         }
       }
       if (footer != ListFooter.Nothing) {
-        item(span = { GridItemSpan(maxLineSpan) }) { Footer(footer, surface) }
+        item(span = { GridItemSpan(maxLineSpan) }) { Footer(footer, surface::retry) }
       }
     }
   } else {
@@ -470,7 +470,7 @@ private fun Rows(
         }
       }
       if (footer != ListFooter.Nothing) {
-        item(span = StaggeredGridItemSpan.FullLine) { Footer(footer, surface) }
+        item(span = StaggeredGridItemSpan.FullLine) { Footer(footer, surface::retry) }
       }
     }
   }
@@ -478,12 +478,12 @@ private fun Rows(
 
 /** What follows the last gallery: the progress or the failure of the next page. */
 @Composable
-private fun Footer(footer: ListFooter, surface: GalleryListSurface) {
+internal fun Footer(footer: ListFooter, onRetry: () -> Unit) {
   Box(Modifier.fillMaxWidth().testTag(LIST_FOOTER_TAG), contentAlignment = Alignment.Center) {
     when (footer) {
       ListFooter.Nothing -> Unit
       ListFooter.Loading -> LoadingIndicator()
-      is ListFooter.Failed -> LoadFailure(footer.message, footer.retryText, surface::retry)
+      is ListFooter.Failed -> LoadFailure(footer.message, footer.retryText, onRetry)
     }
   }
 }

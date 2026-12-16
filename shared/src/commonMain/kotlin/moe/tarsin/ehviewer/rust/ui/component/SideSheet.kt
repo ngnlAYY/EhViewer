@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 /** The room a side sheet leaves at the start of the window. */
 private val SheetMargin = 112.dp
 
+/** The widest a side sheet gets. */
+private val SheetMaxWidth = 360.dp
+
 /** The opacity of the scrim behind a side sheet. */
 private const val SCRIM_ALPHA = 0.32f
 
@@ -44,8 +47,9 @@ const val SIDE_SHEET_SCRIM_TAG = "side-sheet-scrim"
 const val SIDE_SHEET_TAG = "side-sheet"
 
 /**
- * A modal sheet at the end of the window: the window less [SheetMargin] wide, with the corners at
- * its start rounded, over a scrim that dismisses it when tapped.
+ * A modal sheet at the end of the window: the window less [SheetMargin] wide, at most
+ * [SheetMaxWidth], with the corners at its start rounded, over a scrim that dismisses it when
+ * tapped.
  */
 @Composable
 fun SideSheet(
@@ -55,7 +59,7 @@ fun SideSheet(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   BoxWithConstraints(modifier.fillMaxSize()) {
-    val width = (maxWidth - SheetMargin).coerceAtLeast(0.dp)
+    val width = (maxWidth - SheetMargin).coerceIn(0.dp, SheetMaxWidth)
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
       androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize()

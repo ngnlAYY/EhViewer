@@ -193,7 +193,7 @@ private fun ActionMenu(sheet: ActionSheet.Menu, surface: GalleryListSurface) {
 
 /** A dialog of a [title] over the [labels] to pick and a [footer] under them. */
 @Composable
-private fun LabelChoices(
+internal fun LabelChoices(
   title: String,
   labels: List<String>,
   onDismiss: () -> Unit,

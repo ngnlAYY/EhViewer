@@ -84,31 +84,37 @@ internal fun ListDialogs(dialog: ListDialog, surface: GalleryListSurface, labels
         },
       )
     }
-    is ListDialog.Date -> {
-      val state = rememberDatePickerState()
-      DatePickerDialog(
-        onDismissRequest = surface::cancelDialog,
-        confirmButton = {
-          TextButton(
-            onClick = {
-              state.selectedDateMillis?.let { surface.pickDate(isoDate(it)) }
-                ?: surface.cancelDialog()
-            },
-            modifier = Modifier.testTag(DATE_CONFIRM_TAG),
-          ) {
-            Text(labels.confirm)
-          }
-        },
-        dismissButton = { TextButton(onClick = surface::cancelDialog) { Text(labels.dismiss) } },
+    is ListDialog.Date ->
+      DateDialog(dialog.title, labels, onPick = surface::pickDate, onCancel = surface::cancelDialog)
+  }
+}
+
+/** The dialog that picks a day: [onPick] gets it as `yyyy-MM-dd`, [onCancel] a dismissal. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DateDialog(
+  title: String,
+  labels: DialogLabels,
+  onPick: (String) -> Unit,
+  onCancel: () -> Unit,
+) {
+  val state = rememberDatePickerState()
+  DatePickerDialog(
+    onDismissRequest = onCancel,
+    confirmButton = {
+      TextButton(
+        onClick = { state.selectedDateMillis?.let { onPick(isoDate(it)) } ?: onCancel() },
+        modifier = Modifier.testTag(DATE_CONFIRM_TAG),
       ) {
-        DatePicker(
-          state = state,
-          title = {
-            Text(dialog.title, Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp))
-          },
-        )
+        Text(labels.confirm)
       }
-    }
+    },
+    dismissButton = { TextButton(onClick = onCancel) { Text(labels.dismiss) } },
+  ) {
+    DatePicker(
+      state = state,
+      title = { Text(title, Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+    )
   }
 }
 

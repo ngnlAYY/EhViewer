@@ -305,6 +305,33 @@ or business rule lives here.
     Back: the application snapshot's `back_enabled` is set and `Shell::back()`
     folds the buttons before it leaves the screen. `prefetch(index)` returns the keys of the galleries
     around `index`, for the image loader to warm.
+  - `FavoritesScreen::open(shell, entry)` is the surface of the favorites
+    screen. `snapshot()` is a `FavoritesSnapshot`: the title (the list's name
+    from the catalog or the category's name the site gave, with the keyword when
+    the query has one), the search bar's hint, whether the bar is expanded and
+    its text, the `ListLayout`, `ListBody`, `ListFooter` and the counters of the
+    gallery list, the `FavoritesItem` records (a gallery list's `GalleryItem`,
+    the favorite's note and whether the favorite is selected), whether the list
+    is refreshing, keeps its place on a reload, the counters that move it to its
+    top and bring the search bar back, whether anything is selected, whether the
+    drawer can be swiped open, the action buttons (`FavoritesFab`: shuffle, go
+    to, refresh and last page, or select all, download, delete and move while
+    anything is selected) with their hidden and expanded state, the category
+    sheet (the `FavoritesSheetRow` records of the local favorites, and when
+    signed in every cloud favorite and the ten cloud categories, each with its
+    name, count and whether the list shows it), the `FavoritesDialog` (the date,
+    the delete question with its count, the places to move to), the notice of a
+    failed download or batch and the `AccountSnapshot` of the account button. Inputs:
+    `item_shown(index)`, `retry()`, `pull()`, `tap(gid)` (selects or deselects
+    while anything is selected, otherwise opens the gallery's detail),
+    `long_press(gid)` (selects), `pick_category(category)` (the site's number: -2
+    local, -1 every cloud favorite, 0 to 9), `fab(FavoritesFab)`,
+    `set_fabs_hidden`, `set_fabs_expanded` (closing the menu clears the
+    selection), `set_search_text`, `search(text)`, `set_search_expanded`,
+    `open_image_search`, `pick_date(date)`, `confirm_delete()`, `move_to(row)`,
+    `cancel_dialog()`, `dismiss_notice()`, the account button's inputs of
+    `ListSearch` and `prefetch(index)`. While the search bar or the action menu is
+    open the screen handles Back and the drawer's gestures are off.
   - `ListSearch::open(shell, entry)` is the search of a gallery list screen
     (the same entry as its `GalleryList`). `snapshot()` is a
     `ListSearchSnapshot`: the `SearchBarSnapshot` (whether the bar is expanded,

@@ -98,11 +98,19 @@ fun AccountButton(account: AccountSnapshot, onClick: () -> Unit, modifier: Modif
   }
 }
 
+/** The inputs of the account button's dialogs. */
+internal class AccountActions(
+  val dismissDialog: () -> Unit,
+  val resetLimits: () -> Unit,
+  val signInConfirmed: () -> Unit,
+  val dismissNotice: () -> Unit,
+)
+
 /** The dialog the account button opened and the message of its last failure. */
 @Composable
 internal fun AccountDialogs(
   account: AccountSnapshot,
-  surface: ListSearchSurface,
+  actions: AccountActions,
   labels: DialogLabels,
   tip: (String) -> Unit,
 ) {
@@ -110,17 +118,17 @@ internal fun AccountDialogs(
     null -> Unit
     is AccountDialog.Limits ->
       AlertDialog(
-        onDismissRequest = surface::dismissAccountDialog,
+        onDismissRequest = actions.dismissDialog,
         confirmButton = {},
         title = { Text(dialog.title) },
-        text = { LimitsContent(dialog.body, surface::resetLimits) },
+        text = { LimitsContent(dialog.body, actions.resetLimits) },
       )
     is AccountDialog.SignIn ->
       AlertDialog(
-        onDismissRequest = surface::dismissAccountDialog,
+        onDismissRequest = actions.dismissDialog,
         confirmButton = {
           TextButton(
-            onClick = surface::signInConfirmed,
+            onClick = actions.signInConfirmed,
             modifier = Modifier.testTag(SIGN_IN_BUTTON_TAG),
           ) {
             Text(dialog.confirm)
@@ -133,7 +141,7 @@ internal fun AccountDialogs(
   LaunchedEffect(notice) {
     if (notice != null) {
       tip(notice)
-      surface.dismissAccountNotice()
+      actions.dismissNotice()
     }
   }
 }

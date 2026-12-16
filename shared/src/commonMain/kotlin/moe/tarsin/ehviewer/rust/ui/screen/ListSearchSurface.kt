@@ -100,3 +100,12 @@ interface ListSearchSurface {
   /** The message of the account button was shown. */
   fun dismissAccountNotice()
 }
+
+/** The inputs of the account button's dialogs of this search. */
+internal fun ListSearchSurface.accountActions() =
+  AccountActions(
+    dismissDialog = ::dismissAccountDialog,
+    resetLimits = ::resetLimits,
+    signInConfirmed = ::signInConfirmed,
+    dismissNotice = ::dismissAccountNotice,
+  )

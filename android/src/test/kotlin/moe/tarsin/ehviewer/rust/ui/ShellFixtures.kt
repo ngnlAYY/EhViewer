@@ -14,6 +14,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
@@ -154,6 +155,8 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun galleryList(entry: ULong): GalleryListSurface =
     surfaces.getOrPut(entry) { FakeSurface(fakeList()) }
 
+  override fun favorites(entry: ULong): FavoritesSurface = error("no favorites in this test")
+
   override fun entryChanges(entry: ULong): Flow<ULong> = emptyFlow()
 
   override fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface =
@@ -263,6 +266,7 @@ private fun titleOf(destination: Destination): String =
     Destination.Settings -> "设置"
     Destination.History -> "历史"
     Destination.Favourites -> "收藏"
+    Destination.Downloads -> "下载"
     Destination.MyTags -> "我的标签"
     Destination.UserConfig -> "EHentai 设置"
     Destination.ImageSearch -> "图片搜索"

@@ -16,6 +16,7 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
@@ -244,6 +245,8 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override val images: ImageSource = FakeImages()
 
   override fun galleryList(entry: ULong): GalleryListSurface = error("no gallery list in this test")
+
+  override fun favorites(entry: ULong): FavoritesSurface = error("no favorites in this test")
 
   override fun listSearch(entry: ULong): ListSearchSurface = error("no list search in this test")
 

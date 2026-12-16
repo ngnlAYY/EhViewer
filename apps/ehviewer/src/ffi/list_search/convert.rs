@@ -241,7 +241,7 @@ pub(super) fn limits(catalog: Catalog, answer: &Answer, refreshing: bool) -> Lim
     }
 }
 
-fn account(catalog: Catalog, view: Account) -> AccountSnapshot {
+pub(in crate::ffi) fn account(catalog: Catalog, view: Account) -> AccountSnapshot {
     AccountSnapshot {
         signed_in: view.signed_in,
         avatar: view.avatar,

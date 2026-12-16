@@ -8,6 +8,7 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
@@ -105,6 +106,9 @@ interface ShellSession {
 
   /** The handle of the gallery list at entry [entry] of the stack. */
   fun galleryList(entry: ULong): GalleryListSurface
+
+  /** The handle of the favorites screen at entry [entry] of the stack. */
+  fun favorites(entry: ULong): FavoritesSurface
 
   /** Emits each time the view data of the entry [entry] changed; a screen reads its snapshot. */
   fun entryChanges(entry: ULong): Flow<ULong>

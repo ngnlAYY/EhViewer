@@ -355,6 +355,33 @@ The drag of a label row and the swipe to delete are the quick search sheet's
 (`RowDrag`, `Swipeable`); the cards, the grid and the sheet follow the
 original's list margins and intervals.
 
+## Favorites
+
+The favorites screen is rendered with the fake data of the original's
+`favorites` baselines (`compact_*.png`, 20 images) on the same Android level,
+window and density, and compared by eye. The thumbnails are gradients here and
+gray boxes there; the avatar shows the guest icon or the account picture.
+
+| Screen | Original baseline | Result |
+| --- | --- | --- |
+| The local list with the search bar, the folder button and the avatar | `compact_local`, `compact_search_bar_closed`, `compact_searched` | Same bar, cards, spacing, typography, rating, badge and times |
+| The open action buttons (shuffle, go to, refresh, last page) | `compact_local_fab`, `compact_cloud_fab` | Same icons, order and places |
+| A selected favorite with the select-all, download, delete and move buttons | `compact_selected`, `compact_all_selected`, `compact_selection_closed` | Same hovered card, check mark in the corner and pinned buttons |
+| The category sheet | `compact_sheet`, `compact_sheet_signed_out`, `compact_category`, `expanded_sheet` | Same title, rows, counts, selected row and blur; the sheet is at most 360 dp wide as the original's on the expanded window |
+| The delete question | `compact_delete_confirm` | Pixel-identical frame, title, message and buttons |
+| The move question | `compact_move_signed_in`, `compact_move_signed_out` | Same title and rows (the local favorites and the cloud categories) |
+| The empty list | `compact_local_empty` | Same centered tip and text; the icon is the shared sad face of `ErrorTip` where the original draws a sad robot |
+| The failed next page | `compact_cloud_next_page_failed` | Same message and retry button after the last favorite |
+| The loaded pages | `compact_local_pages`, `compact_cloud`, `compact_cloud_next_pages` | Same list; the paging is Rust's |
+
+In the list with details a favorite shows its note in italics where the gallery
+list shows the favorite mark; the thumbnail mode shows no favorite mark. The
+cards do not animate their placement and do not show the reading progress. The
+select-all, download, delete and move actions, the selection that follows a
+long press and a tap, the category pick, the search, Back and the date jump are
+decided by Rust (`ehviewer_screens::favorites`); the interactions are not yet
+covered by Robolectric tests.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:

@@ -21,6 +21,7 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
@@ -36,6 +37,9 @@ import uniffi.ehviewer.DownloadsFabAction
 import uniffi.ehviewer.DownloadsScreen
 import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.FavoritesFab
+import uniffi.ehviewer.FavoritesScreen
+import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.FilterPage
 import uniffi.ehviewer.FilterPageInterface
 import uniffi.ehviewer.GalleryAction
@@ -362,6 +366,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun galleryList(entry: ULong): GalleryListSurface =
     RustGalleryListSurface(GalleryList.open(shell, entry), entry, entries)
 
+  override fun favorites(entry: ULong): FavoritesSurface =
+    RustFavoritesSurface(FavoritesScreen.open(shell, entry), entry, entries)
+
   override fun entryChanges(entry: ULong): Flow<ULong> =
     entries.onSubscription { emit(entry) }.filter { it == entry }
 
@@ -492,6 +499,64 @@ private class RustGalleryListSurface(
   override fun pickMoveLabel(row: Int) = handle.pickMoveLabel(row.toUInt())
 
   override fun dismissSheet() = handle.dismissSheet()
+
+  override fun dismissNotice() = handle.dismissNotice()
+}
+
+/** The favorites screen of one entry: Rust's handle, read again on each notice of the entry. */
+private class RustFavoritesSurface(
+  private val handle: FavoritesScreen,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+) : FavoritesSurface {
+  override val snapshot: Flow<FavoritesSnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun prefetch(index: Int): List<ThumbnailKey> = handle.prefetch(index.toUInt())
+
+  override fun itemShown(index: Int) = handle.itemShown(index.toUInt())
+
+  override fun retry() = handle.retry()
+
+  override fun pull() = handle.pull()
+
+  override fun tap(gid: Long) = handle.tap(gid)
+
+  override fun longPress(gid: Long) = handle.longPress(gid)
+
+  override fun pickCategory(category: Int) = handle.pickCategory(category)
+
+  override fun fab(fab: FavoritesFab) = handle.fab(fab)
+
+  override fun setFabsHidden(hidden: Boolean) = handle.setFabsHidden(hidden)
+
+  override fun setFabsExpanded(expanded: Boolean) = handle.setFabsExpanded(expanded)
+
+  override fun setSearchText(text: String) = handle.setSearchText(text)
+
+  override fun search(text: String) = handle.search(text)
+
+  override fun setSearchExpanded(expanded: Boolean) = handle.setSearchExpanded(expanded)
+
+  override fun openImageSearch() = handle.openImageSearch()
+
+  override fun pickDate(date: String) = handle.pickDate(date)
+
+  override fun confirmDelete() = handle.confirmDelete()
+
+  override fun moveTo(row: Int) = handle.moveTo(row.toUInt())
+
+  override fun cancelDialog() = handle.cancelDialog()
+
+  override fun accountTapped() = handle.accountTapped()
+
+  override fun signInConfirmed() = handle.signInConfirmed()
+
+  override fun resetLimits() = handle.resetLimits()
+
+  override fun dismissAccountDialog() = handle.dismissAccountDialog()
+
+  override fun dismissAccountNotice() = handle.dismissAccountNotice()
 
   override fun dismissNotice() = handle.dismissNotice()
 }

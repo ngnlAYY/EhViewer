@@ -232,6 +232,26 @@ object EhIcons {
     )
   }
 
+  /** The icon of the button that opens the favorites' category sheet. */
+  val FolderSpecial: ImageVector by lazy {
+    icon(
+      "FolderSpecial",
+      "M20,6h-8l-2,-2H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8C22,6.9 21.1,6 20,6z" +
+        "M20,18H4V6h5.17l2,2H20V18z" +
+        "M17.94,17L15,15.28L12.06,17l0.78,-3.33l-2.59,-2.24l3.41,-0.29L15,8l1.34,3.14l3.41,0.29l-2.59,2.24L17.94,17z",
+    )
+  }
+
+  /** The icon of the button that selects every item. */
+  val DoneAll: ImageVector by lazy {
+    icon(
+      "DoneAll",
+      "M18,7l-1.41,-1.41l-6.34,6.34l1.41,1.41L18,7z" +
+        "M22.24,5.59L11.66,16.17L7.48,12l-1.41,1.41L11.66,19l12,-12L22.24,5.59z" +
+        "M0.41,13.41L6,19l1.41,-1.41L1.83,12L0.41,13.41z",
+    )
+  }
+
   val Reorder: ImageVector by lazy {
     icon(
       "Reorder",
@@ -345,13 +365,6 @@ object EhIcons {
 
   val FilterList: ImageVector by lazy {
     icon("FilterList", "M10,18h4v-2h-4v2ZM3,6v2h18L21,6L3,6ZM6,13h12v-2L6,11v2Z")
-  }
-
-  val DoneAll: ImageVector by lazy {
-    icon(
-      "DoneAll",
-      "M18,7l-1.41,-1.41l-6.34,6.34l1.41,1.41L18,7ZM22.24,5.59L11.66,16.17L7.48,12l-1.41,1.41L11.66,19l12,-12l-1.42,-1.41ZM0.41,13.41L6,19l1.41,-1.41L1.83,12L0.41,13.41Z",
-    )
   }
 
   /**

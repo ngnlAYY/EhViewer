@@ -231,6 +231,15 @@ impl FavoritesModel {
         self.changes.bump();
     }
 
+    /// The image search button of the search bar.
+    pub fn open_image_search(&mut self) {
+        self.commands.push(Command::Navigate {
+            destination: Destination::ImageSearch,
+            single_top: false,
+        });
+        self.changes.bump();
+    }
+
     /// Opens the detail screen of a loaded favorite.
     pub fn open_detail(&mut self, gallery_id: i64) {
         let token = self

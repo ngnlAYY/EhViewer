@@ -2,7 +2,7 @@
 //! subscriptions, What's hot, the toplists and the lists a link or a search
 //! opens.
 
-mod convert;
+pub(super) mod convert;
 mod records;
 
 use std::sync::Arc;

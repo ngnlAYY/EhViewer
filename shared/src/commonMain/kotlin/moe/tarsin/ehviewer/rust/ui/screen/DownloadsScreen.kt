@@ -94,17 +94,7 @@ fun downloadsMenuTag(index: Int): String = "downloads-menu-$index"
 /** The test tag of the spinner shown while the download list is prepared. */
 const val DOWNLOADS_SPINNER_TAG = "downloads-spinner"
 
-/** How blurred the screen is behind the open side sheet. */
-private val SheetBlur = 10.dp
-
-private val MarginHorizontal = 12.dp
-private val MarginVertical = 4.dp
 private val ListInterval = 4.dp
-private val GridInterval = 4.dp
-private val MinimumItemHeight = 120.dp
-private const val ITEM_HEIGHT_FACTOR = 9
-private const val RATIO_MIN = 0.5f
-private const val RATIO_MAX = 1.5f
 
 private fun DownloadsFabAction.icon(): ImageVector =
   when (this) {

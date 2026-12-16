@@ -44,6 +44,7 @@ use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::GalleryFavoritesPage;
+use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::favorite_batch::Plan;
 use ehviewer_domain::screen::favorites::{Action, Category, Effect};
 use ehviewer_domain::screen::list_paging::Load;
@@ -54,7 +55,8 @@ pub use view::{
     View,
 };
 
-use crate::env::{Details, Failure, Favorites, Lists, LocalPage};
+use crate::account_button::AccountButton;
+use crate::env::{Details, Failure, Favorites, ListDisplay, Lists, LocalPage};
 use crate::gallery_list::{Paging, Row};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
@@ -136,6 +138,7 @@ pub struct FavoritesModel {
     notice: Option<Notice>,
     commands: Vec<Command>,
     changes: Changes,
+    account: AccountButton,
 }
 
 impl FavoritesModel {
@@ -170,6 +173,7 @@ impl FavoritesModel {
             notice: None,
             commands: Vec::new(),
             changes: context.changes.clone(),
+            account: AccountButton::new(context),
             favorites,
         };
         if let Some(saved) = restored {
@@ -284,6 +288,31 @@ impl FavoritesModel {
         self.category
     }
 
+    /// The account button of the screen's search bar.
+    #[must_use]
+    pub const fn account(&self) -> &AccountButton {
+        &self.account
+    }
+
+    /// The account button of the screen's search bar, for its inputs.
+    pub const fn account_mut(&mut self) -> &mut AccountButton {
+        &mut self.account
+    }
+
+    /// How the list lays out its rows, as the settings store it.
+    #[must_use]
+    pub fn display(&self) -> ListDisplay {
+        self.lists.display()
+    }
+
+    /// Whether gallery `gallery_id` is in the download list.
+    #[must_use]
+    pub fn downloaded(&self, gallery_id: i64) -> bool {
+        self.details
+            .download(gallery_id)
+            .is_some_and(|download| download.state != DownloadState::Invalid)
+    }
+
     fn deliver(&mut self, message: Message) {
         match message {
             Message::Local { load, result } => self.landed_local(load, result),
@@ -318,10 +347,32 @@ impl Model for FavoritesModel {
             self.deliver(message);
             self.changes.bump();
         }
-        std::mem::take(&mut self.commands)
+        let mut commands = std::mem::take(&mut self.commands);
+        commands.extend(self.account.pump());
+        commands
     }
 
     fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+
+    fn drawer_wanted(&self) -> bool {
+        !self.search_expanded && self.selected.is_empty()
+    }
+
+    fn handles_back(&self) -> bool {
+        self.search_expanded || self.fab_expanded
+    }
+
+    fn back(&mut self) -> bool {
+        if self.search_expanded {
+            self.search_bar_toggled(false);
+            true
+        } else if self.fab_expanded {
+            self.toggle_menu(false);
+            true
+        } else {
+            false
+        }
+    }
 }
 
 #[cfg(test)]

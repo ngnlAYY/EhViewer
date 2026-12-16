@@ -2,7 +2,7 @@
 //! suggestions, the search filter, the quick search side sheet, the account
 //! button with the image limits, and the image search screen.
 
-mod convert;
+pub(super) mod convert;
 mod image_search;
 mod records;
 

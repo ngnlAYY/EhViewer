@@ -1,0 +1,128 @@
+//! The records of the favorites screen's surface.
+
+use super::super::gallery_list::{GalleryItem, ListBody, ListFooter, ListLayout};
+use super::super::list_search::AccountSnapshot;
+
+/// One favorite of the list.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct FavoritesItem {
+    /// The gallery as the gallery list shows it.
+    pub item: GalleryItem,
+    /// The note the favorite carries, when it has one.
+    pub note: Option<String>,
+    /// Whether the favorite is selected.
+    pub checked: bool,
+}
+
+/// An action button of the favorites screen.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
+pub enum FavoritesFab {
+    /// Opens a random local favorite.
+    Shuffle,
+    /// Asks for a date and loads from it.
+    GoTo,
+    /// Loads from the start.
+    Refresh,
+    /// Loads the oldest favorites.
+    LastPage,
+    /// Selects every favorite loaded.
+    SelectAll,
+    /// Downloads the selection.
+    Download,
+    /// Deletes the selection after asking.
+    Delete,
+    /// Moves the selection to another category after asking where.
+    Move,
+}
+
+/// A row of the category sheet.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct FavoritesSheetRow {
+    /// The category's number, what `pick_category` takes.
+    pub category: i32,
+    /// The category's name.
+    pub name: String,
+    /// How many favorites the category holds, as text.
+    pub count: String,
+    /// Whether the list shows the category.
+    pub selected: bool,
+}
+
+/// A dialog the favorites screen asks.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
+pub enum FavoritesDialog {
+    /// A date, answered with `pick_date`.
+    Date {
+        /// The dialog's title.
+        title: String,
+    },
+    /// Whether to delete the selection, answered with `confirm_delete`.
+    ConfirmDelete {
+        /// The dialog's title.
+        title: String,
+        /// The question.
+        message: String,
+    },
+    /// Where to move the selection, answered with `move_to`.
+    Move {
+        /// The dialog's title.
+        title: String,
+        /// The places: the local favorites and the cloud categories.
+        rows: Vec<String>,
+    },
+}
+
+/// What the favorites screen shows.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent state of the screen"
+)]
+pub struct FavoritesSnapshot {
+    /// The list's title.
+    pub title: String,
+    /// The search field's hint.
+    pub search_hint: String,
+    /// Whether the search bar is expanded.
+    pub search_expanded: bool,
+    /// The search field's text.
+    pub search_text: String,
+    /// How the list lays out its favorites.
+    pub layout: ListLayout,
+    /// What fills the area.
+    pub body: ListBody,
+    /// What follows the favorites.
+    pub footer: ListFooter,
+    /// The loaded favorites, first page first.
+    pub items: Vec<FavoritesItem>,
+    /// Whether the refresh indicator of a pull shows.
+    pub refreshing: bool,
+    /// Whether the list keeps its place when it reloads.
+    pub keep_on_refresh: bool,
+    /// How many times the list started over without a pull; the UI scrolls
+    /// to the top when it changes and the list does not keep its place.
+    pub scroll_resets: u64,
+    /// How many times the list showed another query; the UI brings the
+    /// search bar back into view when it changes.
+    pub search_bar_resets: u64,
+    /// Whether anything is selected.
+    pub selecting: bool,
+    /// Whether the drawer can be swiped open.
+    pub drawer_swipe: bool,
+    /// The action buttons, in order.
+    pub fabs: Vec<FavoritesFab>,
+    /// Whether the action buttons are hidden.
+    pub fabs_hidden: bool,
+    /// Whether the action buttons' menu is open.
+    pub fabs_expanded: bool,
+    /// The category sheet's title.
+    pub sheet_title: String,
+    /// The category sheet's rows.
+    pub sheet: Vec<FavoritesSheetRow>,
+    /// The dialog being asked.
+    pub dialog: Option<FavoritesDialog>,
+    /// The message being shown.
+    pub notice: Option<String>,
+    /// The account button and its dialogs.
+    pub account: AccountSnapshot,
+}

@@ -67,6 +67,7 @@ import moe.tarsin.ehviewer.rust.ui.reader.ReaderScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
 import moe.tarsin.ehviewer.rust.ui.screen.DownloadsScreen
+import moe.tarsin.ehviewer.rust.ui.screen.FavoritesScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryCommentsScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
@@ -118,8 +119,9 @@ private const val MAX_BLUR = 10
 /**
  * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
  * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
- * progress. The destinations that list galleries show the gallery list screen and the downloads
- * destination its screen; the others show a [Placeholder] until their screens are built.
+ * progress. The destinations that list galleries show the gallery list screen, and the downloads
+ * and favorites destinations their screens; the others show a [Placeholder] until their screens are
+ * built.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -313,6 +315,12 @@ private fun EntryScreen(
     Destination.AboutSettings -> SettingsScreen(entry, SettingsKind.ABOUT, session, labels)
     Destination.Filter -> FilterScreen(entry, session, labels)
     Destination.Licenses -> LicensesScreen(entry, session)
+    Destination.Favourites ->
+      FavoritesScreen(
+        remember(entry.id, session) { session.favorites(entry.id) },
+        labels,
+        onMenu = onMenu,
+      )
     is Destination.Progress ->
       ProgressScreen(remember(entry.id, session) { session.progress(entry.id) })
     is Destination.GalleryDetail ->
@@ -347,7 +355,7 @@ private fun EntryScreen(
 
 /** Whether the screen of this destination draws its own search bar in place of a top bar. */
 private fun Destination.showsSearchBar(): Boolean =
-  showsGalleryList() || this == Destination.Downloads
+  showsGalleryList() || this == Destination.Downloads || this == Destination.Favourites
 
 /** Whether the screen of this destination is the gallery list. */
 private fun Destination.showsGalleryList(): Boolean =

@@ -255,23 +255,23 @@ class EhNavHostTest {
   @Test
   fun systemBackGoesToTheNavigatorAndThePoppedEntryLeaves() {
     val session =
-      FakeSession(snapshot(listOf(Destination.Favourites, Destination.History), gestures = false))
+      FakeSession(snapshot(listOf(Destination.ImageSearch, Destination.History), gestures = false))
     host(session)
     rule.onNodeWithTag(TITLE_TAG).assertTextEquals("历史")
     pressBack()
     rule.waitForIdle()
     assertEquals(1, session.backs)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("收藏")
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
   }
 
   @Test
   fun theUpButtonOfAnInnerScreenSendsBack() {
     val session =
-      FakeSession(snapshot(listOf(Destination.Favourites, Destination.History), gestures = false))
+      FakeSession(snapshot(listOf(Destination.ImageSearch, Destination.History), gestures = false))
     host(session)
     rule.onNodeWithTag(UP_TAG).performClick()
     assertEquals(1, session.backs)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("收藏")
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
   }
 
   @Test

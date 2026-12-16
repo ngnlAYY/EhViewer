@@ -1803,3 +1803,28 @@ One entry per commit, newest last.
   and new tests (deferred until the rewrite is complete), a device (the label
   drag and swipe under touch, the selection and the progress while downloads
   run).
+- C10 favorites screen: `apps/ehviewer` `ffi` gains `FavoritesScreen` (the
+  snapshot with display-ready texts in the shell's locale: the title, the
+  search bar, the `FavoritesItem` records over the gallery list's
+  `GalleryItem`, the action buttons, the category sheet with the counts, the
+  date, delete and move dialogs, the notice and the account button; the inputs
+  listed in the README, `entry_changed` notices) over `FavoritesModel`, which
+  gains the list display, the download marks, the image search button, the
+  account button and Back for the open search bar and action menu. `shared/`
+  has `ui/screen/FavoritesScreen` (the shared `SearchBarScreen` with the folder
+  and avatar buttons, the category side sheet, the list and the thumbnail grid
+  over the gallery list's cards with the selection mark, `FabLayout`, the pull
+  to refresh, the date, delete and move dialogs); `EhNavHost` dispatches
+  Favourites, and its notices go to the root snackbar host through `LocalTip`.
+  The gallery list's footer, the date dialog, the label chooser and the account
+  dialogs are shared with it, and `SideSheet` is at most 360 dp wide. The
+  screen was rendered with the fake data of the original's `favorites`
+  baselines and compared by eye ([ui-parity](ui-parity.md)). The inner screen
+  of `EhNavHostTest`'s Back and Up tests is the image search, whose bar the
+  host draws, now that the downloads and favorites draw their own search bars.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3109 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (the category sheet, the selection and the
+  date jump under touch).
