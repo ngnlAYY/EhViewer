@@ -267,7 +267,8 @@ or business rule lives here.
     comments and the page-link progress screens. `GalleryDetailScreen::snapshot()`
     is a `DetailSnapshot` (display-ready texts from `ehviewer-i18n` and
     `readable_time`: the load state, toolbar, info card, body buttons, rating,
-    tag rows, comment preview, preview grid, the open dialog or notice, the
+    tag rows, comment preview, preview grid with its columns from the thumbnail
+    columns setting, the open dialog or notice, the
     `ActionsSnapshot` of the download's label question and notice, and the web
     page of the gallery, which the assistant sees); its
     previews are `PreviewKey`s that `ImageLoader::request_preview` loads and

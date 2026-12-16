@@ -194,6 +194,7 @@ fn content(
         },
         download_text: download_text(catalog, content.download),
         info,
+        preview_columns: model.preview_columns(),
         state: match &content.detail {
             Detail::Loading => DetailState::Loading,
             Detail::Failed(failure) => DetailState::Failed {

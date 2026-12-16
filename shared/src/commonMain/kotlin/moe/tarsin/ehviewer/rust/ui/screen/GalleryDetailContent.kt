@@ -148,9 +148,6 @@ private val CardWidth = 480.dp
 /** The lines of a previewed comment's text. */
 private const val PREVIEW_COMMENT_LINES = 5
 
-/** The narrowest preview. */
-private val PreviewWidth = 120.dp
-
 /** The space above a section of the page. */
 private val Section = 16.dp
 
@@ -165,7 +162,7 @@ internal fun GalleryDetailContent(
   modifier: Modifier = Modifier,
 ) {
   FastScrollLazyVerticalGrid(
-    columns = GridCells.Adaptive(PreviewWidth),
+    columns = GridCells.Fixed(content.previewColumns.toInt()),
     modifier = modifier.fillMaxSize(),
     contentPadding = padding,
     verticalArrangement = Arrangement.spacedBy(8.dp),

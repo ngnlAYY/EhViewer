@@ -318,6 +318,15 @@ pub(crate) fn open_reader(gallery: &GalleryItemSummary, page: i32) -> Command {
 }
 
 impl GalleryDetailModel {
+    /// The columns of the preview grid, as the thumbnail columns setting
+    /// says; at least one.
+    #[must_use]
+    pub fn preview_columns(&self) -> u32 {
+        u32::try_from(self.lists.display().thumb_columns)
+            .unwrap_or(1)
+            .max(1)
+    }
+
     pub(super) fn body(&self) -> Body {
         let Some(gallery) = self.summary() else {
             return match self.shown_error() {

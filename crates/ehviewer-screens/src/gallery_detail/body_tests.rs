@@ -132,6 +132,17 @@ async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_previews_fill_the_thumbnail_columns_and_at_least_one() {
+    let host = Host::new();
+    let model = loaded(&host).await;
+    assert_eq!(model.preview_columns(), 3);
+    host.lists.display.lock().unwrap().thumb_columns = 5;
+    assert_eq!(model.preview_columns(), 5);
+    host.lists.display.lock().unwrap().thumb_columns = 0;
+    assert_eq!(model.preview_columns(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_chips_list_the_category_and_the_uploader() {
     let host = Host::new();
     let mut model = loaded(&host).await;

@@ -204,6 +204,8 @@ pub struct DetailContent {
     pub download_text: String,
     /// The information card, once the page loaded.
     pub info: Option<InfoCard>,
+    /// The columns of the preview grid.
+    pub preview_columns: u32,
     /// What is known below the header.
     pub state: DetailState,
 }

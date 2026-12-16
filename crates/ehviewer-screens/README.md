@@ -306,7 +306,9 @@ link, a keyword search and a saved list all name a list the same way.
     preview goes to the disk cache when the aggressive preload setting is on
     (read when the page lands); that setting also warms the first page's
     previews when the page shows. `prefetch` names the previews around a shown
-    one, 20 places for sprite previews and 6 otherwise.
+    one, 20 places for sprite previews and 6 otherwise. The grid has as many
+    columns as the thumbnail columns setting says (`preview_columns`, at
+    least one).
   - `Saved::GalleryDetail` keeps the text of a shown error.
 - `gallery_comments`: `GalleryCommentsModel` serves the comments destination
   of a gallery whose page the cache holds. It follows

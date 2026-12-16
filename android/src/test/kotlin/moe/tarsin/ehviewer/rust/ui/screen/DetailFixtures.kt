@@ -90,8 +90,8 @@ internal fun loadedPage(
     previewsState = state,
   )
 
-/** The content of the gallery in [state]. */
-internal fun content(state: DetailState) =
+/** The content of the gallery in [state], its previews in [previewColumns] columns. */
+internal fun content(state: DetailState, previewColumns: UInt = 3u) =
   DetailContent(
     gid = 4000001,
     cover = ThumbnailKey("https://thumbs.test/cover.png", 4000001),
@@ -100,6 +100,7 @@ internal fun content(state: DetailState) =
     readText = "Read",
     downloadText = "Download",
     info = InfoCard("English", "12 MiB", "3", "1 page", "2020-03-01 08:00"),
+    previewColumns = previewColumns,
     state = state,
   )
 

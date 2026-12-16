@@ -225,6 +225,20 @@ class GalleryDetailScreenTest {
   }
 
   @Test
+  fun thePreviewsFillTheColumnsTheSettingSays() {
+    val page = loadedPage(previewCells(3))
+    show(
+      session(detail(DetailBody.Content(content(DetailState.Loaded(page), previewColumns = 2u))))
+    )
+    scrollTo(previewTag(2))
+    val top = { position: Int ->
+      composeRule.onNodeWithTag(previewTag(position)).fetchSemanticsNode().boundsInRoot.top
+    }
+    assertEquals(top(0), top(1))
+    assertTrue(top(2) > top(1))
+  }
+
+  @Test
   fun aFailureOfThePreviewsIsAskedAgainByATap() {
     val failed = loadedPage(previewCells(1), PreviewState.Failed("Offline"))
     val session = session(detail(DetailBody.Content(content(DetailState.Loaded(failed)))))

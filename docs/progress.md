@@ -2218,3 +2218,16 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the setting and the lists on the phone).
+- Detail previews: the preview grid has as many columns as the thumbnail
+  columns setting says, as the original's `GridCells.Fixed(thumbColumns)` did
+  in both window sizes, instead of fitting 120 dp columns.
+  `GalleryDetailModel::preview_columns` reads the setting (at least one), `ffi`
+  hands it over as `DetailContent::preview_columns` and the grid is
+  `GridCells.Fixed`. `the_previews_fill_the_thumbnail_columns_and_at_least_one`
+  and `thePreviewsFillTheColumnsTheSettingSays` cover it; the detail baselines
+  did not change (three columns either way at the compact width). Run twice in
+  the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3124 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the previews on the phone).
