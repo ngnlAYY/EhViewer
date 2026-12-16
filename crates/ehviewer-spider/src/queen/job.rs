@@ -91,7 +91,7 @@ impl Queen {
             original,
             skip_hath,
         };
-        tokio::spawn(async move {
+        self.runtime.spawn(async move {
             let _finish = Finish(done);
             queen.run_job(index, request, &cancel).await;
         });

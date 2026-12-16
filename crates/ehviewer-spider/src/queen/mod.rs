@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::reader_policy::{PageCompletion, PageNotification, page_transition};
 use ehviewer_domain::spider_info::SpiderInfo;
+use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio::time::Instant;
@@ -86,6 +87,9 @@ pub struct Queen {
     show_key: tokio::sync::Mutex<Option<String>>,
     last_request: Mutex<Instant>,
     update_lock: tokio::sync::Mutex<()>,
+    /// The runtime the queen was created in; its page jobs run there, so a
+    /// request may come from any thread.
+    runtime: Handle,
 }
 
 impl Queen {
@@ -127,10 +131,11 @@ impl Queen {
             p_token_lock: tokio::sync::Mutex::new(()),
             show_key: tokio::sync::Mutex::new(None),
             last_request: Mutex::new(Instant::now()),
+            runtime: Handle::current(),
             update_lock: tokio::sync::Mutex::new(()),
         });
         let preparing = Arc::clone(&queen);
-        tokio::spawn(async move {
+        queen.runtime.spawn(async move {
             // The outcome is read through `await_ready`.
             let _ = preparing.await_ready().await;
         });
@@ -330,7 +335,7 @@ impl Queen {
         };
         let _ = state;
         let queen = Arc::clone(self);
-        tokio::spawn(async move {
+        self.runtime.spawn(async move {
             if let Some(finished) = finished {
                 job::wait(finished).await;
             }

@@ -1854,3 +1854,14 @@ One entry per commit, newest last.
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (the swipe and the
   paging under touch, the bar with the IME).
+- Reader page requests from any thread: a gallery's queen (`ehviewer-spider`)
+  keeps the Tokio runtime it was created in and starts its page jobs and its
+  ready notice there, so the reader's page requests, which come from the UI
+  thread, no longer panic with "there is no reactor running". On a phone the
+  reader of a network gallery crashed when it showed its first page; with the
+  fix it opens, loads the pages and turns them. Run twice in the main tree:
+  every gate and lane of the README "Checks" with the aarch64-linux-android
+  target except the coverage scripts, 3109 tests; arm64 APK built and installed
+  on a phone. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
+  coverage scripts and new tests (deferred until the rewrite is complete), the
+  reader of a downloaded gallery and of an archive on the phone.
