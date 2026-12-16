@@ -82,6 +82,7 @@ pub(crate) struct ScriptedDetails {
     pub deleted: Mutex<Vec<Uri>>,
     pub links: Mutex<Vec<String>>,
     pub filters: Mutex<Vec<String>>,
+    pub tag_filters: Mutex<Vec<String>>,
     pub filter_failure: Mutex<Option<Failure>>,
     pub read: Mutex<i32>,
     pub exported: Mutex<Vec<(i64, String, Uri)>>,
@@ -121,6 +122,7 @@ impl Default for ScriptedDetails {
             deleted: Mutex::default(),
             links: Mutex::default(),
             filters: Mutex::default(),
+            tag_filters: Mutex::default(),
             filter_failure: Mutex::default(),
             read: Mutex::default(),
             exported: Mutex::default(),
@@ -249,6 +251,11 @@ impl Details for ScriptedDetails {
 
     fn filter_uploader(&self, uploader: &str) -> Result<(), Failure> {
         lock(&self.filters).push(uploader.to_owned());
+        lock(&self.filter_failure).clone().map_or(Ok(()), Err)
+    }
+
+    fn filter_tag(&self, tag: &str) -> Result<(), Failure> {
+        lock(&self.tag_filters).push(tag.to_owned());
         lock(&self.filter_failure).clone().map_or(Ok(()), Err)
     }
 

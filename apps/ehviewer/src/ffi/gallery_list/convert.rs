@@ -67,7 +67,7 @@ fn choice(catalog: Catalog, choice: Choice) -> ActionRow {
     }
 }
 
-pub(super) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
+pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
     match sheet {
         Sheet::Actions { title, actions } => ActionSheet::Menu {
             title: title.clone(),

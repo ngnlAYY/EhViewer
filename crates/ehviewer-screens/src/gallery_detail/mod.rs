@@ -43,6 +43,7 @@ mod body;
 mod deliver;
 mod previews;
 mod run;
+mod tags;
 mod transfers;
 mod view;
 
@@ -331,6 +332,7 @@ impl GalleryDetailModel {
         match self.dialog.take() {
             Some(Dialog::ConfirmClearCache) => self.act(Action::ClearConfirmed),
             Some(Dialog::FilterUploader { .. }) => self.filter_confirmed(),
+            Some(Dialog::FilterTag { tag }) => self.filter_tag_confirmed(&tag),
             Some(dialog) => self.dialog = Some(dialog),
             None => {}
         }
@@ -472,6 +474,8 @@ mod action_tests;
 mod body_tests;
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod tag_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

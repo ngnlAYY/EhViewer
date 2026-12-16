@@ -38,6 +38,11 @@ import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
 import moe.tarsin.ehviewer.rust.ui.labels
 import moe.tarsin.ehviewer.rust.ui.login.USERNAME_TAG
 import moe.tarsin.ehviewer.rust.ui.placeholderTag
+import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.PROGRESS_TAG
+import moe.tarsin.ehviewer.rust.ui.screen.commentsSnapshot
+import moe.tarsin.ehviewer.rust.ui.screen.detail
 import moe.tarsin.ehviewer.rust.ui.screen.galleryTag
 import moe.tarsin.ehviewer.rust.ui.snapshot
 import org.junit.Rule
@@ -110,9 +115,42 @@ class EhNavHostTest {
   }
 
   @Test
-  fun aScreenThatNamesItsOwnContentHasNoTitle() {
-    host(FakeSession(snapshot(listOf(Destination.HomePage, Destination.GalleryDetail(7L, "t", 0)))))
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("")
+  fun theDetailCommentsAndProgressScreensDrawTheirOwnBar() {
+    val session =
+      FakeSession(
+        snapshot(
+          listOf(
+            Destination.HomePage,
+            Destination.GalleryDetail(7L, "t", 0),
+            Destination.GalleryComments(7L),
+            Destination.Progress(7L, "p", 1),
+          )
+        )
+      )
+    session.details[1uL] = FakeGalleryDetailSession(detail())
+    session.commentSessions[2uL] = FakeCommentsSession(commentsSnapshot())
+    host(session)
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    rule.onNodeWithTag(PROGRESS_TAG).assertIsDisplayed()
+    session.snapshot.value =
+      snapshot(
+        listOf(
+          Destination.HomePage,
+          Destination.GalleryDetail(7L, "t", 0),
+          Destination.GalleryComments(7L),
+        )
+      )
+    rule.waitForIdle()
+    rule.onNodeWithText("Reader one").assertIsDisplayed()
+    session.snapshot.value =
+      snapshot(listOf(Destination.HomePage, Destination.GalleryDetail(7L, "t", 0)))
+    rule.waitForIdle()
+    rule.onNodeWithText("Commented gallery").assertIsDisplayed()
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    assertEquals(
+      setOf(1uL, 2uL, 3uL),
+      (session.details.keys + session.commentSessions.keys + session.progresses.keys),
+    )
   }
 
   @Test

@@ -19,12 +19,20 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+
+/** The test tag of the back button of a top bar. */
+const val BACK_TAG = "back-button"
 
 /** The back button of a top bar. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackButton(onClick: () -> Unit, contentDescription: String? = null) {
-  IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+  IconButton(
+    onClick = onClick,
+    modifier = Modifier.testTag(BACK_TAG),
+    shapes = IconButtonDefaults.shapes(),
+  ) {
     Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = contentDescription)
   }
 }

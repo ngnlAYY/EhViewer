@@ -227,7 +227,23 @@ or business rule lives here.
     `WebView` belongs to `ehviewer-android::webview`: its Java clients report the
     page events to the model, whose page rules decide the cookies and the
     completion; Back reaches the model through `Shell::back`.
-  - `Shell::site_page(entry)` returns the handle of my tags and of the user
+  - `Shell::gallery_detail(entry)`, `Shell::comments(entry)` and
+    `Shell::progress(entry)` return the handles of the gallery detail, the
+    comments and the page-link progress screens. `GalleryDetailScreen::snapshot()`
+    is a `DetailSnapshot` (display-ready texts from `ehviewer-i18n` and
+    `readable_time`: the load state, toolbar, info card, body buttons, rating,
+    tag rows, comment preview, preview grid and the open dialog or notice); its
+    previews are `PreviewKey`s that `ImageLoader::request_preview` loads and
+    `prefetch` / `prefetch_previews` warm, and every input (reading, downloading,
+    rating, favorite slots, tag votes and menus, archives, torrents, the
+    read-from answer, the uploader filter, newer versions, copy and share) is a
+    method. `CommentsScreen::snapshot()` is a `CommentsSnapshot` (the comment
+    cards with styled runs and links, the composer, dialogs and notice) with
+    `take_scroll` for the one-shot scroll target; its inputs are the draft,
+    send, the comment and author taps, `pick_action`, `confirm`, `more`, `pull`
+    and `link_tapped`. `ProgressScreen::snapshot()` is a `ProgressSnapshot`
+    (the resolving, invalid-link or failed state with its text) and `retry`.
+ of my tags and of the user
     configuration page. `SitePageScreen::snapshot()` is a `SitePageSnapshot`
     (`None` once the entry left the stack): whether the platform has a
     `WebView`, whether it is shown, the `PageLoading` state, whether Back goes inside the page, the page's

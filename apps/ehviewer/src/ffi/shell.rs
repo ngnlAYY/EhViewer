@@ -10,11 +10,14 @@ use ehviewer_screens::navigator::{EntryId, Navigator, SavedEntry, SavedStack as 
 use ehviewer_screens::root::SignInGate;
 
 use super::access::Access;
+use super::comments::CommentsScreen;
 use super::destination::Destination;
+use super::gallery_detail::GalleryDetailScreen;
 use super::images::ImageLoader;
 use super::inner::Inner;
 use super::intent::ShellIntent;
 use super::launch::{self, Started};
+use super::progress::ProgressScreen;
 use super::sign_in::SignInScreen;
 use super::site_page::SitePageScreen;
 use super::types::{
@@ -188,6 +191,24 @@ impl Shell {
     #[must_use]
     pub fn web_view_sign_in(&self, entry: u64) -> Arc<WebViewSignInScreen> {
         Arc::new(WebViewSignInScreen::new(self.access(entry)))
+    }
+
+    /// The handle of the gallery detail screen of entry `entry`.
+    #[must_use]
+    pub fn gallery_detail(&self, entry: u64) -> Arc<GalleryDetailScreen> {
+        self.detail_handle(entry)
+    }
+
+    /// The handle of the comments screen of entry `entry`.
+    #[must_use]
+    pub fn comments(&self, entry: u64) -> Arc<CommentsScreen> {
+        self.comments_handle(entry)
+    }
+
+    /// The handle of the progress screen of entry `entry`.
+    #[must_use]
+    pub fn progress(&self, entry: u64) -> Arc<ProgressScreen> {
+        Arc::new(ProgressScreen::new(self.access(entry)))
     }
 
     /// The handle of the site page (my tags or the user configuration) of

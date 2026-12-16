@@ -5,14 +5,18 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.LastPage
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.HeartBroken
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.NewLabel
 import androidx.compose.material.icons.filled.NoAccounts
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.RestartAlt
@@ -172,4 +176,25 @@ class IconsTest {
     assertEquals(0, differingPixels("reorder", EhIcons.Reorder, Icons.Default.Reorder))
 
   @Test fun help() = assertEquals(0, differingPixels("help", EhIcons.Help, Icons.Default.Help))
+
+  @Test
+  fun reply() =
+    assertEquals(0, differingPixels("reply", EhIcons.Reply, Icons.AutoMirrored.Default.Reply))
+
+  @Test
+  fun label() =
+    assertEquals(0, differingPixels("label", EhIcons.Label, Icons.AutoMirrored.Default.Label))
+
+  @Test
+  fun newLabel() =
+    assertEquals(0, differingPixels("new_label", EhIcons.NewLabel, Icons.Default.NewLabel))
+
+  @Test
+  fun folderZip() =
+    assertEquals(0, differingPixels("folder_zip", EhIcons.FolderZip, Icons.Default.FolderZip))
+
+  @Test
+  fun magnet() {
+    differingPixels("magnet", EhIcons.Magnet, EhIcons.Magnet)
+  }
 }

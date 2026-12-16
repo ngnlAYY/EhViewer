@@ -16,6 +16,7 @@ import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListFooter
 import uniffi.ehviewer.ListLayout
+import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.ThumbnailKey
 
 /** The categories the fake galleries cycle through. */
@@ -177,6 +178,8 @@ class FakeSurface(initial: GalleryListSnapshot?) : GalleryListSurface {
  */
 class FakeImages : ImageSource {
   val loads = mutableListOf<String>()
+  val previewLoads = mutableListOf<String>()
+  val previewPrefetches = mutableListOf<List<PreviewKey>>()
   val prefetches = mutableListOf<List<ThumbnailKey>>()
   val trims = mutableListOf<Int>()
   var failing: Set<String> = emptySet()
@@ -198,8 +201,19 @@ class FakeImages : ImageSource {
     return gradient(address.length)
   }
 
+  override suspend fun loadPreview(key: PreviewKey): DecodedImage {
+    previewLoads += key.url
+    gate?.await()
+    if (key.url in failing) throw ImageLoadException("offline")
+    return gradient(key.url.length)
+  }
+
   override fun prefetch(keys: List<ThumbnailKey>) {
     prefetches += keys
+  }
+
+  override fun prefetchPreviews(keys: List<PreviewKey>) {
+    previewPrefetches += keys
   }
 
   override fun trimMemory(level: Int) {

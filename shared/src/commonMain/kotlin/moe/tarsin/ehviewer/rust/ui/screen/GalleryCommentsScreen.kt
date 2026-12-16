@@ -1,0 +1,282 @@
+package moe.tarsin.ehviewer.rust.ui.screen
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.component.CommentCardView
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
+import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
+import uniffi.ehviewer.CommentsDialog
+import uniffi.ehviewer.CommentsPadding
+import uniffi.ehviewer.CommentsSnapshot
+
+/** The test tag of the comments screen's list. */
+const val COMMENTS_LIST_TAG = "comments-list"
+
+/** The test tag of the comment at an index. */
+fun commentTag(index: Int): String = "comment-$index"
+
+/** The test tag of the button that loads more comments. */
+const val COMMENTS_MORE_TAG = "comments-more"
+
+/** The test tag of the reply button. */
+const val REPLY_TAG = "comments-reply"
+
+/** The test tag of the composer's text field. */
+const val COMPOSER_TAG = "comments-composer"
+
+/** The test tag of the composer's send button. */
+const val SEND_TAG = "comments-send"
+
+/** The test tag of the row of a comment action in the comment menu. */
+fun commentActionTag(name: String): String = "comment-action-$name"
+
+/** The room under the last comment that the reply button needs. */
+private val ReplyPadding = 88.dp
+
+/** The height of the composer before it is measured. */
+private val ComposerPadding = 88.dp
+
+/**
+ * The comments of a gallery: a card per comment, the button for older comments, a reply button that
+ * opens the composer, and the menu, the question and the vote details of a comment. A pull
+ * refreshes the list.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun GalleryCommentsScreen(
+  session: CommentsSession,
+  title: String,
+  labels: DialogLabels,
+  onBack: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val snapshot by session.snapshots.collectAsState(remember(session) { session.current() })
+  val state = snapshot ?: return
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+  val snackbars = remember { SnackbarHostState() }
+  val listState = rememberLazyListState()
+  LaunchedEffect(state) { session.takeScroll()?.let { listState.animateScrollToItem(it) } }
+  val notice = state.notice
+  LaunchedEffect(notice) {
+    if (notice != null) {
+      snackbars.showSnackbar(notice)
+      session.dismissNotice()
+    }
+  }
+  var composerHeight by remember { mutableStateOf(ComposerPadding) }
+  val density = LocalDensity.current
+  Scaffold(
+    modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
+    topBar = { EhTopAppBar(title = title, onBack = onBack, scrollBehavior = scroll) },
+    snackbarHost = { SnackbarHost(snackbars) },
+    floatingActionButton = {
+      if (state.offerReply) {
+        FloatingActionButton(onClick = session::reply, modifier = Modifier.testTag(REPLY_TAG)) {
+          Icon(EhIcons.Reply, contentDescription = null)
+        }
+      }
+    },
+  ) { inner ->
+    val direction = LocalLayoutDirection.current
+    val navigation = WindowInsets.navigationBars.asPaddingValues()
+    val bottom =
+      when (state.padding) {
+        CommentsPadding.COMPOSER -> composerHeight
+        CommentsPadding.MINIMUM -> ReplyPadding
+        CommentsPadding.NONE -> 0.dp
+      }
+    Box(Modifier.fillMaxSize()) {
+      PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = session::pull,
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().testTag(COMMENTS_LIST_TAG),
+          state = listState,
+          contentPadding =
+            PaddingValues(
+              start = 16.dp + inner.calculateStartPadding(direction),
+              top = inner.calculateTopPadding(),
+              end = 16.dp + inner.calculateEndPadding(direction),
+              bottom =
+                inner.calculateBottomPadding() + navigation.calculateBottomPadding() + bottom,
+            ),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          itemsIndexed(state.comments, key = { index, card -> "${card.id}:$index" }) { index, card
+            ->
+            CommentCardView(
+              card,
+              onClick = { session.commentTapped(index) },
+              onAuthor = { session.authorTapped(index) },
+              onLink = session::linkTapped,
+              modifier = Modifier.testTag(commentTag(index)),
+            )
+          }
+          if (state.hasMore || state.loadingMore) {
+            item(key = "more") {
+              Box(
+                Modifier.fillMaxWidth()
+                  .clickable(enabled = !state.loadingMore, onClick = session::more)
+                  .padding(16.dp)
+                  .testTag(COMMENTS_MORE_TAG),
+                contentAlignment = Alignment.Center,
+              ) {
+                if (state.loadingMore) CircularWavyProgressIndicator()
+                else Text(state.moreText, style = MaterialTheme.typography.bodyLarge)
+              }
+            }
+          }
+        }
+      }
+      if (state.commenting) {
+        Composer(
+          draft = state.draft,
+          onDraft = session::setDraft,
+          onSend = session::send,
+          modifier =
+            Modifier.align(Alignment.BottomCenter).onSizeChanged {
+              composerHeight = with(density) { it.height.toDp() }
+            },
+        )
+      }
+    }
+  }
+  CommentsDialogs(state, session, labels)
+}
+
+/** The text field of a new or edited comment over the bottom of the screen, and its send button. */
+@Composable
+private fun Composer(
+  draft: String,
+  onDraft: (String) -> Unit,
+  onSend: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var text by remember { mutableStateOf(draft) }
+  LaunchedEffect(draft) { if (draft != text) text = draft }
+  Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
+    Row(
+      Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+        .padding(WindowInsets.navigationBars.asPaddingValues()),
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      BasicTextField(
+        value = text,
+        onValueChange = {
+          text = it
+          onDraft(it)
+        },
+        modifier = Modifier.weight(1f).heightIn(min = 64.dp, max = 200.dp).testTag(COMPOSER_TAG),
+        textStyle =
+          MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+      )
+      IconButton(onClick = onSend, modifier = Modifier.testTag(SEND_TAG)) {
+        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+      }
+    }
+  }
+}
+
+/** The menu, the question and the vote details of the comments screen. */
+@Composable
+private fun CommentsDialogs(
+  state: CommentsSnapshot,
+  session: CommentsSession,
+  labels: DialogLabels,
+) {
+  when (val dialog = state.dialog) {
+    null -> Unit
+    is CommentsDialog.Actions ->
+      EhDialogFrame(onDismissRequest = session::dismissDialog) {
+        Column(Modifier.padding(vertical = 8.dp).verticalScroll(rememberScrollState())) {
+          for (row in dialog.rows) {
+            Text(
+              row.label,
+              Modifier.fillMaxWidth()
+                .clickable { session.pickAction(row.action) }
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .testTag(commentActionTag(row.action.name)),
+              style = MaterialTheme.typography.bodyLarge,
+            )
+          }
+        }
+      }
+    is CommentsDialog.ConfirmBlock ->
+      EhAlertDialog(
+        onDismissRequest = session::dismissDialog,
+        onConfirm = session::confirm,
+        confirmText = labels.confirm,
+        dismissText = labels.dismiss,
+      ) {
+        Text(dialog.message)
+      }
+    is CommentsDialog.VoteStatus ->
+      EhDialogFrame(onDismissRequest = session::dismissDialog) {
+        Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
+          for (voter in dialog.rows) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+              Text(voter.name, Modifier.weight(1f))
+              Text(voter.vote, Modifier.padding(start = 16.dp))
+            }
+          }
+        }
+      }
+  }
+}

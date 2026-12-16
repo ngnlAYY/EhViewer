@@ -62,8 +62,11 @@ import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryCommentsScreen
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchScreen
+import moe.tarsin.ehviewer.rust.ui.screen.ProgressScreen
 import moe.tarsin.ehviewer.rust.ui.settings.FilterScreen
 import moe.tarsin.ehviewer.rust.ui.settings.LicensesScreen
 import moe.tarsin.ehviewer.rust.ui.settings.SettingsScreen
@@ -229,7 +232,8 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
 
 /**
  * Whether the screen of [this] draws its own top bar or fills the window with none: the screens
- * that sign in, the site's pages and the settings pages; the host draws the bar of the others.
+ * that sign in, the site's pages, the settings pages, the gallery detail, its comments and the
+ * progress screen; the host draws the bar of the others.
  */
 private fun Destination?.ownsTopBar(): Boolean =
   when (this) {
@@ -244,7 +248,10 @@ private fun Destination?.ownsTopBar(): Boolean =
     Destination.DownloadSettings,
     Destination.AboutSettings,
     Destination.Filter,
-    Destination.Licenses -> true
+    Destination.Licenses,
+    is Destination.Progress,
+    is Destination.GalleryDetail,
+    is Destination.GalleryComments -> true
     else -> false
   }
 
@@ -273,6 +280,21 @@ private fun EntryScreen(
     Destination.AboutSettings -> SettingsScreen(entry, SettingsKind.ABOUT, session, labels)
     Destination.Filter -> FilterScreen(entry, session, labels)
     Destination.Licenses -> LicensesScreen(entry, session)
+    is Destination.Progress ->
+      ProgressScreen(remember(entry.id, session) { session.progress(entry.id) })
+    is Destination.GalleryDetail ->
+      GalleryDetailScreen(
+        remember(entry.id, session) { session.galleryDetail(entry.id) },
+        labels,
+        onBack = { session.back() },
+      )
+    is Destination.GalleryComments ->
+      GalleryCommentsScreen(
+        remember(entry.id, session) { session.comments(entry.id) },
+        title = entry.title,
+        labels = labels,
+        onBack = { session.back() },
+      )
     else ->
       if (entry.destination.showsGalleryList()) {
         GalleryListScreen(

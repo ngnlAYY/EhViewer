@@ -32,6 +32,11 @@ pub enum Dialog {
         /// The uploader.
         uploader: String,
     },
+    /// Filtering out the galleries with the tag is confirmed.
+    FilterTag {
+        /// The tag as `namespace:text`.
+        tag: String,
+    },
     /// The rating is asked for, starting at `initial` stars.
     Rating {
         /// The stars the picker starts at.

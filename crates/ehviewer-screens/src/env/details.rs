@@ -143,6 +143,12 @@ pub trait Details: Send + Sync {
     /// [`Failure`] when the filter cannot be stored.
     fn filter_uploader(&self, uploader: &str) -> Result<(), Failure>;
 
+    /// Stores a filter that hides the galleries with the tag `namespace:text`.
+    ///
+    /// # Errors
+    /// [`Failure`] when the filter cannot be stored.
+    fn filter_tag(&self, tag: &str) -> Result<(), Failure>;
+
     /// The page the reader stopped at in the gallery; `0` when it was not
     /// read.
     fn read_page(&self, gallery_id: i64) -> i32;

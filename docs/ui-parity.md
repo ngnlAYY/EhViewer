@@ -256,6 +256,27 @@ the guest and signed-in avatar, the other limit states) are covered by the
 interactions of `ListSearchTest`, `AccountButtonTest` and `ImageSearchTest`
 and were not compared image by image.
 
+## Gallery detail, comments and progress
+
+`ProgressOriginalBaselineTest` compares every baseline of
+`android/src/test/screenshots/progress` with the original's `progress`
+baseline of the same name: all nine are pixel-identical.
+
+The detail and comments baselines (`gallery_detail`, `gallery_detail_body`,
+`gallery_comments`) were compared with the original's by eye on the same Android
+level, window and density:
+
+| Original baseline | Result |
+| --- | --- |
+| `gallery_detail/compact_detail`, `compact_read_from` | Same bar, title, info card, buttons, action row, stars, rating text, tag chips, comment card and snackbar at the same places (within two pixels). Visible differences: the thumbnail and previews are gradients (the original's are gray boxes), the uploader shows its avatar (the original's fake data shows the no-account icon), and the info card's outline is a little stronger here. The fixture holds one more tag. |
+| `gallery_detail/compact_overflow` | Same menu rows and place; the text of the fourth row comes from the catalog ("Open in other app", the original's "Open with other app"), so the menu is narrower. |
+| `gallery_detail_body/compact_rate_dialog` | Same title, rating text, stars and buttons; the dialog keeps the Material side margins where the original's spans the window width, and the fixture rates GREAT where the original's says AMAZING. |
+| `gallery_comments/compact_comments` | Same bar, cards, styled runs, links, vote scores, last-edited line and reply button; card heights are within one pixel per card and the "Last edited" line is slightly larger here. |
+| `gallery_detail/expanded_detail`, `expanded_overflow`, `compact_add_tag`, `compact_clear_cache`, `compact_download_first`, `compact_link_error`, `compact_load_error`, `gallery_detail_body/*` other than the rate dialog, `gallery_comments/compact_*` other than the list | Not compared one by one; they share the components compared above. |
+
+The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
+`GalleryDetailDialogsTest` and `GalleryCommentsScreenTest`.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:

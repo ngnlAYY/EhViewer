@@ -419,6 +419,18 @@ impl Details for Pages {
             .map_err(failure)
     }
 
+    fn filter_tag(&self, tag: &str) -> Result<(), Failure> {
+        self.data
+            .add_filter(&Filter {
+                mode: FilterMode::Tag,
+                text: tag.to_owned(),
+                enable: true,
+                id: None,
+            })
+            .map(|_| ())
+            .map_err(failure)
+    }
+
     fn read_page(&self, gallery_id: i64) -> i32 {
         self.data.read_page(gallery_id).unwrap_or_else(|error| {
             log::error!("reading progress: {error}");

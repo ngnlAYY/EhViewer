@@ -1,6 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.image
 
 import uniffi.ehviewer.DecodedImage
+import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.ThumbnailKey
 
 /** An image that did not load; the message is for the log. */
@@ -18,8 +19,14 @@ interface ImageSource {
   /** The picture at [address], such as an avatar, decoded; cancelling the caller cancels it. */
   suspend fun loadPicture(address: String): DecodedImage
 
+  /** The image of the preview [key] decoded whole, a sprite included; the caller crops. */
+  suspend fun loadPreview(key: PreviewKey): DecodedImage
+
   /** Loads the thumbnails [keys] into the disk cache. */
   fun prefetch(keys: List<ThumbnailKey>)
+
+  /** Loads the previews [keys] into the disk cache. */
+  fun prefetchPreviews(keys: List<PreviewKey>)
 
   /** The bytes of decoded images the memory cache may hold; 0 before the services run. */
   val memoryBudget: Long

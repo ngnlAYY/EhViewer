@@ -1702,3 +1702,23 @@ One entry per commit, newest last.
   (deferred until the rewrite is complete), a device (the search bar leaving
   the screen while the list scrolls, the quick search sheet, the image picker
   and the dialogs with the IME).
+- C8 gallery detail, comments and page-link progress screens:
+  `apps/ehviewer::ffi` has `GalleryDetailScreen`, `CommentsScreen` and
+  `ProgressScreen` (display-ready snapshots from `ehviewer-i18n` and
+  `readable_time`, every input as a method, `entry_changed` notices) and
+  `ImageLoader::request_preview` / `prefetch_previews` for the detail's
+  previews by key; `shared/` has the detail screen (toolbar, info card, body
+  buttons, rating, tags with votes, comment preview, preview grid with paging,
+  favorite, archive, torrent and read-from dialogs), the comments screen
+  (cards, composer, vote and edit dialogs) and the progress screen, and
+  `EhNavHost` dispatches the three destinations. The progress baselines are
+  pixel-identical to the original's; the detail and comments baselines were
+  compared by eye ([ui-parity.md](ui-parity.md)). Tests and baselines for these
+  screens exist for the main flows; further coverage waits until the rewrite is
+  complete. Not run: coverage scripts, CI, a device. Run twice in the main
+  tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3082 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the detail's previews and paging, the dialogs with the
+  IME, the comment composer and the share sheet).

@@ -120,29 +120,40 @@ internal fun ActionSheetDialog(
     }
     is ActionSheet.MoveLabel ->
       LabelChoices(sheet.title, sheet.rows, surface::dismissSheet, surface::pickMoveLabel) {}
-    is ActionSheet.FavoriteSlot -> FavoriteChoices(sheet, surface)
-    is ActionSheet.ConfirmRemove -> {
-      var files by remember(sheet) { mutableStateOf(sheet.files) }
-      EhAlertDialog(
-        onDismissRequest = surface::dismissSheet,
-        onConfirm = { surface.confirmRemove(files) },
-        confirmText = labels.confirm,
-        dismissText = labels.dismiss,
-        title = sheet.title,
-        confirmModifier = Modifier.testTag(REMOVE_CONFIRM_TAG),
-      ) {
-        Column {
-          Text(sheet.message, style = MaterialTheme.typography.titleMedium)
-          Spacer(Modifier.height(16.dp))
-          LabeledCheckbox(
-            checked = files,
-            onCheckedChange = { files = it },
-            label = sheet.filesText,
-            modifier = Modifier.fillMaxWidth().testTag(FILES_TAG),
-            indication = null,
-          )
-        }
-      }
+    is ActionSheet.FavoriteSlot ->
+      FavoriteSlotDialog(sheet, surface::pickFavoriteSlot, surface::dismissSheet)
+    is ActionSheet.ConfirmRemove ->
+      ConfirmRemoveDialog(sheet, labels, surface::confirmRemove, surface::dismissSheet)
+  }
+}
+
+/** The question of removing a download; [onConfirm] says whether its files go too. */
+@Composable
+internal fun ConfirmRemoveDialog(
+  sheet: ActionSheet.ConfirmRemove,
+  labels: DialogLabels,
+  onConfirm: (Boolean) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var files by remember(sheet) { mutableStateOf(sheet.files) }
+  EhAlertDialog(
+    onDismissRequest = onDismiss,
+    onConfirm = { onConfirm(files) },
+    confirmText = labels.confirm,
+    dismissText = labels.dismiss,
+    title = sheet.title,
+    confirmModifier = Modifier.testTag(REMOVE_CONFIRM_TAG),
+  ) {
+    Column {
+      Text(sheet.message, style = MaterialTheme.typography.titleMedium)
+      Spacer(Modifier.height(16.dp))
+      LabeledCheckbox(
+        checked = files,
+        onCheckedChange = { files = it },
+        label = sheet.filesText,
+        modifier = Modifier.fillMaxWidth().testTag(FILES_TAG),
+        indication = null,
+      )
     }
   }
 }
@@ -224,12 +235,16 @@ private fun favoriteIcon(removal: Boolean, selected: Boolean): ImageVector =
 
 /**
  * The question where to put the favorite: the note field in the middle of a circle of the places,
- * each with its icon and name.
+ * each with its icon and name; [onPick] gets the place's row and the note.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FavoriteChoices(sheet: ActionSheet.FavoriteSlot, surface: GalleryListSurface) {
-  EhDialogFrame(onDismissRequest = surface::dismissSheet, respectDefaultWidth = false) {
+internal fun FavoriteSlotDialog(
+  sheet: ActionSheet.FavoriteSlot,
+  onPick: (Int, String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  EhDialogFrame(onDismissRequest = onDismiss, respectDefaultWidth = false) {
     Column {
       Text(
         sheet.title,
@@ -266,7 +281,7 @@ private fun FavoriteChoices(sheet: ActionSheet.FavoriteSlot, surface: GalleryLis
         sheet.rows.forEachIndexed { index, row ->
           Column(
             Modifier.clip(ChoiceCorner)
-              .clickable { surface.pickFavoriteSlot(index, note.text.toString()) }
+              .clickable { onPick(index, note.text.toString()) }
               .fillMaxWidth(CHOICE_WIDTH)
               .testTag(choiceTag(index)),
             horizontalAlignment = Alignment.CenterHorizontally,

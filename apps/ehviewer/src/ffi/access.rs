@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use ehviewer_data::clock::Clock;
 use ehviewer_i18n::{Catalog, Locale};
 use ehviewer_screens::navigator::{EntryId, Model};
 
@@ -36,6 +37,16 @@ impl Access {
     #[must_use]
     pub fn catalog(&self) -> Catalog {
         Catalog::new(Locale::resolve(&self.inner.state().locales))
+    }
+
+    /// The clock in the device's time zone; `None` until the services run.
+    #[must_use]
+    pub fn clock(&self) -> Option<Arc<dyn Clock>> {
+        let state = self.inner.state();
+        state
+            .services
+            .as_ref()
+            .map(|services| Arc::clone(&services.clock))
     }
 
     /// Reads the model of the entry as an `M`.

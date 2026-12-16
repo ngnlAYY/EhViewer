@@ -12,6 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.PreviewClip
+import uniffi.ehviewer.PreviewKey
 
 /** The memory cache of decoded thumbnails and the loader over it. */
 @RunWith(RobolectricTestRunner::class)
@@ -74,5 +76,20 @@ class ThumbnailLoaderTest {
     loader.trimMemory(40)
     assertNull(loader.cached(fakeKey(4)))
     assertEquals(listOf(15, 20, 40), images.trims)
+  }
+
+  @Test
+  fun thePreviewsOfOneSpriteShareOneDecodedImageAndTheDiskWarmUpPassesOn() = runBlocking {
+    val images = FakeImages()
+    val loader = ThumbnailLoader(images)
+    val first = PreviewKey("https://previews.test/sprite.jpg", PreviewClip(0, 20, 30))
+    val second = PreviewKey("https://previews.test/sprite.jpg", PreviewClip(20, 20, 30))
+    assertNull(loader.cachedPreview(first))
+    val image = loader.loadPreview(first)
+    assertEquals(image, loader.loadPreview(second))
+    assertEquals(image, loader.cachedPreview(second))
+    assertEquals(listOf("https://previews.test/sprite.jpg"), images.previewLoads)
+    loader.prefetchPreviews(listOf(first, second))
+    assertEquals(listOf(listOf(first, second)), images.previewPrefetches)
   }
 }

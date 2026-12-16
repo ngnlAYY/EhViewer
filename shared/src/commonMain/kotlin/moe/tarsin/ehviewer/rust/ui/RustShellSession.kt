@@ -18,13 +18,17 @@ import moe.tarsin.ehviewer.rust.ui.image.ImageLoadException
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.AdvancedOption
 import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
+import uniffi.ehviewer.CommentAction
 import uniffi.ehviewer.DecodedImage
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.FilterPage
@@ -37,6 +41,7 @@ import uniffi.ehviewer.ImageListener
 import uniffi.ehviewer.ImageLoader
 import uniffi.ehviewer.ImageSearchScreen
 import uniffi.ehviewer.ImageSearchSnapshot
+import uniffi.ehviewer.ImageTicket
 import uniffi.ehviewer.LicensesPage
 import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.ListFab
@@ -44,6 +49,7 @@ import uniffi.ehviewer.ListSearch
 import uniffi.ehviewer.ListSearchSnapshot
 import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PlatformFacts
+import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPage
@@ -52,6 +58,7 @@ import uniffi.ehviewer.Shell
 import uniffi.ehviewer.ShellIntent
 import uniffi.ehviewer.ShellListener
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.TagAction
 import uniffi.ehviewer.ThemeSnapshot
 import uniffi.ehviewer.ThumbnailKey
 
@@ -148,6 +155,144 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
       override fun place(area: PageArea) = screen.place(area)
     }
 
+  override fun progress(entry: ULong): ProgressSession =
+    object : ProgressSession {
+      private val screen = shell.progress(entry)
+
+      override val snapshots = follow(entry, screen::snapshot)
+
+      override fun read() = screen.snapshot()
+
+      override fun retry() = screen.retry()
+    }
+
+  override fun galleryDetail(entry: ULong): GalleryDetailSession =
+    object : GalleryDetailSession {
+      private val screen = shell.galleryDetail(entry)
+
+      override val snapshots = follow(entry, screen::snapshot)
+
+      override fun current() = screen.snapshot()
+
+      override fun prefetch(index: Int) = screen.prefetch(index.toUInt())
+
+      override fun previewShown(position: Int) = screen.previewShown(position)
+
+      override fun retryPreviews() = screen.retryPreviews()
+
+      override fun openPreview(position: Int) = screen.openPreview(position)
+
+      override fun share() = screen.share()
+
+      override fun addTag() = screen.addTag()
+
+      override fun tagsChosen(tags: List<String>) = screen.tagsChosen(tags)
+
+      override fun refresh() = screen.refresh()
+
+      override fun clearCache() = screen.clearCache()
+
+      override fun openBrowser() = screen.openBrowser()
+
+      override fun exportArchive() = screen.exportArchive()
+
+      override fun retry() = screen.retry()
+
+      override fun confirm() = screen.confirm()
+
+      override fun readFromAnswered(read: Boolean) = screen.readFromAnswered(read)
+
+      override fun dismissDialog() = screen.dismissDialog()
+
+      override fun dismissNotice() = screen.dismissNotice()
+
+      override fun read() = screen.read()
+
+      override fun download() = screen.download()
+
+      override fun category() = screen.category()
+
+      override fun uploader() = screen.uploader()
+
+      override fun blockUploader() = screen.blockUploader()
+
+      override fun info() = screen.info()
+
+      override fun rate() = screen.rate()
+
+      override fun ratingChosen(stars: Float) = screen.ratingChosen(stars)
+
+      override fun newerVersion(index: Int) = screen.newerVersion(index.toUInt())
+
+      override fun favorite() = screen.favorite()
+
+      override fun pickFavoriteSlot(row: Int, note: String) =
+        screen.pickFavoriteSlot(row.toUInt(), note)
+
+      override fun confirmRemove(files: Boolean) = screen.confirmRemove(files)
+
+      override fun similar() = screen.similar()
+
+      override fun archives() = screen.archives()
+
+      override fun pickArchive(source: Int) = screen.pickArchive(source.toUInt())
+
+      override fun torrents() = screen.torrents()
+
+      override fun pickTorrent(index: Int) = screen.pickTorrent(index.toUInt())
+
+      override fun comments() = screen.comments()
+
+      override fun commentLink(url: String) = screen.commentLink(url)
+
+      override fun tagTapped(tag: String) = screen.tagTapped(tag)
+
+      override fun tagMenu(tag: String) = screen.tagMenu(tag)
+
+      override fun pickTagAction(tag: String, action: TagAction) = screen.pickTagAction(tag, action)
+
+      override fun copy(text: String) = screen.copy(text)
+
+      override fun copyLink(url: String) = screen.copyLink(url)
+    }
+
+  override fun comments(entry: ULong): CommentsSession =
+    object : CommentsSession {
+      private val screen = shell.comments(entry)
+
+      override val snapshots = follow(entry, screen::snapshot)
+
+      override fun current() = screen.snapshot()
+
+      override fun takeScroll() = screen.takeScroll()?.toInt()
+
+      override fun setDraft(text: String) = screen.setDraft(text)
+
+      override fun reply() = screen.reply()
+
+      override fun dismissComposer() = screen.dismissComposer()
+
+      override fun send() = screen.send()
+
+      override fun commentTapped(index: Int) = screen.commentTapped(index.toUInt())
+
+      override fun authorTapped(index: Int) = screen.authorTapped(index.toUInt())
+
+      override fun pickAction(action: CommentAction) = screen.pickAction(action)
+
+      override fun confirm() = screen.confirm()
+
+      override fun dismissDialog() = screen.dismissDialog()
+
+      override fun dismissNotice() = screen.dismissNotice()
+
+      override fun more() = screen.more()
+
+      override fun pull() = screen.pull()
+
+      override fun linkTapped(url: String) = screen.linkTapped(url)
+    }
+
   override fun sitePage(entry: ULong): SitePageSession =
     object : SitePageSession {
       private val screen = shell.sitePage(entry)
@@ -214,34 +359,42 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
 /** The thumbnails Rust loads, one request per call that Rust answers with decoded pixels. */
 private class RustImageSource(private val loader: ImageLoader) : ImageSource {
-  override suspend fun load(key: ThumbnailKey): DecodedImage =
+  override suspend fun load(key: ThumbnailKey): DecodedImage = decoded { listener ->
+    loader.request(key, listener)
+  }
+
+  override suspend fun loadPreview(key: PreviewKey): DecodedImage = decoded { listener ->
+    loader.requestPreview(key, listener)
+  }
+
+  private suspend fun decoded(start: (ImageListener) -> ImageTicket): DecodedImage =
     suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
-      val ticket = loader.request(key, listener(continuation))
-      continuation.invokeOnCancellation { ticket.cancel() }
-    }
+      val ticket =
+        start(
+          object : ImageListener {
+            override fun loaded(image: DecodedImage) = continuation.resume(image)
 
-  private fun listener(continuation: CancellableContinuation<DecodedImage>) =
-    object : ImageListener {
-      override fun loaded(image: DecodedImage) = continuation.resume(image)
-
-      override fun failed(failure: ImageFailure) =
-        continuation.resumeWithException(
-          ImageLoadException(
-            when (failure) {
-              ImageFailure.Unavailable -> "unavailable"
-              is ImageFailure.Failed -> failure.message
-            }
-          )
+            override fun failed(failure: ImageFailure) =
+              continuation.resumeWithException(
+                ImageLoadException(
+                  when (failure) {
+                    ImageFailure.Unavailable -> "unavailable"
+                    is ImageFailure.Failed -> failure.message
+                  }
+                )
+              )
+          }
         )
-    }
-
-  override suspend fun loadPicture(address: String): DecodedImage =
-    suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
-      val ticket = loader.requestPicture(address, listener(continuation))
       continuation.invokeOnCancellation { ticket.cancel() }
     }
+
+  override suspend fun loadPicture(address: String): DecodedImage = decoded { listener ->
+    loader.requestPicture(address, listener)
+  }
 
   override fun prefetch(keys: List<ThumbnailKey>) = loader.prefetch(keys)
+
+  override fun prefetchPreviews(keys: List<PreviewKey>) = loader.prefetchPreviews(keys)
 
   override val memoryBudget: Long
     get() = loader.memoryBudget().toLong()

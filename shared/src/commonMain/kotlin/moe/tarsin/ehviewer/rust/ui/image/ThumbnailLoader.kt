@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.rust.ui.image
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.ThumbnailKey
 
 /** The first Android trim level at which the application is in the background. */
@@ -56,8 +57,29 @@ class ThumbnailLoader(private val source: ImageSource) {
     return image
   }
 
+  /** The image of the preview [key] when the memory cache holds it. */
+  fun cachedPreview(key: PreviewKey): ImageBitmap? = cache[previewCacheKey(key)]
+
+  /**
+   * The image of the preview [key], whole: the previews cut from one sprite share one decoded
+   * image, and the caller shows its clip.
+   *
+   * @throws ImageLoadException when the image does not load.
+   */
+  suspend fun loadPreview(key: PreviewKey): ImageBitmap {
+    cachedPreview(key)?.let {
+      return it
+    }
+    val image = source.loadPreview(key).toImageBitmap()
+    cache.put(previewCacheKey(key), image)
+    return image
+  }
+
   /** Warms the disk cache with the thumbnails [keys]. */
   fun prefetch(keys: List<ThumbnailKey>) = source.prefetch(keys)
+
+  /** Warms the disk cache with the previews [keys]. */
+  fun prefetchPreviews(keys: List<PreviewKey>) = source.prefetchPreviews(keys)
 
   /** Reacts to the platform's memory pressure at Android trim [level]. */
   fun trimMemory(level: Int) {
@@ -68,6 +90,8 @@ class ThumbnailLoader(private val source: ImageSource) {
     }
   }
 }
+
+private fun previewCacheKey(key: PreviewKey): String = "preview:" + key.url
 
 /** The loader of the application's thumbnails; the application root provides it. */
 val LocalThumbnailLoader =

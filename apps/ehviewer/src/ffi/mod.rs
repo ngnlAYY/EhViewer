@@ -19,18 +19,23 @@
 //! - [`SitePageScreen`] is the handle of my tags and of the user configuration
 //!   page: the page's state, the apply action and the area the `WebView`
 //!   fills.
+//! - [`ProgressScreen`] is the handle of the screen that resolves a link to a
+//!   page of a gallery: the spinner or the error a tap retries.
 //! - A screen's surface follows [`Access`]: a handle object for one entry
 //!   with a `snapshot` and its inputs, found by the entry id of the stack.
 
 mod access;
 mod appearance;
+mod comments;
 mod destination;
+mod gallery_detail;
 mod gallery_list;
 mod images;
 mod inner;
 mod intent;
 mod launch;
 mod list_search;
+mod progress;
 mod settings;
 mod shell;
 mod sign_in;
@@ -49,13 +54,17 @@ pub use access::Access;
 pub use appearance::{
     Appearance, AppearanceListener, CategoryColor, DarkMode, ThemeSnapshot, category_colors,
 };
+pub use comments::*;
 pub use destination::{Destination, ListQuery};
+pub use gallery_detail::*;
 pub use gallery_list::*;
 pub use images::{
-    DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, ThumbnailKey,
+    DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, PreviewClip, PreviewKey,
+    ThumbnailKey,
 };
 pub use intent::ShellIntent;
 pub use list_search::*;
+pub use progress::{ProgressScreen, ProgressSnapshot};
 pub use settings::{
     AddFilterDialog, ChoiceEntry, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode,
     FilterModeEntry, FilterPage, FilterSnapshot, HelpDialog, LanguageEntry, LibraryEntry,

@@ -7,9 +7,15 @@ import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.FakeProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
 import moe.tarsin.ehviewer.rust.ui.settings.FakeSitePageSession
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.Destination
@@ -76,6 +82,21 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun sitePage(entry: ULong): SitePageSession =
     sitePages.getOrPut(entry) { FakeSitePageSession() }
+
+  val details = mutableMapOf<ULong, FakeGalleryDetailSession>()
+
+  override fun galleryDetail(entry: ULong): GalleryDetailSession =
+    details.getOrPut(entry) { FakeGalleryDetailSession() }
+
+  val commentSessions = mutableMapOf<ULong, FakeCommentsSession>()
+
+  override fun comments(entry: ULong): CommentsSession =
+    commentSessions.getOrPut(entry) { FakeCommentsSession() }
+
+  val progresses = mutableMapOf<ULong, FakeProgressSession>()
+
+  override fun progress(entry: ULong): ProgressSession =
+    progresses.getOrPut(entry) { FakeProgressSession() }
 
   override val images = FakeImages()
   val surfaces = mutableMapOf<ULong, FakeSurface>()

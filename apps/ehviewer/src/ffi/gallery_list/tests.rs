@@ -15,7 +15,7 @@ use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Image, Residency};
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
 
-pub(super) struct Rig {
+pub(in crate::ffi) struct Rig {
     pub shell: Arc<Shell>,
     pub notices: Receiver<Notice>,
     pub server: Server,
@@ -34,14 +34,23 @@ fn rig_listing(
     listing: impl Fn() -> Reply + Send + Sync + 'static,
     thumb: impl Fn() -> Reply + Send + Sync + 'static,
 ) -> Rig {
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(move |target| {
+    rig_site(None, move |target| {
         if target.starts_with("/?") || target == "/" || target.starts_with("/toplist.php") {
             listing()
         } else {
             thumb()
         }
-    }));
+    })
+}
+
+/// A shell over a site that answers every request target with `site`, and
+/// the stack `restored` when there is one.
+pub(in crate::ffi) fn rig_site(
+    restored: Option<ehviewer_screens::navigator::SavedStack>,
+    site: impl Fn(&str) -> Reply + Send + Sync + 'static,
+) -> Rig {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(site));
     let root = tempfile::tempdir().unwrap();
     let mut routed = routes(&server.origin());
     routed.push(Route {
@@ -53,7 +62,7 @@ fn rig_listing(
     signed_in(&services);
     let services = Arc::new(services);
     let begun = Arc::clone(&services);
-    let (shell, notices) = started(&[], move || launch::begin(&begun, FACTS, None));
+    let (shell, notices) = started(&[], move || launch::begin(&begun, FACTS, restored));
     Rig {
         shell,
         notices,
@@ -64,7 +73,7 @@ fn rig_listing(
     }
 }
 
-pub(super) fn page_ok() -> Reply {
+pub(in crate::ffi) fn page_ok() -> Reply {
     Reply::ok(PAGE)
 }
 
@@ -335,7 +344,7 @@ fn the_toplist_offers_its_sheet_and_the_page_dialog_rejects_bad_input() {
     list.pick_date("2026-01-01");
 }
 
-struct Listener(std::sync::mpsc::Sender<Result<DecodedImage, ImageFailure>>);
+pub(in crate::ffi) struct Listener(pub std::sync::mpsc::Sender<Result<DecodedImage, ImageFailure>>);
 
 impl ImageListener for Listener {
     fn loaded(&self, image: DecodedImage) {

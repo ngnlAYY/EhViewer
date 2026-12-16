@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
 
 /**
  * The icons the components use that Material's core icon set lacks; the extended set is not used
@@ -234,6 +235,80 @@ object EhIcons {
     icon(
       "Reorder",
       "M3,15h18v-2H3v2z" + "M3,19h18v-2H3v2z" + "M3,11h18L21,9L3,9v2z" + "M3,5v2h18L21,5L3,5z",
+    )
+  }
+
+  /** The large icon of a failed screen: a sad android, 120dp. */
+  val SadAndroid: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "SadAndroid",
+        defaultWidth = 120.dp,
+        defaultHeight = 120.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+      )
+      .addPath(
+        pathData =
+          PathParser()
+            .parsePathString(
+              "M16.5,10.8c-0.61,0 -1.1,0.49 -1.1,1.1c0,0.61 0.49,1.1 1.1,1.1s1.1,-0.49 1.1,-1.1C17.6,11.29 17.11,10.8 16.5,10.8z" +
+                "M8.2,10.1c-0.61,0 -1.1,0.49 -1.1,1.1s0.49,1.1 1.1,1.1s1.1,-0.49 1.1,-1.1S8.81,10.1 8.2,10.1z" +
+                "M22.1,16.4c-0.46,-3.33 -2.24,-5.93 -4.81,-7.45L19.5,6.3c0.1,-0.1 0.1,-0.3 0,-0.4c-0.1,-0.1 -0.3,-0.1 -0.4,0" +
+                "l-2.27,2.79c-1.26,-0.66 -2.69,-1.07 -4.23,-1.19c-1.4,-0.15 -2.77,-0.01 -4.05,0.37L6.7,4.7C6.6,4.6 6.4,4.5 6.3,4.6" +
+                "C6.2,4.7 6.1,4.9 6.2,5l1.79,3.05c-2.83,1.02 -5.12,3.3 -6.19,6.55l15.44,1.37c0,0.02 -0.01,0.04 -0.01,0.05" +
+                "c0,0.59 0.48,1.07 1.07,1.07c0.54,0 0.97,-0.41 1.04,-0.93L22.1,16.4z" +
+                "M2.63,14.07c1.51,-3.74 4.83,-6.03 8.84,-6.03c0.35,0 0.71,0.02 1.07,0.06c4.55,0.36 7.94,3.33 8.84,7.64" +
+                "l-2.12,-0.19c-0.27,-0.68 -0.95,-1.46 -0.95,-1.46s-0.58,0.66 -0.89,1.29L2.63,14.07z"
+            )
+            .toNodes(),
+        fill = SolidColor(Color.Black),
+      )
+      .build()
+  }
+
+  /** A reply arrow. */
+  val Reply: ImageVector by lazy {
+    icon(
+      "Reply",
+      "M10,9V5l-7,7 7,7v-4.1c5,0 8.5,1.6 11,5.1 -1,-5 -4,-10 -11,-11z",
+      autoMirror = true,
+    )
+  }
+
+  /** A tag, pointing right. */
+  val Label: ImageVector by lazy {
+    icon(
+      "Label",
+      "M17.63,5.84C17.27,5.33 16.67,5 16,5L5,5.01C3.9,5.01 3,5.9 3,7v10c0,1.1 0.9,1.99 2,1.99L16,19" +
+        "c0.67,0 1.27,-0.33 1.63,-0.84L22,12l-4.37,-6.16z",
+      autoMirror = true,
+    )
+  }
+
+  /** A tag with a plus. */
+  val NewLabel: ImageVector by lazy {
+    icon(
+      "NewLabel",
+      "M21,12l-4.37,6.16C16.26,18.68 15.65,19 15,19h-3l0,-6H9v-3H3V7c0,-1.1 0.9,-2 2,-2h10c0.65,0 1.26,0.31 1.63,0.84L21,12z" +
+        "M10,15H7v-3H5v3H2v2h3v3h2v-3h3V15z",
+    )
+  }
+
+  /** A folder with a zipper. */
+  val FolderZip: ImageVector by lazy {
+    icon(
+      "FolderZip",
+      "M20,6h-8l-2,-2L4,4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2L22,8" +
+        "c0,-1.1 -0.9,-2 -2,-2zM18,12h-2v2h2v2h-2v2h-2v-2h2v-2h-2v-2h2v-2h-2L14,8h2v2h2v2z",
+    )
+  }
+
+  /** A horseshoe magnet. */
+  val Magnet: ImageVector by lazy {
+    icon(
+      "Magnet",
+      "M4,3h5v9c0,1.66 1.34,3 3,3s3,-1.34 3,-3V3h5v9c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8V3z" +
+        "M6,5v2h1V5H6zM17,5v2h1V5h-1z",
     )
   }
 

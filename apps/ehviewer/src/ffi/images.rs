@@ -9,6 +9,7 @@
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
 use ehviewer_reader::picture::{Alpha, Image};
 use ehviewer_thumbnail::request::CachePolicy;
 use tokio::task::JoinHandle;
@@ -24,6 +25,57 @@ pub struct ThumbnailKey {
     /// The gallery the thumbnail belongs to; a downloaded gallery's own file
     /// serves it.
     pub gid: i64,
+}
+
+/// The part of a sprite a preview shows, in pixels of the sprite.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct PreviewClip {
+    /// The left edge.
+    pub x: i32,
+    /// The width.
+    pub width: i32,
+    /// The height.
+    pub height: i32,
+}
+
+/// A preview of a gallery's detail page, named by its image: a standalone
+/// image, or a clip of a sprite shared with the neighbouring previews.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct PreviewKey {
+    /// The address of the image or of the sprite.
+    pub url: String,
+    /// The clip of a sprite preview.
+    pub clip: Option<PreviewClip>,
+}
+
+impl PreviewKey {
+    /// The key of the preview `request` loads.
+    pub(super) fn of(request: &ehviewer_thumbnail::request::Request) -> Self {
+        Self {
+            url: request.url.clone(),
+            clip: request.clip.map(|clip| PreviewClip {
+                x: clip.x,
+                width: clip.width.saturating_add(1),
+                height: clip.height.saturating_add(1),
+            }),
+        }
+    }
+
+    fn request(&self) -> ehviewer_thumbnail::request::Request {
+        let preview = match self.clip {
+            Some(clip) => GalleryPreview {
+                kind: GalleryPreviewKind::V2,
+                url: self.url.clone(),
+                position: 0,
+                page_token: String::new(),
+                offset_x: Some(clip.x),
+                clip_width: Some(clip.width),
+                clip_height: Some(clip.height),
+            },
+            None => GalleryPreview::v1(self.url.as_str(), 0, ""),
+        };
+        ehviewer_thumbnail::request::Request::preview(&preview)
+    }
 }
 
 /// Decoded pixels: four bytes per pixel, red, green, blue and alpha with the
@@ -146,6 +198,39 @@ impl ImageLoader {
             )
             .await
         })
+    }
+
+    /// Loads the preview `key`; `listener` is told the result.
+    #[must_use]
+    pub fn request_preview(
+        &self,
+        key: PreviewKey,
+        listener: Box<dyn ImageListener>,
+    ) -> Arc<ImageTicket> {
+        self.spawn(listener, move |services| async move {
+            let mut request = key.request();
+            request.memory_policy = CachePolicy::DISABLED;
+            decode(&services, &request).await
+        })
+    }
+
+    /// Loads the previews `keys` into the disk cache, for the places the
+    /// grid is about to show.
+    pub fn prefetch_previews(&self, keys: Vec<PreviewKey>) {
+        let Some(services) = self.services() else {
+            return;
+        };
+        for key in keys {
+            let work = Arc::clone(&services);
+            // The task ends with the download; nothing waits for it.
+            services.handle().spawn(async move {
+                let _ = work
+                    .images
+                    .loader()
+                    .load(&key.request().just_download())
+                    .await;
+            });
+        }
     }
 
     /// Loads the thumbnails `keys` into the disk cache, for the places the

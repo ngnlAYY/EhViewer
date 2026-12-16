@@ -1,0 +1,322 @@
+package moe.tarsin.ehviewer.rust.ui.screen
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import moe.tarsin.ehviewer.rust.ui.COMPACT
+import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.FakeImages
+import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
+import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
+import moe.tarsin.ehviewer.rust.ui.component.BACK_TAG
+import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.image.THUMBNAIL_FAILED_TAG
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.show
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.DetailBody
+import uniffi.ehviewer.DetailState
+import uniffi.ehviewer.PreviewState
+import uniffi.ehviewer.ReadOffer
+import uniffi.ehviewer.TagAction
+import uniffi.ehviewer.TagMenuRow
+
+/**
+ * The gallery detail screen over a session whose snapshot a test sets and whose inputs it records.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
+class GalleryDetailScreenTest {
+  private val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+  @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
+
+  private val images = FakeImages()
+  private var backs = 0
+
+  private fun show(session: FakeGalleryDetailSession) {
+    composeRule.show {
+      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
+        GalleryDetailScreen(session, DialogLabels("OK", "Cancel"), onBack = { backs++ })
+      }
+    }
+  }
+
+  private fun session(snapshot: uniffi.ehviewer.DetailSnapshot = detail()) =
+    FakeGalleryDetailSession(snapshot)
+
+  private fun scrollTo(tag: String) {
+    composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(tag))
+  }
+
+  private fun click(tag: String) {
+    composeRule.onNodeWithTag(tag).performClick()
+  }
+
+  @Test
+  fun thePageShowsTheFactsTheButtonsTheRatingAndTheTags() {
+    show(session())
+    for (text in
+      listOf(
+        "Commented gallery",
+        "English",
+        "12 MiB",
+        "2020-03-01 08:00",
+        "DOUJINSHI",
+        "alice",
+        "Download",
+        "Read",
+        "Read Later",
+        "Similar",
+        "Archive",
+        "Torrent (0)",
+        "AMAZING (4.50, 10)",
+        "language",
+        "english",
+      )) {
+      composeRule.onNodeWithText(text).assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun theButtonsAndChipsSendTheirInputs() {
+    val session = session()
+    show(session)
+    click(DETAIL_READ_TAG)
+    click(DETAIL_DOWNLOAD_TAG)
+    click(DETAIL_CATEGORY_TAG)
+    click(DETAIL_UPLOADER_TAG)
+    click(DETAIL_FAVORITE_TAG)
+    click(DETAIL_SIMILAR_TAG)
+    click(DETAIL_ARCHIVE_TAG)
+    click(DETAIL_TORRENT_TAG)
+    click(DETAIL_RATING_TAG)
+    assertEquals(
+      listOf(
+        "read",
+        "download",
+        "category",
+        "uploader",
+        "favorite",
+        "similar",
+        "archives",
+        "torrents",
+        "rate",
+      ),
+      session.calls,
+    )
+  }
+
+  @Test
+  fun aTagSearchesAndALongPressOpensItsMenu() {
+    val session = session()
+    session.menu =
+      listOf(TagMenuRow(TagAction.SEARCH, "Search"), TagMenuRow(TagAction.COPY, "Copy"))
+    show(session)
+    click(detailTagTag("language:english"))
+    composeRule.onNodeWithTag(detailTagTag("language:rewrite")).performTouchInput { longClick() }
+    composeRule.onNodeWithText("Search").assertIsDisplayed()
+    click(tagActionTag("COPY"))
+    assertEquals(
+      listOf("tagTapped:language:english", "pickTagAction:language:rewrite:COPY"),
+      session.calls,
+    )
+    composeRule.onNodeWithText("Search").assertDoesNotExist()
+  }
+
+  @Test
+  fun theCommentsOpenTheCommentsScreen() {
+    val session = session()
+    show(session)
+    scrollTo(DETAIL_COMMENTS_FOOTER_TAG)
+    click(DETAIL_COMMENTS_FOOTER_TAG)
+    composeRule.onNodeWithText("alice (Uploader)").performClick()
+    composeRule.onNodeWithText("Thanks for reading.").performClick()
+    assertTrue(session.calls.count { it == "comments" } >= 2, session.calls.toString())
+  }
+
+  @Test
+  fun aLinkOfACommentIsReported() {
+    val address = "https://e-hentai.org/g/1/a/"
+    val linked =
+      loadedPage(
+        comments =
+          uniffi.ehviewer.CommentsPreview(
+            listOf(card(5, "bob", listOf(run(address, link = address)))),
+            "No more comments",
+          )
+      )
+    val session = session(detail(DetailBody.Content(content(DetailState.Loaded(linked)))))
+    show(session)
+    scrollTo(DETAIL_COMMENTS_FOOTER_TAG)
+    composeRule.onNodeWithText(address, useUnmergedTree = true).performClick()
+    assertEquals(listOf("commentLink:$address"), session.calls)
+  }
+
+  @Test
+  fun thePreviewsReportWhenTheyShowAndOpenTheReader() {
+    val session =
+      session(detail(DetailBody.Content(content(DetailState.Loaded(loadedPage(previewCells(4)))))))
+    show(session)
+    scrollTo(previewTag(3))
+    click(previewTag(3))
+    assertTrue("previewShown:3" in session.calls)
+    assertTrue("openPreview:3" in session.calls)
+    assertTrue(session.calls.any { it.startsWith("prefetch:") })
+    assertTrue(images.previewLoads.isNotEmpty())
+  }
+
+  @Test
+  fun aFailureOfThePreviewsIsAskedAgainByATap() {
+    val failed = loadedPage(previewCells(1), PreviewState.Failed("Offline"))
+    val session = session(detail(DetailBody.Content(content(DetailState.Loaded(failed)))))
+    show(session)
+    scrollTo(PREVIEWS_FAILED_TAG)
+    composeRule.onNodeWithText("Offline").performClick()
+    assertTrue("retryPreviews" in session.calls)
+  }
+
+  @Test
+  fun aLoadingPreviewShowsASpinner() {
+    val loading = loadedPage(previewCells(1), PreviewState.Loading)
+    show(session(detail(DetailBody.Content(content(DetailState.Loaded(loading))))))
+    scrollTo(previewTag(0))
+    composeRule.onNodeWithTag(previewTag(0)).assertIsDisplayed()
+  }
+
+  @Test
+  fun aFailedPreviewImageShowsTheFailureIcon() {
+    images.failing = setOf("https://previews.test/p0.jpg")
+    show(
+      session(detail(DetailBody.Content(content(DetailState.Loaded(loadedPage(previewCells(1)))))))
+    )
+    scrollTo(previewTag(0))
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(THUMBNAIL_FAILED_TAG, useUnmergedTree = true).assertExists()
+  }
+
+  @Test
+  fun theNewerVersionsAreListedAndOpened() {
+    val session =
+      session(
+        detail(
+          DetailBody.Content(content(DetailState.Loaded(loadedPage(newer = listOf("v2", "v3")))))
+        )
+      )
+    show(session)
+    composeRule.onNodeWithText("Newer versions").assertIsDisplayed()
+    click(newerVersionTag(1))
+    assertEquals(listOf("newerVersion:1"), session.calls)
+  }
+
+  @Test
+  fun aGalleryWithoutTagsOrCommentsSaysSo() {
+    val bare = loadedPage(comments = null).copy(tags = emptyList())
+    show(session(detail(DetailBody.Content(content(DetailState.Loaded(bare))))))
+    composeRule.onNodeWithText("No tags").assertIsDisplayed()
+    composeRule.onAllNodesWithTag(DETAIL_COMMENTS_TAG).assertCountEquals(0)
+  }
+
+  @Test
+  fun theSpinnerShowsWhileThePageLoads() {
+    show(session(detail(DetailBody.Content(content(DetailState.Loading)))))
+    composeRule.onNodeWithTag(DETAIL_LOADING_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun aFailedPageShowsItsErrorAndATapAsksAgain() {
+    val session = session(detail(DetailBody.Content(content(DetailState.Failed("Offline")))))
+    show(session)
+    composeRule.onNodeWithText("Offline").assertIsDisplayed()
+    click(DETAIL_ERROR_TAG)
+    assertEquals(listOf("retry"), session.calls)
+  }
+
+  @Test
+  fun aFailureBeforeAnyPageShowsItsErrorToo() {
+    val session = session(detail(DetailBody.Failed("Bad link")))
+    show(session)
+    composeRule.onNodeWithText("Bad link").assertIsDisplayed()
+    click(DETAIL_FAILED_TAG)
+    assertEquals(listOf("retry"), session.calls)
+  }
+
+  @Test
+  fun theSpinnerShowsBeforeAnyContent() {
+    show(session(detail(DetailBody.Loading)))
+    composeRule.onNodeWithText("Commented gallery").assertIsDisplayed()
+  }
+
+  @Test
+  fun theBackArrowGoesBackTheToolbarSharesAndTheOverflowHoldsTheRest() {
+    val session = session()
+    show(session)
+    click(BACK_TAG)
+    assertEquals(1, backs)
+    composeRule.onNodeWithContentDescription("Share", useUnmergedTree = true).performClick()
+    click(DETAIL_MORE_TAG)
+    val labels =
+      listOf("Add tag", "Refresh", "Clear image cache", "Open in other app", "Export as archive")
+    for (label in labels) {
+      composeRule.onNodeWithText(label).performClick()
+      composeRule.waitForIdle()
+      click(DETAIL_MORE_TAG)
+    }
+    assertEquals(
+      listOf("share", "addTag", "refresh", "clearCache", "openBrowser", "exportArchive"),
+      session.calls,
+    )
+  }
+
+  @Test
+  fun aNoticeShowsOnceAndIsDismissed() {
+    val session = session(detail(notice = "Tags added"))
+    show(session)
+    composeRule.onNodeWithText("Tags added").assertIsDisplayed()
+    composeRule.mainClock.advanceTimeBy(10_000)
+    composeRule.waitForIdle()
+    assertTrue("dismissNotice" in session.calls)
+  }
+
+  @Test
+  fun theOfferToContinueReadingIsAnsweredByItsButton() {
+    val session = session(detail(readOffer = ReadOffer("Read page 3", "Read")))
+    show(session)
+    composeRule.onNodeWithText("Read page 3").assertIsDisplayed()
+    composeRule.onAllNodesWithText("Read").filter(!hasTestTag(DETAIL_READ_TAG))[0].performClick()
+    composeRule.waitForIdle()
+    assertEquals(listOf("readFromAnswered:true"), session.calls)
+  }
+
+  @Test
+  fun dismissingTheOfferDeclinesIt() {
+    val session = session(detail(readOffer = ReadOffer("Read page 3", "Read")))
+    show(session)
+    composeRule.onNodeWithContentDescription("Dismiss").performClick()
+    composeRule.waitForIdle()
+    assertEquals(listOf("readFromAnswered:false"), session.calls)
+  }
+}

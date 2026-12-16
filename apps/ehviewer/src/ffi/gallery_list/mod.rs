@@ -14,6 +14,7 @@ use super::access::Access;
 use super::images::ThumbnailKey;
 use super::shell::Shell;
 
+pub(super) use convert::sheet as action_sheet;
 pub use records::{
     ActionRow, ActionSheet, ActionsSnapshot, ChoiceRow, GalleryAction, GalleryItem,
     GalleryListSnapshot, ListBody, ListDialog, ListFab, ListFooter, ListLayout, ToplistChoice,
@@ -212,4 +213,4 @@ fn widen(index: u32) -> usize {
 #[cfg(test)]
 mod convert_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
