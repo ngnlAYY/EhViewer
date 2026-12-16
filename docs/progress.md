@@ -1986,3 +1986,20 @@ One entry per commit, newest last.
   on a phone. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
   coverage scripts and new tests (deferred until the rewrite is complete), the
   reader of a downloaded gallery and of an archive on the phone.
+- Pager drags after a page comes back: a page's zoom gestures move nothing on a
+  pointer event without a pointer held since the event before (a finger
+  lifting, a new touch), whose centroid is unspecified. On a phone, the lift of
+  every drag gave the page under the finger a NaN offset, so once the pager
+  came back to that page it stayed black and took every drag, and the pages
+  stopped turning. `ReaderScreenTest.aPageTurnsAgainAfterThePagerCameBackToIt`
+  turns forward, back and forward again; it failed before the fix.
+  `aDoubleTapAsksRustWhatToDo` waits until the page is drawn before its double
+  taps: it failed once in the first gate run of the debug APK profile, when its
+  second double tap came before the page was placed. On the phone, pages 12 to
+  15 show after every swipe back and forth, and eight quick swipes forward and
+  six back end on a drawn page. Run twice in the main tree: every gate and lane
+  of the README "Checks" with the aarch64-linux-android target except the
+  coverage scripts, 3110 tests; arm64 APK built and installed on a phone. Not
+  run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts
+  and new tests (deferred until the rewrite is complete), the reader of a
+  downloaded gallery and of an archive on the phone.

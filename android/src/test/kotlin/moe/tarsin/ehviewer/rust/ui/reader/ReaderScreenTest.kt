@@ -174,7 +174,7 @@ class ReaderScreenTest {
     val session = FakeReaderSession()
     session.doubleTapAnswer = ReaderDoubleTap.ZOOM_IN
     show(session)
-    session.has("image 0")
+    drawn(0)
     tag(READER_TAG).performTouchInput { doubleClick(center) }
     until { session.fractions.size == 1 }
     session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
@@ -191,6 +191,19 @@ class ReaderScreenTest {
     session.has("shown 1")
     tag(READER_TAG).performTouchInput { swipeLeft() }
     session.has("shown 0")
+  }
+
+  @Test
+  fun aPageTurnsAgainAfterThePagerCameBackToIt() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { swipeRight() }
+    session.has("shown 1")
+    tag(READER_TAG).performTouchInput { swipeLeft() }
+    session.has("shown 0")
+    val turns = session.calls.count { it == "shown 1" }
+    tag(READER_TAG).performTouchInput { swipeRight() }
+    until { session.calls.count { it == "shown 1" } > turns }
   }
 
   @Test

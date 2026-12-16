@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
@@ -161,11 +162,17 @@ internal suspend fun PointerInputScope.detectZoomGestures(state: ZoomState, axis
             slop = true
           }
         }
-        if (slop) {
+        // An event with no pointer held since the one before (a lift, a new touch) has no
+        // centroid and moves nothing.
+        val centroid = event.calculateCentroid(useCurrent = false)
+        if (slop && centroid.isSpecified) {
           val pointers = event.changes.count { it.pressed }
-          val centroid =
-            event.calculateCentroid(useCurrent = false) - Offset(size.width / 2f, size.height / 2f)
-          val moved = state.transform(centroid, panChange, zoomChange)
+          val moved =
+            state.transform(
+              centroid - Offset(size.width / 2f, size.height / 2f),
+              panChange,
+              zoomChange,
+            )
           val zoomed = zoomChange != 1f
           val usable =
             pointers > 1 ||
