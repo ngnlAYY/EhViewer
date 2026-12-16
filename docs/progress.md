@@ -2063,3 +2063,23 @@ One entry per commit, newest last.
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (a screen restored after the process was
   killed).
+- Comment images: an image in a comment shows inside its text, as the
+  original's `CoilImageGetter` draws it, instead of its address as a link.
+  `ehviewer_domain::comment_display::display_size` gives its size in pixels:
+  the source size its name carries scaled to fit the target size (Coil's
+  `Scale.FIT` multiplier, rounded), or 200 × 300 when the name carries no sizes
+  or one that does not fit 32 bits (the original threw there); a side that
+  scales below zero is empty. `BodyRun::Image` of `ffi` carries that size and
+  the link around the image. `CommentCardView` places each image with
+  `InlineTextContent`, its bottom on the text's bottom as an `ImageSpan`, loads
+  it with `rememberPicture` and stretches it over the box; an image inside a
+  link opens the link, and an image without room takes none.
+  `an_image_shows_at_its_source_size_fitted_into_its_target_size`,
+  `an_image_takes_the_size_its_name_gives_and_the_link_around_it` and
+  `GalleryCommentsScreenTest.aTapOnALinkIsReported` (which now taps a linked
+  image instead of the image's address) cover it. Run twice in the main tree:
+  every gate and lane of the README "Checks" with the aarch64-linux-android
+  target except the coverage scripts, 3114 tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
+  coverage scripts and new tests (deferred until the rewrite is complete), a
+  device (a comment with an image on the site).

@@ -22,6 +22,12 @@ pub enum BodyRun {
     Image {
         /// The image's address.
         url: String,
+        /// The address a tap opens.
+        link: Option<String>,
+        /// The width it shows at, in pixels.
+        width: u32,
+        /// The height it shows at, in pixels.
+        height: u32,
     },
 }
 

@@ -270,7 +270,9 @@ or business rule lives here.
     rating, favorite slots, tag votes and menus, archives, torrents, the
     read-from answer, the uploader filter, newer versions, copy and share) is a
     method. `CommentsScreen::snapshot()` is a `CommentsSnapshot` (the comment
-    cards with styled runs and links, the composer, dialogs and notice) with
+    cards with styled runs and links, their images with the link around them
+    and the pixel size `comment_display::display_size` reads from the name,
+    the composer, dialogs and notice) with
     `take_scroll` for the one-shot scroll target; its inputs are the draft,
     send, the comment and author taps, `pick_action`, `confirm`, `more`, `pull`
     and `link_tapped`. `ProgressScreen::snapshot()` is a `ProgressSnapshot`

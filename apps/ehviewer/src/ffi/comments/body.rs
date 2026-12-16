@@ -1,5 +1,7 @@
 //! A comment's body HTML as styled text runs.
 
+use ehviewer_domain::comment_display::display_size;
+
 use super::BodyRun;
 
 /// The schemes a bare address in the text starts with.
@@ -73,7 +75,13 @@ fn apply(out: &mut Vec<BodyRun>, style: &mut Style, open: &mut Vec<(String, Styl
         "br" => push_text(out, "\n", style),
         "img" => {
             if let Some(url) = attribute(tag, "src") {
-                out.push(BodyRun::Image { url });
+                let size = display_size(&url);
+                out.push(BodyRun::Image {
+                    url,
+                    link: style.link.clone(),
+                    width: size.width,
+                    height: size.height,
+                });
             }
         }
         "b" | "strong" | "i" | "em" | "u" | "s" | "strike" | "del" | "a" | "span" => {

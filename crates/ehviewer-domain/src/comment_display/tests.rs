@@ -141,3 +141,15 @@ fn image_dimensions_beyond_32_bits_are_rejected() {
     }
     assert!(!DimensionOverflow.to_string().is_empty());
 }
+
+#[test]
+fn an_image_shows_at_its_source_size_fitted_into_its_target_size() {
+    let shown = |width, height| DisplaySize { width, height };
+    assert_eq!(display_size("a-b-1280-1810-c_200.jpg"), shown(200, 283));
+    assert_eq!(display_size("a-b-100-50-c_401.jpg"), shown(401, 201));
+    assert_eq!(display_size("a-b-0-10-c_200.jpg"), shown(0, 300));
+    assert_eq!(display_size("a-b-0-0-c_200.jpg"), shown(0, 0));
+    assert_eq!(display_size("a-b-1-2-c_-11.jpg"), shown(0, 0));
+    assert_eq!(display_size("https://e.org/other.jpg"), shown(200, 300));
+    assert_eq!(display_size("a-b-2147483648-1-c_200"), shown(200, 300));
+}

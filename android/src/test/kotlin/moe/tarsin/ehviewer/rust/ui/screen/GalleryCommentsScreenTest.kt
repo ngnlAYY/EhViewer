@@ -1,6 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.screen
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -14,9 +15,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.FakeImages
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.component.BACK_TAG
+import moe.tarsin.ehviewer.rust.ui.component.commentImageTag
+import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.show
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +51,14 @@ class GalleryCommentsScreenTest {
 
   private fun show(session: FakeCommentsSession) {
     composeRule.show {
-      GalleryCommentsScreen(session, "Gallery Comments", DialogLabels("OK", "Cancel"), { backs++ })
+      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(FakeImages())) {
+        GalleryCommentsScreen(
+          session,
+          "Gallery Comments",
+          DialogLabels("OK", "Cancel"),
+          { backs++ },
+        )
+      }
     }
   }
 
@@ -101,11 +113,12 @@ class GalleryCommentsScreenTest {
   fun aTapOnALinkIsReported() {
     val session = FakeCommentsSession(snapshot())
     show(session)
-    for (address in listOf("https://example.org/artist", "https://example.org/image.png")) {
-      composeRule.onNodeWithText(address, useUnmergedTree = true).performClick()
-    }
+    composeRule.onNodeWithText("https://example.org/artist", useUnmergedTree = true).performClick()
+    val image = commentImageTag("https://example.org/image.png")
+    composeRule.onNodeWithTag(COMMENTS_LIST_TAG).performScrollToNode(hasTestTag(image))
+    composeRule.onNodeWithTag(image, useUnmergedTree = true).performClick()
     assertEquals(
-      listOf("linkTapped:https://example.org/artist", "linkTapped:https://example.org/image.png"),
+      listOf("linkTapped:https://example.org/artist", "linkTapped:https://example.org/image-link"),
       session.calls,
     )
   }
@@ -247,7 +260,18 @@ class GalleryCommentsScreenTest {
           "Reader four",
           listOf(run("https://example.org/artist", link = "https://example.org/artist")),
         ),
-        card(5, "Reader five", listOf(BodyRun.Image("https://example.org/image.png"))),
+        card(
+          5,
+          "Reader five",
+          listOf(
+            BodyRun.Image(
+              "https://example.org/image.png",
+              "https://example.org/image-link",
+              200u,
+              300u,
+            )
+          ),
+        ),
         card(
           6,
           "Reader six",

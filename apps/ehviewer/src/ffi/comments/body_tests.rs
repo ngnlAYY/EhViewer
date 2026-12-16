@@ -106,7 +106,10 @@ fn links_and_images_keep_their_addresses() {
             linked("here", "https://e-hentai.org/g/1/a/?x=1&y=2"),
             text("!"),
             BodyRun::Image {
-                url: "https://i/x.png".to_owned()
+                url: "https://i/x.png".to_owned(),
+                link: None,
+                width: 200,
+                height: 300,
             },
             text("\n"),
         ]
@@ -136,5 +139,20 @@ fn unknown_tags_are_dropped_and_a_broken_tag_ends_the_body() {
     assert_eq!(
         runs("<span>unclosed <u>u"),
         [text("unclosed "), styled("u", false, false, true, false)]
+    );
+}
+
+#[test]
+fn an_image_takes_the_size_its_name_gives_and_the_link_around_it() {
+    assert_eq!(
+        runs(
+            "<a href=\"https://e-hentai.org/g/1/a/\"><img src=\"https://e.org/a-b-1280-1810-c_200.jpg\"></a>"
+        ),
+        [BodyRun::Image {
+            url: "https://e.org/a-b-1280-1810-c_200.jpg".to_owned(),
+            link: Some("https://e-hentai.org/g/1/a/".to_owned()),
+            width: 200,
+            height: 283,
+        }]
     );
 }

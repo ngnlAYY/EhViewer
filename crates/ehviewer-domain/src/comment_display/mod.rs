@@ -232,5 +232,46 @@ pub fn image_size(text: &str) -> Result<Option<ImageSize>, DimensionOverflow> {
     }))
 }
 
+/// The size, in pixels, a comment shows an image at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DisplaySize {
+    /// The width.
+    pub width: u32,
+    /// The height.
+    pub height: u32,
+}
+
+/// The size of an image whose name carries no sizes.
+const DEFAULT_DISPLAY: DisplaySize = DisplaySize {
+    width: 200,
+    height: 300,
+};
+
+/// The size a comment shows the image at `url`: its source size scaled to fit
+/// the target size its name carries, keeping its aspect, or 200 × 300 when
+/// [`image_size`] reads no sizes. A side that scales below zero or is
+/// undefined is empty.
+#[must_use]
+pub fn display_size(url: &str) -> DisplaySize {
+    let Ok(Some(size)) = image_size(url) else {
+        return DEFAULT_DISPLAY;
+    };
+    let scale = (f64::from(size.target_width) / f64::from(size.width))
+        .min(f64::from(size.target_height) / f64::from(size.height));
+    DisplaySize {
+        width: pixels(f64::from(size.width) * scale),
+        height: pixels(f64::from(size.height) * scale),
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the cast saturates: a negative or undefined side is empty, a huge one the largest"
+)]
+fn pixels(side: f64) -> u32 {
+    side.round() as u32
+}
+
 #[cfg(test)]
 mod tests;
