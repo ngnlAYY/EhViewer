@@ -327,6 +327,13 @@ impl GalleryDetailModel {
             .max(1)
     }
 
+    /// Whether the tags show the account's votes and underline the solid
+    /// ones, as the vote status setting says.
+    #[must_use]
+    pub fn shows_vote_status(&self) -> bool {
+        self.lists.display().vote_status
+    }
+
     pub(super) fn body(&self) -> Body {
         let Some(gallery) = self.summary() else {
             return match self.shown_error() {

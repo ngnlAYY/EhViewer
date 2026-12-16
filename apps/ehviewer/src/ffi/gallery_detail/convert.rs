@@ -1,6 +1,6 @@
 //! The detail screen's view data as the records of the surface.
 
-use ehviewer_domain::contracts::{GalleryTagPower, GalleryTagVote};
+use ehviewer_domain::contracts::{GalleryTag, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::screen::gallery_transfers::suitable_title;
 use ehviewer_i18n::{Arg, Catalog, Plural, Str};
@@ -17,7 +17,7 @@ use super::super::images::{PreviewKey, ThumbnailKey};
 use super::dialogs::{dialog, info_rows, notice, rating_text};
 use super::records::{
     CommentsPreview, DetailBody, DetailContent, DetailLabels, DetailPage, DetailSnapshot,
-    DetailState, DetailTag, DetailTagGroup, InfoCard, PreviewCell, PreviewState, TagVote,
+    DetailState, DetailTag, DetailTagGroup, InfoCard, PreviewCell, PreviewState,
 };
 use ehviewer_data::clock::Clock;
 
@@ -40,6 +40,7 @@ fn download_text(catalog: Catalog, state: Option<DownloadState>) -> String {
 }
 
 fn tags(model: &GalleryDetailModel, loaded: &Loaded) -> Vec<DetailTagGroup> {
+    let votes = model.shows_vote_status();
     loaded
         .tags
         .iter()
@@ -58,22 +59,35 @@ fn tags(model: &GalleryDetailModel, loaded: &Loaded) -> Vec<DetailTagGroup> {
                     .tags
                     .iter()
                     .zip(&translations)
-                    .map(|(tag, translation)| DetailTag {
-                        value: format!("{}:{}", group.namespace, tag.text),
-                        text: translation
-                            .as_ref()
-                            .map_or_else(|| tag.text.clone(), |(_, text)| text.clone()),
-                        weak: tag.power == GalleryTagPower::Weak,
-                        vote: match tag.vote {
-                            GalleryTagVote::None => TagVote::None,
-                            GalleryTagVote::Up => TagVote::Up,
-                            GalleryTagVote::Down => TagVote::Down,
-                        },
+                    .map(|(tag, translation)| {
+                        detail_tag(&group.namespace, tag, translation.as_ref(), votes)
                     })
                     .collect(),
             }
         })
         .collect()
+}
+
+/// The chip of `tag` of `namespace`, with its translation when there is
+/// one; while `votes` show, a solid tag is underlined and a voted one marked.
+pub(super) fn detail_tag(
+    namespace: &str,
+    tag: &GalleryTag,
+    translation: Option<&(String, String)>,
+    votes: bool,
+) -> DetailTag {
+    let vote = match tag.vote {
+        GalleryTagVote::None => None,
+        GalleryTagVote::Up => Some("+1"),
+        GalleryTagVote::Down => Some("-1"),
+    };
+    DetailTag {
+        value: format!("{namespace}:{}", tag.text),
+        text: translation.map_or_else(|| tag.text.clone(), |(_, text)| text.clone()),
+        weak: tag.power == GalleryTagPower::Weak,
+        solid: votes && tag.power == GalleryTagPower::Solid,
+        vote: vote.filter(|_| votes).map(str::to_owned),
+    }
 }
 
 fn page(

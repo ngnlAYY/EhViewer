@@ -288,6 +288,7 @@ fn the_display_follows_the_stored_settings() {
     store(&rig, "show_gallery_pages", Value::Boolean(false));
     store(&rig, "show_reading_progress", Value::Boolean(true));
     store(&rig, "show_jpn_title", Value::Boolean(true));
+    store(&rig, "show_vote_status", Value::Boolean(true));
     assert_eq!(
         lists.display(),
         ListDisplay {
@@ -298,6 +299,7 @@ fn the_display_follows_the_stored_settings() {
             show_pages: false,
             show_progress: true,
             japanese_title: true,
+            vote_status: true,
         }
     );
     store(&rig, "list_mode_2", Value::Boolean(true));

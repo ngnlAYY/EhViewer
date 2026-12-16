@@ -76,6 +76,9 @@ pub struct ListDisplay {
     pub show_progress: bool,
     /// Whether a row shows the Japanese title where there is one.
     pub japanese_title: bool,
+    /// Whether a gallery's tags show the account's votes and underline the
+    /// solid ones.
+    pub vote_status: bool,
 }
 
 impl Default for ListDisplay {
@@ -88,6 +91,7 @@ impl Default for ListDisplay {
             show_pages: true,
             show_progress: false,
             japanese_title: false,
+            vote_status: false,
         }
     }
 }

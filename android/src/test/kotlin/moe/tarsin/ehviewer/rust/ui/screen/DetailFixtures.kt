@@ -25,7 +25,6 @@ import uniffi.ehviewer.PreviewCell
 import uniffi.ehviewer.PreviewClip
 import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.PreviewState
-import uniffi.ehviewer.TagVote
 import uniffi.ehviewer.ThumbnailKey
 import uniffi.ehviewer.TorrentRow
 
@@ -79,8 +78,8 @@ internal fun loadedPage(
         DetailTagGroup(
           "language",
           listOf(
-            DetailTag("language:english", "english", weak = false, vote = TagVote.NONE),
-            DetailTag("language:rewrite", "rewrite", weak = true, vote = TagVote.NONE),
+            DetailTag("language:english", "english", weak = false, solid = false, vote = null),
+            DetailTag("language:rewrite", "rewrite", weak = true, solid = false, vote = null),
           ),
         )
       ),

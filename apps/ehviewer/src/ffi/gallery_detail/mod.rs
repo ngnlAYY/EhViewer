@@ -16,6 +16,8 @@ use super::access::Access;
 use super::images::PreviewKey;
 
 #[cfg(test)]
+mod convert_tests;
+#[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
 pub(super) mod tests;
@@ -23,8 +25,7 @@ pub(super) mod tests;
 pub use records::{
     ArchiveItem, CommentsPreview, DetailBody, DetailContent, DetailDialog, DetailLabels,
     DetailPage, DetailSnapshot, DetailState, DetailTag, DetailTagGroup, FundsItem, InfoAction,
-    InfoCard, InfoRow, PreviewCell, PreviewState, ReadOffer, TagAction, TagMenuRow, TagVote,
-    TorrentRow,
+    InfoCard, InfoRow, PreviewCell, PreviewState, ReadOffer, TagAction, TagMenuRow, TorrentRow,
 };
 
 /// The handle of the entry of a gallery's detail screen.

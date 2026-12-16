@@ -143,6 +143,15 @@ async fn the_previews_fill_the_thumbnail_columns_and_at_least_one() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_vote_status_shows_as_its_setting_says() {
+    let host = Host::new();
+    let model = loaded(&host).await;
+    assert!(!model.shows_vote_status());
+    host.lists.display.lock().unwrap().vote_status = true;
+    assert!(model.shows_vote_status());
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_chips_list_the_category_and_the_uploader() {
     let host = Host::new();
     let mut model = loaded(&host).await;

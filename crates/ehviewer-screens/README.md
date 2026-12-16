@@ -309,6 +309,8 @@ link, a keyword search and a saved list all name a list the same way.
     one, 20 places for sprite previews and 6 otherwise. The grid has as many
     columns as the thumbnail columns setting says (`preview_columns`, at
     least one).
+  - Tags: while the vote status setting is on (`shows_vote_status`), the
+    solid tags are underlined and the account's votes show on their tags.
   - `Saved::GalleryDetail` keeps the text of a shown error.
 - `gallery_comments`: `GalleryCommentsModel` serves the comments destination
   of a gallery whose page the cache holds. It follows

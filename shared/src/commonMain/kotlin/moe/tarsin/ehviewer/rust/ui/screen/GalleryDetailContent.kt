@@ -51,13 +51,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import moe.tarsin.ehviewer.rust.ui.component.CommentCardView
 import moe.tarsin.ehviewer.rust.ui.component.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.DetailRating
@@ -527,22 +528,31 @@ private fun Tags(page: DetailPage, session: GalleryDetailSession, modifier: Modi
   }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TagItem(tag: DetailTag, session: GalleryDetailSession) {
   var menu by remember { mutableStateOf(false) }
   Box {
+    val content = MaterialTheme.colorScheme.onTertiaryContainer
     TagChip(
       tag.text,
       MaterialTheme.colorScheme.tertiaryContainer,
-      MaterialTheme.colorScheme.onTertiaryContainer,
-      Modifier.alpha(if (tag.weak) 0.6f else 1f)
-        .combinedClickable(
+      if (tag.weak) content.copy(alpha = 0.5f) else content,
+      Modifier.combinedClickable(
           onClick = { session.tagTapped(tag.value) },
           onLongClick = { menu = true },
         )
         .testTag(detailTagTag(tag.value)),
+      underline = tag.solid,
     )
+    tag.vote?.let { vote ->
+      Text(
+        vote,
+        Modifier.align(Alignment.TopEnd).padding(horizontal = 2.dp),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.labelSmallEmphasized.copy(fontSize = 10.sp),
+      )
+    }
     if (menu) {
       TagMenu(tag.value, session, onDismiss = { menu = false })
     }
@@ -567,12 +577,19 @@ private fun TagMenu(tag: String, session: GalleryDetailSession, onDismiss: () ->
 }
 
 @Composable
-private fun TagChip(text: String, container: Color, content: Color, modifier: Modifier = Modifier) {
+private fun TagChip(
+  text: String,
+  container: Color,
+  content: Color,
+  modifier: Modifier = Modifier,
+  underline: Boolean = false,
+) {
   Text(
     text,
     modifier =
       modifier.clip(CircleShape).background(container).padding(horizontal = 12.dp, vertical = 4.dp),
     color = content,
+    textDecoration = if (underline) TextDecoration.Underline else null,
     style = MaterialTheme.typography.labelLarge,
   )
 }

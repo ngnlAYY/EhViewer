@@ -37,17 +37,6 @@ pub struct InfoCard {
     pub posted: String,
 }
 
-/// How the account voted a tag.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
-pub enum TagVote {
-    /// No vote.
-    None,
-    /// Voted up.
-    Up,
-    /// Voted down.
-    Down,
-}
-
 /// One tag chip.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct DetailTag {
@@ -57,8 +46,11 @@ pub struct DetailTag {
     pub text: String,
     /// Whether the site marks the tag as weak.
     pub weak: bool,
-    /// The account's vote.
-    pub vote: TagVote,
+    /// Whether the chip is underlined as a solid tag; only while the vote
+    /// status shows.
+    pub solid: bool,
+    /// The account's vote, `+1` or `-1`, while the vote status shows.
+    pub vote: Option<String>,
 }
 
 /// A namespace and its tags.

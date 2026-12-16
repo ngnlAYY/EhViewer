@@ -2302,3 +2302,18 @@ One entry per commit, newest last.
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
   coverage scripts and new tests (deferred until the rewrite is complete), a
   device (the overlay on the phone).
+- Tag vote status: with the vote status setting on, the detail's solid tags are
+  underlined and a voted tag shows the account's `+1` or `-1` at its top end in
+  the error color, and a weak tag fades its text and keeps its chip, as the
+  original's `GalleryTags` did. `ListDisplay` gains `vote_status` (read from
+  `show_vote_status`), `GalleryDetailModel::shows_vote_status` gives it, and
+  `DetailTag` carries `solid` and the vote's mark in place of the vote.
+  `the_vote_status_shows_as_its_setting_says`,
+  `the_vote_status_underlines_the_solid_tags_and_marks_the_votes`,
+  `the_display_follows_the_stored_settings` and `aVotedTagShowsItsVote` cover
+  it; the 17 detail baselines with the weak tag were re-recorded and looked at.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3128 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (the tags on the phone).

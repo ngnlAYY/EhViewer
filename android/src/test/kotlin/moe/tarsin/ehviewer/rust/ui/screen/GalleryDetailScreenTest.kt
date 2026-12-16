@@ -43,6 +43,8 @@ import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.DetailBody
 import uniffi.ehviewer.DetailState
+import uniffi.ehviewer.DetailTag
+import uniffi.ehviewer.DetailTagGroup
 import uniffi.ehviewer.PreviewState
 import uniffi.ehviewer.ReadOffer
 import uniffi.ehviewer.TagAction
@@ -279,6 +281,23 @@ class GalleryDetailScreenTest {
     composeRule.onNodeWithText("Newer versions").assertIsDisplayed()
     click(newerVersionTag(1))
     assertEquals(listOf("newerVersion:1"), session.calls)
+  }
+
+  @Test
+  fun aVotedTagShowsItsVote() {
+    val voted =
+      loadedPage()
+        .copy(
+          tags =
+            listOf(
+              DetailTagGroup(
+                "artist",
+                listOf(DetailTag("artist:alice", "alice", weak = false, solid = true, vote = "+1")),
+              )
+            )
+        )
+    show(session(detail(DetailBody.Content(content(DetailState.Loaded(voted))))))
+    composeRule.onNodeWithText("+1").assertIsDisplayed()
   }
 
   @Test
