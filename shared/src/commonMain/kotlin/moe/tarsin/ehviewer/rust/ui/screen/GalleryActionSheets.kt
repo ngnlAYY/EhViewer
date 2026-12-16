@@ -97,7 +97,7 @@ private fun GalleryAction.icon(): ImageVector =
 @Composable
 internal fun ActionSheetDialog(
   sheet: ActionSheet,
-  surface: GalleryListSurface,
+  surface: GalleryActionsSurface,
   labels: DialogLabels,
 ) {
   when (sheet) {
@@ -160,7 +160,7 @@ internal fun ConfirmRemoveDialog(
 
 /** The menu of the actions of a gallery: its title over a row for each action. */
 @Composable
-private fun ActionMenu(sheet: ActionSheet.Menu, surface: GalleryListSurface) {
+private fun ActionMenu(sheet: ActionSheet.Menu, surface: GalleryActionsSurface) {
   EhDialogFrame(onDismissRequest = surface::dismissSheet) {
     LazyColumn {
       stickyHeader {

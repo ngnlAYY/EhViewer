@@ -76,6 +76,8 @@ pub struct View {
     pub search_bar: SearchBar,
     /// Whether a swipe from the screen's edge opens the drawer.
     pub drawer_swipe: bool,
+    /// The text of the search field.
+    pub search_text: String,
     /// Whether rows animate when the list changes.
     pub animate_items: bool,
     /// The dialog.

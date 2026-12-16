@@ -16,8 +16,8 @@ import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 
 /**
- * The open drawer over the home list and over a placeholder: the header image under the status bar,
- * then the entries.
+ * The open drawer over the home list and over the image search: the header image under the status
+ * bar, then the entries.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,7 +45,7 @@ class DrawerScreenshotTest {
 
   @Test
   fun darkDrawer() {
-    drawer(DarkMode.DARK, Destination.History, DrawerDestination.HISTORY)
+    drawer(DarkMode.DARK, Destination.ImageSearch, DrawerDestination.HOME_PAGE)
     composeRule.capture("drawer", "dark")
   }
 }

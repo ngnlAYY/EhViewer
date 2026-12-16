@@ -1828,3 +1828,29 @@ One entry per commit, newest last.
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (the category sheet, the selection and the
   date jump under touch).
+- C13 history screen: `apps/ehviewer` `ffi` gains `HistoryScreen` (handle over
+  `ehviewer-screens::history`: `HistorySnapshot` with the body, the
+  `GalleryItem` rows of the gallery list with the reading progress in the page
+  count, the bar, the dialogs, the notice and the long-press `ActionsSnapshot`;
+  the inputs of the paging, the swipe, the clearing, the bar and the action
+  sheet). `HistoryModel` now takes over Back and the drawer's gestures while
+  its bar is expanded (`Model::handles_back`, `back`, `drawer_wanted`) and
+  gives the rows' display settings. `shared/` has `ui/screen/HistoryScreen`
+  (the shared search bar with the clear all button, the gallery list's cards in
+  a lazy column with swipe to delete and item animation, the clearing and
+  deletion questions, the empty history with the book icon, the action sheet;
+  its notices go to the root snackbar host through `LocalTip`) and
+  `GalleryActionsSurface`, the action sheet's inputs that `GalleryListSurface`
+  and `HistorySurface` share; `EhNavHost` dispatches History. The list's side
+  margin follows the window as the original's dimensions do (12, 20 and 76 dp).
+  The scenes of the original's `history/` baselines were rendered with the
+  original's fake data and compared by eye ([ui-parity](ui-parity.md)). Every
+  destination now has its screen, so the placeholder screen and its test are
+  gone; the host's bar tests and the dark drawer baseline use the image search,
+  the one screen whose bar the host draws, and the downloads and favorites
+  lists take the same side margin. Run twice in the main tree: every gate and
+  lane of the README "Checks" with the aarch64-linux-android target except the
+  coverage scripts, 3109 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (the swipe and the
+  paging under touch, the bar with the IME).

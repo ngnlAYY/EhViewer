@@ -19,6 +19,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
@@ -249,6 +250,8 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override fun favorites(entry: ULong): FavoritesSurface = error("no favorites in this test")
 
   override fun listSearch(entry: ULong): ListSearchSurface = error("no list search in this test")
+
+  override fun history(entry: ULong): HistorySurface = error("no history in this test")
 
   override fun imageSearch(entry: ULong): ImageSearchSurface = error("no image search in this test")
 

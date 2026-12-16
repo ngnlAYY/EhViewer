@@ -11,6 +11,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
@@ -124,6 +125,9 @@ interface ShellSession {
 
   /** The handle of the search of the gallery list at entry [entry] of the stack. */
   fun listSearch(entry: ULong): ListSearchSurface
+
+  /** The handle of the history at entry [entry] of the stack. */
+  fun history(entry: ULong): HistorySurface
 
   /** The handle of the image search at entry [entry] of the stack. */
   fun imageSearch(entry: ULong): ImageSearchSurface

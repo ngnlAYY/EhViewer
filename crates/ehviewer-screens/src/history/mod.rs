@@ -40,8 +40,8 @@ use ehviewer_thumbnail::request::Request;
 pub use view::{Body, Dialog, EmptyHint, Notice, Pages, Row, View};
 
 use crate::env::{
-    Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage, Lists,
-    Searches,
+    Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage,
+    ListDisplay, Lists, Searches,
 };
 use crate::gallery_actions::GalleryActions;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
@@ -163,11 +163,24 @@ impl HistoryModel {
             loading_more: self.appending,
             search_bar: self.bar_view(),
             drawer_swipe: !self.bar.expanded,
+            search_text: self.search_text.clone(),
             animate_items: self.histories.options().animate_items,
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
             actions: self.actions.view(),
         }
+    }
+
+    /// The stored display settings of the lists, which the rows follow.
+    #[must_use]
+    pub fn display(&self) -> ListDisplay {
+        self.lists.display()
+    }
+
+    /// Whether gallery `gallery_id` is in the download list.
+    #[must_use]
+    pub fn downloaded(&self, gallery_id: i64) -> bool {
+        self.actions.is_downloaded(gallery_id)
     }
 
     /// The gallery action sheet a long press opens.
@@ -301,6 +314,23 @@ impl HistoryModel {
 impl Model for HistoryModel {
     fn saved(&self) -> Saved {
         Saved::History(self.state.clone())
+    }
+
+    fn drawer_wanted(&self) -> bool {
+        !self.bar.expanded
+    }
+
+    fn handles_back(&self) -> bool {
+        self.bar.expanded
+    }
+
+    fn back(&mut self) -> bool {
+        if self.bar.expanded {
+            self.set_search_bar_expanded(false);
+            true
+        } else {
+            false
+        }
     }
 
     fn pump(&mut self) -> Vec<Command> {

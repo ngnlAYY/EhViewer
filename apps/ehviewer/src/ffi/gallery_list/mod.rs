@@ -14,7 +14,7 @@ use super::access::Access;
 use super::images::ThumbnailKey;
 use super::shell::Shell;
 
-pub(super) use convert::sheet as action_sheet;
+pub(super) use convert::{actions_snapshot, gallery_item, sheet as action_sheet};
 pub use records::{
     ActionRow, ActionSheet, ActionsSnapshot, ChoiceRow, GalleryAction, GalleryItem,
     GalleryListSnapshot, ListBody, ListDialog, ListFab, ListFooter, ListLayout, ToplistChoice,

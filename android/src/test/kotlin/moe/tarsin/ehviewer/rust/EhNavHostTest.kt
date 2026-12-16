@@ -10,7 +10,6 @@ import androidx.compose.ui.test.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,7 +37,6 @@ import moe.tarsin.ehviewer.rust.ui.dialogLabels
 import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
 import moe.tarsin.ehviewer.rust.ui.labels
 import moe.tarsin.ehviewer.rust.ui.login.USERNAME_TAG
-import moe.tarsin.ehviewer.rust.ui.placeholderTag
 import moe.tarsin.ehviewer.rust.ui.reader.READER_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
@@ -101,11 +99,11 @@ class EhNavHostTest {
   }
 
   @Test
-  fun theTopEntryShowsItsPlaceholderWithTheTitleRustGives() {
-    host(FakeSession(snapshot(listOf(Destination.HomePage, Destination.History))))
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("历史")
-    rule.onNodeWithTag(placeholderTag(1uL)).assertIsDisplayed()
-    rule.onNodeWithTag(placeholderTag(1uL)).onChild().assertTextEquals("历史")
+  fun aScreenWithoutItsOwnBarShowsTheTitleRustGivesInTheHostsBar() {
+    val session = FakeSession(snapshot(listOf(Destination.HomePage, Destination.ImageSearch)))
+    host(session)
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
+    assertEquals(listOf(1uL), session.imageSearches.keys.toList())
   }
 
   @Test
@@ -174,7 +172,6 @@ class EhNavHostTest {
     host(session)
     rule.onNodeWithTag(USERNAME_TAG).assertIsDisplayed()
     rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
-    rule.onNodeWithTag(placeholderTag(0uL)).assertDoesNotExist()
     session.snapshot.value =
       snapshot(listOf(Destination.SignIn, Destination.WebViewSignIn), gestures = false)
     rule.waitForIdle()
@@ -190,7 +187,6 @@ class EhNavHostTest {
     val session = FakeSession(snapshot(listOf(Destination.HomePage, Destination.MyTags)))
     host(session)
     rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
-    rule.onNodeWithTag(placeholderTag(1uL)).assertDoesNotExist()
     assertEquals(listOf(1uL), session.sitePages.keys.toList())
     assert(session.sitePages.getValue(1uL).areas.isNotEmpty())
     session.snapshot.value =
@@ -237,11 +233,12 @@ class EhNavHostTest {
   @Test
   @Config(qualifiers = COMPACT)
   fun theDrawerFollowsTheSnapshotAndReportsWhatTheUserDid() {
-    val session = FakeSession(snapshot(listOf(Destination.History), DrawerDestination.HISTORY))
+    val session =
+      FakeSession(snapshot(listOf(Destination.ImageSearch), DrawerDestination.HOME_PAGE))
     host(session)
     rule.onNodeWithTag(MENU_TAG).performClick()
     rule.waitForIdle()
-    rule.onNodeWithTag(drawerEntryTag(DrawerDestination.HISTORY)).assertIsDisplayed()
+    rule.onNodeWithTag(drawerEntryTag(DrawerDestination.HOME_PAGE)).assertIsDisplayed()
     assertEquals(listOf(true), session.settled)
 
     session.snapshot.value = snapshot(open = true)
@@ -255,23 +252,26 @@ class EhNavHostTest {
   @Test
   fun systemBackGoesToTheNavigatorAndThePoppedEntryLeaves() {
     val session =
-      FakeSession(snapshot(listOf(Destination.ImageSearch, Destination.History), gestures = false))
+      FakeSession(snapshot(listOf(Destination.HomePage, Destination.ImageSearch), gestures = false))
     host(session)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("历史")
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
     pressBack()
     rule.waitForIdle()
     assertEquals(1, session.backs)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    assertEquals(listOf(0uL), session.surfaces.keys.toList())
   }
 
   @Test
   fun theUpButtonOfAnInnerScreenSendsBack() {
     val session =
-      FakeSession(snapshot(listOf(Destination.ImageSearch, Destination.History), gestures = false))
+      FakeSession(snapshot(listOf(Destination.HomePage, Destination.ImageSearch), gestures = false))
     host(session)
     rule.onNodeWithTag(UP_TAG).performClick()
+    rule.waitForIdle()
     assertEquals(1, session.backs)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    assertEquals(listOf(0uL), session.surfaces.keys.toList())
   }
 
   @Test

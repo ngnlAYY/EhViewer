@@ -32,6 +32,7 @@ mod downloads;
 mod favorites;
 mod gallery_detail;
 mod gallery_list;
+mod history;
 mod images;
 mod inner;
 mod intent;
@@ -64,6 +65,7 @@ pub use downloads::*;
 pub use favorites::*;
 pub use gallery_detail::*;
 pub use gallery_list::*;
+pub use history::{HistoryBar, HistoryBody, HistoryDialog, HistoryScreen, HistorySnapshot};
 pub use images::{
     DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, PreviewClip, PreviewKey,
     ThumbnailKey,

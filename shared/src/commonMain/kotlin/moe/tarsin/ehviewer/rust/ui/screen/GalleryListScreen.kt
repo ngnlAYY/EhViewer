@@ -62,6 +62,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -119,7 +120,11 @@ const val LIST_FOOTER_TAG = "list-footer"
 /** How blurred the screen is behind the open toplist sheet. */
 internal val SheetBlur = 10.dp
 
-internal val MarginHorizontal = 12.dp
+private val CompactMargin = 12.dp
+private val MediumMargin = 20.dp
+private val WideMargin = 76.dp
+private const val MEDIUM_WIDTH = 600
+private const val WIDE_WIDTH = 720
 internal val MarginVertical = 4.dp
 internal val DetailInterval = 12.dp
 internal val GridInterval = 4.dp
@@ -188,6 +193,7 @@ fun GalleryListScreen(
       }
     }
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
+  val margin = listMarginHorizontal()
   val field = rememberTextFieldState()
   FollowSearchText(field, searching?.bar?.text.orEmpty(), search::textChanged)
   val offset = rememberSearchBarOffset()
@@ -239,9 +245,9 @@ fun GalleryListScreen(
           state,
           surface,
           PaddingValues(
-            start = MarginHorizontal + navigation.calculateStartPadding(direction),
+            start = margin + navigation.calculateStartPadding(direction),
             top = barPadding.calculateTopPadding() + MarginVertical,
-            end = MarginHorizontal + navigation.calculateEndPadding(direction),
+            end = margin + navigation.calculateEndPadding(direction),
             bottom = navigation.calculateBottomPadding() + MarginVertical,
           ),
           grid,
@@ -330,6 +336,29 @@ internal fun FollowSearchText(field: TextFieldState, text: String, onTyped: (Str
   }
 }
 
+/**
+ * The space at the sides of the galleries: it grows with the smallest width of the window, and
+ * grows more on a wide window in landscape.
+ */
+@Composable
+internal fun listMarginHorizontal(): Dp {
+  val size = LocalWindowInfo.current.containerSize
+  val density = LocalDensity.current
+  val (width, height) = with(density) { size.width.toDp().value to size.height.toDp().value }
+  return when {
+    minOf(width, height) >= WIDE_WIDTH && width > height -> WideMargin
+    minOf(width, height) >= MEDIUM_WIDTH -> MediumMargin
+    else -> CompactMargin
+  }
+}
+
+/** The height of a gallery of the list with details, for the thumbnail size setting [thumbSize]. */
+@Composable
+internal fun listItemHeight(thumbSize: UInt): Dp =
+  with(LocalDensity.current) {
+    (thumbSize.toInt().toDp() * ITEM_HEIGHT_FACTOR).coerceAtLeast(MinimumItemHeight)
+  }
+
 /** The body of the list under the search bar's frame. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -390,13 +419,9 @@ private fun Rows(
   staggered: LazyStaggeredGridState,
 ) {
   val layout = state.layout
-  val density = LocalDensity.current
   val loader = LocalThumbnailLoader.current
   val items = state.items
-  val itemHeight: Dp =
-    with(density) {
-      (layout.thumbSize.toInt().toDp() * ITEM_HEIGHT_FACTOR).coerceAtLeast(MinimumItemHeight)
-    }
+  val itemHeight = listItemHeight(layout.thumbSize)
   val footer = state.footer
   if (!layout.grid) {
     LaunchedEffect(state.scrollResets) { grid.scrollToItem(0) }

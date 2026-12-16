@@ -71,6 +71,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.FavoritesScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryCommentsScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
+import moe.tarsin.ehviewer.rust.ui.screen.HistoryScreen
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchScreen
 import moe.tarsin.ehviewer.rust.ui.screen.ProgressScreen
 import moe.tarsin.ehviewer.rust.ui.settings.FilterScreen
@@ -119,9 +120,8 @@ private const val MAX_BLUR = 10
 /**
  * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
  * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
- * progress. The destinations that list galleries show the gallery list screen, and the downloads
- * and favorites destinations their screens; the others show a [Placeholder] until their screens are
- * built.
+ * progress. Each destination shows its own screen; the host draws the top bar of the screens that
+ * draw none.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -315,6 +315,8 @@ private fun EntryScreen(
     Destination.AboutSettings -> SettingsScreen(entry, SettingsKind.ABOUT, session, labels)
     Destination.Filter -> FilterScreen(entry, session, labels)
     Destination.Licenses -> LicensesScreen(entry, session)
+    Destination.History ->
+      HistoryScreen(remember(entry.id, session) { session.history(entry.id) }, labels, onMenu)
     Destination.Favourites ->
       FavoritesScreen(
         remember(entry.id, session) { session.favorites(entry.id) },
@@ -339,23 +341,26 @@ private fun EntryScreen(
     is Destination.Reader,
     is Destination.ReaderArchive ->
       ReaderScreen(remember(entry.id, session) { session.reader(entry.id) }, labels)
-    else ->
-      if (entry.destination.showsGalleryList()) {
-        GalleryListScreen(
-          remember(entry.id, session) { session.galleryList(entry.id) },
-          remember(entry.id, session) { session.listSearch(entry.id) },
-          labels,
-          onMenu = onMenu,
-        )
-      } else {
-        Placeholder(entry.id, entry.title)
-      }
+    Destination.HomePage,
+    Destination.Subscription,
+    Destination.Whatshot,
+    Destination.Toplist,
+    is Destination.GalleryList ->
+      GalleryListScreen(
+        remember(entry.id, session) { session.galleryList(entry.id) },
+        remember(entry.id, session) { session.listSearch(entry.id) },
+        labels,
+        onMenu = onMenu,
+      )
   }
 }
 
 /** Whether the screen of this destination draws its own search bar in place of a top bar. */
 private fun Destination.showsSearchBar(): Boolean =
-  showsGalleryList() || this == Destination.Downloads || this == Destination.Favourites
+  showsGalleryList() ||
+    this == Destination.Downloads ||
+    this == Destination.Favourites ||
+    this == Destination.History
 
 /** Whether the screen of this destination is the gallery list. */
 private fun Destination.showsGalleryList(): Boolean =

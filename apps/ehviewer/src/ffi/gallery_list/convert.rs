@@ -1,5 +1,6 @@
 //! The gallery list's view data as the records of the surface.
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::gallery_rules::category_name;
 use ehviewer_domain::screen::gallery_transfers::suitable_title;
 use ehviewer_i18n::{Arg, Catalog, Str};
@@ -130,7 +131,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
     }
 }
 
-pub(super) fn notice(catalog: Catalog, notice: &gallery_actions::Notice) -> String {
+pub(in crate::ffi) fn notice(catalog: Catalog, notice: &gallery_actions::Notice) -> String {
     use gallery_actions::Notice;
     let key = match notice {
         Notice::Added => Str::AddedToDownloadList,
@@ -169,10 +170,39 @@ pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<ListDialog> {
     }
 }
 
+/// The gallery action sheet as the records of the surface.
+pub(in crate::ffi) fn actions_snapshot(
+    catalog: Catalog,
+    view: &gallery_actions::View,
+) -> ActionsSnapshot {
+    ActionsSnapshot {
+        sheet: view.sheet.as_ref().map(|asked| sheet(catalog, asked)),
+        notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
+    }
+}
+
 /// One row as the records of the surface show it.
 pub(in crate::ffi) fn item(downloaded: bool, row: &Row, display: ListDisplay) -> GalleryItem {
     let gallery = &row.gallery;
     let pages = (display.show_pages && gallery.page_count > 0).then_some(gallery.page_count);
+    gallery_item(
+        gallery,
+        display.japanese_title,
+        downloaded,
+        pages.map(|pages| format!("{pages}P")),
+        pages.map(|pages| pages.to_string()),
+    )
+}
+
+/// One gallery as a row of a list: `pages` is the page count the list with
+/// details shows and `badge_pages` the thumbnail grid's.
+pub(in crate::ffi) fn gallery_item(
+    gallery: &GalleryItemSummary,
+    japanese_title: bool,
+    downloaded: bool,
+    pages: Option<String>,
+    badge_pages: Option<String>,
+) -> GalleryItem {
     #[allow(
         clippy::cast_precision_loss,
         reason = "thumbnail sizes are a few hundred pixels"
@@ -185,7 +215,7 @@ pub(in crate::ffi) fn item(downloaded: bool, row: &Row, display: ListDisplay) ->
     GalleryItem {
         gid: gallery.gallery_id,
         title: suitable_title(
-            display.japanese_title,
+            japanese_title,
             &gallery.title,
             gallery.title_japanese.as_deref(),
         ),
@@ -197,8 +227,8 @@ pub(in crate::ffi) fn item(downloaded: bool, row: &Row, display: ListDisplay) ->
         favorite_text: gallery.favorite_name.clone(),
         downloaded,
         language: gallery.language.clone(),
-        pages: pages.map(|pages| format!("{pages}P")),
-        badge_pages: pages.map(|pages| pages.to_string()),
+        pages,
+        badge_pages,
         posted: gallery.posted.clone(),
         thumbnail: ThumbnailKey {
             key: gallery.thumbnail_key.clone(),
@@ -306,17 +336,6 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> GalleryLis
                 })
                 .collect(),
         }),
-        actions: ActionsSnapshot {
-            sheet: view
-                .actions
-                .sheet
-                .as_ref()
-                .map(|asked| sheet(catalog, asked)),
-            notice: view
-                .actions
-                .notice
-                .as_ref()
-                .map(|shown| notice(catalog, shown)),
-        },
+        actions: actions_snapshot(catalog, &view.actions),
     }
 }

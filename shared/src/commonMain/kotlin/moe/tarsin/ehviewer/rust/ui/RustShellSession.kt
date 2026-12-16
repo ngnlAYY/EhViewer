@@ -24,6 +24,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
@@ -45,6 +46,8 @@ import uniffi.ehviewer.FilterPageInterface
 import uniffi.ehviewer.GalleryAction
 import uniffi.ehviewer.GalleryList
 import uniffi.ehviewer.GalleryListSnapshot
+import uniffi.ehviewer.HistoryScreen
+import uniffi.ehviewer.HistorySnapshot
 import uniffi.ehviewer.ImageFailure
 import uniffi.ehviewer.ImageListener
 import uniffi.ehviewer.ImageLoader
@@ -382,6 +385,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun listSearch(entry: ULong): ListSearchSurface =
     RustListSearchSurface(ListSearch.open(shell, entry), entry, entries)
 
+  override fun history(entry: ULong): HistorySurface =
+    RustHistorySurface(HistoryScreen.open(shell, entry), entry, entries)
+
   override fun imageSearch(entry: ULong): ImageSearchSurface =
     RustImageSearchSurface(ImageSearchScreen.open(shell, entry), entry, entries)
 
@@ -559,6 +565,62 @@ private class RustFavoritesSurface(
   override fun dismissAccountNotice() = handle.dismissAccountNotice()
 
   override fun dismissNotice() = handle.dismissNotice()
+}
+
+/** The history entry: Rust's handle, read again on each notice of the entry. */
+private class RustHistorySurface(
+  private val handle: HistoryScreen,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+) : HistorySurface {
+  override val snapshot: Flow<HistorySnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun itemShown(index: Int) = handle.itemShown(index.toUInt())
+
+  override fun retry() = handle.retry()
+
+  override fun openItem(gid: Long) = handle.openItem(gid)
+
+  override fun longPress(gid: Long) = handle.longPress(gid)
+
+  override fun dismissItem(gid: Long) = handle.dismissItem(gid)
+
+  override fun clearTapped() = handle.clearTapped()
+
+  override fun answerClear(confirmed: Boolean) = handle.answerClear(confirmed)
+
+  override fun setExpanded(expanded: Boolean) = handle.setExpanded(expanded)
+
+  override fun textChanged(text: String) = handle.textChanged(text)
+
+  override fun submit(text: String) = handle.submit(text)
+
+  override fun tapSuggestion(row: Int) = handle.tapSuggestion(row.toUInt())
+
+  override fun deleteSuggestion(row: Int) = handle.deleteSuggestion(row.toUInt())
+
+  override fun answerSearchDelete(confirmed: Boolean) = handle.answerSearchDelete(confirmed)
+
+  override fun openImageSearch() = handle.openImageSearch()
+
+  override fun dismissNotice() = handle.dismissNotice()
+
+  override fun dismissSheetNotice() = handle.dismissSheetNotice()
+
+  override fun pickAction(action: GalleryAction) = handle.pickAction(action)
+
+  override fun pickDownloadLabel(row: Int, remember: Boolean) =
+    handle.pickDownloadLabel(row.toUInt(), remember)
+
+  override fun pickFavoriteSlot(row: Int, note: String) =
+    handle.pickFavoriteSlot(row.toUInt(), note)
+
+  override fun confirmRemove(files: Boolean) = handle.confirmRemove(files)
+
+  override fun pickMoveLabel(row: Int) = handle.pickMoveLabel(row.toUInt())
+
+  override fun dismissSheet() = handle.dismissSheet()
 }
 
 /** The search of one gallery list entry: Rust's handle, read again on each notice of the entry. */

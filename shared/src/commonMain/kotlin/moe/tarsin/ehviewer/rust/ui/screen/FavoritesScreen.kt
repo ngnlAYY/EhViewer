@@ -178,6 +178,7 @@ fun FavoritesScreen(
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
   val field = rememberTextFieldState()
   FollowSearchText(field, state.searchText, surface::setSearchText)
+  val margin = listMarginHorizontal()
   val offset = rememberSearchBarOffset()
   LaunchedEffect(state.body, state.refreshing, state.searchBarResets) {
     if (state.body == ListBody.Spinner || state.refreshing || state.searchBarResets > 0u) {
@@ -221,9 +222,9 @@ fun FavoritesScreen(
           state,
           surface,
           PaddingValues(
-            start = MarginHorizontal + navigation.calculateStartPadding(direction),
+            start = margin + navigation.calculateStartPadding(direction),
             top = barPadding.calculateTopPadding() + MarginVertical,
-            end = MarginHorizontal + navigation.calculateEndPadding(direction),
+            end = margin + navigation.calculateEndPadding(direction),
             bottom = navigation.calculateBottomPadding() + MarginVertical,
           ),
           grid,

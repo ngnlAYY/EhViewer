@@ -358,6 +358,26 @@ or business rule lives here.
     `sign_in_confirmed`, `reset_limits`, `dismiss_account_dialog` and
     `dismiss_account_notice`. While the bar is expanded Back collapses it and
     the drawer's gestures are off.
+  - `HistoryScreen::open(shell, entry)` is the history destination.
+    `snapshot()` is a `HistorySnapshot`: the title and the search field's hint,
+    the `HistoryBody` (`Rows`, `Spinner`, `Failed` or `Empty` with the text of
+    nothing viewed or of no match), the `GalleryItem` records of the visited
+    galleries (the page count reads `5/24P` where the settings show the reading
+    progress), whether another page loads, the `ListLayout` of the rows, whether
+    rows animate, the `HistoryBar` (expanded, the text, the `SuggestionRow`
+    records, whether the image search is offered), the `HistoryDialog` (the
+    clearing question or the recorded search's deletion), the notice of a failed
+    read or deletion and the `ActionsSnapshot` of the long press. Inputs:
+    `item_shown(index)` (the last row on screen; the next page loads near the
+    end), `retry()`, `open_item(gid)`, `long_press(gid)`, `dismiss_item(gid)`
+    (a swipe deletes the gallery from the history), `clear_tapped()`,
+    `answer_clear(confirmed)`, the bar's `set_expanded`, `text_changed`,
+    `submit`, `tap_suggestion`, `delete_suggestion`, `answer_search_delete` and
+    `open_image_search`, `dismiss_notice` and the action sheet's answers
+    (`pick_action`, `pick_download_label`, `pick_favorite_slot`,
+    `confirm_remove`, `pick_move_label`, `dismiss_sheet`,
+    `dismiss_sheet_notice`). While the bar is expanded Back collapses it and
+    the drawer's gestures are off.
   - `ImageSearchScreen::open(shell, entry)` is the image search destination.
     `snapshot()` is an `ImageSearchSnapshot` (the heading, the picked image's
     address, the select button's text, whether the search runs and the

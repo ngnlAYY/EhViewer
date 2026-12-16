@@ -17,6 +17,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.FakeProgressSession
 import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
@@ -173,6 +174,8 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
     searches.getOrPut(entry) { FakeSearchSurface() }
 
   val imageSearches = mutableMapOf<ULong, FakeImageSearchSurface>()
+
+  override fun history(entry: ULong): HistorySurface = error("no history in this test")
 
   override fun imageSearch(entry: ULong): ImageSearchSurface =
     imageSearches.getOrPut(entry) { FakeImageSearchSurface() }

@@ -382,6 +382,30 @@ long press and a tap, the category pick, the search, Back and the date jump are
 decided by Rust (`ehviewer_screens::favorites`); the interactions are not yet
 covered by Robolectric tests.
 
+## History
+
+The history screen is rendered with the fake data of the original's
+`HistoryScreenScreenshotTest` (three galleries, thumbnails drawn as gradients
+instead of gray boxes) and compared by eye with the original's `history/*.png`
+on the same window and density:
+
+| Scene | Original baseline | Result |
+| --- | --- | --- |
+| The visited galleries, newest first | `compact_history` | Same bar, card positions and heights, spacing, typography, ratings, chips and texts |
+| The same on a tablet | `expanded_history` | Same layout; the 20 dp side margin of a window 600 dp wide is the original's `gallery_list_margin_h` |
+| Nothing viewed yet, and after clearing | `compact_empty`, `compact_cleared` | Same book icon with the clock at 120 dp in the primary color, the text in `headlineMedium` at the margin |
+| No match for the keyword | `compact_search_no_match` | Same screen with the list's no-hit text |
+| The clearing question | `compact_clear_confirmation` | Same alert dialog, text and buttons |
+| A match for the keyword | `compact_search_match` | Same bar with the keyword as its title and one card |
+| A swipe deleted the first gallery | `compact_swipe_deleted` | Same list without the card |
+
+The remaining visible differences are the thumbnails (gradients here) and the
+dimmed uploader of a disowned gallery, which the original's fake data does not
+set. The side margin of the gallery list and of the history is the original's
+dimension: 12 dp, 20 dp from a smallest width of 600 dp and 76 dp from 720 dp in
+landscape. The interactions (tap, long press, swipe, the search, the paging) are
+Rust's model tests of `ehviewer-screens::history`.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:

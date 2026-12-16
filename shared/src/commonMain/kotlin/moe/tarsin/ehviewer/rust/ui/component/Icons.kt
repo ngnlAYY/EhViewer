@@ -99,6 +99,23 @@ object EhIcons {
     )
   }
 
+  /** The empty history's book with a clock, drawn in a 24 by 24 box. */
+  val HistoryBook: ImageVector by lazy {
+    icon(
+      "HistoryBook",
+      "M5.5,2H22V0H5C3.3,0 2,1.3 2,3V21C2,22.7 3.3,24 5,24H22V4H5.5C4.1,4 4.1,2 5.5,2Z" +
+        "M20,6V22H6V6H20" +
+        "M12.5,11.8V14.4L14.9,15.8L15.3,15.2L13.3,14V11.9" +
+        "M13.3,9.3C11.5,9.3 10,10.3 9.2,11.7L8,10.5V13.8H11.3L9.9,12.4C10.5,11.1 11.8,10.3 13.3,10.3" +
+        "C15.4,10.3 17.1,12 17.1,14.1S15.4,17.9 13.3,17.9C11.7,17.9 10.3,16.9 9.8,15.4H8.7" +
+        "C9.3,17.4 11.1,18.9 13.3,18.9C15.9,18.9 18.1,16.8 18.1,14.1C18,11.4 15.9,9.3 13.3,9.3Z",
+    )
+  }
+
+  val ClearAll: ImageVector by lazy {
+    icon("ClearAll", "M5,13h14v-2H5v2zM3,17h14v-2H3v2zM7,7v2h14V7H7z")
+  }
+
   val SentimentDissatisfied: ImageVector by lazy {
     icon(
       "SentimentDissatisfied",

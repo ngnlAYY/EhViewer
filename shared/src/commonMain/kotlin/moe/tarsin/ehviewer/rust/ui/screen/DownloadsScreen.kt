@@ -156,6 +156,7 @@ fun DownloadsScreen(
       }
     }
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
+  val margin = listMarginHorizontal()
   val field = rememberTextFieldState()
   FollowSearchText(field, state.search.text, surface::searchText)
   val offset = rememberSearchBarOffset()
@@ -182,9 +183,9 @@ fun DownloadsScreen(
           state,
           surface,
           PaddingValues(
-            start = MarginHorizontal + navigation.calculateStartPadding(direction),
+            start = margin + navigation.calculateStartPadding(direction),
             top = barPadding.calculateTopPadding() + MarginVertical,
-            end = MarginHorizontal + navigation.calculateEndPadding(direction),
+            end = margin + navigation.calculateEndPadding(direction),
             bottom = navigation.calculateBottomPadding() + MarginVertical,
           ),
         )
