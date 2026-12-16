@@ -553,7 +553,13 @@ private class RustFavoritesSurface(
 
   override fun setSearchText(text: String) = handle.setSearchText(text)
 
-  override fun search(text: String) = handle.search(text)
+  override fun submit(text: String) = handle.submit(text)
+
+  override fun tapSuggestion(row: Int) = handle.tapSuggestion(row.toUInt())
+
+  override fun deleteSuggestion(row: Int) = handle.deleteSuggestion(row.toUInt())
+
+  override fun answerSearchDelete(confirmed: Boolean) = handle.answerSearchDelete(confirmed)
 
   override fun setSearchExpanded(expanded: Boolean) = handle.setSearchExpanded(expanded)
 
@@ -756,6 +762,10 @@ private class RustDownloadsSurface(
   override fun submitSearch(text: String) = handle.submitSearch(text)
 
   override fun tapSuggestion(row: Int) = handle.tapSuggestion(row.toUInt())
+
+  override fun deleteSuggestion(row: Int) = handle.deleteSuggestion(row.toUInt())
+
+  override fun answerSearchDelete(confirmed: Boolean) = handle.answerSearchDelete(confirmed)
 
   override fun openImageSearch() = handle.openImageSearch()
 

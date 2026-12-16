@@ -81,7 +81,6 @@ import moe.tarsin.ehviewer.rust.ui.component.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.LoadFailure
 import moe.tarsin.ehviewer.rust.ui.component.LoadingIndicator
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
-import moe.tarsin.ehviewer.rust.ui.component.SearchSuggestion
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
@@ -91,7 +90,6 @@ import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListFooter
-import uniffi.ehviewer.SuggestionSource
 
 /** The test tag of the list's scrolling layout. */
 const val LIST_TAG = "gallery-list"
@@ -212,15 +210,7 @@ fun GalleryListScreen(
         onExpandedChange = search::setExpanded,
         onSearch = search::submit,
         onMenu = onMenu,
-        suggestions =
-          searching?.bar?.suggestions.orEmpty().map {
-            SearchSuggestion(
-              keyword = it.keyword,
-              hint = it.hint,
-              opensGallery = it.source == SuggestionSource.OPEN_GALLERY,
-              deletable = it.source == SuggestionSource.HISTORY,
-            )
-          },
+        suggestions = searching?.bar?.suggestions.orEmpty().shown(),
         onSuggestion = search::tapSuggestion,
         onDeleteSuggestion = search::deleteSuggestion,
         onImageSearch = search::openImageSearch,

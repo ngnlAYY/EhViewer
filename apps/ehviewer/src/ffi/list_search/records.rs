@@ -9,6 +9,8 @@ pub enum SuggestionSource {
     History,
     /// A tag of the dictionary.
     Tag,
+    /// A download label that `label:` asks for.
+    Label,
 }
 
 /// One suggestion row of the expanded search bar.
@@ -36,6 +38,20 @@ pub struct SearchBarSnapshot {
     pub image_search_offered: bool,
     /// The quick search button's description.
     pub quick_search_text: String,
+}
+
+/// The search bar of the history, the favorites or the downloads.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct BarSnapshot {
+    /// Whether the bar is expanded.
+    pub expanded: bool,
+    /// The field's text.
+    pub text: String,
+    /// The suggestions of the text, in order.
+    pub suggestions: Vec<SuggestionRow>,
+    /// Whether the image search button replaces the clear button, because the
+    /// field is empty.
+    pub image_search_offered: bool,
 }
 
 /// A category chip of the search filter.

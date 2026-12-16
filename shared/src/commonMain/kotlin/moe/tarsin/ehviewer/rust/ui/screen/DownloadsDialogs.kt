@@ -158,6 +158,16 @@ internal fun DownloadsDialogs(
       ) {
         Text(dialog.message)
       }
+    is DownloadsDialog.DeleteSearch ->
+      EhAlertDialog(
+        onDismissRequest = { surface.answerSearchDelete(false) },
+        onConfirm = { surface.answerSearchDelete(true) },
+        confirmText = dialog.confirm,
+        dismissText = labels.dismiss,
+        confirmModifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
+      ) {
+        Text(dialog.message)
+      }
   }
 }
 

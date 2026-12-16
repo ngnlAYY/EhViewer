@@ -66,6 +66,12 @@ interface DownloadsSurface {
   /** The suggestion at [row] was tapped. */
   fun tapSuggestion(row: Int)
 
+  /** The delete button of the recorded search at [row] was tapped. */
+  fun deleteSuggestion(row: Int)
+
+  /** The answer to the question whether to delete a recorded search. */
+  fun answerSearchDelete(confirmed: Boolean)
+
   /** The image search button. */
   fun openImageSearch()
 

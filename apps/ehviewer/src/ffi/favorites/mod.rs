@@ -140,9 +140,26 @@ impl FavoritesScreen {
         self.write(|model| model.set_search_text(text));
     }
 
-    /// A search was applied with `text`.
-    pub fn search(&self, text: &str) {
-        self.write(|model| model.search_applied(text));
+    /// The keyboard's search action with the field's text.
+    pub fn submit(&self, text: &str) {
+        self.write(|model| model.search_submitted(text));
+    }
+
+    /// The suggestion at `row` was tapped.
+    pub fn tap_suggestion(&self, row: u32) {
+        let row = widen(row);
+        self.write(|model| model.suggestion_tapped(row));
+    }
+
+    /// The delete button of the recorded search at `row` was tapped.
+    pub fn delete_suggestion(&self, row: u32) {
+        let row = widen(row);
+        self.write(|model| model.suggestion_delete_tapped(row));
+    }
+
+    /// The answer to the question whether to delete a recorded search.
+    pub fn answer_search_delete(&self, confirmed: bool) {
+        self.write(|model| model.answer_search_delete(confirmed));
     }
 
     /// The search bar opened or closed.

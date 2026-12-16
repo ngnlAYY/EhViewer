@@ -13,7 +13,7 @@ use super::access::Access;
 use super::gallery_list::GalleryAction;
 use super::shell::Shell;
 
-pub use records::{HistoryBar, HistoryBody, HistoryDialog, HistorySnapshot};
+pub use records::{HistoryBody, HistoryDialog, HistorySnapshot};
 
 /// The handle of the history entry of the back stack.
 #[derive(uniffi::Object)]

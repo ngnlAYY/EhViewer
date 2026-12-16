@@ -338,9 +338,11 @@ or business rule lives here.
     anything is selected) with their hidden and expanded state, the category
     sheet (the `FavoritesSheetRow` records of the local favorites, and when
     signed in every cloud favorite and the ten cloud categories, each with its
-    name, count and whether the list shows it), the `FavoritesDialog` (the date
-    with the days of `seek_days`,
-    the delete question with its count, the places to move to), the notice of a
+    name, count and whether the list shows it), the `BarSnapshot` of the search
+    bar (expanded, the text, the `SuggestionRow` records, whether the image
+    search is offered), the `FavoritesDialog` (the date with the days of
+    `seek_days`, the delete question with its count, the places to move to,
+    the recorded search's deletion), the notice of a
     failed batch, the `ActionsSnapshot` of the selection's download (its label
     question and notice) and the `AccountSnapshot` of the account button. Inputs:
     `item_shown(index)`, `retry()`, `pull()`, `tap(gid)` (selects or deselects
@@ -348,7 +350,8 @@ or business rule lives here.
     `long_press(gid)` (selects), `pick_category(category)` (the site's number: -2
     local, -1 every cloud favorite, 0 to 9), `fab(FavoritesFab)`,
     `set_fabs_hidden`, `set_fabs_expanded` (closing the menu clears the
-    selection), `set_search_text`, `search(text)`, `set_search_expanded`,
+    selection), the bar's `set_search_text`, `set_search_expanded`, `submit`,
+    `tap_suggestion`, `delete_suggestion`, `answer_search_delete` and
     `open_image_search`, `pick_date(date)`, `confirm_delete()`, `move_to(row)`,
     `cancel_dialog()`, `dismiss_notice()`, the label question's
     `pick_download_label(row, remember)`, `dismiss_sheet()` and
@@ -359,7 +362,7 @@ or business rule lives here.
     (the same entry as its `GalleryList`). `snapshot()` is a
     `ListSearchSnapshot`: the `SearchBarSnapshot` (whether the bar is expanded,
     the text, the `SuggestionRow` records with their `SuggestionSource` (an
-    opened gallery link, a recorded search or a tag) and hint, whether the image
+    opened gallery link, a recorded search, a tag or a download label) and hint, whether the image
     search is offered), the `FilterSnapshot` (the ten `CategoryChoice` chips with
     the selected first, the language and rating `MenuChoice` menus, the page
     range chip's text and the `AdvancedChoice` switches), the `QuickSnapshot` of
@@ -387,8 +390,7 @@ or business rule lives here.
     nothing viewed or of no match), the `GalleryItem` records of the visited
     galleries (the page count reads `5/24P` where the settings show the reading
     progress), whether another page loads, the `ListLayout` of the rows, whether
-    rows animate, the `HistoryBar` (expanded, the text, the `SuggestionRow`
-    records, whether the image search is offered), the `HistoryDialog` (the
+    rows animate, the `BarSnapshot` of the search bar, the `HistoryDialog` (the
     clearing question or the recorded search's deletion), the notice of a failed
     read or deletion and the `ActionsSnapshot` of the long press. Inputs:
     `item_shown(index)` (the last row on screen; the next page loads near the
@@ -413,13 +415,13 @@ or business rule lives here.
     with its text, `Cards`), the `DownloadsCard` records, whether anything is
     selected, the `DownloadsFab` (hidden, expanded, the `DownloadsFabAction`
     list: shuffle, sort and filter, or the selection's select all, start, stop,
-    delete and move), the `DownloadsMenu` texts, the `DownloadsSearch` (expanded,
-    text and the `label:` suggestions), the `DownloadsSheet` of the groups (a
+    delete and move), the `DownloadsMenu` texts, the `BarSnapshot` of the
+    search bar (its suggestions start with the labels `label:` asks for), the `DownloadsSheet` of the groups (a
     `DownloadsGroupRow` for every download, for the downloads without a group
     and for each label or artist, each with its count) and the
     `DownloadsDialog` (sort, state, grouping, removal, move, label name with
     the rejection's text, label deletion, default label, reading progress
-    reset) and the notice. A `DownloadsCard` carries the display-ready texts of
+    reset, recorded search deletion) and the notice. A `DownloadsCard` carries the display-ready texts of
     the download (title, uploader, the state or `12P` / `5/12P` text, the
     `DownloadsProgress` of a running download with its counts, speed and
     fraction, the grid badge's page text), the category badge, rating, favorite
@@ -430,7 +432,8 @@ or business rule lives here.
     `set_fab_expanded`, `set_fab_hidden`, `toggle_grid`, the menu's `start_all`,
     `stop_all`, `start_all_reversed`, `reset_progress` and `confirm_reset`; the
     search's `set_search_expanded`, `search_text`, `submit_search`,
-    `tap_suggestion` and `open_image_search`; the sheet's `show_all`,
+    `tap_suggestion`, `delete_suggestion`, `answer_search_delete` and
+    `open_image_search`; the sheet's `show_all`,
     `show_ungrouped`, `show_group(name)`, `choose_grouping`,
     `choose_default_label`, `new_label`, `rename_label`, `delete_label` and
     `move_label(from, to)`; the dialogs' `sort_picked`, `state_picked`,

@@ -15,7 +15,7 @@ use super::shell::Shell;
 
 pub use image_search::ImageSearchScreen;
 pub use records::{
-    AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, CategoryChoice,
+    AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, BarSnapshot, CategoryChoice,
     ImageSearchSnapshot, LimitsBody, LimitsSummary, ListSearchSnapshot, MenuChoice, QuickChoice,
     QuickSnapshot, ResetButton, SearchBarSnapshot, SearchDialog, SearchFilterSnapshot,
     SuggestionRow, SuggestionSource,

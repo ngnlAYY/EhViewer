@@ -4,9 +4,8 @@ use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::history::{Body, Dialog, EmptyHint, HistoryModel, Notice, Row};
 
 use super::super::gallery_list::{GalleryItem, ListLayout, actions_snapshot, gallery_item};
-use super::super::list_search::{SuggestionRow, SuggestionSource};
-use super::records::{HistoryBar, HistoryBody, HistoryDialog, HistorySnapshot};
-use ehviewer_screens::search_bar::{Suggestion, SuggestionKind};
+use super::super::list_search::convert::bar_snapshot;
+use super::records::{HistoryBody, HistoryDialog, HistorySnapshot};
 
 fn text(catalog: Catalog, key: Str) -> String {
     catalog.text(key).to_owned()
@@ -14,17 +13,6 @@ fn text(catalog: Catalog, key: Str) -> String {
 
 fn format(catalog: Catalog, key: Str, argument: Arg<'_>) -> String {
     catalog.format(key, &[argument]).unwrap_or_default()
-}
-
-fn suggestion(row: &Suggestion) -> SuggestionRow {
-    SuggestionRow {
-        source: match row.kind {
-            SuggestionKind::History => SuggestionSource::History,
-            _ => SuggestionSource::Tag,
-        },
-        keyword: row.keyword.clone(),
-        hint: row.hint.clone(),
-    }
 }
 
 fn item(model: &HistoryModel, row: &Row, japanese_title: bool) -> GalleryItem {
@@ -92,12 +80,7 @@ pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog) -> HistorySnapsho
             thumb_size: u32::try_from(display.thumb_size).unwrap_or_default(),
         },
         animate_items: view.animate_items,
-        bar: HistoryBar {
-            expanded: view.search_bar.expanded,
-            text: view.search_text,
-            suggestions: view.search_bar.suggestions.iter().map(suggestion).collect(),
-            image_search_offered: view.search_bar.image_search_offered,
-        },
+        bar: bar_snapshot(catalog, view.search_bar, view.search_text),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         notice: view.notice.as_ref().map(|shown| match shown {
             Notice::Failed(failure) => failure.text(catalog),

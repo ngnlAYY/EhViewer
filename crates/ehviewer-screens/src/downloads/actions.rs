@@ -363,37 +363,4 @@ impl DownloadsModel {
         self.reload();
         self.changes.bump();
     }
-
-    /// The search bar expanded or collapsed.
-    pub fn set_search_expanded(&mut self, expanded: bool) {
-        self.search_expanded = expanded;
-        self.fab.hidden = expanded;
-        if expanded {
-            self.selected.clear();
-        }
-        self.changes.bump();
-    }
-
-    /// The text of the search field changed.
-    pub fn search_text(&mut self, text: &str) {
-        text.clone_into(&mut self.search_text);
-        self.changes.bump();
-    }
-
-    /// The text was submitted: it filters the list.
-    pub fn submit_search(&mut self, text: &str) {
-        text.clone_into(&mut self.search_text);
-        text.clone_into(&mut self.filter.keyword);
-        self.search_expanded = false;
-        self.fab.hidden = false;
-        self.reload();
-        self.changes.bump();
-    }
-
-    /// A suggested label was tapped: the field names it and the list shows it.
-    pub fn suggestion_tapped(&mut self, label: &str) {
-        self.search_text = format!("{}{label}", super::LABEL_PREFIX);
-        self.search_expanded = false;
-        self.show_group(Some(label));
-    }
 }

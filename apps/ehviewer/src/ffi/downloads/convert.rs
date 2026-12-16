@@ -4,18 +4,19 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_download::sort_mode::{SortField, SortMode, SortOrder};
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::downloads::{
-    Body, Button, Card, Dialog, DownloadsModel, Fab, FabAction, Group, LABEL_PREFIX, Layout,
-    Notice, Rejection, Sheet, Status, Title, View,
+    Body, Button, Card, Dialog, DownloadsModel, Fab, FabAction, Group, Layout, Notice, Rejection,
+    Sheet, Status, Title, View,
 };
 use ehviewer_screens::env::FilterMode;
 
 use super::super::appearance::CategoryColor;
 use super::super::gallery_list::ListLayout;
 use super::super::images::ThumbnailKey;
+use super::super::list_search::convert::bar_snapshot;
 use super::records::{
     DownloadsBody, DownloadsButton, DownloadsCard, DownloadsDialog, DownloadsFab,
     DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsProgress,
-    DownloadsSearch, DownloadsSheet, DownloadsSnapshot,
+    DownloadsSheet, DownloadsSnapshot,
 };
 
 /// The stored favorite slot of a gallery that is not a favorite.
@@ -309,6 +310,10 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
         Dialog::ResetProgress => DownloadsDialog::ResetProgress {
             message: text(catalog, Str::ResetReadingProgressMessage),
         },
+        Dialog::DeleteSearch { keyword } => DownloadsDialog::DeleteSearch {
+            message: with_text(catalog, Str::DeleteSearchHistory, keyword),
+            confirm: text(catalog, Str::Delete),
+        },
     }
 }
 
@@ -358,16 +363,7 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSna
             reset_progress: text(catalog, Str::DownloadResetReadingProgress),
             start_all_reversed: text(catalog, Str::DownloadStartAllReversed),
         },
-        search: DownloadsSearch {
-            expanded: view.search.expanded,
-            text: view.search.text.clone(),
-            suggestions: view
-                .search
-                .suggestions
-                .iter()
-                .map(|label| format!("{LABEL_PREFIX}{label}"))
-                .collect(),
-        },
+        bar: bar_snapshot(catalog, view.search.bar.clone(), view.search.text.clone()),
         sheet: sheet(catalog, mode, &view.sheet),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),

@@ -65,7 +65,7 @@ pub use downloads::*;
 pub use favorites::*;
 pub use gallery_detail::*;
 pub use gallery_list::*;
-pub use history::{HistoryBar, HistoryBody, HistoryDialog, HistoryScreen, HistorySnapshot};
+pub use history::{HistoryBody, HistoryDialog, HistoryScreen, HistorySnapshot};
 pub use images::{
     DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, PreviewClip, PreviewKey,
     ThumbnailKey,

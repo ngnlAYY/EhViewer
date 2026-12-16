@@ -3,6 +3,7 @@
 use super::super::appearance::CategoryColor;
 use super::super::gallery_list::ListLayout;
 use super::super::images::ThumbnailKey;
+use super::super::list_search::BarSnapshot;
 
 /// What the card's button does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -127,17 +128,6 @@ pub struct DownloadsMenu {
     pub start_all_reversed: String,
 }
 
-/// The search bar.
-#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
-pub struct DownloadsSearch {
-    /// Whether the bar is expanded.
-    pub expanded: bool,
-    /// The text of the field.
-    pub text: String,
-    /// The labels the text asks for with `label:`, as the rows show them.
-    pub suggestions: Vec<String>,
-}
-
 /// Which group a row of the side sheet shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
 pub enum DownloadsGroupKind {
@@ -257,6 +247,14 @@ pub enum DownloadsDialog {
         /// The question.
         message: String,
     },
+    /// Whether to delete a recorded search, answered with
+    /// `answer_search_delete`.
+    DeleteSearch {
+        /// The question.
+        message: String,
+        /// The delete button's text.
+        confirm: String,
+    },
 }
 
 /// What the downloads screen shows.
@@ -279,7 +277,7 @@ pub struct DownloadsSnapshot {
     /// The search bar's menu.
     pub menu: DownloadsMenu,
     /// The search bar.
-    pub search: DownloadsSearch,
+    pub bar: BarSnapshot,
     /// The side sheet.
     pub sheet: DownloadsSheet,
     /// The dialog over the screen.

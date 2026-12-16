@@ -178,7 +178,7 @@ fun FavoritesScreen(
     }
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
   val field = rememberTextFieldState()
-  FollowSearchText(field, state.searchText, surface::setSearchText)
+  FollowSearchText(field, state.bar.text, surface::setSearchText)
   val margin = listMarginHorizontal()
   val offset = rememberSearchBarOffset()
   LaunchedEffect(state.body, state.refreshing, state.searchBarResets) {
@@ -195,16 +195,13 @@ fun FavoritesScreen(
         state = field,
         title = state.title,
         hint = state.searchHint,
-        expanded = state.searchExpanded,
+        expanded = state.bar.expanded,
         onExpandedChange = surface::setSearchExpanded,
-        onSearch = {
-          surface.search(it)
-          surface.setSearchExpanded(false)
-        },
+        onSearch = surface::submit,
         onMenu = onMenu,
-        suggestions = emptyList(),
-        onSuggestion = {},
-        onDeleteSuggestion = {},
+        suggestions = state.bar.suggestions.shown(),
+        onSuggestion = surface::tapSuggestion,
+        onDeleteSuggestion = surface::deleteSuggestion,
         onImageSearch = surface::openImageSearch,
         modifier = Modifier.fillMaxSize(),
         offset = offset,
@@ -312,7 +309,7 @@ private fun CategorySheet(
   }
 }
 
-/** The date, delete and move questions of the screen. */
+/** The date, delete, move and search delete questions of the screen. */
 @Composable
 private fun FavoritesDialogs(
   dialog: FavoritesDialog,
@@ -341,6 +338,16 @@ private fun FavoritesDialogs(
       }
     is FavoritesDialog.Move ->
       LabelChoices(dialog.title, dialog.rows, surface::cancelDialog, surface::moveTo) {}
+    is FavoritesDialog.DeleteSearch ->
+      EhAlertDialog(
+        onDismissRequest = { surface.answerSearchDelete(false) },
+        onConfirm = { surface.answerSearchDelete(true) },
+        confirmText = dialog.confirm,
+        dismissText = labels.dismiss,
+        confirmModifier = Modifier.testTag(FAVORITES_DELETE_CONFIRM_TAG),
+      ) {
+        Text(dialog.message)
+      }
   }
 }
 

@@ -4,6 +4,7 @@ use super::tests::{host, ids, model, pumped};
 use super::{Dialog, Group, LABEL_PREFIX, Rejection, Title};
 use crate::env::{DefaultLabel, FilterMode};
 use crate::navigator::Command;
+use crate::search_bar::{Suggestion, SuggestionKind};
 use crate::testing::{DownloadCall as Call, download_item as item};
 
 fn group(name: &str, count: usize, selected: bool) -> Group {
@@ -290,22 +291,36 @@ async fn the_search_bar_suggests_labels_and_filters_by_keyword() {
     assert!(model.view().drawer_swipe);
     model.long_press(1);
     model.set_search_expanded(true);
-    assert!(model.view().search.expanded);
+    assert!(model.view().search.bar.expanded);
     assert!(!model.view().drawer_swipe);
     assert!(model.view().fab.hidden);
     assert!(!model.view().selecting);
     model.search_text("plain");
-    assert!(model.view().search.suggestions.is_empty());
+    pumped(&mut model).await;
+    assert!(model.view().search.bar.suggestions.is_empty());
     model.search_text(LABEL_PREFIX);
-    assert!(model.view().search.suggestions.is_empty());
+    pumped(&mut model).await;
+    assert!(model.view().search.bar.suggestions.is_empty());
     model.search_text("label:CTIO");
-    assert_eq!(model.view().search.suggestions, ["Action", "Fiction"]);
+    pumped(&mut model).await;
+    let label = |name: &str| Suggestion {
+        kind: SuggestionKind::Label,
+        keyword: format!("{LABEL_PREFIX}{name}"),
+        hint: None,
+    };
+    assert_eq!(
+        model.view().search.bar.suggestions,
+        [label("Action"), label("Fiction")]
+    );
     model.submit_search("gallery 3");
     assert_eq!(ids(&model), [3]);
-    assert!(!model.view().search.expanded);
+    assert!(!model.view().search.bar.expanded);
     assert!(!model.view().fab.hidden);
-    model.set_search_expanded(false);
-    model.suggestion_tapped("Action");
+    model.set_search_expanded(true);
+    model.search_text("label:CTIO");
+    pumped(&mut model).await;
+    model.suggestion_tapped(0);
+    assert!(!model.view().search.bar.expanded);
     assert_eq!(model.view().search.text, "label:Action");
     assert_eq!(model.view().title, Title::Group("Action".to_owned()));
     assert_eq!(

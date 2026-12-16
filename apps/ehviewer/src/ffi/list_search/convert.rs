@@ -13,12 +13,13 @@ use ehviewer_screens::account_button::{Answer, Dialog as AccountState, View as A
 use ehviewer_screens::gallery_list::{
     AdvancedFlag, Dialog, GalleryListModel, NameRejection, Notice, SearchFilter,
 };
-use ehviewer_screens::search_bar::SuggestionKind;
+use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
 
 use super::records::{
-    AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, CategoryChoice, LimitsBody,
-    LimitsSummary, ListSearchSnapshot, MenuChoice, QuickChoice, QuickSnapshot, ResetButton,
-    SearchBarSnapshot, SearchDialog, SearchFilterSnapshot, SuggestionRow, SuggestionSource,
+    AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, BarSnapshot, CategoryChoice,
+    LimitsBody, LimitsSummary, ListSearchSnapshot, MenuChoice, QuickChoice, QuickSnapshot,
+    ResetButton, SearchBarSnapshot, SearchDialog, SearchFilterSnapshot, SuggestionRow,
+    SuggestionSource,
 };
 
 fn text(catalog: Catalog, key: Str) -> String {
@@ -269,6 +270,39 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     }
 }
 
+/// The row of the suggestion `row` in the texts of `catalog`.
+fn suggestion_row(catalog: Catalog, row: Suggestion) -> SuggestionRow {
+    SuggestionRow {
+        source: match row.kind {
+            SuggestionKind::OpenGallery => SuggestionSource::OpenGallery,
+            SuggestionKind::History => SuggestionSource::History,
+            SuggestionKind::Tag => SuggestionSource::Tag,
+            SuggestionKind::Label => SuggestionSource::Label,
+        },
+        keyword: if row.kind == SuggestionKind::OpenGallery {
+            text(catalog, Str::GalleryListSearchBarOpenGallery)
+        } else {
+            row.keyword
+        },
+        hint: row.hint,
+    }
+}
+
+/// The search bar `bar` of a screen whose field holds `text`, in the texts
+/// of `catalog`.
+pub(in crate::ffi) fn bar_snapshot(catalog: Catalog, bar: SearchBar, text: String) -> BarSnapshot {
+    BarSnapshot {
+        expanded: bar.expanded,
+        text,
+        suggestions: bar
+            .suggestions
+            .into_iter()
+            .map(|row| suggestion_row(catalog, row))
+            .collect(),
+        image_search_offered: bar.image_search_offered,
+    }
+}
+
 /// The snapshot of the search of `model` in the texts of `catalog`.
 pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> ListSearchSnapshot {
     let view = model.view();
@@ -281,19 +315,7 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> ListSearch
                 .search_bar
                 .suggestions
                 .into_iter()
-                .map(|row| SuggestionRow {
-                    source: match row.kind {
-                        SuggestionKind::OpenGallery => SuggestionSource::OpenGallery,
-                        SuggestionKind::History => SuggestionSource::History,
-                        SuggestionKind::Tag => SuggestionSource::Tag,
-                    },
-                    keyword: if row.kind == SuggestionKind::OpenGallery {
-                        text(catalog, Str::GalleryListSearchBarOpenGallery)
-                    } else {
-                        row.keyword
-                    },
-                    hint: row.hint,
-                })
+                .map(|row| suggestion_row(catalog, row))
                 .collect(),
             image_search_offered: view.search_bar.image_search_offered,
             quick_search_text: text(catalog, Str::QuickSearch),

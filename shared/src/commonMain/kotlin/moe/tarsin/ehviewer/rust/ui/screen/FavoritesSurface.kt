@@ -46,8 +46,17 @@ interface FavoritesSurface : DownloadLabelSurface {
   /** The search field's text changed. */
   fun setSearchText(text: String)
 
-  /** A search was applied with [text]. */
-  fun search(text: String)
+  /** The keyboard's search action with the field's text. */
+  fun submit(text: String)
+
+  /** The suggestion at [row] was tapped. */
+  fun tapSuggestion(row: Int)
+
+  /** The delete button of the recorded search at [row] was tapped. */
+  fun deleteSuggestion(row: Int)
+
+  /** The answer to the question whether to delete a recorded search. */
+  fun answerSearchDelete(confirmed: Boolean)
 
   /** The search bar opened or closed. */
   fun setSearchExpanded(expanded: Boolean)

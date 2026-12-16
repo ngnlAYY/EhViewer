@@ -27,6 +27,8 @@ pub enum SuggestionKind {
     History,
     /// A tag of the dictionary.
     Tag,
+    /// A download label, which the downloads' field offers after `label:`.
+    Label,
 }
 
 /// One suggestion row of the search bar.
@@ -105,6 +107,7 @@ type Offers<P> = Box<dyn Fn(&str) -> Vec<P> + Send + Sync>;
 /// The state of the bar: whether it is expanded and what it suggests.
 pub struct Bar<P> {
     state: State,
+    local: bool,
     expanded: bool,
     searches: Arc<dyn Searches>,
     offers: Offers<P>,
@@ -130,6 +133,7 @@ impl<P: Offer> Bar<P> {
     ) -> Self {
         Self {
             state: State::new(local),
+            local,
             expanded: false,
             searches,
             offers: Box::new(offers),
@@ -141,6 +145,16 @@ impl<P: Offer> Bar<P> {
     #[must_use]
     pub const fn expanded(&self) -> bool {
         self.expanded
+    }
+
+    /// The screen now searches its own list (`local`) or the site; a change
+    /// drops the suggestions shown.
+    pub fn set_local(&mut self, local: bool) {
+        if local != self.local {
+            self.local = local;
+            self.state = State::new(local);
+            self.shown.clear();
+        }
     }
 
     /// The bar expands or collapses with the field's `text`; expanding loads

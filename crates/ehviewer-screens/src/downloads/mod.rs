@@ -28,12 +28,16 @@
 //!   the renderer gives with [`DownloadsModel::set_reserved_label`]: it is the
 //!   text of the catalog string `default_download_label_name` in the language
 //!   the platform shows.
-//! - **Search.** The keyword filters the list; `label:` in the field suggests
-//!   labels.
+//! - **Search.** The bar (`crate::search_bar`) suggests the labels that
+//!   `label:` in the field asks for, then the recorded searches that start
+//!   with the text and the tags of its last word; a tapped label shows its
+//!   group. A submitted search collapses the bar, is recorded unless it is
+//!   empty and filters the list as the keyword.
 //!
 //! The model keeps the filter across a restart; the list is read again.
 
 mod actions;
+mod bar;
 mod cards;
 mod labels;
 mod view;
@@ -57,7 +61,9 @@ use crate::env::{
 };
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
+use crate::search_bar::{Bar, Loaded};
 use crate::view::Changes;
+use bar::Label;
 
 /// The prefix that makes the search field ask for a label.
 pub const LABEL_PREFIX: &str = "label:";
@@ -90,12 +96,16 @@ enum Message {
     Ready,
     Event(Box<dyn DownloadFeed>, Option<Box<DownloadEvent>>),
     Done(Result<(), Failure>),
+    Suggestions(Loaded<Label>),
+    Written,
 }
 
 #[derive(Default)]
 struct Slots {
     ready: Slot,
     events: Slot,
+    suggestions: Slot,
+    writes: Slot,
 }
 
 /// The model of the downloads screen.
@@ -116,7 +126,7 @@ pub struct DownloadsModel {
     /// The downloads a dialog acts on, taken from the selection.
     pending: Vec<i64>,
     fab: FabState,
-    search_expanded: bool,
+    bar: Bar<Label>,
     search_text: String,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
@@ -156,7 +166,7 @@ impl DownloadsModel {
             selected: Vec::new(),
             pending: Vec::new(),
             fab: FabState::default(),
-            search_expanded: false,
+            bar: bar::bar(context.env.searches(), Arc::clone(&downloads)),
             dialog: None,
             notice: None,
             reserved: String::new(),
@@ -214,7 +224,7 @@ impl DownloadsModel {
             expanded: self.fab.expanded,
             actions: Vec::new(),
         };
-        let mut drawer_swipe = !self.search_expanded;
+        let mut drawer_swipe = !self.bar.expanded();
         for effect in selection::plan(selection::Action::SelectionShown { selecting }) {
             match effect {
                 selection::Effect::PinMenu => fab.expanded = true,
@@ -247,9 +257,8 @@ impl DownloadsModel {
             fab,
             drawer_swipe,
             search: Search {
-                expanded: self.search_expanded,
+                bar: self.bar.view(&self.search_text),
                 text: self.search_text.clone(),
-                suggestions: self.suggestions(),
             },
             sheet: self.sheet(),
             dialog: self.dialog.clone(),
@@ -317,16 +326,6 @@ impl DownloadsModel {
             .unwrap_or_else(|| name.to_owned())
     }
 
-    fn suggestions(&self) -> Vec<String> {
-        let Some((_, text)) = self.search_text.split_once(LABEL_PREFIX) else {
-            return Vec::new();
-        };
-        if text.is_empty() {
-            return Vec::new();
-        }
-        self.downloads.search_labels(text, SUGGESTIONS)
-    }
-
     /// Reads the list again: the downloads, the ones the filter shows and how
     /// far they were read.
     fn reload(&mut self) {
@@ -363,6 +362,8 @@ impl DownloadsModel {
                     self.notice = Some(Notice::Failed(failure));
                 }
             }
+            Message::Suggestions(loaded) => self.suggestions_loaded(loaded),
+            Message::Written => {}
         }
     }
 
@@ -417,7 +418,7 @@ impl Model for DownloadsModel {
     fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 
     fn drawer_wanted(&self) -> bool {
-        !self.search_expanded && self.selected.is_empty()
+        !self.bar.expanded() && self.selected.is_empty()
     }
 }
 

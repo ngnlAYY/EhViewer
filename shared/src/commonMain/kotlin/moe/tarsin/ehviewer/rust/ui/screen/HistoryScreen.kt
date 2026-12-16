@@ -53,13 +53,11 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyColumn
 import moe.tarsin.ehviewer.rust.ui.component.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.LoadingIndicator
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
-import moe.tarsin.ehviewer.rust.ui.component.SearchSuggestion
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import uniffi.ehviewer.HistoryBody
 import uniffi.ehviewer.HistoryDialog
 import uniffi.ehviewer.HistorySnapshot
-import uniffi.ehviewer.SuggestionSource
 
 /** The test tag of the search bar's clear all button. */
 const val HISTORY_CLEAR_TAG = "history-clear"
@@ -102,15 +100,7 @@ fun HistoryScreen(
       onExpandedChange = surface::setExpanded,
       onSearch = surface::submit,
       onMenu = onMenu,
-      suggestions =
-        state.bar.suggestions.map {
-          SearchSuggestion(
-            keyword = it.keyword,
-            hint = it.hint,
-            opensGallery = it.source == SuggestionSource.OPEN_GALLERY,
-            deletable = it.source == SuggestionSource.HISTORY,
-          )
-        },
+      suggestions = state.bar.suggestions.shown(),
       onSuggestion = surface::tapSuggestion,
       onDeleteSuggestion = surface::deleteSuggestion,
       onImageSearch = surface::openImageSearch,

@@ -12,7 +12,8 @@ use crate::env::{CloudQuery, Details, Failure, LoadError};
 use crate::gallery_detail::open_reader;
 use crate::gallery_list::{Body, Footer};
 use crate::navigator::{Command, Context, EntryId, Model, Saved};
-use crate::testing::{FavoriteCall as Call, Host, cloud_page, gallery, settle};
+use crate::search_bar::{SearchBar, Suggestion, SuggestionKind};
+use crate::testing::{FavoriteCall as Call, Host, Wrote, cloud_page, gallery, settle};
 use crate::view::Changes;
 
 pub(super) fn context(host: &Arc<Host>) -> Context {
@@ -102,7 +103,10 @@ async fn the_screen_opens_on_the_remembered_category() {
     assert_eq!(
         view.search,
         Search {
-            expanded: false,
+            bar: SearchBar {
+                image_search_offered: true,
+                ..SearchBar::default()
+            },
             text: String::new(),
             hint: Name::Local,
             locally: true
@@ -463,7 +467,7 @@ async fn the_search_bar_hides_the_buttons_and_clears_the_selection() {
     assert_eq!(checked(&model), [2]);
     model.search_bar_toggled(true);
     let view = model.view();
-    assert!(view.search.expanded && !view.drawer_swipe);
+    assert!(view.search.bar.expanded && !view.drawer_swipe);
     assert!(!view.selecting);
     model.set_fab_hidden(false);
     model.search_bar_toggled(true);
@@ -471,6 +475,35 @@ async fn the_search_bar_hides_the_buttons_and_clears_the_selection() {
     model.search_bar_toggled(false);
     let view = model.view();
     assert!(!view.fab.hidden && view.drawer_swipe);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_search_bar_suggests_the_recorded_searches_and_records_a_search() {
+    let host = host();
+    *host.searches.history.lock().unwrap() = vec!["gallery".to_owned()];
+    let mut model = local(&host).await;
+    model.search_bar_toggled(true);
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().search.bar.suggestions,
+        [Suggestion {
+            kind: SuggestionKind::History,
+            keyword: "gallery".to_owned(),
+            hint: None,
+        }]
+    );
+    model.suggestion_tapped(0);
+    assert_eq!(model.view().search.text, "gallery");
+    model.search_submitted(" gallery  4 ");
+    pumped(&mut model).await;
+    let view = model.view();
+    assert!(!view.search.bar.expanded && !view.fab.hidden);
+    assert_eq!(view.title.keyword.as_deref(), Some("gallery 4"));
+    assert_eq!(
+        host.searches.wrote(),
+        [Wrote::Record("gallery 4".to_owned())]
+    );
+    assert_eq!(ids(&model), [4, 40, 41, 42, 43, 44, 45]);
 }
 
 #[tokio::test(start_paused = true)]

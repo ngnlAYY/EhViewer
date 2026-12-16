@@ -15,7 +15,7 @@ use super::shell::Shell;
 pub use records::{
     DownloadsBody, DownloadsButton, DownloadsCard, DownloadsDialog, DownloadsFab,
     DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsProgress,
-    DownloadsSearch, DownloadsSheet, DownloadsSnapshot,
+    DownloadsSheet, DownloadsSnapshot,
 };
 
 /// The handle of one downloads entry of the back stack.
@@ -153,16 +153,18 @@ impl DownloadsScreen {
     /// The suggestion at `row` was tapped.
     pub fn tap_suggestion(&self, row: u32) {
         let row = widen(row);
-        self.write(|model| {
-            let label = model
-                .view()
-                .search
-                .suggestions
-                .into_iter()
-                .nth(row)
-                .unwrap_or_default();
-            model.suggestion_tapped(&label);
-        });
+        self.write(|model| model.suggestion_tapped(row));
+    }
+
+    /// The delete button of the recorded search at `row` was tapped.
+    pub fn delete_suggestion(&self, row: u32) {
+        let row = widen(row);
+        self.write(|model| model.suggestion_delete_tapped(row));
+    }
+
+    /// The answer to the question whether to delete a recorded search.
+    pub fn answer_search_delete(&self, confirmed: bool) {
+        self.write(|model| model.answer_search_delete(confirmed));
     }
 
     /// The image search button.

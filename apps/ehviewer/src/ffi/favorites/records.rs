@@ -1,7 +1,7 @@
 //! The records of the favorites screen's surface.
 
 use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListBody, ListFooter, ListLayout};
-use super::super::list_search::AccountSnapshot;
+use super::super::list_search::{AccountSnapshot, BarSnapshot};
 
 /// One favorite of the list.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -76,6 +76,14 @@ pub enum FavoritesDialog {
         /// The places: the local favorites and the cloud categories.
         rows: Vec<String>,
     },
+    /// Whether to delete a recorded search, answered with
+    /// `answer_search_delete`.
+    DeleteSearch {
+        /// The question.
+        message: String,
+        /// The delete button's text.
+        confirm: String,
+    },
 }
 
 /// What the favorites screen shows.
@@ -89,10 +97,8 @@ pub struct FavoritesSnapshot {
     pub title: String,
     /// The search field's hint.
     pub search_hint: String,
-    /// Whether the search bar is expanded.
-    pub search_expanded: bool,
-    /// The search field's text.
-    pub search_text: String,
+    /// The search bar.
+    pub bar: BarSnapshot,
     /// How the list lays out its favorites.
     pub layout: ListLayout,
     /// What fills the area.

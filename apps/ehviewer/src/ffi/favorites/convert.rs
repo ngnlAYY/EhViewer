@@ -7,7 +7,7 @@ use ehviewer_screens::favorites::{Dialog, FabAction, FavoritesModel, Name, Notic
 use super::super::gallery_list::convert::{
     actions_snapshot, item, layout, list_body, list_footer, text,
 };
-use super::super::list_search::convert::account;
+use super::super::list_search::convert::{account, bar_snapshot};
 use super::records::{
     FavoritesDialog, FavoritesFab, FavoritesItem, FavoritesSheetRow, FavoritesSnapshot,
 };
@@ -73,6 +73,12 @@ fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> FavoritesDialog
                 .map(|destination| name_text(catalog, &destination.name))
                 .collect(),
         },
+        Dialog::DeleteSearch { keyword } => FavoritesDialog::DeleteSearch {
+            message: catalog
+                .format(Str::DeleteSearchHistory, &[Arg::Text(keyword)])
+                .unwrap_or_default(),
+            confirm: text(catalog, Str::Delete),
+        },
     }
 }
 
@@ -90,8 +96,7 @@ pub(super) fn snapshot(
         search_hint: catalog
             .format(Str::SearchBarHint, &[Arg::Text(&hint_name)])
             .unwrap_or(hint_name),
-        search_expanded: view.search.expanded,
-        search_text: view.search.text,
+        bar: bar_snapshot(catalog, view.search.bar, view.search.text),
         layout: layout(display),
         body: list_body(&view.body, text(catalog, Str::GalleryListEmptyHit), catalog),
         footer: list_footer(&view.footer, catalog),

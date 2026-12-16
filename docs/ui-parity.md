@@ -386,6 +386,7 @@ eye on the same window and density:
 | The action button | `FabLayout` | Shuffle, sort and filter; the selection pins the button open with select all, start, stop, remove and move; the button shows again 300 ms after a scroll up, as the original delays it |
 | The side sheet | `ProvideSideSheetContent` | The bar with the add, default label and grouping buttons, the rows with counts, the edit and drag buttons, the swipe to delete and the selected row's color; the title stays on one line beside three buttons on a phone and is cut with an ellipsis where the original wraps it |
 | The dialogs | `awaitSelectItemWithCheckBox`, `awaitSingleChoice`, `awaitSelectItem`, `awaitInputText` | The sort dialog with its box, the state dialog with radio buttons, the checked choice lists and the name dialog with its info icon and supporting text |
+| The expanded search bar | `SearchBarScreen` with the `DownloadLabelSuggestion` provider | The labels `label:` asks for (`label:name`, a tap shows the group), then the recorded searches with their delete buttons and the tags of the last word; a search is recorded |
 
 The drag of a label row and the swipe to delete are the quick search sheet's
 (`RowDrag`, `Swipeable`); the cards, the grid and the sheet follow the
@@ -415,8 +416,11 @@ list shows the favorite mark and the upright name of its slot; the thumbnail mod
 cards do not animate their placement. The select-all, download, delete and move
 actions, the selection that follows a long press and a tap, the category pick,
 the search, Back and the date jump are decided by Rust
-(`ehviewer_screens::favorites`); the interactions are not yet covered by
-Robolectric tests. The download of the selection, like the detail's download
+(`ehviewer_screens::favorites`). The expanded search bar suggests the recorded
+searches and the tags of the last word as the gallery list's does, a search of
+the device on the local favorites and of the site on the cloud, records each
+search and asks before a recorded search is deleted. The interactions are not
+yet covered by Robolectric tests. The download of the selection, like the detail's download
 button, goes through the gallery action sheet's download: the notification
 permission, one label question for the new downloads with the box that keeps
 the pick as the default, and the added notice.

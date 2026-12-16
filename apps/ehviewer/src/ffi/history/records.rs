@@ -1,7 +1,7 @@
 //! The records of the history screen's surface.
 
 use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListLayout};
-use super::super::list_search::SuggestionRow;
+use super::super::list_search::BarSnapshot;
 
 /// What fills the history's area.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -42,20 +42,6 @@ pub enum HistoryDialog {
     },
 }
 
-/// The search bar of the history.
-#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
-pub struct HistoryBar {
-    /// Whether the bar is expanded.
-    pub expanded: bool,
-    /// The field's text.
-    pub text: String,
-    /// The suggestions of the text, in order.
-    pub suggestions: Vec<SuggestionRow>,
-    /// Whether the image search button replaces the clear button, because the
-    /// field is empty.
-    pub image_search_offered: bool,
-}
-
 /// What the history screen shows.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct HistorySnapshot {
@@ -74,7 +60,7 @@ pub struct HistorySnapshot {
     /// Whether rows animate when the list changes.
     pub animate_items: bool,
     /// The search bar.
-    pub bar: HistoryBar,
+    pub bar: BarSnapshot,
     /// The dialog being asked.
     pub dialog: Option<HistoryDialog>,
     /// The message being shown.

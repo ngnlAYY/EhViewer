@@ -10,8 +10,13 @@
 //! - **Category.** The sheet lists the local favorites and, when signed in,
 //!   every cloud favorite and the ten cloud categories with their names and
 //!   counts. A pick loads the category, remembers it for the next start,
-//!   shows the action buttons and closes the sheet. A search loads the
-//!   category with its keyword.
+//!   shows the action buttons and closes the sheet.
+//! - **Search.** The bar (`crate::search_bar`) suggests the recorded
+//!   searches that start with the text, then the tags of its last word, as a
+//!   search of the device on the local favorites and of the site on the cloud.
+//!   A submitted search collapses the bar, is recorded unless it is empty and
+//!   loads the category with its keyword; a recorded search's delete button
+//!   asks first.
 //! - **Paging.** The local favorites page twenty at a time from the device,
 //!   narrowed by the keyword when it is not blank. A cloud category pages by
 //!   the site's links (`ehviewer_domain::screen::list_paging`), drops a gallery
@@ -38,10 +43,12 @@
 //! read again.
 
 mod actions;
+mod bar;
 mod load;
 mod shown;
 mod view;
 
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Navigation;
@@ -63,6 +70,7 @@ use crate::gallery_actions::GalleryActions;
 use crate::gallery_list::{Paging, Row};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
+use crate::search_bar::{Bar, Loaded};
 use crate::view::Changes;
 
 /// What the model keeps of the screen across a restart.
@@ -91,6 +99,8 @@ enum Message {
         rest: Vec<Effect>,
         result: Result<(), Failure>,
     },
+    Suggestions(Loaded<Infallible>),
+    Written,
 }
 
 /// What an action's effects act on, besides the model.
@@ -125,10 +135,12 @@ pub struct FavoritesModel {
     keyword: Option<String>,
     navigation: Navigation,
     search_text: String,
-    search_expanded: bool,
+    bar: Bar<Infallible>,
     pages: Paging,
     scope: Scope<Message>,
     loads: Slot,
+    bar_loads: Slot,
+    bar_writes: Slot,
     pulling: Pulling,
     scroll_resets: u64,
     search_bar_resets: u64,
@@ -161,10 +173,12 @@ impl FavoritesModel {
             keyword: None,
             navigation: Navigation::default(),
             search_text: String::new(),
-            search_expanded: false,
+            bar: Bar::new(true, context.env.searches()),
             pages: Paging::new(),
             scope: Scope::new(context.env.handle()),
             loads: Slot::default(),
+            bar_loads: Slot::default(),
+            bar_writes: Slot::default(),
             pulling: Pulling::default(),
             scroll_resets: 0,
             search_bar_resets: 0,
@@ -234,31 +248,6 @@ impl FavoritesModel {
                 Pull::OfferPull => {}
             }
         }
-        self.changes.bump();
-    }
-
-    /// The search field's text changed.
-    pub fn set_search_text(&mut self, text: &str) {
-        text.clone_into(&mut self.search_text);
-        self.changes.bump();
-    }
-
-    /// A search was applied with `text`.
-    pub fn search_applied(&mut self, text: &str) {
-        self.act(
-            Action::SearchApplied,
-            &mut Facts {
-                keyword: text.to_owned(),
-                ..Facts::default()
-            },
-        );
-        self.changes.bump();
-    }
-
-    /// The search bar opened or closed.
-    pub fn search_bar_toggled(&mut self, expanded: bool) {
-        self.search_expanded = expanded;
-        self.act(Action::SearchBarToggled { expanded }, &mut Facts::default());
         self.changes.bump();
     }
 
@@ -339,6 +328,8 @@ impl FavoritesModel {
                 }
                 self.run(rest, &mut Facts::default());
             }
+            Message::Suggestions(loaded) => self.suggestions_loaded(loaded),
+            Message::Written => {}
         }
     }
 }
@@ -369,15 +360,15 @@ impl Model for FavoritesModel {
     }
 
     fn drawer_wanted(&self) -> bool {
-        !self.search_expanded && self.selected.is_empty()
+        !self.bar.expanded() && self.selected.is_empty()
     }
 
     fn handles_back(&self) -> bool {
-        self.search_expanded || self.fab_expanded
+        self.bar.expanded() || self.fab_expanded
     }
 
     fn back(&mut self) -> bool {
-        if self.search_expanded {
+        if self.bar.expanded() {
             self.search_bar_toggled(false);
             true
         } else if self.fab_expanded {

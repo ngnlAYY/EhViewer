@@ -2375,3 +2375,21 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (no visible change).
+- Favorites and downloads search bars: both bars now suggest as the original's
+  `SearchBarScreen`: the recorded searches that start with the text, then the
+  tags of its last word, with the delete question of a recorded search; a
+  submitted search is recorded. The favorites bar searches the device on the
+  local favorites and the site on the cloud; the downloads bar offers the
+  labels `label:` asks for first (`label:name`, a tap shows the group). Before,
+  the favorites bar suggested nothing and the downloads bar only the labels,
+  and neither recorded a search. Both run on
+  `ehviewer_screens::search_bar::Bar` (with `set_local` and the `Label` offer
+  kind); the surfaces carry one `BarSnapshot` (the history's too) and the
+  suggestion rows map in one place on each side. Tests:
+  `the_search_bar_suggests_the_recorded_searches_and_records_a_search` and the
+  downloads label test, which now waits for the load and taps the label row.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3137 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (the bars on the phone).

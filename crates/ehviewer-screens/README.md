@@ -397,6 +397,11 @@ link, a keyword search and a saved list all name a list the same way.
     opens with, shows the action buttons and closes the side sheet; a search
     loads the category with its keyword and, on the local favorites, narrows
     them on the device.
+  - The search bar is a `search_bar::Bar`, local on the local favorites and of
+    the site on the cloud: recorded searches that start with the text, then
+    the tags of the last word; a submitted search collapses the bar, is
+    recorded unless it is empty and applies as the keyword; a recorded search's
+    delete button asks first (`Dialog::DeleteSearch`).
   - Paging: the local favorites page twenty at a time (`LOCAL_PAGE_SIZE`); a
     cloud category pages by the site's links through a `Navigation`, drops a
     gallery an earlier page of the load listed and stores the categories'
@@ -455,8 +460,13 @@ link, a keyword search and a saved list all name a list the same way.
     `set_reserved_label` because the language of that text is the platform's,
     deleted after a confirmation, and dragged into place; the default label of
     new downloads is chosen in a menu. The grouping menu switches between
-    labels and artists. The search field filters by keyword and suggests the
-    labels that `label:` names.
+    labels and artists.
+  - The search bar is a local `search_bar::Bar` that offers the labels whose
+    names hold what follows `label:` (a tapped one shows its group), then the
+    recorded searches that start with the text and the tags of the last word;
+    a submitted search collapses the bar, is recorded unless it is empty and
+    filters the list as the keyword; a recorded search's delete button asks
+    first (`Dialog::DeleteSearch`).
 
 - `history`: `HistoryModel` serves the history destination over the
   `Histories` port. What a search, the clear button, the clearing and a swipe

@@ -22,7 +22,7 @@ impl FavoritesModel {
             hidden: self.fab_hidden && !selecting,
             expanded: self.fab_expanded,
         };
-        let mut drawer_swipe = !self.search_expanded;
+        let mut drawer_swipe = !self.bar.expanded();
         for effect in selection::plan(selection::Action::SelectionShown { selecting }) {
             match effect {
                 selection::Effect::PinMenu => fab.expanded = true,
@@ -38,7 +38,7 @@ impl FavoritesModel {
                     .then(|| self.keyword.clone().unwrap_or_default()),
             },
             search: Search {
-                expanded: self.search_expanded,
+                bar: self.bar.view(&self.search_text),
                 text: self.search_text.clone(),
                 hint: heading.name,
                 locally: heading.locally,

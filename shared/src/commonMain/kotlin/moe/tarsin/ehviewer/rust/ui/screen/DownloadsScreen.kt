@@ -70,7 +70,6 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import moe.tarsin.ehviewer.rust.ui.component.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
-import moe.tarsin.ehviewer.rust.ui.component.SearchSuggestion
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
@@ -168,7 +167,7 @@ fun DownloadsScreen(
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
   val margin = listMarginHorizontal()
   val field = rememberTextFieldState()
-  FollowSearchText(field, state.search.text, surface::searchText)
+  FollowSearchText(field, state.bar.text, surface::searchText)
   val offset = rememberSearchBarOffset()
   val tip = LocalTip.current
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
@@ -177,13 +176,13 @@ fun DownloadsScreen(
         state = field,
         title = state.title,
         hint = state.searchHint,
-        expanded = state.search.expanded,
+        expanded = state.bar.expanded,
         onExpandedChange = surface::setSearchExpanded,
         onSearch = surface::submitSearch,
         onMenu = onMenu,
-        suggestions = state.search.suggestions.map { SearchSuggestion(it, null, false, false) },
+        suggestions = state.bar.suggestions.shown(),
         onSuggestion = surface::tapSuggestion,
-        onDeleteSuggestion = {},
+        onDeleteSuggestion = surface::deleteSuggestion,
         onImageSearch = surface::openImageSearch,
         modifier = Modifier.fillMaxSize(),
         offset = offset,

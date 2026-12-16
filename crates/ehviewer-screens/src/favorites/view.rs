@@ -5,6 +5,7 @@ use ehviewer_domain::screen::favorites::Category;
 use crate::env::Failure;
 use crate::gallery_actions;
 use crate::gallery_list::{Body, Footer, Row};
+use crate::search_bar::SearchBar;
 
 /// What a list or a row of the category sheet is named after.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -29,8 +30,8 @@ pub struct Title {
 /// The search bar.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Search {
-    /// Whether the bar is expanded.
-    pub expanded: bool,
+    /// Whether the bar is expanded, and its suggestions.
+    pub bar: SearchBar,
     /// The text of the field.
     pub text: String,
     /// What the field's hint names.
@@ -118,6 +119,12 @@ pub enum Dialog {
     Move {
         /// The places, in order.
         destinations: Vec<Destination>,
+    },
+    /// Whether to delete the recorded search `keyword`, answered with
+    /// `answer_search_delete`.
+    DeleteSearch {
+        /// The recorded search.
+        keyword: String,
     },
 }
 

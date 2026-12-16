@@ -5,6 +5,7 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_thumbnail::request::Request;
 
 use crate::env::{Failure, FilterMode, SortMode};
+use crate::search_bar::SearchBar;
 
 /// How the list lays its downloads out.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -138,12 +139,10 @@ pub struct Fab {
 /// The search bar.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Search {
-    /// Whether the bar is expanded.
-    pub expanded: bool,
+    /// Whether the bar is expanded, and its suggestions.
+    pub bar: SearchBar,
     /// The text of the field.
     pub text: String,
-    /// The labels the text asks for with `label:`.
-    pub suggestions: Vec<String>,
 }
 
 /// A group of the side sheet.
@@ -246,6 +245,11 @@ pub enum Dialog {
     },
     /// Confirms forgetting how far every download was read.
     ResetProgress,
+    /// Confirms deleting the recorded search `keyword`.
+    DeleteSearch {
+        /// The recorded search.
+        keyword: String,
+    },
 }
 
 /// A short message the screen shows and forgets.
