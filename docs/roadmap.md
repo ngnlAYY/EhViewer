@@ -118,12 +118,8 @@ screen in the navigator's factory.
 | Sign-in | Done: compact, medium and expanded layouts, the error and visibility icons, the failure dialog and the spinner over `SignInScreen` of `ffi`; baselines pixel-identical to the original's |
 | WebView sign-in | Done: the window area for the activity's `WebView`, whose page events and cookies Rust's page rules decide; the iOS host shows nothing yet |
 | My tags and user config | Done: the bar with the back arrow, the title and the apply action over the window area for the activity's `WebView` (`SitePageScreen` of `ffi`), the apply tip as a snackbar; no original baselines exist for these pages |
-
-### Compose screens status
-
-| Screen | State |
-| --- | --- |
-| Gallery list (home, subscriptions, What's hot, toplists, links; C4): list and thumbnail modes, pull to refresh, paging, the page and date dialogs, the toplist sheet, the long-press action sheet, the thumbnail loader of `ui/image` | Done; open: the search bar, the search filters, the quick searches and the image search (C4b), so the search bar frame shows the title only |
+| Gallery list (home, subscriptions, What's hot, toplists, links): list and thumbnail modes, pull to refresh, paging, the page and date dialogs, the toplist sheet, the long-press action sheet, the thumbnail loader of `ui/image` | Done; open: the search bar, the search filters, the quick searches and the image search (C4b), so the search bar frame shows the title only; the action dialogs, Back over the open action buttons and the page dialog's field (C4c) |
+| Settings: the hub, EH, privacy, advanced, download and about pages, the filter page and the licenses page (`shared/.../ui/settings`, with the preference widgets and the dialogs) | Done, pixel-identical to the original's settings baselines |
 
 ### Rules that wait for the screens
 

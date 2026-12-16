@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import moe.tarsin.ehviewer.rust.ui.COMPACT
+import moe.tarsin.ehviewer.rust.ui.EXPANDED
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.capture
@@ -19,9 +20,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.PasswordIcon
-
-/** A tablet in landscape, as the original's screenshot gates render the expanded layout. */
-internal const val EXPANDED = "w960dp-h600dp-xhdpi"
 
 /**
  * The baselines of the sign-in screen in the states of the original's baselines (initial, errors,

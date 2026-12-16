@@ -1640,3 +1640,26 @@ One entry per commit, newest last.
   device, the memory cache under low memory, scrolling and the fast scroller,
   pull to refresh, the long-press haptics, the toplist sheet's blur and the
   dialogs with the IME, and the screenshot comparison on a device.
+- C5 settings screens: the settings hub, the EH, privacy, advanced, download
+  and about pages, the filter page and the licenses page in
+  `shared/.../ui/settings` (the preference widgets, the real dialogs), over the
+  handles `SettingsPage`, `FilterPage` and `LicensesPage` of
+  `apps/ehviewer::ffi` (one `SettingsRow` record with a `RowControl` for every
+  page, styled texts in UTF-16 spans, the dialogs, the busy text and the
+  notices as typed records in the shell's locale, `entry_changed` notices; the
+  top bar's title is `StackEntry.title`). `EhNavHost` dispatches the eight
+  destinations beside the sign-in screens, `ShellSession` gives the pages their
+  handles and the entry's change flow. The 54 Roborazzi baselines of the about,
+  advanced, download, EH, filter and privacy pages are pixel-identical to the
+  original's baselines of commit `11c2e80c3` (`SettingsOriginalBaselineTest`,
+  no tolerance); the text-field dialogs are real windows with state-based
+  fields, because a value-based field in a dialog window never goes idle on
+  Robolectric's native graphics. Interaction tests of the widgets and dialogs
+  simulate the taps on Robolectric. Run twice in the main tree: every gate and
+  lane of the README "Checks" with the aarch64-linux-android target, 3007
+  tests; coverage 532/532 sources and 41/41 Kotlin files at 95% or more; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), device runs of this build, with these device checks: the preference
+  widgets, menus and dialogs under touch, the time picker, the pickers and the
+  package installer, the application lock and the sign-out copy, and the
+  screenshot comparison on a device.

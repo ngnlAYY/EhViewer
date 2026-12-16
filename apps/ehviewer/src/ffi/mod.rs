@@ -30,6 +30,7 @@ mod images;
 mod inner;
 mod intent;
 mod launch;
+mod settings;
 mod shell;
 mod sign_in;
 mod site_page;
@@ -53,6 +54,12 @@ pub use images::{
     DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, ThumbnailKey,
 };
 pub use intent::ShellIntent;
+pub use settings::{
+    AddFilterDialog, ChoiceEntry, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode,
+    FilterModeEntry, FilterPage, FilterSnapshot, HelpDialog, LanguageEntry, LibraryEntry,
+    LicensesPage, LicensesSnapshot, OtherButton, RowControl, RowId, SettingsDialog, SettingsKind,
+    SettingsPage, SettingsRow, SettingsSnapshot, StyleSpan, StyledText, TextStyle,
+};
 pub use shell::Shell;
 pub use sign_in::{PasswordIcon, SignInDialog, SignInScreen, SignInSnapshot, SignInTexts};
 pub use site_page::{SitePageScreen, SitePageSnapshot};

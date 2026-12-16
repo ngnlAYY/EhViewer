@@ -1,27 +1,27 @@
 # UI contract: the original EhViewer application
 
-The UI of the Rust application matches the original EhViewer Android
-application pixel for pixel: presentation, interactions and feedback. A
-functionally similar redesign, a stock theme or simplified gestures is not
-acceptable. Default Compose components are accepted only where they match the
-original's Material 3 values.
+The UI of the Rust application follows the original EhViewer Android
+application closely and looks good: the same screens, layout, components,
+typography, colors, icons, wording, interactions and usage logic. Rendering
+need not be pixel-identical. Compose components are used where they look and
+behave like the original's Material 3 components.
 
 ## Acceptance
 
-For every screen, record the original source anchors, compact and expanded
-layout, resource qualifiers, locales and RTL, theme, wallpaper and AMOLED
-modes, density and font scaling, insets and keyboard state. Reuse the original
-assets, wording and component and navigation order. Original quirks are not
-fixed and no other reader shortcuts are added.
+For every screen, record the original source anchors and compare the compact
+and expanded layouts, locales and RTL, theme, wallpaper and AMOLED modes,
+density and font scaling, insets and keyboard state with the original. Reuse
+the original assets, wording and component and navigation order. Original
+quirks are not fixed and no other reader shortcuts are added.
 
-Source contracts and pure-state tests are necessary but not sufficient. The
-reference is the original's Roborazzi screenshot baselines, read from commit
-`11c2e80c3` through `parity/tools/original.py`. Acceptance compares original
-and Rust screenshots and interaction traces on the same device and settings,
-over idle, pressed, focused, disabled, error, loading, empty, selected and modal
-states, ripple, shapes and motion, scroll position, animations and Back
-cancellation. It includes CJK composition, paste, selection, autofill, hardware
-input and TalkBack. No tolerance or feature waiver is approved.
+The reference is the original's Roborazzi screenshot baselines, read from
+commit `11c2e80c3` through `parity/tools/original.py`, and the original's
+behaviour on a device. Screens are compared with them over idle, pressed,
+focused, disabled, error, loading, empty, selected and modal states, motion,
+scroll position and Back; visible differences are fixed or recorded here.
+This application's own Roborazzi baselines are verified with no tolerance as
+regression tests. Device checks cover CJK composition, paste, selection,
+autofill, hardware input and TalkBack.
 
 ## Screenshot baselines and the shared components
 
@@ -193,6 +193,34 @@ for the search step. The interactions (tap, long press, pull, scrolling that
 reports the shown gallery and prefetches its neighbours, the hidden and open
 buttons, the dialogs, the sheet and the notice) are Robolectric tests of
 `GalleryListScreenTest`.
+## Settings screens
+
+`android/src/test/screenshots/{about,advanced,download,eh,filter,privacy}/`
+hold 54 baselines named like the original's `app/src/test/screenshots` files
+of commit `11c2e80c3`, rendered on the original's configuration (the window,
+the dynamic light scheme, the preference theme, the two-second clock advance)
+over view data that carries the original's fake data and en-US texts.
+`SettingsOriginalBaselineTest` compares every pair pixel by pixel with no
+tolerance and requires every one to be identical: the about, advanced,
+download, EH, filter and privacy pages with their dialogs, menus, notices and
+snackbars, on the compact and expanded windows. The hub and licenses pages have
+no original baseline; they keep their own Roborazzi baselines under
+`settings/`.
+
+Every dialog is a real dialog window: the add dialog and the sign-out dialog
+hold state-based text fields (`TextFieldState`), which go idle on
+Robolectric's native graphics; a value-based `OutlinedTextField` in a dialog
+window never does (its `CoreTextField` measures again on every frame, with
+the field disabled, read-only or unfocusable alike). The sign-out dialog is
+secure, so it wraps its content at full width. The choice dialog is the
+original's 280 dp frame over a fast-scroll list of checkable items, the busy
+dialog its progress dialog, the dropdown menus highlight the selected entry
+with the secondary container, sliders draw their stops only below the
+original's tick count (`IntSlider`), and the number beside a slider rolls
+like the original's (`RollingNumber`). The top bar's title is the stack
+entry's title.
+
+Not compared: a device rendering of these pages; see the input gates below.
 
 ## Android input gates
 

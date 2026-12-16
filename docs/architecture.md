@@ -70,6 +70,13 @@ table, hold no rules, and each has a Roborazzi baseline under
 color with the theme's primary container through materialkolor's `Hct`, the
 library the original used, because that color exists only in the theme.
 
+The settings screens are in `shared/.../ui/settings`: the preference widgets
+(`Preferences.kt`), the page and its dialogs (`SettingsScreen.kt`,
+`SettingsParts.kt`), the filter page and the licenses page. A page renders the
+`SettingsSnapshot` of its handle, a row per `SettingsRow` with the widget of
+its `RowControl`, and sends each input to the handle; the titles, summaries,
+visibility and dialogs come from Rust.
+
 ## Layout
 
 ```text

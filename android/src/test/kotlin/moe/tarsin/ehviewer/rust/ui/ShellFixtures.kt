@@ -1,6 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
@@ -12,11 +14,15 @@ import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.DrawerEntry
 import uniffi.ehviewer.DrawerSnapshot
+import uniffi.ehviewer.FilterPageInterface
+import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.Notifications
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.RootSnapshot
 import uniffi.ehviewer.SavedEntry
 import uniffi.ehviewer.SavedStack
+import uniffi.ehviewer.SettingsKind
+import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.ThemeSnapshot
@@ -74,6 +80,16 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun galleryList(entry: ULong): GalleryListSurface =
     surfaces.getOrPut(entry) { FakeSurface(fakeList()) }
+
+  override fun entryChanges(entry: ULong): Flow<ULong> = emptyFlow()
+
+  override fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface =
+    error("no settings page in this test")
+
+  override fun filterPage(entry: ULong): FilterPageInterface = error("no filter page in this test")
+
+  override fun licensesPage(entry: ULong): LicensesPageInterface =
+    error("no licenses page in this test")
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })

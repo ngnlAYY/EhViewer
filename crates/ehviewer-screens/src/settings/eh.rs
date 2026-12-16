@@ -58,6 +58,9 @@ pub struct View {
     pub dialog: Option<Dialog>,
     /// The message to show.
     pub notice: Option<Notice>,
+    /// The names of the account's cloud favorites slots, which the default
+    /// slot's summary names.
+    pub favorites: Vec<String>,
 }
 
 enum Message {
@@ -100,6 +103,7 @@ impl EhModel {
             rows: self.rows(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
+            favorites: self.config.favorite_names(),
         }
     }
 
@@ -256,6 +260,26 @@ impl EhModel {
     pub fn pick_news_time(&mut self, hour: i32, minute: i32) {
         self.dialog = None;
         self.act(Action::NewsTimePicked { hour, minute });
+    }
+
+    /// The sign-out dialog's copy button: puts the identity cookies on the
+    /// clipboard as a secret.
+    pub fn copy_cookies(&mut self) {
+        if let Some(Dialog::SignOut { cookies, .. }) = &self.dialog {
+            let text = cookies
+                .iter()
+                .map(|(name, value)| format!("{name}: {value}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            self.commands.push(Command::Platform {
+                request: Request::CopyText {
+                    text,
+                    sensitive: true,
+                },
+                tag: 0,
+            });
+            self.changes.bump();
+        }
     }
 
     /// A dialog was dismissed.

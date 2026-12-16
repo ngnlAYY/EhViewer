@@ -3,6 +3,7 @@ package moe.tarsin.ehviewer.rust.ui.login
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import moe.tarsin.ehviewer.rust.ui.COMPACT
+import moe.tarsin.ehviewer.rust.ui.EXPANDED
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.capture

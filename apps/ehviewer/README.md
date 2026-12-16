@@ -273,6 +273,30 @@ or business rule lives here.
     decoded images the UI's memory cache may hold (the budget of the image
     service) and `trim_memory(level)` passes the platform's memory pressure on.
     The decoded image is not kept in the core.
+  - **Settings surfaces.** `SettingsPage::open(shell, entry, kind)` is the
+    handle of the hub and the EH, privacy, advanced, download and about pages
+    (`SettingsKind`); `FilterPage::open(shell, entry)` and
+    `LicensesPage::open(shell, entry)` are the filter and the licenses pages.
+    `snapshot()` is `None` once the entry left the stack. A
+    `SettingsSnapshot` holds the rows, the busy text (the "Please wait" of the
+    progress dialog while a task runs), the dialog and the notice, with every
+    text in the locale of the shell; a page's title is its entry's
+    `StackEntry.title`. A `SettingsRow` is
+    one record for every page: its `RowId`, title, summary (`StyledText`:
+    text with bold and strike-through spans in UTF-16 units), `enabled` and a
+    `RowControl` (`Page`, `Action`, `Info`, `Link`, `Switch`, `Choice`,
+    `Slider`, `Language`); the rows a page hides are not in the list. Inputs are
+    `tap`, `open_link`, `set_switch`, `choose`, `slide`, `choose_language`,
+    `confirm_dialog`, `other_dialog`, `dismiss_dialog`, `pick_item`,
+    `pick_time`, `copy_cookies` and `dismiss_notice`; an input a page does not
+    have does nothing. The `SettingsDialog` is a `Confirm`, a `SignOut` (the
+    warning, the cookies as text, the buttons), a `Choose` or a `Time`. The
+    `FilterSnapshot` holds the groups by mode, the add, delete and help dialogs
+    and the notice; the `LicensesSnapshot` the libraries. The pages' platform
+    work (pickers, permissions, the package installer, the browser) runs through
+    the effects of the services and reaches Kotlin as the answers the
+    activity forwards. The listener's `entry_changed(entry)` tells the handle of
+    that entry to read again.
   - `Destination` mirrors the navigator's `Target` (the gallery list's query is
     `ListQuery`) and `ShellIntent` the shell's `Intent`. The shell effects that
     need a screen to show them (snackbars, the startup checks, the clipboard

@@ -63,11 +63,15 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
+import moe.tarsin.ehviewer.rust.ui.settings.FilterScreen
+import moe.tarsin.ehviewer.rust.ui.settings.LicensesScreen
+import moe.tarsin.ehviewer.rust.ui.settings.SettingsScreen
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageScreen
 import org.jetbrains.compose.resources.painterResource
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.Phase
+import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.UrlPrompt
@@ -170,14 +174,14 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
         }
         .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
     val top = snapshot.stack.lastOrNull()
-    val bare = snapshot.phase is Phase.Ready && top?.destination.isBare()
+    val ownsBar = snapshot.phase is Phase.Ready && top?.destination.ownsTopBar()
     val thumbnails = remember(session) { ThumbnailLoader(session.images) }
     val listScreen = top?.destination?.showsGalleryList() == true
     Scaffold(
       modifier = content,
-      contentWindowInsets = if (bare) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
+      contentWindowInsets = if (ownsBar) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
       topBar = {
-        if (!bare && !listScreen)
+        if (!ownsBar && !listScreen)
           TopAppBar(
             title = {
               Text(
@@ -222,12 +226,26 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
   application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
 }
 
-/** Whether [this] draws its own bar and insets: the screens that sign in and the site's pages. */
-private fun Destination?.isBare(): Boolean =
-  this == Destination.SignIn ||
-    this == Destination.WebViewSignIn ||
-    this == Destination.MyTags ||
-    this == Destination.UserConfig
+/**
+ * Whether the screen of [this] draws its own top bar or fills the window with none: the screens
+ * that sign in, the site's pages and the settings pages; the host draws the bar of the others.
+ */
+private fun Destination?.ownsTopBar(): Boolean =
+  when (this) {
+    Destination.SignIn,
+    Destination.WebViewSignIn,
+    Destination.MyTags,
+    Destination.UserConfig,
+    Destination.Settings,
+    Destination.EhSettings,
+    Destination.PrivacySettings,
+    Destination.AdvancedSettings,
+    Destination.DownloadSettings,
+    Destination.AboutSettings,
+    Destination.Filter,
+    Destination.Licenses -> true
+    else -> false
+  }
 
 /** The screen of the top entry: its own where one is built, a placeholder before. */
 @Composable
@@ -244,6 +262,14 @@ private fun EntryScreen(
     Destination.MyTags,
     Destination.UserConfig ->
       SitePageScreen(remember(entry.id, session) { session.sitePage(entry.id) }, entry.title)
+    Destination.Settings -> SettingsScreen(entry, SettingsKind.HUB, session, labels)
+    Destination.EhSettings -> SettingsScreen(entry, SettingsKind.EH, session, labels)
+    Destination.PrivacySettings -> SettingsScreen(entry, SettingsKind.PRIVACY, session, labels)
+    Destination.AdvancedSettings -> SettingsScreen(entry, SettingsKind.ADVANCED, session, labels)
+    Destination.DownloadSettings -> SettingsScreen(entry, SettingsKind.DOWNLOAD, session, labels)
+    Destination.AboutSettings -> SettingsScreen(entry, SettingsKind.ABOUT, session, labels)
+    Destination.Filter -> FilterScreen(entry, session, labels)
+    Destination.Licenses -> LicensesScreen(entry, session)
     else ->
       if (entry.destination.showsGalleryList()) {
         GalleryListScreen(

@@ -24,16 +24,23 @@ import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
 import uniffi.ehviewer.DecodedImage
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.FilterPage
+import uniffi.ehviewer.FilterPageInterface
 import uniffi.ehviewer.GalleryAction
 import uniffi.ehviewer.GalleryList
 import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ImageFailure
 import uniffi.ehviewer.ImageListener
 import uniffi.ehviewer.ImageLoader
+import uniffi.ehviewer.LicensesPage
+import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PlatformFacts
 import uniffi.ehviewer.SavedStack
+import uniffi.ehviewer.SettingsKind
+import uniffi.ehviewer.SettingsPage
+import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.Shell
 import uniffi.ehviewer.ShellIntent
 import uniffi.ehviewer.ShellListener
@@ -168,6 +175,16 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun galleryList(entry: ULong): GalleryListSurface =
     RustGalleryListSurface(GalleryList.open(shell, entry), entry, entries)
+
+  override fun entryChanges(entry: ULong): Flow<ULong> =
+    entries.onSubscription { emit(entry) }.filter { it == entry }
+
+  override fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface =
+    SettingsPage.open(shell, entry, kind)
+
+  override fun filterPage(entry: ULong): FilterPageInterface = FilterPage.open(shell, entry)
+
+  override fun licensesPage(entry: ULong): LicensesPageInterface = LicensesPage.open(shell, entry)
 
   /** Replaces the device's language tags, most preferred first. */
   fun setLocales(locales: List<String>) = shell.setLocales(locales)

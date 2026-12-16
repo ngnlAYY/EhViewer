@@ -323,3 +323,24 @@ async fn links_open_in_the_browser_and_other_rows_do_nothing() {
     );
     assert_eq!(model.view().dialog, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_cookies_are_copied_as_a_secret_only_while_the_dialog_shows() {
+    let host = Host::new();
+    host.configuration.sign_in(false);
+    let mut model = model(&host);
+    model.copy_cookies();
+    assert_eq!(model.pump(), []);
+    model.tap(Id::Account);
+    model.copy_cookies();
+    assert_eq!(
+        model.pump(),
+        [Command::Platform {
+            request: Request::CopyText {
+                text: "ipb_member_id: 1".to_owned(),
+                sensitive: true,
+            },
+            tag: 0,
+        }]
+    );
+}

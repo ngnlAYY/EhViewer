@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -254,8 +253,7 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
   val travel = (trackHeight - thumbPx).coerceAtLeast(0f)
   Box(
     modifier =
-      Modifier.align(Alignment.TopEnd)
-        .fillMaxHeight()
+      Modifier.matchParentSize()
         .padding(
           top = contentPadding.calculateTopPadding(),
           bottom = contentPadding.calculateBottomPadding(),
@@ -266,7 +264,8 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
     if (scrollable)
       Box(
         modifier =
-          Modifier.testTag(FAST_SCROLL_THUMB_TAG)
+          Modifier.align(Alignment.TopEnd)
+            .testTag(FAST_SCROLL_THUMB_TAG)
             .offset { IntOffset(0, (fraction * travel).roundToInt()) }
             .padding(ThumbPadding)
             .width(ThumbThickness)

@@ -25,6 +25,9 @@ import uniffi.ehviewer.ThemeSnapshot
 /** A phone in portrait, as the screenshot gates render it. */
 internal const val COMPACT = "w411dp-h891dp-xhdpi"
 
+/** A tablet in landscape, as the screenshot gates render it. */
+internal const val EXPANDED = "w960dp-h600dp-xhdpi"
+
 /** The Android level the screenshots render on. */
 internal const val SCREENSHOT_SDK = 36
 

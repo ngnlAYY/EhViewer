@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
@@ -7,7 +8,11 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.FilterPageInterface
+import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.SavedStack
+import uniffi.ehviewer.SettingsKind
+import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.ThemeSnapshot
 
@@ -57,4 +62,16 @@ interface ShellSession {
 
   /** The handle of the gallery list at entry [entry] of the stack. */
   fun galleryList(entry: ULong): GalleryListSurface
+
+  /** Emits each time the view data of the entry [entry] changed; a screen reads its snapshot. */
+  fun entryChanges(entry: ULong): Flow<ULong>
+
+  /** The handle of the settings page [kind] of the entry [entry]. */
+  fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface
+
+  /** The handle of the filter page of the entry [entry]. */
+  fun filterPage(entry: ULong): FilterPageInterface
+
+  /** The handle of the licenses page of the entry [entry]. */
+  fun licensesPage(entry: ULong): LicensesPageInterface
 }
