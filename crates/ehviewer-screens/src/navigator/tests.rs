@@ -101,6 +101,7 @@ struct Shared {
     handles_back: bool,
     takes_back: bool,
     backs: u32,
+    drawer_withdrawn: bool,
 }
 
 type Control = Arc<Mutex<Shared>>;
@@ -133,6 +134,10 @@ impl Model for Probe {
 
     fn answered(&mut self, tag: u64, answer: Answer) {
         lock(&self.control).answers.push((tag, answer));
+    }
+
+    fn drawer_wanted(&self) -> bool {
+        !lock(&self.control).drawer_withdrawn
     }
 
     fn handles_back(&self) -> bool {
@@ -716,6 +721,31 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
     assert!(rig.navigator.root_view().drawer.gestures);
     rig.navigator.navigate(detail(1), false);
     assert!(rig.navigator.root_view().drawer.gestures);
+    assert!(rig.navigator.pop_to(Screen::Settings));
+    assert!(!rig.navigator.root_view().drawer.gestures);
+}
+
+#[tokio::test]
+async fn a_screen_can_withdraw_its_drawer_registration_and_take_it_back() {
+    let mut rig = rig_with(
+        Config {
+            launch_page: 7,
+            ..config()
+        },
+        None,
+    )
+    .unwrap();
+    rig.navigator.navigate(Target::History, false);
+    let id = rig.probes.count() as u64 - 1;
+    assert!(rig.navigator.root_view().drawer.gestures);
+    lock(&rig.probes.control(id)).drawer_withdrawn = true;
+    rig.navigator.pump();
+    assert!(!rig.navigator.root_view().drawer.gestures);
+    lock(&rig.probes.control(id)).drawer_withdrawn = false;
+    rig.navigator.pump();
+    assert!(rig.navigator.root_view().drawer.gestures);
+    lock(&rig.probes.control(id)).drawer_withdrawn = true;
+    rig.navigator.pump();
     assert!(rig.navigator.pop_to(Screen::Settings));
     assert!(!rig.navigator.root_view().drawer.gestures);
 }

@@ -2,7 +2,6 @@ package moe.tarsin.ehviewer.rust.ui.screen
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,17 +17,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -69,7 +70,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
-import moe.tarsin.ehviewer.rust.ui.component.EhSearchBar
 import moe.tarsin.ehviewer.rust.ui.component.EmptyState
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
 import moe.tarsin.ehviewer.rust.ui.component.FabLayout
@@ -80,6 +80,9 @@ import moe.tarsin.ehviewer.rust.ui.component.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.LoadFailure
 import moe.tarsin.ehviewer.rust.ui.component.LoadingIndicator
+import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
+import moe.tarsin.ehviewer.rust.ui.component.SearchSuggestion
+import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import uniffi.ehviewer.GalleryItem
@@ -87,6 +90,7 @@ import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListFooter
+import uniffi.ehviewer.SuggestionSource
 
 /** The test tag of the list's scrolling layout. */
 const val LIST_TAG = "gallery-list"
@@ -100,6 +104,9 @@ const val MENU_BUTTON_TAG = "list-menu"
 /** The test tag of the button that opens the toplist sheet. */
 const val TOPLIST_BUTTON_TAG = "toplist-button"
 
+/** The test tag of the button that opens the quick search sheet. */
+const val QUICK_BUTTON_TAG = "quick-button"
+
 /** The test tag of the list's spinner. */
 const val LIST_SPINNER_TAG = "list-spinner"
 
@@ -108,9 +115,6 @@ const val LIST_FAILURE_TAG = "list-failure"
 
 /** The test tag of the footer's retry button area. */
 const val LIST_FOOTER_TAG = "list-footer"
-
-/** The space the search bar's frame takes above the first gallery, below the status bar. */
-private val SearchBarSpace = 72.dp
 
 /** How blurred the screen is behind the open toplist sheet. */
 private val SheetBlur = 10.dp
@@ -126,8 +130,6 @@ private val MinimumItemHeight = 120.dp
 private const val ITEM_HEIGHT_FACTOR = 9
 private const val RATIO_MIN = 0.5f
 private const val RATIO_MAX = 1.5f
-private const val LIGHT_SCRIM = 0.9f
-private const val DARK_SCRIM = 0.5f
 private const val PREFETCH_DETAIL = 5
 
 private fun ListFab.icon() =
@@ -154,30 +156,25 @@ private fun GalleryItem.card(grid: Boolean) =
   )
 
 /**
- * The gallery list of an entry: the search bar's frame over the galleries in detail or thumbnail
- * mode, with the pull to refresh, the action buttons, the toplist sheet and the dialogs. The state
- * is the [surface]'s snapshot; [onMenu] opens the drawer.
+ * The gallery list of an entry: the search bar over the galleries in detail or thumbnail mode, with
+ * the pull to refresh, the action buttons, the toplist sheet or the quick search sheet and the
+ * dialogs. The state is the [surface]'s and the [search]'s snapshot; [onMenu] opens the drawer.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryListScreen(
   surface: GalleryListSurface,
+  search: ListSearchSurface,
   labels: DialogLabels,
   onMenu: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val snapshot by surface.snapshot.collectAsState(null)
+  val searchSnapshot by search.snapshot.collectAsState(null)
   val state = snapshot ?: return
-  val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val searching = searchSnapshot
   val navigation = WindowInsets.navigationBars.asPaddingValues()
   val direction = LocalLayoutDirection.current
-  val padding =
-    PaddingValues(
-      start = MarginHorizontal + navigation.calculateStartPadding(direction),
-      top = statusTop + SearchBarSpace + MarginVertical,
-      end = MarginHorizontal + navigation.calculateEndPadding(direction),
-      bottom = navigation.calculateBottomPadding() + MarginVertical,
-    )
   var sheetOpen by remember { mutableStateOf(false) }
   val hidden by rememberUpdatedState(state.fabsHidden)
   val hide =
@@ -191,56 +188,82 @@ fun GalleryListScreen(
       }
     }
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
+  val field = rememberTextFieldState()
+  FollowSearchText(field, searching?.bar?.text.orEmpty(), search)
+  val offset = rememberSearchBarOffset()
+  LaunchedEffect(state.body, state.refreshing) {
+    if (state.body == ListBody.Spinner || state.refreshing) offset.reset()
+  }
+  val grid = rememberLazyGridState()
+  val staggered = rememberLazyStaggeredGridState()
+  val snackbars = remember { SnackbarHostState() }
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().then(if (blur > 0.dp) Modifier.blur(blur) else Modifier)) {
-      ListContent(state, surface, padding)
-      Box(
-        Modifier.align(Alignment.TopCenter)
-          .fillMaxWidth()
-          .height(statusTop)
-          .background(
-            MaterialTheme.colorScheme.background.copy(
-              alpha =
-                if (MaterialTheme.colorScheme.background.luminance() < 0.5f) DARK_SCRIM
-                else LIGHT_SCRIM
-            )
-          )
-      )
-      EhSearchBar(
-        state = rememberTextFieldState(),
+      SearchBarScreen(
+        state = field,
         title = state.title,
         hint = state.searchHint,
-        expanded = false,
-        onExpandedChange = {},
-        onSearch = {},
+        expanded = searching?.bar?.expanded == true,
+        onExpandedChange = search::setExpanded,
+        onSearch = search::submit,
         onMenu = onMenu,
-        modifier = Modifier.align(Alignment.TopCenter),
+        suggestions =
+          searching?.bar?.suggestions.orEmpty().map {
+            SearchSuggestion(
+              keyword = it.keyword,
+              hint = it.hint,
+              opensGallery = it.source == SuggestionSource.OPEN_GALLERY,
+              deletable = it.source == SuggestionSource.HISTORY,
+            )
+          },
+        onSuggestion = search::tapSuggestion,
+        onDeleteSuggestion = search::deleteSuggestion,
+        onImageSearch = search::openImageSearch,
+        modifier = Modifier.fillMaxSize(),
+        offset = offset,
         menuModifier = Modifier.testTag(MENU_BUTTON_TAG),
         trailing = {
-          if (state.toplists != null) {
-            IconButton(
-              onClick = { sheetOpen = true },
-              modifier = Modifier.testTag(TOPLIST_BUTTON_TAG),
-            ) {
-              Icon(EhIcons.Bookmarks, contentDescription = null)
-            }
+          IconButton(
+            onClick = { sheetOpen = true },
+            modifier =
+              Modifier.testTag(
+                if (state.toplists != null) TOPLIST_BUTTON_TAG else QUICK_BUTTON_TAG
+              ),
+          ) {
+            Icon(EhIcons.Bookmarks, contentDescription = searching?.bar?.quickSearchText)
           }
+          searching?.let { AccountButton(it.account, onClick = search::accountTapped) }
         },
-      )
+        filter = searching?.let { { SearchFilter(it.filter, search) } },
+      ) { barPadding ->
+        ListContent(
+          state,
+          surface,
+          PaddingValues(
+            start = MarginHorizontal + navigation.calculateStartPadding(direction),
+            top = barPadding.calculateTopPadding() + MarginVertical,
+            end = MarginHorizontal + navigation.calculateEndPadding(direction),
+            bottom = navigation.calculateBottomPadding() + MarginVertical,
+          ),
+          grid,
+          staggered,
+        )
+      }
       if (state.fabs.isNotEmpty()) {
         FabLayout(
           icons = state.fabs.map { it.icon() },
           expanded = state.fabsExpanded,
-          hidden = state.fabsHidden,
+          hidden = state.fabsHidden || searching?.bar?.expanded == true,
           onExpandedChange = surface::setFabsExpanded,
           onClick = { surface.fab(state.fabs[it]) },
           modifier = Modifier.align(Alignment.BottomEnd).padding(navigation),
         )
       }
     }
-    state.toplists?.let { sheet ->
+    val toplists = state.toplists
+    if (toplists != null) {
       ToplistSideSheet(
-        sheet = sheet,
+        sheet = toplists,
         visible = sheetOpen,
         onDismiss = { sheetOpen = false },
         onPick = {
@@ -248,8 +271,17 @@ fun GalleryListScreen(
           surface.pickToplist(it)
         },
       )
+    } else if (searching != null) {
+      QuickSearchSheet(
+        sheet = searching.quick,
+        visible = sheetOpen,
+        onDismiss = { sheetOpen = false },
+        surface = search,
+        firstVisible = {
+          if (state.layout.grid) staggered.firstVisibleItemIndex else grid.firstVisibleItemIndex
+        },
+      )
     }
-    val snackbars = remember { SnackbarHostState() }
     SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(navigation))
     val notice = state.actions.notice
     LaunchedEffect(notice) {
@@ -258,9 +290,44 @@ fun GalleryListScreen(
         surface.dismissNotice()
       }
     }
+    val searchNotice = searching?.notice
+    LaunchedEffect(searchNotice) {
+      if (searchNotice != null) {
+        snackbars.showSnackbar(searchNotice)
+        search.dismissNotice()
+      }
+    }
   }
   state.dialog?.let { ListDialogs(it, surface, labels) }
   state.actions.sheet?.let { ActionSheetDialog(it, surface, labels) }
+  searching?.dialog?.let { SearchDialogs(it, search, labels) }
+  searching?.let { AccountDialogs(it.account, search, labels, snackbars) }
+}
+
+/**
+ * Keeps the search field and Rust's search text in step: the text the user types goes to [search];
+ * a text Rust sets, such as a picked tag, replaces the field's.
+ */
+@Composable
+private fun FollowSearchText(field: TextFieldState, text: String, search: ListSearchSurface) {
+  val sent = remember { ArrayDeque<String>() }
+  LaunchedEffect(text) {
+    if (text in sent) {
+      while (sent.removeFirst() != text) Unit
+    } else {
+      sent.clear()
+      field.setTextAndPlaceCursorAtEnd(text)
+    }
+  }
+  LaunchedEffect(field, search) {
+    snapshotFlow { field.text.toString() }
+      .collect {
+        if (sent.lastOrNull() != it && (sent.isNotEmpty() || it != text)) {
+          sent.addLast(it)
+          search.textChanged(it)
+        }
+      }
+  }
 }
 
 /** The body of the list under the search bar's frame. */
@@ -270,6 +337,8 @@ private fun ListContent(
   state: GalleryListSnapshot,
   surface: GalleryListSurface,
   padding: PaddingValues,
+  grid: LazyGridState,
+  staggered: LazyStaggeredGridState,
 ) {
   val refreshState = rememberPullToRefreshState()
   PullToRefreshBox(
@@ -286,7 +355,7 @@ private fun ListContent(
       )
     },
   ) {
-    Rows(state, surface, padding)
+    Rows(state, surface, padding, grid, staggered)
     when (val body = state.body) {
       ListBody.Spinner ->
         Surface(Modifier.fillMaxSize()) {
@@ -313,7 +382,13 @@ private fun ListContent(
 /** The galleries in detail mode or in thumbnail mode. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Rows(state: GalleryListSnapshot, surface: GalleryListSurface, padding: PaddingValues) {
+private fun Rows(
+  state: GalleryListSnapshot,
+  surface: GalleryListSurface,
+  padding: PaddingValues,
+  grid: LazyGridState,
+  staggered: LazyStaggeredGridState,
+) {
   val layout = state.layout
   val density = LocalDensity.current
   val loader = LocalThumbnailLoader.current
@@ -324,7 +399,6 @@ private fun Rows(state: GalleryListSnapshot, surface: GalleryListSurface, paddin
     }
   val footer = state.footer
   if (!layout.grid) {
-    val grid = rememberLazyGridState()
     LaunchedEffect(state.scrollResets) { grid.scrollToItem(0) }
     LaunchedEffect(grid, surface, loader) {
       snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -361,10 +435,9 @@ private fun Rows(state: GalleryListSnapshot, surface: GalleryListSurface, paddin
       }
     }
   } else {
-    val grid = rememberLazyStaggeredGridState()
-    LaunchedEffect(state.scrollResets) { grid.scrollToItem(0) }
-    LaunchedEffect(grid, surface, loader) {
-      snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+    LaunchedEffect(state.scrollResets) { staggered.scrollToItem(0) }
+    LaunchedEffect(staggered, surface, loader) {
+      snapshotFlow { staggered.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
         .distinctUntilChanged()
         .collect { index ->
           if (index in items.indices) {
@@ -377,7 +450,7 @@ private fun Rows(state: GalleryListSnapshot, surface: GalleryListSurface, paddin
       columns = StaggeredGridCells.Fixed(layout.thumbColumns.toInt()),
       listModifier = Modifier.testTag(LIST_TAG),
       modifier = Modifier.fillMaxSize(),
-      state = grid,
+      state = staggered,
       contentPadding = padding,
       verticalItemSpacing = GridInterval,
       horizontalArrangement = Arrangement.spacedBy(GridInterval),

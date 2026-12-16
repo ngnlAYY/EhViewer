@@ -4,13 +4,15 @@ use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::session::{SessionAttempt, SessionController};
+use ehviewer_domain::screen::image_limits::{Funds, Limits};
 use ehviewer_domain::settings::catalog;
 use ehviewer_http::Credentials;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_screens::env::{Account, Failure, Handoff, Work};
+use ehviewer_screens::env::{Account, Failure, Handoff, Usage, Work};
 
 const DESKTOP_SITE: &str = catalog::DESKTOP_SITE.key;
+const AVATAR: &str = catalog::AVATAR.key;
 
 /// The session, the data services and the settings the screens use.
 pub(super) struct Sessions {
@@ -64,6 +66,36 @@ impl Account for Sessions {
             })
             .map(drop)
             .map_err(failure)
+    }
+
+    fn avatar(&self) -> Option<String> {
+        match self.settings.read().ok()?.get(AVATAR) {
+            Some(Value::String(address)) => Some(address.clone()),
+            _ => None,
+        }
+    }
+
+    fn image_limits(&self) -> Work<Result<Usage, Failure>> {
+        let data = Arc::clone(&self.data);
+        Box::pin(async move {
+            let usage = data.engine().image_limits().await.map_err(failure)?;
+            Ok(Usage {
+                limits: Limits {
+                    current: usage.limits.current,
+                    maximum: usage.limits.maximum,
+                    reset_cost: usage.limits.reset_cost,
+                },
+                funds: Funds {
+                    gp: usage.funds.gp,
+                    credit: usage.funds.credit,
+                },
+            })
+        })
+    }
+
+    fn reset_image_limits(&self) -> Work<Result<(), Failure>> {
+        let data = Arc::clone(&self.data);
+        Box::pin(async move { data.engine().reset_image_limits().await.map_err(failure) })
     }
 }
 

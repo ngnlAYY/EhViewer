@@ -19,7 +19,7 @@ use std::sync::Arc;
 use ehviewer_effects::port::Effects;
 use tokio::runtime::Handle;
 
-pub use account::{Account, Failure, Handoff, Work};
+pub use account::{Account, Failure, Handoff, Usage, Work};
 pub use comments::Comments;
 pub use configuration::{Backup, Build, Cleared, Configuration, FavoritesPage, Offer};
 pub use details::{

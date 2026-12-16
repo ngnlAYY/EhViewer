@@ -50,7 +50,8 @@ commit `11c2e80c3` through
 ## Checks
 
 The CI workflow (`.github/workflows/ci.yml`) runs these; every commit runs them
-first, the unit tests twice.
+first, the unit tests twice; the coverage scripts run again once the tests
+catch up with the rewrite.
 
 The Gradle test task verifies the Roborazzi screenshots of the theme and the
 shared components (`android/src/test/screenshots`, no tolerance) and compares

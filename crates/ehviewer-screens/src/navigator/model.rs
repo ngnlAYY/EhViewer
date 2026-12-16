@@ -112,6 +112,12 @@ pub trait Model: Any + Send {
     /// Delivers the end of a platform request.
     fn answered(&mut self, tag: Tag, answer: Answer);
 
+    /// Whether the screen lets the navigation drawer react to swipes; a
+    /// screen that covers the window with its own content says no.
+    fn drawer_wanted(&self) -> bool {
+        true
+    }
+
     /// Whether the screen has a step back of its own (a page history) before
     /// the stack pops.
     fn handles_back(&self) -> bool {

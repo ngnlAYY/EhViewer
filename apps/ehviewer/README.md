@@ -265,12 +265,45 @@ or business rule lives here.
     Back: the application snapshot's `back_enabled` is set and `Shell::back()`
     folds the buttons before it leaves the screen. `prefetch(index)` returns the keys of the galleries
     around `index`, for the image loader to warm.
+  - `ListSearch::open(shell, entry)` is the search of a gallery list screen
+    (the same entry as its `GalleryList`). `snapshot()` is a
+    `ListSearchSnapshot`: the `SearchBarSnapshot` (whether the bar is expanded,
+    the text, the `SuggestionRow` records with their `SuggestionSource` (an
+    opened gallery link, a recorded search or a tag) and hint, whether the image
+    search is offered), the `FilterSnapshot` (the ten `CategoryChoice` chips with
+    the selected first, the language and rating `MenuChoice` menus, the page
+    range chip's text and the `AdvancedChoice` switches), the `QuickSnapshot` of
+    the quick search sheet (the texts, the `QuickChoice` rows, the tip of an
+    empty sheet), the `SearchDialog` (the page range with its error, the quick
+    search help, name and deletion, the recorded search's deletion), the notice
+    and the `AccountSnapshot` of the account button (signed in or a guest, the
+    avatar's address, the `AccountDialog` (the `LimitsBody` loading, failed or
+    loaded with its `LimitsSummary`, the meter, the funds and the reset button,
+    or the sign-in question) and the notice of a failed reset). All texts are
+    in the shell's locale. Inputs: `set_expanded`, `text_changed`, `submit`,
+    `tap_suggestion`, `delete_suggestion`, `answer_search_delete`,
+    `open_image_search`; the filter's `toggle_category`, `set_language`,
+    `set_rating`, `toggle_advanced`, `open_page_range`, `edit_page_range`,
+    `submit_page_range`; the sheet's `quick_sheet_shown`, `quick_help`,
+    `quick_add(first_visible)`, `submit_quick_name`, `quick_swiped`,
+    `answer_quick_delete`, `quick_tapped`, `quick_moved`; `cancel_dialog`,
+    `dismiss_notice`; the account button's `account_tapped`,
+    `sign_in_confirmed`, `reset_limits`, `dismiss_account_dialog` and
+    `dismiss_account_notice`. While the bar is expanded Back collapses it and
+    the drawer's gestures are off.
+  - `ImageSearchScreen::open(shell, entry)` is the image search destination.
+    `snapshot()` is an `ImageSearchSnapshot` (the heading, the picked image's
+    address, the select button's text, whether the search runs and the
+    notice); `select_image` opens the platform picker, `search` looks the
+    picked image up and opens the list the site finds, and `dismiss_notice`.
   - `Shell::images()` is the `ImageLoader` of the UI. `request(key, listener)`
     loads the thumbnail `ThumbnailKey { key, gid }` through the thumbnail loader
     (disk cache, a downloaded gallery's own file, the site) and answers once,
     on an arbitrary thread, with `ImageListener::loaded(DecodedImage)` (width,
     height and premultiplied RGBA) or `failed(ImageFailure)`; the returned
     `ImageTicket::cancel()` stops the request and its listener is not called.
+    `request_picture(address, listener)` loads the picture at a URL, such as an
+    account's avatar, through the site's client and answers the same way.
     `prefetch(keys)` fills the disk cache only. `memory_budget()` is the bytes of
     decoded images the UI's memory cache may hold (the budget of the image
     service) and `trim_memory(level)` passes the platform's memory pressure on.

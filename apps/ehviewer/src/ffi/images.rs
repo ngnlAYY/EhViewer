@@ -6,6 +6,7 @@
 //! cache: the UI keeps the pixels it shows in its own cache, of the size
 //! [`ImageLoader::memory_budget`] reports.
 
+use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ehviewer_reader::picture::{Alpha, Image};
@@ -92,20 +93,16 @@ impl ImageLoader {
         Self { inner }
     }
 
-    fn services(&self) -> Option<Arc<Services>> {
-        self.inner.state().services.clone()
-    }
-}
-
-#[uniffi::export]
-impl ImageLoader {
-    /// Loads the thumbnail `key`; `listener` is told the result.
-    #[must_use]
-    pub fn request(&self, key: ThumbnailKey, listener: Box<dyn ImageListener>) -> Arc<ImageTicket> {
+    /// Runs the `load` the services serve and tells `listener` its result.
+    fn spawn<F, Fut>(&self, listener: Box<dyn ImageListener>, load: F) -> Arc<ImageTicket>
+    where
+        F: FnOnce(Arc<Services>) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<DecodedImage, ImageFailure>> + Send + 'static,
+    {
         let task = if let Some(services) = self.services() {
             let work = Arc::clone(&services);
             Some(services.handle().spawn(async move {
-                match decode(&work, &key).await {
+                match load(work).await {
                     Ok(image) => listener.loaded(image),
                     Err(failure) => listener.failed(failure),
                 }
@@ -116,6 +113,38 @@ impl ImageLoader {
         };
         Arc::new(ImageTicket {
             task: Mutex::new(task),
+        })
+    }
+
+    fn services(&self) -> Option<Arc<Services>> {
+        self.inner.state().services.clone()
+    }
+}
+
+#[uniffi::export]
+impl ImageLoader {
+    /// Loads the thumbnail `key`; `listener` is told the result.
+    #[must_use]
+    pub fn request(&self, key: ThumbnailKey, listener: Box<dyn ImageListener>) -> Arc<ImageTicket> {
+        self.spawn(listener, move |services| async move {
+            decode(&services, &cover(&services, &key)).await
+        })
+    }
+
+    /// Loads the picture at `address`, such as the account's avatar;
+    /// `listener` is told the result.
+    #[must_use]
+    pub fn request_picture(
+        &self,
+        address: String,
+        listener: Box<dyn ImageListener>,
+    ) -> Arc<ImageTicket> {
+        self.spawn(listener, move |services| async move {
+            decode(
+                &services,
+                &ehviewer_thumbnail::request::Request::url(address),
+            )
+            .await
         })
     }
 
@@ -160,11 +189,14 @@ fn cover(services: &Services, key: &ThumbnailKey) -> ehviewer_thumbnail::request
     request
 }
 
-async fn decode(services: &Services, key: &ThumbnailKey) -> Result<DecodedImage, ImageFailure> {
+async fn decode(
+    services: &Services,
+    request: &ehviewer_thumbnail::request::Request,
+) -> Result<DecodedImage, ImageFailure> {
     let loaded = services
         .images
         .loader()
-        .load(&cover(services, key))
+        .load(request)
         .await
         .map_err(|failed| ImageFailure::Failed {
             message: failed.to_string(),

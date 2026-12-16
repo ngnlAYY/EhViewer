@@ -63,6 +63,7 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
+import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchScreen
 import moe.tarsin.ehviewer.rust.ui.settings.FilterScreen
 import moe.tarsin.ehviewer.rust.ui.settings.LicensesScreen
 import moe.tarsin.ehviewer.rust.ui.settings.SettingsScreen
@@ -259,6 +260,8 @@ private fun EntryScreen(
     Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
     Destination.WebViewSignIn ->
       WebViewSignInScreen(remember(entry.id, session) { session.webViewSignIn(entry.id) })
+    Destination.ImageSearch ->
+      ImageSearchScreen(remember(entry.id, session) { session.imageSearch(entry.id) })
     Destination.MyTags,
     Destination.UserConfig ->
       SitePageScreen(remember(entry.id, session) { session.sitePage(entry.id) }, entry.title)
@@ -274,6 +277,7 @@ private fun EntryScreen(
       if (entry.destination.showsGalleryList()) {
         GalleryListScreen(
           remember(entry.id, session) { session.galleryList(entry.id) },
+          remember(entry.id, session) { session.listSearch(entry.id) },
           labels,
           onMenu = onMenu,
         )

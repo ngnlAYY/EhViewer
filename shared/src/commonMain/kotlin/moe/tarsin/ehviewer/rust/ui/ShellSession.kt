@@ -6,6 +6,8 @@ import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.FilterPageInterface
@@ -74,4 +76,10 @@ interface ShellSession {
 
   /** The handle of the licenses page of the entry [entry]. */
   fun licensesPage(entry: ULong): LicensesPageInterface
+
+  /** The handle of the search of the gallery list at entry [entry] of the stack. */
+  fun listSearch(entry: ULong): ListSearchSurface
+
+  /** The handle of the image search at entry [entry] of the stack. */
+  fun imageSearch(entry: ULong): ImageSearchSurface
 }

@@ -41,6 +41,9 @@ python3 -B scripts/check_kotlin_coverage.py --run
 The commands are in the README. Every gate runs, the unit tests twice (the
 second time uncached). A gate that was not run, and every failed attempt, is
 recorded in [progress](progress.md). Every device run needs fresh permission.
+Until the rewrite is complete, new screens land before their tests: the
+coverage scripts run again once the tests catch up, and each commit records
+them as not run.
 
 `ehviewer-preferences` tests replay a JVM oracle:
 `python3 -B parity/jvm-utf8/verify.py` writes it first. `ehviewer-data` tests

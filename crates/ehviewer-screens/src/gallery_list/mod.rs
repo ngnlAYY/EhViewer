@@ -64,6 +64,7 @@ pub use view::{
     Suggestion, SuggestionKind, Title, ToplistEntry, View,
 };
 
+use crate::account_button::AccountButton;
 use crate::env::{FavoriteChange, FavoriteFeed, Lists, LoadError};
 use crate::gallery_actions::GalleryActions;
 use crate::navigator::{Answer, Command, Context, Model, Query, Saved, Tag, Target};
@@ -122,6 +123,7 @@ struct Pulling {
 pub struct GalleryListModel {
     lists: Arc<dyn Lists>,
     actions: GalleryActions,
+    account: AccountButton,
     query: Query,
     search_text: String,
     pages: Paging,
@@ -165,6 +167,7 @@ impl GalleryListModel {
         let options = lists.search_options();
         let mut model = Self {
             actions: GalleryActions::new(context),
+            account: AccountButton::new(context),
             lists,
             query,
             search_text: restored
@@ -407,19 +410,6 @@ impl GalleryListModel {
         self.dialog = None;
         self.changes.bump();
     }
-
-    fn mode(&self) -> Mode {
-        Mode::from_code(self.query.mode).unwrap_or(Mode::Normal)
-    }
-
-    fn body(&self) -> Body {
-        match self.pages.refresh_state() {
-            LoadState::Loading if !self.pulling.refreshing => Body::Spinner,
-            LoadState::Error(error) => Body::Failed(error.clone()),
-            LoadState::NotLoading { .. } if self.pages.rows().is_empty() => Body::Empty,
-            _ => Body::Rows,
-        }
-    }
 }
 
 impl Model for GalleryListModel {
@@ -428,6 +418,26 @@ impl Model for GalleryListModel {
             query: self.query.clone(),
             search_text: self.search_text.clone(),
         })
+    }
+
+    fn drawer_wanted(&self) -> bool {
+        !self.search.bar.expanded()
+    }
+
+    fn handles_back(&self) -> bool {
+        self.search.bar.expanded() || self.fab_expanded
+    }
+
+    fn back(&mut self) -> bool {
+        if self.search.bar.expanded() {
+            self.set_search_bar_expanded(false);
+            true
+        } else if std::mem::take(&mut self.fab_expanded) {
+            self.changes.bump();
+            true
+        } else {
+            false
+        }
     }
 
     fn pump(&mut self) -> Vec<Command> {
@@ -452,23 +462,12 @@ impl Model for GalleryListModel {
         }
         let mut commands = std::mem::take(&mut self.commands);
         commands.extend(self.actions.pump());
+        commands.extend(self.account.pump());
         commands
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.actions.answered(tag, &answer);
-    }
-
-    fn handles_back(&self) -> bool {
-        self.fab_expanded
-    }
-
-    fn back(&mut self) -> bool {
-        let expanded = std::mem::take(&mut self.fab_expanded);
-        if expanded {
-            self.changes.bump();
-        }
-        expanded
     }
 }
 

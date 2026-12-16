@@ -30,6 +30,7 @@ mod images;
 mod inner;
 mod intent;
 mod launch;
+mod list_search;
 mod settings;
 mod shell;
 mod sign_in;
@@ -54,6 +55,7 @@ pub use images::{
     DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, ThumbnailKey,
 };
 pub use intent::ShellIntent;
+pub use list_search::*;
 pub use settings::{
     AddFilterDialog, ChoiceEntry, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode,
     FilterModeEntry, FilterPage, FilterSnapshot, HelpDialog, LanguageEntry, LibraryEntry,

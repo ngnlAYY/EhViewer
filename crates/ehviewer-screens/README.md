@@ -116,6 +116,10 @@ link, a keyword search and a saved list all name a list the same way.
     their history), then pops, and returns `false` when the system handles
     Back. The effects of the shell that need a screen to show them are left to
     the host. `revision` and `entry_revisions` tell what moved.
+  - A model that takes over Back while its search bar is open also withdraws
+    its drawer: `Model::drawer_wanted` says whether the screen's drawer gestures
+    are on, and `pump` adds or removes the entry's drawer registration when
+    the answer changes.
   - `Factory` builds the `Model` of a destination (it is `Send`, so the navigator
     can live behind a lock); `Blanks` builds a `Blank` for every one.
   - `model` and `model_mut` return the model of an entry as its own type, which
@@ -178,6 +182,17 @@ link, a keyword search and a saved list all name a list the same way.
     that resumes after the first gallery shown; a swiped search is deleted
     after asking and the rest move up; a tap loads it in place, or opens
     it as another list on What's hot; `quick_moved` stores the rows a drag moved.
+  - While the bar is expanded the model takes Back (it collapses the bar) and
+    withdraws the drawer.
+- `account_button`: `AccountButton`, the avatar button of the list screens'
+  search bars, held by `GalleryListModel`. `View` says whether the account is
+  signed in, its avatar's address, the dialog shown (the image limits or the
+  sign-in question of a guest), the `Answer` of the limits (loading, failed or
+  loaded, with `refreshing` while they load again) and the notice of a failed
+  reset. A tap opens the limits of a signed-in account, which are fetched from
+  the site with the funds, and the sign-in question of a guest, whose
+  confirmation navigates to the sign-in screen; reset spends the gallery points
+  and loads the limits again.
 - `gallery_actions`: `GalleryActions`, the action sheet a long press on a
   gallery opens, held by `GalleryListModel` and `HistoryModel`
   (`long_pressed`, `actions_mut`, `View::actions`). What is offered and the order of every

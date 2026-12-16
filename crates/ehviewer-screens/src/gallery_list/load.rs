@@ -8,12 +8,25 @@ use ehviewer_domain::screen::list_paging::{self, Effect as PagingEffect, Load};
 use ehviewer_domain::screen::list_pull::Effect as Pull;
 use ehviewer_thumbnail::request::Request;
 
-use super::paging::{LoadRequest, Page};
-use super::view::{Mode, Row};
+use super::paging::{LoadRequest, LoadState, Page};
+use super::view::{Body, Mode, Row};
 use super::{GalleryListModel, Message, query};
 use crate::env::LoadError;
 
 impl GalleryListModel {
+    pub(super) fn mode(&self) -> Mode {
+        Mode::from_code(self.query.mode).unwrap_or(Mode::Normal)
+    }
+
+    pub(super) fn body(&self) -> Body {
+        match self.pages.refresh_state() {
+            LoadState::Loading if !self.pulling.refreshing => Body::Spinner,
+            LoadState::Error(error) => Body::Failed(error.clone()),
+            LoadState::NotLoading { .. } if self.pages.rows().is_empty() => Body::Empty,
+            _ => Body::Rows,
+        }
+    }
+
     pub(super) fn refresh(&mut self) {
         let request = self.pages.begin_refresh();
         self.begin(&request);

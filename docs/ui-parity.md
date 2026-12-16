@@ -176,20 +176,18 @@ content are compared pixel by pixel:
 | Region | Original baseline | Result |
 | --- | --- | --- |
 | The search bar: top and bottom strips and the menu icon | `compact_list` | Pixel-identical |
+| The bar's trailing icons (the quick search and the avatar) | `compact_list` | Same icons and places; the avatar shows the guest icon or the account picture |
 | The first item's category chip | `compact_list` | Pixel-identical |
 | The open action buttons: the bodies of the main, refresh and go-to buttons, which sit at the original's places in the original's order | `compact_fab` | Pixel-identical |
 | The toplist side sheet: the title strip and the empty body | `compact_toplist_sheet` | Pixel-identical |
 | The page dialog (an alert dialog with the title, the field and the single OK button): top strip, left and right margins, the bottom strip with its single button | `compact_go_to_page` | Pixel-identical |
 
 Not compared: the thumbnails (the original's are gray boxes, these are gradients),
-the gallery texts and ratings, the trailing icons of the search bar (the quick
-searches and the image search come with the search step, which makes the bar
-show the title only), the rows of the toplist sheet (their texts differ) and the page dialog's field (its text). The other
+the gallery texts and ratings, the rows of the toplist sheet (their texts differ) and the page dialog's field (its text). The other
 baselines of the screen (the grid mode, the dark theme, the refresh indicator,
 the failed and empty lists, the action menu, the failed thumbnail) have no
 original counterpart and are the Rust application's own; the original's
-`compact_next_pages`, `compact_next_page_failed` and the search baselines wait
-for the search step. The interactions (tap, long press, pull, scrolling that
+`compact_next_pages` and `compact_next_page_failed` have no counterpart yet. The interactions (tap, long press, pull, scrolling that
 reports the shown gallery and prefetches its neighbours, the hidden and open
 buttons, the dialogs, the sheet and the notice) are Robolectric tests of
 `GalleryListScreenTest`.
@@ -241,6 +239,22 @@ shell's `back_enabled` follows) and the buttons fold with the predictive
 gesture's progress as the original's `FabLayout` does; the page dialog's field
 is a state-based text field. The interactions are Robolectric tests of
 `GalleryListScreenTest`; the predictive animation on a device is not compared.
+
+The search bar, the avatar with the image limits and the image search are
+compared with the original's `search_bar`, `avatar` and `imagesearch`
+baselines by eye on the same window and density:
+
+| Screen | Original baseline | Result |
+| --- | --- | --- |
+| The expanded search with the history rows | `search_bar/compact_recent_searches` | Same bar, back arrow, hint, image search icon, divider, rows and delete icons; this application adds the category chips and the filter chips of the list search above the history |
+| The image limits dialog (counted) | `avatar/compact_limits_counted` | Same title, meter, texts, funds and reset button; the meter is a wavy indicator and the button is rounded here |
+| The image search screen | `imagesearch/compact_initial`, `compact_search_without_image` | Same card, button, search button and snackbar; the title bar belongs to the shell here |
+| The bar's scroll offset | none | The bar leaves the screen while the list scrolls down and returns while it scrolls up, as the original's `searchBarOffsetY` |
+
+The other baselines of the three directories (the picked and deleted states,
+the guest and signed-in avatar, the other limit states) are covered by the
+interactions of `ListSearchTest`, `AccountButtonTest` and `ImageSearchTest`
+and were not compared image by image.
 
 ## Android input gates
 

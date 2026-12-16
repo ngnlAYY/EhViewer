@@ -21,6 +21,10 @@ pub(super) struct Bar {
 }
 
 impl Bar {
+    pub(super) const fn expanded(&self) -> bool {
+        self.expanded
+    }
+
     pub(super) const fn new() -> Self {
         Self {
             state: State::new(LOCAL_SEARCH),

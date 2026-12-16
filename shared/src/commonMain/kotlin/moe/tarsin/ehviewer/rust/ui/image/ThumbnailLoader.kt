@@ -39,6 +39,23 @@ class ThumbnailLoader(private val source: ImageSource) {
     return image
   }
 
+  /** The picture at [address] when the memory cache holds it. */
+  fun cachedPicture(address: String): ImageBitmap? = cache[address]
+
+  /**
+   * The picture at [address], from the memory cache or decoded by Rust.
+   *
+   * @throws ImageLoadException when the picture does not load.
+   */
+  suspend fun loadPicture(address: String): ImageBitmap {
+    cachedPicture(address)?.let {
+      return it
+    }
+    val image = source.loadPicture(address).toImageBitmap()
+    cache.put(address, image)
+    return image
+  }
+
   /** Warms the disk cache with the thumbnails [keys]. */
   fun prefetch(keys: List<ThumbnailKey>) = source.prefetch(keys)
 

@@ -2,8 +2,14 @@ package moe.tarsin.ehviewer.rust.ui.component
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /** The horizontal room the search bar leaves beside its input field. */
@@ -29,7 +36,8 @@ private val SearchBarHorizontalPadding = 16.dp
 private val SearchBarMaxWidth = 720.dp
 
 /**
- * The frame of a screen's search bar. Collapsed it shows [title], or [hint] while [expanded]; the
+ * The frame of a screen's search bar. Collapsed it shows [title], or [hint] while [expanded] or
+ * when there is no title; [offsetY] moves the collapsed bar, which a list's scroll drives; the
  * leading button, which [menuModifier] shapes, opens the drawer ([onMenu]) or collapses the bar,
  * and [trailing] ends the input field. [results] is the expanded content.
  */
@@ -47,10 +55,16 @@ fun EhSearchBar(
   menuDescription: String? = null,
   backDescription: String? = null,
   menuModifier: Modifier = Modifier,
+  offsetY: () -> Int = { 0 },
   trailing: @Composable () -> Unit = {},
   results: @Composable ColumnScope.() -> Unit = {},
 ) {
-  BoxWithConstraints(modifier = modifier) {
+  BoxWithConstraints(
+    modifier =
+      modifier
+        .then(if (expanded) Modifier else Modifier.offset { IntOffset(0, offsetY()) })
+        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+  ) {
     val inputWidth: Dp = (maxWidth - SearchBarHorizontalPadding * 2).coerceAtMost(SearchBarMaxWidth)
     SearchBar(
       inputField = {
@@ -61,7 +75,11 @@ fun EhSearchBar(
           onExpandedChange = onExpandedChange,
           modifier = Modifier.widthIn(max = inputWidth).fillMaxWidth(),
           placeholder = {
-            Text(if (expanded) hint else title, overflow = TextOverflow.Ellipsis, maxLines = 1)
+            Text(
+              if (expanded || title.isEmpty()) hint else title,
+              overflow = TextOverflow.Ellipsis,
+              maxLines = 1,
+            )
           },
           leadingIcon = {
             IconButton(

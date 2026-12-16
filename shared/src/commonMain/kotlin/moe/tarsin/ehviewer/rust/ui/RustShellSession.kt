@@ -19,7 +19,10 @@ import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
+import uniffi.ehviewer.AdvancedOption
 import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
 import uniffi.ehviewer.DecodedImage
@@ -32,9 +35,13 @@ import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ImageFailure
 import uniffi.ehviewer.ImageListener
 import uniffi.ehviewer.ImageLoader
+import uniffi.ehviewer.ImageSearchScreen
+import uniffi.ehviewer.ImageSearchSnapshot
 import uniffi.ehviewer.LicensesPage
 import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.ListFab
+import uniffi.ehviewer.ListSearch
+import uniffi.ehviewer.ListSearchSnapshot
 import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PlatformFacts
 import uniffi.ehviewer.SavedStack
@@ -186,6 +193,12 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun licensesPage(entry: ULong): LicensesPageInterface = LicensesPage.open(shell, entry)
 
+  override fun listSearch(entry: ULong): ListSearchSurface =
+    RustListSearchSurface(ListSearch.open(shell, entry), entry, entries)
+
+  override fun imageSearch(entry: ULong): ImageSearchSurface =
+    RustImageSearchSurface(ImageSearchScreen.open(shell, entry), entry, entries)
+
   /** Replaces the device's language tags, most preferred first. */
   fun setLocales(locales: List<String>) = shell.setLocales(locales)
 
@@ -203,23 +216,28 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 private class RustImageSource(private val loader: ImageLoader) : ImageSource {
   override suspend fun load(key: ThumbnailKey): DecodedImage =
     suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
-      val ticket =
-        loader.request(
-          key,
-          object : ImageListener {
-            override fun loaded(image: DecodedImage) = continuation.resume(image)
+      val ticket = loader.request(key, listener(continuation))
+      continuation.invokeOnCancellation { ticket.cancel() }
+    }
 
-            override fun failed(failure: ImageFailure) =
-              continuation.resumeWithException(
-                ImageLoadException(
-                  when (failure) {
-                    ImageFailure.Unavailable -> "unavailable"
-                    is ImageFailure.Failed -> failure.message
-                  }
-                )
-              )
-          },
+  private fun listener(continuation: CancellableContinuation<DecodedImage>) =
+    object : ImageListener {
+      override fun loaded(image: DecodedImage) = continuation.resume(image)
+
+      override fun failed(failure: ImageFailure) =
+        continuation.resumeWithException(
+          ImageLoadException(
+            when (failure) {
+              ImageFailure.Unavailable -> "unavailable"
+              is ImageFailure.Failed -> failure.message
+            }
+          )
         )
+    }
+
+  override suspend fun loadPicture(address: String): DecodedImage =
+    suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
+      val ticket = loader.requestPicture(address, listener(continuation))
       continuation.invokeOnCancellation { ticket.cancel() }
     }
 
@@ -281,6 +299,91 @@ private class RustGalleryListSurface(
   override fun pickMoveLabel(row: Int) = handle.pickMoveLabel(row.toUInt())
 
   override fun dismissSheet() = handle.dismissSheet()
+
+  override fun dismissNotice() = handle.dismissNotice()
+}
+
+/** The search of one gallery list entry: Rust's handle, read again on each notice of the entry. */
+private class RustListSearchSurface(
+  private val handle: ListSearch,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+) : ListSearchSurface {
+  override val snapshot: Flow<ListSearchSnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun setExpanded(expanded: Boolean) = handle.setExpanded(expanded)
+
+  override fun textChanged(text: String) = handle.textChanged(text)
+
+  override fun submit(text: String) = handle.submit(text)
+
+  override fun tapSuggestion(row: Int) = handle.tapSuggestion(row.toUInt())
+
+  override fun deleteSuggestion(row: Int) = handle.deleteSuggestion(row.toUInt())
+
+  override fun answerSearchDelete(confirmed: Boolean) = handle.answerSearchDelete(confirmed)
+
+  override fun openImageSearch() = handle.openImageSearch()
+
+  override fun toggleCategory(category: Int) = handle.toggleCategory(category)
+
+  override fun setLanguage(language: Int) = handle.setLanguage(language)
+
+  override fun setRating(index: Int) = handle.setRating(index)
+
+  override fun toggleAdvanced(option: AdvancedOption) = handle.toggleAdvanced(option)
+
+  override fun openPageRange() = handle.openPageRange()
+
+  override fun editPageRange(from: Int, to: Int) = handle.editPageRange(from, to)
+
+  override fun submitPageRange() = handle.submitPageRange()
+
+  override fun quickSheetShown() = handle.quickSheetShown()
+
+  override fun quickHelp() = handle.quickHelp()
+
+  override fun quickAdd(firstVisible: Int) = handle.quickAdd(firstVisible.toUInt())
+
+  override fun submitQuickName(input: String, saveProgress: Boolean) =
+    handle.submitQuickName(input, saveProgress)
+
+  override fun quickSwiped(index: Int) = handle.quickSwiped(index.toUInt())
+
+  override fun answerQuickDelete(confirmed: Boolean) = handle.answerQuickDelete(confirmed)
+
+  override fun quickTapped(index: Int) = handle.quickTapped(index.toUInt())
+
+  override fun quickMoved(from: Int, to: Int) = handle.quickMoved(from.toUInt(), to.toUInt())
+
+  override fun cancelDialog() = handle.cancelDialog()
+
+  override fun dismissNotice() = handle.dismissNotice()
+
+  override fun accountTapped() = handle.accountTapped()
+
+  override fun signInConfirmed() = handle.signInConfirmed()
+
+  override fun resetLimits() = handle.resetLimits()
+
+  override fun dismissAccountDialog() = handle.dismissAccountDialog()
+
+  override fun dismissAccountNotice() = handle.dismissAccountNotice()
+}
+
+/** The image search of one entry: Rust's handle, read again on each notice of the entry. */
+private class RustImageSearchSurface(
+  private val handle: ImageSearchScreen,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+) : ImageSearchSurface {
+  override val snapshot: Flow<ImageSearchSnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun selectImage() = handle.selectImage()
+
+  override fun search() = handle.search()
 
   override fun dismissNotice() = handle.dismissNotice()
 }

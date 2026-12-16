@@ -14,6 +14,8 @@ import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.DrawerSnapshot
@@ -215,6 +217,10 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override val images: ImageSource = FakeImages()
 
   override fun galleryList(entry: ULong): GalleryListSurface = error("no gallery list in this test")
+
+  override fun listSearch(entry: ULong): ListSearchSurface = error("no list search in this test")
+
+  override fun imageSearch(entry: ULong): ImageSearchSurface = error("no image search in this test")
 
   override fun saveStack(): SavedStack? = null
 

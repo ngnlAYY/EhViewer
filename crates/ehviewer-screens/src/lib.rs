@@ -20,6 +20,8 @@
 //!   prompt.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
+//! - `account_button`: [`AccountButton`](account_button::AccountButton), the
+//!   account button of the list screens' bars and the image limits dialog.
 //! - `downloads`: [`DownloadsModel`](downloads::DownloadsModel), the download list,
 //!   its groups and the queue commands.
 //! - `favorites`: [`FavoritesModel`](favorites::FavoritesModel), the local and
@@ -45,6 +47,7 @@
 //! - `web_view_sign_in`: [`WebViewSignInModel`](web_view_sign_in::WebViewSignInModel),
 //!   signing in through the site's own page.
 
+pub mod account_button;
 pub mod downloads;
 pub mod env;
 pub mod factory;

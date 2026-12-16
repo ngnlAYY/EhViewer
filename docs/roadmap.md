@@ -2,9 +2,9 @@
 
 The target is a complete application: a Rust core under a Compose
 Multiplatform UI ([ADR 0013](adr/0013-compose-multiplatform-ui.md)), Android
-first, then iOS. The UI matches the original EhViewer Android application
-pixel for pixel; the contract and the source inventory are in
-[ui-parity.md](ui-parity.md). The original is the read-only
+first, then iOS. The UI follows the original EhViewer Android application
+closely in its look, interactions and usage, and looks good; the contract and
+the source inventory are in [ui-parity.md](ui-parity.md). The original is the read-only
 reference at commit `11c2e80c3` (`parity/tools/original.py`).
 
 ## Current workspace
@@ -118,8 +118,9 @@ screen in the navigator's factory.
 | Sign-in | Done: compact, medium and expanded layouts, the error and visibility icons, the failure dialog and the spinner over `SignInScreen` of `ffi`; baselines pixel-identical to the original's |
 | WebView sign-in | Done: the window area for the activity's `WebView`, whose page events and cookies Rust's page rules decide; the iOS host shows nothing yet |
 | My tags and user config | Done: the bar with the back arrow, the title and the apply action over the window area for the activity's `WebView` (`SitePageScreen` of `ffi`), the apply tip as a snackbar; no original baselines exist for these pages |
-| Gallery list (home, subscriptions, What's hot, toplists, links): list and thumbnail modes, pull to refresh, paging, the page and date dialogs, the toplist sheet, the long-press action sheet with the favourite circle and the label, move and removal dialogs, the go-to-page dialog, system Back folding the action buttons with the predictive gesture, the thumbnail loader of `ui/image` | Done; open: the search bar, the search filters, the quick searches and the image search (C4b), so the search bar frame shows the title only |
+| Gallery list (home, subscriptions, What's hot, toplists, links): list and thumbnail modes, pull to refresh, paging, the page and date dialogs, the toplist sheet, the long-press action sheet with the favourite circle and the label, move and removal dialogs, the go-to-page dialog, system Back folding the action buttons with the predictive gesture, the thumbnail loader of `ui/image` | Done |
 | Settings: the hub, EH, privacy, advanced, download and about pages, the filter page and the licenses page (`shared/.../ui/settings`, with the preference widgets and the dialogs) | Done, pixel-identical to the original's settings baselines |
+| Search bar, search filter, quick searches, image search and the avatar with the image limits: `component/SearchBarScreen` (shared by the lists; its offset follows the list's scroll), the suggestions and history, the quick search side sheet, the filter chips, `ImageSearchScreen` and `AccountButton` | Done |
 
 ### Rules that wait for the screens
 

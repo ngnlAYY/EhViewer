@@ -10,7 +10,12 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HeartBroken
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.NoAccounts
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SentimentDissatisfied
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.StarOutline
@@ -149,4 +154,22 @@ class IconsTest {
   @Test
   fun bookmarks() =
     assertEquals(0, differingPixels("bookmarks", EhIcons.Bookmarks, Icons.Outlined.Bookmarks))
+
+  @Test
+  fun imageSearch() =
+    assertEquals(0, differingPixels("image_search", EhIcons.ImageSearch, Icons.Default.ImageSearch))
+
+  @Test
+  fun noAccounts() =
+    assertEquals(0, differingPixels("no_accounts", EhIcons.NoAccounts, Icons.Default.NoAccounts))
+
+  @Test
+  fun restartAlt() =
+    assertEquals(0, differingPixels("restart_alt", EhIcons.RestartAlt, Icons.Default.RestartAlt))
+
+  @Test
+  fun reorder() =
+    assertEquals(0, differingPixels("reorder", EhIcons.Reorder, Icons.Default.Reorder))
+
+  @Test fun help() = assertEquals(0, differingPixels("help", EhIcons.Help, Icons.Default.Help))
 }

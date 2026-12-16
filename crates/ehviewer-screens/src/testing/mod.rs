@@ -45,7 +45,7 @@ pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 use crate::env::{
     Account, Comments, Configuration, Cookies, Details, Downloads, Env, Failure, Favorites,
     Filters, Handoff, Histories, Libraries, Lists, Readers, Searches, Sink, Surface, Transfers,
-    WebPage, WebPages, Work,
+    Usage, WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -89,6 +89,8 @@ pub(crate) enum Call {
     Begin,
     Complete,
     DesktopOff,
+    Limits,
+    Reset,
 }
 
 type Calls = Arc<Mutex<Vec<Call>>>;
@@ -101,6 +103,9 @@ pub(crate) struct Scripted {
     pub guest: Queue<Result<(), Failure>>,
     pub begin: Queue<Result<Box<dyn Handoff>, Failure>>,
     pub desktop_off: Mutex<Option<Failure>>,
+    pub limits: Queue<Result<Usage, Failure>>,
+    pub resets: Queue<Result<(), Failure>>,
+    pub avatar: Mutex<Option<String>>,
     completions: Arc<Queue<Result<bool, Failure>>>,
 }
 
@@ -157,6 +162,22 @@ impl Account for Scripted {
     fn disable_desktop_site(&self) -> Result<(), Failure> {
         lock(&self.calls).push(Call::DesktopOff);
         lock(&self.desktop_off).clone().map_or(Ok(()), Err)
+    }
+
+    fn avatar(&self) -> Option<String> {
+        lock(&self.avatar).clone()
+    }
+
+    fn image_limits(&self) -> Work<Result<Usage, Failure>> {
+        lock(&self.calls).push(Call::Limits);
+        let answer = self.limits.next();
+        Box::pin(async move { answer.await.expect("an answer") })
+    }
+
+    fn reset_image_limits(&self) -> Work<Result<(), Failure>> {
+        lock(&self.calls).push(Call::Reset);
+        let answer = self.resets.next();
+        Box::pin(async move { answer.await.expect("an answer") })
     }
 }
 

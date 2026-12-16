@@ -4,6 +4,8 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
+use ehviewer_domain::screen::image_limits::{Funds, Limits};
+
 /// The work of one session operation, which runs on the host's runtime.
 pub type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -40,7 +42,16 @@ pub trait Handoff: Send {
     fn complete(self: Box<Self>) -> Work<Result<bool, Failure>>;
 }
 
-/// What the sign-in screens ask of the session.
+/// The account's image limits and funds, as the home page reports them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Usage {
+    /// The images viewed, the maximum and the cost of a reset.
+    pub limits: Limits,
+    /// The gallery points and credits.
+    pub funds: Funds,
+}
+
+/// What the sign-in screens and the account button ask of the session.
 pub trait Account: Send + Sync {
     /// Signs in with the typed credentials and completes the session's
     /// sign-in. `true` when it committed, `false` when a newer session change
@@ -60,4 +71,13 @@ pub trait Account: Send + Sync {
     /// # Errors
     /// [`Failure`] when the setting cannot be stored.
     fn disable_desktop_site(&self) -> Result<(), Failure>;
+
+    /// The address of the signed-in account's avatar, when it has one.
+    fn avatar(&self) -> Option<String>;
+
+    /// Reads the account's image limits and funds from the site.
+    fn image_limits(&self) -> Work<Result<Usage, Failure>>;
+
+    /// Pays for a reset of the image limits.
+    fn reset_image_limits(&self) -> Work<Result<(), Failure>>;
 }

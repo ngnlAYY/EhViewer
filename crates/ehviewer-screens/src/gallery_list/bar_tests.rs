@@ -57,6 +57,23 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_hides_the_buttons() 
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_expanded_bar_takes_back_and_withdraws_the_drawer() {
+    let host = Host::new();
+    let mut list = home(&host).await;
+    assert!(list.drawer_wanted());
+    assert!(!list.handles_back());
+    assert!(!list.back());
+
+    list.set_search_bar_expanded(true);
+    assert!(!list.drawer_wanted());
+    assert!(list.handles_back());
+    assert!(list.back());
+    assert!(!list.view().search_bar.expanded);
+    assert!(list.drawer_wanted());
+    assert!(!list.back());
+}
+
+#[tokio::test(start_paused = true)]
 async fn typing_suggests_the_matching_searches_then_the_tags_of_the_last_word() {
     let host = Host::new();
     remember(&host, &["cats", "dogs", "catalog"]);

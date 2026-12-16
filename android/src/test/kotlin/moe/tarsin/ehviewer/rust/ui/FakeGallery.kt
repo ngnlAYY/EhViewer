@@ -190,6 +190,14 @@ class FakeImages : ImageSource {
     return gradient(key.gid.toInt())
   }
 
+  val pictures = mutableListOf<String>()
+
+  override suspend fun loadPicture(address: String): DecodedImage {
+    pictures += address
+    if (address in failing) throw ImageLoadException("offline")
+    return gradient(address.length)
+  }
+
   override fun prefetch(keys: List<ThumbnailKey>) {
     prefetches += keys
   }

@@ -98,6 +98,7 @@ private fun digitAt(text: String, place: Int): Int? =
 /**
  * A number whose digits turn like wheels when it changes. Every digit has a cell as wide and high
  * as the widest digit; with [length] cells the number is right aligned and the row keeps its width.
+ * With [separator] a comma parts each group of three digits.
  */
 @Composable
 fun RollingNumber(
@@ -105,6 +106,7 @@ fun RollingNumber(
   modifier: Modifier = Modifier,
   color: Color = Color.Unspecified,
   style: TextStyle = LocalTextStyle.current,
+  separator: Boolean = false,
   length: Int? = null,
 ) {
   val negative = number < 0
@@ -120,14 +122,25 @@ fun RollingNumber(
   Row(
     modifier =
       modifier.clipToBounds().clearAndSetSemantics {
-        this.text = AnnotatedString(number.toString())
+        this.text = AnnotatedString(if (separator) grouped(number) else number.toString())
       },
     verticalAlignment = Alignment.Top,
   ) {
     repeat(cells - places - if (negative) 1 else 0) { Spacer(Modifier.size(cell)) }
     if (negative) Text("-", Modifier.size(cell), style = textStyle, textAlign = TextAlign.Center)
-    for (place in places - 1 downTo 0) Wheel(transition, place, cell, textStyle)
+    for (place in places - 1 downTo 0) {
+      Wheel(transition, place, cell, textStyle)
+      if (separator && place != 0 && place % 3 == 0) {
+        Text(",", Modifier.size(cell), style = textStyle, textAlign = TextAlign.Center)
+      }
+    }
   }
+}
+
+/** [number] with a comma before each group of three digits. */
+private fun grouped(number: Int): String {
+  val digits = abs(number.toLong()).toString().reversed().chunked(3).joinToString(",").reversed()
+  return if (number < 0) "-$digits" else digits
 }
 
 /** The digit of [place] on its wheel, rolling when the number changes. */

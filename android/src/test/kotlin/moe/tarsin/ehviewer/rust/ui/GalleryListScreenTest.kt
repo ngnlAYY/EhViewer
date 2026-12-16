@@ -89,10 +89,12 @@ class GalleryListScreenTest {
     return surface
   }
 
+  private val search = FakeSearchSurface()
+
   private fun show(surface: FakeSurface, theme: uniffi.ehviewer.ThemeSnapshot = light) {
     composeRule.show(theme) {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        GalleryListScreen(surface, labels, onMenu = { menus++ })
+        GalleryListScreen(surface, search, labels, onMenu = { menus++ })
       }
     }
   }

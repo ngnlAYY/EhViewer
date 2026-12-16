@@ -294,9 +294,36 @@ impl Navigator {
                 self.apply(owner, command);
             }
         }
+        moved |= self.sync_drawer();
         if moved {
             self.changes.bump();
         }
+    }
+
+    /// Registers the drawer of the screens that want it and drops the
+    /// registration of the others; `true` when one changed.
+    fn sync_drawer(&mut self) -> bool {
+        let mut moved = false;
+        for entry in &mut self.stack {
+            if !drawer_screen(entry.destination.screen()) {
+                continue;
+            }
+            let wanted = entry.model.drawer_wanted();
+            if wanted != entry.drawer {
+                entry.drawer = wanted;
+                let key = handle_key(entry.id);
+                self.shell.update(
+                    &self.links,
+                    if wanted {
+                        Action::DrawerHandleAdded(key)
+                    } else {
+                        Action::DrawerHandleRemoved(key)
+                    },
+                );
+                moved = true;
+            }
+        }
+        moved
     }
 
     fn apply(&mut self, owner: EntryId, command: Command) {
@@ -340,7 +367,8 @@ impl Navigator {
             changes: changes.clone(),
         };
         let model = self.factory.create(context, &destination, saved);
-        if drawer_screen(destination.screen()) {
+        let drawer = drawer_screen(destination.screen());
+        if drawer {
             self.shell
                 .update(&self.links, Action::DrawerHandleAdded(handle_key(id)));
         }
@@ -349,13 +377,14 @@ impl Navigator {
             destination,
             model,
             changes,
+            drawer,
         });
     }
 
     fn truncate(&mut self, len: usize) {
         for entry in self.stack.drain(len..) {
             self.router.forget(entry.id);
-            if drawer_screen(entry.destination.screen()) {
+            if entry.drawer {
                 self.shell.update(
                     &self.links,
                     Action::DrawerHandleRemoved(handle_key(entry.id)),

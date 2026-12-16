@@ -1681,3 +1681,24 @@ One entry per commit, newest last.
   built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), a device (the back gesture's animation, the circle's drag and fling
   and the dialogs with the IME).
+- C4b search bar, search filter, quick searches, image search and the avatar
+  with the image limits: `apps/ehviewer` `ffi` gains the list search surface
+  (the bar's suggestions, history, tag insertion, submit normalization, delete
+  confirmations, the clear versus image search action, the filter, the quick
+  searches), the image search surface and the account button (avatar and image
+  limits) over `ehviewer-screens` models, texts from the catalog in the shell's
+  locale. `shared/` has `component/SearchBarScreen` (the collapsed bar, the
+  expanded search, the status-bar scrim and the bar's offset that follows the
+  list's scroll, so it leaves the screen while the list scrolls down and
+  returns while it scrolls up), the quick search side sheet, the filter chips,
+  the image search screen with the platform picker and the account button;
+  `EhNavHost` dispatches ImageSearch. Roborazzi baselines cover the bar, the
+  suggestions, the dialogs, the image search and the limits; the comparison
+  with the original's `search_bar`, `avatar` and `imagesearch` baselines is in
+  docs/ui-parity.md. Run twice in the main tree: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target except the coverage
+  scripts, 3038 tests; arm64 APK built, not installed. Not run: CI (the x86_64
+  and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
+  (deferred until the rewrite is complete), a device (the search bar leaving
+  the screen while the list scrolls, the quick search sheet, the image picker
+  and the dialogs with the IME).
