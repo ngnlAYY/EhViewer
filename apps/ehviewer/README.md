@@ -336,6 +336,40 @@ or business rule lives here.
     address, the select button's text, whether the search runs and the
     notice); `select_image` opens the platform picker, `search` looks the
     picked image up and opens the list the site finds, and `dismiss_notice`.
+  - `DownloadsScreen::open(shell, entry)` is the surface of the downloads
+    screen. `snapshot()` is a `DownloadsSnapshot`: the title (the group shown,
+    in `scene_download_title`) and the search hint, the `ListLayout`, the
+    `DownloadsBody` (`Restoring` while the download list is prepared, `Empty`
+    with its text, `Cards`), the `DownloadsCard` records, whether anything is
+    selected, the `DownloadsFab` (hidden, expanded, the `DownloadsFabAction`
+    list: shuffle, sort and filter, or the selection's select all, start, stop,
+    delete and move), the `DownloadsMenu` texts, the `DownloadsSearch` (expanded,
+    text and the `label:` suggestions), the `DownloadsSheet` of the groups (a
+    `DownloadsGroupRow` for every download, for the downloads without a group
+    and for each label or artist, each with its count) and the
+    `DownloadsDialog` (sort, state, grouping, removal, move, label name with
+    the rejection's text, label deletion, default label, reading progress
+    reset) and the notice. A `DownloadsCard` carries the display-ready texts of
+    the download (title, uploader, the state or `12P` / `5/12P` text, the
+    `DownloadsProgress` of a running download with its counts, speed and
+    fraction, the grid badge's page text), the category badge, rating, favorite
+    mark, the `ThumbnailKey`, the `DownloadsButton` and the checked flag. The
+    progress of running downloads reaches the snapshot as the manager's events
+    arrive, never per frame. Inputs: `tap(gid)`, `long_press(gid)`,
+    `open_detail(gid)`, `start(gid)`, `stop(gid)`, `fab(action)`,
+    `set_fab_expanded`, `set_fab_hidden`, `toggle_grid`, the menu's `start_all`,
+    `stop_all`, `start_all_reversed`, `reset_progress` and `confirm_reset`; the
+    search's `set_search_expanded`, `search_text`, `submit_search`,
+    `tap_suggestion` and `open_image_search`; the sheet's `show_all`,
+    `show_ungrouped`, `show_group(name)`, `choose_grouping`,
+    `choose_default_label`, `new_label`, `rename_label`, `delete_label` and
+    `move_label(from, to)`; the dialogs' `sort_picked`, `state_picked`,
+    `grouping_picked`, `confirm_remove(files)`, `move_to`, `confirm_label(text)`,
+    `confirm_delete_label`, `default_label_picked`, `dismiss_dialog` and
+    `dismiss_notice`. The default group's name, which no label may take, is the
+    catalog's `default_download_label_name` in the shell's locale. While a
+    download is selected or the search is expanded the drawer's gestures are
+    off.
   - `Shell::images()` is the `ImageLoader` of the UI. `request(key, listener)`
     loads the thumbnail `ThumbnailKey { key, gid }` through the thumbnail loader
     (disk cache, a downloaded gallery's own file, the site) and answers once,

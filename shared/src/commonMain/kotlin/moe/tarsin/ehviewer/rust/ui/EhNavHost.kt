@@ -66,6 +66,7 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
+import moe.tarsin.ehviewer.rust.ui.screen.DownloadsScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryCommentsScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailScreen
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
@@ -117,8 +118,8 @@ private const val MAX_BLUR = 10
 /**
  * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
  * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
- * progress. The destinations that list galleries show the gallery list screen; the others show a
- * [Placeholder] until their screens are built.
+ * progress. The destinations that list galleries show the gallery list screen and the downloads
+ * destination its screen; the others show a [Placeholder] until their screens are built.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,7 +206,7 @@ fun EhNavHost(
       val top = snapshot.stack.lastOrNull()
       val ownsBar = snapshot.phase is Phase.Ready && top?.destination.ownsTopBar()
       val thumbnails = remember(session) { ThumbnailLoader(session.images) }
-      val listScreen = top?.destination?.showsGalleryList() == true
+      val listScreen = top?.destination?.showsSearchBar() == true
       Scaffold(
         modifier = content,
         contentWindowInsets = if (ownsBar) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
@@ -297,6 +298,8 @@ private fun EntryScreen(
     Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
     Destination.WebViewSignIn ->
       WebViewSignInScreen(remember(entry.id, session) { session.webViewSignIn(entry.id) })
+    Destination.Downloads ->
+      DownloadsScreen(remember(entry.id, session) { session.downloads(entry.id) }, labels, onMenu)
     Destination.ImageSearch ->
       ImageSearchScreen(remember(entry.id, session) { session.imageSearch(entry.id) })
     Destination.MyTags,
@@ -341,6 +344,10 @@ private fun EntryScreen(
       }
   }
 }
+
+/** Whether the screen of this destination draws its own search bar in place of a top bar. */
+private fun Destination.showsSearchBar(): Boolean =
+  showsGalleryList() || this == Destination.Downloads
 
 /** Whether the screen of this destination is the gallery list. */
 private fun Destination.showsGalleryList(): Boolean =

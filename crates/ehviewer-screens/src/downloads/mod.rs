@@ -52,7 +52,8 @@ pub use view::{
 };
 
 use crate::env::{
-    Details, DownloadEvent, DownloadFeed, DownloadItem, Downloads, Failure, FilterMode, Lists,
+    Details, DownloadEvent, DownloadFeed, DownloadItem, Downloads, Failure, FilterMode,
+    ListDisplay, Lists,
 };
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
@@ -262,6 +263,13 @@ impl DownloadsModel {
         self.downloads.options().grid
     }
 
+    /// The stored display settings of the lists: the grid's columns and the
+    /// size of a thumbnail beside a card.
+    #[must_use]
+    pub fn display(&self) -> ListDisplay {
+        self.lists.display()
+    }
+
     /// Switches between the list and the grid.
     pub fn toggle_grid(&mut self) {
         self.downloads.set_grid(!self.grid());
@@ -405,6 +413,10 @@ impl Model for DownloadsModel {
     }
 
     fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+
+    fn drawer_wanted(&self) -> bool {
+        !self.search_expanded && self.selected.is_empty()
+    }
 }
 
 #[cfg(test)]

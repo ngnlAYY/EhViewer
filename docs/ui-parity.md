@@ -330,6 +330,31 @@ overlay blends, the failed and loading pages, left-to-right bars) have no
 original counterpart. Not compared: the real page in the window, its insets under the
 system bars and the IME, and the zoom and pan feel on a device.
 
+## Downloads
+
+The original has no Roborazzi baseline of the downloads list: its `download/`
+baselines are the download settings screen, compared under the settings
+screens. The screen is compared by reading `ui/screen/DownloadsScreen.kt`,
+`ui/main/DownloadCard.kt` and `ui/screen/GalleryHolder.kt` at commit
+`11c2e80c3` against renders of this screen with fake downloads in every
+state, and its dialogs with the original's `common_operations` baselines by
+eye on the same window and density:
+
+| Screen | Original | Result |
+| --- | --- | --- |
+| The move dialog | `common_operations/compact_move_label` | Same frame, title, rows and spacing |
+| The removal question | `common_operations/compact_remove_download` | Same frame, title, message, box and buttons; the message counts the selected downloads |
+| The card | `DownloadCard`: cover, title, uploader and state or progress, rating, category chip, button | Same layout and styles; the progress is a wavy indicator with the counts and the speed above it, the preparing state a wavy indeterminate one |
+| The selection | `CheckableItem` | A selected card takes the hover state layer and a check mark at its top end; the button and the cover turn into plain pictures |
+| The grid | `GalleryInfoGridItem` | Same cover with the page badge (`read/pages` once read) and the favorite mark; the badge has no language |
+| The action button | `FabLayout` | Shuffle, sort and filter; the selection pins the button open with select all, start, stop, remove and move |
+| The side sheet | `ProvideSideSheetContent` | The bar with the add, default label and grouping buttons, the rows with counts, the edit and drag buttons, the swipe to delete and the selected row's color; the title wraps to two lines beside three buttons on a phone |
+| The dialogs | `awaitSelectItemWithCheckBox`, `awaitSingleChoice`, `awaitSelectItem`, `awaitInputText` | The sort dialog with its box, the state dialog with radio buttons, the checked choice lists and the name dialog with its info icon and supporting text |
+
+The drag of a label row and the swipe to delete are the quick search sheet's
+(`RowDrag`, `Swipeable`); the cards, the grid and the sheet follow the
+original's list margins and intervals.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:

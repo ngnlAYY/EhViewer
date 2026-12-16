@@ -189,7 +189,7 @@ fun GalleryListScreen(
     }
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
   val field = rememberTextFieldState()
-  FollowSearchText(field, searching?.bar?.text.orEmpty(), search)
+  FollowSearchText(field, searching?.bar?.text.orEmpty(), search::textChanged)
   val offset = rememberSearchBarOffset()
   LaunchedEffect(state.body, state.refreshing) {
     if (state.body == ListBody.Spinner || state.refreshing) offset.reset()
@@ -304,26 +304,27 @@ fun GalleryListScreen(
 }
 
 /**
- * Keeps the search field and Rust's search text in step: the text the user types goes to [search];
+ * Keeps the search field and Rust's search text in step: the text the user types goes to [onTyped];
  * a text Rust sets, such as a picked tag, replaces the field's.
  */
 @Composable
-private fun FollowSearchText(field: TextFieldState, text: String, search: ListSearchSurface) {
+internal fun FollowSearchText(field: TextFieldState, text: String, onTyped: (String) -> Unit) {
+  val typed by rememberUpdatedState(onTyped)
   val sent = remember { ArrayDeque<String>() }
   LaunchedEffect(text) {
     if (text in sent) {
-      while (sent.removeFirst() != text) Unit
+      while (sent.removeFirst() != text) {}
     } else {
       sent.clear()
       field.setTextAndPlaceCursorAtEnd(text)
     }
   }
-  LaunchedEffect(field, search) {
+  LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }
       .collect {
         if (sent.lastOrNull() != it && (sent.isNotEmpty() || it != text)) {
           sent.addLast(it)
-          search.textChanged(it)
+          typed(it)
         }
       }
   }

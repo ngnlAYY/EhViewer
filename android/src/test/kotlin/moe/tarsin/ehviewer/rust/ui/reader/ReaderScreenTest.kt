@@ -9,6 +9,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -72,6 +73,11 @@ class ReaderScreenTest {
   }
 
   private fun FakeReaderSession.has(call: String) = until { call in calls }
+
+  /** Waits until page [index] is decoded and drawn. */
+  private fun drawn(index: Int) = until {
+    composeRule.onAllNodesWithTag(pageTag(index)).fetchSemanticsNodes().isNotEmpty()
+  }
 
   private fun tag(tag: String) = composeRule.onNodeWithTag(tag)
 
@@ -534,7 +540,7 @@ class ReaderScreenTest {
     session.images[0] = solidImage(0xFF888888u, 400, 300)
     session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
     show(session)
-    until { tag(pageTag(0)).fetchSemanticsNode() != null }
+    drawn(0)
     composeRule.mainClock.advanceTimeBy(700)
     composeRule.waitForIdle()
     tag(READER_TAG).performTouchInput { doubleClick(center) }

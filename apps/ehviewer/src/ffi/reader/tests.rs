@@ -138,6 +138,10 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         if let Some(pixels) = reader.page_image(1) {
             break pixels;
         }
+        // Like the viewer, ask again for a page the cache evicted before it was pinned.
+        if rig.reading(&reader).pages[1].state == PageState::Wait {
+            reader.page_visible(1);
+        }
         rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
     };
     assert!(pixels.width > 0 && pixels.height > 0);

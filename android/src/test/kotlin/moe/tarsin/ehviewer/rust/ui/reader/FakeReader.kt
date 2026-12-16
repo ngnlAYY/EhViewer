@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui.reader
 
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import uniffi.ehviewer.ChoiceLabel
@@ -324,7 +325,7 @@ internal fun ReaderSettingsView.with(choice: ReaderChoice, value: Int) =
  */
 internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : ReaderSession {
   val state = MutableStateFlow(initial)
-  val calls = mutableListOf<String>()
+  val calls: MutableList<String> = CopyOnWriteArrayList()
   val moves = ArrayDeque<ReaderMove>()
   val images = mutableMapOf<Int, DecodedImage>()
   var keyAnswer = false

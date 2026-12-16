@@ -2,7 +2,6 @@ package moe.tarsin.ehviewer.rust.ui.screen
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -33,8 +32,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -42,13 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.RowDrag
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
 import uniffi.ehviewer.QuickChoice
@@ -140,33 +136,22 @@ private fun QuickRows(
   onSwipe: (Int) -> Unit,
   onMove: (Int, Int) -> Unit,
 ) {
-  var dragged by remember { mutableIntStateOf(-1) }
-  var dragOffset by remember { mutableFloatStateOf(0f) }
-  var rowHeight by remember { mutableFloatStateOf(1f) }
-  val target =
-    if (dragged < 0) -1
-    else (dragged + (dragOffset / rowHeight).roundToInt()).coerceIn(rows.indices)
+  val drag = remember { RowDrag() }
   LazyColumn(
     modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
     state = rememberLazyListState(),
     contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
   ) {
     itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
-      val shift =
-        when {
-          index == dragged -> dragOffset
-          dragged in 0 until index && index <= target -> -rowHeight
-          dragged > index && index >= target && dragged >= 0 -> rowHeight
-          else -> 0f
-        }
+      val shift = drag.shift(index, rows.size)
       Swipeable(onSwipe = { onSwipe(index) }) {
         val elevation by
-          animateDpAsState(if (index == dragged) DraggedElevation else RestingElevation)
+          animateDpAsState(if (index == drag.dragged) DraggedElevation else RestingElevation)
         ListItem(
           modifier =
             Modifier.clip(CardDefaults.shape)
               .clickable { onTap(index) }
-              .onSizeChanged { rowHeight = it.height.toFloat().coerceAtLeast(1f) }
+              .onSizeChanged { drag.rowHeight = it.height.toFloat().coerceAtLeast(1f) }
               .graphicsLayer { translationY = shift }
               .testTag(quickTag(index)),
           shadowElevation = elevation,
@@ -176,24 +161,7 @@ private fun QuickRows(
               EhIcons.Reorder,
               contentDescription = null,
               modifier =
-                Modifier.testTag(quickHandleTag(index)).pointerInput(rows.size, index) {
-                  detectDragGestures(
-                    onDragStart = {
-                      dragged = index
-                      dragOffset = 0f
-                    },
-                    onDragEnd = {
-                      val drop =
-                        (dragged + (dragOffset / rowHeight).roundToInt()).coerceIn(rows.indices)
-                      if (drop != dragged) onMove(dragged, drop)
-                      dragged = -1
-                    },
-                    onDragCancel = { dragged = -1 },
-                  ) { change, amount ->
-                    change.consume()
-                    dragOffset += amount.y
-                  }
-                },
+                Modifier.testTag(quickHandleTag(index)).then(drag.handle(index, rows.size, onMove)),
             )
           },
           colors = ListItemDefaults.colors(containerColor = DrawerDefaults.modalContainerColor),
@@ -206,7 +174,7 @@ private fun QuickRows(
 /** A row that is swiped to the start to delete it; it springs back, the question follows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Swipeable(onSwipe: () -> Unit, content: @Composable () -> Unit) {
+internal fun Swipeable(onSwipe: () -> Unit, content: @Composable () -> Unit) {
   val state = rememberSwipeToDismissBoxState()
   val scope = rememberCoroutineScope()
   SwipeToDismissBox(

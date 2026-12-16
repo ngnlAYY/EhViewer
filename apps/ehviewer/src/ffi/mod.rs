@@ -28,6 +28,7 @@ mod access;
 mod appearance;
 mod comments;
 mod destination;
+mod downloads;
 mod gallery_detail;
 mod gallery_list;
 mod images;
@@ -58,6 +59,7 @@ pub use appearance::{
 };
 pub use comments::*;
 pub use destination::{Destination, ListQuery};
+pub use downloads::*;
 pub use gallery_detail::*;
 pub use gallery_list::*;
 pub use images::{

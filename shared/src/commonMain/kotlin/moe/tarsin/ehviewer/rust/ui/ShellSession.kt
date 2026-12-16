@@ -7,6 +7,7 @@ import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
@@ -125,4 +126,7 @@ interface ShellSession {
 
   /** The reader (a gallery or an archive) of the stack entry [entry]. */
   fun reader(entry: ULong): ReaderSession
+
+  /** The handle of the downloads screen at entry [entry] of the stack. */
+  fun downloads(entry: ULong): DownloadsSurface
 }

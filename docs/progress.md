@@ -1773,3 +1773,33 @@ One entry per commit, newest last.
   complete), a device (the clipboard read after a resume, the app-link state,
   the system's link settings and connectivity panel, the package installer
   after a startup offer, the snackbar's motion and the toast).
+- C9 downloads screen: `apps/ehviewer` `ffi` gains `DownloadsScreen` over
+  `DownloadsModel` (a `DownloadsSnapshot` of display-ready `DownloadsCard`
+  records with the state, progress, speed and page texts from `ehviewer-i18n`
+  in the shell's locale, the action button, the groups' side sheet, the dialogs
+  and the notice; every input of the model as a call; thumbnails by
+  `ThumbnailKey` through `Shell::images()`); `ehviewer-screens` gives the model
+  `display()`, `open_image_search()` and `drawer_wanted()` (the drawer's
+  gestures are off while anything is selected or the search is expanded).
+  `shared/` has `ui/screen/DownloadsScreen` (the shared search bar with the
+  grid switch and the menu, the cards and the grid of covers with the
+  selection's hover layer and check mark, the action button with the selection
+  actions), the group side sheet (rename, add, default label, grouping, swipe
+  to delete, drag to reorder through `component/RowDrag`, which the quick
+  search sheet shares) and the dialogs; the cards, dialogs and sheet were
+  compared by reading the original and by eye with its `common_operations`
+  baselines (the original has no baseline of the list;
+  [ui-parity](ui-parity.md)); `EhNavHost` dispatches Downloads, and its notices
+  go to the root snackbar host through `LocalTip`. The reader's fake session
+  records its calls in a thread-safe list: the page decode adds its call from a
+  background thread, and a concurrent add lost a call under load; the wide page
+  test waits for the drawn page instead of failing on its first look. The
+  reader's Rust test of a visible page asks again for a page that waits, as the
+  viewer does: the one-byte page cache of the test services evicted the page
+  before it was pinned in one run of six. Run twice in the main tree: every
+  gate and lane of the README "Checks" with the aarch64-linux-android target
+  except the coverage scripts, 3109 tests; arm64 APK built, not installed. Not
+  run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts
+  and new tests (deferred until the rewrite is complete), a device (the label
+  drag and swipe under touch, the selection and the progress while downloads
+  run).

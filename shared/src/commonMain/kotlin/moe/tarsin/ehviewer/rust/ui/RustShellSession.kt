@@ -20,6 +20,7 @@ import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
@@ -31,6 +32,9 @@ import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
 import uniffi.ehviewer.CommentAction
 import uniffi.ehviewer.DecodedImage
+import uniffi.ehviewer.DownloadsFabAction
+import uniffi.ehviewer.DownloadsScreen
+import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.FilterPage
 import uniffi.ehviewer.FilterPageInterface
@@ -377,6 +381,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun reader(entry: ULong): ReaderSession =
     RustReaderSession(Reader.open(shell, entry), entry, entries) { shell.back() }
 
+  override fun downloads(entry: ULong): DownloadsSurface =
+    RustDownloadsSurface(DownloadsScreen.open(shell, entry), entry, entries)
+
   /** Replaces the device's language tags, most preferred first. */
   fun setLocales(locales: List<String>) = shell.setLocales(locales)
 
@@ -556,6 +563,92 @@ private class RustListSearchSurface(
   override fun dismissAccountDialog() = handle.dismissAccountDialog()
 
   override fun dismissAccountNotice() = handle.dismissAccountNotice()
+}
+
+/** The downloads screen of one entry: Rust's handle, read again on each notice of the entry. */
+private class RustDownloadsSurface(
+  private val handle: DownloadsScreen,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+) : DownloadsSurface {
+  override val snapshot: Flow<DownloadsSnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun tap(gid: Long) = handle.tap(gid)
+
+  override fun longPress(gid: Long) = handle.longPress(gid)
+
+  override fun openDetail(gid: Long) = handle.openDetail(gid)
+
+  override fun start(gid: Long) = handle.start(gid)
+
+  override fun stop(gid: Long) = handle.stop(gid)
+
+  override fun fab(action: DownloadsFabAction) = handle.fab(action)
+
+  override fun setFabExpanded(expanded: Boolean) = handle.setFabExpanded(expanded)
+
+  override fun setFabHidden(hidden: Boolean) = handle.setFabHidden(hidden)
+
+  override fun toggleGrid() = handle.toggleGrid()
+
+  override fun startAll() = handle.startAll()
+
+  override fun stopAll() = handle.stopAll()
+
+  override fun startAllReversed() = handle.startAllReversed()
+
+  override fun resetProgress() = handle.resetProgress()
+
+  override fun confirmReset() = handle.confirmReset()
+
+  override fun setSearchExpanded(expanded: Boolean) = handle.setSearchExpanded(expanded)
+
+  override fun searchText(text: String) = handle.searchText(text)
+
+  override fun submitSearch(text: String) = handle.submitSearch(text)
+
+  override fun tapSuggestion(row: Int) = handle.tapSuggestion(row.toUInt())
+
+  override fun openImageSearch() = handle.openImageSearch()
+
+  override fun showAll() = handle.showAll()
+
+  override fun showUngrouped() = handle.showUngrouped()
+
+  override fun showGroup(name: String) = handle.showGroup(name)
+
+  override fun chooseGrouping() = handle.chooseGrouping()
+
+  override fun chooseDefaultLabel() = handle.chooseDefaultLabel()
+
+  override fun newLabel() = handle.newLabel()
+
+  override fun renameLabel(name: String) = handle.renameLabel(name)
+
+  override fun deleteLabel(name: String) = handle.deleteLabel(name)
+
+  override fun moveLabel(from: Int, to: Int) = handle.moveLabel(from.toUInt(), to.toUInt())
+
+  override fun sortPicked(row: Int, group: Boolean) = handle.sortPicked(row.toUInt(), group)
+
+  override fun statePicked(row: Int) = handle.statePicked(row.toUInt())
+
+  override fun groupingPicked(row: Int) = handle.groupingPicked(row.toUInt())
+
+  override fun confirmRemove(files: Boolean) = handle.confirmRemove(files)
+
+  override fun moveTo(row: Int) = handle.moveTo(row.toUInt())
+
+  override fun confirmLabel(text: String) = handle.confirmLabel(text)
+
+  override fun confirmDeleteLabel() = handle.confirmDeleteLabel()
+
+  override fun defaultLabelPicked(row: Int) = handle.defaultLabelPicked(row.toUInt())
+
+  override fun dismissDialog() = handle.dismissDialog()
+
+  override fun dismissNotice() = handle.dismissNotice()
 }
 
 /** The image search of one entry: Rust's handle, read again on each notice of the entry. */

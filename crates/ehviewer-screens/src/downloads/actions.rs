@@ -108,6 +108,14 @@ impl DownloadsModel {
         }
     }
 
+    /// The image search button of the expanded search bar.
+    pub fn open_image_search(&mut self) {
+        self.commands.push(Command::Navigate {
+            destination: Destination::ImageSearch,
+            single_top: false,
+        });
+    }
+
     /// The button of a card starts its download.
     pub fn start(&mut self, gallery_id: i64) {
         if let Some(item) = self.items.iter().find(|item| item.gid() == gallery_id) {

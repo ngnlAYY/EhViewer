@@ -1,0 +1,62 @@
+package moe.tarsin.ehviewer.rust.ui.component
+
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
+
+/**
+ * The drag of one row of a column of equally high rows by its handle: the row follows the finger,
+ * the rows it passes move aside by one row, and a drop reports the row's new place.
+ */
+@Stable
+class RowDrag {
+  /** The index of the row being dragged, or -1. */
+  var dragged by mutableIntStateOf(-1)
+    private set
+
+  private var offset by mutableFloatStateOf(0f)
+
+  /** The height of a row, in pixels; the rows report it as they are laid out. */
+  var rowHeight by mutableFloatStateOf(1f)
+
+  private fun target(count: Int): Int =
+    if (dragged < 0) -1 else (dragged + (offset / rowHeight).roundToInt()).coerceIn(0 until count)
+
+  /** How far the row at [index] is shifted from its place, in pixels, among [count] rows. */
+  fun shift(index: Int, count: Int): Float {
+    val target = target(count)
+    return when {
+      index == dragged -> offset
+      dragged in 0 until index && index <= target -> -rowHeight
+      dragged > index && index >= target && dragged >= 0 -> rowHeight
+      else -> 0f
+    }
+  }
+
+  /** The modifier of the handle of the row at [index] among [count] rows; [onMove] gets a drop. */
+  fun handle(index: Int, count: Int, onMove: (from: Int, to: Int) -> Unit): Modifier =
+    Modifier.pointerInput(count, index) {
+      detectDragGestures(
+        onDragStart = {
+          dragged = index
+          offset = 0f
+        },
+        onDragEnd = {
+          val drop = target(count)
+          val from = dragged
+          dragged = -1
+          if (drop != from) onMove(from, drop)
+        },
+        onDragCancel = { dragged = -1 },
+      ) { change, amount ->
+        change.consume()
+        offset += amount.y
+      }
+    }
+}

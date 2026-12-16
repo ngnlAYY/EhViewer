@@ -10,6 +10,7 @@ import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.FakeReaderSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeProgressSession
@@ -176,6 +177,8 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   val readers = mutableMapOf<ULong, FakeReaderSession>()
 
   override fun reader(entry: ULong): ReaderSession = readers.getOrPut(entry) { FakeReaderSession() }
+
+  override fun downloads(entry: ULong): DownloadsSurface = error("no downloads in this test")
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })

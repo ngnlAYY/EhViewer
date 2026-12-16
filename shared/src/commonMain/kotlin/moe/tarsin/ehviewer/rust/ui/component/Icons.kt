@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.rust.ui.component
 
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -312,12 +313,62 @@ object EhIcons {
     )
   }
 
-  /** An icon of one filled path per element of [paths], black before tinting. */
-  private fun icon(name: String, vararg paths: String, autoMirror: Boolean = false): ImageVector =
+  val Pause: ImageVector by lazy { icon("Pause", "M6,19h4L10,5L6,5v14ZM14,5v14h4L18,5h-4Z") }
+
+  val DownloadDone: ImageVector by lazy {
+    icon(
+      "DownloadDone",
+      "M20.13,5.41l-1.41,-1.41l-9.19,9.19l-4.25,-4.24l-1.41,1.41l5.66,5.66Z",
+      "M5,18h14v2h-14Z",
+    )
+  }
+
+  val GridView: ImageVector by lazy {
+    icon(
+      "GridView",
+      "M3,3v8h8L11,3L3,3ZM9,9L5,9L5,5h4v4ZM3,13v8h8v-8L3,13ZM9,19L5,19v-4h4v4ZM13,3v8h8L21,3h-8ZM19,9h-4L15,5h4v4ZM13,13v8h8v-8h-8ZM19,19h-4v-4h4v4Z",
+      evenOdd = true,
+    )
+  }
+
+  val Sort: ImageVector by lazy {
+    icon("Sort", "M3,18h6v-2L3,16v2ZM3,6v2h18L21,6L3,6ZM3,13h12v-2L3,11v2Z", autoMirror = true)
+  }
+
+  val ViewList: ImageVector by lazy {
+    icon(
+      "ViewList",
+      "M3,14h4v-4H3V14ZM3,19h4v-4H3V19ZM3,9h4V5H3V9ZM8,14h13v-4H8V14ZM8,19h13v-4H8V19ZM8,5v4h13V5H8Z",
+      autoMirror = true,
+    )
+  }
+
+  val FilterList: ImageVector by lazy {
+    icon("FilterList", "M10,18h4v-2h-4v2ZM3,6v2h18L21,6L3,6ZM6,13h12v-2L6,11v2Z")
+  }
+
+  val DoneAll: ImageVector by lazy {
+    icon(
+      "DoneAll",
+      "M18,7l-1.41,-1.41l-6.34,6.34l1.41,1.41L18,7ZM22.24,5.59L11.66,16.17L7.48,12l-1.41,1.41L11.66,19l12,-12l-1.42,-1.41ZM0.41,13.41L6,19l1.41,-1.41L1.83,12L0.41,13.41Z",
+    )
+  }
+
+  /**
+   * An icon of one filled path per element of [paths], black before tinting; [evenOdd] fills by the
+   * even-odd rule.
+   */
+  private fun icon(
+    name: String,
+    vararg paths: String,
+    autoMirror: Boolean = false,
+    evenOdd: Boolean = false,
+  ): ImageVector =
     materialIcon(name = name, autoMirror = autoMirror) {
       paths.fold(this) { builder, path ->
         builder.addPath(
           pathData = PathParser().parsePathString(path).toNodes(),
+          pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero,
           fill = SolidColor(Color.Black),
         )
       }
