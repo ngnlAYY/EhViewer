@@ -346,21 +346,34 @@ impl State {
                     self.drain_intents(links, &mut effects);
                 }
             }
-            Action::ImageHashed(hash) => {
-                if self.intent_wait == Some(Wait::ImageHash) {
-                    self.intent_wait = None;
-                    effects.push(Effect::Navigate {
-                        destination: Destination::GalleryList(links.image_search_list(&hash)),
-                        single_top: false,
-                    });
-                    self.drain_intents(links, &mut effects);
-                }
-            }
+            Action::ImageHashed(hash) => self.image_hashed(links, Some(&hash), &mut effects),
+            Action::ImageHashFailed => self.image_hashed(links, None, &mut effects),
             Action::SystemBars(bars) => {
                 effects.extend(self.bars.apply(bars).into_iter().map(Effect::SystemBars));
             }
         }
         effects
+    }
+
+    /// The shared image's hash arrived, or the image could not be read; the
+    /// queued intents go on.
+    fn image_hashed<K: Links>(
+        &mut self,
+        links: &K,
+        hash: Option<&str>,
+        effects: &mut Vec<Effect<K::List>>,
+    ) {
+        if self.intent_wait != Some(Wait::ImageHash) {
+            return;
+        }
+        self.intent_wait = None;
+        if let Some(hash) = hash {
+            effects.push(Effect::Navigate {
+                destination: Destination::GalleryList(links.image_search_list(hash)),
+                single_top: false,
+            });
+        }
+        self.drain_intents(links, effects);
     }
 
     fn initialized<K: Links>(&mut self, links: &K, effects: &mut Vec<Effect<K::List>>) {

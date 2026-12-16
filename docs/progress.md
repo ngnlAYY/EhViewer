@@ -1880,3 +1880,16 @@ One entry per commit, newest last.
   3110 tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
   armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
   until the rewrite is complete), a device run of this fix.
+- Application root, the shared image's hash: the navigator runs the shell's
+  `Effect::HashImage` (an `ACTION_SEND` intent with an `image/*` type and a
+  stream extra, which `ehviewer-android` already turns into `Shared::Image`)
+  through `Searches::image_hash` on the services' runtime and reports
+  `Action::ImageHashed`, so the gallery list of the image search for that hash
+  opens, as the original's `MainActivity` does. A stream that cannot be read
+  reports the new `Action::ImageHashFailed`, which logs and lets the queued
+  intents go on. The manifest's send filters (text/plain and image/*) match the
+  original's. Run twice in the main tree: every gate and lane of the README
+  "Checks" with the aarch64-linux-android target except the coverage scripts,
+  3110 tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
+  armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
+  until the rewrite is complete), a device (an image shared from another app).

@@ -15,7 +15,7 @@ use ehviewer_effects::settings::Screen;
 use tokio::runtime::Handle;
 
 use super::{Navigator, Query};
-use crate::env::Offer;
+use crate::env::{Failure, Offer};
 use crate::root::Toast;
 use crate::scope::{Scope, Slot};
 
@@ -28,6 +28,7 @@ enum Message {
     Checked(Result<Option<Offer>, String>),
     Installed(Result<(), String>),
     ClipboardDue,
+    Hashed(Result<String, Failure>),
 }
 
 /// The state behind the root's effects.
@@ -37,6 +38,7 @@ pub(super) struct Host {
     update: Slot,
     install: Slot,
     clipboard: Slot,
+    image: Slot,
     snackbar_serial: u64,
     toasts: VecDeque<Toast>,
     toast_ids: u64,
@@ -59,6 +61,7 @@ impl Host {
             update: Slot::default(),
             install: Slot::default(),
             clipboard: Slot::default(),
+            image: Slot::default(),
             snackbar_serial: 0,
             toasts: VecDeque::new(),
             toast_ids: 0,
@@ -167,6 +170,7 @@ impl Navigator {
                         Message::ClipboardDue
                     });
                 }
+                Effect::HashImage { stream } => self.hash_image(stream),
                 Effect::CancelClipboardRead => self.host.clipboard.invalidate(),
                 Effect::StoreClipboardHash(hash) => {
                     let stored = self
@@ -204,6 +208,11 @@ impl Navigator {
                 Message::Checked(Err(text)) => Action::UpdateChecked(Err(text)),
                 Message::Installed(result) => Action::NewVersionOffered(result),
                 Message::ClipboardDue => self.clipboard_read(),
+                Message::Hashed(Ok(hash)) => Action::ImageHashed(hash),
+                Message::Hashed(Err(failure)) => {
+                    log::warn!("The shared image was not read: {failure}");
+                    Action::ImageHashFailed
+                }
             };
             self.act(action);
         }
@@ -254,6 +263,14 @@ impl Navigator {
                 .configuration()
                 .number(catalog::CLIPBOARD_TEXT_HASH_CODE),
         }
+    }
+
+    /// Reads the shared image behind `stream` and fingerprints it.
+    fn hash_image(&mut self, stream: String) {
+        let work = self.env.searches().image_hash(stream);
+        self.host
+            .scope
+            .spawn(&self.host.image, async move { Message::Hashed(work.await) });
     }
 
     /// Backs the database up when the setting says so, downloads the package

@@ -162,6 +162,8 @@ pub enum Action {
     UrlTextConfirmed(String),
     /// The shared image's hash was computed.
     ImageHashed(String),
+    /// The shared image could not be read; the intents behind it go on.
+    ImageHashFailed,
     /// A screen changes the system bars.
     SystemBars(BarsAction),
 }

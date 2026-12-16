@@ -466,9 +466,13 @@ or business rule lives here.
     `clipboard_text_hash_code`, the metered network is read through
     `Effects::metered_network` and its panel opened through
     `Request::OpenSettings`, and the metered-warning and secure-screen settings
-    are read again every 100 ms at most to follow their changes. The shared
-    image's hash is not run yet; the URL prompt and the copy to the clipboard
-    are.
+    are read again every 100 ms at most to follow their changes. The URL
+    prompt and the copy to the clipboard run too. An image another application
+    shares reaches the shell as `ShellIntent::SendImage` with the stream's URI
+    text; the navigator reads the image through `Searches::image_hash`
+    (`Effects::open_for_read`, SHA-1) on the services' runtime and opens the
+    gallery list of the image search for that hash; an image that cannot be
+    read is logged and the intents behind it go on.
   - `Appearance::open(listener)` reads the settings the theme takes from the
     settings file of the services (defaults before they run): `snapshot()` is
     a `ThemeSnapshot` (the `DarkMode` `FollowSystem`, `Light` or `Dark` from
