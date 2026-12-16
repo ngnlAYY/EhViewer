@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,10 +56,13 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageScreen
 import org.jetbrains.compose.resources.painterResource
 import uniffi.ehviewer.Destination
@@ -101,7 +105,8 @@ private const val MAX_BLUR = 10
 /**
  * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
  * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
- * progress. Each destination shows a [Placeholder] until its screen is built.
+ * progress. The destinations that list galleries show the gallery list screen; the others show a
+ * [Placeholder] until their screens are built.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,11 +171,13 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
         .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
     val top = snapshot.stack.lastOrNull()
     val bare = snapshot.phase is Phase.Ready && top?.destination.isBare()
+    val thumbnails = remember(session) { ThumbnailLoader(session.images) }
+    val listScreen = top?.destination?.showsGalleryList() == true
     Scaffold(
       modifier = content,
       contentWindowInsets = if (bare) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
       topBar = {
-        if (!bare)
+        if (!bare && !listScreen)
           TopAppBar(
             title = {
               Text(
@@ -195,11 +202,19 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
           )
       },
     ) { padding ->
-      Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+      Box(
+        Modifier.fillMaxSize().then(if (listScreen) Modifier else Modifier.padding(padding)),
+        contentAlignment = Alignment.TopCenter,
+      ) {
         when (val phase = snapshot.phase) {
           is Phase.Starting -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
           is Phase.Failed -> Text(phase.message, Modifier.padding(16.dp).testTag(FAILURE_TAG))
-          is Phase.Ready -> top?.let { EntryScreen(it, session) }
+          is Phase.Ready ->
+            top?.let { entry ->
+              CompositionLocalProvider(LocalThumbnailLoader provides thumbnails) {
+                EntryScreen(entry, session, labels) { scope.launch { drawerState.open() } }
+              }
+            }
         }
       }
     }
@@ -216,7 +231,12 @@ private fun Destination?.isBare(): Boolean =
 
 /** The screen of the top entry: its own where one is built, a placeholder before. */
 @Composable
-private fun EntryScreen(entry: StackEntry, session: ShellSession) {
+private fun EntryScreen(
+  entry: StackEntry,
+  session: ShellSession,
+  labels: DialogLabels,
+  onMenu: () -> Unit,
+) {
   when (entry.destination) {
     Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
     Destination.WebViewSignIn ->
@@ -224,9 +244,29 @@ private fun EntryScreen(entry: StackEntry, session: ShellSession) {
     Destination.MyTags,
     Destination.UserConfig ->
       SitePageScreen(remember(entry.id, session) { session.sitePage(entry.id) }, entry.title)
-    else -> Placeholder(entry.id, entry.title)
+    else ->
+      if (entry.destination.showsGalleryList()) {
+        GalleryListScreen(
+          remember(entry.id, session) { session.galleryList(entry.id) },
+          labels,
+          onMenu = onMenu,
+        )
+      } else {
+        Placeholder(entry.id, entry.title)
+      }
   }
 }
+
+/** Whether the screen of this destination is the gallery list. */
+private fun Destination.showsGalleryList(): Boolean =
+  when (this) {
+    Destination.HomePage,
+    Destination.Subscription,
+    Destination.Whatshot,
+    Destination.Toplist,
+    is Destination.GalleryList -> true
+    else -> false
+  }
 
 /** How much of the drawer shows, from 0 closed to 1 open. */
 private fun drawerFraction(offset: Float?, width: Float): Float =

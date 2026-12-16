@@ -52,6 +52,17 @@ pub struct CategoryColor {
     pub argb: u32,
 }
 
+impl CategoryColor {
+    /// The badge of `category`.
+    pub(super) fn of(category: i32) -> Self {
+        Self {
+            category,
+            label: category_name(category).to_uppercase(),
+            argb: category_color(category),
+        }
+    }
+}
+
 /// The badge of every selectable category, then the unknown category's.
 #[uniffi::export]
 #[must_use]
@@ -59,11 +70,7 @@ pub fn category_colors() -> Vec<CategoryColor> {
     (0..10)
         .map(|bit| 1 << bit)
         .chain([CATEGORY_UNKNOWN])
-        .map(|category| CategoryColor {
-            category,
-            label: category_name(category).to_uppercase(),
-            argb: category_color(category),
-        })
+        .map(CategoryColor::of)
         .collect()
 }
 

@@ -32,6 +32,7 @@
 //! ([`ListSaved`]); the loaded pages are read again.
 
 mod bar;
+mod display;
 mod favorites;
 mod filter;
 mod load;
@@ -486,6 +487,8 @@ impl Model for GalleryListModel {
 
 #[cfg(test)]
 mod bar_tests;
+#[cfg(test)]
+mod display_tests;
 #[cfg(test)]
 mod filter_tests;
 #[cfg(test)]

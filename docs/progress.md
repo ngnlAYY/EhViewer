@@ -1612,3 +1612,31 @@ One entry per commit, newest last.
   APKs), the iOS build, with these device checks: the real `WebView` under the
   bar (its area, insets and IME), the page's history with Back, the apply
   control on the live configuration page and the cookie flush after leaving it.
+- C4 gallery list screen and thumbnails: `apps/ehviewer::ffi` has `GalleryList`
+  (the surface of HomePage, Subscription, Whatshot, Toplist and GalleryList:
+  the `GalleryListSnapshot` with display-ready item texts, the paging, dialogs,
+  toplist sheet and long-press action sheet records, and every input) over the
+  screen models, and `Shell::images()` (`ImageLoader`: a thumbnail by its key
+  answered through a listener with decoded premultiplied pixels, cancelling
+  tickets, disk prefetch, the memory budget and trim levels);
+  `ehviewer-screens` gains the list display settings (`ListDisplay`, the stored
+  list or grid mode); `shared/` has the `ui/image` loader (LRU memory cache of
+  the Rust budget, loading, failure and cancellation states, crossfade) that
+  the reader reuses, the gallery list screen in list and grid modes with pull
+  to refresh, the fast scroller, the action buttons, the page and date dialogs,
+  the toplist side sheet and the action sheet dialogs, and `EhNavHost`
+  dispatches the five destinations to it (the decision is in ADR 0013).
+  Roborazzi baselines cover both modes, the dark theme, the refresh, failed and
+  empty lists, the buttons, the dialog, the sheets and a failed thumbnail;
+  regions of the original's `gallery_list` baselines (search bar strips and
+  chip, the open buttons, the toplist sheet frame, the go-to-page dialog) are
+  pixel-identical, and the interactions run as Robolectric tests. The search
+  bar shows the title only; the search, its filters, the quick searches and the
+  image search are C4b. Run twice in the main tree: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target, 2983 tests; coverage
+  524/524 sources and 34/34 Kotlin files at 95% or more; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the iOS
+  build (macOS only), with these device checks: thumbnails from the site on a
+  device, the memory cache under low memory, scrolling and the fast scroller,
+  pull to refresh, the long-press haptics, the toplist sheet's blur and the
+  dialogs with the IME, and the screenshot comparison on a device.

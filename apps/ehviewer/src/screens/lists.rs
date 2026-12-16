@@ -15,13 +15,21 @@ use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_net::tag_translation::namespace;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_screens::env::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions, Work};
+use ehviewer_screens::env::{
+    ALL_CATEGORIES, Advanced, ListDisplay, Lists, LoadError, SearchOptions, Work,
+};
 
 use crate::services::TagDatabase;
 
 const RECENT_TOPLIST: &str = catalog::RECENT_TOPLIST.key;
 const LANGUAGE_FILTER: &str = catalog::LANGUAGE_FILTER.key;
 const SHOW_TAG_TRANSLATIONS: &str = catalog::SHOW_TAG_TRANSLATIONS.key;
+const LIST_MODE: &str = catalog::LIST_MODE.key;
+const THUMB_COLUMNS: &str = catalog::THUMB_COLUMNS.key;
+const DETAIL_SIZE: &str = catalog::DETAIL_SIZE.key;
+const LIST_THUMB_SIZE: &str = catalog::LIST_THUMB_SIZE.key;
+const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
+const SHOW_JPN_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
 /// The toplist the toplist screen opens until another is picked.
 const DEFAULT_TOPLIST: &str = "11";
 /// The namespace names are stored under this prefix.
@@ -56,6 +64,22 @@ impl Library {
         if let Err(error) = stored {
             log::error!("setting {key}: {error}");
         }
+    }
+
+    fn integer(&self, key: &str, default: i32) -> i32 {
+        self.read(|preferences| match preferences.get(key) {
+            Some(Value::Integer(value)) => Some(*value),
+            _ => None,
+        })
+        .unwrap_or(default)
+    }
+
+    fn boolean(&self, key: &str, default: bool) -> bool {
+        self.read(|preferences| match preferences.get(key) {
+            Some(Value::Boolean(value)) => Some(*value),
+            _ => None,
+        })
+        .unwrap_or(default)
     }
 
     fn signed_in(&self) -> bool {
@@ -177,6 +201,22 @@ impl Lists for Library {
     fn random_range(&self) -> i32 {
         let value = RandomState::new().hash_one(());
         i32::try_from(value % RANGES).unwrap_or_default()
+    }
+
+    fn display(&self) -> ListDisplay {
+        let defaults = ListDisplay::default();
+        ListDisplay {
+            grid: self.integer(LIST_MODE, 0) != 0,
+            thumb_columns: self.integer(THUMB_COLUMNS, defaults.thumb_columns),
+            wide_columns: self.integer(DETAIL_SIZE, 0) == 0,
+            thumb_size: self.integer(LIST_THUMB_SIZE, defaults.thumb_size),
+            show_pages: self.boolean(SHOW_GALLERY_PAGES, defaults.show_pages),
+            japanese_title: self.boolean(SHOW_JPN_TITLE, defaults.japanese_title),
+        }
+    }
+
+    fn set_grid(&self, grid: bool) {
+        self.write(LIST_MODE, Value::Integer(i32::from(grid)));
     }
 }
 

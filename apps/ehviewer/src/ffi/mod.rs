@@ -25,6 +25,8 @@
 mod access;
 mod appearance;
 mod destination;
+mod gallery_list;
+mod images;
 mod inner;
 mod intent;
 mod launch;
@@ -46,6 +48,10 @@ pub use appearance::{
     Appearance, AppearanceListener, CategoryColor, DarkMode, ThemeSnapshot, category_colors,
 };
 pub use destination::{Destination, ListQuery};
+pub use gallery_list::*;
+pub use images::{
+    DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, ThumbnailKey,
+};
 pub use intent::ShellIntent;
 pub use shell::Shell;
 pub use sign_in::{PasswordIcon, SignInDialog, SignInScreen, SignInSnapshot, SignInTexts};

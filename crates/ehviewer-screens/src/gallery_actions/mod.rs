@@ -109,12 +109,17 @@ impl GalleryActions {
         }
     }
 
+    /// Whether gallery `gallery_id` is in the download list.
+    #[must_use]
+    pub fn is_downloaded(&self, gallery_id: i64) -> bool {
+        self.details
+            .download(gallery_id)
+            .is_some_and(|download| download.state != DownloadState::Invalid)
+    }
+
     /// A long press on `gallery`: offers its actions.
     pub fn open(&mut self, gallery: GalleryItemSummary) {
-        let downloaded = self
-            .details
-            .download(gallery.gallery_id)
-            .is_some_and(|download| download.state != DownloadState::Invalid);
+        let downloaded = self.is_downloaded(gallery.gallery_id);
         let favorited = gallery.favorite_slot != NOT_FAVORITED;
         let mut actions = Vec::new();
         let mut sheet = None;

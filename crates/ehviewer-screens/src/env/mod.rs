@@ -34,7 +34,7 @@ pub use favorites::{CloudQuery, Favorites, LOCAL_PAGE_SIZE, LocalPage};
 pub use filters::Filters;
 pub use history::{Histories, Options as HistoryOptions, Page as HistoryPage};
 pub use libraries::{Libraries, Library};
-pub use lists::{ALL_CATEGORIES, Advanced, Lists, LoadError, SearchOptions};
+pub use lists::{ALL_CATEGORIES, Advanced, ListDisplay, Lists, LoadError, SearchOptions};
 pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
 pub use transfers::{Torrents, Transfers};

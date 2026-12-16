@@ -1,5 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,12 +13,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.suspendCancellableCoroutine
+import moe.tarsin.ehviewer.rust.ui.image.ImageLoadException
+import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
+import uniffi.ehviewer.DecodedImage
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.GalleryAction
+import uniffi.ehviewer.GalleryList
+import uniffi.ehviewer.GalleryListSnapshot
+import uniffi.ehviewer.ImageFailure
+import uniffi.ehviewer.ImageListener
+import uniffi.ehviewer.ImageLoader
+import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PlatformFacts
 import uniffi.ehviewer.SavedStack
@@ -24,6 +39,7 @@ import uniffi.ehviewer.ShellIntent
 import uniffi.ehviewer.ShellListener
 import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.ThemeSnapshot
+import uniffi.ehviewer.ThumbnailKey
 
 /**
  * The session over the Rust shell: it starts the services and the navigator, mirrors the snapshot
@@ -148,6 +164,11 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun reloadTheme() = appearance.reload()
 
+  override val images: ImageSource by lazy { RustImageSource(shell.images()) }
+
+  override fun galleryList(entry: ULong): GalleryListSurface =
+    RustGalleryListSurface(GalleryList.open(shell, entry), entry, entries)
+
   /** Replaces the device's language tags, most preferred first. */
   fun setLocales(locales: List<String>) = shell.setLocales(locales)
 
@@ -159,4 +180,90 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   /** Asks for the permission to post notifications where the platform asks for it. */
   fun askNotifications() = shell.askNotifications()
+}
+
+/** The thumbnails Rust loads, one request per call that Rust answers with decoded pixels. */
+private class RustImageSource(private val loader: ImageLoader) : ImageSource {
+  override suspend fun load(key: ThumbnailKey): DecodedImage =
+    suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
+      val ticket =
+        loader.request(
+          key,
+          object : ImageListener {
+            override fun loaded(image: DecodedImage) = continuation.resume(image)
+
+            override fun failed(failure: ImageFailure) =
+              continuation.resumeWithException(
+                ImageLoadException(
+                  when (failure) {
+                    ImageFailure.Unavailable -> "unavailable"
+                    is ImageFailure.Failed -> failure.message
+                  }
+                )
+              )
+          },
+        )
+      continuation.invokeOnCancellation { ticket.cancel() }
+    }
+
+  override fun prefetch(keys: List<ThumbnailKey>) = loader.prefetch(keys)
+
+  override val memoryBudget: Long
+    get() = loader.memoryBudget().toLong()
+
+  override fun trimMemory(level: Int) = loader.trimMemory(level.toUInt())
+}
+
+/** The gallery list of one entry: Rust's handle, read again on each notice of the entry. */
+private class RustGalleryListSurface(
+  private val handle: GalleryList,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+) : GalleryListSurface {
+  override val snapshot: Flow<GalleryListSnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun prefetch(index: Int): List<ThumbnailKey> = handle.prefetch(index.toUInt())
+
+  override fun itemShown(index: Int) = handle.itemShown(index.toUInt())
+
+  override fun retry() = handle.retry()
+
+  override fun pull() = handle.pull()
+
+  override fun openItem(index: Int) = handle.openItem(index.toUInt())
+
+  override fun longPress(index: Int) = handle.longPress(index.toUInt())
+
+  override fun pickToplist(keyword: String) = handle.pickToplist(keyword)
+
+  override fun fab(fab: ListFab) = handle.fab(fab)
+
+  override fun setFabsHidden(hidden: Boolean) = handle.setFabsHidden(hidden)
+
+  override fun setFabsExpanded(expanded: Boolean) = handle.setFabsExpanded(expanded)
+
+  override fun submitPage(input: String) = handle.submitPage(input)
+
+  override fun pickDate(date: String) = handle.pickDate(date)
+
+  override fun cancelDialog() = handle.cancelDialog()
+
+  override fun setGrid(grid: Boolean) = handle.setGrid(grid)
+
+  override fun pickAction(action: GalleryAction) = handle.pickAction(action)
+
+  override fun pickDownloadLabel(row: Int, remember: Boolean) =
+    handle.pickDownloadLabel(row.toUInt(), remember)
+
+  override fun pickFavoriteSlot(row: Int, note: String) =
+    handle.pickFavoriteSlot(row.toUInt(), note)
+
+  override fun confirmRemove(files: Boolean) = handle.confirmRemove(files)
+
+  override fun pickMoveLabel(row: Int) = handle.pickMoveLabel(row.toUInt())
+
+  override fun dismissSheet() = handle.dismissSheet()
+
+  override fun dismissNotice() = handle.dismissNotice()
 }

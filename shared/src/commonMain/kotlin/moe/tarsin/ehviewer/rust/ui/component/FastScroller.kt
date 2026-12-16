@@ -15,7 +15,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -49,13 +59,102 @@ private const val HIDE_DELAY_MILLIS = 2000
 /** The test tag of the fast scroller's thumb. */
 const val FAST_SCROLL_THUMB_TAG = "fast-scroll-thumb"
 
+/** What the fast scroller reads of a lazy layout's state and the move it makes. */
+internal interface ScrollMetrics {
+  /** The number of items the layout holds. */
+  val total: Int
+
+  /** The number of items that show. */
+  val visible: Int
+
+  /** The index of the first item that shows. */
+  val first: Int
+
+  /** How much of the first item that shows is scrolled off, from 0 to 1. */
+  val partial: Float
+
+  /** Whether the layout scrolls. */
+  val scrolling: Boolean
+
+  /** Moves the layout to the item at [index]. */
+  suspend fun scrollTo(index: Int)
+}
+
+private class ListMetrics(private val state: LazyListState) : ScrollMetrics {
+  override val total
+    get() = state.layoutInfo.totalItemsCount
+
+  override val visible
+    get() = state.layoutInfo.visibleItemsInfo.size
+
+  override val first
+    get() = state.firstVisibleItemIndex
+
+  override val partial: Float
+    get() {
+      val item = state.layoutInfo.visibleItemsInfo.firstOrNull() ?: return 0f
+      return if (item.size > 0) -item.offset.toFloat() / item.size else 0f
+    }
+
+  override val scrolling
+    get() = state.isScrollInProgress
+
+  override suspend fun scrollTo(index: Int) = state.scrollToItem(index)
+}
+
+private class GridMetrics(private val state: LazyGridState) : ScrollMetrics {
+  override val total
+    get() = state.layoutInfo.totalItemsCount
+
+  override val visible
+    get() = state.layoutInfo.visibleItemsInfo.size
+
+  override val first
+    get() = state.firstVisibleItemIndex
+
+  override val partial: Float
+    get() {
+      val item = state.layoutInfo.visibleItemsInfo.firstOrNull() ?: return 0f
+      return if (item.size.height > 0) -item.offset.y.toFloat() / item.size.height else 0f
+    }
+
+  override val scrolling
+    get() = state.isScrollInProgress
+
+  override suspend fun scrollTo(index: Int) = state.scrollToItem(index)
+}
+
+private class StaggeredMetrics(private val state: LazyStaggeredGridState) : ScrollMetrics {
+  override val total
+    get() = state.layoutInfo.totalItemsCount
+
+  override val visible
+    get() = state.layoutInfo.visibleItemsInfo.size
+
+  override val first
+    get() = state.firstVisibleItemIndex
+
+  override val partial: Float
+    get() {
+      val item = state.layoutInfo.visibleItemsInfo.firstOrNull() ?: return 0f
+      return if (item.size.height > 0) -item.offset.y.toFloat() / item.size.height else 0f
+    }
+
+  override val scrolling
+    get() = state.isScrollInProgress
+
+  override suspend fun scrollTo(index: Int) = state.scrollToItem(index)
+}
+
 /**
  * A lazy column with a fast scroller: a thumb that shows while the list scrolls or the thumb is
- * dragged, and that moves the list to the item at the thumb's position when dragged.
+ * dragged, and that moves the list to the item at the thumb's position when dragged. The [modifier]
+ * lays out the whole and the [listModifier] the list.
  */
 @Composable
 fun FastScrollLazyColumn(
   modifier: Modifier = Modifier,
+  listModifier: Modifier = Modifier,
   state: LazyListState = rememberLazyListState(),
   contentPadding: PaddingValues = PaddingValues(0.dp),
   verticalArrangement: Arrangement.Vertical = Arrangement.Top,
@@ -63,18 +162,71 @@ fun FastScrollLazyColumn(
 ) {
   Box(modifier = modifier) {
     LazyColumn(
+      modifier = listModifier,
       state = state,
       contentPadding = contentPadding,
       verticalArrangement = verticalArrangement,
       content = content,
     )
-    FastScroller(state, contentPadding)
+    FastScroller(remember(state) { ListMetrics(state) }, contentPadding)
+  }
+}
+
+/** A lazy vertical grid with a fast scroller, see [FastScrollLazyColumn]. */
+@Composable
+fun FastScrollLazyVerticalGrid(
+  columns: GridCells,
+  modifier: Modifier = Modifier,
+  listModifier: Modifier = Modifier,
+  state: LazyGridState = rememberLazyGridState(),
+  contentPadding: PaddingValues = PaddingValues(0.dp),
+  verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+  horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+  content: LazyGridScope.() -> Unit,
+) {
+  Box(modifier = modifier) {
+    LazyVerticalGrid(
+      modifier = listModifier,
+      columns = columns,
+      state = state,
+      contentPadding = contentPadding,
+      verticalArrangement = verticalArrangement,
+      horizontalArrangement = horizontalArrangement,
+      content = content,
+    )
+    FastScroller(remember(state) { GridMetrics(state) }, contentPadding)
+  }
+}
+
+/** A lazy vertical staggered grid with a fast scroller, see [FastScrollLazyColumn]. */
+@Composable
+fun FastScrollLazyVerticalStaggeredGrid(
+  columns: StaggeredGridCells,
+  modifier: Modifier = Modifier,
+  listModifier: Modifier = Modifier,
+  state: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+  contentPadding: PaddingValues = PaddingValues(0.dp),
+  verticalItemSpacing: androidx.compose.ui.unit.Dp = 0.dp,
+  horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+  content: LazyStaggeredGridScope.() -> Unit,
+) {
+  Box(modifier = modifier) {
+    LazyVerticalStaggeredGrid(
+      modifier = listModifier,
+      columns = columns,
+      state = state,
+      contentPadding = contentPadding,
+      verticalItemSpacing = verticalItemSpacing,
+      horizontalArrangement = horizontalArrangement,
+      content = content,
+    )
+    FastScroller(remember(state) { StaggeredMetrics(state) }, contentPadding)
   }
 }
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
-  state: LazyListState,
+  metrics: ScrollMetrics,
   contentPadding: PaddingValues,
 ) {
   val scope = rememberCoroutineScope()
@@ -83,7 +235,7 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
   var dragging by remember { mutableStateOf(false) }
   val alpha = remember { Animatable(0f) }
   LaunchedEffect(Unit) {
-    snapshotFlow { dragging || state.isScrollInProgress }
+    snapshotFlow { dragging || metrics.scrolling }
       .collectLatest { active ->
         if (active) {
           alpha.animateTo(1f, tween(FADE_MILLIS))
@@ -92,18 +244,12 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
         }
       }
   }
-  val total = state.layoutInfo.totalItemsCount
-  val visible = state.layoutInfo.visibleItemsInfo
-  val scrollable = total > 0 && visible.isNotEmpty() && visible.size < total && trackHeight > 0
+  val total = metrics.total
+  val visible = metrics.visible
+  val scrollable = total > 0 && visible > 0 && visible < total && trackHeight > 0
   val thumbPx = with(density) { (ThumbLength + ThumbPadding * 2).toPx() }
-  val first = visible.firstOrNull()
-  val partial = if (first != null && first.size > 0) -first.offset.toFloat() / first.size else 0f
   val fraction =
-    if (scrollable) {
-      ((state.firstVisibleItemIndex + partial) / (total - visible.size)).coerceIn(0f, 1f)
-    } else {
-      0f
-    }
+    if (scrollable) ((metrics.first + metrics.partial) / (total - visible)).coerceIn(0f, 1f) else 0f
   val currentFraction by rememberUpdatedState(fraction)
   val travel = (trackHeight - thumbPx).coerceAtLeast(0f)
   Box(
@@ -134,7 +280,7 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
               ) { change, amount ->
                 change.consume()
                 val target = (currentFraction + amount / travel).coerceIn(0f, 1f)
-                scope.launch { state.scrollToItem((target * (total - visible.size)).roundToInt()) }
+                scope.launch { metrics.scrollTo((target * (total - visible)).roundToInt()) }
               }
             }
       )

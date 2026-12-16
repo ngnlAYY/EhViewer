@@ -154,6 +154,24 @@ toolkit.
   library target sets `androidResources.enable`, so the files travel as the
   library's Android assets, which the Robolectric tests and the APK carry;
   `scripts/build_apk.py` accepts the generated `ui/resources` classes.
+- **Thumbnails.** An image reaches Compose as decoded pixels. The Rust core
+  fetches, caches on disk and decodes every thumbnail (the cache, a downloaded
+  gallery's own file, the codecs and their limits are the core's);
+  `Shell::images()` answers a request by the thumbnail's key through a listener
+  with width, height and premultiplied RGBA, and the request has a ticket that
+  cancels it. The shared `ThumbnailLoader` (`ui/image`) keeps the decoded
+  images in an LRU memory cache whose size is the budget Rust reports (a quarter
+  of the heap, 15% on a low-RAM device, the original's sizing), turns the
+  pixels into an `ImageBitmap` per platform (`PixelImage`) and passes the
+  platform's trim levels on. `ThumbnailImage` shows nothing while it loads,
+  fades the image in over 300 ms unless the cache had it, shows the failure
+  icon when the load failed, and cancels the request when its item leaves the
+  composition. The reader reuses the loader. The alternative, a file path in
+  the disk cache that Compose decodes, would need a decoder per platform for the
+  formats the core already decodes, would not reach a downloaded gallery's
+  stored page or an archive, and would put the core's decoding limits out of
+  its hands; thumbnails are small, so the one copy of their pixels across the
+  boundary is cheap and nothing crosses per frame.
 - **Gates.** Gradle builds the debug APK. `scripts/build_apk.py` runs the build
   and checks the result: identity, SDK levels, permissions, exported components,
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the

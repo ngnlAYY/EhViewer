@@ -4,7 +4,7 @@ use ehviewer_data::Error;
 use ehviewer_domain::session::Failure;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_screens::env::{Advanced, Env, Lists, LoadError, SearchOptions};
+use ehviewer_screens::env::{Advanced, Env, ListDisplay, Lists, LoadError, SearchOptions};
 use tokio::runtime::Runtime;
 
 use super::{Library, failed, translated};
@@ -274,4 +274,32 @@ fn a_shuffle_picks_a_range_below_a_hundred() {
     for _ in 0..50 {
         assert!((0..100).contains(&lists.random_range()));
     }
+}
+
+#[test]
+fn the_display_follows_the_stored_settings() {
+    let rig = rig();
+    let lists = rig.services.lists();
+    assert_eq!(lists.display(), ListDisplay::default());
+    lists.set_grid(true);
+    store(&rig, "thumb_columns", Value::Integer(4));
+    store(&rig, "detail_size_2", Value::Integer(1));
+    store(&rig, "list_tile_size", Value::Integer(50));
+    store(&rig, "show_gallery_pages", Value::Boolean(false));
+    store(&rig, "show_jpn_title", Value::Boolean(true));
+    assert_eq!(
+        lists.display(),
+        ListDisplay {
+            grid: true,
+            thumb_columns: 4,
+            wide_columns: false,
+            thumb_size: 50,
+            show_pages: false,
+            japanese_title: true,
+        }
+    );
+    store(&rig, "list_mode_2", Value::Boolean(true));
+    assert!(!lists.display().grid);
+    lists.set_grid(false);
+    assert!(!lists.display().grid);
 }

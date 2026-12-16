@@ -1,0 +1,200 @@
+//! Images for the UI: the thumbnail loader's results as decoded pixels.
+//!
+//! The Rust core fetches, caches on disk and decodes every thumbnail; the UI
+//! asks for one by its key and the listener answers with the decoded pixels
+//! or the reason it failed. The decoded image is not kept in the core's memory
+//! cache: the UI keeps the pixels it shows in its own cache, of the size
+//! [`ImageLoader::memory_budget`] reports.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use ehviewer_reader::picture::{Alpha, Image};
+use ehviewer_thumbnail::request::CachePolicy;
+use tokio::task::JoinHandle;
+
+use super::inner::Inner;
+use crate::services::Services;
+
+/// A thumbnail, named by the key the site stores it under.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct ThumbnailKey {
+    /// The thumbnail key of the gallery.
+    pub key: String,
+    /// The gallery the thumbnail belongs to; a downloaded gallery's own file
+    /// serves it.
+    pub gid: i64,
+}
+
+/// Decoded pixels: four bytes per pixel, red, green, blue and alpha with the
+/// colors multiplied by the alpha, row by row.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct DecodedImage {
+    /// The width in pixels.
+    pub width: u32,
+    /// The height in pixels.
+    pub height: u32,
+    /// The pixels.
+    pub rgba: Vec<u8>,
+}
+
+/// Why an image did not load.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
+pub enum ImageFailure {
+    /// The services do not run (yet).
+    Unavailable,
+    /// The request failed or the bytes could not be decoded.
+    Failed {
+        /// The reason, as text for the log.
+        message: String,
+    },
+}
+
+/// The receiver of one image request; it is called once, on an arbitrary
+/// thread, unless the request is cancelled first.
+#[uniffi::export(callback_interface)]
+pub trait ImageListener: Send + Sync {
+    /// The image loaded.
+    fn loaded(&self, image: DecodedImage);
+
+    /// The image did not load.
+    fn failed(&self, failure: ImageFailure);
+}
+
+/// A request in progress.
+#[derive(uniffi::Object)]
+pub struct ImageTicket {
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+#[uniffi::export]
+impl ImageTicket {
+    /// Stops the request; its listener is not called.
+    pub fn cancel(&self) {
+        if let Some(task) = self
+            .task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+    }
+}
+
+/// The loader of images for the UI.
+#[derive(uniffi::Object)]
+pub struct ImageLoader {
+    inner: Arc<Inner>,
+}
+
+impl ImageLoader {
+    pub(super) const fn new(inner: Arc<Inner>) -> Self {
+        Self { inner }
+    }
+
+    fn services(&self) -> Option<Arc<Services>> {
+        self.inner.state().services.clone()
+    }
+}
+
+#[uniffi::export]
+impl ImageLoader {
+    /// Loads the thumbnail `key`; `listener` is told the result.
+    #[must_use]
+    pub fn request(&self, key: ThumbnailKey, listener: Box<dyn ImageListener>) -> Arc<ImageTicket> {
+        let task = if let Some(services) = self.services() {
+            let work = Arc::clone(&services);
+            Some(services.handle().spawn(async move {
+                match decode(&work, &key).await {
+                    Ok(image) => listener.loaded(image),
+                    Err(failure) => listener.failed(failure),
+                }
+            }))
+        } else {
+            listener.failed(ImageFailure::Unavailable);
+            None
+        };
+        Arc::new(ImageTicket {
+            task: Mutex::new(task),
+        })
+    }
+
+    /// Loads the thumbnails `keys` into the disk cache, for the places the
+    /// list is about to show.
+    pub fn prefetch(&self, keys: Vec<ThumbnailKey>) {
+        let Some(services) = self.services() else {
+            return;
+        };
+        for key in keys {
+            let work = Arc::clone(&services);
+            // The task ends with the download; nothing waits for it.
+            services.handle().spawn(async move {
+                let request = cover(&work, &key).just_download();
+                let _ = work.images.loader().load(&request).await;
+            });
+        }
+    }
+
+    /// The bytes of decoded images the UI's memory cache may hold.
+    #[must_use]
+    pub fn memory_budget(&self) -> u64 {
+        self.services()
+            .map_or(0, |services| services.images.memory_budget().bytes)
+    }
+
+    /// The platform's memory pressure at Android trim `level`.
+    pub fn trim_memory(&self, level: u32) {
+        if let Some(services) = self.services() {
+            services.images.loader().trim_memory(level);
+        }
+    }
+}
+
+fn cover(services: &Services, key: &ThumbnailKey) -> ehviewer_thumbnail::request::Request {
+    let ex_hentai = matches!(
+        services.data.settings().gallery_site(),
+        Ok(ehviewer_net::gallery::GallerySite::ExHentai)
+    );
+    let mut request = services.images.cover(&key.key, key.gid, ex_hentai);
+    request.memory_policy = CachePolicy::DISABLED;
+    request
+}
+
+async fn decode(services: &Services, key: &ThumbnailKey) -> Result<DecodedImage, ImageFailure> {
+    let loaded = services
+        .images
+        .loader()
+        .load(&cover(services, key))
+        .await
+        .map_err(|failed| ImageFailure::Failed {
+            message: failed.to_string(),
+        })?;
+    let Some(decoded) = loaded.image.as_deref().and_then(pixels) else {
+        return Err(ImageFailure::Failed {
+            message: "the image has no pixels".to_owned(),
+        });
+    };
+    Ok(decoded)
+}
+
+/// The first frame of `image` with its colors multiplied by the alpha.
+pub(super) fn pixels(image: &Image) -> Option<DecodedImage> {
+    let content = image.content()?;
+    let mut rgba = content.frames.first()?.rgba.clone();
+    if content.alpha == Alpha::Straight {
+        for pixel in rgba.chunks_exact_mut(4) {
+            let alpha = u16::from(pixel[3]);
+            if alpha != 255 {
+                for channel in &mut pixel[..3] {
+                    *channel =
+                        u8::try_from((u16::from(*channel) * alpha + 127) / 255).unwrap_or(u8::MAX);
+                }
+            }
+        }
+    }
+    Some(DecodedImage {
+        width: content.width,
+        height: content.height,
+        rgba,
+    })
+}

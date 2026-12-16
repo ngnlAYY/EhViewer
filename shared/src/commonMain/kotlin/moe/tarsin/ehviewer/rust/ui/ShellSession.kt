@@ -1,8 +1,10 @@
 package moe.tarsin.ehviewer.rust.ui
 
 import kotlinx.coroutines.flow.StateFlow
+import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.SavedStack
@@ -49,4 +51,10 @@ interface ShellSession {
 
   /** Reads the theme's settings again; [theme] moves when they differ. */
   fun reloadTheme()
+
+  /** The loader of the thumbnails the lists show. */
+  val images: ImageSource
+
+  /** The handle of the gallery list at entry [entry] of the stack. */
+  fun galleryList(entry: ULong): GalleryListSurface
 }

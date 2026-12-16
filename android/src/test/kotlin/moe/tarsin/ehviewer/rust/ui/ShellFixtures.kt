@@ -5,6 +5,7 @@ import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
 import moe.tarsin.ehviewer.rust.ui.settings.FakeSitePageSession
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.Destination
@@ -68,6 +69,12 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun sitePage(entry: ULong): SitePageSession =
     sitePages.getOrPut(entry) { FakeSitePageSession() }
 
+  override val images = FakeImages()
+  val surfaces = mutableMapOf<ULong, FakeSurface>()
+
+  override fun galleryList(entry: ULong): GalleryListSurface =
+    surfaces.getOrPut(entry) { FakeSurface(fakeList()) }
+
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })
 
@@ -128,6 +135,7 @@ private fun titleOf(destination: Destination): String =
     Destination.HomePage -> "主页"
     Destination.Settings -> "设置"
     Destination.History -> "历史"
+    Destination.Favourites -> "收藏"
     Destination.MyTags -> "我的标签"
     Destination.UserConfig -> "EHentai 设置"
     else -> ""

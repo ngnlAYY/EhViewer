@@ -9,6 +9,7 @@ use ehviewer_screens::scope;
 use tokio::sync::watch;
 
 use super::types::{Phase, ShellListener};
+use crate::services::Services;
 
 /// How long the pump waits for a source that cannot wake it: the platform's
 /// answers and the events of a page.
@@ -31,6 +32,7 @@ pub(super) struct State {
     pub locales: Vec<String>,
     pub phase: Phase,
     pub navigator: Option<Navigator>,
+    pub services: Option<Arc<Services>>,
     seen: Seen,
 }
 
@@ -80,6 +82,7 @@ impl Inner {
                 locales,
                 phase: Phase::Starting,
                 navigator: None,
+                services: None,
                 seen: Seen::default(),
             }),
             listener,

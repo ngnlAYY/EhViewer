@@ -4,13 +4,19 @@ import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.LastPage
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.HeartBroken
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SentimentDissatisfied
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,4 +109,44 @@ class IconsTest {
         Icons.Default.SentimentDissatisfied,
       ),
     )
+
+  @Test
+  fun shuffle() =
+    assertEquals(0, differingPixels("shuffle", EhIcons.Shuffle, Icons.Default.Shuffle))
+
+  @Test
+  fun lastPage() =
+    assertEquals(
+      0,
+      differingPixels("last_page", EhIcons.LastPage, Icons.AutoMirrored.Default.LastPage),
+    )
+
+  @Test
+  fun menuBook() =
+    assertEquals(
+      0,
+      differingPixels("menu_book", EhIcons.MenuBook, Icons.AutoMirrored.Default.MenuBook),
+    )
+
+  @Test
+  fun heartBroken() =
+    assertEquals(
+      0,
+      differingPixels("heart_broken", EhIcons.HeartBroken, Icons.Default.HeartBroken),
+    )
+
+  @Test
+  fun driveFileMove() =
+    assertEquals(
+      0,
+      differingPixels(
+        "drive_file_move",
+        EhIcons.DriveFileMove,
+        Icons.AutoMirrored.Default.DriveFileMove,
+      ),
+    )
+
+  @Test
+  fun bookmarks() =
+    assertEquals(0, differingPixels("bookmarks", EhIcons.Bookmarks, Icons.Outlined.Bookmarks))
 }

@@ -38,6 +38,7 @@ import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
 import moe.tarsin.ehviewer.rust.ui.labels
 import moe.tarsin.ehviewer.rust.ui.login.USERNAME_TAG
 import moe.tarsin.ehviewer.rust.ui.placeholderTag
+import moe.tarsin.ehviewer.rust.ui.screen.galleryTag
 import moe.tarsin.ehviewer.rust.ui.snapshot
 import org.junit.Rule
 import org.junit.Test
@@ -98,6 +99,14 @@ class EhNavHostTest {
     rule.onNodeWithTag(TITLE_TAG).assertTextEquals("历史")
     rule.onNodeWithTag(placeholderTag(1uL)).assertIsDisplayed()
     rule.onNodeWithTag(placeholderTag(1uL)).onChild().assertTextEquals("历史")
+  }
+
+  @Test
+  fun aGalleryListDestinationShowsTheGalleryListScreenOfItsEntry() {
+    val session = FakeSession(snapshot(listOf(Destination.HomePage)))
+    host(session)
+    rule.onNodeWithTag(galleryTag(0)).assertIsDisplayed()
+    assertEquals(setOf(0uL), session.surfaces.keys)
   }
 
   @Test
@@ -175,7 +184,7 @@ class EhNavHostTest {
   @Test
   @Config(qualifiers = COMPACT)
   fun theDrawerFollowsTheSnapshotAndReportsWhatTheUserDid() {
-    val session = FakeSession(snapshot())
+    val session = FakeSession(snapshot(listOf(Destination.History), DrawerDestination.HISTORY))
     host(session)
     rule.onNodeWithTag(MENU_TAG).performClick()
     rule.waitForIdle()
@@ -193,23 +202,23 @@ class EhNavHostTest {
   @Test
   fun systemBackGoesToTheNavigatorAndThePoppedEntryLeaves() {
     val session =
-      FakeSession(snapshot(listOf(Destination.HomePage, Destination.Settings), gestures = false))
+      FakeSession(snapshot(listOf(Destination.Favourites, Destination.Settings), gestures = false))
     host(session)
     rule.onNodeWithTag(TITLE_TAG).assertTextEquals("设置")
     pressBack()
     rule.waitForIdle()
     assertEquals(1, session.backs)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("主页")
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("收藏")
   }
 
   @Test
   fun theUpButtonOfAnInnerScreenSendsBack() {
     val session =
-      FakeSession(snapshot(listOf(Destination.HomePage, Destination.Settings), gestures = false))
+      FakeSession(snapshot(listOf(Destination.Favourites, Destination.Settings), gestures = false))
     host(session)
     rule.onNodeWithTag(UP_TAG).performClick()
     assertEquals(1, session.backs)
-    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("主页")
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("收藏")
   }
 
   @Test

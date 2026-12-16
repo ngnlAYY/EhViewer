@@ -5,6 +5,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
@@ -25,6 +31,8 @@ import moe.tarsin.ehviewer.rust.ui.component.EhBottomSheet
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.FAST_SCROLL_THUMB_TAG
 import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyColumn
+import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalGrid
+import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -97,5 +105,67 @@ class ComponentBehaviourTest {
       FastScrollLazyColumn { items(3) { index -> Text("Row $index") } }
     }
     composeRule.onNodeWithText("Row 0").assertIsDisplayed()
+  }
+
+  @Test
+  fun draggingTheThumbMovesAGrid() {
+    var tick by mutableIntStateOf(0)
+    val state = LazyGridState()
+    composeRule.show {
+      tick.hashCode()
+      FastScrollLazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), state = state) {
+        items(400) { index -> Text("Item $index") }
+      }
+    }
+    composeRule.runOnIdle { tick++ }
+    dragTheThumb()
+    assertTrue(state.firstVisibleItemIndex > 0)
+  }
+
+  @Test
+  fun draggingTheThumbMovesAStaggeredGrid() {
+    var tick by mutableIntStateOf(0)
+    val state = LazyStaggeredGridState()
+    composeRule.show {
+      tick.hashCode()
+      FastScrollLazyVerticalStaggeredGrid(
+        StaggeredGridCells.Fixed(2),
+        Modifier.fillMaxSize(),
+        state = state,
+      ) {
+        items(400) { index -> Text("Item $index") }
+      }
+    }
+    composeRule.runOnIdle { tick++ }
+    dragTheThumb()
+    assertTrue(state.firstVisibleItemIndex > 0)
+  }
+
+  @Test
+  fun aGridWithItsDefaultStateShowsItsItems() {
+    composeRule.show {
+      FastScrollLazyVerticalGrid(GridCells.Fixed(1)) { items(2) { Text("Grid $it") } }
+    }
+    composeRule.onNodeWithText("Grid 0").assertIsDisplayed()
+  }
+
+  @Test
+  fun aStaggeredGridWithItsDefaultStateShowsItsItems() {
+    composeRule.show {
+      FastScrollLazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(1)) {
+        items(2) { Text("Staggered $it") }
+      }
+    }
+    composeRule.onNodeWithText("Staggered 0").assertIsDisplayed()
+  }
+
+  private fun dragTheThumb() {
+    composeRule.onNodeWithTag(FAST_SCROLL_THUMB_TAG).performTouchInput {
+      down(center)
+      moveBy(Offset(0f, 40f))
+      moveBy(Offset(0f, 400f))
+      up()
+    }
+    composeRule.waitForIdle()
   }
 }

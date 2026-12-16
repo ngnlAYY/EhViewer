@@ -43,11 +43,14 @@ fun EmptyState(
   }
 }
 
-/** The screen of a failed list: a large sad icon over [text]. */
+/**
+ * The screen of a failed list: a large sad icon over [text]. [modifier] shapes the column of the
+ * icon and the text, which the screen centers.
+ */
 @Composable
 fun ErrorTip(text: String, modifier: Modifier = Modifier) {
-  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+  Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
       Icon(
         imageVector = EhIcons.SentimentDissatisfied,
         contentDescription = null,

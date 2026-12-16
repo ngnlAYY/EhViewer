@@ -12,9 +12,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.DarkMode
+import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 
-/** The open drawer: the header image under the status bar, then the entries. */
+/**
+ * The open drawer over the home list and over a placeholder: the header image under the status bar,
+ * then the entries.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
@@ -23,8 +27,8 @@ class DrawerScreenshotTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
-  private fun drawer(mode: DarkMode, selected: DrawerDestination) {
-    val session = FakeSession(snapshot(selected = selected, open = true))
+  private fun drawer(mode: DarkMode, top: Destination, selected: DrawerDestination) {
+    val session = FakeSession(snapshot(listOf(top), selected, open = true))
     composeRule.setContent {
       EhTheme(DefaultThemeSnapshot.copy(darkMode = mode)) {
         val current by session.snapshot.collectAsState()
@@ -35,13 +39,13 @@ class DrawerScreenshotTest {
 
   @Test
   fun lightDrawer() {
-    drawer(DarkMode.LIGHT, DrawerDestination.HOME_PAGE)
+    drawer(DarkMode.LIGHT, Destination.HomePage, DrawerDestination.HOME_PAGE)
     composeRule.capture("drawer", "light")
   }
 
   @Test
   fun darkDrawer() {
-    drawer(DarkMode.DARK, DrawerDestination.HISTORY)
+    drawer(DarkMode.DARK, Destination.History, DrawerDestination.HISTORY)
     composeRule.capture("drawer", "dark")
   }
 }

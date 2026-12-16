@@ -53,6 +53,41 @@ impl Default for SearchOptions {
     }
 }
 
+/// How the lists lay out their rows: the stored display settings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent stored switch of the list"
+)]
+pub struct ListDisplay {
+    /// Whether the list shows thumbnails in a grid instead of galleries with
+    /// their details.
+    pub grid: bool,
+    /// The number of columns of the thumbnail grid.
+    pub thumb_columns: i32,
+    /// Whether the columns of the list with details are the wide ones.
+    pub wide_columns: bool,
+    /// The size setting of a thumbnail in the list with details.
+    pub thumb_size: i32,
+    /// Whether a row shows the gallery's page count.
+    pub show_pages: bool,
+    /// Whether a row shows the Japanese title where there is one.
+    pub japanese_title: bool,
+}
+
+impl Default for ListDisplay {
+    fn default() -> Self {
+        Self {
+            grid: false,
+            thumb_columns: 3,
+            wide_columns: true,
+            thumb_size: 40,
+            show_pages: true,
+            japanese_title: false,
+        }
+    }
+}
+
 /// The gallery lists' side of the host.
 ///
 /// Settings the host cannot read or write behave as their defaults; the lists
@@ -85,4 +120,10 @@ pub trait Lists: Send + Sync {
 
     /// A random range selector for a shuffle, in `0..100`.
     fn random_range(&self) -> i32;
+
+    /// The stored display settings of the lists.
+    fn display(&self) -> ListDisplay;
+
+    /// Stores whether the lists show thumbnails in a grid.
+    fn set_grid(&self, grid: bool);
 }

@@ -30,8 +30,8 @@ private val SearchBarMaxWidth = 720.dp
 
 /**
  * The frame of a screen's search bar. Collapsed it shows [title], or [hint] while [expanded]; the
- * leading button opens the drawer ([onMenu]) or collapses the bar, and [trailing] ends the input
- * field. [results] is the expanded content.
+ * leading button, which [menuModifier] shapes, opens the drawer ([onMenu]) or collapses the bar,
+ * and [trailing] ends the input field. [results] is the expanded content.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -46,6 +46,7 @@ fun EhSearchBar(
   modifier: Modifier = Modifier,
   menuDescription: String? = null,
   backDescription: String? = null,
+  menuModifier: Modifier = Modifier,
   trailing: @Composable () -> Unit = {},
   results: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -65,6 +66,7 @@ fun EhSearchBar(
           leadingIcon = {
             IconButton(
               onClick = { if (expanded) onExpandedChange(false) else onMenu() },
+              modifier = menuModifier,
               shapes = IconButtonDefaults.shapes(),
             ) {
               if (expanded) {

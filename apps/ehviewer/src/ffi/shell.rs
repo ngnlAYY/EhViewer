@@ -11,6 +11,7 @@ use ehviewer_screens::root::SignInGate;
 
 use super::access::Access;
 use super::destination::Destination;
+use super::images::ImageLoader;
 use super::inner::Inner;
 use super::intent::ShellIntent;
 use super::launch::{self, Started};
@@ -72,6 +73,7 @@ impl Shell {
         // The thread ends with the start; the shell does not wait for it.
         thread::spawn(move || match launch() {
             Ok(Started {
+                services,
                 mut navigator,
                 handle,
             }) => {
@@ -80,6 +82,7 @@ impl Shell {
                 navigator.pump();
                 let changes = navigator.subscribe();
                 starting.change(|state| {
+                    state.services = Some(services);
                     state.navigator = Some(navigator);
                     state.phase = Phase::Ready;
                 });
@@ -192,6 +195,12 @@ impl Shell {
     #[must_use]
     pub fn site_page(&self, entry: u64) -> Arc<SitePageScreen> {
         Arc::new(SitePageScreen::new(self.access(entry)))
+    }
+
+    /// The loader of images for the UI.
+    #[must_use]
+    pub fn images(&self) -> Arc<ImageLoader> {
+        Arc::new(ImageLoader::new(Arc::clone(&self.inner)))
     }
 
     /// The shell as it is now.

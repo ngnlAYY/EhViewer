@@ -24,7 +24,7 @@ pub(super) enum Notice {
     Entry(u64),
 }
 
-struct Notices(Sender<Notice>);
+pub(super) struct Notices(Sender<Notice>);
 
 impl ShellListener for Notices {
     fn changed(&self) {

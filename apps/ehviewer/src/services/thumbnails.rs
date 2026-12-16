@@ -20,6 +20,7 @@ use super::Environment;
 pub struct Images {
     loader: Thumbnails,
     library: Arc<Library>,
+    budget: MemoryBudget,
 }
 
 impl Images {
@@ -34,10 +35,8 @@ impl Images {
         library: Arc<Library>,
         platform: Option<Arc<dyn PlatformDecoder>>,
     ) -> Self {
-        let config = Config::new(
-            environment.device,
-            MemoryBudget::plan(environment.app_max_memory, environment.low_ram),
-        );
+        let budget = MemoryBudget::plan(environment.app_max_memory, environment.low_ram);
+        let config = Config::new(environment.device, budget);
         let loader = Thumbnails::new(
             config,
             Services {
@@ -49,7 +48,17 @@ impl Images {
                 platform,
             },
         );
-        Self { loader, library }
+        Self {
+            loader,
+            library,
+            budget,
+        }
+    }
+
+    /// The size of the memory cache of decoded images.
+    #[must_use]
+    pub const fn memory_budget(&self) -> MemoryBudget {
+        self.budget
     }
 
     /// The loader.

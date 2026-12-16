@@ -11,6 +11,8 @@ use crate::services::Services;
 
 /// A started navigator and the runtime its work runs on.
 pub struct Started {
+    /// The services the navigator runs over.
+    pub services: Arc<Services>,
     /// The navigator.
     pub navigator: Navigator,
     /// The services' runtime.
@@ -55,6 +57,7 @@ pub(super) fn begin(
     let (navigator, _setup) = start_navigator(services, config, restored, Intent::Main)
         .map_err(|error| format!("{error:?}"))?;
     Ok(Started {
+        services: Arc::clone(services),
         navigator,
         handle: services.handle(),
     })

@@ -75,6 +75,77 @@ object EhIcons {
     )
   }
 
+  /** The icon of a thumbnail that did not load. */
+  val FileImage: ImageVector by lazy {
+    icon(
+      "FileImage",
+      "M13,9H18.5L13,3.5V9M6,2H14L20,8V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V4C4,2.89 4.89,2 6,2" +
+        "M6,20H15L18,20V12L14,16L12,14L6,20M8,9A2,2 0 0,0 6,11A2,2 0 0,0 8,13A2,2 0 0,0 10,11A2,2 0 0,0 8,9Z",
+    )
+  }
+
+  /** The icon of the button that goes to a page or a date. */
+  val GoTo: ImageVector by lazy {
+    icon(
+      "GoTo",
+      "M13,13L17,17L21,13H18V10C18,6.1 14.9,3 11,3S4,6.1 4,10V17H6V10C6,7.2 8.2,5 11,5S16,7.2 16,10V13H13M16,19H18V21H16V19Z",
+    )
+  }
+
+  /** The icon of the button that loads from a random place. */
+  val Shuffle: ImageVector by lazy {
+    icon(
+      "Shuffle",
+      "M10.59,9.17L5.41,4L4,5.41l5.17,5.17l1.42,-1.41zM14.5,4l2.04,2.04L4,18.59L5.41,20L17.96,7.46L20,9.5L20,4h-5.5zM14.83,13.41l-1.41,1.41l3.13,3.13L14.5,20L20,20v-5.5l-2.04,2.04l-3.13,-3.13z",
+    )
+  }
+
+  /** The icon of the button that goes to the last page. */
+  val LastPage: ImageVector by lazy {
+    icon(
+      "LastPage",
+      "M5.59,7.41L10.18,12l-4.59,4.59L7,18l6,-6l-6,-6zM16,6h2v12h-2z",
+      autoMirror = true,
+    )
+  }
+
+  /** The icon of the action that reads a gallery. */
+  val MenuBook: ImageVector by lazy {
+    icon(
+      "MenuBook",
+      "M21,5c-1.11,-0.35,-2.33,-0.5,-3.5,-0.5c-1.95,0,-4.05,0.4,-5.5,1.5c-1.45,-1.1,-3.55,-1.5,-5.5,-1.5S2.45,4.9,1,6v14.65c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15,-0.05,0.25,-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35,-0.85,3.8,-1.5,5.5,-1.5c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5,-0.25,0.5,-0.5V6C22.4,5.55,21.75,5.25,21,5zM21,18.5c-1.1,-0.35,-2.3,-0.5,-3.5,-0.5c-1.7,0,-4.15,0.65,-5.5,1.5V8c1.35,-0.85,3.8,-1.5,5.5,-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z",
+      "M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0,-3.24,0.29,-4.5,0.83v1.66C14.13,10.85,15.7,10.5,17.5,10.5z",
+      "M13,12.49v1.66c1.13,-0.64,2.7,-0.99,4.5,-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79,-0.15,-1.64,-0.24,-2.5,-0.24C15.8,11.66,14.26,11.96,13,12.49z",
+      "M17.5,14.33c-1.7,0,-3.24,0.29,-4.5,0.83v1.66c1.13,-0.64,2.7,-0.99,4.5,-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52C19.21,14.41,18.36,14.33,17.5,14.33z",
+      autoMirror = true,
+    )
+  }
+
+  /** The icon of the action that removes a favorite. */
+  val HeartBroken: ImageVector by lazy {
+    icon(
+      "HeartBroken",
+      "M16.5,3c-0.96,0,-1.9,0.25,-2.73,0.69L12,9h3l-3,10l1,-9h-3l1.54,-5.39C10.47,3.61,9.01,3,7.5,3C4.42,3,2,5.42,2,8.5c0,4.13,4.16,7.18,10,12.5c5.47,-4.94,10,-8.26,10,-12.5C22,5.42,19.58,3,16.5,3z",
+    )
+  }
+
+  /** The icon of the action that moves a download. */
+  val DriveFileMove: ImageVector by lazy {
+    icon(
+      "DriveFileMove",
+      "M20,6h-8l-2,-2L4,4c-1.1,0,-2,0.9,-2,2v12c0,1.1,0.9,2,2,2h16c1.1,0,2,-0.9,2,-2L22,8c0,-1.1,-0.9,-2,-2,-2zM14,18v-3h-4v-4h4L14,8l5,5l-5,5z",
+      autoMirror = true,
+    )
+  }
+
+  /** The icon of the button that opens a side sheet of the list. */
+  val Bookmarks: ImageVector by lazy {
+    icon(
+      "Bookmarks",
+      "M15,7v12.97l-4.21,-1.81l-0.79,-0.34l-0.79,0.34L5,19.97L5,7h10m4,-6L8.99,1C7.89,1,7,1.9,7,3h10c1.1,0,2,0.9,2,2v13l2,1L21,3c0,-1.1,-0.9,-2,-2,-2zM15,5L5,5c-1.1,0,-2,0.9,-2,2v16l7,-3l7,3L17,7c0,-1.1,-0.9,-2,-2,-2z",
+    )
+  }
+
   /** An icon of one filled path per element of [paths], black before tinting. */
   private fun icon(name: String, vararg paths: String, autoMirror: Boolean = false): ImageVector =
     materialIcon(name = name, autoMirror = autoMirror) {

@@ -238,6 +238,41 @@ or business rule lives here.
     leaves) and `dismiss_notice`; Back goes through `Shell::back`, inside the
     page while it has history. Leaving the user configuration page writes the
     cookies to persistent storage and the `WebView` is removed with the entry.
+  - `GalleryList::open(shell, entry)` is the surface of the gallery list
+    screens (the home list, the subscriptions, What's hot, the toplists and the
+    lists a link or a search opens). `snapshot()` is a `GalleryListSnapshot`:
+    the title and the search bar's hint, the `ListLayout` (list or grid mode,
+    the grid's columns, the wide columns, the thumbnail size), the `ListBody`
+    (`Rows`, `Spinner`, `Failed` or `Empty` with their texts), the `ListFooter`
+    (nothing, loading, or the failure of the next page with its retry text),
+    the `GalleryItem` records, whether the list is refreshing and offers the
+    pull, the counter that moves the list back to its top, the action buttons
+    (`ListFab`) with their hidden and expanded state, the page or date
+    `ListDialog`, the `ToplistSheet` of a toplist and the `ActionsSnapshot` of the
+    long press (the `ActionSheet` question or menu and the notice). A
+    `GalleryItem` carries the display-ready texts of the gallery (title,
+    uploader, the pages, the posted time from `readable_time`, the language,
+    the favorite slot's name), the category badge with its `category_colors()`
+    color, the rating, the favorite and download marks and the
+    `ThumbnailKey`. Inputs: `item_shown(index)` (the last gallery on screen;
+    pages load near their edge), `retry()`, `pull()`, `open_item(index)`,
+    `long_press(index)`, `pick_toplist(keyword)`, `fab(ListFab)`,
+    `set_fabs_hidden`, `set_fabs_expanded`, `submit_page(input)`,
+    `pick_date(date)`, `cancel_dialog()`, `set_grid(grid)` (stored as the list
+    mode) and the action sheet's answers (`pick_action`, `pick_download_label`,
+    `pick_favorite_slot`, `confirm_remove`, `pick_move_label`, `dismiss_sheet`,
+    `dismiss_notice`). `prefetch(index)` returns the keys of the galleries
+    around `index`, for the image loader to warm.
+  - `Shell::images()` is the `ImageLoader` of the UI. `request(key, listener)`
+    loads the thumbnail `ThumbnailKey { key, gid }` through the thumbnail loader
+    (disk cache, a downloaded gallery's own file, the site) and answers once,
+    on an arbitrary thread, with `ImageListener::loaded(DecodedImage)` (width,
+    height and premultiplied RGBA) or `failed(ImageFailure)`; the returned
+    `ImageTicket::cancel()` stops the request and its listener is not called.
+    `prefetch(keys)` fills the disk cache only. `memory_budget()` is the bytes of
+    decoded images the UI's memory cache may hold (the budget of the image
+    service) and `trim_memory(level)` passes the platform's memory pressure on.
+    The decoded image is not kept in the core.
   - `Destination` mirrors the navigator's `Target` (the gallery list's query is
     `ListQuery`) and `ShellIntent` the shell's `Intent`. The shell effects that
     need a screen to show them (snackbars, the startup checks, the clipboard

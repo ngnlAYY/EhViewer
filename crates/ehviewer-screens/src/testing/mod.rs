@@ -13,7 +13,6 @@ use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
 use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
-use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 mod comments;
 mod configuration;
@@ -23,6 +22,7 @@ mod favorites;
 mod filters;
 mod history;
 mod libraries;
+mod lists;
 mod readers;
 mod searches;
 mod transfers;
@@ -37,14 +37,15 @@ pub(crate) use favorites::{Call as FavoriteCall, ScriptedFavorites, cloud_page};
 pub(crate) use filters::{Call as FilterCall, ScriptedFilters};
 pub(crate) use history::{Call as HistoryCall, ScriptedHistories};
 pub(crate) use libraries::ScriptedLibraries;
+pub(crate) use lists::ScriptedLists;
 pub(crate) use readers::{PASSWORD, Pages, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
 
 use crate::env::{
     Account, Comments, Configuration, Cookies, Details, Downloads, Env, Failure, Favorites,
-    Filters, Handoff, Histories, Libraries, Lists, LoadError, Readers, SearchOptions, Searches,
-    Sink, Surface, Transfers, WebPage, WebPages, Work,
+    Filters, Handoff, Histories, Libraries, Lists, Readers, Searches, Sink, Surface, Transfers,
+    WebPage, WebPages, Work,
 };
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -194,80 +195,6 @@ pub(crate) fn page(
         previous: previous.map(str::to_owned),
         next: next.map(str::to_owned),
         items: gids.map(gallery).collect(),
-    }
-}
-
-/// The lists of the host: the pages a test releases one by one, the queries
-/// asked for, and the settings the lists read and write.
-pub(crate) struct ScriptedLists {
-    pub pages: Queue<Result<GalleryPage, LoadError>>,
-    queries: Mutex<Vec<GalleryListUrlState>>,
-    pub ex_hentai: Mutex<bool>,
-    pub toplist: Mutex<String>,
-    pub options: Mutex<SearchOptions>,
-    pub translation: Mutex<Option<(String, String)>>,
-    pub range: Mutex<i32>,
-}
-
-impl Default for ScriptedLists {
-    fn default() -> Self {
-        Self {
-            pages: Queue::default(),
-            queries: Mutex::default(),
-            ex_hentai: Mutex::default(),
-            toplist: Mutex::new("11".to_owned()),
-            options: Mutex::default(),
-            translation: Mutex::default(),
-            range: Mutex::new(42),
-        }
-    }
-}
-
-impl ScriptedLists {
-    /// The search options now stored.
-    pub(crate) fn search_options_now(&self) -> SearchOptions {
-        *lock(&self.options)
-    }
-
-    /// The queries the lists loaded, in order.
-    pub(crate) fn queries(&self) -> Vec<GalleryListUrlState> {
-        lock(&self.queries).clone()
-    }
-}
-
-impl Lists for ScriptedLists {
-    fn load(&self, query: GalleryListUrlState) -> Work<Result<GalleryPage, LoadError>> {
-        lock(&self.queries).push(query);
-        let answer = self.pages.next();
-        Box::pin(async move { answer.await.expect("an answer") })
-    }
-
-    fn ex_hentai(&self) -> bool {
-        *lock(&self.ex_hentai)
-    }
-
-    fn recent_toplist(&self) -> String {
-        lock(&self.toplist).clone()
-    }
-
-    fn set_recent_toplist(&self, keyword: &str) {
-        keyword.clone_into(&mut lock(&self.toplist));
-    }
-
-    fn search_options(&self) -> SearchOptions {
-        *lock(&self.options)
-    }
-
-    fn set_search_options(&self, options: SearchOptions) {
-        *lock(&self.options) = options;
-    }
-
-    fn translate_tag(&self, _keyword: &str) -> Option<(String, String)> {
-        lock(&self.translation).clone()
-    }
-
-    fn random_range(&self) -> i32 {
-        *lock(&self.range)
     }
 }
 

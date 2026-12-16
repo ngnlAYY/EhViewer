@@ -165,6 +165,35 @@ the original is of its source. Robolectric draws no page, so they show the bar
 and the window the page fills. Not compared: the real page in the window, its
 insets under the system bars and the IME, and the snackbar's motion on a device.
 
+## Gallery list
+
+`GalleryListOriginalBaselineTest` compares the gallery list's baselines
+(`android/src/test/screenshots/gallery_list`) with the original's
+`gallery_list/compact_*.png` on the same Android level, window and density.
+The baselines hold other galleries and texts, so only regions without gallery
+content are compared pixel by pixel:
+
+| Region | Original baseline | Result |
+| --- | --- | --- |
+| The search bar: top and bottom strips and the menu icon | `compact_list` | Pixel-identical |
+| The first item's category chip | `compact_list` | Pixel-identical |
+| The open action buttons: the bodies of the main, refresh and go-to buttons, which sit at the original's places in the original's order | `compact_fab` | Pixel-identical |
+| The toplist side sheet: the title strip and the empty body | `compact_toplist_sheet` | Pixel-identical |
+| The page dialog: top strip, left and right margins, the bottom strip with its single button | `compact_go_to_page` | Pixel-identical |
+
+Not compared: the thumbnails (the original's are gray boxes, these are gradients),
+the gallery texts and ratings, the trailing icons of the search bar (the quick
+searches and the image search come with the search step, which makes the bar
+show the title only), the rows of the toplist sheet (their texts differ) and the dialog's field (focused here). The other
+baselines of the screen (the grid mode, the dark theme, the refresh indicator,
+the failed and empty lists, the action menu, the failed thumbnail) have no
+original counterpart and are the Rust application's own; the original's
+`compact_next_pages`, `compact_next_page_failed` and the search baselines wait
+for the search step. The interactions (tap, long press, pull, scrolling that
+reports the shown gallery and prefetches its neighbours, the hidden and open
+buttons, the dialogs, the sheet and the notice) are Robolectric tests of
+`GalleryListScreenTest`.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:
