@@ -194,9 +194,11 @@ impl ReaderModel {
     }
 
     /// Stores `setting` and applies what it changes: the window's effects,
-    /// the reading mode and the navigation overlay.
+    /// the reading mode, and the navigation overlay when the tap layout or its
+    /// inversion changes.
     pub fn set(&mut self, setting: Setting) {
         let setting = setting.clamped();
+        let navigation = self.reading_ref().map(|open| self.navigation(open.mode));
         self.store(setting);
         match setting {
             Setting::Choice(Choice::Orientation | Choice::BrightnessValue, _)
@@ -205,11 +207,6 @@ impl ReaderModel {
             }
             Setting::Flag(Flag::Fullscreen, _) => self.apply_bars(),
             Setting::Flag(Flag::CropBorders, crop) => self.crop_borders(crop),
-            Setting::Choice(Choice::PagerNav | Choice::WebtoonNav, _) => {
-                if let Some(open) = self.reading_mut() {
-                    open.overlay = true;
-                }
-            }
             Setting::Choice(Choice::ReadingMode, _) => {
                 let gallery = self.reading_ref().and_then(|open| open.gallery.clone());
                 let mode = self.mode_of(gallery.as_ref());
@@ -218,6 +215,12 @@ impl ReaderModel {
                 }
             }
             _ => {}
+        }
+        let changed = self
+            .reading_ref()
+            .is_some_and(|open| navigation != Some(self.navigation(open.mode)));
+        if changed && let Some(open) = self.reading_mut() {
+            open.overlay = true;
         }
         self.changes.bump();
     }

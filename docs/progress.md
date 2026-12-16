@@ -2287,3 +2287,18 @@ One entry per commit, newest last.
   scripts, 3125 tests; arm64 APK built, not installed. Not run: CI (the x86_64
   and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
   (deferred until the rewrite is complete), a device (nothing to see there).
+- Navigation overlay on a layout change: the overlay shows when the tap layout
+  of the reading mode or its inversion changes, whether by the layout's
+  setting, the inversion's setting or a reading mode that picks another layout,
+  as the original's `GalleryPager` did by remembering its regions by navigation
+  and invert mode. Before, only the layout settings showed it, even the one of
+  the other kind of reader. `ReaderModel::set` compares the layout and
+  inversion of the open reader before and after the setting.
+  `the_overlay_shows_when_the_tap_layout_or_its_inversion_changes` covers it.
+  The first gate run failed once on `cargo test` with a test that was not
+  isolated, fixed by the change before this one. Run twice in the main tree:
+  every gate and lane of the README "Checks" with the aarch64-linux-android
+  target except the coverage scripts, 3126 tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
+  coverage scripts and new tests (deferred until the rewrite is complete), a
+  device (the overlay on the phone).

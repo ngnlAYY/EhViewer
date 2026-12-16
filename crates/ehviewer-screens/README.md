@@ -357,9 +357,11 @@ link, a keyword search and a saved list all name a list the same way.
   - `set` stores a `Setting` and applies its effect through `Effects`: the
     orientation, the screen kept on, the brightness, the system bars (shown
     with the app bars or when the reader is not fullscreen), the reading mode,
-    the overlay when the layout changes and, when the border cropping changes,
-    the decoder's new option and a decode of every page again. The settings sheet has the pages of
-    `SettingsPage`; the color filter's page hides the bars.
+    the overlay when the tap layout of the reading mode or its inversion
+    changes (by its own setting or by a new reading mode) and, when the border
+    cropping changes, the decoder's new option and a decode of every page
+    again. The settings sheet has the pages of `SettingsPage`; the color
+    filter's page hides the bars.
   - A long tap opens `Dialog::Page`; `retry`, `share`, `copy`, `save` and
     `save_to` run `ehviewer_domain::screen::page_actions` through the effects
     (`insert_image`, `open_for_write`, `publish_image`, the storage permission

@@ -265,6 +265,21 @@ async fn taps_turn_pages_pan_or_open_the_bars() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_overlay_shows_when_the_tap_layout_or_its_inversion_changes() {
+    let host = Host::new();
+    let (mut model, _loader) = reading(&host, 2, 1).await;
+    model.touch_released();
+    model.set(Setting::Choice(Choice::PagerNavInverted, 1));
+    assert!(body(&model).overlay);
+    model.touch_released();
+    model.set(Setting::Choice(Choice::PagerNavInverted, 1));
+    model.set(Setting::Choice(Choice::WebtoonNav, 5));
+    assert!(!body(&model).overlay);
+    model.set(Setting::Choice(Choice::ReadingMode, 4));
+    assert!(body(&model).overlay);
+}
+
+#[tokio::test(start_paused = true)]
 async fn taps_stop_at_the_ends_and_a_webtoon_scrolls() {
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 2, 1).await;

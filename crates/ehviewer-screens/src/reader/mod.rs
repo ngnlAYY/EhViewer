@@ -20,8 +20,8 @@
 //!   scrolls a continuous reader, a tap in no zone toggles the bars.
 //! - **Settings.** [`set`](ReaderModel::set) stores a setting and applies its
 //!   effect: the orientation, the screen kept on, the brightness, the system
-//!   bars and the reading mode. The color overlay and the dimming are view
-//!   data.
+//!   bars, the reading mode and the navigation overlay when the tap layout or
+//!   its inversion changes. The color overlay and the dimming are view data.
 //! - **Page actions.** A long tap opens the page's sheet; retry, share, copy,
 //!   save and save to a document follow `ehviewer_domain::screen::page_actions`
 //!   through the platform's effects.
@@ -247,6 +247,12 @@ impl ReaderModel {
 
     /// The tap zones of the layout the settings pick for `mode`.
     fn regions(&self, mode: Mode) -> Vec<Region> {
+        let (layout, inversion) = self.navigation(mode);
+        regions(layout, inversion.horizontal(), inversion.vertical())
+    }
+
+    /// The tap layout and its inversion the settings pick for `mode`.
+    fn navigation(&self, mode: Mode) -> (Layout, TapInversion) {
         let (layout, inverted) = if mode.is_continuous() {
             (Choice::WebtoonNav, Choice::WebtoonNavInverted)
         } else {
@@ -255,7 +261,7 @@ impl ReaderModel {
         let layout = Layout::from_preference(self.settings.choice(layout), mode.is_vertical());
         let inversion = TapInversion::from_preference(self.settings.choice(inverted))
             .unwrap_or(TapInversion::None);
-        regions(layout, inversion.horizontal(), inversion.vertical())
+        (layout, inversion)
     }
 
     fn reading_mut(&mut self) -> Option<&mut Open> {
