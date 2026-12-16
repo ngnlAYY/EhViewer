@@ -7,6 +7,7 @@ mod config;
 mod configuration;
 mod details;
 mod downloads;
+mod failure;
 mod favorites;
 mod filters;
 mod histories;

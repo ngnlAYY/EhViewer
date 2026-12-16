@@ -1948,3 +1948,27 @@ One entry per commit, newest last.
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (the offer snackbar under a shell snackbar,
   the action button delay under touch).
+- Failure texts in the shell's locale (roadmap "Rules that wait for the
+  screens", the i18n row): `ehviewer_engine::Error::key` also names the
+  timeout, the funds and the Cloudflare challenge; `ehviewer_spider` gives
+  `Fatal::key`, builds a `PageError` from the key of the quota and the funds,
+  and exposes `PageError::keyed` and `plain`; `PageStatus::Failed` carries the
+  `PageError`. `ehviewer_screens::env::Failure` carries the optional catalog
+  key (`keyed`, `of`, `key`, `text(catalog)`; a failure without a message is
+  the unknown-error text) and the screens' views hold the `Failure` instead of
+  its text: the sign-in dialog, the limits answer and notice, the detail and
+  preview bodies, the saved detail error, the reader's body and password error,
+  the progress problem, the downloads' fatal notice and the root snackbar's
+  update failure. The host builds failures from the error's chain of sources
+  (`screens/failure.rs`), and every `ffi` conversion renders them with the
+  shell's catalog. The texts compare with the original's `displayString`
+  (timeouts show `error_timeout`, anything else the exception's message or
+  `error_unknown`), `EhEngine` (`error_ip_banned`, `error_parse_error`),
+  `FatalException` (`error_509`, `insufficient_gp`) and
+  `CloudflareBypassException` (`cloudflare_bypass_failed`); a site's own ban
+  message stays the server's text. Run twice in the main tree: every gate and
+  lane of the README "Checks" with the aarch64-linux-android target except the
+  coverage scripts, 3110 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (failure texts in
+  the device's locale).

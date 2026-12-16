@@ -66,7 +66,7 @@ pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog) -> HistorySnapsho
         body: match &view.body {
             Body::Loading => HistoryBody::Spinner,
             Body::Failed(failure) => HistoryBody::Failed {
-                message: failure.message().to_owned(),
+                message: failure.text(catalog),
             },
             Body::Empty(hint) => HistoryBody::Empty {
                 message: text(
@@ -100,7 +100,7 @@ pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog) -> HistorySnapsho
         },
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         notice: view.notice.as_ref().map(|shown| match shown {
-            Notice::Failed(failure) => failure.message().to_owned(),
+            Notice::Failed(failure) => failure.text(catalog),
         }),
         actions: actions_snapshot(catalog, &view.actions),
     }

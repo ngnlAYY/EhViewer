@@ -136,7 +136,7 @@ that shows or applies it is not built yet.
 | --- | --- | --- |
 | Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
 | Category badge colors | `ehviewer_domain::gallery_rules::category_color` through `ehviewer::ffi::category_colors` | Gallery list and detail screens |
-| Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen: the Compose UI maps the screens' typed view data to these keys; `ehviewer_spider::PageError::key` and `ehviewer_engine::Error::key` name the keys of the failure texts, which the reader's page failures and the screens still show as base-locale text |
+| Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen: the Compose UI maps the screens' typed view data to these keys; every failure text a screen shows is the catalog string of the failure's key in the shell's locale (`ehviewer_engine::Error::key`, `ehviewer_spider::{PageError, Fatal}::key`, `ehviewer_screens::env::Failure::text`), or the text the site, the transfer or the storage gave |
 | Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The Compose settings widgets |
 | Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |
 

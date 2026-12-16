@@ -72,6 +72,10 @@ fn page_errors_carry_the_catalog_key_of_their_text() {
     let panda = Failure::Engine(EngineError::EmptyResponse(GallerySite::ExHentai)).page_error();
     assert_eq!(panda.key(), None);
     assert_eq!(Failure::Status(503).page_error().key(), None);
+    assert_eq!(Failure::Quota.page_error().key(), Some(Str::Error509));
+    let funds = Failure::Engine(EngineError::InsufficientGp).page_error();
+    assert_eq!(funds.key(), Some(Str::InsufficientGp));
+    assert_eq!(funds.text(), "Insufficient GP to download original images");
     assert_eq!(
         PageError::keyed(Str::ErrorGetPtokenError).text(),
         "Get pToken error"

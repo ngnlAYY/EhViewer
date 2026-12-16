@@ -11,6 +11,7 @@ publish.workspace = true
 ehviewer-domain.workspace = true
 ehviewer-download.workspace = true
 ehviewer-effects.workspace = true
+ehviewer-i18n.workspace = true
 ehviewer-net.workspace = true
 ehviewer-reader.workspace = true
 ehviewer-signin.workspace = true

@@ -50,8 +50,10 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   queen that receives a download reference copies cached pages into the
   directory instead of fetching them again.
 - A failed page reports a `PageError`: its text in the base locale and, for
-  the page token error, the timeouts and the engine's IP ban and parse error,
-  the `ehviewer-i18n` key a renderer localizes it by.
+  the page token error, the timeouts, the quota, the funds and the engine's
+  Cloudflare, IP ban and parse errors, the `ehviewer-i18n` key a renderer
+  localizes it by. `Fatal::key` does the same for the failures the user must
+  act on.
 - Progress is `Event` values on channels from `Queen::subscribe`; the crate
   holds no global state.
 - `ehviewer-download` makes the CBZ archives. `ehviewer-android` implements

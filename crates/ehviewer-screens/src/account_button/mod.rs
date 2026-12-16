@@ -26,7 +26,7 @@ pub enum Answer {
     /// The limits load.
     Loading,
     /// The load failed.
-    Failed(String),
+    Failed(Failure),
     /// The limits loaded.
     Loaded(Limits),
 }
@@ -56,7 +56,7 @@ pub struct View {
     /// Whether the limits load again behind the answer being shown.
     pub refreshing: bool,
     /// The reason a reset failed, shown once.
-    pub notice: Option<String>,
+    pub notice: Option<Failure>,
 }
 
 enum Message {
@@ -72,7 +72,7 @@ pub struct AccountButton {
     answer: Answer,
     refreshing: bool,
     dialog: Option<Dialog>,
-    notice: Option<String>,
+    notice: Option<Failure>,
     sign_out_on_confirm: bool,
     scope: Scope<Message>,
     fetches: Slot,
@@ -181,11 +181,11 @@ impl AccountButton {
                 }
                 Message::Fetched(Err(failure)) => {
                     self.refreshing = false;
-                    self.answer = Answer::Failed(failure.message().to_owned());
+                    self.answer = Answer::Failed(failure);
                 }
                 Message::Reset(Ok(())) => self.refresh(),
                 Message::Reset(Err(failure)) | Message::SignedOut(Err(failure)) => {
-                    self.notice = Some(failure.message().to_owned());
+                    self.notice = Some(failure);
                 }
                 Message::SignedOut(Ok(())) => self.commands.push(Command::Navigate {
                     destination: Destination::SignIn,

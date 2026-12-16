@@ -40,7 +40,7 @@ impl ImageSearchScreen {
                 searching: view.searching,
                 notice: view.notice.map(|notice| match notice {
                     Notice::SelectImageFirst => catalog.text(Str::SelectImageFirst).to_owned(),
-                    Notice::Unreadable(failure) => failure.message().to_owned(),
+                    Notice::Unreadable(failure) => failure.text(catalog),
                 }),
             }
         })

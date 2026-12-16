@@ -9,7 +9,7 @@ API serves a gallery fetched by the spider and an archive on disk.
   original-image requests, the preload window and cancellation, built on the
   schedule planner of `ehviewer-domain`.
 - `page`: `Page` and `PageStatus` (wait, loading with progress, ready,
-  failed with a message), observable through a watch channel.
+  failed with a `PageError`), observable through a watch channel.
 - `memory`: `MemoryPolicy` and the size-weighted cache of decoded images;
   decoding that runs out of memory frees idle entries and tries again.
 - `picture`: `Image`, the decoded value with its user count, and `Content`

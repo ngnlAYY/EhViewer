@@ -116,7 +116,7 @@ fn snapshot(catalog: Catalog, model: &FilterModel) -> FilterSnapshot {
         }),
         notice: view
             .notice
-            .map(|Notice::Failed(reason)| reason.message().to_owned()),
+            .map(|Notice::Failed(reason)| reason.text(catalog)),
     }
 }
 

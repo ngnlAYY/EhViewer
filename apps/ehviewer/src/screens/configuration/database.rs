@@ -11,12 +11,10 @@ use ehviewer_screens::env::Failure;
 use ehviewer_spider::Directory;
 use ehviewer_storage::writer::Platform;
 
+use super::super::failure::failure;
+
 /// The name of the scratch copy an import merges from, beside the database.
 pub(super) const SCRATCH: &str = "tmp.db";
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
-}
 
 /// Writes the library database to the document `target`.
 pub(super) fn export(

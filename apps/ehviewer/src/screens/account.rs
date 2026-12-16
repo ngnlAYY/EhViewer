@@ -11,6 +11,8 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{Account, Failure, Handoff, Usage, Work};
 
+use super::failure::failure;
+
 const DESKTOP_SITE: &str = catalog::DESKTOP_SITE.key;
 const AVATAR: &str = catalog::AVATAR.key;
 
@@ -19,10 +21,6 @@ pub(super) struct Sessions {
     pub data: Arc<Data>,
     pub session: Arc<SessionController>,
     pub settings: SharedPreferences,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 impl Account for Sessions {

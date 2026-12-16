@@ -11,7 +11,7 @@ use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_spider::{Event, Gallery, Mode, Queen, Registry};
+use ehviewer_spider::{Event, Gallery, Mode, PageError, Queen, Registry};
 use thiserror::Error;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -149,7 +149,7 @@ impl PageSource for EhPageLoader {
 
     fn fetch(&self, loader: &PageLoader, index: usize, force: bool, original: bool) {
         if let Err(error) = self.queen.request(index, force, original) {
-            loader.notify_failed(index, Some(error.to_string()));
+            loader.notify_failed(index, Some(PageError::plain(error.to_string())));
         }
     }
 
@@ -186,7 +186,7 @@ impl PageSource for EhPageLoader {
                     }
                     Event::PageReady { index } => loader.notify_source_ready(index),
                     Event::PageFailure { index, error, .. } => {
-                        loader.notify_failed(index, error.map(|error| error.to_string()));
+                        loader.notify_failed(index, error);
                     }
                     _ => {}
                 }

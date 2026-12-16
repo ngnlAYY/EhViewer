@@ -116,7 +116,10 @@ async fn a_failed_load_shows_its_text_and_the_next_tap_drops_it() {
     assert!(button.view().refreshing);
     pumped(&mut button).await;
     assert!(!button.view().refreshing);
-    assert_eq!(button.view().answer, Answer::Failed("offline".to_owned()));
+    assert_eq!(
+        button.view().answer,
+        Answer::Failed(Failure::new("offline"))
+    );
 
     let again = host.account.limits.expect();
     button.dismiss_dialog();
@@ -189,7 +192,7 @@ async fn a_failed_reset_shows_its_reason_and_loads_nothing() {
         .unwrap();
     button.reset_tapped();
     pumped(&mut button).await;
-    assert_eq!(button.view().notice.as_deref(), Some("not enough GP"));
+    assert_eq!(button.view().notice, Some(Failure::new("not enough GP")));
     assert_eq!(button.view().answer, Answer::Loading);
     button.dismiss_notice();
     assert_eq!(button.view().notice, None);
@@ -247,5 +250,5 @@ async fn a_failed_sign_out_shows_its_reason() {
     button.tapped();
     button.sign_in_confirmed();
     assert!(pumped(&mut button).await.is_empty());
-    assert_eq!(button.view().notice.as_deref(), Some("sign_out"));
+    assert_eq!(button.view().notice, Some(Failure::new("sign_out")));
 }

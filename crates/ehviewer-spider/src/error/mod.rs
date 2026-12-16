@@ -23,7 +23,8 @@ pub struct PageError {
 
 impl PageError {
     /// A catalog string, shown in the base locale until a renderer localizes it.
-    pub(crate) fn keyed(key: Str) -> Self {
+    #[must_use]
+    pub fn keyed(key: Str) -> Self {
         Self {
             key: Some(key),
             text: english(key).to_owned(),
@@ -31,7 +32,8 @@ impl PageError {
     }
 
     /// A text the site, the transfer or the storage gave.
-    pub(crate) fn plain(text: String) -> Self {
+    #[must_use]
+    pub fn plain(text: String) -> Self {
         Self { key: None, text }
     }
 
@@ -63,6 +65,19 @@ pub enum Fatal {
     InsufficientGp,
     /// The image quota is exhausted.
     QuotaExceeded,
+}
+
+impl Fatal {
+    /// The catalog key of the text that shows this failure: the quota and the
+    /// funds have one; an IP ban shows the site's own message.
+    #[must_use]
+    pub const fn key(&self) -> Option<Str> {
+        match self {
+            Self::IpBanned(_) => None,
+            Self::InsufficientGp => Some(Str::InsufficientGp),
+            Self::QuotaExceeded => Some(Str::Error509),
+        }
+    }
 }
 
 impl fmt::Display for Fatal {
@@ -186,18 +201,22 @@ impl Failure {
         )
     }
 
+    /// The catalog key of the text a failed page shows, when it has one.
+    fn key(&self) -> Option<Str> {
+        if self.is_timeout() {
+            return Some(Str::ErrorTimeout);
+        }
+        match self {
+            Self::Quota => Some(Str::Error509),
+            Self::Engine(error) => error.key(),
+            _ => None,
+        }
+    }
+
     /// What a failed page shows.
     pub(crate) fn page_error(&self) -> PageError {
-        if self.is_timeout() {
-            return PageError::keyed(Str::ErrorTimeout);
-        }
-        PageError {
-            key: match self {
-                Self::Engine(error) => error.key(),
-                _ => None,
-            },
-            text: self.message(),
-        }
+        self.key()
+            .map_or_else(|| PageError::plain(self.message()), PageError::keyed)
     }
 
     /// The message a failed page shows.

@@ -7,6 +7,8 @@ use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{Failure, Histories, HistoryOptions, HistoryPage as Page, Work};
 
+use super::failure::failure;
+
 const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
 const SHOW_READING_PROGRESS: &str = catalog::SHOW_READING_PROGRESS.key;
 const ANIMATE_ITEMS: &str = catalog::ANIMATE_ITEMS.key;
@@ -15,10 +17,6 @@ const ANIMATE_ITEMS: &str = catalog::ANIMATE_ITEMS.key;
 pub(super) struct Visits {
     pub data: Arc<Data>,
     pub settings: ehviewer_preferences::shared::SharedPreferences,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 fn page(page: HistoryPage) -> Page {

@@ -220,14 +220,20 @@ or business rule lives here.
     read its snapshot. Types the screen holds with `usize`, borrowed or
     trait-object fields are mirrored as records and enums in `ffi`; no other
     crate depends on `uniffi`. The root has no entry: `Shell` is its surface.
+    Every failure text of a snapshot (a list, detail or preview failure, a
+    notice, the sign-in dialog, the limits answer, a failed page, the reader's
+    failure and password error, the progress error, the update failure of the
+    root's snackbar) is built in the shell's locale: the catalog string of the
+    failure's key (timeout, quota, funds, Cloudflare, IP ban, parse error), or
+    the text the site, the transfer or the storage gave; a failure without a
+    message shows the catalog's unknown-error text.
     A screen's `SavedStack` state is added as a field of `SavedEntry` when its
     surface lands; until then an entry saves its destination only.
   - `Reader::open(shell, entry)` is the handle of a reader entry (a gallery or
     an archive). `snapshot()` has the body (opening, the password prompt, the
     pages with their states and the reading position, or the failure), the open
     dialog or sheet (settings, page actions, password), the notice and the
-    stored settings; `texts()` has the screen's strings in the shell's locale.
-    The inputs are `page_visible`, `page_shown`, `slider_to`, `tap` and
+    stored settings; `texts()` has the screen's strings in the shell's locale.    The inputs are `page_visible`, `page_shown`, `slider_to`, `tap` and
     `double_tap` (tap zones and the zoom reading), `key`, `toggle_bars`,
     `retry`, `password_entered`, `set_flag`, `set_choice`, the settings and
     page-action calls, and `take_moves` for what the viewer is asked to do. A

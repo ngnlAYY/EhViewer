@@ -58,8 +58,17 @@ fn the_catalog_texts_have_keys() {
         Some(Str::ErrorIpBanned)
     );
     assert_eq!(Error::ParseFailure.key(), Some(Str::ErrorParseError));
+    assert_eq!(
+        Error::Http(ehviewer_http::Error::Timeout).key(),
+        Some(Str::ErrorTimeout)
+    );
+    assert_eq!(Error::InsufficientGp.key(), Some(Str::InsufficientGp));
+    assert_eq!(
+        Error::CloudflareChallenge.key(),
+        Some(Str::CloudflareBypassFailed)
+    );
     assert_eq!(Error::EmptyResponse(GallerySite::ExHentai).key(), None);
-    assert_eq!(Error::CloudflareChallenge.key(), None);
+    assert_eq!(Error::HttpStatus(503).key(), None);
 }
 
 #[test]

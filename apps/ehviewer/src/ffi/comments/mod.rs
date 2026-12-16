@@ -128,7 +128,7 @@ pub(super) fn plain(html: &str) -> String {
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     use ehviewer_domain::gallery_actions::VoteFeedback;
     let with = |key: Str, failure: &ehviewer_screens::env::Failure| {
-        format!("{}\n{}", catalog.text(key), failure.message())
+        format!("{}\n{}", catalog.text(key), failure.text(catalog))
     };
     match notice {
         Notice::Posted => text(catalog, Str::CommentSuccessfully),

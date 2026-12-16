@@ -12,7 +12,7 @@ use ehviewer_signin::state::LoginParts;
 
 use super::entry::{EntryId, Target};
 use crate::downloads::FilterState;
-use crate::env::Env;
+use crate::env::{Env, Failure};
 use crate::favorites::FavoritesSaved;
 use crate::gallery_list::ListSaved;
 use crate::view::Changes;
@@ -71,8 +71,9 @@ pub enum Saved {
     GalleryList(ListSaved),
     /// The image search screen's picked image.
     ImageSearch(Option<String>),
-    /// The gallery detail screen's error text; the page is read again.
-    GalleryDetail(String),
+    /// The gallery detail screen's load failure, if one is showing; the page is
+    /// read again.
+    GalleryDetail(Option<Failure>),
     /// The comments screen: whether the composer is open; the draft is not
     /// kept.
     GalleryComments {

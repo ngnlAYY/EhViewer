@@ -23,7 +23,7 @@ use ehviewer_domain::screen::shell::snackbar::Snackbar;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::request::{Permission, Request};
 
-use crate::env::Offer;
+use crate::env::{Failure, Offer};
 use crate::navigator::{Answer, Tag};
 
 /// The tag of the notification permission request.
@@ -102,6 +102,9 @@ pub struct Shown {
     pub serial: u64,
     /// The snackbar.
     pub snackbar: Snackbar,
+    /// The failure a failed update's snackbar reports, shown as its text in
+    /// the renderer's locale.
+    pub failure: Option<Failure>,
 }
 
 /// A text the platform shows briefly outside the window's content.

@@ -29,6 +29,8 @@ use ehviewer_storage::lists::{Filter, FilterMode};
 use ehviewer_thumbnail::loader::Thumbnails;
 use ehviewer_thumbnail::request::Request;
 
+use super::failure::failure;
+
 const MULTI_THREAD_DOWNLOAD: &str = catalog::MULTI_THREAD_DOWNLOAD.key;
 const PRELOAD_THUMB_AGGRESSIVELY: &str = catalog::PRELOAD_THUMB_AGGRESSIVELY.key;
 const CLIPBOARD_TEXT_HASH_CODE: &str = catalog::CLIPBOARD_TEXT_HASH_CODE.key;
@@ -51,10 +53,6 @@ pub(super) struct Pages {
     pub downloads: Arc<Manager>,
     pub effects: Arc<dyn Effects>,
     pub session: Arc<SessionController>,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 impl Pages {

@@ -39,7 +39,7 @@ impl ProgressScreen {
                     Problem::InvalidLink => {
                         catalog.text(Str::ErrorSomethingWrongHappened).to_owned()
                     }
-                    Problem::Failed(text) => text,
+                    Problem::Failed(failure) => failure.text(catalog),
                 }),
             })
     }

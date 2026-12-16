@@ -263,7 +263,7 @@ async fn a_fatal_failure_is_a_notice() {
     pumped(&mut model).await;
     assert_eq!(
         model.view().notice,
-        Some(Notice::Fatal("banned".to_owned()))
+        Some(Notice::Fatal(Failure::new("banned")))
     );
     model.dismiss_notice();
     assert_eq!(model.view().notice, None);

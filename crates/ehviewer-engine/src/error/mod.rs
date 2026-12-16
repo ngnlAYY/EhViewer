@@ -37,12 +37,16 @@ pub enum Error {
 
 impl Error {
     /// The catalog key of the text that shows this error, when the catalog
-    /// has one: an empty response from the public site is an IP ban, and an
-    /// unparsable response is a parse error. The other errors have no catalog
-    /// text.
+    /// has one: a timeout, insufficient funds for an original image, a
+    /// Cloudflare challenge, an empty response from the public site (an IP
+    /// ban) and an unparsable response (a parse error). The other errors have
+    /// no catalog text; their own text is what a screen shows.
     #[must_use]
     pub const fn key(&self) -> Option<Str> {
         match self {
+            Self::Http(ehviewer_http::Error::Timeout) => Some(Str::ErrorTimeout),
+            Self::InsufficientGp => Some(Str::InsufficientGp),
+            Self::CloudflareChallenge => Some(Str::CloudflareBypassFailed),
             Self::EmptyResponse(GallerySite::Public) => Some(Str::ErrorIpBanned),
             Self::ParseFailure => Some(Str::ErrorParseError),
             _ => None,

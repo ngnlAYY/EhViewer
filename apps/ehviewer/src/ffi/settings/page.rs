@@ -100,7 +100,7 @@ impl Page for EhModel {
             shown.dialog = Some(eh_dialog(catalog, dialog));
         }
         if let Some(notice) = &view.notice {
-            shown.notice = Some(eh_notice(notice));
+            shown.notice = Some(eh_notice(catalog, notice));
         }
         shown
     }

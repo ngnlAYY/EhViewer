@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_domain::reader::ReaderPageState;
+use ehviewer_spider::PageError;
 use tokio::sync::watch;
 
 use crate::picture::Image;
@@ -19,9 +20,10 @@ pub enum PageStatus {
     },
     /// The page is decoded.
     Ready(Arc<Image>),
-    /// The page failed; the message is what the reader shows. A page whose
-    /// request was cancelled fails without a message.
-    Failed(Option<String>),
+    /// The page failed; the error is what the reader shows, localized by its
+    /// catalog key when it has one. A page whose request was cancelled fails
+    /// without an error.
+    Failed(Option<PageError>),
 }
 
 impl PageStatus {
@@ -98,7 +100,7 @@ impl Page {
         self.status.send_replace(PageStatus::Ready(image));
     }
 
-    pub(crate) fn failed(&self, message: Option<String>) {
-        self.status.send_replace(PageStatus::Failed(message));
+    pub(crate) fn failed(&self, error: Option<PageError>) {
+        self.status.send_replace(PageStatus::Failed(error));
     }
 }

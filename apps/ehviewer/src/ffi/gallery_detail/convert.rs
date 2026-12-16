@@ -138,7 +138,7 @@ fn page(
             LoadState::Idle => PreviewState::Idle,
             LoadState::Loading => PreviewState::Loading,
             LoadState::Failed(failure) => PreviewState::Failed {
-                message: failure.message().to_owned(),
+                message: failure.text(catalog),
             },
         },
     }
@@ -188,8 +188,8 @@ fn content(
         info,
         state: match &content.detail {
             Detail::Loading => DetailState::Loading,
-            Detail::Failed(message) => DetailState::Failed {
-                message: message.clone(),
+            Detail::Failed(failure) => DetailState::Failed {
+                message: failure.text(catalog),
             },
             Detail::Loaded(loaded) => DetailState::Loaded {
                 page: page(catalog, clock, model, loaded),
@@ -207,12 +207,12 @@ pub(super) fn snapshot(
     let view = model.view();
     let (title, cover, slot, body) = match &view.body {
         Body::Loading => (String::new(), String::new(), -2, DetailBody::Loading),
-        Body::Failed(message) => (
+        Body::Failed(failure) => (
             String::new(),
             String::new(),
             -2,
             DetailBody::Failed {
-                message: message.clone(),
+                message: failure.text(catalog),
             },
         ),
         Body::Content(shown) => (

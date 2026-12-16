@@ -38,7 +38,7 @@ impl GalleryDetailModel {
             }
             Effect::ShowDetail => self.show_detail(),
             Effect::PreloadPreviews => self.preload_previews(),
-            Effect::ClearError => self.error.clear(),
+            Effect::ClearError => self.error = None,
             Effect::ShareLink => {
                 self.command(Platform::ShareText(self.url.clone()));
             }
@@ -125,10 +125,10 @@ impl GalleryDetailModel {
                 }
                 (Fetch::Page, None)
             }
-            Err(failure) => (Fetch::Failed { listed }, Some(failure.to_string())),
+            Err(failure) => (Fetch::Failed { listed }, Some(failure)),
         };
-        if let Some(text) = error {
-            self.error = text;
+        if let Some(failure) = error {
+            self.error = Some(failure);
         }
         for effect in steps::update(Action::DetailFetched(fetch)) {
             self.run(effect);

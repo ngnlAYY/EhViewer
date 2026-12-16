@@ -4,6 +4,7 @@ use ehviewer_domain::reader_navigation::{Mode, Region, Side};
 use ehviewer_reader::page::PageStatus;
 
 use super::ReaderSettings;
+use crate::env::Failure;
 
 /// One page and what it is doing.
 #[derive(Clone, Debug)]
@@ -107,8 +108,8 @@ pub enum PasswordError {
     Empty,
     /// The archive did not accept it.
     Wrong,
-    /// The archive could not check it; the text says why.
-    Failed(String),
+    /// The archive could not check it; the failure says why.
+    Failed(Failure),
 }
 
 /// A dialog or sheet.
@@ -138,8 +139,8 @@ pub enum Dialog {
 pub enum Body {
     /// The pages are being opened.
     Opening,
-    /// The pages cannot be opened; the text says why.
-    Failed(String),
+    /// The pages cannot be opened; the failure says why.
+    Failed(Failure),
     /// A locked archive; the dialog asks for its password.
     Locked,
     /// The pages.

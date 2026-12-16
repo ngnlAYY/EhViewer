@@ -278,7 +278,7 @@ async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails()
     assert!((0.3..0.7).contains(&progress), "{progress}");
     let failed = until(&loader, 0, |status| matches!(status, PageStatus::Failed(_))).await;
     assert!(
-        matches!(failed, PageStatus::Failed(Some(ref message)) if message == "Timeout"),
+        matches!(failed, PageStatus::Failed(Some(ref error)) if error.text() == "Timeout"),
         "{failed:?}"
     );
     // The page loads once the site answers.
@@ -306,7 +306,7 @@ async fn jumping_ahead_cancels_the_queued_preloads_behind() {
         })
         .await;
         assert!(
-            matches!(failed, PageStatus::Failed(Some(ref message)) if message == "Cancelled"),
+            matches!(failed, PageStatus::Failed(Some(ref error)) if error.text() == "Cancelled"),
             "page {index}: {failed:?}"
         );
     }

@@ -7,13 +7,11 @@ use ehviewer_domain::screen::filter::{Mode, StoredFilter};
 use ehviewer_screens::env::{Failure, Filters, Work};
 use ehviewer_storage::lists::{Filter, FilterMode};
 
+use super::failure::failure;
+
 /// The stored filters and their changes over the services.
 pub(super) struct Stored {
     pub data: Arc<Data>,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 fn stored_mode(mode: FilterMode) -> Mode {
@@ -53,7 +51,7 @@ impl Stored {
             .map_err(failure)?
             .into_iter()
             .find(|filter| filter.id == Some(id))
-            .ok_or_else(|| failure(format!("the filter {id} is not stored")))
+            .ok_or_else(|| Failure::new(format!("the filter {id} is not stored")))
     }
 }
 

@@ -81,7 +81,7 @@ pub(super) fn snapshot(model: &FavoritesModel, catalog: Catalog) -> FavoritesSna
         search_expanded: view.search.expanded,
         search_text: view.search.text,
         layout: layout(display),
-        body: list_body(&view.body, text(catalog, Str::GalleryListEmptyHit)),
+        body: list_body(&view.body, text(catalog, Str::GalleryListEmptyHit), catalog),
         footer: list_footer(&view.footer, catalog),
         items: view
             .entries
@@ -119,7 +119,7 @@ pub(super) fn snapshot(model: &FavoritesModel, catalog: Catalog) -> FavoritesSna
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         account: account(catalog, model.account().view()),
         notice: view.notice.as_ref().map(|shown| match shown {
-            Notice::Failed(failure) => failure.message().to_owned(),
+            Notice::Failed(failure) => failure.text(catalog),
         }),
     }
 }

@@ -50,9 +50,13 @@ fn every_title_has_its_text() {
 
 #[test]
 fn a_failed_load_says_why_and_no_hits_says_what_the_list_says() {
-    assert_eq!(error_text(&LoadError::NoHits, "empty".to_owned()), "empty");
+    assert_eq!(
+        error_text(BASE, &LoadError::NoHits, "empty".to_owned()),
+        "empty"
+    );
     assert_eq!(
         error_text(
+            BASE,
             &LoadError::Failed(Failure::new("offline")),
             "empty".to_owned()
         ),

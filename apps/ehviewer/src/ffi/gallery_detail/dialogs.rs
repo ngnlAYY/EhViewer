@@ -13,7 +13,6 @@ use super::super::gallery_list::action_sheet;
 use super::records::{
     ArchiveItem, DetailDialog, FundsItem, InfoAction, InfoRow, ReadOffer, TorrentRow,
 };
-use ehviewer_screens::env::Failure;
 
 fn text(catalog: Catalog, key: Str) -> String {
     catalog.text(key).to_owned()
@@ -265,10 +264,6 @@ pub(super) fn dialog(
     }
 }
 
-fn failed(failure: &Failure) -> String {
-    failure.message().to_owned()
-}
-
 /// The text of a notice.
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     let key = match notice {
@@ -276,7 +271,7 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
         Notice::VoteFailed(failure)
         | Notice::DownloadFailed(failure)
         | Notice::RemoveFailed(failure)
-        | Notice::TransferFailed(failure) => return failed(failure),
+        | Notice::TransferFailed(failure) => return failure.text(catalog),
         Notice::SignInFirst => Str::SignInFirst,
         Notice::TagsVoted => Str::TagVoteSuccessfully,
         Notice::CacheCleared => Str::ImageCacheCleared,

@@ -55,7 +55,7 @@ async fn a_failed_request_shows_its_text_and_a_tap_asks_again() {
     assert!(pumped(&mut model).await.is_empty());
     assert_eq!(
         model.view().error,
-        Some(Problem::Failed("offline".to_owned()))
+        Some(Problem::Failed(Failure::new("offline")))
     );
 
     let again = host.details.tokens.expect();
@@ -97,7 +97,7 @@ async fn the_saved_error_survives_a_restart_and_the_request_does_not() {
     let restored = ProgressModel::new(&context(&host), 5, "pagetoken", 3, Some(&saved));
     assert_eq!(
         restored.view().error,
-        Some(Problem::Failed("offline".to_owned()))
+        Some(Problem::Failed(Failure::new("offline")))
     );
 }
 

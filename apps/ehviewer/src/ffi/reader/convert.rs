@@ -5,6 +5,7 @@ use ehviewer_reader::page::PageStatus;
 use ehviewer_screens::reader::{
     Body, Choice, Dialog, Flag, Notice, PasswordError, ReaderModel, ReaderSettings, Reading, View,
 };
+use ehviewer_spider::PageError;
 
 use super::ReaderSnapshot;
 use super::records::{
@@ -14,6 +15,15 @@ use super::records::{
 
 fn narrow(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// The text of a failed page: the catalog string of its key in the locale of
+/// `catalog`, or the text the site, the transfer or the storage gave.
+fn page_error(error: &PageError, catalog: Catalog) -> String {
+    error.key().map_or_else(
+        || error.text().to_owned(),
+        |key| catalog.text(key).to_owned(),
+    )
 }
 
 pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
@@ -27,10 +37,11 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
             width: image.width(),
             height: image.height(),
         },
-        PageStatus::Failed(message) => PageState::Failed {
-            message: message
-                .clone()
-                .unwrap_or_else(|| catalog.text(Str::DecodeImageError).to_owned()),
+        PageStatus::Failed(error) => PageState::Failed {
+            message: error.as_ref().map_or_else(
+                || catalog.text(Str::DecodeImageError).to_owned(),
+                |error| page_error(error, catalog),
+            ),
         },
     }
 }
@@ -76,7 +87,7 @@ pub(super) fn password_error(error: &PasswordError, catalog: Catalog) -> String 
     match error {
         PasswordError::Empty => catalog.text(Str::PasswdCannotBeEmpty).to_owned(),
         PasswordError::Wrong => catalog.text(Str::PasswdWrong).to_owned(),
-        PasswordError::Failed(message) => message.clone(),
+        PasswordError::Failed(failure) => failure.text(catalog),
     }
 }
 
@@ -155,8 +166,8 @@ pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog) -> ReaderSnapshot 
     ReaderSnapshot {
         body: match &body {
             Body::Opening => ReaderBody::Opening,
-            Body::Failed(message) => ReaderBody::Failed {
-                message: message.clone(),
+            Body::Failed(failure) => ReaderBody::Failed {
+                message: failure.text(catalog),
             },
             Body::Locked => ReaderBody::Locked,
             Body::Reading(shown) => ReaderBody::Reading {

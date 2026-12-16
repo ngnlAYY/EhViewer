@@ -5,32 +5,77 @@ use std::future::Future;
 use std::pin::Pin;
 
 use ehviewer_domain::screen::image_limits::{Funds, Limits};
+use ehviewer_i18n::{Catalog, Locale, Str};
 
 /// The work of one session operation, which runs on the host's runtime.
 pub type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// Why a session operation failed: the text the screen shows the user. It
 /// never carries what the user typed.
+///
+/// The text is a catalog string, shown in the locale of the catalog it is
+/// rendered with, or a message the site, the transfer or the storage gave.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Failure(String);
+pub struct Failure {
+    key: Option<Str>,
+    message: String,
+}
 
 impl Failure {
     /// A failure shown as `message`.
     #[must_use]
     pub fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
+        Self {
+            key: None,
+            message: message.into(),
+        }
     }
 
-    /// The text to show.
+    /// A failure shown as the catalog string `key`.
+    #[must_use]
+    pub fn keyed(key: Str) -> Self {
+        Self {
+            key: Some(key),
+            message: Catalog::new(Locale::Base).text(key).to_owned(),
+        }
+    }
+
+    /// A failure shown as the catalog string `key` when there is one, and as
+    /// `message` otherwise.
+    #[must_use]
+    pub fn of(key: Option<Str>, message: impl Into<String>) -> Self {
+        key.map_or_else(|| Self::new(message), Self::keyed)
+    }
+
+    /// The catalog key of the text, if the text is a catalog string.
+    #[must_use]
+    pub const fn key(&self) -> Option<Str> {
+        self.key
+    }
+
+    /// The base locale's text: the catalog string of the key, or the message
+    /// given.
     #[must_use]
     pub fn message(&self) -> &str {
-        &self.0
+        &self.message
+    }
+
+    /// The text to show in the locale of `catalog`: the catalog string of the
+    /// key, or the message given; a failure without a message shows the
+    /// catalog's unknown-error text.
+    #[must_use]
+    pub fn text(&self, catalog: Catalog) -> String {
+        match self.key {
+            Some(key) => catalog.text(key).to_owned(),
+            None if self.message.is_empty() => catalog.text(Str::ErrorUnknown).to_owned(),
+            None => self.message.clone(),
+        }
     }
 }
 
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 

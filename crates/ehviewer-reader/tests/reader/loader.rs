@@ -14,6 +14,7 @@ use ehviewer_reader::loader::{Config, Error, PageLoader, PageSource, ReadProgres
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_reader::picture::Content;
+use ehviewer_spider::PageError;
 
 use crate::fixtures::{Answer, Scripted, content};
 
@@ -87,7 +88,7 @@ impl PageSource for Source {
             .fetched
             .push((index, force, original));
         if self.0.fail_fetch.load(Ordering::SeqCst) {
-            loader.notify_failed(index, Some("fetch failed".to_owned()));
+            loader.notify_failed(index, Some(PageError::plain("fetch failed".to_owned())));
         } else if self.0.auto_ready {
             loader.notify_source_ready(index);
         }
@@ -159,7 +160,7 @@ fn is_failed(status: &PageStatus) -> bool {
 
 fn failure(status: &PageStatus) -> Option<String> {
     match status {
-        PageStatus::Failed(message) => message.clone(),
+        PageStatus::Failed(error) => error.as_ref().map(|error| error.text().to_owned()),
         other => panic!("not failed: {other:?}"),
     }
 }
@@ -248,7 +249,7 @@ async fn download_progress_sets_the_loading_state() {
     assert!(
         matches!(*receiver.borrow_and_update(), PageStatus::Loading { progress } if (progress - 0.5).abs() < f32::EPSILON)
     );
-    loader.notify_failed(1, Some("down".to_owned()));
+    loader.notify_failed(1, Some(PageError::plain("down".to_owned())));
     assert_eq!(
         failure(&loader.pages()[1].status()).as_deref(),
         Some("down")

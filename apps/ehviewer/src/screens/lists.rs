@@ -21,6 +21,8 @@ use ehviewer_screens::env::{
 
 use crate::services::TagDatabase;
 
+use super::failure::failure;
+
 const RECENT_TOPLIST: &str = catalog::RECENT_TOPLIST.key;
 const LANGUAGE_FILTER: &str = catalog::LANGUAGE_FILTER.key;
 const SHOW_TAG_TRANSLATIONS: &str = catalog::SHOW_TAG_TRANSLATIONS.key;
@@ -94,7 +96,7 @@ impl Library {
 fn failed(error: Error) -> LoadError {
     match error {
         Error::Engine(ehviewer_engine::Error::Failure(Failure::NoHits)) => LoadError::NoHits,
-        other => LoadError::Failed(ehviewer_screens::env::Failure::new(other.to_string())),
+        other => LoadError::Failed(failure(other)),
     }
 }
 

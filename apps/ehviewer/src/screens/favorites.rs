@@ -11,6 +11,8 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{CloudQuery, Failure, Favorites, LOCAL_PAGE_SIZE, LocalPage, Work};
 
+use super::failure::failure;
+
 const RECENT_FAVORITE_CATEGORY: &str = catalog::RECENT_FAVORITE_CATEGORY.key;
 /// The category the screen opens with until another is picked: the local
 /// favorites.
@@ -21,10 +23,6 @@ pub(super) struct Shelf {
     pub data: Arc<Data>,
     pub session: Arc<SessionController>,
     pub settings: SharedPreferences,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 impl Shelf {

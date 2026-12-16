@@ -108,8 +108,11 @@ async fn a_failed_load_shows_its_text_and_a_tap_loads_again() {
     let mut model = model(&host);
     answer.send(Err(offline())).unwrap();
     pumped(&mut model).await;
-    assert_eq!(model.view().body, Body::Failed("offline".to_owned()));
-    assert_eq!(model.saved(), Saved::GalleryDetail("offline".to_owned()));
+    assert_eq!(model.view().body, Body::Failed(Failure::new("offline")));
+    assert_eq!(
+        model.saved(),
+        Saved::GalleryDetail(Some(Failure::new("offline")))
+    );
     assert!(host.details.history.lock().unwrap().is_empty());
 
     let again = host.details.fetches.expect();
@@ -123,9 +126,9 @@ async fn a_failed_load_shows_its_text_and_a_tap_loads_again() {
 #[tokio::test(start_paused = true)]
 async fn a_restored_error_waits_for_a_tap_and_a_blank_error_shows_the_spinner() {
     let host = Host::new();
-    let saved = Saved::GalleryDetail("offline".to_owned());
+    let saved = Saved::GalleryDetail(Some(Failure::new("offline")));
     let model = GalleryDetailModel::new(&context(&host), 5, "token5", Some(&saved));
-    assert_eq!(model.view().body, Body::Failed("offline".to_owned()));
+    assert_eq!(model.view().body, Body::Failed(Failure::new("offline")));
 
     let answer = host.details.fetches.expect();
     let mut blank = super::GalleryDetailModel::new(&context(&host), 5, "token5", None);
@@ -143,7 +146,10 @@ async fn a_failed_load_records_the_gallery_the_list_gave() {
     answer.send(Err(offline())).unwrap();
     pumped(&mut model).await;
     assert_eq!(*host.details.history.lock().unwrap(), [5]);
-    assert_eq!(content(&model).detail, Detail::Failed("offline".to_owned()));
+    assert_eq!(
+        content(&model).detail,
+        Detail::Failed(Failure::new("offline"))
+    );
 }
 
 #[tokio::test(start_paused = true)]

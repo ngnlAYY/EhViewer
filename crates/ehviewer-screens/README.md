@@ -3,7 +3,8 @@
 The screen models: the stateful layer between the screen decisions of
 `ehviewer-domain` and a renderer. It depends on no UI toolkit and no platform;
 view data is semantic (rows, states, typed dialogs, text keys), never colors or
-sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-download` (the download
+sizes. Depends on `ehviewer-domain` (the shell), `ehviewer-i18n` (the keys of
+failure texts), `ehviewer-download` (the download
 list's items, events and modes), `ehviewer-net` (the site's URL
 grammars), `ehviewer-effects` (the platform port and its events),
 `ehviewer-reader` (the page loaders), `ehviewer-signin` (the sign-in rules),
@@ -57,7 +58,15 @@ link, a keyword search and a saved list all name a list the same way.
   the stored filters, adding one, flipping and deleting) and the licenses port
   (`Libraries`: the libraries the application is built from, with their
   versions, licenses and web pages). `apps/ehviewer` implements them for its
-  `Services`.
+  `Services`. A `Failure` is the text a screen shows for a failed operation:
+  the `ehviewer-i18n` key of a catalog string (`Failure::keyed`, `key`), or the
+  message the site, the transfer or the storage gave; `Failure::text(catalog)`
+  renders it in the catalog's locale, and a failure without a message renders
+  as the catalog's unknown-error text. The views carry the `Failure` itself
+  (list, detail and preview bodies, notices, the sign-in dialog, the limits
+  answer, the reader's body and password error, the progress problem, the
+  update failure behind the root's snackbar), so the renderer's locale picks
+  the text.
 - `scope`: `Scope<M>` runs a screen's futures on the host's runtime and
   returns their results as messages; `delivered` wakes a host that pumps the
   screens when work of any scope delivered a result; dropping or cancelling it aborts the work

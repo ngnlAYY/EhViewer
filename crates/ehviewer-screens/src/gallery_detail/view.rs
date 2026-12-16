@@ -242,8 +242,8 @@ pub struct Loaded {
 pub enum Detail {
     /// The page is loading.
     Loading,
-    /// The load failed with this text; a tap retries.
-    Failed(String),
+    /// The load failed with this failure; a tap retries.
+    Failed(Failure),
     /// The page.
     Loaded(Box<Loaded>),
 }
@@ -269,7 +269,7 @@ pub enum Body {
     /// Nothing is known yet.
     Loading,
     /// The load failed before anything showed; a tap retries.
-    Failed(String),
+    Failed(Failure),
     /// A gallery shows.
     Content(Box<Content>),
 }
@@ -300,15 +300,14 @@ pub(crate) fn open_reader(gallery: &GalleryItemSummary, page: i32) -> Command {
 impl GalleryDetailModel {
     pub(super) fn body(&self) -> Body {
         let Some(gallery) = self.summary() else {
-            return if self.failed() {
-                Body::Failed(self.error.clone())
-            } else {
-                Body::Loading
+            return match self.shown_error() {
+                Some(failure) => Body::Failed(failure.clone()),
+                None => Body::Loading,
             };
         };
-        let detail = match (&self.shown, self.failed()) {
-            (_, true) => Detail::Failed(self.error.clone()),
-            (Shown::Detail(page), false) => Detail::Loaded(Box::new(self.loaded(page))),
+        let detail = match (&self.shown, self.shown_error()) {
+            (_, Some(failure)) => Detail::Failed(failure.clone()),
+            (Shown::Detail(page), None) => Detail::Loaded(Box::new(self.loaded(page))),
             _ => Detail::Loading,
         };
         Body::Content(Box::new(Content {

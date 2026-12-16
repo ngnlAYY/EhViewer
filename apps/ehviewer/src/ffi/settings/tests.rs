@@ -637,7 +637,10 @@ fn the_dialogs_and_messages_of_the_pages_are_texts() {
         },
     );
     assert!(matches!(slot, SettingsDialog::Choose { items, selected: 2, .. } if items.len() == 3));
-    assert_eq!(dialogs::eh_notice(&eh::Notice::Failed(reason())), "because");
+    assert_eq!(
+        dialogs::eh_notice(Catalog::new(Locale::Base), &eh::Notice::Failed(reason())),
+        "because"
+    );
     assert_eq!(
         dialogs::privacy_notice(catalog, &privacy::Notice::Failed(reason())),
         "because"

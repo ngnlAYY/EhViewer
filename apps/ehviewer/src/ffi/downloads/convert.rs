@@ -312,10 +312,9 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
     }
 }
 
-fn notice(notice: &Notice) -> String {
+fn notice(catalog: Catalog, notice: &Notice) -> String {
     match notice {
-        Notice::Failed(failure) => failure.message().to_owned(),
-        Notice::Fatal(message) => message.clone(),
+        Notice::Failed(failure) | Notice::Fatal(failure) => failure.text(catalog),
     }
 }
 
@@ -371,6 +370,6 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSna
         },
         sheet: sheet(catalog, mode, &view.sheet),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
-        notice: view.notice.as_ref().map(notice),
+        notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
     }
 }

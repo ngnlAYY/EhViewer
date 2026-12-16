@@ -23,8 +23,8 @@ pub const INVALID_LINK: &str = "invalid_link";
 pub enum Problem {
     /// The link has no gallery, token or page.
     InvalidLink,
-    /// The token request failed with this text.
-    Failed(String),
+    /// The token request failed with this failure.
+    Failed(Failure),
 }
 
 /// What the screen shows.
@@ -46,6 +46,7 @@ pub struct ProgressModel {
     page_token: String,
     page: i32,
     state: State,
+    failure: Option<Failure>,
     scope: Scope<Token>,
     requests: Slot,
     commands: Vec<Command>,
@@ -78,6 +79,7 @@ impl ProgressModel {
             page_token: page_token.to_owned(),
             page,
             state,
+            failure: None,
             scope: Scope::new(context.env.handle()),
             requests: Slot::default(),
             commands: Vec::new(),
@@ -96,7 +98,7 @@ impl ProgressModel {
                 if text == INVALID_LINK {
                     Problem::InvalidLink
                 } else {
-                    Problem::Failed(text)
+                    Problem::Failed(self.failure.clone().unwrap_or_else(|| Failure::new(text)))
                 }
             }),
         }
@@ -145,6 +147,7 @@ impl Model for ProgressModel {
             let outcome = match &result {
                 Ok(_) => Outcome::Accepted,
                 Err(failure) => {
+                    self.failure = Some(failure.clone());
                     let text = failure.to_string();
                     let blank = text.trim().is_empty();
                     Outcome::Failed(Text::new(text, blank))

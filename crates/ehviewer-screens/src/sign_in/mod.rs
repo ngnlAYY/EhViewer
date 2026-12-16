@@ -44,8 +44,8 @@ pub const REGISTRATION_URL: &str = "https://forums.e-hentai.org/index.php?act=Re
 /// that calls [`SignInModel::dismiss_failure`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FailureDialog {
-    /// The failure's text.
-    pub message: String,
+    /// The failure, shown as its text.
+    pub failure: Failure,
 }
 
 /// What the sign-in screen shows.
@@ -129,7 +129,7 @@ impl SignInModel {
         View {
             form: self.state.view(),
             dialog: self.dialog.as_ref().map(|(_, failure)| FailureDialog {
-                message: failure.message().to_owned(),
+                failure: failure.clone(),
             }),
             focus_clears: self.focus_clears,
         }

@@ -782,6 +782,7 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-download",
  "ehviewer-effects",
+ "ehviewer-i18n",
  "ehviewer-net",
  "ehviewer-reader",
  "ehviewer-signin",

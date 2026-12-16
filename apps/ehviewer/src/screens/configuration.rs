@@ -33,6 +33,8 @@ use crate::services::crash::Info;
 use crate::services::{Layout, Locations, Moving, SystemLog, TagDatabase, Target};
 use ehviewer_storage::writer::Platform;
 
+use super::failure::failure;
+
 mod database;
 mod logs;
 
@@ -66,10 +68,6 @@ pub(super) struct Configured {
     pub database_platform: Platform,
     /// Counts the times the activity resumed.
     pub resumes: watch::Sender<u64>,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 /// Runs the blocking `work` off the async threads.
@@ -237,7 +235,7 @@ impl Configuration for Configured {
         Box::pin(async move {
             match history {
                 Some(history) => history.clear().map_err(failure),
-                None => Err(failure("the search history is not available")),
+                None => Err(Failure::new("the search history is not available")),
             }
         })
     }
@@ -367,7 +365,7 @@ impl Configuration for Configured {
             // goes on when the user comes back having allowed it.
             resumes.changed().await.map_err(failure)?;
             if !effects.may_install_packages() {
-                return Err(failure("installing packages is not allowed"));
+                return Err(Failure::new("installing packages is not allowed"));
             }
             effects
                 .perform(Request::InstallPackage(package))
@@ -487,7 +485,7 @@ impl Backup for Favorites {
                 .unwrap_or_else(PoisonError::into_inner)
                 .as_ref()
                 .map(|page| page.page.items.clone())
-                .ok_or_else(|| failure("no page was loaded"))?;
+                .ok_or_else(|| Failure::new("no page was loaded"))?;
             data.add_local_favorites(&galleries).map_err(failure)
         })
     }

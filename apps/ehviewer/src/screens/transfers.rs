@@ -16,6 +16,8 @@ use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{Failure, Torrents, Transfers, Work};
 use ehviewer_spider::Gallery;
 
+use super::failure::failure;
+
 const SHOW_JPN_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
 const ARCHIVE_METADATA: &str = catalog::ARCHIVE_METADATA.key;
 
@@ -24,10 +26,6 @@ pub(super) struct Offers {
     pub data: Arc<Data>,
     pub settings: SharedPreferences,
     pub library: Arc<Library>,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 fn comic_groups(groups: Vec<GalleryTagGroup>) -> Vec<ComicInfoTagGroup> {

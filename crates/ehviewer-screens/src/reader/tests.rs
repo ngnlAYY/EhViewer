@@ -6,6 +6,7 @@ use ehviewer_effects::request::Request;
 use ehviewer_effects::window::{Brightness, Orientation};
 use ehviewer_reader::loader::{PageLoader, ReadProgress};
 use ehviewer_reader::page::PageStatus;
+use ehviewer_spider::PageError;
 
 use super::{
     Blend, Body, Choice, ColorOverlay, Dialog, Flag, Move, PasswordError, ReaderModel, Reading,
@@ -137,7 +138,7 @@ async fn a_failure_to_open_is_the_body() {
     assert!(answer.send(Err(Failure::new("no pages"))).is_ok());
     settle().await;
     model.pump();
-    assert!(matches!(model.view().body, Body::Failed(text) if text == "no pages"));
+    assert!(matches!(model.view().body, Body::Failed(failure) if failure.message() == "no pages"));
     model.slider_to(2);
     model.page_shown(1);
     assert!(model.take_moves().is_empty());
@@ -194,10 +195,10 @@ async fn page_states_reach_the_view_and_wake_the_renderer() {
     decoded(&loader, 0).await;
     assert!(matches!(body(&model).pages[0].status, PageStatus::Ready(_)));
 
-    loader.notify_failed(1, Some("gone".to_owned()));
+    loader.notify_failed(1, Some(PageError::plain("gone".to_owned())));
     assert!(matches!(
         &body(&model).pages[1].status,
-        PageStatus::Failed(Some(text)) if text == "gone"
+        PageStatus::Failed(Some(error)) if error.text() == "gone"
     ));
     model.retry(1, true);
     assert!(pages.fetched.lock().unwrap().contains(&(1, true, true)));

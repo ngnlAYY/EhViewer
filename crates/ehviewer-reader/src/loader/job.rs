@@ -5,6 +5,8 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use ehviewer_spider::PageError;
+
 use super::{Inner, Job, PageLoader};
 use crate::decode;
 use crate::locks::Locked;
@@ -119,10 +121,12 @@ async fn decode_job(inner: Arc<Inner>, index: usize, id: u64) {
     .await;
     match outcome {
         Ok(Ok(())) => {}
-        Ok(Err(error)) => inner.pages[index].failed(Some(error.to_string())),
+        Ok(Err(error)) => inner.pages[index].failed(Some(PageError::plain(error.to_string()))),
         Err(_) => {
             inner.finish_job(index, id);
-            inner.pages[index].failed(Some("the decoder stopped unexpectedly".to_owned()));
+            inner.pages[index].failed(Some(PageError::plain(
+                "the decoder stopped unexpectedly".to_owned(),
+            )));
         }
     }
 }
@@ -153,10 +157,10 @@ impl PageLoader {
         }
     }
 
-    /// Reports page `index` failed with `message`.
-    pub fn notify_failed(&self, index: usize, message: Option<String>) {
+    /// Reports page `index` failed with `error`.
+    pub fn notify_failed(&self, index: usize, error: Option<PageError>) {
         if let Some(page) = self.inner.pages.get(index) {
-            page.failed(message);
+            page.failed(error);
         }
     }
 

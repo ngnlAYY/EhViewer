@@ -133,7 +133,7 @@ pub struct GalleryDetailModel {
     url: String,
     link_page: i32,
     shown: Shown,
-    error: String,
+    error: Option<Failure>,
     /// The page the effects of the action being run act on.
     staged: Option<GalleryDetailPage>,
     staged_rating: Option<GalleryRating>,
@@ -179,7 +179,7 @@ impl GalleryDetailModel {
             shown: Shown::Nothing,
             error: match saved {
                 Some(Saved::GalleryDetail(error)) => error.clone(),
-                _ => String::new(),
+                _ => None,
             },
             staged: None,
             staged_rating: None,
@@ -358,8 +358,15 @@ impl GalleryDetailModel {
         self.changes.bump();
     }
 
+    /// The load failure to show: a failure without a text shows nothing.
+    fn shown_error(&self) -> Option<&Failure> {
+        self.error
+            .as_ref()
+            .filter(|failure| failure.key().is_some() || !failure.message().trim().is_empty())
+    }
+
     fn failed(&self) -> bool {
-        !self.error.trim().is_empty()
+        self.shown_error().is_some()
     }
 
     /// Runs the actions the screen's state asks for: the load while no page

@@ -65,6 +65,7 @@ impl Navigator {
             dialog,
             snackbar: shell.snackbar.map(|snackbar| root::Shown {
                 serial: self.host.snackbar_serial(),
+                failure: self.host.failure_of(&snackbar),
                 snackbar,
             }),
             snackbar_padding_dp: shell.snackbar_padding_dp,

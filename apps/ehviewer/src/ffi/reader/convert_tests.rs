@@ -1,9 +1,11 @@
 use ehviewer_domain::reader_navigation::{Key, Mode, Side, Zone};
 use ehviewer_i18n::{Catalog, Locale};
 use ehviewer_reader::page::PageStatus;
+use ehviewer_screens::env::Failure;
 use ehviewer_screens::reader::{
     Blend, Choice, Dialog, Flag, Move, Notice, PasswordError, Scroll, SettingsPage,
 };
+use ehviewer_spider::PageError;
 
 use super::convert::{dialog, notice, password_error, state};
 use super::records::{
@@ -142,7 +144,10 @@ fn a_loading_and_a_failed_page_say_what_they_are() {
         PageState::Loading { progress: 0.5 }
     );
     assert_eq!(
-        state(&PageStatus::Failed(Some("no file".to_owned())), BASE),
+        state(
+            &PageStatus::Failed(Some(PageError::plain("no file".to_owned()))),
+            BASE
+        ),
         PageState::Failed {
             message: "no file".to_owned()
         }
@@ -171,7 +176,7 @@ fn every_notice_and_password_error_has_its_text() {
         assert!(texts.iter().skip(at + 1).all(|other| other != text));
     }
     assert_eq!(
-        password_error(&PasswordError::Failed("broken".to_owned()), BASE),
+        password_error(&PasswordError::Failed(Failure::new("broken")), BASE),
         "broken"
     );
     assert_ne!(
@@ -185,7 +190,7 @@ fn every_dialog_has_its_record() {
     assert_eq!(
         dialog(
             &Dialog::Password {
-                error: Some(PasswordError::Failed("broken".to_owned())),
+                error: Some(PasswordError::Failed(Failure::new("broken"))),
                 busy: true,
             },
             BASE

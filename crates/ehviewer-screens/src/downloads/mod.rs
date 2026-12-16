@@ -368,7 +368,9 @@ impl DownloadsModel {
 
     fn event(&mut self, event: DownloadEvent) {
         match event {
-            DownloadEvent::Fatal(fatal) => self.notice = Some(Notice::Fatal(fatal.to_string())),
+            DownloadEvent::Fatal(fatal) => {
+                self.notice = Some(Notice::Fatal(Failure::of(fatal.key(), fatal.to_string())));
+            }
             DownloadEvent::Progress(item) => {
                 if let Some(shown) = self
                     .items

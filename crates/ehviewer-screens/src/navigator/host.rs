@@ -7,7 +7,9 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use ehviewer_domain::screen::shell::clipboard::ClipboardSnapshot;
-use ehviewer_domain::screen::shell::snackbar::SnackbarResult;
+use ehviewer_domain::screen::shell::snackbar::{
+    Message as SnackbarMessage, Snackbar, SnackbarResult,
+};
 use ehviewer_domain::screen::shell::{Action, Effect};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
@@ -25,8 +27,8 @@ const SETTINGS_INTERVAL: Duration = Duration::from_millis(100);
 /// What a task of the root delivers.
 enum Message {
     Location(bool),
-    Checked(Result<Option<Offer>, String>),
-    Installed(Result<(), String>),
+    Checked(Result<Option<Offer>, Failure>),
+    Installed(Result<(), Failure>),
     ClipboardDue,
     Hashed(Result<String, Failure>),
 }
@@ -43,6 +45,8 @@ pub(super) struct Host {
     toasts: VecDeque<Toast>,
     toast_ids: u64,
     offer: Option<Offer>,
+    /// Why the last update check or install failed.
+    update_failure: Option<Failure>,
     metered_warning: bool,
     settings_read: Option<Instant>,
     /// The secure-screen setting is followed.
@@ -68,6 +72,7 @@ impl Host {
             offer: None,
             metered_warning,
             settings_read: None,
+            update_failure: None,
             observing_secure_screen: false,
             secure_screen: None,
         }
@@ -77,6 +82,17 @@ impl Host {
     /// appears or goes.
     pub(super) const fn snackbar_serial(&self) -> u64 {
         self.snackbar_serial
+    }
+
+    /// The failure behind the snackbar `snackbar`, when it reports a failed
+    /// update.
+    pub(super) fn failure_of(&self, snackbar: &Snackbar) -> Option<Failure> {
+        let SnackbarMessage::UpdateFailed(text) = &snackbar.message else {
+            return None;
+        };
+        self.update_failure
+            .clone()
+            .filter(|failure| failure.to_string() == *text)
     }
 
     /// The toast to show.
@@ -154,7 +170,7 @@ impl Navigator {
                 Effect::CheckForUpdate => {
                     let work = self.env.configuration().check_update(false);
                     self.host.scope.spawn(&self.host.update, async move {
-                        Message::Checked(work.await.map_err(|failure| failure.to_string()))
+                        Message::Checked(work.await)
                     });
                 }
                 Effect::InstallNewVersion => {
@@ -205,8 +221,18 @@ impl Navigator {
                     self.host.offer = offer;
                     Action::UpdateChecked(Ok(found))
                 }
-                Message::Checked(Err(text)) => Action::UpdateChecked(Err(text)),
-                Message::Installed(result) => Action::NewVersionOffered(result),
+                Message::Checked(Err(failure)) => {
+                    let text = failure.to_string();
+                    self.host.update_failure = Some(failure);
+                    Action::UpdateChecked(Err(text))
+                }
+                Message::Installed(result) => {
+                    Action::NewVersionOffered(result.map_err(|failure| {
+                        let text = failure.to_string();
+                        self.host.update_failure = Some(failure);
+                        text
+                    }))
+                }
                 Message::ClipboardDue => self.clipboard_read(),
                 Message::Hashed(Ok(hash)) => Action::ImageHashed(hash),
                 Message::Hashed(Err(failure)) => {
@@ -287,7 +313,7 @@ impl Navigator {
                 config.install_update().await
             }
             .await;
-            Message::Installed(result.map_err(|failure| failure.to_string()))
+            Message::Installed(result)
         });
     }
 

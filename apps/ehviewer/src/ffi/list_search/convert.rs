@@ -204,8 +204,8 @@ pub(super) fn limits(catalog: Catalog, answer: &Answer, refreshing: bool) -> Lim
         Answer::Loading => LimitsBody::Loading {
             text: text(catalog, Str::PleaseWait),
         },
-        Answer::Failed(message) => LimitsBody::Failed {
-            message: message.clone(),
+        Answer::Failed(failure) => LimitsBody::Failed {
+            message: failure.text(catalog),
         },
         Answer::Loaded(view) => LimitsBody::Loaded {
             meter: view.meter.then(|| {
@@ -255,7 +255,7 @@ pub(in crate::ffi) fn account(catalog: Catalog, view: Account) -> AccountSnapsho
                 confirm: text(catalog, Str::SignIn),
             },
         }),
-        notice: view.notice,
+        notice: view.notice.map(|failure| failure.text(catalog)),
     }
 }
 

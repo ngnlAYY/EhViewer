@@ -62,7 +62,7 @@ impl ReaderModel {
             Message::Gallery(Err(failure))
             | Message::Archive(Err(failure))
             | Message::Unlocked(Err(failure)) => {
-                self.state = State::Failed(failure.to_string());
+                self.state = State::Failed(failure);
             }
             Message::Tried(result) => self.tried(&result),
             Message::Provided(image) => self.provided(image.as_ref()),
@@ -166,7 +166,7 @@ impl ReaderModel {
         let accepted = match result {
             Ok(accepted) => *accepted,
             Err(failure) => {
-                *error = Some(PasswordError::Failed(failure.to_string()));
+                *error = Some(PasswordError::Failed(failure.clone()));
                 return;
             }
         };

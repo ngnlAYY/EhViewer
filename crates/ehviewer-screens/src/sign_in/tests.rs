@@ -94,7 +94,7 @@ async fn a_failed_sign_in_shows_its_text_and_stays_busy_until_the_dialog_closes(
     assert_eq!(
         view.dialog,
         Some(FailureDialog {
-            message: "unreachable".to_owned()
+            failure: Failure::new("unreachable")
         })
     );
     assert!(!view.form.progress_indicator_visible);

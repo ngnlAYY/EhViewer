@@ -11,13 +11,11 @@ use ehviewer_net::gallery::request::{Navigation, navigation_url};
 use ehviewer_screens::env::{Comments, Failure, Work};
 use ehviewer_storage::lists::{Filter, FilterMode};
 
+use super::failure::failure;
+
 /// The comments of a gallery over the data services.
 pub(super) struct Discussion {
     pub data: Arc<Data>,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 impl Discussion {

@@ -2,16 +2,11 @@
 //! shell.
 
 use ehviewer_i18n::{Arg, Catalog, Str};
-use ehviewer_screens::env::Failure;
 use ehviewer_screens::settings::{about, advanced, download, eh, privacy};
 
 use super::page::display_path;
 use super::records::{OtherButton, SettingsDialog};
 use super::text::{format, plain, styled};
-
-fn failure(failure: &Failure) -> String {
-    failure.message().to_owned()
-}
 
 pub(super) fn eh_dialog(catalog: Catalog, dialog: eh::Dialog) -> SettingsDialog {
     match dialog {
@@ -48,9 +43,9 @@ pub(super) fn eh_dialog(catalog: Catalog, dialog: eh::Dialog) -> SettingsDialog 
     }
 }
 
-pub(super) fn eh_notice(notice: &eh::Notice) -> String {
+pub(super) fn eh_notice(catalog: Catalog, notice: &eh::Notice) -> String {
     let eh::Notice::Failed(reason) = notice;
-    failure(reason)
+    reason.text(catalog)
 }
 
 pub(super) fn privacy_dialog(catalog: Catalog, _dialog: privacy::Dialog) -> SettingsDialog {
@@ -69,7 +64,7 @@ pub(super) fn privacy_dialog(catalog: Catalog, _dialog: privacy::Dialog) -> Sett
 pub(super) fn privacy_notice(catalog: Catalog, notice: &privacy::Notice) -> String {
     match notice {
         privacy::Notice::HistoryCleared => plain(catalog, Str::SearchHistoryCleared),
-        privacy::Notice::Failed(reason) => failure(reason),
+        privacy::Notice::Failed(reason) => reason.text(catalog),
     }
 }
 
@@ -101,7 +96,7 @@ pub(super) fn advanced_notice(catalog: Catalog, notice: &advanced::Notice) -> St
             plain(catalog, Str::SettingsAdvancedBackupFavoriteSuccess)
         }
         advanced::Notice::BackupFailed => plain(catalog, Str::SettingsAdvancedBackupFavoriteFailed),
-        advanced::Notice::Failed(reason) => failure(reason),
+        advanced::Notice::Failed(reason) => reason.text(catalog),
     }
 }
 
@@ -124,7 +119,7 @@ pub(super) fn download_notice(catalog: Catalog, notice: &download::Notice) -> St
         download::Notice::CannotGetLocation => {
             plain(catalog, Str::SettingsDownloadCantGetDownloadLocation)
         }
-        download::Notice::Failed(reason) => failure(reason),
+        download::Notice::Failed(reason) => reason.text(catalog),
     }
 }
 
@@ -145,9 +140,11 @@ pub(super) fn about_dialog(catalog: Catalog, dialog: about::Dialog) -> SettingsD
 pub(super) fn about_notice(catalog: Catalog, notice: &about::Notice) -> String {
     match notice {
         about::Notice::AlreadyLatest => plain(catalog, Str::AlreadyLatestVersion),
-        about::Notice::UpdateFailed(reason) => {
-            format(catalog, Str::UpdateFailed, &[Arg::Text(reason.message())])
-        }
-        about::Notice::Failed(reason) => failure(reason),
+        about::Notice::UpdateFailed(reason) => format(
+            catalog,
+            Str::UpdateFailed,
+            &[Arg::Text(&reason.text(catalog))],
+        ),
+        about::Notice::Failed(reason) => reason.text(catalog),
     }
 }

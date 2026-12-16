@@ -22,6 +22,8 @@ use tokio::runtime::Handle;
 
 use crate::services::Loaders;
 
+use super::failure::failure;
+
 mod downloaded;
 #[cfg(test)]
 mod tests;
@@ -36,10 +38,6 @@ pub(super) struct Viewers {
     pub clock: Arc<dyn Clock>,
     pub handle: Handle,
     pub temp: Option<PathBuf>,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 /// A locked archive: the prompt that checks passwords and, once one is
@@ -58,7 +56,7 @@ impl Locked for Unlock {
                 let mut prompt = prompt.lock().unwrap_or_else(PoisonError::into_inner);
                 let prompt = prompt
                     .as_mut()
-                    .ok_or_else(|| failure("the archive is open"))?;
+                    .ok_or_else(|| Failure::new("the archive is open"))?;
                 let accepted = prompt.provide_password(&password).map_err(failure)?;
                 if accepted {
                     downloaded::save_password(&settings, &password);
@@ -78,7 +76,7 @@ impl Locked for Unlock {
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .take()
-                    .ok_or_else(|| failure("the archive is open"))?;
+                    .ok_or_else(|| Failure::new("the archive is open"))?;
                 prompt
                     .into_opened()
                     .map(|opened| opened.loader)
@@ -112,7 +110,7 @@ impl Readers for Viewers {
                         .item(gallery_id)
                         .map(|item| item.summary())
                 })
-                .ok_or_else(|| failure("the gallery is not known"))?;
+                .ok_or_else(|| Failure::new("the gallery is not known"))?;
             let entry = gallery_entry(page, false);
             let start = if entry.reads_progress {
                 data.read_page(gallery_id).unwrap_or_else(|error| {
@@ -137,7 +135,7 @@ impl Readers for Viewers {
                 match opening.map_err(failure)? {
                     Opening::Ready(opened) => opened.loader,
                     Opening::PasswordRequired(_) => {
-                        return Err(failure("the downloaded archive asks for a password"));
+                        return Err(Failure::new("the downloaded archive asks for a password"));
                     }
                 }
             } else {

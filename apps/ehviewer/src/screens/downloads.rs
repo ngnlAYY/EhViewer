@@ -18,6 +18,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::services::Progress;
 
+use super::failure::failure;
+
 const GRID_VIEW: &str = catalog::GRID_VIEW.key;
 const SHOW_READING_PROGRESS: &str = catalog::SHOW_READING_PROGRESS.key;
 const RECENT_DOWNLOAD_LABEL: &str = catalog::RECENT_DOWNLOAD_LABEL.key;
@@ -37,10 +39,6 @@ pub(super) struct Queue {
     pub progress: Arc<Progress>,
     /// The API level of the device.
     pub sdk: u32,
-}
-
-fn failure(error: impl std::fmt::Display) -> Failure {
-    Failure::new(error.to_string())
 }
 
 impl Queue {

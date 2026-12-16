@@ -254,7 +254,7 @@ pub enum Notice {
     /// A command of the queue or a label change failed.
     Failed(Failure),
     /// A failure the user must act on stopped the downloads.
-    Fatal(String),
+    Fatal(Failure),
 }
 
 /// What the screen shows.

@@ -73,7 +73,7 @@ async fn the_sign_in_destination_has_the_sign_in_model() {
         [Call::SignIn("reader".to_owned(), "hunter2".to_owned())]
     );
     let dialog = navigator.model::<SignInModel>(id).unwrap().view().dialog;
-    assert_eq!(dialog.unwrap().message, "no");
+    assert_eq!(dialog.unwrap().failure.message(), "no");
     let saved = navigator.save();
     assert!(matches!(
         saved.entries[0].saved,

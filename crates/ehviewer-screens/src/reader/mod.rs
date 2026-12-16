@@ -101,7 +101,7 @@ struct Open {
 
 enum State {
     Opening,
-    Failed(String),
+    Failed(Failure),
     Locked {
         prompt: Arc<dyn Locked>,
         error: Option<PasswordError>,
@@ -195,7 +195,7 @@ impl ReaderModel {
     pub fn view(&self) -> View {
         let body = match &self.state {
             State::Opening => Body::Opening,
-            State::Failed(text) => Body::Failed(text.clone()),
+            State::Failed(failure) => Body::Failed(failure.clone()),
             State::Locked { .. } => Body::Locked,
             State::Reading(open) => Body::Reading(Box::new(self.reading(open))),
         };

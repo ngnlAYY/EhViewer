@@ -126,7 +126,7 @@ fn snapshot_of(view: &View, catalog: Catalog) -> SignInSnapshot {
                 .unwrap_or_default();
             SignInDialog {
                 title: catalog.text(Str::SignInFailed).to_owned(),
-                message: format!("{}\n{hint}", dialog.message),
+                message: format!("{}\n{hint}", dialog.failure.text(catalog)),
                 confirm: catalog.text(Str::GetIt).to_owned(),
             }
         }),

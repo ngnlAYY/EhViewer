@@ -40,10 +40,10 @@ pub(super) fn title_text(catalog: Catalog, title: &Title) -> String {
     }
 }
 
-pub(in crate::ffi) fn error_text(error: &LoadError, empty: String) -> String {
+pub(in crate::ffi) fn error_text(catalog: Catalog, error: &LoadError, empty: String) -> String {
     match error {
         LoadError::NoHits => empty,
-        LoadError::Failed(failure) => failure.message().to_owned(),
+        LoadError::Failed(failure) => failure.text(catalog),
     }
 }
 
@@ -139,7 +139,7 @@ pub(in crate::ffi) fn notice(catalog: Catalog, notice: &gallery_actions::Notice)
         Notice::FavoriteFailed => Str::AddToFavoriteFailure,
         Notice::Unfavorited => Str::RemoveFromFavoriteSuccess,
         Notice::UnfavoriteFailed => Str::RemoveFromFavoriteFailure,
-        Notice::Failed(failure) => return failure.message().to_owned(),
+        Notice::Failed(failure) => return failure.text(catalog),
     };
     text(catalog, key)
 }
@@ -249,11 +249,11 @@ pub(in crate::ffi) fn layout(display: ListDisplay) -> ListLayout {
 }
 
 /// What fills the list's area; `empty` is what an empty list says.
-pub(in crate::ffi) fn list_body(body: &Body, empty: String) -> ListBody {
+pub(in crate::ffi) fn list_body(body: &Body, empty: String, catalog: Catalog) -> ListBody {
     match body {
         Body::Spinner => ListBody::Spinner,
         Body::Failed(error) => ListBody::Failed {
-            message: error_text(error, empty),
+            message: error_text(catalog, error, empty),
         },
         Body::Empty => ListBody::Empty { message: empty },
         Body::Rows => ListBody::Rows,
@@ -266,7 +266,7 @@ pub(in crate::ffi) fn list_footer(footer: &Footer, catalog: Catalog) -> ListFoot
         Footer::None => ListFooter::Nothing,
         Footer::Loading => ListFooter::Loading,
         Footer::Failed(error) => ListFooter::Failed {
-            message: error_text(error, String::new()),
+            message: error_text(catalog, error, String::new()),
             retry_text: text(catalog, Str::ActionRetry),
         },
     }
@@ -298,7 +298,7 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> GalleryLis
             },
         ),
         layout: layout(display),
-        body: list_body(&view.body, empty),
+        body: list_body(&view.body, empty, catalog),
         footer: list_footer(&view.footer, catalog),
         items: model
             .rows()
