@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
@@ -94,4 +95,7 @@ interface ShellSession {
 
   /** The handle of the image search at entry [entry] of the stack. */
   fun imageSearch(entry: ULong): ImageSearchSurface
+
+  /** The reader (a gallery or an archive) of the stack entry [entry]. */
+  fun reader(entry: ULong): ReaderSession
 }

@@ -36,7 +36,7 @@ mod open;
 mod settings;
 mod view;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -45,6 +45,7 @@ use ehviewer_domain::reader_options::TapInversion;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Request;
 use ehviewer_reader::loader::PageLoader;
+use ehviewer_reader::picture::Pin;
 use tokio::runtime::Handle;
 use tokio::task::JoinSet;
 
@@ -95,6 +96,7 @@ struct Open {
     bars: bool,
     overlay: bool,
     watched: HashSet<usize>,
+    pins: HashMap<usize, Pin>,
 }
 
 enum State {
@@ -352,5 +354,7 @@ impl Model for ReaderModel {
 
 #[cfg(test)]
 mod action_tests;
+#[cfg(test)]
+mod image_tests;
 #[cfg(test)]
 mod tests;

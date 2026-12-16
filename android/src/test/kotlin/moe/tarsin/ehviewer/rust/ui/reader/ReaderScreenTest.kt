@@ -1,0 +1,588 @@
+package moe.tarsin.ehviewer.rust.ui.reader
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.test.espresso.Espresso
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import moe.tarsin.ehviewer.rust.ui.COMPACT
+import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
+import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
+import moe.tarsin.ehviewer.rust.ui.capture
+import moe.tarsin.ehviewer.rust.ui.show
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.PageState
+import uniffi.ehviewer.ReaderBody
+import uniffi.ehviewer.ReaderDialog
+import uniffi.ehviewer.ReaderDoubleTap
+import uniffi.ehviewer.ReaderMode
+import uniffi.ehviewer.ReaderMove
+import uniffi.ehviewer.ReaderPage
+import uniffi.ehviewer.ReaderSettingsPage
+
+/** The reader screen over a fake session: what it asks of Rust and how it reacts to the screen. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
+class ReaderScreenTest {
+  private val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+  @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
+
+  private val labels = DialogLabels(confirm = "OK", dismiss = "Cancel")
+
+  private fun show(session: FakeReaderSession): FakeReaderSession {
+    composeRule.show { ReaderScreen(session, labels) }
+    return session
+  }
+
+  private fun until(condition: () -> Boolean) {
+    composeRule.waitUntil(TIMEOUT) {
+      composeRule.mainClock.advanceTimeBy(50)
+      condition()
+    }
+    composeRule.waitForIdle()
+  }
+
+  private fun FakeReaderSession.has(call: String) = until { call in calls }
+
+  private fun tag(tag: String) = composeRule.onNodeWithTag(tag)
+
+  private fun progress(tag: String, value: Float) =
+    tag(tag).performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
+
+  @Test
+  fun theOpeningBodyShowsASpinner() {
+    show(FakeReaderSession(readerSnapshot(ReaderBody.Opening)))
+    tag(READER_OPENING_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun aFailedBodyShowsWhy() {
+    show(FakeReaderSession(readerSnapshot(ReaderBody.Failed("/a/b.cbz (No such file)"))))
+    tag(READER_FAILURE_TAG).assertIsDisplayed()
+    composeRule.onNodeWithText("/a/b.cbz (No such file)").assertIsDisplayed()
+  }
+
+  @Test
+  fun aLockedArchiveAsksForItsPasswordAndSendsIt() {
+    val session =
+      show(FakeReaderSession(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, false))))
+    composeRule.onNodeWithText("Archive need password").assertIsDisplayed()
+    tag(PASSWORD_FIELD_TAG).performTextInput("secret")
+    tag(PASSWORD_CONFIRM_TAG).performClick()
+    session.has("password secret")
+  }
+
+  @Test
+  fun aRejectedPasswordShowsItsReason() {
+    show(
+      FakeReaderSession(
+        readerSnapshot(ReaderBody.Locked, ReaderDialog.Password("Password is wrong", false))
+      )
+    )
+    composeRule.onNodeWithText("Password is wrong").assertIsDisplayed()
+  }
+
+  @Test
+  fun aBusyPasswordDialogIgnoresTheButton() {
+    val session =
+      show(FakeReaderSession(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, true))))
+    tag(PASSWORD_CONFIRM_TAG).performClick()
+    assertTrue(session.calls.none { it.startsWith("password ") })
+  }
+
+  @Test
+  fun leavingThePasswordDialogLeavesTheReader() {
+    val session =
+      show(FakeReaderSession(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, false))))
+    Espresso.pressBack()
+    session.has("password-dismissed")
+  }
+
+  @Test
+  fun theShownPagesAreRequestedFromRust() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    composeRule.onNodeWithText("1 / 3").assertIsDisplayed()
+    tag(READER_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun aWaitingPageIsAnnouncedAndAFailedPageRetries() {
+    val pages =
+      listOf(
+        ReaderPage(0u, PageState.Wait),
+        ReaderPage(1u, PageState.Loading(0.4f)),
+        ReaderPage(2u, PageState.Failed("The image couldn't be loaded")),
+      )
+    val session = show(FakeReaderSession(readerSnapshot(reading(pages, slider = 1))))
+    session.has("visible 0")
+    session.moves += ReaderMove.To(2u)
+    session.update { it.copy(overlay = true) }
+    session.has("shown 2")
+    composeRule.onNodeWithText("The image couldn't be loaded").assertIsDisplayed()
+    composeRule.onNodeWithText("Retry").performClick()
+    session.has("retry 2 false")
+  }
+
+  @Test
+  fun aTapGoesToRustAsFractionsOfTheViewer() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { click(Offset(width * 0.25f, height * 0.5f)) }
+    until { session.taps.isNotEmpty() }
+    assertEquals(0.25f, session.taps.single()[0]!!, 0.02f)
+    assertEquals(0.5f, session.taps.single()[1]!!, 0.02f)
+  }
+
+  @Test
+  fun aDoubleTapAsksRustWhatToDo() {
+    val session = FakeReaderSession()
+    session.doubleTapAnswer = ReaderDoubleTap.ZOOM_IN
+    show(session)
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    until { session.fractions.size == 1 }
+    session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    until { session.fractions.size == 2 }
+    assertTrue(session.fractions[1]!! > 0f)
+  }
+
+  @Test
+  fun aDragTurnsThePage() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { swipeRight() }
+    session.has("shown 1")
+    tag(READER_TAG).performTouchInput { swipeLeft() }
+    session.has("shown 0")
+  }
+
+  @Test
+  fun aLongTapOpensThePageActionsAndAnActionRunsAndCloses() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { longClick(center) }
+    session.has("press 0")
+    tag(pageActionTag("share")).performClick()
+    session.has("share 0")
+    session.has("dismiss-dialog")
+  }
+
+  @Test
+  fun everyPageActionGoesToRust() {
+    val actions =
+      listOf(
+        "refresh" to "retry 1 false",
+        "original" to "retry 1 true",
+        "share" to "share 1",
+        "copy" to "copy 1",
+        "save" to "save 1",
+        "save-to" to "save-to 1",
+      )
+    val session = show(FakeReaderSession(readerSnapshot()))
+    for ((name, call) in actions) {
+      session.state.value = readerSnapshot(dialog = ReaderDialog.Page(1u))
+      composeRule.waitForIdle()
+      tag(pageActionTag(name)).performClick()
+      session.has(call)
+    }
+  }
+
+  @Test
+  fun theBarsShowTheTitleTheSliderAndTheButtons() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    tag(READER_TOP_BAR_TAG).assertIsDisplayed()
+    composeRule.onNodeWithText("Reader").assertIsDisplayed()
+    tag(READER_BOTTOM_BAR_TAG).assertIsDisplayed()
+    tag(READER_SLIDER_TAG).assertIsDisplayed()
+    tag(READER_CROP_TAG).performClick()
+    session.has("flag CROP_BORDERS true")
+    tag(READER_CROP_TAG).performClick()
+    session.has("flag CROP_BORDERS false")
+  }
+
+  @Test
+  fun theBackButtonLeavesAndTheSettingsButtonOpensTheSheet() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    tag(READER_BACK_TAG).performClick()
+    session.has("back")
+    tag(READER_SETTINGS_TAG).performClick()
+    session.has("open-settings")
+    tag(settingsTabTag(0)).assertIsDisplayed()
+  }
+
+  @Test
+  fun theBarMenusPickTheReadingModeAndTheOrientation() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    composeRule.onNodeWithContentDescription("Reading mode").performClick()
+    composeRule.onNodeWithText("Webtoon").performClick()
+    session.has("choice READING_MODE 4")
+    composeRule.onNodeWithContentDescription("Default rotation type").performClick()
+    composeRule.onNodeWithText("Landscape").performClick()
+    session.has("choice ORIENTATION 3")
+  }
+
+  @Test
+  fun everyModeAndOrientationHasItsIconInTheBar() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    for (mode in 0..5) {
+      for (orientation in 0..6) {
+        val settings = settingsView().copy(readingMode = mode, orientation = orientation)
+        session.state.value = readerSnapshot(reading(bars = true), settings = settings)
+        composeRule.waitForIdle()
+        tag(READER_BOTTOM_BAR_TAG).assertIsDisplayed()
+      }
+    }
+  }
+
+  @Test
+  fun theSliderMovesThePager() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    progress(READER_SLIDER_TAG, 3f)
+    session.has("slider 3")
+    session.has("shown 2")
+  }
+
+  @Test
+  fun theViewersMovesAreCarriedOut() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    session.moves += ReaderMove.To(2u)
+    session.update { it.copy(overlay = true) }
+    session.has("shown 2")
+    session.moves += ReaderMove.Pan(right = true)
+    session.moves += ReaderMove.Pan(right = false)
+    session.moves += ReaderMove.To(99u)
+    session.update { it.copy(overlay = false) }
+    composeRule.waitForIdle()
+  }
+
+  @Test
+  fun withoutTransitionsThePagerJumps() {
+    val session =
+      show(
+        FakeReaderSession(readerSnapshot(settings = settingsView().copy(pageTransitions = false)))
+      )
+    session.has("image 0")
+    session.moves += ReaderMove.To(1u)
+    session.update { it.copy(overlay = true) }
+    session.has("shown 1")
+  }
+
+  @Test
+  fun theNavigationOverlayNamesTheZones() {
+    show(FakeReaderSession(readerSnapshot(reading(overlay = true))))
+    tag(NAVIGATION_OVERLAY_TAG).assertIsDisplayed()
+    composeRule.onNodeWithText("Left").assertIsDisplayed()
+    composeRule.onNodeWithText("Right").assertIsDisplayed()
+  }
+
+  @Test
+  fun theKeysGoToRust() {
+    val session = FakeReaderSession()
+    session.keyAnswer = true
+    show(session)
+    composeRule.onRoot().performKeyInput { pressKey(Key.PageDown) }
+    composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+    composeRule.onRoot().performKeyInput { pressKey(Key.VolumeUp) }
+    composeRule.onRoot().performKeyInput { pressKey(Key.VolumeDown) }
+    composeRule.onRoot().performKeyInput { pressKey(Key.A) }
+    composeRule.waitForIdle()
+    assertTrue(session.calls.any { it.startsWith("key ") })
+  }
+
+  @Test
+  fun aTouchEndingTellsRust() {
+    val session = show(FakeReaderSession())
+    tag(READER_TAG).performTouchInput { click(center) }
+    session.has("released-touch")
+  }
+
+  @Test
+  fun aNoticeIsDismissedAfterItShows() {
+    val session =
+      show(
+        FakeReaderSession(
+          readerSnapshot(notice = "Image saved to Pictures/EhViewer/Reader - 1.png")
+        )
+      )
+    session.has("dismiss-notice")
+  }
+
+  @Test
+  fun theWebtoonModeShowsThePagesInAColumn() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.WEBTOON))))
+    session.has("image 0")
+    session.moves += ReaderMove.Scroll(down = true)
+    session.update { it.copy(overlay = true) }
+    composeRule.waitForIdle()
+    tag(READER_TAG).performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
+    until { session.taps.isNotEmpty() }
+    tag(READER_TAG).performTouchInput { longClick(Offset(width * 0.5f, height * 0.2f)) }
+    until { session.calls.any { it.startsWith("press") } }
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    until { session.fractions.isNotEmpty() }
+  }
+
+  @Test
+  fun theVerticalPagerTurnsWithAVerticalDrag() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.VERTICAL))))
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { swipeUp() }
+    session.has("shown 1")
+  }
+
+  @Test
+  fun everyScaleTypeAndZoomStartDrawsThePage() {
+    val session = show(FakeReaderSession())
+    for (scale in 1..6) {
+      for (start in 1..4) {
+        session.state.value =
+          readerSnapshot(settings = settingsView().copy(imageScaleType = scale, zoomStart = start))
+        composeRule.waitForIdle()
+      }
+    }
+  }
+
+  @Test
+  fun aTallPageIsDrawnInStrips() {
+    val session = FakeReaderSession(readerSnapshot(reading(listOf(readyPage(0, 300, 9000)))))
+    session.images[0] = solidImage(0xFF2E7D32u, 300, 9000)
+    show(session)
+    session.has("image 0")
+  }
+
+  @Test
+  fun everyReaderThemeHasItsBackground() {
+    val session = show(FakeReaderSession(readerSnapshot(ReaderBody.Opening)))
+    for (theme in 0..3) {
+      val settings = settingsView().copy(readerTheme = theme)
+      session.state.value = readerSnapshot(ReaderBody.Opening, settings = settings)
+      composeRule.waitForIdle()
+      tag(READER_OPENING_TAG).assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun theColorEffectsReachThePages() {
+    val settings = settingsView().copy(grayScale = true, invertedColors = true)
+    val session = show(FakeReaderSession(readerSnapshot(settings = settings)))
+    session.has("image 0")
+    for (blend in uniffi.ehviewer.OverlayBlend.entries) {
+      session.update {
+        it.copy(dimming = -50, color = uniffi.ehviewer.OverlayColor(0x80FF0000u, blend))
+      }
+      composeRule.waitForIdle()
+    }
+  }
+
+  @Test
+  fun fullscreenWithAndWithoutTheCutout() {
+    val session = show(FakeReaderSession())
+    for (cutout in listOf(true, false)) {
+      val settings = settingsView().copy(fullscreen = true, cutoutShort = cutout)
+      session.state.value = readerSnapshot(settings = settings)
+      composeRule.waitForIdle()
+    }
+  }
+
+  @Test
+  fun theModeModelsSettingsSheetSendsEveryChange() {
+    val session =
+      show(
+        FakeReaderSession(readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.MODE)))
+      )
+    session.state.value = readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.MODE))
+    tag(settingTag("landscape-zoom")).performClick()
+    session.has("flag LANDSCAPE_ZOOM false")
+    val spinners =
+      listOf(
+        Triple("reading-mode", "Webtoon", "choice READING_MODE 4"),
+        Triple("orientation", "Portrait", "choice ORIENTATION 2"),
+        Triple("pager-nav", "Edge", "choice PAGER_NAV 3"),
+        Triple("scale-type", "Fit width", "choice IMAGE_SCALE_TYPE 3"),
+        Triple("zoom-start", "Right", "choice ZOOM_START 3"),
+      )
+    for ((name, label, call) in spinners) {
+      tag(settingTag(name)).performClick()
+      composeRule.onNodeWithText(label).performClick()
+      session.has(call)
+    }
+    tag(settingTag("crop-borders")).performClick()
+    session.has("flag CROP_BORDERS true")
+    tag(settingTag("navigate-pan")).performClick()
+  }
+
+  @Test
+  fun theGeneralSettingsAreSwitchesAndTheThemeChoice() {
+    val session =
+      show(
+        FakeReaderSession(
+          readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.GENERAL))
+        )
+      )
+    tag(settingsTabTag(1)).performClick()
+    tag(settingTag("reader-theme")).performClick()
+    composeRule.onNodeWithText("White").performClick()
+    session.has("choice READER_THEME 0")
+    for (name in
+      listOf(
+        "page-number",
+        "seekbar",
+        "double-tap",
+        "fullscreen",
+        "keep-screen-on",
+        "long-tap",
+        "page-transitions",
+        "volume-keys",
+      )) {
+      tag(settingTag(name)).performClick()
+    }
+    session.has("flag VOLUME_KEYS true")
+    tag(settingTag("volume-keys-inverted")).performClick()
+    session.has("flag VOLUME_KEYS_INVERTED true")
+  }
+
+  @Test
+  fun theColorFilterPageSlidesItsValues() {
+    val settings =
+      settingsView()
+        .copy(customBrightness = true, colorFilter = true, colorFilterValue = 0x80102030u)
+    val session =
+      show(
+        FakeReaderSession(
+          readerSnapshot(
+            dialog = ReaderDialog.Settings(ReaderSettingsPage.COLOR_FILTER),
+            settings = settings,
+          )
+        )
+      )
+    progress(settingTag("brightness"), -20f)
+    session.has("choice BRIGHTNESS_VALUE -20")
+    progress(settingTag("red"), 255f)
+    progress(settingTag("green"), 0f)
+    progress(settingTag("blue"), 1f)
+    progress(settingTag("alpha"), 2f)
+    tag(settingTag("color-filter-mode")).performClick()
+    composeRule.onNodeWithText("Screen").performClick()
+    session.has("choice COLOR_FILTER_MODE 2")
+    for (name in listOf("custom-brightness", "color-filter", "gray-scale", "inverted-colors")) {
+      tag(settingTag(name)).performClick()
+    }
+    session.has("flag INVERTED_COLORS true")
+  }
+
+  @Test
+  fun everyZoneHasItsName() {
+    val zones =
+      uniffi.ehviewer.NavZone.entries.mapIndexed { at, zone ->
+        uniffi.ehviewer.NavRegion(zone, at * 0.25f, 0f, at * 0.25f + 0.25f, 1f)
+      }
+    show(FakeReaderSession(readerSnapshot(reading(overlay = true).copy(regions = zones))))
+    for (name in listOf("Prev", "Next", "Left", "Right")) {
+      composeRule.onNodeWithText(name).assertIsDisplayed()
+    }
+    composeRule.capture("reader", "zones_all")
+  }
+
+  @Test
+  fun everyBlendModeOfTheColorOverlayDraws() {
+    val session = show(FakeReaderSession())
+    session.has("image 0")
+    for (blend in uniffi.ehviewer.OverlayBlend.entries) {
+      session.update {
+        it.copy(dimming = -50, color = uniffi.ehviewer.OverlayColor(0x80FF0000u, blend))
+      }
+      composeRule.waitForIdle()
+      composeRule.capture("reader", "overlay_" + blend.name.lowercase())
+    }
+  }
+
+  @Test
+  fun aWidePageZoomsToFillTheHeightAfterAMoment() {
+    val session = FakeReaderSession(readerSnapshot(reading(listOf(readyPage(0, 400, 300)))))
+    session.images[0] = solidImage(0xFF888888u, 400, 300)
+    session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
+    show(session)
+    until { tag(pageTag(0)).fetchSemanticsNode() != null }
+    composeRule.mainClock.advanceTimeBy(700)
+    composeRule.waitForIdle()
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    until { session.fractions.isNotEmpty() }
+    assertTrue(session.fractions[0]!! > 0f)
+  }
+
+  @Test
+  fun theWebtoonZoomsInAndResets() {
+    val session = FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.WEBTOON)))
+    session.doubleTapAnswer = ReaderDoubleTap.ZOOM_IN
+    show(session)
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    until { session.fractions.size == 1 }
+    session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    until { session.fractions.size == 2 }
+    assertTrue(session.fractions[1]!! > 0f)
+  }
+
+  @Test
+  fun theWebtoonSettingsHaveTheirOwnTapZonesAndPadding() {
+    val session =
+      show(
+        FakeReaderSession(
+          readerSnapshot(
+            reading(mode = ReaderMode.WEBTOON),
+            ReaderDialog.Settings(ReaderSettingsPage.MODE),
+          )
+        )
+      )
+    val spinners =
+      listOf(
+        Triple("webtoon-nav", "Edge", "choice WEBTOON_NAV 3"),
+        Triple("webtoon-nav-inverted", "Vertical", "choice WEBTOON_NAV_INVERTED 2"),
+        Triple("side-padding", "10%", "choice WEBTOON_SIDE_PADDING 10"),
+      )
+    for ((name, label, call) in spinners) {
+      tag(settingTag(name)).performClick()
+      composeRule.onNodeWithText(label).performClick()
+      session.has(call)
+    }
+    tag(settingTag("crop-borders")).performClick()
+    session.has("flag CROP_BORDERS true")
+  }
+
+  private companion object {
+    const val TIMEOUT = 10_000L
+  }
+}

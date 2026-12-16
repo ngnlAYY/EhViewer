@@ -277,6 +277,28 @@ level, window and density:
 The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
 `GalleryDetailDialogsTest` and `GalleryCommentsScreenTest`.
 
+## Reader
+
+The reader's baselines (`android/src/test/screenshots/{reader,page_actions}`)
+are compared by eye with the original's `reader/compact_*.png` and
+`page_actions/compact_*.png` (commit 11c2e80c3) on the same window and density:
+
+| Baseline | Result |
+| --- | --- |
+| `pages` / `compact_pages` | Same page, black bands, page indicator; identical to the eye |
+| `tap_shows_bars` / `compact_tap_shows_bars` | Same bar, title, slider with its ticks and page numbers, bottom action row; identical to the eye |
+| `new_user_overlay` / `compact_new_user_overlay` | Same nine zones, labels with outline and colors; identical to the eye |
+| `page_sheet` / `compact_page_sheet` | Same dimmed page, sheet, icons and rows; identical to the eye |
+| `saved` / `compact_saved` | Same snackbar position and text; identical to the eye |
+| `password`, `password_empty` / `compact_password` | Same dialog, field and button; the area outside the dialog is black here and the original's scrim shows a gray page |
+| `password_wrong` / `compact_password_wrong` | Same dialog and error styling; the original's field holds the typed text under a floating label and says "Password Wrong", this one shows its placeholder and the catalog's "Password is wrong" |
+| `missing_archive` / `compact_missing_archive` | Same centered error text in the error color; the text has horizontal padding here and names another path |
+
+The other baselines (the webtoon viewer, the settings sheet's pages, the
+overlay blends, the failed and loading pages, left-to-right bars) have no
+original counterpart. Not compared: the real page in the window, its insets under the
+system bars and the IME, and the zoom and pan feel on a device.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:

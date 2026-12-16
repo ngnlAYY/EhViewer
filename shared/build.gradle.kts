@@ -46,6 +46,7 @@ kotlin {
       // The generated bindings load the library through JNA; the AAR carries libjnidispatch.so.
       implementation("${libs.jna.get()}@aar")
       implementation(libs.androidx.navigationevent.compose)
+      implementation(libs.androidx.core)
     }
   }
 }

@@ -1,0 +1,393 @@
+use std::io::Write as _;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use zip::write::SimpleFileOptions;
+use zip::{AesMode, CompressionMethod, ZipWriter};
+
+use super::{
+    NavZone, PageState, PagerLayout, Reader, ReaderBody, ReaderChoice, ReaderDialog,
+    ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove, ReaderSettingsPage,
+    ReaderSnapshot, ReadingSnapshot,
+};
+use crate::ffi::launch;
+use crate::ffi::tests::{FACTS, Notice, signed_in, started, until};
+use crate::ffi::{Destination, Phase, Shell, ShellIntent};
+use crate::services::testing::{closed_origin, routes};
+use crate::services::{Desktop, Services};
+
+const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
+
+struct Rig {
+    shell: Arc<Shell>,
+    notices: Receiver<Notice>,
+    files: tempfile::TempDir,
+    _root: tempfile::TempDir,
+}
+
+fn rig() -> Rig {
+    let root = tempfile::tempdir().unwrap();
+    let services =
+        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
+    services.wait_for_background();
+    signed_in(&services);
+    let services = Arc::new(services);
+    let (shell, notices) = started(&[], move || launch::begin(&services, FACTS, None));
+    Rig {
+        shell,
+        notices,
+        files: tempfile::tempdir().unwrap(),
+        _root: root,
+    }
+}
+
+impl Rig {
+    /// A comic archive of `pages` pages, locked with `password` when given.
+    fn archive(&self, name: &str, pages: usize, password: Option<&str>) -> String {
+        let path = self.files.path().join(name);
+        let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let mut options =
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        if let Some(password) = password {
+            options = options.with_aes_encryption(AesMode::Aes256, password);
+        }
+        for page in 1..=pages {
+            zip.start_file(format!("{page}.png"), options).unwrap();
+            zip.write_all(PAGE).unwrap();
+        }
+        zip.finish().unwrap();
+        path.to_str().unwrap().to_owned()
+    }
+
+    /// Opens the archive at `path` in the reader and returns its handle.
+    fn read(&self, path: &str) -> Arc<Reader> {
+        until(&self.shell, &self.notices, |snapshot| {
+            snapshot.phase == Phase::Ready && !snapshot.stack.is_empty()
+        });
+        self.shell.open_intent(ShellIntent::ViewFile {
+            path: path.to_owned(),
+        });
+        let snapshot = self.shell.snapshot();
+        let top = snapshot.stack.last().unwrap();
+        assert_eq!(
+            top.destination,
+            Destination::ReaderArchive {
+                source: path.to_owned()
+            }
+        );
+        Reader::open(&self.shell, top.id)
+    }
+
+    /// Waits for the reader's snapshot to satisfy `done`.
+    fn shown(&self, reader: &Reader, done: impl Fn(&ReaderSnapshot) -> bool) -> ReaderSnapshot {
+        loop {
+            if let Some(snapshot) = reader.snapshot()
+                && done(&snapshot)
+            {
+                return snapshot;
+            }
+            self.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
+    }
+
+    fn reading(&self, reader: &Reader) -> ReadingSnapshot {
+        let snapshot = self.shown(reader, |snapshot| {
+            matches!(snapshot.body, ReaderBody::Reading { .. })
+        });
+        let ReaderBody::Reading { reading } = snapshot.body else {
+            unreachable!("the body was checked");
+        };
+        reading
+    }
+}
+
+fn opened(rig: &Rig, pages: usize) -> Arc<Reader> {
+    let path = rig.archive("comic.cbz", pages, None);
+    let reader = rig.read(&path);
+    rig.reading(&reader);
+    reader
+}
+
+#[test]
+fn an_archive_opens_with_its_pages_and_the_slider_on_the_first() {
+    let rig = rig();
+    let reader = opened(&rig, 3);
+    let reading = rig.reading(&reader);
+    assert_eq!(reading.pages.len(), 3);
+    assert_eq!(reading.slider, 1);
+    assert_eq!(reading.mode, ReaderMode::RightToLeft);
+    assert!(!reading.bars);
+    assert!(reading.page_number && reading.seekbar);
+    assert!(!reading.regions.is_empty());
+    assert!(reading.title.contains("comic"));
+    assert!(reading.pages.iter().all(|page| matches!(
+        page.state,
+        PageState::Wait | PageState::Loading { .. } | PageState::Ready { .. }
+    )));
+}
+
+#[test]
+fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
+    let rig = rig();
+    let reader = opened(&rig, 3);
+    assert!(reader.page_image(1).is_none());
+    reader.page_visible(1);
+    let pixels = loop {
+        if let Some(pixels) = reader.page_image(1) {
+            break pixels;
+        }
+        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    };
+    assert!(pixels.width > 0 && pixels.height > 0);
+    assert_eq!(
+        pixels.rgba.len(),
+        (pixels.width * pixels.height * 4) as usize
+    );
+    let reading = rig.reading(&reader);
+    assert!(matches!(
+        reading.pages[1].state,
+        PageState::Ready { width, height, .. } if (width, height) == (pixels.width, pixels.height)
+    ));
+    assert!(reader.page_image(99).is_none());
+    reader.page_released(1);
+    reader.page_released(99);
+}
+
+#[test]
+fn the_slider_asks_the_viewer_to_move_and_a_shown_page_moves_the_slider() {
+    let rig = rig();
+    let reader = opened(&rig, 5);
+    reader.slider_to(4);
+    assert_eq!(rig.reading(&reader).slider, 4);
+    assert_eq!(reader.take_moves(), [ReaderMove::To { index: 3 }]);
+    assert!(reader.take_moves().is_empty());
+    reader.touch_released();
+    reader.page_shown(1);
+    assert_eq!(rig.reading(&reader).slider, 2);
+}
+
+#[test]
+fn taps_and_keys_turn_pages_and_toggle_the_bars() {
+    let rig = rig();
+    let reader = opened(&rig, 5);
+    reader.page_shown(1);
+    let regions = rig.reading(&reader).regions;
+    let zone = regions
+        .iter()
+        .find(|region| matches!(region.zone, NavZone::Left | NavZone::Right))
+        .expect("the default layout has a left or right zone");
+    let (x, y) = (
+        f32::midpoint(zone.left, zone.right),
+        f32::midpoint(zone.top, zone.bottom),
+    );
+    reader.toggle_bars();
+    assert!(rig.reading(&reader).bars);
+    reader.toggle_bars();
+    assert!(!rig.reading(&reader).bars);
+    reader.tap(x, y, None, None);
+    assert!(matches!(
+        reader.take_moves().as_slice(),
+        [ReaderMove::To { index: 0 | 2 }]
+    ));
+    reader.set_flag(ReaderFlag::NavigateToPan, true);
+    reader.tap(x, y, Some(3.0), Some(3.0));
+    assert!(matches!(
+        reader.take_moves().as_slice(),
+        [ReaderMove::Pan { .. }]
+    ));
+    reader.tap(x, y, Some(0.5), Some(0.5));
+    assert!(matches!(
+        reader.take_moves().as_slice(),
+        [ReaderMove::To { .. }]
+    ));
+    assert!(reader.key(ReaderKey::Down, true));
+    assert_eq!(reader.take_moves(), [ReaderMove::To { index: 2 }]);
+    assert!(!reader.key(ReaderKey::Other, true));
+    assert!(!reader.key(ReaderKey::Down, false));
+    assert!(!reader.key(ReaderKey::VolumeDown, true));
+    assert_eq!(reader.double_tap(None), ReaderDoubleTap::Ignore);
+    assert_eq!(reader.double_tap(Some(0.0)), ReaderDoubleTap::ZoomIn);
+    assert_eq!(reader.double_tap(Some(0.5)), ReaderDoubleTap::ResetZoom);
+}
+
+#[test]
+fn settings_are_stored_and_shown_and_the_sheet_follows_its_pages() {
+    let rig = rig();
+    let reader = opened(&rig, 2);
+    reader.open_settings();
+    let dialog = rig
+        .shown(&reader, |snapshot| snapshot.dialog.is_some())
+        .dialog;
+    assert_eq!(
+        dialog,
+        Some(ReaderDialog::Settings {
+            page: ReaderSettingsPage::Mode
+        })
+    );
+    reader.settings_page(ReaderSettingsPage::ColorFilter);
+    assert!(!rig.reading(&reader).bars);
+    reader.set_flag(ReaderFlag::GrayScale, true);
+    reader.set_flag(ReaderFlag::CustomBrightness, true);
+    reader.set_choice(ReaderChoice::BrightnessValue, -40);
+    reader.set_choice(ReaderChoice::ColorFilterValue, i32::MIN);
+    reader.set_flag(ReaderFlag::ColorFilter, true);
+    let snapshot = reader.snapshot().unwrap();
+    assert!(snapshot.settings.gray_scale);
+    assert_eq!(snapshot.settings.brightness_value, -40);
+    let ReaderBody::Reading { reading } = snapshot.body else {
+        panic!("the pages show");
+    };
+    assert_eq!(reading.dimming, Some(-40));
+    assert_eq!(reading.color.unwrap().argb, 0x8000_0000);
+    reader.set_choice(ReaderChoice::ReadingMode, 2);
+    let ReaderBody::Reading { reading } = reader.snapshot().unwrap().body else {
+        panic!("the pages show");
+    };
+    assert_eq!(reading.mode, ReaderMode::RightToLeft);
+    assert!(reading.reversed);
+    reader.dismiss_dialog();
+    assert_eq!(reader.snapshot().unwrap().dialog, None);
+}
+
+#[test]
+fn a_long_press_opens_the_page_sheet_and_its_actions_answer() {
+    let rig = rig();
+    let reader = opened(&rig, 2);
+    reader.page_pressed(1);
+    assert_eq!(
+        reader.snapshot().unwrap().dialog,
+        Some(ReaderDialog::Page { index: 1 })
+    );
+    reader.retry(1, false);
+    reader.retry(1, true);
+    reader.share(1);
+    let shown = rig.shown(&reader, |snapshot| snapshot.notice.is_some());
+    assert!(!shown.notice.unwrap().is_empty());
+    reader.copy(1);
+    reader.save(1);
+    reader.save_to(1);
+    reader.dismiss_notice();
+}
+
+#[test]
+fn a_locked_archive_asks_for_its_password_until_one_is_right() {
+    let rig = rig();
+    let path = rig.archive("locked.cbz", 2, Some("secret"));
+    let reader = rig.read(&path);
+    let asked = rig.shown(&reader, |snapshot| snapshot.body == ReaderBody::Locked);
+    assert_eq!(
+        asked.dialog,
+        Some(ReaderDialog::Password {
+            error: None,
+            busy: false
+        })
+    );
+    reader.password_entered("");
+    let empty = rig.shown(&reader, |snapshot| {
+        matches!(
+            snapshot.dialog,
+            Some(ReaderDialog::Password { error: Some(_), .. })
+        )
+    });
+    assert_eq!(
+        empty.dialog,
+        Some(ReaderDialog::Password {
+            error: Some("Password can't be empty".to_owned()),
+            busy: false
+        })
+    );
+    reader.password_entered("wrong");
+    let wrong = rig.shown(&reader, |snapshot| {
+        snapshot.dialog
+            != Some(ReaderDialog::Password {
+                error: Some("Password can't be empty".to_owned()),
+                busy: false,
+            })
+            && matches!(
+                snapshot.dialog,
+                Some(ReaderDialog::Password { busy: false, .. })
+            )
+    });
+    assert!(matches!(
+        wrong.dialog,
+        Some(ReaderDialog::Password { error: Some(_), .. })
+    ));
+    reader.password_entered("secret");
+    rig.reading(&reader);
+    assert_eq!(reader.snapshot().unwrap().dialog, None);
+}
+
+#[test]
+fn dismissing_the_password_dialog_leaves_the_reader() {
+    let rig = rig();
+    let path = rig.archive("locked.cbz", 2, Some("secret"));
+    let reader = rig.read(&path);
+    rig.shown(&reader, |snapshot| snapshot.body == ReaderBody::Locked);
+    reader.password_dismissed();
+    let snapshot = until(&rig.shell, &rig.notices, |snapshot| {
+        !snapshot
+            .stack
+            .iter()
+            .any(|entry| matches!(entry.destination, Destination::ReaderArchive { .. }))
+    });
+    assert_eq!(snapshot.stack.len(), 1);
+    assert!(reader.snapshot().is_none());
+}
+
+#[test]
+fn an_archive_that_is_missing_shows_why() {
+    let rig = rig();
+    let path = rig.files.path().join("none.cbz");
+    let reader = rig.read(path.to_str().unwrap());
+    let snapshot = rig.shown(&reader, |snapshot| {
+        matches!(snapshot.body, ReaderBody::Failed { .. })
+    });
+    let ReaderBody::Failed { message } = snapshot.body else {
+        unreachable!("the body was checked");
+    };
+    assert!(!message.is_empty());
+    assert!(Path::new(&path).file_name().is_some());
+}
+
+#[test]
+fn a_handle_of_another_entry_has_nothing_to_show_or_do() {
+    let rig = rig();
+    let reader = opened(&rig, 1);
+    let top = rig.shell.snapshot().stack.last().unwrap().id;
+    let other = Reader::open(&rig.shell, top + 100);
+    assert!(other.snapshot().is_none());
+    assert!(other.page_image(0).is_none());
+    assert!(other.take_moves().is_empty());
+    assert!(!other.key(ReaderKey::Down, true));
+    assert_eq!(other.double_tap(None), ReaderDoubleTap::Ignore);
+    other.page_visible(0);
+    other.set_flag(ReaderFlag::Fullscreen, true);
+    drop(reader);
+}
+
+#[test]
+fn the_texts_come_from_the_catalog_and_the_pager_direction_from_the_domain() {
+    let rig = rig();
+    let reader = opened(&rig, 1);
+    let texts = reader.texts();
+    assert_eq!(texts.action_share, "Share");
+    assert_eq!(texts.options.reading_mode.len(), 6);
+    assert_eq!(texts.options.side_padding[5].value, 25);
+    assert_eq!(texts.options.reader_theme[2].value, 0);
+    assert_eq!(
+        reader.pager_layout(true, false, false),
+        PagerLayout {
+            rtl: true,
+            reverse_layout: true
+        }
+    );
+    assert_eq!(
+        reader.pager_layout(true, false, true),
+        PagerLayout {
+            rtl: false,
+            reverse_layout: false
+        }
+    );
+}

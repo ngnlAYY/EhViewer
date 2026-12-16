@@ -60,6 +60,7 @@ import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryCommentsScreen
@@ -232,8 +233,8 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
 
 /**
  * Whether the screen of [this] draws its own top bar or fills the window with none: the screens
- * that sign in, the site's pages, the settings pages, the gallery detail, its comments and the
- * progress screen; the host draws the bar of the others.
+ * that sign in, the site's pages, the settings pages, the gallery detail, its comments, the
+ * progress screen and the reader; the host draws the bar of the others.
  */
 private fun Destination?.ownsTopBar(): Boolean =
   when (this) {
@@ -251,7 +252,9 @@ private fun Destination?.ownsTopBar(): Boolean =
     Destination.Licenses,
     is Destination.Progress,
     is Destination.GalleryDetail,
-    is Destination.GalleryComments -> true
+    is Destination.GalleryComments,
+    is Destination.Reader,
+    is Destination.ReaderArchive -> true
     else -> false
   }
 
@@ -295,6 +298,9 @@ private fun EntryScreen(
         labels = labels,
         onBack = { session.back() },
       )
+    is Destination.Reader,
+    is Destination.ReaderArchive ->
+      ReaderScreen(remember(entry.id, session) { session.reader(entry.id) }, labels)
     else ->
       if (entry.destination.showsGalleryList()) {
         GalleryListScreen(

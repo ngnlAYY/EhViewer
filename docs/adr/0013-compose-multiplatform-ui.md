@@ -172,6 +172,23 @@ toolkit.
   stored page or an archive, and would put the core's decoding limits out of
   its hands; thumbnails are small, so the one copy of their pixels across the
   boundary is cheap and nothing crosses per frame.
+- **Reader pages.** A page reaches Compose as decoded pixels through the same
+  image surface as a thumbnail. The loader of `ehviewer-reader` fetches the
+  page (a gallery's site page, a downloaded file or an archive entry) and
+  decodes it with `ehviewer-image`, shrinking it by a power of two to the
+  display's target box, so a page is never held larger than the screen can show.
+  `Reader::page_image(index)` hands out the premultiplied pixels of a ready
+  page and pins its image in the page cache; `Reader::page_released(index)`
+  gives the pin back, so the cache cannot free an image under the viewer and a
+  page nobody draws goes back to waiting. The snapshot says which pages are
+  ready, loading or failed; the viewer calls `page_visible` for the pages it
+  draws and the loader fetches those and their neighbours. A tall page (a
+  webtoon strip) is uploaded as strips of at most 4096 rows, so no texture
+  exceeds the GPU's limit, and zoom and pan are a transform of the viewer. The
+  copy of the pixels across the boundary happens once per page, never per frame.
+  A path to the decoded file would not reach an archive entry or a page not yet
+  on disk, and would leave the decoding limits and the page budget with the
+  platform.
 - **Gates.** Gradle builds the debug APK. `scripts/build_apk.py` runs the build
   and checks the result: identity, SDK levels, permissions, exported components,
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the

@@ -1,0 +1,207 @@
+package moe.tarsin.ehviewer.rust.ui.reader
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.tarsin.ehviewer.rust.ui.image.toImageBitmap
+import uniffi.ehviewer.DecodedImage
+import uniffi.ehviewer.PageState
+import uniffi.ehviewer.ReaderPage
+import uniffi.ehviewer.ReaderSettingsView
+import uniffi.ehviewer.ReaderTexts
+
+/** The aspect ratio of a page that has no image yet: width over height. */
+private const val PLACEHOLDER_ASPECT = 1f / 1.4125f
+
+/** The tallest strip of a page that is uploaded as one bitmap, so no texture is too big. */
+const val TILE_ROWS = 4096
+
+/** A decoded page held as strips of at most [TILE_ROWS] rows, top to bottom. */
+class PageBitmap(val width: Int, val height: Int, private val tiles: List<ImageBitmap>) {
+  /** Draws the whole page into the size of [this] scope. */
+  fun DrawScope.draw(filter: ColorFilter?) {
+    val scaleY = size.height / height
+    var top = 0
+    for (tile in tiles) {
+      val bottom = top + tile.height
+      val from = (top * scaleY).roundToInt()
+      val to = (bottom * scaleY).roundToInt()
+      drawImage(
+        image = tile,
+        srcOffset = IntOffset.Zero,
+        srcSize = IntSize(tile.width, tile.height),
+        dstOffset = IntOffset(0, from),
+        dstSize = IntSize(size.width.roundToInt(), to - from),
+        colorFilter = filter,
+        filterQuality = FilterQuality.Medium,
+      )
+      top = bottom
+    }
+  }
+}
+
+/** The pixels of this image cut into strips of at most [rows] rows. */
+fun DecodedImage.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap {
+  val w = width.toInt()
+  val h = height.toInt()
+  val stride = w * 4
+  val tiles = mutableListOf<ImageBitmap>()
+  var top = 0
+  while (top < h) {
+    val count = minOf(rows, h - top)
+    val part =
+      if (count == h) this
+      else
+        DecodedImage(width, count.toUInt(), rgba.copyOfRange(top * stride, (top + count) * stride))
+    tiles += part.toImageBitmap()
+    top += count
+  }
+  return PageBitmap(w, h, tiles)
+}
+
+private val InvertMatrix =
+  ColorMatrix(
+    floatArrayOf(
+      -1f,
+      0f,
+      0f,
+      0f,
+      255f,
+      0f,
+      -1f,
+      0f,
+      0f,
+      255f,
+      0f,
+      0f,
+      -1f,
+      0f,
+      255f,
+      0f,
+      0f,
+      0f,
+      1f,
+      0f,
+    )
+  )
+
+/** The filter of the gray scale and inverted colors settings, or null while both are off. */
+fun pageColorFilter(settings: ReaderSettingsView): ColorFilter? {
+  val matrix = ColorMatrix()
+  if (settings.grayScale) matrix.setToSaturation(0f)
+  if (settings.invertedColors) matrix *= InvertMatrix
+  return if (settings.grayScale || settings.invertedColors) ColorFilter.colorMatrix(matrix)
+  else null
+}
+
+/**
+ * Page [page]: a progress indicator while it loads, its message and a retry button when it failed,
+ * and [ready] with its pixels once it is decoded. The pixels come from Rust when the page is ready,
+ * are given back when the page leaves the composition or gets another image, and the page is
+ * requested again when it falls back to waiting. [placeholder] sizes the stand-ins.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PageItem(
+  session: ReaderSession,
+  page: ReaderPage,
+  texts: ReaderTexts,
+  modifier: Modifier = Modifier,
+  placeholder: Modifier = Modifier.fillMaxWidth().aspectRatio(PLACEHOLDER_ASPECT),
+  ready: @Composable (PageBitmap) -> Unit,
+) {
+  val index = page.index.toInt()
+  val state = page.state
+  LaunchedEffect(index, state is PageState.Wait) {
+    if (state is PageState.Wait) session.pageVisible(index)
+  }
+  when (state) {
+    is PageState.Wait,
+    is PageState.Loading -> {
+      Box(modifier.then(placeholder), contentAlignment = Alignment.Center) {
+        AnimatedContent(
+          targetState = state is PageState.Loading,
+          transitionSpec = { fadeIn() togetherWith fadeOut() },
+          label = "progressState",
+        ) { determinate ->
+          if (determinate) {
+            val progress by
+              animateFloatAsState(
+                targetValue = (state as? PageState.Loading)?.progress ?: 0f,
+                animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
+                label = "progress",
+              )
+            CircularWavyProgressIndicator(progress = { progress })
+          } else {
+            CircularWavyProgressIndicator()
+          }
+        }
+      }
+    }
+    is PageState.Ready -> {
+      val image = state.image
+      val bitmap by
+        produceState<PageBitmap?>(null, index, image) {
+          value = withContext(Dispatchers.Default) { session.pageImage(index)?.toPageBitmap() }
+        }
+      DisposableEffect(index, image) { onDispose { session.pageReleased(index) } }
+      bitmap?.let { ready(it) } ?: Spacer(modifier.then(placeholder))
+    }
+    is PageState.Failed -> {
+      Box(modifier.then(placeholder)) {
+        Column(
+          Modifier.align(Alignment.Center),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Text(
+            text = state.message,
+            modifier = Modifier.padding(8.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          Button(
+            onClick = { session.retry(index, false) },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.padding(8.dp),
+          ) {
+            Text(texts.retry)
+          }
+        }
+      }
+    }
+  }
+}

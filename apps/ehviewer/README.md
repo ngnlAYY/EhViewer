@@ -209,6 +209,17 @@ or business rule lives here.
     crate depends on `uniffi`. The root has no entry: `Shell` is its surface.
     A screen's `SavedStack` state is added as a field of `SavedEntry` when its
     surface lands; until then an entry saves its destination only.
+  - `Reader::open(shell, entry)` is the handle of a reader entry (a gallery or
+    an archive). `snapshot()` has the body (opening, the password prompt, the
+    pages with their states and the reading position, or the failure), the open
+    dialog or sheet (settings, page actions, password), the notice and the
+    stored settings; `texts()` has the screen's strings in the shell's locale.
+    The inputs are `page_visible`, `page_shown`, `slider_to`, `tap` and
+    `double_tap` (tap zones and the zoom reading), `key`, `toggle_bars`,
+    `retry`, `password_entered`, `set_flag`, `set_choice`, the settings and
+    page-action calls, and `take_moves` for what the viewer is asked to do. A
+    page's pixels come through `page_image(index)` (a `DecodedImage`, pinned
+    until `page_released(index)`).
   - `Shell::sign_in(entry)` and `Shell::web_view_sign_in(entry)` return the
     handles of the sign-in screens. `SignInScreen::snapshot()` is a
     `SignInSnapshot` (`None` once the entry left the stack): the screen's texts

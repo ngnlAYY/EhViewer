@@ -7,6 +7,8 @@ import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.reader.FakeReaderSession
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
@@ -123,6 +125,10 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun imageSearch(entry: ULong): ImageSearchSurface =
     imageSearches.getOrPut(entry) { FakeImageSearchSurface() }
+
+  val readers = mutableMapOf<ULong, FakeReaderSession>()
+
+  override fun reader(entry: ULong): ReaderSession = readers.getOrPut(entry) { FakeReaderSession() }
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination) })

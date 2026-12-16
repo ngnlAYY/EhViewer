@@ -40,6 +40,26 @@ fn a_pin_keeps_the_pixels_after_the_owner_releases() {
 }
 
 #[test]
+fn images_have_their_own_identities() {
+    let (first, second) = (Image::new(content(4, 1)), Image::new(content(4, 1)));
+    assert_ne!(first.id(), second.id());
+}
+
+#[test]
+fn releasing_a_pin_says_whether_it_was_the_last_user() {
+    let image = Image::new(content(4, 1));
+    let pin = image.pin().expect("a live image can be pinned");
+    assert!(!pin.release(), "the owner still holds the image");
+    assert_eq!(image.users(), 1);
+    assert!(image.unpin());
+    let last = Image::new(content(4, 1));
+    let pin = last.pin().expect("a live image can be pinned");
+    assert!(!last.unpin());
+    assert!(pin.release());
+    assert!(last.content().is_none());
+}
+
+#[test]
 fn a_released_image_cannot_be_pinned() {
     let image = Image::new(content(4, 1));
     assert!(image.unpin());

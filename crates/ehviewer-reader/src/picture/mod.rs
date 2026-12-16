@@ -5,7 +5,7 @@
 //! so the pixels outlive an eviction. The pixels are dropped when the last
 //! count is released.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -100,9 +100,13 @@ impl Content {
     }
 }
 
+/// The identity the next image takes.
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
 /// A decoded page image with a user count.
 #[derive(Debug)]
 pub struct Image {
+    id: u64,
     users: AtomicUsize,
     content: Mutex<Option<Arc<Content>>>,
     width: u32,
@@ -115,12 +119,20 @@ impl Image {
     #[must_use]
     pub fn new(content: Content) -> Arc<Self> {
         Arc::new(Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             users: AtomicUsize::new(1),
             width: content.width,
             height: content.height,
             allocation_size: content.allocation_size(),
             content: Mutex::new(Some(Arc::new(content))),
         })
+    }
+
+    /// The identity of the image: no two images of a process share one, so a
+    /// viewer can tell a page's new image from its old one.
+    #[must_use]
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     /// Width in pixels.
@@ -165,6 +177,7 @@ impl Image {
             .ok()
             .map(|_| Pin {
                 image: Arc::clone(self),
+                released: false,
             })
     }
 
@@ -183,6 +196,7 @@ impl Image {
 #[derive(Debug)]
 pub struct Pin {
     image: Arc<Image>,
+    released: bool,
 }
 
 impl Pin {
@@ -191,11 +205,21 @@ impl Pin {
     pub fn image(&self) -> &Arc<Image> {
         &self.image
     }
+
+    /// Releases the user and reports whether it was the last, which frees the
+    /// pixels.
+    #[must_use]
+    pub fn release(mut self) -> bool {
+        self.released = true;
+        self.image.unpin()
+    }
 }
 
 impl Drop for Pin {
     fn drop(&mut self) {
-        self.image.unpin();
+        if !self.released {
+            self.image.unpin();
+        }
     }
 }
 

@@ -9,7 +9,8 @@ use super::{Inner, Job, PageLoader};
 use crate::decode;
 use crate::locks::Locked;
 use crate::memory::{Removal, retry_after_trim};
-use crate::picture::Image;
+use crate::page::PageStatus;
+use crate::picture::{Image, Pin};
 
 /// Why a page could not be loaded from its bytes.
 #[derive(Debug)]
@@ -152,6 +153,20 @@ impl PageLoader {
     pub fn notify_failed(&self, index: usize, message: Option<String>) {
         if let Some(page) = self.inner.pages.get(index) {
             page.failed(message);
+        }
+    }
+
+    /// Gives back a user of page `index`'s image; a page whose image nobody
+    /// else uses goes back to waiting.
+    pub fn release_pin(&self, index: usize, pin: Pin) {
+        let image = Arc::clone(pin.image());
+        if !pin.release() {
+            return;
+        }
+        if let Some(page) = self.inner.pages.get(index)
+            && matches!(page.status(), PageStatus::Ready(shown) if Arc::ptr_eq(&shown, &image))
+        {
+            self.inner.notify_wait(index);
         }
     }
 

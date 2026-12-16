@@ -661,3 +661,12 @@ async fn inputs_before_the_pages_open_do_nothing() {
     assert_eq!(model.view().dialog, None);
     assert!(host.effects.requests().is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_tap_names_the_side_it_pans_toward() {
+    let host = Host::new();
+    let (model, _loader) = reading(&host, 10, 4).await;
+    assert_eq!(model.pan_side(0.1, 0.5), Some(Side::Right));
+    assert_eq!(model.pan_side(0.9, 0.5), Some(Side::Left));
+    assert_eq!(model.pan_side(0.5, 0.5), None);
+}

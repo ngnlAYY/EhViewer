@@ -1722,3 +1722,23 @@ One entry per commit, newest last.
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the detail's previews and paging, the dialogs with the
   IME, the comment composer and the share sheet).
+- C11 reader: `apps/ehviewer::ffi` has `Reader` (the handle of a reader entry:
+  the snapshot with the body, dialogs, notice and stored settings, the texts,
+  the page visibility, shown-page and slider inputs, tap zones, keys, double
+  tap, retry, the password, the settings and the page actions, and the pages'
+  pixels through `page_image`/`page_released`); `ehviewer-reader` gains image
+  identities and releasable pins, `ehviewer-screens` the reader's page image
+  and move calls. `shared/` has `ui/reader`: the pager and the
+  webtoon/continuous viewers with zoom, pan and double-tap, strips of at most
+  4096 rows for tall pages, the bars, the slider, the settings and page sheets,
+  the password dialog, the first-use overlay and the color overlay; `EhNavHost`
+  dispatches Reader and ReaderArchive to it (the decision is in ADR 0013). The
+  baselines are compared by eye with the original's in docs/ui-parity.md. Run
+  twice in the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3109 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the reader's real pages, insets, zoom and pan feel and
+  the IME of the password dialog); one Robolectric run of ReaderScreenTest's
+  long-tap test timed out at its first wait under load before these passes and
+  passed when rerun.

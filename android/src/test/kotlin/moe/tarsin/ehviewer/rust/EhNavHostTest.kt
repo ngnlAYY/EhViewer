@@ -38,6 +38,7 @@ import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
 import moe.tarsin.ehviewer.rust.ui.labels
 import moe.tarsin.ehviewer.rust.ui.login.USERNAME_TAG
 import moe.tarsin.ehviewer.rust.ui.placeholderTag
+import moe.tarsin.ehviewer.rust.ui.reader.READER_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.PROGRESS_TAG
@@ -151,6 +152,19 @@ class EhNavHostTest {
       setOf(1uL, 2uL, 3uL),
       (session.details.keys + session.commentSessions.keys + session.progresses.keys),
     )
+  }
+
+  @Test
+  fun theReaderDestinationsShowTheReaderOfTheirEntryWithoutTheShellBar() {
+    val session = FakeSession(snapshot(listOf(Destination.HomePage), gestures = false))
+    host(session)
+    for (reader in listOf(Destination.Reader(7L, "t", -1), Destination.ReaderArchive("/a/b.cbz"))) {
+      session.snapshot.value = snapshot(listOf(Destination.HomePage, reader), gestures = false)
+      rule.waitForIdle()
+      rule.onNodeWithTag(READER_TAG).assertIsDisplayed()
+      rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+      assertEquals(setOf(1uL), session.readers.keys)
+    }
   }
 
   @Test

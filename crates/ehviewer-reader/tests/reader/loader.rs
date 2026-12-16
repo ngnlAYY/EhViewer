@@ -454,6 +454,43 @@ async fn a_page_the_reader_holds_stays_ready_when_the_cache_evicts_it() {
 }
 
 #[tokio::test]
+async fn releasing_the_last_user_of_an_evicted_page_makes_it_wait_again() {
+    let fake = Fake::new(6);
+    let decoder = Arc::new(Scripted::new(40, Vec::new()));
+    let loader = loader_with(&fake, decoder, 100);
+    loader.request(0).unwrap();
+    let held = ready_image(&until(&loader, 0, is_ready).await);
+    let pin = held.pin().unwrap();
+    for index in 1..3 {
+        loader.request(index).unwrap();
+        until(&loader, index, is_ready).await;
+    }
+    assert!(is_ready(&loader.pages()[0].status()));
+    loader.release_pin(0, pin);
+    assert!(is_wait(&loader.pages()[0].status()));
+    assert!(held.content().is_none());
+}
+
+#[tokio::test]
+async fn releasing_a_pin_that_leaves_other_users_changes_nothing() {
+    let fake = Fake::new(6);
+    let loader = loader(&fake);
+    loader.request(0).unwrap();
+    let image = ready_image(&until(&loader, 0, is_ready).await);
+    let pin = image.pin().unwrap();
+    loader.release_pin(0, pin);
+    assert!(is_ready(&loader.pages()[0].status()));
+    assert_eq!(image.users(), 1);
+    let stale = image.pin().unwrap();
+    loader.retry_page(0, false).unwrap();
+    let current = ready_image(&until(&loader, 0, is_ready).await);
+    loader.release_pin(0, stale);
+    assert!(is_ready(&loader.pages()[0].status()));
+    loader.release_pin(99, current.pin().unwrap());
+    assert!(is_ready(&loader.pages()[0].status()));
+}
+
+#[tokio::test]
 async fn one_oversized_page_displaces_the_others_and_stays() {
     let fake = Fake::new(6);
     let decoder = Arc::new(Scripted::new(

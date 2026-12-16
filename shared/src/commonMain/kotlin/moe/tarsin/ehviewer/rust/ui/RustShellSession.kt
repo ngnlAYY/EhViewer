@@ -18,6 +18,7 @@ import moe.tarsin.ehviewer.rust.ui.image.ImageLoadException
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
@@ -48,8 +49,18 @@ import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListSearch
 import uniffi.ehviewer.ListSearchSnapshot
 import uniffi.ehviewer.PageArea
+import uniffi.ehviewer.PagerLayout
 import uniffi.ehviewer.PlatformFacts
 import uniffi.ehviewer.PreviewKey
+import uniffi.ehviewer.Reader
+import uniffi.ehviewer.ReaderChoice
+import uniffi.ehviewer.ReaderDoubleTap
+import uniffi.ehviewer.ReaderFlag
+import uniffi.ehviewer.ReaderKey
+import uniffi.ehviewer.ReaderMove
+import uniffi.ehviewer.ReaderSettingsPage
+import uniffi.ehviewer.ReaderSnapshot
+import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPage
@@ -344,6 +355,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun imageSearch(entry: ULong): ImageSearchSurface =
     RustImageSearchSurface(ImageSearchScreen.open(shell, entry), entry, entries)
 
+  override fun reader(entry: ULong): ReaderSession =
+    RustReaderSession(Reader.open(shell, entry), entry, entries) { shell.back() }
+
   /** Replaces the device's language tags, most preferred first. */
   fun setLocales(locales: List<String>) = shell.setLocales(locales)
 
@@ -539,4 +553,75 @@ private class RustImageSearchSurface(
   override fun search() = handle.search()
 
   override fun dismissNotice() = handle.dismissNotice()
+}
+
+/** The reader of one entry: Rust's handle, read again on each notice of the entry. */
+private class RustReaderSession(
+  private val handle: Reader,
+  private val entry: ULong,
+  changes: SharedFlow<ULong>,
+  private val leave: () -> Unit,
+) : ReaderSession {
+  override val snapshots: Flow<ReaderSnapshot?> =
+    changes.onSubscription { emit(entry) }.filter { it == entry }.map { handle.snapshot() }
+
+  override fun read(): ReaderSnapshot? = handle.snapshot()
+
+  override val texts: ReaderTexts by lazy { handle.texts() }
+
+  override fun pagerLayout(rtl: Boolean, systemRtl: Boolean, vertical: Boolean): PagerLayout =
+    handle.pagerLayout(rtl, systemRtl, vertical)
+
+  override fun pageVisible(index: Int) = handle.pageVisible(index.toUInt())
+
+  override fun pageImage(index: Int): DecodedImage? = handle.pageImage(index.toUInt())
+
+  override fun pageReleased(index: Int) = handle.pageReleased(index.toUInt())
+
+  override fun pageShown(index: Int) = handle.pageShown(index.toUInt())
+
+  override fun sliderTo(value: Int) = handle.sliderTo(value.toUInt())
+
+  override fun touchReleased() = handle.touchReleased()
+
+  override fun takeMoves(): List<ReaderMove> = handle.takeMoves()
+
+  override fun tap(x: Float, y: Float, remainingLeft: Float?, remainingRight: Float?) =
+    handle.tap(x, y, remainingLeft, remainingRight)
+
+  override fun key(key: ReaderKey, down: Boolean): Boolean = handle.key(key, down)
+
+  override fun doubleTap(zoomFraction: Float?): ReaderDoubleTap = handle.doubleTap(zoomFraction)
+
+  override fun toggleBars() = handle.toggleBars()
+
+  override fun retry(index: Int, original: Boolean) = handle.retry(index.toUInt(), original)
+
+  override fun passwordEntered(password: String) = handle.passwordEntered(password)
+
+  override fun passwordDismissed() = handle.passwordDismissed()
+
+  override fun setFlag(flag: ReaderFlag, on: Boolean) = handle.setFlag(flag, on)
+
+  override fun setChoice(choice: ReaderChoice, value: Int) = handle.setChoice(choice, value)
+
+  override fun openSettings() = handle.openSettings()
+
+  override fun settingsPage(page: ReaderSettingsPage) = handle.settingsPage(page)
+
+  override fun dismissDialog() = handle.dismissDialog()
+
+  override fun pagePressed(index: Int) = handle.pagePressed(index.toUInt())
+
+  override fun share(index: Int) = handle.share(index.toUInt())
+
+  override fun copy(index: Int) = handle.copy(index.toUInt())
+
+  override fun save(index: Int) = handle.save(index.toUInt())
+
+  override fun saveTo(index: Int) = handle.saveTo(index.toUInt())
+
+  override fun dismissNotice() = handle.dismissNotice()
+
+  override fun back() = leave()
 }

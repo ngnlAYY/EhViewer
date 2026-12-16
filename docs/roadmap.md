@@ -122,6 +122,7 @@ screen in the navigator's factory.
 | Settings: the hub, EH, privacy, advanced, download and about pages, the filter page and the licenses page (`shared/.../ui/settings`, with the preference widgets and the dialogs) | Done, pixel-identical to the original's settings baselines |
 | Search bar, search filter, quick searches, image search and the avatar with the image limits: `component/SearchBarScreen` (shared by the lists; its offset follows the list's scroll), the suggestions and history, the quick search side sheet, the filter chips, `ImageSearchScreen` and `AccountButton` | Done |
 | Gallery detail, comments and page-link progress: the detail with toolbar, info card, actions, rating, tags with votes, previews with paging, favorite slots, archives and torrents, the read-from offer; the comments with composer, votes and edit; the progress screen | Done; the progress baselines are pixel-identical to the original's, the others compared by eye ([ui-parity.md](ui-parity.md)) |
+| Reader (gallery and archive): pager and webtoon/continuous viewers with zoom, pan and tap zones, the bars and slider, the settings and page sheets, the password dialog, the system bar and window effects, pages as decoded pixels from `Reader::page_image` | Done |
 
 ### Rules that wait for the screens
 

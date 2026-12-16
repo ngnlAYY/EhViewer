@@ -1,8 +1,13 @@
 //! The current page, the slider, taps and keys.
 
 use ehviewer_domain::reader_navigation::{
-    DoubleTap, Key, Step, double_tap, key_step, page_target, pans, tap,
+    DoubleTap, Key, Side, Step, double_tap, key_step, page_target, pans, tap,
 };
+
+use std::sync::Arc;
+
+use ehviewer_reader::page::PageStatus;
+use ehviewer_reader::picture::Image;
 
 use super::{Flag, Move, ReaderModel, Scroll};
 
@@ -14,12 +19,22 @@ impl ReaderModel {
         let Some(open) = self.reading_mut() else {
             return;
         };
+        // The subscription starts before the request, so a state the request
+        // reaches at once still counts as a change.
+        let status = if open.watched.contains(&index) {
+            None
+        } else {
+            open.loader
+                .pages()
+                .get(index)
+                .map(ehviewer_reader::page::Page::subscribe)
+        };
         if let Err(error) = open.loader.request(index) {
             log::warn!("page {index} cannot be requested: {error}");
             return;
         }
-        if open.watched.insert(index) {
-            let mut status = open.loader.pages()[index].subscribe();
+        if let Some(mut status) = status {
+            open.watched.insert(index);
             let handle = self.handle.clone();
             self.watchers.spawn_on(
                 async move {
@@ -30,6 +45,46 @@ impl ReaderModel {
                 &handle,
             );
         }
+    }
+
+    /// A page of the viewer appeared (or needs its image again): the loader
+    /// is asked for it and the pages it preloads around it.
+    pub fn page_visible(&mut self, index: usize) {
+        self.request(index);
+    }
+
+    /// The decoded image of page `index` for the viewer to draw, or `None`
+    /// while the page has none. The image stays pinned, so the page cache
+    /// cannot free its pixels, until [`page_released`](Self::page_released).
+    pub fn page_image(&mut self, index: usize) -> Option<Arc<Image>> {
+        let open = self.reading_mut()?;
+        let PageStatus::Ready(image) = open.loader.pages().get(index)?.status() else {
+            return None;
+        };
+        if open
+            .pins
+            .get(&index)
+            .is_some_and(|pin| Arc::ptr_eq(pin.image(), &image))
+        {
+            return Some(image);
+        }
+        let pin = image.pin()?;
+        if let Some(old) = open.pins.insert(index, pin) {
+            open.loader.release_pin(index, old);
+        }
+        Some(image)
+    }
+
+    /// The viewer no longer draws page `index`: its image is released and a
+    /// decode still running for it is cancelled.
+    pub fn page_released(&mut self, index: usize) {
+        let Some(open) = self.reading_mut() else {
+            return;
+        };
+        if let Some(pin) = open.pins.remove(&index) {
+            open.loader.release_pin(index, pin);
+        }
+        open.loader.cancel_request(index);
     }
 
     /// The viewer shows page `index`. The page is requested; while the slider
@@ -114,6 +169,23 @@ impl ReaderModel {
                 .map(Move::To)
         };
         self.moves.extend(movement);
+    }
+
+    /// The side a tap at (`x`, `y`), as fractions of the viewer, pans the shown
+    /// page toward, or `None` when the tap does not name one.
+    #[must_use]
+    pub fn pan_side(&self, x: f32, y: f32) -> Option<Side> {
+        let open = self.reading_ref()?;
+        let mode = open.mode;
+        tap(
+            x,
+            y,
+            &self.regions(mode),
+            mode.is_right_to_left(),
+            mode.is_continuous(),
+        )
+        .ok()
+        .and_then(|tapped| tapped.pan)
     }
 
     /// A tap at (`x`, `y`), as fractions of the viewer. `pan_remaining` is how

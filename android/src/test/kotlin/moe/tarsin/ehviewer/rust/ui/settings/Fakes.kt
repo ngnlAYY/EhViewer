@@ -13,6 +13,7 @@ import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
 import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
@@ -231,6 +232,8 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override fun comments(entry: ULong): CommentsSession = error("no comments in this test")
 
   override fun progress(entry: ULong): ProgressSession = error("no progress screen in this test")
+
+  override fun reader(entry: ULong): ReaderSession = error("no reader in this test")
 
   override fun saveStack(): SavedStack? = null
 

@@ -1,6 +1,6 @@
 //! Opening the pages, the archive's password, the settings and the window.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::reader_navigation;
@@ -88,6 +88,7 @@ impl ReaderModel {
             bars: false,
             overlay: false,
             watched: HashSet::new(),
+            pins: HashMap::new(),
         }));
         self.apply_window();
         self.apply_bars();

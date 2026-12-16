@@ -36,6 +36,7 @@ mod intent;
 mod launch;
 mod list_search;
 mod progress;
+mod reader;
 mod settings;
 mod shell;
 mod sign_in;
@@ -65,6 +66,7 @@ pub use images::{
 pub use intent::ShellIntent;
 pub use list_search::*;
 pub use progress::{ProgressScreen, ProgressSnapshot};
+pub use reader::*;
 pub use settings::{
     AddFilterDialog, ChoiceEntry, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode,
     FilterModeEntry, FilterPage, FilterSnapshot, HelpDialog, LanguageEntry, LibraryEntry,
