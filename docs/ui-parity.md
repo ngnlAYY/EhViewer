@@ -397,14 +397,14 @@ gray boxes there; the avatar shows the guest icon or the account picture.
 
 In the list with details a favorite shows its note in italics where the gallery
 list shows the favorite mark; the thumbnail mode shows no favorite mark. The
-cards do not animate their placement and do not show the reading progress. The
-select-all, download, delete and move actions, the selection that follows a
-long press and a tap, the category pick, the search, Back and the date jump are
-decided by Rust (`ehviewer_screens::favorites`); the interactions are not yet
-covered by Robolectric tests. The download of the selection, like the detail's
-download button, goes through the gallery action sheet's download: the
-notification permission, one label question for the new downloads with the box
-that keeps the pick as the default, and the added notice.
+cards do not animate their placement. The select-all, download, delete and move
+actions, the selection that follows a long press and a tap, the category pick,
+the search, Back and the date jump are decided by Rust
+(`ehviewer_screens::favorites`); the interactions are not yet covered by
+Robolectric tests. The download of the selection, like the detail's download
+button, goes through the gallery action sheet's download: the notification
+permission, one label question for the new downloads with the box that keeps
+the pick as the default, and the added notice.
 
 ## History
 

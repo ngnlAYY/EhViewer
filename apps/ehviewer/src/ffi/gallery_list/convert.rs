@@ -181,16 +181,26 @@ pub(in crate::ffi) fn actions_snapshot(
     }
 }
 
-/// One row as the records of the surface show it.
-pub(in crate::ffi) fn item(downloaded: bool, row: &Row, display: ListDisplay) -> GalleryItem {
+/// One row as the records of the surface show it; `read` is the page the
+/// reader stopped at, counted from one, which leads the page count.
+pub(in crate::ffi) fn item(
+    downloaded: bool,
+    read: Option<i32>,
+    row: &Row,
+    display: ListDisplay,
+) -> GalleryItem {
     let gallery = &row.gallery;
     let pages = (display.show_pages && gallery.page_count > 0).then_some(gallery.page_count);
+    let count = |total: i32| match read {
+        Some(read) => format!("{read}/{total}"),
+        None => total.to_string(),
+    };
     gallery_item(
         gallery,
         display.japanese_title,
         downloaded,
-        pages.map(|pages| format!("{pages}P")),
-        pages.map(|pages| pages.to_string()),
+        pages.map(|total| format!("{}P", count(total))),
+        pages.map(count),
     )
 }
 
@@ -303,7 +313,15 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> GalleryLis
         items: model
             .rows()
             .iter()
-            .map(|row| item(model.downloaded(row.gallery.gallery_id), row, display))
+            .map(|row| {
+                let gid = row.gallery.gallery_id;
+                let read = if display.show_progress {
+                    model.read_progress(gid)
+                } else {
+                    None
+                };
+                item(model.downloaded(gid), read, row, display)
+            })
             .collect(),
         refreshing: view.refreshing,
         pull_offered: view.pull_offered,

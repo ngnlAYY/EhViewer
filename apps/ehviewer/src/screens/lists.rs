@@ -31,6 +31,7 @@ const THUMB_COLUMNS: &str = catalog::THUMB_COLUMNS.key;
 const DETAIL_SIZE: &str = catalog::DETAIL_SIZE.key;
 const LIST_THUMB_SIZE: &str = catalog::LIST_THUMB_SIZE.key;
 const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
+const SHOW_READING_PROGRESS: &str = catalog::SHOW_READING_PROGRESS.key;
 const SHOW_JPN_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
 /// The toplist the toplist screen opens until another is picked.
 const DEFAULT_TOPLIST: &str = "11";
@@ -213,6 +214,7 @@ impl Lists for Library {
             wide_columns: self.integer(DETAIL_SIZE, 0) == 0,
             thumb_size: self.integer(LIST_THUMB_SIZE, defaults.thumb_size),
             show_pages: self.boolean(SHOW_GALLERY_PAGES, defaults.show_pages),
+            show_progress: self.boolean(SHOW_READING_PROGRESS, defaults.show_progress),
             japanese_title: self.boolean(SHOW_JPN_TITLE, defaults.japanese_title),
         }
     }

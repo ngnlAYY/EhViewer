@@ -91,6 +91,11 @@ pub(super) fn snapshot(model: &FavoritesModel, catalog: Catalog) -> FavoritesSna
             .map(|entry| FavoritesItem {
                 item: item(
                     model.downloaded(entry.row.gallery.gallery_id),
+                    if display.show_progress {
+                        model.read_progress(entry.row.gallery.gallery_id)
+                    } else {
+                        None
+                    },
                     &entry.row,
                     display,
                 ),

@@ -16,6 +16,13 @@ impl GalleryListModel {
         self.actions.is_downloaded(gallery_id)
     }
 
+    /// The page the reader stopped at in gallery `gallery_id`, counted from
+    /// one, once the gallery was read past its first page.
+    #[must_use]
+    pub fn read_progress(&self, gallery_id: i64) -> Option<i32> {
+        self.actions.read_progress(gallery_id)
+    }
+
     /// Shows the list as a grid of thumbnails or as galleries with their
     /// details, and stores the choice.
     pub fn set_grid(&mut self, grid: bool) {

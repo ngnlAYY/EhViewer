@@ -306,7 +306,8 @@ or business rule lives here.
     `ListDialog`, the `ToplistSheet` of a toplist and the `ActionsSnapshot` of the
     long press (the `ActionSheet` question or menu and the notice). A
     `GalleryItem` carries the display-ready texts of the gallery (title,
-    uploader, the pages, the posted time from `readable_time`, the language,
+    uploader, the pages, led by the page read where the reading progress
+    setting shows it, the posted time from `readable_time`, the language,
     the favorite slot's name), the category badge with its `category_colors()`
     color, the rating, the favorite and download marks and the
     `ThumbnailKey`. Inputs: `item_shown(index)` (the last gallery on screen;

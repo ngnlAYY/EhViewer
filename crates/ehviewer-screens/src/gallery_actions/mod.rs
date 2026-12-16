@@ -123,6 +123,15 @@ impl GalleryActions {
             .is_some_and(|download| download.state != DownloadState::Invalid)
     }
 
+    /// The page the reader stopped at in gallery `gallery_id`, counted from
+    /// one, once the gallery was read past its first page.
+    #[must_use]
+    pub fn read_progress(&self, gallery_id: i64) -> Option<i32> {
+        Some(self.details.read_page(gallery_id))
+            .filter(|page| *page > 0)
+            .map(|page| page + 1)
+    }
+
     /// A long press on `gallery`: offers its actions.
     pub fn open(&mut self, gallery: GalleryItemSummary) {
         let downloaded = self.is_downloaded(gallery.gallery_id);

@@ -286,6 +286,7 @@ fn the_display_follows_the_stored_settings() {
     store(&rig, "detail_size_2", Value::Integer(1));
     store(&rig, "list_tile_size", Value::Integer(50));
     store(&rig, "show_gallery_pages", Value::Boolean(false));
+    store(&rig, "show_reading_progress", Value::Boolean(true));
     store(&rig, "show_jpn_title", Value::Boolean(true));
     assert_eq!(
         lists.display(),
@@ -295,6 +296,7 @@ fn the_display_follows_the_stored_settings() {
             wide_columns: false,
             thumb_size: 50,
             show_pages: false,
+            show_progress: true,
             japanese_title: true,
         }
     );

@@ -25,6 +25,15 @@ fn downloaded(host: &Host, state: DownloadState) {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_gallery_read_past_its_first_page_has_its_progress() {
+    let host = Host::new();
+    let list = list(&host, &Destination::HomePage);
+    assert_eq!(list.read_progress(1), None);
+    *host.details.read.lock().unwrap() = 7;
+    assert_eq!(list.read_progress(1), Some(8));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_gallery_in_the_download_list_is_downloaded() {
     let host = Host::new();
     let list = list(&host, &Destination::HomePage);

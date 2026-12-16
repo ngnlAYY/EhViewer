@@ -71,6 +71,9 @@ pub struct ListDisplay {
     pub thumb_size: i32,
     /// Whether a row shows the gallery's page count.
     pub show_pages: bool,
+    /// Whether the page count of a read gallery starts with the page the
+    /// reader stopped at.
+    pub show_progress: bool,
     /// Whether a row shows the Japanese title where there is one.
     pub japanese_title: bool,
 }
@@ -83,6 +86,7 @@ impl Default for ListDisplay {
             wide_columns: true,
             thumb_size: 40,
             show_pages: true,
+            show_progress: false,
             japanese_title: false,
         }
     }

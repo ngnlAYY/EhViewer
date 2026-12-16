@@ -2203,3 +2203,18 @@ One entry per commit, newest last.
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (the label question and the notification
   permission on the phone).
+- Reading progress in the gallery lists and the favorites: with the "show
+  reading progress" setting on, a read gallery's page count starts with the
+  page the reader stopped at ("5/20P" in the list with details, "5/20" on the
+  grid's badge), as the original's `GalleryInfoListItem` and
+  `GalleryInfoGridItem` did. `ListDisplay::show_progress` follows
+  `show_reading_progress`, `GalleryActions::read_progress` reads the stored
+  page and `ffi`'s `item` writes it before the count.
+  `a_gallery_read_past_its_first_page_has_its_progress` and
+  `the_page_count_starts_with_the_page_read` cover it, and
+  `the_display_follows_the_stored_settings` checks the setting. Run twice in
+  the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3123 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the setting and the lists on the phone).

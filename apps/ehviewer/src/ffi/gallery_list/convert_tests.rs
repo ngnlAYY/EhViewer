@@ -1,9 +1,11 @@
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_i18n::{Catalog, Locale};
-use ehviewer_screens::env::{Failure, LoadError};
+use ehviewer_screens::env::{Failure, ListDisplay, LoadError};
 use ehviewer_screens::gallery_actions::{Choice, Notice, Sheet};
-use ehviewer_screens::gallery_list::{Dialog, PageRejection, Title};
+use ehviewer_screens::gallery_list::{Dialog, PageRejection, Row, Title};
+use ehviewer_thumbnail::request::Request;
 
-use super::convert::{dialog, error_text, notice, sheet, title_text};
+use super::convert::{dialog, error_text, item, notice, sheet, title_text};
 use super::records::{ActionSheet, ChoiceRow, GalleryAction, ListDialog};
 
 const BASE: Catalog = Catalog::new(Locale::Base);
@@ -252,4 +254,48 @@ fn only_the_page_and_date_dialogs_are_shown_by_this_surface() {
         })
     );
     assert_eq!(dialog(BASE, &Dialog::QuickSearchHelp), None);
+}
+
+fn listed(pages: i32) -> Row {
+    Row {
+        gallery: GalleryItemSummary {
+            gallery_id: 1,
+            title: "Title".to_owned(),
+            token: "token".to_owned(),
+            title_japanese: None,
+            thumbnail_key: "cover".to_owned(),
+            category: 2,
+            posted: String::new(),
+            uploader: None,
+            disowned: false,
+            rating: 4.0,
+            rated: false,
+            tags: Vec::new(),
+            page_count: pages,
+            thumbnail_width: 0,
+            thumbnail_height: 0,
+            language: None,
+            favorite_slot: -2,
+            favorite_name: None,
+            favorite_note: None,
+        },
+        thumbnail: Request::gallery("cover", false, None),
+    }
+}
+
+#[test]
+fn the_page_count_starts_with_the_page_read() {
+    let display = ListDisplay::default();
+    let unread = item(false, None, &listed(20), display);
+    assert_eq!(unread.pages.as_deref(), Some("20P"));
+    assert_eq!(unread.badge_pages.as_deref(), Some("20"));
+    let read = item(false, Some(5), &listed(20), display);
+    assert_eq!(read.pages.as_deref(), Some("5/20P"));
+    assert_eq!(read.badge_pages.as_deref(), Some("5/20"));
+    let hidden = ListDisplay {
+        show_pages: false,
+        ..display
+    };
+    assert_eq!(item(false, Some(5), &listed(20), hidden).pages, None);
+    assert_eq!(item(false, Some(5), &listed(0), display).pages, None);
 }
