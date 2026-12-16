@@ -278,9 +278,10 @@ or business rule lives here.
     method. `CommentsScreen::snapshot()` is a `CommentsSnapshot` (the comment
     cards with styled runs and links, their images with the link around them
     and the pixel size `comment_display::display_size` reads from the name,
-    the composer, dialogs and notice) with
-    `take_scroll` for the one-shot scroll target; its inputs are the draft,
-    send, the comment and author taps, `pick_action`, `confirm`, `more`, `pull`
+    the composer with the draft's styles in UTF-16 units and the formats of
+    its text menu, dialogs and notice) with `take_scroll` for the one-shot
+    scroll target; its inputs are the draft and a format of a selection (each
+    answering the draft's styles), send, the comment and author taps, `pick_action`, `confirm`, `more`, `pull`
     and `link_tapped`. `ProgressScreen::snapshot()` is a `ProgressSnapshot`
     (the resolving, invalid-link or failed state with its text) and `retry`.
  of my tags and of the user

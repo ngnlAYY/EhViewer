@@ -37,6 +37,7 @@ import uniffi.ehviewer.DecodedImage
 import uniffi.ehviewer.DownloadsFabAction
 import uniffi.ehviewer.DownloadsScreen
 import uniffi.ehviewer.DownloadsSnapshot
+import uniffi.ehviewer.DraftFormat
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.FavoritesFab
 import uniffi.ehviewer.FavoritesScreen
@@ -317,6 +318,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
       override fun takeScroll() = screen.takeScroll()?.toInt()
 
       override fun setDraft(text: String) = screen.setDraft(text)
+
+      override fun formatDraft(start: Int, end: Int, format: DraftFormat) =
+        screen.formatDraft(start.toUInt(), end.toUInt(), format)
 
       override fun reply() = screen.reply()
 

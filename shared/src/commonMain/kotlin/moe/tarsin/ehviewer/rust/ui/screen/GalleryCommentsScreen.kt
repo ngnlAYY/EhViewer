@@ -24,6 +24,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -56,6 +59,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -66,10 +76,14 @@ import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
+import moe.tarsin.ehviewer.rust.ui.component.textMenuItem
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.CommentsDialog
 import uniffi.ehviewer.CommentsPadding
 import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DraftFormat
+import uniffi.ehviewer.DraftSpan
+import uniffi.ehviewer.DraftStyle
 
 /** The test tag of the comments screen's list. */
 const val COMMENTS_LIST_TAG = "comments-list"
@@ -200,9 +214,8 @@ fun GalleryCommentsScreen(
       }
       if (closing < 1f) {
         Composer(
-          draft = state.draft,
-          onDraft = session::setDraft,
-          onSend = session::send,
+          state = state,
+          session = session,
           modifier =
             Modifier.align(Alignment.BottomCenter)
               .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
@@ -243,16 +256,26 @@ private fun composerClosing(commenting: Boolean, onDismiss: () -> Unit): Float {
   return closing.value
 }
 
-/** The text field of a new or edited comment over the bottom of the screen, and its send button. */
+/**
+ * The text field of a new or edited comment over the bottom of the screen, and its send button. The
+ * draft shows its styles; the text menu of a selection adds the formats Rust names, and Rust keeps
+ * the styles through every edit.
+ */
 @Composable
 private fun Composer(
-  draft: String,
-  onDraft: (String) -> Unit,
-  onSend: () -> Unit,
+  state: CommentsSnapshot,
+  session: CommentsSession,
   modifier: Modifier = Modifier,
 ) {
-  var text by remember { mutableStateOf(draft) }
-  LaunchedEffect(draft) { if (draft != text) text = draft }
+  val draft = state.draft
+  var value by remember {
+    mutableStateOf(TextFieldValue(styled(draft, state.draftSpans), TextRange(draft.length)))
+  }
+  LaunchedEffect(draft, state.draftSpans) {
+    value =
+      if (draft == value.text) value.copy(annotatedString = styled(draft, state.draftSpans))
+      else TextFieldValue(styled(draft, state.draftSpans), TextRange(draft.length))
+  }
   Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
     Row(
       Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
@@ -260,22 +283,64 @@ private fun Composer(
       verticalAlignment = Alignment.Bottom,
     ) {
       BasicTextField(
-        value = text,
-        onValueChange = {
-          text = it
-          onDraft(it)
+        value = value,
+        onValueChange = { next ->
+          value =
+            if (next.text == value.text) next.copy(annotatedString = value.annotatedString)
+            else next.copy(annotatedString = styled(next.text, session.setDraft(next.text)))
         },
-        modifier = Modifier.weight(1f).heightIn(min = 64.dp, max = 200.dp).testTag(COMPOSER_TAG),
+        modifier =
+          Modifier.weight(1f)
+            .heightIn(min = 64.dp, max = 200.dp)
+            .testTag(COMPOSER_TAG)
+            .appendTextContextMenuComponents {
+              val selection = value.selection
+              if (selection.collapsed) return@appendTextContextMenuComponents
+              for (entry in state.formats) {
+                textMenuItem(entry.format, entry.label) {
+                  val styles = session.formatDraft(selection.min, selection.max, entry.format)
+                  value = TextFieldValue(styled(value.text, styles), TextRange(selection.max))
+                }
+              }
+            }
+            .filterTextContextMenuComponents { it.key in KeptMenuKeys || it.key is DraftFormat },
         textStyle =
           MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
       )
-      IconButton(onClick = onSend, modifier = Modifier.testTag(SEND_TAG)) {
+      IconButton(onClick = session::send, modifier = Modifier.testTag(SEND_TAG)) {
         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
       }
     }
   }
 }
+
+/** The entries of the platform's text menu the composer keeps next to its formats. */
+private val KeptMenuKeys =
+  setOf(
+    TextContextMenuKeys.CutKey,
+    TextContextMenuKeys.CopyKey,
+    TextContextMenuKeys.PasteKey,
+    TextContextMenuKeys.SelectAllKey,
+  )
+
+/** [text] with the draft's [spans] drawn in their styles. */
+private fun styled(text: String, spans: List<DraftSpan>) =
+  AnnotatedString(
+    text,
+    spans.map { span ->
+      val end = span.end.toInt().coerceAtMost(text.length)
+      AnnotatedString.Range(span.style.toSpanStyle(), span.start.toInt().coerceAtMost(end), end)
+    },
+  )
+
+private fun DraftStyle.toSpanStyle() =
+  when (this) {
+    DraftStyle.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
+    DraftStyle.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
+    DraftStyle.UNDERLINE -> SpanStyle(textDecoration = TextDecoration.Underline)
+    DraftStyle.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+  }
 
 /** The menu, the question and the vote details of the comments screen. */
 @Composable

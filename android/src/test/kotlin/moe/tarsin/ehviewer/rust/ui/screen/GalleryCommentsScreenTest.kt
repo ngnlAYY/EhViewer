@@ -37,6 +37,7 @@ import uniffi.ehviewer.CommentActionRow
 import uniffi.ehviewer.CommentsDialog
 import uniffi.ehviewer.CommentsPadding
 import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DraftSpan
 import uniffi.ehviewer.VoterRow
 
 /** The comments screen over a session whose snapshot a test sets and whose inputs it records. */
@@ -69,6 +70,7 @@ class GalleryCommentsScreenTest {
     offerReply: Boolean = true,
     commenting: Boolean = false,
     draft: String = "",
+    draftSpans: List<DraftSpan> = emptyList(),
     padding: CommentsPadding = CommentsPadding.MINIMUM,
     loadingMore: Boolean = false,
     refreshing: Boolean = false,
@@ -83,6 +85,8 @@ class GalleryCommentsScreenTest {
       padding,
       commenting,
       draft,
+      draftSpans,
+      emptyList(),
       loadingMore,
       refreshing,
       dialog,

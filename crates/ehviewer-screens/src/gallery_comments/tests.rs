@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use ehviewer_domain::bbcode::Format;
 use ehviewer_domain::contracts::{GalleryCommentVote, GalleryCommentsPage};
 use ehviewer_domain::gallery_actions::{CommentAction, VoteFeedback};
+use ehviewer_domain::text_spans::TextSpan;
 use ehviewer_effects::request::Request as Platform;
 
 use super::{Dialog, GalleryCommentsModel, Notice, Padding, Voter};
@@ -140,6 +142,38 @@ async fn a_posted_comment_shows_the_answer_and_empties_the_draft() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_format_styles_the_selection_and_the_draft_posts_as_bbcode() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.reply();
+    model.set_draft("hello world");
+    model.format_draft(6, 11, Format::Bold);
+    model.format_draft(0, 5, Format::Strikethrough);
+    model.format_draft(0, 2, Format::Plain);
+    assert_eq!(
+        model.view().draft_spans,
+        [
+            TextSpan {
+                start: 6,
+                end: 11,
+                flags: 1
+            },
+            TextSpan {
+                start: 2,
+                end: 5,
+                flags: 8
+            }
+        ]
+    );
+    let _answer = host.comments.posts.expect();
+    model.send();
+    assert_eq!(
+        *host.comments.posted.lock().unwrap(),
+        [("he[s]llo[/s] [b]world[/b]".to_owned(), None)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_edit_loads_the_comment_into_the_draft_and_posts_it_by_id() {
     let host = host(false);
     let mut model = model(&host);
@@ -157,14 +191,22 @@ async fn an_edit_loads_the_comment_into_the_draft_and_posts_it_by_id() {
     let view = model.view();
     assert_eq!(view.dialog, None);
     assert!(view.commenting && view.editing);
-    assert_eq!(view.draft, "comment [b]2[/b]");
+    assert_eq!(view.draft, "comment 2");
+    assert_eq!(
+        view.draft_spans,
+        [TextSpan {
+            start: 8,
+            end: 9,
+            flags: 1
+        }]
+    );
 
-    model.set_draft("changed");
+    model.set_draft("comment 2!");
     let answer = host.comments.posts.expect();
     model.send();
     assert_eq!(
         *host.comments.posted.lock().unwrap(),
-        [("changed".to_owned(), Some(2))]
+        [("comment [b]2[/b]!".to_owned(), Some(2))]
     );
     answer.send(Ok(page_of(&[2]))).unwrap();
     pumped(&mut model).await;

@@ -8,9 +8,12 @@
 //! one [`Slot`] per kind. The comments the screen shows are written back to the
 //! cached page.
 //!
-//! - **Composer.** The reply button opens it; the draft is `BBCode` text the
-//!   renderer sets. Sending posts the draft, as an edit when a comment was
-//!   loaded into it, and shows the comments the site answers with.
+//! - **Composer.** The reply button opens it. The draft is text with styles
+//!   (`ehviewer_domain::bbcode::StyledText`): the renderer's edits keep the
+//!   styles on their characters and the text menu's formats style a
+//!   selection. Sending posts the draft as `BBCode`, as an edit when a
+//!   comment was loaded into it, and shows the comments the site answers
+//!   with.
 //! - **Comment actions.** A tapped comment offers copy, block, edit, the votes
 //!   and the vote details; blocking asks for a confirmation first.
 //! - **Loading.** The more button and a pull load every comment.
@@ -29,6 +32,7 @@ mod view;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use ehviewer_domain::bbcode::{Format, StyledText};
 use ehviewer_domain::contracts::{
     GalleryComment, GalleryCommentVote, GalleryCommentsPage, GalleryDetailPage,
 };
@@ -76,7 +80,7 @@ struct Flow {
 /// The comment being written.
 #[derive(Default)]
 struct Draft {
-    text: String,
+    text: StyledText,
     editing: Option<i64>,
 }
 
@@ -164,7 +168,8 @@ impl GalleryCommentsModel {
                 Padding::None
             },
             commenting: self.commenting,
-            draft: self.draft.text.clone(),
+            draft: self.draft.text.text().to_owned(),
+            draft_spans: self.draft.text.spans(),
             editing: self.draft.editing.is_some(),
             loading_more: self.loading_more,
             refreshing: self.refreshing,
@@ -178,9 +183,23 @@ impl GalleryCommentsModel {
         self.scroll.take()
     }
 
-    /// The draft's `BBCode` text changed.
+    /// The renderer's draft text is now `text`; the draft keeps its styles
+    /// on the characters they style.
     pub fn set_draft(&mut self, text: &str) {
-        text.clone_into(&mut self.draft.text);
+        self.draft.text.edit(text);
+        self.changes.bump();
+    }
+
+    /// The draft.
+    #[must_use]
+    pub fn draft(&self) -> &StyledText {
+        &self.draft.text
+    }
+
+    /// The text menu's `format` was picked for the draft's bytes
+    /// `start..end`.
+    pub fn format_draft(&mut self, start: usize, end: usize, format: Format) {
+        self.draft.text.format(start, end, format);
         self.changes.bump();
     }
 

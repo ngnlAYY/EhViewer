@@ -3,6 +3,8 @@ package moe.tarsin.ehviewer.rust.ui.screen
 import kotlinx.coroutines.flow.Flow
 import uniffi.ehviewer.CommentAction
 import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DraftFormat
+import uniffi.ehviewer.DraftSpan
 
 /** What the comments screen reads of its entry and the inputs it sends. */
 interface CommentsSession {
@@ -15,8 +17,14 @@ interface CommentsSession {
   /** The index of the comment the list scrolls to, once. */
   fun takeScroll(): Int?
 
-  /** The draft's BBCode text changed to [text]. */
-  fun setDraft(text: String)
+  /** The draft's text changed to [text]; answers the draft's styles. */
+  fun setDraft(text: String): List<DraftSpan>
+
+  /**
+   * The text menu's [format] was picked for the draft's UTF-16 units [start] until [end]; answers
+   * the draft's styles.
+   */
+  fun formatDraft(start: Int, end: Int, format: DraftFormat): List<DraftSpan>
 
   /** The reply button. */
   fun reply()

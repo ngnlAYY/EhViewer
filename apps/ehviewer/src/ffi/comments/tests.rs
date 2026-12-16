@@ -10,7 +10,10 @@ use super::super::gallery_detail::tests::{loaded, rig};
 use super::super::gallery_list::tests::Rig;
 use super::super::tests::until;
 use super::super::{Destination, tests::ready};
-use super::{CommentAction, CommentsDialog, CommentsPadding, CommentsScreen, CommentsSnapshot};
+use super::{
+    CommentAction, CommentsDialog, CommentsPadding, CommentsScreen, CommentsSnapshot, DraftFormat,
+    DraftSpan, DraftStyle,
+};
 use super::{ago, notice, plain};
 use crate::services::testing::Reply;
 
@@ -87,7 +90,7 @@ fn a_tap_offers_the_actions_of_the_comment() {
 #[test]
 fn the_composer_keeps_the_draft_and_sends_it() {
     let (rig, screen) = opened();
-    screen.set_draft("[b]hi[/b]");
+    assert!(screen.set_draft("[b]hi[/b]").is_empty());
     assert_eq!(screen.snapshot().unwrap().draft, "[b]hi[/b]");
     screen.reply();
     let snapshot = screen.snapshot().unwrap();
@@ -101,6 +104,35 @@ fn the_composer_keeps_the_draft_and_sends_it() {
         screen.dismiss_notice();
         screen.dismiss_composer();
     }
+}
+
+#[test]
+fn the_formats_style_the_draft_in_utf16_units() {
+    let (_rig, screen) = opened();
+    assert!(screen.set_draft("😀 日本 word").is_empty());
+    let bold = DraftSpan {
+        style: DraftStyle::Bold,
+        start: 6,
+        end: 10,
+    };
+    assert_eq!(screen.format_draft(6, 10, DraftFormat::Bold), [bold]);
+    let both = screen.format_draft(0, 2, DraftFormat::Underline);
+    assert_eq!(both.len(), 2);
+    assert!(both.contains(&DraftSpan {
+        style: DraftStyle::Underline,
+        start: 0,
+        end: 2,
+    }));
+    assert_eq!(screen.set_draft("😀 日本 big word").len(), 2);
+    let snapshot = screen.snapshot().unwrap();
+    assert!(snapshot.draft_spans.contains(&DraftSpan {
+        style: DraftStyle::Bold,
+        start: 10,
+        end: 14,
+    }));
+    assert_eq!(snapshot.formats.len(), 5);
+    assert_eq!(snapshot.formats[0].format, DraftFormat::Bold);
+    assert_eq!(snapshot.formats[4].label, "Plain text");
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use super::text::{plain, tagged};
+use super::text::{plain, styled};
 
 #[test]
 fn tags_are_dropped_and_a_break_is_a_line() {
@@ -10,11 +10,14 @@ fn tags_are_dropped_and_a_break_is_a_line() {
 }
 
 #[test]
-fn the_style_tags_become_bbcode_for_a_draft() {
-    assert_eq!(
-        tagged("<strong>a</strong><em>b</em><u>c</u><s>d</s><del>e</del><span>f</span>"),
-        "[b]a[/b][i]b[/i][u]c[/u][s]d[/s][s]e[/s]f"
-    );
+fn the_style_tags_become_the_styles_of_a_draft() {
+    let draft = styled("<strong>a</strong><em>b</em><u>c</u><s>d</s><del>e</del><span>f</span>");
+    assert_eq!(draft.text(), "abcdef");
+    assert_eq!(draft.to_bbcode(), "[b]a[/b][i]b[/i][u]c[/u][s]de[/s]f");
+
+    let nested = styled("<b>x<i>y</i></b>z</s><u>w");
+    assert_eq!(nested.text(), "xyzw");
+    assert_eq!(nested.to_bbcode(), "[b]x[i]y[/i][/b]z[u]w[/u]");
 }
 
 #[test]

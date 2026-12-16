@@ -1,6 +1,7 @@
 //! The surface of the gallery comments screen.
 
 mod body;
+mod draft;
 mod records;
 
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use super::shell::Shell;
 
 pub use records::{
     BodyRun, CommentAction, CommentActionRow, CommentCard, CommentsDialog, CommentsPadding,
-    CommentsSnapshot, VoterRow,
+    CommentsSnapshot, DraftFormat, DraftSpan, DraftStyle, FormatEntry, VoterRow,
 };
 
 fn text(catalog: Catalog, key: Str) -> String {
@@ -181,6 +182,7 @@ fn snapshot(
         notice: shown,
         ..
     } = model.view();
+    let draft_spans = draft::styles(model.draft());
     CommentsSnapshot {
         comments: cards(catalog, clock, &comments),
         has_more,
@@ -193,6 +195,8 @@ fn snapshot(
         },
         commenting,
         draft,
+        draft_spans,
+        formats: draft::entries(catalog),
         loading_more,
         refreshing,
         dialog: dialog.map(|dialog| match dialog {
@@ -263,9 +267,32 @@ impl CommentsScreen {
             .and_then(|index| u32::try_from(index).ok())
     }
 
-    /// The draft's `BBCode` text changed.
-    pub fn set_draft(&self, text: &str) {
-        self.write(|model| model.set_draft(text));
+    /// The renderer's draft text is now `text`; answers the draft's styles.
+    #[must_use]
+    pub fn set_draft(&self, text: &str) -> Vec<DraftSpan> {
+        self.write(|model| {
+            model.set_draft(text);
+            draft::styles(model.draft())
+        })
+        .unwrap_or_default()
+    }
+
+    /// The text menu's `format` was picked for the draft's UTF-16 units
+    /// `start..end`; answers the draft's styles.
+    #[must_use]
+    pub fn format_draft(&self, start: u32, end: u32, format: DraftFormat) -> Vec<DraftSpan> {
+        self.write(|model| {
+            let (start, end) = {
+                let text = model.draft().text();
+                (
+                    draft::byte_offset(text, start),
+                    draft::byte_offset(text, end),
+                )
+            };
+            model.format_draft(start, end, draft::format(format));
+            draft::styles(model.draft())
+        })
+        .unwrap_or_default()
     }
 
     /// The reply button.

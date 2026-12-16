@@ -330,7 +330,12 @@ level, window and density:
 
 The comment composer springs open from the bottom of the screen and shrinks back
 into it with rounded corners, following a back gesture in progress as the
-original's does; Back closes it and stays on the comments.
+original's does; Back closes it and stays on the comments. Its draft shows bold,
+italic, underlined and struck-through text, and the text menu of a selection
+offers those formats and plain text next to cut, copy, paste and select all, as
+the original's `addBBCodeTextContextMenuItems` did; the original's link entry
+changed nothing and is left out. An edited comment loads with its styles
+(`compact_editing` shows its underline).
 
 The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
 `GalleryDetailDialogsTest` and `GalleryCommentsScreenTest`.

@@ -137,8 +137,12 @@ pub struct CommentsSnapshot {
     pub padding: CommentsPadding,
     /// Whether the composer is open.
     pub commenting: bool,
-    /// The draft, as `BBCode`.
+    /// The draft's text.
     pub draft: String,
+    /// The draft's styles.
+    pub draft_spans: Vec<DraftSpan>,
+    /// The entries the composer's text menu adds for a selection.
+    pub formats: Vec<FormatEntry>,
     /// Whether the more button's progress indicator shows.
     pub loading_more: bool,
     /// Whether the pull's refresh indicator shows.
@@ -147,4 +151,52 @@ pub struct CommentsSnapshot {
     pub dialog: Option<CommentsDialog>,
     /// The message being shown.
     pub notice: Option<String>,
+}
+
+/// A style of the draft.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
+pub enum DraftStyle {
+    /// Bold.
+    Bold,
+    /// Italic.
+    Italic,
+    /// Underlined.
+    Underline,
+    /// Struck through.
+    Strikethrough,
+}
+
+/// A styled range of the draft, in UTF-16 units.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct DraftSpan {
+    /// The style.
+    pub style: DraftStyle,
+    /// The first unit.
+    pub start: u32,
+    /// The unit after the last.
+    pub end: u32,
+}
+
+/// A format the composer's text menu applies to the selection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
+pub enum DraftFormat {
+    /// Bold.
+    Bold,
+    /// Italic.
+    Italic,
+    /// Underlined, in place of a strikethrough.
+    Underline,
+    /// Struck through, in place of an underline.
+    Strikethrough,
+    /// No style.
+    Plain,
+}
+
+/// An entry of the composer's text menu.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct FormatEntry {
+    /// The format it applies.
+    pub format: DraftFormat,
+    /// Its text.
+    pub label: String,
 }

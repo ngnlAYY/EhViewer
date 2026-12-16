@@ -2,6 +2,7 @@
 
 use ehviewer_domain::contracts::GalleryComment;
 use ehviewer_domain::gallery_actions::{CommentAction, VoteFeedback};
+use ehviewer_domain::text_spans::TextSpan;
 
 use crate::env::Failure;
 
@@ -75,8 +76,10 @@ pub struct View {
     pub padding: Padding,
     /// Whether the composer is open.
     pub commenting: bool,
-    /// The draft, as `BBCode`.
+    /// The draft's text.
     pub draft: String,
+    /// The draft's styles, one style per span, in byte offsets.
+    pub draft_spans: Vec<TextSpan>,
     /// Whether the draft edits a comment.
     pub editing: bool,
     /// Whether the more button's progress indicator shows.

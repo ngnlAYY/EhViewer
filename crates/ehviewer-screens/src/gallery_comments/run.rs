@@ -1,5 +1,6 @@
 //! The effects the domain decides for the comments screen.
 
+use ehviewer_domain::bbcode::StyledText;
 use ehviewer_domain::gallery_actions::{vote_feedback, vote_status};
 use ehviewer_domain::screen::gallery_comments::{Action, Effect, update};
 use ehviewer_domain::screen::shell::destination::{Links as _, url_destination};
@@ -69,7 +70,7 @@ impl GalleryCommentsModel {
     fn local(&mut self, effect: Effect) {
         match effect {
             Effect::ClearDraft => {
-                self.draft.text.clear();
+                self.draft.text = StyledText::default();
                 self.draft.editing = None;
             }
             Effect::OpenComposer => self.commenting = true,
@@ -108,7 +109,7 @@ impl GalleryCommentsModel {
             }
             Effect::LoadDraft => {
                 if let Some(comment) = &self.flow.comment {
-                    self.draft.text = text::tagged(&comment.body_html);
+                    self.draft.text = text::styled(&comment.body_html);
                     self.draft.editing = Some(comment.id);
                 }
             }
@@ -204,7 +205,7 @@ impl GalleryCommentsModel {
         };
         let work = self
             .comments
-            .post(self.gallery_id, token, self.draft.text.clone(), editing);
+            .post(self.gallery_id, token, self.draft.text.to_bbcode(), editing);
         self.scope.spawn(
             &self.slots.posts,
             async move { Message::Posted(work.await) },

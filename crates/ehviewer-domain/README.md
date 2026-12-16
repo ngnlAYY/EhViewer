@@ -34,7 +34,8 @@ other crates depend on this one, never the reverse.
   comment anchors), `comment_display` (comment links, image sizes),
   `display_rules` (rating buckets, archive labels, download sort flags),
   `preview_paging` (detail preview windows).
-- Text and files: `bbcode`, `text_spans`, `file_rules` (file names, the
+- Text and files: `bbcode` (the export, the edit plan and the styled text of
+  a draft), `text_spans`, `file_rules` (file names, the
   archive download name and path), `readable_time` (time ago, spans, dates).
 
 Rule violations in the input are reported as `InvalidInput` or a

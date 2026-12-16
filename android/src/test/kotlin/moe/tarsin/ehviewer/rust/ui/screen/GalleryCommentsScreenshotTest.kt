@@ -21,6 +21,8 @@ import uniffi.ehviewer.CommentActionRow
 import uniffi.ehviewer.CommentsDialog
 import uniffi.ehviewer.CommentsPadding
 import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DraftSpan
+import uniffi.ehviewer.DraftStyle
 import uniffi.ehviewer.VoterRow
 
 /**
@@ -108,6 +110,7 @@ class GalleryCommentsScreenshotTest {
   private fun render(
     commenting: Boolean = false,
     draft: String = "",
+    draftSpans: List<DraftSpan> = emptyList(),
     dialog: CommentsDialog? = null,
     reply: Boolean = !commenting,
   ) {
@@ -120,6 +123,8 @@ class GalleryCommentsScreenshotTest {
         if (commenting) CommentsPadding.COMPOSER else CommentsPadding.MINIMUM,
         commenting,
         draft,
+        draftSpans,
+        emptyList(),
         false,
         false,
         dialog,
@@ -163,7 +168,8 @@ class GalleryCommentsScreenshotTest {
   fun compactEditing() {
     render(
       commenting = true,
-      draft = "My own comment, [u]edited[/u] once to fix a typo in the second sentence.",
+      draft = "My own comment, edited once to fix a typo in the second sentence.",
+      draftSpans = listOf(DraftSpan(DraftStyle.UNDERLINE, 16u, 22u)),
     )
     shot("compact_editing")
   }

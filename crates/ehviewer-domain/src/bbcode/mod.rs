@@ -1,4 +1,4 @@
-//! `BBCode` export and text-edit classification.
+//! `BBCode` export, text-edit classification and the styled text of a draft.
 //!
 //! Text offsets are byte offsets on character boundaries. Text lives only for
 //! one operation; nothing is logged or stored.
@@ -8,8 +8,10 @@ use crate::text_spans::{TextSpan, validate};
 use std::cmp::Reverse;
 
 mod diff;
+mod styled;
 
 pub use diff::EditPlan;
+pub use styled::{Format, StyledText};
 
 /// Half-open byte-range plan. Insertions have equal source bounds; deletions
 /// have equal target bounds.

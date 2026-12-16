@@ -2328,3 +2328,26 @@ One entry per commit, newest last.
   and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
   (deferred until the rewrite is complete), a device (the gesture on the
   phone).
+- Composer formats: the comment draft is rich text again, as in the original.
+  `ehviewer_domain::bbcode::StyledText` keeps the styles on their characters
+  through one insertion or deletion (the inserted text plain, any other change
+  dropping them, as the original's `updateSpan`), applies the text menu's bold,
+  italic, underline, strikethrough and plain to a selection (an underline
+  replacing a strikethrough and the other way around) and gives the `BBCode`
+  the post sends. An edited comment's HTML loads as styles. The composer draws
+  the styles and adds the formats to the platform's text menu for a selection,
+  keeping cut, copy, paste and select all; `set_draft` and `format_draft`
+  answer the styles in UTF-16 units at once, so the field never shows a frame
+  without them. `textMenuItem` is the platform's menu entry (Android and iOS
+  each have their own `item`). Tests: the domain's `styled` tests,
+  `a_format_styles_the_selection_and_the_draft_posts_as_bbcode`,
+  `the_style_tags_become_the_styles_of_a_draft`,
+  `the_formats_style_the_draft_in_utf16_units`, and the edit test, which now
+  checks the loaded style and the `BBCode` it posts. `compact_editing` was
+  re-recorded and looked at (the underline in place of the tags). The iOS
+  actual was not compiled (Apple targets need macOS). Run twice in the main
+  tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3136 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the text menu on the phone), the iOS build.

@@ -315,9 +315,13 @@ link, a keyword search and a saved list all name a list the same way.
 - `gallery_comments`: `GalleryCommentsModel` serves the comments destination
   of a gallery whose page the cache holds. It follows
   `ehviewer_domain::screen::gallery_comments`: the reply button and the room
-  below the list come from the account and the composer, the draft is `BBCode`
-  text the renderer sets, and sending posts it (as an edit when a comment was
-  loaded into it) and shows the comments the site answers with. A tapped
+  below the list come from the account and the composer. The draft is text
+  with styles (`ehviewer_domain::bbcode::StyledText`): the renderer's edits
+  keep the styles on their characters, `format_draft` styles a selection
+  bold, italic, underlined or struck through or makes it plain, and an edited
+  comment loads with its styles. Sending posts the draft as `BBCode` (as an
+  edit when a comment was loaded into it) and shows the comments the site
+  answers with. A tapped
   comment offers copy, block (confirmed first), edit, the votes and the vote
   details (`ehviewer_domain::gallery_actions`); a vote reloads every comment and
   says what it did. The more button and a pull load every comment. An author

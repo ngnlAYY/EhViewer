@@ -184,6 +184,8 @@ internal fun commentsSnapshot(
     uniffi.ehviewer.CommentsPadding.MINIMUM,
     false,
     "",
+    emptyList(),
+    emptyList(),
     false,
     false,
     null,
