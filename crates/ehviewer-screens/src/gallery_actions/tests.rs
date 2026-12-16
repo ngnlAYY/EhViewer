@@ -3,7 +3,7 @@ use std::sync::Arc;
 use ehviewer_domain::download::DownloadState;
 
 use super::{Choice, GalleryActions, Notice, Sheet};
-use crate::env::{Details as _, Download, Failure, Fetched};
+use crate::env::{Details as _, Download, Failure};
 use crate::gallery_detail::open_reader;
 use crate::navigator::{Command, Context, EntryId};
 use crate::testing::{DownloadCall as Call, Host, detail_page, gallery, settle};
@@ -128,30 +128,25 @@ async fn reading_records_the_visit_and_opens_the_reader() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn reading_a_gallery_that_is_not_cached_reads_its_page_first() {
+async fn reading_a_gallery_that_is_not_cached_opens_the_reader_at_once() {
     let host = Host::new();
-    let page = host.details.fetches.expect();
     let mut actions = actions(&host);
     actions.open(gallery(1));
     actions.pick(Choice::Read);
-    assert!(actions.pump().is_empty());
-    page.send(Ok(Fetched {
-        page: detail_page(1, Vec::new(), 0),
-        notice: None,
-    }))
-    .unwrap();
-    assert_eq!(pumped(&mut actions).await, [open_reader(&gallery(1), -1)]);
-    assert!(host.details.cached(1).is_some());
+    assert_eq!(actions.pump(), [open_reader(&gallery(1), -1)]);
+    assert!(host.details.cached(1).is_none());
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_page_that_cannot_be_read_says_so_and_a_notice_is_forgotten() {
+async fn a_removal_that_fails_says_so_and_a_notice_is_forgotten() {
     let host = Host::new();
-    let page = host.details.fetches.expect();
+    downloaded(&host, DownloadState::Finished);
+    let removed = host.details.removes.expect();
     let mut actions = actions(&host);
     actions.open(gallery(1));
-    actions.pick(Choice::Read);
-    page.send(Err(Failure::new("offline"))).unwrap();
+    actions.pick(Choice::DeleteDownload);
+    actions.confirm_remove(false);
+    removed.send(Err(Failure::new("offline"))).unwrap();
     assert!(pumped(&mut actions).await.is_empty());
     assert_eq!(
         actions.view().notice,
@@ -262,7 +257,6 @@ async fn nothing_happens_for_a_gallery_that_was_never_opened() {
     let host = Host::new();
     let mut actions = actions(&host);
     actions.open_reader();
-    actions.push_reader();
     actions.sort_entries();
     actions.start(None);
     actions.add_favorite();

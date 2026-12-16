@@ -95,6 +95,10 @@ pub trait Effects: Send + Sync {
     /// Whether `permission` is granted.
     fn permission_granted(&self, permission: Permission) -> bool;
 
+    /// Whether the application may hand a package to the system installer,
+    /// which the user allows on a settings screen of their own.
+    fn may_install_packages(&self) -> bool;
+
     /// The shared pictures directory, when the storage is available.
     fn pictures_directory(&self) -> Option<PathBuf>;
 
@@ -172,6 +176,10 @@ impl Effects for Unsupported {
     }
 
     fn permission_granted(&self, _permission: Permission) -> bool {
+        false
+    }
+
+    fn may_install_packages(&self) -> bool {
         false
     }
 

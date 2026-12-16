@@ -204,8 +204,8 @@ link, a keyword search and a saved list all name a list the same way.
     else download; remove from the favorites when it is a favorite, else add;
     and move the download when it is downloaded. Its title is the gallery's
     title the Japanese-title setting selects.
-  - Read records the visit and opens the reader at the stored page; a gallery
-    whose detail page is not cached is read from the site first.
+  - Read records the visit and opens the reader at the stored page at once,
+    on the gallery the row holds.
   - Download asks the platform for the notification permission first where
     `Downloads::asks_notifications` says it asks (the answer comes back through
     `GalleryActions::answered` under `PERMISSION_TAG` and the download goes on

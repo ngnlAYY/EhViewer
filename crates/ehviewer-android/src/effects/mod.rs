@@ -244,6 +244,10 @@ impl Effects for Android {
         pickers::granted(self, permission)
     }
 
+    fn may_install_packages(&self) -> bool {
+        install::allowed(self)
+    }
+
     fn pictures_directory(&self) -> Option<PathBuf> {
         gallery::pictures_directory(self)
     }

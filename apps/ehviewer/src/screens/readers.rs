@@ -105,7 +105,14 @@ impl Readers for Viewers {
             let gallery = data
                 .cached_detail(gallery_id)
                 .map(|page| page.detail.gallery_info)
-                .ok_or_else(|| failure("the gallery's page is not loaded"))?;
+                .or_else(|| data.listed(gallery_id))
+                .or_else(|| {
+                    downloads
+                        .library()
+                        .item(gallery_id)
+                        .map(|item| item.summary())
+                })
+                .ok_or_else(|| failure("the gallery is not known"))?;
             let entry = gallery_entry(page, false);
             let start = if entry.reads_progress {
                 data.read_page(gallery_id).unwrap_or_else(|error| {

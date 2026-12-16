@@ -552,7 +552,10 @@ or business rule lives here.
   install checks the downloaded file's package (`Updater::install`) and
   performs `Request::InstallPackage`; the desktop answers that it is
   unsupported and an Android that may not install packages yet opens the
-  settings screen that allows it. `start_navigator` takes the platform's events (once per process) and
+  settings screen that allows it; the install then waits for the next
+  `resumed` of the navigator (`Configuration::resumed`) and, with
+  `Effects::may_install_packages` true, performs the request again, else fails
+  as not allowed. `start_navigator` takes the platform's events (once per process) and
   starts the `Navigator` over the services with the `Screens` factory.
 
 This is the only package that depends on `uniffi` and `android_logger`.

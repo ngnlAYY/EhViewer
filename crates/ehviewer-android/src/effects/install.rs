@@ -9,6 +9,18 @@ use ehviewer_updater::install::{FIRST_API_WITH_PERMISSION, UnknownSources, View}
 use super::{Android, failure};
 use crate::install::Installer;
 
+/// Whether the application may install packages: always before the API level
+/// that asks for it, else as the package manager says.
+pub(super) fn allowed(android: &Android) -> bool {
+    android.sdk.level() < FIRST_API_WITH_PERMISSION
+        || Installer::new(android.runtime)
+            .can_request_package_installs()
+            .unwrap_or_else(|error| {
+                log::warn!("can install packages: {error}");
+                false
+            })
+}
+
 /// Starts the installer on `file`. Where the application may not install
 /// packages yet, the settings screen that allows it opens and the answer is
 /// [`EffectError::Denied`].

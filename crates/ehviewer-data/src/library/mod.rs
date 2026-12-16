@@ -5,6 +5,8 @@
 
 mod history;
 
+use std::sync::PoisonError;
+
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_storage::library::{self, Gallery, Progress};
 
@@ -42,7 +44,8 @@ pub(crate) fn stored(gallery: &GalleryItemSummary) -> Gallery {
 
 impl Data {
     /// Records a visit to `gallery` in the history at the current time: the
-    /// gallery row is stored or updated, then its history row.
+    /// gallery row is stored or updated, then its history row. The summary
+    /// stays available through [`listed`](Self::listed) for the reader.
     ///
     /// # Errors
     /// The error of the database write.
@@ -52,7 +55,22 @@ impl Data {
             &stored(gallery),
             self.clock.now_millis(),
         )?;
+        self.listed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .put(gallery.gallery_id, gallery.clone());
         Ok(())
+    }
+
+    /// The summary of the gallery as it was last recorded in the history, for
+    /// a gallery visited since the application started.
+    #[must_use]
+    pub fn listed(&self, gallery_id: i64) -> Option<GalleryItemSummary> {
+        self.listed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&gallery_id)
+            .cloned()
     }
 
     /// The page the reader stopped at in the gallery; `0` when it was not

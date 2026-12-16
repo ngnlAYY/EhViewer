@@ -332,6 +332,8 @@ impl Configuration for ScriptedConfiguration {
         self.work(Call::Install, "install")
     }
 
+    fn resumed(&self) {}
+
     fn download_location_valid(&self) -> Work<bool> {
         Box::pin(async { true })
     }

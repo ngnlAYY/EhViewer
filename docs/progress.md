@@ -1893,3 +1893,38 @@ One entry per commit, newest last.
   3110 tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
   armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
   until the rewrite is complete), a device (an image shared from another app).
+- Roadmap open items of the action sheet, the settings and the screen wiring:
+  the action sheet's Read opens the reader at once on the gallery the row
+  holds, as the original's `navToReader(info)` does, without reading the detail
+  page first (`GalleryActions` fetches nothing; `Data::record_history` keeps
+  the recorded summary for `Data::listed`, which `Viewers::open_gallery` reads
+  after the cached detail page and the download's summary, so the reader's mode
+  follows the row's tags). The package install continues on its own:
+  `Configuration::install_update` waits for the next `resumed` of the navigator
+  (`Configuration::resumed`, counted in `Services`) after the platform opened
+  the screen that allows installs, asks the new `Effects::may_install_packages`
+  and performs the request again, else fails as not allowed, so the screen is
+  not opened twice as the original's `requestInstallPermission` does not. Audit
+  of the queued entries against the original's `MainActivity`,
+  `ShortcutsActivity` and `DownloadService`: the view intents (archive by file
+  or content, site links to the list, the detail with its page, the progress
+  screen and the reader link, an unknown link in the URL prompt), the text send
+  (link or keyword list), the download notification (the downloads, with the
+  service cleared by the finished and failed notification; the gallery extra is
+  ignored as the original ignores it), the daily check's link (a view intent)
+  and the shortcuts each reach their screen or command, and every destination
+  has its Compose screen. One gap: a shortcut that started the process waited
+  for a download service that did not exist yet and nothing applied it later;
+  `launch::receive` now applies the waiting shortcuts once the navigator runs.
+  `Inner::act` enters the services' runtime, so a model that starts work while
+  an input pumps the navigator on the caller's thread (a reader whose pages
+  open) does not panic outside a runtime. Roadmap: the C3.. step is complete
+  and leaves the table, "Screen wiring" and the two status rows are Done. The
+  assistant's page and the failure texts in the shell's locale stay with their
+  rows. Run twice in the main tree: every gate and lane of the README "Checks"
+  with the aarch64-linux-android target except the coverage scripts, 3110
+  tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
+  armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
+  until the rewrite is complete), a device (the install returning from the
+  settings screen, a shortcut that starts the process, the download
+  notification from a killed process).

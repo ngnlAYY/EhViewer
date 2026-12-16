@@ -25,6 +25,7 @@ use ehviewer_screens::env::{
     Backup, Build, Cleared, Configuration, Failure, FavoritesPage, Offer, Work,
 };
 use ehviewer_updater::{Release, Updater};
+use tokio::sync::watch;
 use url::Url;
 
 use crate::services::changes::Changes;
@@ -63,6 +64,8 @@ pub(super) struct Configured {
     pub system_log: Option<Arc<dyn SystemLog>>,
     pub info: Info,
     pub database_platform: Platform,
+    /// Counts the times the activity resumed.
+    pub resumes: watch::Sender<u64>,
 }
 
 fn failure(error: impl std::fmt::Display) -> Failure {
@@ -349,19 +352,32 @@ impl Configuration for Configured {
     }
 
     fn install_update(&self) -> Work<Result<(), Failure>> {
-        let package = &self.layout.update_package;
-        let started = self
-            .updater
-            .install(package, self.sdk)
-            .map_err(failure)
-            .and_then(|_| match self.effects.perform(Request::InstallPackage(package.clone())) {
-                Ok(_) => Ok(()),
-                Err(EffectError::Denied) => Err(failure(
-                    "installing packages is not allowed yet; allow it in the settings that opened and install again",
-                )),
-                Err(error) => Err(failure(error)),
-            });
-        Box::pin(async move { started })
+        let package = self.layout.update_package.clone();
+        let mut resumes = self.resumes.subscribe();
+        let effects = Arc::clone(&self.effects);
+        let checked = self.updater.install(&package, self.sdk).map_err(failure);
+        Box::pin(async move {
+            checked?;
+            match effects.perform(Request::InstallPackage(package.clone())) {
+                Ok(_) => return Ok(()),
+                Err(EffectError::Denied) => {}
+                Err(error) => return Err(failure(error)),
+            }
+            // The settings screen that allows installs opened: the install
+            // goes on when the user comes back having allowed it.
+            resumes.changed().await.map_err(failure)?;
+            if !effects.may_install_packages() {
+                return Err(failure("installing packages is not allowed"));
+            }
+            effects
+                .perform(Request::InstallPackage(package))
+                .map(|_| ())
+                .map_err(failure)
+        })
+    }
+
+    fn resumed(&self) {
+        self.resumes.send_modify(|count| *count += 1);
     }
 
     fn download_location_valid(&self) -> Work<bool> {

@@ -130,7 +130,8 @@ pub enum Request {
     /// user to allow installing packages first when it must: it opens the
     /// screen where the user allows it and answers
     /// [`Error::Denied`](crate::port::Error::Denied), and the request is made
-    /// again once it is allowed.
+    /// again once [`may_install_packages`](crate::port::Effects::may_install_packages)
+    /// says it is allowed.
     InstallPackage(PathBuf),
     /// Keep the screen on, or let it sleep.
     KeepScreenOn(bool),

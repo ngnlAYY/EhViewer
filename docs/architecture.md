@@ -219,8 +219,8 @@ image is read through `Effects::open_for_read`.
 The reader screen reaches the page loaders, the stored reader settings, the
 copy of a page for a share and the reading progress through the `Readers` port
 of `ehviewer-screens`, which `Services` implements over `Data`, `Loaders`, the
-settings file and the effects. A gallery opens from its cached detail page at
-the stored page: through the archive its download directory holds when there
+settings file and the effects. A gallery opens from its cached detail page, else from
+the summary of its latest visit or of its download, at the stored page: through the archive its download directory holds when there
 is one, else through the spider; an archive opens from a path or a content
 address, with the passwords saved under `archive_passwds` tried first, and a
 password the archive accepts is saved there. The border-cropping switch

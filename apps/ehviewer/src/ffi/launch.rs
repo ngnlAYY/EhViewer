@@ -63,7 +63,9 @@ pub(super) fn begin(
     })
 }
 
-/// Hands the intents the activities delivered to the navigator.
+/// Hands the intents the activities delivered to the navigator, and the
+/// shortcuts that waited for the download service to the service: the
+/// services are up when the navigator exists.
 #[cfg(target_os = "android")]
 pub(super) fn receive(navigator: &mut Navigator) {
     if let Some(entries) = ehviewer_android::entry::entries() {
@@ -71,6 +73,7 @@ pub(super) fn receive(navigator: &mut Navigator) {
             navigator.deliver(intent);
         }
     }
+    ehviewer_android::entry::apply_shortcuts();
 }
 
 /// A host without activities receives no intents.

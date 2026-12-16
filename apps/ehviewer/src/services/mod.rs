@@ -171,6 +171,8 @@ pub struct Services {
     /// The advanced options' search-in flags, which live as long as the
     /// process.
     pub(crate) search_flags: Arc<std::sync::Mutex<i32>>,
+    /// Counts the times the activity resumed.
+    pub(crate) resumes: tokio::sync::watch::Sender<u64>,
     /// The recorded searches; none when the database cannot be opened.
     pub(crate) search_history: Option<Arc<SearchHistory>>,
     events: std::sync::Mutex<Option<Events>>,
@@ -379,6 +381,7 @@ impl Services {
             database_platform: environment.database.clone(),
             remembered,
             search_flags: Arc::default(),
+            resumes: tokio::sync::watch::channel(0).0,
             search_history,
             events: std::sync::Mutex::new(Some(events)),
             scheduler,

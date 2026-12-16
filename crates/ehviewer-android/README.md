@@ -149,7 +149,8 @@ Android platform adapters. The modules that call the platform are
   the steps of the install; `Request::InstallPackage` of the `effects` runs
   the part that needs no activity result: the installer when the application
   may install packages, otherwise the settings screen and the answer
-  `Denied`.
+  `Denied`; `Effects::may_install_packages` asks the package manager again
+  once the user came back.
 - `effects`: the platform effects of `ehviewer-effects` over JNI, Android
   only. `install(runtime, sink)` registers the native methods of the Java
   classes `EffectResult` and `AuthenticationResult` and returns `Android`, the

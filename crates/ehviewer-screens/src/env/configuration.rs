@@ -144,8 +144,13 @@ pub trait Configuration: Send + Sync {
     /// Downloads the package of `offer`.
     fn download_update(&self, offer: Offer) -> Work<Result<(), Failure>>;
 
-    /// Installs the downloaded package.
+    /// Installs the downloaded package. Where the application may not install
+    /// packages yet, the platform opens the screen that allows it and the
+    /// install goes on when the activity resumes with the permission given.
     fn install_update(&self) -> Work<Result<(), Failure>>;
+
+    /// The activity resumed.
+    fn resumed(&self);
 
     /// The download location as the screen shows it.
     fn shown_location(&self) -> String;

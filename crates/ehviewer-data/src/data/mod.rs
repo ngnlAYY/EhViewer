@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ehviewer_domain::contracts::GalleryDetailPage;
+use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary};
 use ehviewer_engine::Engine;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -17,6 +17,8 @@ use crate::settings::Settings;
 
 /// How many loaded gallery detail pages stay cached.
 const DETAIL_CACHE_SIZE: usize = 25;
+/// How many visited galleries keep their listed summary.
+const LISTED_CACHE_SIZE: usize = 25;
 /// How many favorite status changes wait for a slow subscriber.
 const STATUS_BACKLOG: usize = 64;
 
@@ -31,6 +33,7 @@ pub struct Data {
     settings: Settings,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) details: Mutex<SieveCache<i64, GalleryDetailPage>>,
+    pub(crate) listed: Mutex<SieveCache<i64, GalleryItemSummary>>,
     pub(crate) statuses: broadcast::Sender<FavoriteStatus>,
 }
 
@@ -51,6 +54,7 @@ impl Data {
             settings: Settings::new(preferences),
             clock,
             details: Mutex::new(SieveCache::new(DETAIL_CACHE_SIZE)),
+            listed: Mutex::new(SieveCache::new(LISTED_CACHE_SIZE)),
             statuses: broadcast::channel(STATUS_BACKLOG).0,
         }
     }

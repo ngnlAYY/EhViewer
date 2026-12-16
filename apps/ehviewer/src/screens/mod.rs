@@ -149,6 +149,7 @@ impl Env for Services {
             system_log: self.system_log.clone(),
             info: self.info.clone(),
             database_platform: self.database_platform.clone(),
+            resumes: self.resumes.clone(),
         })
     }
 

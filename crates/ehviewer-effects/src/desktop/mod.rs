@@ -92,6 +92,10 @@ impl<R: Runner> Effects for Desktop<R> {
         Unsupported.permission_granted(permission)
     }
 
+    fn may_install_packages(&self) -> bool {
+        Unsupported.may_install_packages()
+    }
+
     fn pictures_directory(&self) -> Option<PathBuf> {
         Unsupported.pictures_directory()
     }

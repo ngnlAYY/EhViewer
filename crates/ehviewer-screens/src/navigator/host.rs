@@ -355,6 +355,7 @@ impl Navigator {
 
     /// The activity resumed.
     pub fn resumed(&mut self) {
+        self.env.configuration().resumed();
         self.act(Action::Resumed);
     }
 

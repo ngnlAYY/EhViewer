@@ -23,6 +23,7 @@ struct State {
     language: Option<AppLanguage>,
     visible: Option<Visible>,
     granted: Vec<Permission>,
+    installable: bool,
     pictures: Option<PathBuf>,
     document: Option<PathBuf>,
     inserted: Vec<NewImage>,
@@ -72,6 +73,11 @@ impl Recorder {
     /// Sets the clipboard's link text.
     pub fn set_clipboard_url(&self, text: Option<&str>) {
         self.state().clipboard_url = text.map(str::to_owned);
+    }
+
+    /// Sets whether the application may install packages.
+    pub fn set_installable(&self, installable: bool) {
+        self.state().installable = installable;
     }
 
     /// Sets whether the network is metered.
@@ -195,6 +201,10 @@ impl Effects for Recorder {
 
     fn permission_granted(&self, permission: Permission) -> bool {
         self.state().granted.contains(&permission)
+    }
+
+    fn may_install_packages(&self) -> bool {
+        self.state().installable
     }
 
     fn pictures_directory(&self) -> Option<PathBuf> {

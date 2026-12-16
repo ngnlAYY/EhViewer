@@ -181,11 +181,12 @@ fn a_downloaded_update_is_installed_through_the_platform() {
     );
 
     fixture.recorder.fail_with(Some(EffectError::Denied));
-    let denied = fixture
-        .runtime
-        .block_on(config.install_update())
-        .unwrap_err();
-    assert!(denied.message().contains("not allowed"));
+    let denied = fixture.runtime.block_on(async {
+        let work = config.install_update();
+        config.resumed();
+        work.await
+    });
+    assert!(denied.unwrap_err().message().contains("not allowed"));
     fixture.recorder.fail_with(Some(EffectError::Unsupported));
     assert!(fixture.runtime.block_on(config.install_update()).is_err());
 }

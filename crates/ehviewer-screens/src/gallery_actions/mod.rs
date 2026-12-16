@@ -7,8 +7,9 @@
 //! decided by `ehviewer_domain::screen::common_operations`; the label of a
 //! new download and the favorite slot by `ehviewer_domain::entry_actions`.
 //!
-//! - **Read.** The visit is recorded, then the reader opens. A gallery whose
-//!   detail page is not cached is read from the site first.
+//! - **Read.** The visit is recorded, then the reader opens at once on the
+//!   gallery the row holds (the reader finds its page through the history's
+//!   record of the visit).
 //! - **Download.** Where the platform asks for the notification permission,
 //!   the sheet asks the platform first and goes on whatever the answer. A
 //!   listed download resumes; a new one starts in the default label, in the
@@ -40,7 +41,7 @@ use ehviewer_domain::screen::gallery_transfers::suitable_title;
 
 pub use view::{Choice, NOTE_LIMIT, Notice, Sheet, View};
 
-use crate::env::{Details, Downloads, Failure, Fetched};
+use crate::env::{Details, Downloads, Failure};
 use crate::gallery_detail::open_reader;
 use crate::navigator::{Answer, Command, Context, Tag};
 use crate::scope::{Scope, Slot};
@@ -56,7 +57,6 @@ const NOT_FAVORITED: i32 = -2;
 const CONTINUE: i32 = -1;
 
 enum Message {
-    Fetched(Result<Box<Fetched>, Failure>),
     Started(Result<(), Failure>),
     Note(Result<String, Failure>),
     Favorite {
@@ -271,36 +271,17 @@ impl GalleryActions {
 
     fn deliver(&mut self, message: Message) {
         match message {
-            Message::Fetched(Ok(fetched)) => {
-                self.details.cache(fetched.page);
-                self.push_reader();
+            Message::Started(Err(failure)) | Message::Removed(Err(failure)) => {
+                self.notice = Some(Notice::Failed(failure));
             }
-            Message::Started(Err(failure))
-            | Message::Removed(Err(failure))
-            | Message::Fetched(Err(failure)) => self.notice = Some(Notice::Failed(failure)),
             Message::Started(Ok(())) | Message::Removed(Ok(())) => {}
             Message::Note(result) => self.note_fetched(result),
             Message::Favorite { adding, result } => self.favorite_ended(adding, result.is_err()),
         }
     }
 
-    /// The reader opens on the gallery; its detail page is read first when
-    /// it is not cached.
+    /// The reader opens on the gallery the row holds, at the stored page.
     fn open_reader(&mut self) {
-        let Some(gallery) = &self.gallery else { return };
-        if self.details.cached(gallery.gallery_id).is_some() {
-            self.push_reader();
-        } else {
-            let work = self
-                .details
-                .fetch(gallery.gallery_id, gallery.token.clone());
-            self.scope.spawn(&Slot::default(), async move {
-                Message::Fetched(work.await.map(Box::new))
-            });
-        }
-    }
-
-    fn push_reader(&mut self) {
         if let Some(gallery) = &self.gallery {
             self.commands.push(open_reader(gallery, CONTINUE));
         }

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use ehviewer_screens::navigator::Navigator;
 use ehviewer_screens::scope;
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use super::types::{Phase, ShellListener};
@@ -118,6 +119,9 @@ impl Inner {
     pub(super) fn act<R>(&self, input: impl FnOnce(&mut Navigator) -> R) -> Option<R> {
         let (result, notices) = {
             let mut state = self.state();
+            // The models start their work wherever the input arrives from.
+            let handle = state.services.as_ref().map(|services| services.handle());
+            let _runtime = handle.as_ref().map(Handle::enter);
             let navigator = state.navigator.as_mut()?;
             let result = input(navigator);
             navigator.pump();
