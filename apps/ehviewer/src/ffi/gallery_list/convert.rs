@@ -105,6 +105,7 @@ pub(super) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
             ActionSheet::FavoriteSlot {
                 title: text(catalog, Str::AddFavoritesDialogTitle),
                 rows,
+                removal: *remove_row,
                 note_hint: text(catalog, Str::FavoriteNote),
                 note: note.clone(),
                 note_limit: u32::try_from(NOTE_LIMIT).unwrap_or(u32::MAX),
@@ -114,6 +115,7 @@ pub(super) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
             title,
             remove_files,
         } => ActionSheet::ConfirmRemove {
+            title: text(catalog, Str::DownloadRemoveDialogTitle),
             message: match catalog.format(Str::DownloadRemoveDialogMessage, &[Arg::Text(title)]) {
                 Ok(message) => message,
                 Err(_) => title.clone(),

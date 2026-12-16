@@ -33,6 +33,7 @@
 
 mod bar;
 mod display;
+mod fab;
 mod favorites;
 mod filter;
 mod load;
@@ -364,20 +365,6 @@ impl GalleryListModel {
         self.changes.bump();
     }
 
-    /// An action button was tapped.
-    pub fn fab_tapped(&mut self, fab: Fab) {
-        let mode = self.mode();
-        self.fab_expanded = false;
-        let action = match fab {
-            Fab::Shuffle => steps::Action::ShuffleTapped,
-            Fab::Refresh => steps::Action::RefreshTapped,
-            Fab::GoTo => steps::Action::GoToTapped { mode },
-            Fab::LastPage => steps::Action::LastPageTapped { mode },
-        };
-        self.act(&action, &mut Facts::default());
-        self.changes.bump();
-    }
-
     /// The page dialog's input was confirmed. An input that is not a page of
     /// the toplist keeps the dialog open with the reason; any other closes it
     /// and loads the page.
@@ -418,18 +405,6 @@ impl GalleryListModel {
     /// The dialog was cancelled.
     pub fn cancel_dialog(&mut self) {
         self.dialog = None;
-        self.changes.bump();
-    }
-
-    /// Hides or shows the action buttons, as the search bar and scrolling do.
-    pub fn set_fab_hidden(&mut self, hidden: bool) {
-        self.fab_hidden = hidden;
-        self.changes.bump();
-    }
-
-    /// Opens or closes the action buttons' menu.
-    pub fn set_fab_expanded(&mut self, expanded: bool) {
-        self.fab_expanded = expanded;
         self.changes.bump();
     }
 
@@ -482,6 +457,18 @@ impl Model for GalleryListModel {
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.actions.answered(tag, &answer);
+    }
+
+    fn handles_back(&self) -> bool {
+        self.fab_expanded
+    }
+
+    fn back(&mut self) -> bool {
+        let expanded = std::mem::take(&mut self.fab_expanded);
+        if expanded {
+            self.changes.bump();
+        }
+        expanded
     }
 }
 

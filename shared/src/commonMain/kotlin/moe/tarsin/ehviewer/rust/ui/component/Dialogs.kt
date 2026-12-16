@@ -60,12 +60,19 @@ fun EhAlertDialog(
   confirmText: String,
   dismissText: String,
   title: String? = null,
+  confirmModifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
   AlertDialog(
     onDismissRequest = onDismissRequest,
     confirmButton = {
-      TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(confirmText) }
+      TextButton(
+        onClick = onConfirm,
+        modifier = confirmModifier,
+        shapes = ButtonDefaults.shapes(),
+      ) {
+        Text(confirmText)
+      }
     },
     dismissButton = {
       TextButton(onClick = onDismissRequest, shapes = ButtonDefaults.shapes()) { Text(dismissText) }

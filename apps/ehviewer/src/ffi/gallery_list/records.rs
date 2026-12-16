@@ -199,6 +199,8 @@ pub enum ActionSheet {
         /// The rows: the removal row when there is one, the local favorites
         /// and the cloud categories.
         rows: Vec<ChoiceRow>,
+        /// Whether the first row is the removal row.
+        removal: bool,
         /// The note field's hint.
         note_hint: String,
         /// The note the field starts with.
@@ -208,6 +210,8 @@ pub enum ActionSheet {
     },
     /// Whether to remove the download, answered with `confirm_remove`.
     ConfirmRemove {
+        /// The dialog's title.
+        title: String,
         /// The question.
         message: String,
         /// The text of the box that deletes the files too.

@@ -135,6 +135,7 @@ fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories(
     let asked = |remove_row, current| {
         let ActionSheet::FavoriteSlot {
             rows,
+            removal,
             note,
             note_limit,
             ..
@@ -151,6 +152,7 @@ fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories(
             panic!("not the favorite question");
         };
         assert_eq!((note.as_str(), note_limit), ("n", 200));
+        assert_eq!(removal, remove_row);
         rows
     };
     assert_eq!(
@@ -176,6 +178,7 @@ fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories(
 #[test]
 fn the_removal_question_names_the_gallery_and_the_files_box() {
     let ActionSheet::ConfirmRemove {
+        title,
         message,
         files_text,
         files,
@@ -189,6 +192,7 @@ fn the_removal_question_names_the_gallery_and_the_files_box() {
     else {
         panic!("not the removal question");
     };
+    assert_eq!(title, "Remove Download Item");
     assert_eq!(message, "Remove Title from download list ?");
     assert!(!files_text.is_empty());
     assert!(files);

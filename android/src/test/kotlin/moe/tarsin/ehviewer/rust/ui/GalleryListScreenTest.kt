@@ -211,6 +211,14 @@ class GalleryListScreenTest {
   }
 
   @Test
+  fun backClosesTheOpenButtons() {
+    val surface = show(fakeList().copy(fabsExpanded = true))
+    Espresso.pressBack()
+    composeRule.waitForIdle()
+    assertEquals("expanded:false", surface.calls.last())
+  }
+
+  @Test
   fun theButtonsOfEveryKindShowTheirIcons() {
     val surface = show(fakeList().copy(fabsExpanded = true, fabs = ListFab.entries))
     composeRule.onNodeWithTag(fabTag(3)).performClick()
@@ -398,6 +406,7 @@ class GalleryListScreenTest {
               )
           )
       )
+    composeRule.capture("gallery_list", "download_label")
     composeRule.onNodeWithTag(choiceTag(1)).performClick()
     assertEquals("download-label:1:false", surface.calls.last())
     composeRule.onNodeWithTag(REMEMBER_TAG).performClick()
@@ -415,6 +424,7 @@ class GalleryListScreenTest {
               ActionsSnapshot(ActionSheet.MoveLabel("Move to", listOf("Default", "Later")), null)
           )
       )
+    composeRule.capture("gallery_list", "move_label")
     composeRule.onNodeWithTag(choiceTag(1)).performClick()
     assertEquals("move:1", surface.calls.last())
   }
@@ -430,6 +440,7 @@ class GalleryListScreenTest {
                 ActionSheet.FavoriteSlot(
                   "Add to favourites",
                   listOf(ChoiceRow("Favorites 0", false), ChoiceRow("Favorites 1", true)),
+                  false,
                   "Note",
                   "old",
                   5u,
@@ -438,9 +449,39 @@ class GalleryListScreenTest {
               )
           )
       )
+    composeRule.capture("gallery_list", "favorite_chooser")
     composeRule.onNodeWithTag(NOTE_FIELD_TAG).performTextInput("-new-long")
     composeRule.onNodeWithTag(choiceTag(1)).performClick()
-    assertEquals("favorite-slot:1:-new-", surface.calls.last())
+    assertEquals("favorite-slot:1:old-new-long", surface.calls.last())
+  }
+
+  @Test
+  fun theFavoriteCircleHoldsTheRemovalRowTheLocalRowAndTheCategories() {
+    val rows =
+      listOf(ChoiceRow("Remove from favourites", false), ChoiceRow("Local Favorites", false)) +
+        (0..9).map { ChoiceRow("Shelf $it", it == 2) }
+    val surface =
+      show(
+        fakeList()
+          .copy(
+            actions =
+              ActionsSnapshot(
+                ActionSheet.FavoriteSlot(
+                  "Add to favorites",
+                  rows,
+                  true,
+                  "Favorite Note",
+                  "Saved note",
+                  200u,
+                ),
+                null,
+              )
+          )
+      )
+    composeRule.onNodeWithText("Saved note").assertIsDisplayed()
+    composeRule.capture("gallery_list", "favorite_circle")
+    composeRule.onNodeWithTag(choiceTag(0)).performClick()
+    assertEquals("favorite-slot:0:Saved note", surface.calls.last())
   }
 
   @Test
@@ -450,10 +491,14 @@ class GalleryListScreenTest {
         fakeList()
           .copy(
             actions =
-              ActionsSnapshot(ActionSheet.ConfirmRemove("Delete it?", "Delete files", false), null)
+              ActionsSnapshot(
+                ActionSheet.ConfirmRemove("Remove", "Delete it?", "Delete files", false),
+                null,
+              )
           )
       )
     composeRule.onNodeWithText("Delete it?").assertIsDisplayed()
+    composeRule.capture("gallery_list", "remove_download")
     composeRule.onNodeWithText("OK").performClick()
     assertEquals("remove:false", surface.calls.last())
     composeRule.onNodeWithTag(FILES_TAG).performClick()

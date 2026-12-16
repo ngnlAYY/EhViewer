@@ -2,21 +2,34 @@ package moe.tarsin.ehviewer.rust.ui.screen
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,13 +37,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.component.CheckableItem
+import moe.tarsin.ehviewer.rust.ui.component.CircularLayout
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyColumn
+import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
 import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.GalleryAction
 
@@ -52,6 +73,15 @@ const val REMEMBER_TAG = "label-remember"
 /** The test tag of the box that deletes the files with a download. */
 const val FILES_TAG = "remove-files"
 
+/** The corner of a favorite choice's ripple. */
+private val ChoiceCorner = RoundedCornerShape(8.dp)
+
+/** The share of the circle's width a favorite choice takes. */
+private const val CHOICE_WIDTH = 0.2f
+
+/** The share of the circle's width the note field takes. */
+private const val NOTE_WIDTH = 0.45f
+
 private fun GalleryAction.icon(): ImageVector =
   when (this) {
     GalleryAction.READ -> EhIcons.MenuBook
@@ -63,6 +93,7 @@ private fun GalleryAction.icon(): ImageVector =
   }
 
 /** The question or the menu of the long-pressed gallery; the answers go to [surface]. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ActionSheetDialog(
   sheet: ActionSheet,
@@ -70,94 +101,26 @@ internal fun ActionSheetDialog(
   labels: DialogLabels,
 ) {
   when (sheet) {
-    is ActionSheet.Menu ->
-      EhDialogFrame(onDismissRequest = surface::dismissSheet) {
-        Column(Modifier.padding(vertical = 24.dp)) {
-          Text(
-            sheet.title,
-            Modifier.padding(horizontal = 24.dp),
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 2,
-          )
-          Column(Modifier.padding(top = 16.dp).verticalScroll(rememberScrollState())) {
-            for (row in sheet.rows) {
-              Row(
-                Modifier.fillMaxWidth()
-                  .clickable { surface.pickAction(row.action) }
-                  .padding(horizontal = 24.dp, vertical = 12.dp)
-                  .testTag(actionTag(row.action)),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Icon(row.action.icon(), contentDescription = null, Modifier.size(24.dp))
-                Text(row.label, Modifier.padding(start = 16.dp))
-              }
-            }
-          }
-        }
-      }
+    is ActionSheet.Menu -> ActionMenu(sheet, surface)
     is ActionSheet.DownloadLabel -> {
       var remembered by remember(sheet) { mutableStateOf(false) }
-      Rows(
+      LabelChoices(
         sheet.title,
         sheet.rows,
         surface::dismissSheet,
-        footer = {
-          Row(
-            Modifier.fillMaxWidth()
-              .clickable { remembered = !remembered }
-              .padding(horizontal = 16.dp)
-              .testTag(REMEMBER_TAG),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Checkbox(
-              checked = remembered,
-              onCheckedChange = null,
-              modifier = Modifier.padding(8.dp),
-            )
-            Text(sheet.rememberText)
-          }
-        },
+        { surface.pickDownloadLabel(it, remembered) },
       ) {
-        surface.pickDownloadLabel(it, remembered)
+        LabeledCheckbox(
+          checked = remembered,
+          onCheckedChange = { remembered = it },
+          label = sheet.rememberText,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag(REMEMBER_TAG),
+        )
       }
     }
     is ActionSheet.MoveLabel ->
-      Rows(sheet.title, sheet.rows, surface::dismissSheet, footer = {}) {
-        surface.pickMoveLabel(it)
-      }
-    is ActionSheet.FavoriteSlot -> {
-      var note by remember(sheet) { mutableStateOf(sheet.note) }
-      EhDialogFrame(onDismissRequest = surface::dismissSheet) {
-        Column(Modifier.padding(vertical = 24.dp)) {
-          Text(
-            sheet.title,
-            Modifier.padding(horizontal = 24.dp),
-            style = MaterialTheme.typography.headlineSmall,
-          )
-          Column(Modifier.padding(top = 16.dp).verticalScroll(rememberScrollState())) {
-            sheet.rows.forEachIndexed { index, row ->
-              Row(
-                Modifier.fillMaxWidth()
-                  .clickable { surface.pickFavoriteSlot(index, note) }
-                  .padding(horizontal = 24.dp, vertical = 4.dp)
-                  .testTag(choiceTag(index)),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                RadioButton(selected = row.selected, onClick = null)
-                Text(row.label, Modifier.padding(start = 16.dp))
-              }
-            }
-          }
-          OutlinedTextField(
-            value = note,
-            onValueChange = { note = it.take(sheet.noteLimit.toInt()) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag(NOTE_FIELD_TAG),
-            label = { Text(sheet.noteHint) },
-            singleLine = true,
-          )
-        }
-      }
-    }
+      LabelChoices(sheet.title, sheet.rows, surface::dismissSheet, surface::pickMoveLabel) {}
+    is ActionSheet.FavoriteSlot -> FavoriteChoices(sheet, surface)
     is ActionSheet.ConfirmRemove -> {
       var files by remember(sheet) { mutableStateOf(sheet.files) }
       EhAlertDialog(
@@ -165,50 +128,164 @@ internal fun ActionSheetDialog(
         onConfirm = { surface.confirmRemove(files) },
         confirmText = labels.confirm,
         dismissText = labels.dismiss,
+        title = sheet.title,
+        confirmModifier = Modifier.testTag(REMOVE_CONFIRM_TAG),
       ) {
         Column {
-          Text(sheet.message)
-          Row(
-            Modifier.fillMaxWidth().clickable { files = !files }.testTag(FILES_TAG),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Checkbox(checked = files, onCheckedChange = null, modifier = Modifier.padding(8.dp))
-            Text(sheet.filesText)
-          }
+          Text(sheet.message, style = MaterialTheme.typography.titleMedium)
+          Spacer(Modifier.height(16.dp))
+          LabeledCheckbox(
+            checked = files,
+            onCheckedChange = { files = it },
+            label = sheet.filesText,
+            modifier = Modifier.fillMaxWidth().testTag(FILES_TAG),
+            indication = null,
+          )
         }
       }
     }
   }
 }
 
-/** A dialog of a title over rows to pick and a [footer]. */
+/** The menu of the actions of a gallery: its title over a row for each action. */
 @Composable
-private fun Rows(
+private fun ActionMenu(sheet: ActionSheet.Menu, surface: GalleryListSurface) {
+  EhDialogFrame(onDismissRequest = surface::dismissSheet) {
+    LazyColumn {
+      stickyHeader {
+        Text(
+          sheet.title,
+          Modifier.padding(horizontal = 16.dp).padding(top = 16.dp),
+          style = MaterialTheme.typography.titleMedium,
+        )
+      }
+      itemsIndexed(sheet.rows) { _, row ->
+        ListItem(
+          headlineContent = { Text(row.label, style = MaterialTheme.typography.titleMedium) },
+          modifier =
+            Modifier.clickable { surface.pickAction(row.action) }
+              .padding(horizontal = 8.dp)
+              .testTag(actionTag(row.action)),
+          leadingContent = {
+            Icon(
+              row.action.icon(),
+              contentDescription = null,
+              tint = AlertDialogDefaults.iconContentColor,
+            )
+          },
+          colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+      }
+    }
+  }
+}
+
+/** A dialog of a [title] over the [labels] to pick and a [footer] under them. */
+@Composable
+private fun LabelChoices(
   title: String,
-  rows: List<String>,
+  labels: List<String>,
   onDismiss: () -> Unit,
-  footer: @Composable () -> Unit,
   onPick: (Int) -> Unit,
+  footer: @Composable () -> Unit,
 ) {
   EhDialogFrame(onDismissRequest = onDismiss) {
-    Column(Modifier.padding(vertical = 24.dp)) {
+    Column(Modifier.padding(vertical = 8.dp)) {
       Text(
         title,
-        Modifier.padding(horizontal = 24.dp),
+        Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         style = MaterialTheme.typography.headlineSmall,
       )
-      Column(Modifier.padding(top = 16.dp).verticalScroll(rememberScrollState())) {
-        rows.forEachIndexed { index, row ->
-          Text(
-            row,
-            Modifier.fillMaxWidth()
-              .clickable { onPick(index) }
-              .padding(horizontal = 24.dp, vertical = 12.dp)
-              .testTag(choiceTag(index)),
+      FastScrollLazyColumn {
+        itemsIndexed(labels) { index, label ->
+          CheckableItem(
+            text = label,
+            checked = false,
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable { onPick(index) }
+                .padding(horizontal = 8.dp)
+                .testTag(choiceTag(index)),
           )
         }
       }
       footer()
+    }
+  }
+}
+
+/** The icon of a row of the favorite question. */
+private fun favoriteIcon(removal: Boolean, selected: Boolean): ImageVector =
+  when {
+    removal -> EhIcons.HeartBroken
+    selected -> Icons.Default.Favorite
+    else -> Icons.Default.FavoriteBorder
+  }
+
+/**
+ * The question where to put the favorite: the note field in the middle of a circle of the places,
+ * each with its icon and name.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FavoriteChoices(sheet: ActionSheet.FavoriteSlot, surface: GalleryListSurface) {
+  EhDialogFrame(onDismissRequest = surface::dismissSheet, respectDefaultWidth = false) {
+    Column {
+      Text(
+        sheet.title,
+        Modifier.padding(horizontal = 16.dp).padding(top = 16.dp),
+        style = MaterialTheme.typography.titleMedium,
+      )
+      CircularLayout(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        val note = rememberTextFieldState(sheet.note)
+        TextField(
+          state = note,
+          modifier = Modifier.fillMaxWidth(NOTE_WIDTH).aspectRatio(1f).testTag(NOTE_FIELD_TAG),
+          label = { Text(sheet.noteHint) },
+          trailingIcon = {
+            if (note.text.isNotEmpty()) {
+              IconButton(onClick = { note.clearText() }, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Default.Close, contentDescription = null)
+              }
+            }
+          },
+          supportingText = {
+            Text(
+              "${note.text.toString().encodeToByteArray().size} / ${sheet.noteLimit}",
+              Modifier.fillMaxWidth(),
+              textAlign = TextAlign.End,
+            )
+          },
+          shape = ShapeDefaults.ExtraSmall,
+          colors =
+            TextFieldDefaults.colors(
+              focusedIndicatorColor = Color.Transparent,
+              unfocusedIndicatorColor = Color.Transparent,
+            ),
+        )
+        sheet.rows.forEachIndexed { index, row ->
+          Column(
+            Modifier.clip(ChoiceCorner)
+              .clickable { surface.pickFavoriteSlot(index, note.text.toString()) }
+              .fillMaxWidth(CHOICE_WIDTH)
+              .testTag(choiceTag(index)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Icon(
+              favoriteIcon(sheet.removal && index == 0, row.selected),
+              contentDescription = null,
+              tint = AlertDialogDefaults.iconContentColor,
+            )
+            Text(
+              row.label,
+              textAlign = TextAlign.Center,
+              overflow = TextOverflow.Ellipsis,
+              maxLines = 2,
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
+        }
+      }
     }
   }
 }

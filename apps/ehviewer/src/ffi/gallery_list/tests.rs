@@ -235,6 +235,20 @@ fn the_pull_and_the_retry_reload_the_list() {
 }
 
 #[test]
+fn back_collapses_the_open_action_buttons_and_then_leaves_to_the_system() {
+    let rig = rig(page_ok);
+    let (list, _) = loaded(&rig);
+    list.set_fabs_expanded(true);
+    let snapshot = until(&rig.shell, &rig.notices, |snapshot| {
+        snapshot.application.back_enabled
+    });
+    assert!(snapshot.application.back_enabled);
+    assert!(rig.shell.back());
+    assert!(!list.snapshot().unwrap().fabs_expanded);
+    assert!(!rig.shell.back());
+}
+
+#[test]
 fn answers_to_a_sheet_that_is_not_open_change_nothing() {
     let rig = rig(page_ok);
     let (list, before) = loaded(&rig);

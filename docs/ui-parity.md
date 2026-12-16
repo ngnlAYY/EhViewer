@@ -179,12 +179,12 @@ content are compared pixel by pixel:
 | The first item's category chip | `compact_list` | Pixel-identical |
 | The open action buttons: the bodies of the main, refresh and go-to buttons, which sit at the original's places in the original's order | `compact_fab` | Pixel-identical |
 | The toplist side sheet: the title strip and the empty body | `compact_toplist_sheet` | Pixel-identical |
-| The page dialog: top strip, left and right margins, the bottom strip with its single button | `compact_go_to_page` | Pixel-identical |
+| The page dialog (an alert dialog with the title, the field and the single OK button): top strip, left and right margins, the bottom strip with its single button | `compact_go_to_page` | Pixel-identical |
 
 Not compared: the thumbnails (the original's are gray boxes, these are gradients),
 the gallery texts and ratings, the trailing icons of the search bar (the quick
 searches and the image search come with the search step, which makes the bar
-show the title only), the rows of the toplist sheet (their texts differ) and the dialog's field (focused here). The other
+show the title only), the rows of the toplist sheet (their texts differ) and the page dialog's field (its text). The other
 baselines of the screen (the grid mode, the dark theme, the refresh indicator,
 the failed and empty lists, the action menu, the failed thumbnail) have no
 original counterpart and are the Rust application's own; the original's
@@ -221,6 +221,26 @@ like the original's (`RollingNumber`). The top bar's title is the stack
 entry's title.
 
 Not compared: a device rendering of these pages; see the input gates below.
+
+## Gallery action dialogs
+
+The dialogs of the long press are rendered with the fake data of the original's
+`common_operations` baselines (`compact_*.png`, compared by eye) into
+`android/src/test/screenshots/gallery_list`:
+
+| Dialog | Original baseline | Result |
+| --- | --- | --- |
+| The action menu: the title in `titleMedium` at 16 dp over rows that are list items with `titleMedium` text and icons in the alert dialog's icon color, in a lazy column with a sticky title | `compact_gallery_actions`, `compact_downloaded_actions` | Same layout, spacing, icons and typography; the title has no line limit |
+| The favourite chooser: the title over a circle of the places around the note field (the removal row with the broken heart, the local favorites and the cloud categories, the chosen one filled), the field's byte counter and clear button, turning with a drag and a fling | `compact_favourite_chooser`, `compact_cloud_favourite_chooser` | Same positions of every place and the field; the texts differ by the fake data |
+| The label chooser with the remember box | `compact_label_chooser` | Same title, rows and box |
+| The move chooser | `compact_move_label` | Same title and rows |
+| The removal question with its title, the message and the delete-files box | `compact_remove_download` | Same layout; the box starts unchecked here |
+
+The action buttons close with system Back (Rust's list model decides, the
+shell's `back_enabled` follows) and the buttons fold with the predictive
+gesture's progress as the original's `FabLayout` does; the page dialog's field
+is a state-based text field. The interactions are Robolectric tests of
+`GalleryListScreenTest`; the predictive animation on a device is not compared.
 
 ## Android input gates
 

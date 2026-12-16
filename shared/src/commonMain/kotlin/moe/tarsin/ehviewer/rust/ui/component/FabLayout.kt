@@ -1,7 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,7 +17,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -24,12 +27,16 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.backProgress
 
 /** How long the buttons take to open, close, show and hide, in milliseconds. */
 private const val FAB_MILLIS = 300
 
 /** The rotation of the main button's icon while the buttons are closed, in degrees. */
 private const val CLOSED_ROTATION = -135f
+
+/** The easing of the predictive back gesture's progress. */
+private val BackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 /** The space one small button takes in the column above the main button: its height and 16 dp. */
 private val FabInterval = 56.dp
@@ -46,7 +53,8 @@ fun fabTag(index: Int): String = "fab-$index"
 /**
  * The action buttons of a list: a main button that opens the small buttons of [icons] above it, the
  * first one the farthest. [hidden] scales the whole layout away; [onClick] gets the index of a
- * small button.
+ * small button. While [expanded], system Back and its predictive gesture close the buttons through
+ * [onExpandedChange]; the gesture's progress closes them in step.
  */
 @Composable
 fun FabLayout(
@@ -57,8 +65,17 @@ fun FabLayout(
   onClick: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val fraction by animateFloatAsState(if (expanded) 1f else 0f, tween(FAB_MILLIS))
-  val rotation by animateFloatAsState(if (expanded) 0f else CLOSED_ROTATION, tween(FAB_MILLIS))
+  val gesture = backProgress(expanded) { onExpandedChange(false) }
+  val opened = remember { Animatable(if (expanded) 1f else 0f) }
+  LaunchedEffect(expanded, gesture) {
+    if (gesture > 0f) {
+      opened.snapTo(1f - BackEasing.transform(gesture))
+    } else {
+      opened.animateTo(if (expanded) 1f else 0f, tween(FAB_MILLIS))
+    }
+  }
+  val fraction = opened.value
+  val rotation = CLOSED_ROTATION * (1f - fraction)
   AnimatedVisibility(
     visible = !hidden,
     modifier = modifier,

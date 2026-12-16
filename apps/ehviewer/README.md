@@ -261,7 +261,9 @@ or business rule lives here.
     `pick_date(date)`, `cancel_dialog()`, `set_grid(grid)` (stored as the list
     mode) and the action sheet's answers (`pick_action`, `pick_download_label`,
     `pick_favorite_slot`, `confirm_remove`, `pick_move_label`, `dismiss_sheet`,
-    `dismiss_notice`). `prefetch(index)` returns the keys of the galleries
+    `dismiss_notice`). While the action buttons are expanded the list handles
+    Back: the application snapshot's `back_enabled` is set and `Shell::back()`
+    folds the buttons before it leaves the screen. `prefetch(index)` returns the keys of the galleries
     around `index`, for the image loader to warm.
   - `Shell::images()` is the `ImageLoader` of the UI. `request(key, listener)`
     loads the thumbnail `ThumbnailKey { key, gid }` through the thumbnail loader

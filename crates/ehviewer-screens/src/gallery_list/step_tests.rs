@@ -346,3 +346,17 @@ async fn a_reload_drops_the_answer_of_the_load_it_superseded() {
     // The superseded load's answer never lands.
     assert_eq!(list.rows().len(), 2);
 }
+
+#[tokio::test(start_paused = true)]
+async fn back_collapses_the_open_action_buttons_before_anything_else() {
+    let host = Host::new();
+    let mut list = loaded(&host, &Destination::HomePage, 0..5, None).await;
+    assert!(!list.handles_back());
+    assert!(!list.back());
+    list.set_fab_expanded(true);
+    assert!(list.handles_back());
+    assert!(list.back());
+    assert!(!list.view().fabs.expanded);
+    assert!(!list.handles_back());
+    assert!(!list.back());
+}

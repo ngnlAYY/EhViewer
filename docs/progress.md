@@ -1663,3 +1663,21 @@ One entry per commit, newest last.
   widgets, menus and dialogs under touch, the time picker, the pickers and the
   package installer, the application lock and the sign-out copy, and the
   screenshot comparison on a device.
+- C4c gallery action dialogs and Back: the gallery list model handles Back
+  while the action buttons are expanded (`Model::handles_back`/`back`), so the
+  shell's `back_enabled` and `back()` fold them; `FabLayout` folds with the
+  predictive gesture's progress. The long-press menu is the original's
+  list-item dialog with a sticky title; the favourite question is the circle of
+  places around the note field (`CircularLayout`, `ActionSheet::FavoriteSlot`
+  now carries `removal`, `ConfirmRemove` its `title`), the label dialogs use
+  `CheckableItem` rows and the labelled box, the removal question an alert
+  dialog; the go-to-page dialog is the original's alert dialog with a
+  state-based field. The fast scroller no longer makes a list fill its parent.
+  Each dialog was rendered with the fake data of the original's
+  `common_operations` baselines and compared by eye
+  ([ui-parity](ui-parity.md)). Run twice in the main tree: every gate and lane
+  of the README "Checks" with the aarch64-linux-android target, 3009 tests;
+  coverage 533/533 sources and 43/43 Kotlin files at 95% or more; arm64 APK
+  built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), a device (the back gesture's animation, the circle's drag and fling
+  and the dialogs with the IME).
