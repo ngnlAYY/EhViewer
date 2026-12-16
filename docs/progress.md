@@ -2270,3 +2270,20 @@ One entry per commit, newest last.
   scripts, 3125 tests; arm64 APK built, not installed. Not run: CI (the x86_64
   and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
   (deferred until the rewrite is complete), a device (the switch on the phone).
+- Test isolation: the loopback origin nobody listens on (`closed_origin`) keeps
+  its port bound, without listening, for the whole run, so the server of
+  another test can no longer take that port and answer a test that expects the
+  site to be unreachable; the loaders' tests use it too.
+  `a_submitted_search_is_recorded_and_its_history_can_be_deleted` waits until
+  the search is recorded before it types, since the suggestions read the
+  history when the text changes. A gate run of the next change failed once on
+  `cargo test` (466 of 467 in the `ehviewer` library); four parallel runs of
+  that library reproduced `a_site_that_fails_gives_a_reason`,
+  `an_unreachable_site_is_a_failure_and_an_empty_result_is_no_hits` and the
+  search history test, and a log dump that found the crash report the panic
+  hook of the services wrote for one of them. Thirty-two parallel runs after
+  the change passed. Run twice in the main tree: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target except the coverage
+  scripts, 3125 tests; arm64 APK built, not installed. Not run: CI (the x86_64
+  and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
+  (deferred until the rewrite is complete), a device (nothing to see there).

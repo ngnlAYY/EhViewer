@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +15,7 @@ use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Registry, Services};
 
 use super::Loaders;
+use crate::services::testing::closed_origin;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 
@@ -41,15 +41,12 @@ const DEVICE: Device = Device {
 
 /// A registry whose site requests reach a loopback port nobody listens on.
 fn registry(directory: &std::path::Path) -> Arc<Registry> {
-    let closed = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
+    let closed = closed_origin();
     let mut config = Config::new("140.0.0.0");
     for host in ["e-hentai.org", "exhentai.org"] {
         config.routes.push(Route {
             host: host.to_owned(),
-            origin: format!("http://{closed}"),
+            origin: closed.clone(),
         });
     }
     let engine = Engine::new(config, Arc::new(MemoryJar::new())).unwrap();

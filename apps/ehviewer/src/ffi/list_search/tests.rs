@@ -1,8 +1,9 @@
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ehviewer_http::Route;
+use ehviewer_screens::env::Env;
 
 use super::super::images::{DecodedImage, ImageFailure, ImageListener};
 use super::super::tests::{FACTS, Notice, signed_in, started, until};
@@ -29,8 +30,8 @@ struct Rig {
     shell: Arc<Shell>,
     notices: Receiver<Notice>,
     server: Server,
-    _runtime: tokio::runtime::Runtime,
-    _services: Arc<Services>,
+    runtime: tokio::runtime::Runtime,
+    services: Arc<Services>,
     _root: tempfile::TempDir,
 }
 
@@ -74,9 +75,24 @@ fn rig(limits: impl Fn() -> Reply + Send + Sync + 'static, guest: bool) -> Rig {
         shell,
         notices,
         server,
-        _runtime: runtime,
-        _services: services,
+        runtime,
+        services,
         _root: root,
+    }
+}
+
+/// Waits until the store holds `query` among the recorded searches.
+fn recorded(rig: &Rig, query: &str) {
+    let searches = Env::searches(&*rig.services);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !rig
+        .runtime
+        .block_on(searches.history(query.to_owned(), 10))
+        .iter()
+        .any(|recorded| recorded == query)
+    {
+        assert!(Instant::now() < deadline, "{query} is not recorded");
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -274,6 +290,7 @@ fn a_submitted_search_is_recorded_and_its_history_can_be_deleted() {
     until(&rig.shell, &rig.notices, |shell| {
         shell.stack.len() == 2 || shell.stack.len() == 1
     });
+    recorded(&rig, "rustacean");
     search.set_expanded(true);
     search.text_changed("rust");
     let snapshot = shown(&rig, &search, |snapshot| {

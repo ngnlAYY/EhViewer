@@ -1,13 +1,13 @@
 //! Loopback servers and engines for the tests of the startup steps.
 
 use std::fmt::Write as _;
-use std::net::{SocketAddr, TcpListener};
-use std::sync::{Arc, Mutex};
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener as AsyncListener, TcpStream};
+use tokio::net::{TcpListener as AsyncListener, TcpSocket, TcpStream};
 use tokio::task::JoinHandle;
 
 /// The hosts the application talks to.
@@ -127,13 +127,19 @@ async fn serve(
     stream.shutdown().await
 }
 
-/// The origin of a loopback port nobody listens on.
+/// The origin of a loopback port nobody listens on. The port stays bound,
+/// without listening, for the whole run, so no server of another test takes it.
 pub fn closed_origin() -> String {
-    let address = TcpListener::bind("127.0.0.1:0")
-        .expect("bind")
-        .local_addr()
-        .expect("address");
-    format!("http://{address}")
+    static CLOSED: OnceLock<(TcpSocket, String)> = OnceLock::new();
+    let (_, origin) = CLOSED.get_or_init(|| {
+        let socket = TcpSocket::new_v4().expect("socket");
+        socket
+            .bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+            .expect("bind");
+        let origin = format!("http://{}", socket.local_addr().expect("address"));
+        (socket, origin)
+    });
+    origin.clone()
 }
 
 /// Routes of every host to `origin`.
