@@ -2351,3 +2351,13 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the text menu on the phone), the iOS build.
+- Favorite note: only the favorites screen's note is in italics, as in the
+  original; the other lists show the favorite mark and the slot's name upright.
+  Before, every list put the name in italics. The cards' `favoriteNote` says
+  which of the two the text is. The list, drawer, search bar, avatar and
+  component baselines that show a favorite were re-recorded and looked at (the
+  name upright). Run twice in the main tree: every gate and lane of the README
+  "Checks" with the aarch64-linux-android target except the coverage scripts,
+  3136 tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
+  armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
+  until the rewrite is complete), a device (the cards on the phone).

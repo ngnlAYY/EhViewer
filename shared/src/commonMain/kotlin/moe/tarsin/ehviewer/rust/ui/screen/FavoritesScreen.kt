@@ -145,7 +145,7 @@ private fun FavoritesFab.icon() =
 
 /** A favorite as the gallery card shows it: the note stands where a list shows the favorite. */
 private fun FavoritesItem.card(grid: Boolean) =
-  item.card(grid).copy(favorite = !grid && note != null, favoriteText = note, favoriteIcon = false)
+  item.card(grid).copy(favorite = !grid && note != null, favoriteText = note, favoriteNote = true)
 
 /**
  * The favorites of an entry: the search bar over the favorites in detail or thumbnail mode, with

@@ -411,7 +411,7 @@ gray boxes there; the avatar shows the guest icon or the account picture.
 | The loaded pages | `compact_local_pages`, `compact_cloud`, `compact_cloud_next_pages` | Same list; the paging is Rust's |
 
 In the list with details a favorite shows its note in italics where the gallery
-list shows the favorite mark; the thumbnail mode shows no favorite mark. The
+list shows the favorite mark and the upright name of its slot; the thumbnail mode shows no favorite mark. The
 cards do not animate their placement. The select-all, download, delete and move
 actions, the selection that follows a long press and a tap, the category pick,
 the search, Back and the date jump are decided by Rust

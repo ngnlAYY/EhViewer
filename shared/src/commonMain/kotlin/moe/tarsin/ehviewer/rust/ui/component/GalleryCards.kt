@@ -50,8 +50,11 @@ data class GalleryCardData(
   /** Whether the gallery is a favourite, with the favourite's name or note when it has one. */
   val favorite: Boolean = false,
   val favoriteText: String? = null,
-  /** Whether the favourite mark, an icon before the favourite's text, shows. */
-  val favoriteIcon: Boolean = true,
+  /**
+   * Whether [favoriteText] is the favorites note: in italics and without the favourite mark, the
+   * icon before a favourite's name.
+   */
+  val favoriteNote: Boolean = false,
   val downloaded: Boolean = false,
   val language: String? = null,
   val pages: String? = null,
@@ -109,7 +112,7 @@ fun GalleryListItem(
             )
             Spacer(modifier = Modifier.weight(1f))
             if (data.favorite) {
-              if (data.favoriteIcon) {
+              if (!data.favoriteNote) {
                 Icon(
                   Icons.Default.Favorite,
                   contentDescription = null,
@@ -117,7 +120,11 @@ fun GalleryListItem(
                 )
               }
               data.favoriteText?.let {
-                Text(text = it, modifier = Modifier.alignByBaseline(), fontStyle = FontStyle.Italic)
+                Text(
+                  text = it,
+                  modifier = Modifier.alignByBaseline(),
+                  fontStyle = if (data.favoriteNote) FontStyle.Italic else null,
+                )
               }
             }
           }
