@@ -2083,3 +2083,12 @@ One entry per commit, newest last.
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
   coverage scripts and new tests (deferred until the rewrite is complete), a
   device (a comment with an image on the site).
+- Roadmap, the downloads row: the label drag (`DownloadsModel::move_label`
+  behind the labels sheet's drag handle) and the default group's name (the
+  catalog text `default_download_label_name` in the shell's locale, which `ffi`
+  hands to `set_reserved_label`) are done, so the row no longer lists them as
+  open. Run twice in the main tree: every gate and lane of the README "Checks"
+  with the aarch64-linux-android target except the coverage scripts, 3114
+  tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
+  armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
+  until the rewrite is complete), a device (no behaviour changed).
