@@ -12,10 +12,12 @@ use crate::env::Configuration;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::view::Changes;
 
-/// The lock's state, with the authentication it asks the platform for.
+/// The lock's state, with the requests it makes of the platform: the
+/// authentication, and the move of the application to the background when
+/// an authentication fails.
 ///
-/// It is a [`Model`] that the application's root drives: its authentication
-/// request leaves through [`Model::pump`] and the answer returns through
+/// It is a [`Model`] that the navigator drives beside the stack: its
+/// requests leave through [`Model::pump`] and the answers return through
 /// [`Model::answered`].
 pub struct Lock {
     config: Arc<dyn Configuration>,
@@ -24,24 +26,24 @@ pub struct Lock {
     changes: Changes,
     commands: Vec<Command>,
     next_tag: Tag,
-    failed: bool,
+    /// The tag of the authentication under way.
+    prompt: Option<Tag>,
 }
 
 impl Lock {
-    /// A new lock, closed when the lock setting is on; `title` is the
-    /// authentication prompt's title and `now` the platform's monotonic
-    /// time in nanoseconds.
+    /// A new lock, closed when the lock setting is on; `now` is the
+    /// platform's monotonic time in nanoseconds.
     #[must_use]
-    pub fn new(context: &Context, title: String, now: i64) -> Self {
+    pub fn new(context: &Context, now: i64) -> Self {
         let config = context.env.configuration();
         Self {
             state: State::new(config.flag(catalog::SECURITY), now),
             config,
-            title,
+            title: String::new(),
             changes: context.changes.clone(),
             commands: Vec::new(),
             next_tag: 0,
-            failed: false,
+            prompt: None,
         }
     }
 
@@ -66,31 +68,30 @@ impl Lock {
         self.act(Action::Paused { now });
     }
 
-    /// The locked screen's window gained focus: starts an authentication.
-    pub fn window_focused(&mut self) {
+    /// The locked screen's window gained focus: starts an authentication
+    /// whose prompt is titled `title`.
+    pub fn window_focused(&mut self, title: String) {
+        self.title = title;
         self.act(Action::WindowFocused);
     }
 
-    /// Whether an authentication failed since the last call; the application
-    /// then goes to the background.
-    pub fn take_failure(&mut self) -> bool {
-        std::mem::take(&mut self.failed)
+    fn request(&mut self, request: Request) -> Tag {
+        let tag = self.next_tag;
+        self.next_tag += 1;
+        self.commands.push(Command::Platform { request, tag });
+        tag
     }
 
     fn act(&mut self, action: Action) {
         for effect in self.state.update(action) {
             match effect {
                 Effect::LaunchAuthentication => {
-                    let tag = self.next_tag;
-                    self.next_tag += 1;
-                    self.commands.push(Command::Platform {
-                        request: Request::Authenticate {
-                            title: self.title.clone(),
-                        },
-                        tag,
-                    });
+                    let title = self.title.clone();
+                    self.prompt = Some(self.request(Request::Authenticate { title }));
                 }
-                Effect::ReportError => self.failed = true,
+                Effect::ReportError => {
+                    self.request(Request::MoveTaskToBack);
+                }
             }
         }
         self.changes.bump();
@@ -106,7 +107,11 @@ impl Model for Lock {
         std::mem::take(&mut self.commands)
     }
 
-    fn answered(&mut self, _tag: Tag, answer: Answer) {
+    fn answered(&mut self, tag: Tag, answer: Answer) {
+        if self.prompt != Some(tag) {
+            return;
+        }
+        self.prompt = None;
         let succeeded = matches!(
             answer,
             Answer::Event(Event::Authenticated {

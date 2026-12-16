@@ -137,6 +137,9 @@ pub struct RootSnapshot {
     pub snackbar_padding: f32,
     /// The toast to show; `toast_shown` reports it.
     pub toast: Option<ToastSnapshot>,
+    /// The application lock covers everything: the UI draws an opaque
+    /// surface over the window and reports its focus with `lock_focused`.
+    pub locked: bool,
 }
 
 /// One entry of the back stack.

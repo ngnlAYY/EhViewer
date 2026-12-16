@@ -27,6 +27,7 @@ import moe.tarsin.ehviewer.rust.ui.EhTheme
 import moe.tarsin.ehviewer.rust.ui.FAILURE_TAG
 import moe.tarsin.ehviewer.rust.ui.FakePlatform
 import moe.tarsin.ehviewer.rust.ui.FakeSession
+import moe.tarsin.ehviewer.rust.ui.LOCK_TAG
 import moe.tarsin.ehviewer.rust.ui.MENU_TAG
 import moe.tarsin.ehviewer.rust.ui.PROMPT_CONFIRM_TAG
 import moe.tarsin.ehviewer.rust.ui.PROMPT_FIELD_TAG
@@ -104,6 +105,32 @@ class EhNavHostTest {
     host(session)
     rule.onNodeWithTag(TITLE_TAG).assertTextEquals("图片搜索")
     assertEquals(listOf(1uL), session.imageSearches.keys.toList())
+  }
+
+  @Test
+  fun theLockCoversTheShellTakesItsTouchesAndAsksOnFocus() {
+    val session =
+      FakeSession(snapshot(listOf(Destination.HomePage, Destination.ImageSearch), gestures = false))
+    host(session)
+    rule.onNodeWithTag(LOCK_TAG).assertDoesNotExist()
+    assertEquals(0, session.lockFocuses)
+    session.snapshot.value =
+      snapshot(
+        listOf(Destination.HomePage, Destination.ImageSearch),
+        gestures = false,
+        locked = true,
+      )
+    rule.waitForIdle()
+    rule.onNodeWithTag(LOCK_TAG).assertIsDisplayed()
+    assertEquals(1, session.lockFocuses)
+    rule.onNodeWithTag(UP_TAG).performClick()
+    assertEquals(0, session.backs)
+    session.snapshot.value =
+      snapshot(listOf(Destination.HomePage, Destination.ImageSearch), gestures = false)
+    rule.waitForIdle()
+    rule.onNodeWithTag(LOCK_TAG).assertDoesNotExist()
+    rule.onNodeWithTag(UP_TAG).performClick()
+    assertEquals(1, session.backs)
   }
 
   @Test

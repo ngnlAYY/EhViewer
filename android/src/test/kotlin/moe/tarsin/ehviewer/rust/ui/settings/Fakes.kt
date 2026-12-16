@@ -199,6 +199,7 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
             snackbar = null,
             snackbarPadding = 0f,
             toast = null,
+            locked = false,
           ),
       )
     )
@@ -222,6 +223,8 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override fun resumed() = Unit
 
   override fun paused() = Unit
+
+  override fun lockFocused() = Unit
 
   override fun drawerSettled(open: Boolean) {
     settled += open

@@ -160,6 +160,8 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun paused() = shell.paused()
 
+  override fun lockFocused() = shell.lockFocused()
+
   override fun signIn(entry: ULong): SignInSession =
     object : SignInSession {
       private val screen = shell.signIn(entry)

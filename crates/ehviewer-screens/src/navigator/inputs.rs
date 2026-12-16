@@ -12,7 +12,7 @@ use ehviewer_domain::screen::shell::{Action, Dialog};
 use ehviewer_effects::port::Outcome;
 use ehviewer_effects::request::Request;
 
-use super::{Answer, EntryId, Navigator, Tag};
+use super::{Answer, EntryId, LOCK, Navigator, Tag};
 use crate::root::{self, Drawer, NOTIFICATIONS_TAG, Root};
 
 /// The owner of the requests the application root makes.
@@ -173,11 +173,15 @@ impl Navigator {
         }
     }
 
-    /// Hands an answer to the root or to the entry that asked; `false` when
-    /// the entry left.
+    /// Hands an answer to the root, the lock or the entry that asked;
+    /// `false` when the entry left.
     pub(super) fn answer(&mut self, owner: EntryId, tag: Tag, answer: Answer) -> bool {
         if owner == ROOT {
             self.root.answered(tag, &answer);
+            return true;
+        }
+        if owner == LOCK {
+            self.lock_answered(tag, answer);
             return true;
         }
         let Some(entry) = self.stack.iter_mut().find(|entry| entry.id == owner) else {

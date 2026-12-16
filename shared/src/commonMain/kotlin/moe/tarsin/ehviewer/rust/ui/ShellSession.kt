@@ -75,6 +75,9 @@ interface ShellSession {
   /** The activity paused. */
   fun paused()
 
+  /** The window gained focus while the application lock covers the application. */
+  fun lockFocused()
+
   /** The sign-in screen of the stack entry [entry]. */
   fun signIn(entry: ULong): SignInSession
 

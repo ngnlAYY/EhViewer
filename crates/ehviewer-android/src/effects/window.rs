@@ -1,5 +1,5 @@
-//! The window of the main activity: flags, orientation, brightness and the
-//! system bars.
+//! The window of the main activity: flags, orientation, brightness, the
+//! system bars and the move of its task to the background.
 
 use std::sync::Mutex;
 
@@ -42,6 +42,24 @@ pub(super) fn keep_screen_on(android: &Android, on: bool) -> Outcome {
 /// Marks the window secure with its flag, or clears the flag.
 pub(super) fn secure(android: &Android, secure: bool) -> Outcome {
     flag(android, "secure screen", SECURE, secure)
+}
+
+/// Sends the activity's task to the background with `moveTaskToBack`.
+pub(super) fn to_back(android: &Android) -> Outcome {
+    android.on_main(
+        "move task to back",
+        |env, activity| {
+            env.call_method(
+                activity,
+                jni_str!("moveTaskToBack"),
+                jni_sig!((non_root: jboolean) -> jboolean),
+                &[JValue::Bool(true)],
+            )?;
+            Ok(())
+        },
+        || {},
+    );
+    Outcome::Done
 }
 
 fn flag(android: &Android, what: &'static str, flag: i32, set: bool) -> Outcome {

@@ -383,10 +383,12 @@ impl Navigator {
     pub fn resumed(&mut self) {
         self.env.configuration().resumed();
         self.act(Action::Resumed);
+        self.lock_lifecycle(true);
     }
 
     /// The activity paused.
     pub fn paused(&mut self) {
         self.act(Action::Paused);
+        self.lock_lifecycle(false);
     }
 }

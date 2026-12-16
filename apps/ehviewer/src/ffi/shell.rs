@@ -169,6 +169,7 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
             .as_ref()
             .and_then(|view| view.toast.as_ref())
             .map(startup::toast),
+        locked: navigator.is_some_and(Navigator::locked),
     };
     (stack, application)
 }
@@ -370,6 +371,18 @@ impl Shell {
     /// The activity paused.
     pub fn paused(&self) {
         self.inner.act(Navigator::paused);
+    }
+
+    /// The window gained focus while the lock covers the application: the
+    /// lock asks the user to authenticate.
+    pub fn lock_focused(&self) {
+        let title = {
+            let state = self.inner.state();
+            Catalog::new(Locale::resolve(&state.locales))
+                .text(Str::SettingsPrivacyRequireUnlock)
+                .to_owned()
+        };
+        self.inner.act(|navigator| navigator.lock_focused(title));
     }
 
     /// Asks for the permission to post notifications where the platform asks

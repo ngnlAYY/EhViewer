@@ -146,6 +146,8 @@ pub enum Request {
     Bars(BarsEffect),
     /// Mark the window secure: hidden from screenshots and the recents.
     SetSecureScreen(bool),
+    /// Send the application's task to the background, as Home does.
+    MoveTaskToBack,
     /// Set the application's language.
     SetAppLanguage(AppLanguage),
 }

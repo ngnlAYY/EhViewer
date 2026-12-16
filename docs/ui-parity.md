@@ -221,6 +221,10 @@ compact window and compared by eye; the original has no baseline of them.
   the offer.
 - Assistant: the gallery detail provides the gallery's web page
   (`ProvideAssistContent`) as the original's `GalleryDetailScreen` does.
+- App lock: while it covers the application an opaque surface lies over the
+  drawer and the screens and takes their touches, and each time the window
+  gains focus the biometric prompt opens, as the original's `SecurityScreen`
+  at `zIndex(1f)` does; a failed prompt sends the task to the background.
 - Download location dialog: the title "Warning", the text in the title-medium
   style and the single "Open settings" button, as `awaitConfirmationOrCancel`
   with `showCancelButton = false`.

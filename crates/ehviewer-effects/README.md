@@ -16,8 +16,9 @@ and `tokio` (the event channel).
   directory tree, create a document, open a document or pick an image, ask a
   permission, authenticate with a biometric or the device credential, keep the
   screen on, hold or release the orientation, set the brightness, change the
-  system bars, mark the window secure, set the application language and hand a
-  package file to the system installer.
+  system bars, mark the window secure, send the application's task to the
+  background, set the application language and hand a package file to the
+  system installer.
   `Uri` is an address the platform hands out; `Permission` is the storage
   write or the notification permission.
 - `port`: the `Effects` trait. `perform` returns an `Outcome` (`Done`, or

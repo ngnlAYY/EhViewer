@@ -2122,3 +2122,31 @@ One entry per commit, newest last.
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (a long comment on
   the phone).
+- Application lock: the lock the privacy settings switch on now covers the
+  application, as the original's `SecurityScreen` did. The navigator holds
+  `ehviewer_screens::settings::Lock` beside the stack where the device can
+  authenticate, passes it the activity's lifecycle with the monotonic time
+  since the navigator started, and performs its requests: the biometric prompt
+  (`Request::Authenticate`, titled `settings_privacy_require_unlock`) when the
+  locked window gains focus, and the new `Request::MoveTaskToBack`
+  (`moveTaskToBack(true)` on Android) when the prompt fails; the lock opens
+  only on the answer to its prompt. `RootSnapshot.locked` tells the UI to draw
+  an opaque surface over the window, and `Shell::lock_focused` reports the
+  focus.
+  `the_lock_covers_the_composed_application_until_the_user_authenticates`,
+  `a_device_that_cannot_authenticate_has_no_lock`,
+  `only_the_answer_to_the_prompt_opens_the_lock`,
+  `a_failed_authentication_sends_the_application_back_once_and_asks_again` (the
+  lock's earlier failure flag became that request) and
+  `EhNavHostTest.theLockCoversTheShellTakesItsTouchesAndAsksOnFocus` cover it.
+  The first run stopped at rustfmt, Clippy (`cloned_ref_to_slice_refs` in the
+  new navigator test, then `redundant_closure_for_method_calls`) and one
+  failure of `the_saved_stack_restores_the_destinations`: the restored detail's
+  load from the closed origin failed between the two saves it compared. That
+  test now waits for each detail's failure before it compares the saved stacks.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3118 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (the lock and the biometric prompt on the
+  phone).

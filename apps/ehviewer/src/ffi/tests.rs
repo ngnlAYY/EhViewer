@@ -382,13 +382,30 @@ fn an_access_reaches_the_model_of_its_entry_by_type() {
     assert!(idle.access(0).read::<Blank, _>(|_| 1).is_none());
 }
 
+/// The saved stack of `shell` once the detail on top failed to load from the
+/// closed origin, so the two saves a test compares do not race the load.
+fn saved_once_failed(shell: &Shell, notices: &Receiver<Notice>) -> SavedStack {
+    loop {
+        let saved = shell.save_stack().unwrap();
+        if saved
+            .entries
+            .last()
+            .and_then(|entry| entry.state.as_deref())
+            .is_some_and(|state| state.contains("\"message\""))
+        {
+            return saved;
+        }
+        notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+}
+
 #[test]
 fn the_saved_stack_restores_the_destinations() {
     let (shell, notices) = running(&[], None, signed_in);
     until(&shell, &notices, ready);
     shell.select(DrawerDestination::Favourites);
     assert!(shell.open_url("https://e-hentai.org/g/7/0123456789/"));
-    let saved = shell.save_stack().unwrap();
+    let saved = saved_once_failed(&shell, &notices);
     assert_eq!(saved.entries.len(), 3);
     assert!(saved.entries.iter().all(|entry| entry.state.is_some()));
 
@@ -397,7 +414,7 @@ fn the_saved_stack_restores_the_destinations() {
     let (again, notices) = running(&[], Some(restored), signed_in);
     let snapshot = until(&again, &notices, ready);
     assert_eq!(destinations(&snapshot), destinations(&shell.snapshot()));
-    assert_eq!(again.save_stack(), Some(saved));
+    assert_eq!(saved_once_failed(&again, &notices), saved);
     let selected = snapshot
         .application
         .drawer

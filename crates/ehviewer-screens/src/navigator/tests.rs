@@ -23,6 +23,7 @@ use crate::scope::{Scope, Slot};
 struct Fake {
     effects: Arc<Recorder>,
     downloads: Arc<crate::testing::ScriptedDownloads>,
+    configuration: Arc<crate::testing::ScriptedConfiguration>,
 }
 
 impl Env for Fake {
@@ -79,7 +80,7 @@ impl Env for Fake {
     }
 
     fn configuration(&self) -> Arc<dyn crate::env::Configuration> {
-        Arc::new(crate::testing::ScriptedConfiguration::default())
+        self.configuration.clone()
     }
 
     fn filters(&self) -> Arc<dyn crate::env::Filters> {
@@ -219,6 +220,7 @@ fn config() -> Config {
 }
 
 struct Rig {
+    configuration: Arc<crate::testing::ScriptedConfiguration>,
     downloads: Arc<crate::testing::ScriptedDownloads>,
     navigator: Navigator,
     probes: Probes,
@@ -231,10 +233,12 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
     let recorder = Arc::new(Recorder::new(sink.clone()));
     let probes = Probes::default();
     let downloads = Arc::new(crate::testing::ScriptedDownloads::default());
+    let configuration = Arc::new(crate::testing::ScriptedConfiguration::default());
     let (navigator, _) = Navigator::start(
         Arc::new(Fake {
             effects: recorder.clone(),
             downloads: downloads.clone(),
+            configuration: configuration.clone(),
         }),
         Box::new(probes.clone()),
         events,
@@ -243,6 +247,7 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
         Intent::Main,
     )?;
     Ok(Rig {
+        configuration,
         downloads,
         navigator,
         probes,
@@ -627,6 +632,7 @@ async fn the_blank_factory_builds_screens_without_state() {
         Arc::new(Fake {
             effects: recorder,
             downloads: Arc::default(),
+            configuration: Arc::default(),
         }),
         Box::new(Blanks),
         events,
@@ -888,6 +894,88 @@ async fn the_notification_permission_is_asked_once_and_its_answer_kept() {
     assert_eq!(
         failing.navigator.root().notifications(),
         Notifications::Denied
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_lock_covers_the_composed_application_until_the_user_authenticates() {
+    let mut rig = rig_with(
+        Config {
+            authentication_supported: true,
+            ..config()
+        },
+        None,
+    )
+    .unwrap_or_else(|_| unreachable!());
+    assert!(!rig.navigator.locked());
+    rig.configuration
+        .put_flag(ehviewer_domain::settings::catalog::SECURITY, true);
+    rig.navigator.paused();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    rig.navigator.resumed();
+    assert!(!rig.navigator.locked());
+    rig.navigator.initialized();
+    assert!(rig.navigator.locked());
+
+    let asked = |rig: &Rig| {
+        rig.recorder
+            .requests()
+            .into_iter()
+            .filter(|request| {
+                matches!(
+                    request,
+                    Request::Authenticate { .. } | Request::MoveTaskToBack
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let prompt = Request::Authenticate {
+        title: "Unlock".to_owned(),
+    };
+    rig.navigator.lock_focused("Unlock".to_owned());
+    rig.navigator.pump();
+    assert_eq!(asked(&rig), std::slice::from_ref(&prompt));
+    rig.sink.send(Event::Authenticated {
+        ticket: Ticket::new(0),
+        succeeded: false,
+    });
+    rig.navigator.pump();
+    assert!(rig.navigator.locked());
+    assert_eq!(asked(&rig), [prompt.clone(), Request::MoveTaskToBack]);
+
+    rig.navigator.lock_focused("Unlock".to_owned());
+    rig.navigator.pump();
+    rig.sink.send(Event::Authenticated {
+        ticket: Ticket::new(1),
+        succeeded: true,
+    });
+    rig.navigator.pump();
+    assert!(!rig.navigator.locked());
+    rig.navigator.lock_focused("Unlock".to_owned());
+    rig.navigator.pump();
+    assert_eq!(
+        asked(&rig),
+        [prompt.clone(), Request::MoveTaskToBack, prompt]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_that_cannot_authenticate_has_no_lock() {
+    let mut rig = rig();
+    rig.configuration
+        .put_flag(ehviewer_domain::settings::catalog::SECURITY, true);
+    rig.navigator.initialized();
+    rig.navigator.paused();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    rig.navigator.resumed();
+    assert!(!rig.navigator.locked());
+    rig.navigator.lock_focused("Unlock".to_owned());
+    rig.navigator.pump();
+    assert!(
+        !rig.recorder
+            .requests()
+            .iter()
+            .any(|request| matches!(request, Request::Authenticate { .. }))
     );
 }
 

@@ -174,7 +174,7 @@ Android platform adapters. The modules that call the platform are
   weak biometrics or the device credential, answered by
   `AuthenticationResult` (success, or any error, cancel included, as failure);
   support is `BiometricManager.canAuthenticate`. The window runs on the main
-  thread: `FLAG_KEEP_SCREEN_ON`, `FLAG_SECURE`, `screenBrightness` of the
+  thread: `FLAG_KEEP_SCREEN_ON`, `FLAG_SECURE`, `moveTaskToBack`, `screenBrightness` of the
   window attributes, `setRequestedOrientation` (the first hold remembers the
   orientation, a release restores it, an equal orientation is not set again)
   and the `WindowInsetsControllerCompat` of the decor view for the bars'

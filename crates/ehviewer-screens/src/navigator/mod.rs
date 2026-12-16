@@ -17,10 +17,15 @@
 //! screens that asked, collects what every model asks for and performs it:
 //! platform effects through the host's `Effects`, navigation on the stack.
 //! A renderer calls it each frame or when the [`Changes`] revision moves.
+//!
+//! **Lock.** Where the device can authenticate, the application lock
+//! ([`Lock`]) covers the stack: it follows the activity's lifecycle and the
+//! window's focus beside the entries.
 
 mod entry;
 mod host;
 mod inputs;
+mod lock;
 mod model;
 mod saved;
 
@@ -36,8 +41,10 @@ use ehviewer_net::gallery::site_links::SiteLinks;
 use crate::env::Env;
 use crate::root::{Root, SignInGate, drawer_screen};
 use crate::router::Router;
+use crate::settings::Lock;
 use crate::view::Changes;
 use host::Host;
+use lock::LOCK;
 
 pub use entry::{Entry, EntryId, Query, Target};
 pub use model::{Answer, Blank, Blanks, Command, Context, Factory, Model, Saved, Tag};
@@ -80,6 +87,9 @@ pub struct Navigator {
     changes: Changes,
     root: Root,
     host: Host,
+    lock: Option<Lock>,
+    /// The start of the monotonic time the lock measures.
+    epoch: tokio::time::Instant,
 }
 
 impl Navigator {
@@ -115,6 +125,15 @@ impl Navigator {
             },
             |stack| stack.entries,
         );
+        let changes = Changes::new();
+        let lock = config.authentication_supported.then(|| {
+            let context = Context {
+                id: LOCK,
+                env: Arc::clone(&env),
+                changes: changes.child(),
+            };
+            Lock::new(&context, 0)
+        });
         let mut navigator = Self {
             env,
             factory,
@@ -123,9 +142,11 @@ impl Navigator {
             stack: Vec::new(),
             next_id: 0,
             router: Router::new(events),
-            changes: Changes::new(),
+            changes,
             root: Root::new(config.need_sign_in),
             host: Host::new(handle, config.metered_warning),
+            lock,
+            epoch: tokio::time::Instant::now(),
         };
         for SavedEntry { destination, saved } in entries {
             navigator.push(destination, saved.as_ref());
@@ -292,7 +313,7 @@ impl Navigator {
                 );
             }
             if commands.is_empty() {
-                if self.pump_host() {
+                if self.pump_lock() || self.pump_host() {
                     moved = true;
                     continue;
                 }

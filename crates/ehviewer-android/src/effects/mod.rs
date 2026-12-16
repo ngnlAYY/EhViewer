@@ -212,6 +212,7 @@ impl Effects for Android {
             Request::SetBrightness(brightness) => Ok(window::set_brightness(self, brightness)),
             Request::Bars(effect) => Ok(window::bars(self, effect)),
             Request::SetSecureScreen(secure) => Ok(window::secure(self, secure)),
+            Request::MoveTaskToBack => Ok(window::to_back(self)),
             Request::SetAppLanguage(language) => Ok(locale::set(self, &language)),
         }
     }

@@ -182,8 +182,9 @@ or business rule lives here.
     dismiss button and whether it stays until it is dismissed), the dialog of
     a startup check (`RootDialog`: the invalid download location, the
     unverified app links with their "don't show again" box, a new release
-    with its version and changelog), the toast to show and the bottom padding
-    floating buttons keep above the snackbar host. An entry's title is the text of the
+    with its version and changelog), the toast to show, the bottom padding
+    floating buttons keep above the snackbar host and whether the application
+    lock covers everything. An entry's title is the text of the
     top bar from `ehviewer-i18n` in that locale: the drawer label of a drawer
     destination, the title of the screen for the others; the gallery list, a
     gallery's detail, the page resolver and the readers have an empty title,
@@ -200,7 +201,10 @@ or business rule lives here.
     `snackbar_finished(serial, performed)` (a snackbar the shell replaced
     meanwhile is ignored), `snackbar_measured(height)`, `toast_shown(id)`,
     `resumed()` and `paused()` (the activity's lifecycle, which starts and
-    cancels the clipboard check), `ask_notifications()`, `save_stack()` (the `SavedStack` of destinations for the platform's saved
+    cancels the clipboard check and tells the lock when the application was
+    left), `lock_focused()` (the window gained focus under the lock, which asks
+    to authenticate with the title `settings_privacy_require_unlock`),
+    `ask_notifications()`, `save_stack()` (the `SavedStack` of destinations for the platform's saved
     state) and `set_locales(locales)`. A call before the services run does
     nothing. Every input pumps the navigator.
   - `ShellListener` has `changed()` (the snapshot moved) and

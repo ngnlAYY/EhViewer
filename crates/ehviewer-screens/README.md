@@ -131,6 +131,11 @@ link, a keyword search and a saved list all name a list the same way.
     its drawer: `Model::drawer_wanted` says whether the screen's drawer gestures
     are on, and `pump` adds or removes the entry's drawer registration when
     the answer changes.
+  - Where the device can authenticate, the navigator holds the `Lock` beside
+    the stack and performs its requests in `pump`. `locked` says whether it
+    covers the application (once the content composed), `resumed` and
+    `paused` pass it the monotonic time, and `lock_focused(title)` reports the
+    window's focus with the prompt's title.
   - `Factory` builds the `Model` of a destination (it is `Send`, so the navigator
     can live behind a lock); `Blanks` builds a `Blank` for every one.
   - `model` and `model_mut` return the model of an entry as its own type, which
@@ -468,8 +473,10 @@ link, a keyword search and a saved list all name a list the same way.
   - `PrivacyModel` holds the screenshot, history and clipboard switches, the
     history clearing after a confirmation and the security row, which is enabled
     when the platform can authenticate. `Lock` wraps `security::State` for the
-    application root: it asks for authentication through `Effects` when the
-    application resumes after the delay and answers `locked`.
+    navigator: it closes when the application resumes after the delay away,
+    asks for authentication (`Request::Authenticate`) when its window gains
+    focus, opens on the answer to that request and sends the application to
+    the background (`Request::MoveTaskToBack`) when the authentication fails.
   - `AdvancedModel` holds the crash log switch, the language (`Request::SetAppLanguage`),
     the log dump, the database export and import (document pickers answered by
     tag), the favorites backup in rounds that wait between pages, the open-by-default

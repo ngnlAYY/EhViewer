@@ -122,6 +122,12 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
     lifecycle += "paused"
   }
 
+  var lockFocuses = 0
+
+  override fun lockFocused() {
+    lockFocuses++
+  }
+
   val signIns = mutableMapOf<ULong, FakeSignInSession>()
   val webViews = mutableMapOf<ULong, FakeWebViewSession>()
 
@@ -220,6 +226,7 @@ internal fun snapshot(
   dialog: RootDialog? = null,
   snackbar: SnackbarSnapshot? = null,
   toast: ToastSnapshot? = null,
+  locked: Boolean = false,
 ) =
   ShellSnapshot(
     revision = 0uL,
@@ -242,6 +249,7 @@ internal fun snapshot(
         snackbar = snackbar,
         snackbarPadding = 0f,
         toast = toast,
+        locked = locked,
       ),
   )
 
