@@ -31,23 +31,23 @@ mod actions;
 mod bar;
 mod view;
 
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use ehviewer_domain::screen::history::{Effect, State};
-use ehviewer_domain::screen::search_bar::LoadedTag;
 use ehviewer_thumbnail::request::Request;
 
 pub use view::{Body, Dialog, EmptyHint, Notice, Pages, Row, View};
 
 use crate::env::{
     Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage,
-    ListDisplay, Lists, Searches,
+    ListDisplay, Lists,
 };
 use crate::gallery_actions::GalleryActions;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
+use crate::search_bar::{Bar, Loaded};
 use crate::view::Changes;
-use bar::Bar;
 
 /// How many galleries the first page of a list holds.
 pub const INITIAL_LOAD: i32 = 60;
@@ -65,11 +65,7 @@ enum Message {
     },
     Written(Result<(), Failure>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
-    Suggestions {
-        text: String,
-        history: Vec<String>,
-        tags: Vec<LoadedTag>,
-    },
+    Suggestions(Loaded<Infallible>),
     Recorded,
 }
 
@@ -86,7 +82,6 @@ pub struct HistoryModel {
     histories: Arc<dyn Histories>,
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
-    searches: Arc<dyn Searches>,
     actions: GalleryActions,
     scope: Scope<Message>,
     slots: Slots,
@@ -99,7 +94,7 @@ pub struct HistoryModel {
     refreshing: bool,
     appending: bool,
     failure: Option<Failure>,
-    bar: Bar,
+    bar: Bar<Infallible>,
     search_text: String,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
@@ -113,7 +108,6 @@ impl HistoryModel {
         let mut model = Self {
             histories: context.env.histories(),
             lists: context.env.lists(),
-            searches: context.env.searches(),
             actions: GalleryActions::new(context),
             scope: Scope::new(context.env.handle()),
             slots: Slots::default(),
@@ -129,7 +123,7 @@ impl HistoryModel {
             refreshing: false,
             appending: false,
             failure: None,
-            bar: Bar::new(),
+            bar: Bar::new(bar::LOCAL_SEARCH, context.env.searches()),
             search_text: String::new(),
             dialog: None,
             notice: None,
@@ -162,7 +156,7 @@ impl HistoryModel {
             keyword: domain.search,
             loading_more: self.appending,
             search_bar: self.bar_view(),
-            drawer_swipe: !self.bar.expanded,
+            drawer_swipe: !self.bar.expanded(),
             search_text: self.search_text.clone(),
             animate_items: self.histories.options().animate_items,
             dialog: self.dialog.clone(),
@@ -253,11 +247,7 @@ impl HistoryModel {
             }
             Message::Written(Err(failure)) => self.notice = Some(Notice::Failed(failure)),
             Message::Favorite(feed, change) => self.favorite(feed, change),
-            Message::Suggestions {
-                text,
-                history,
-                tags,
-            } => self.suggestions_loaded(text, history, tags),
+            Message::Suggestions(loaded) => self.suggestions_loaded(loaded),
             Message::Recorded => {}
         }
     }
@@ -317,15 +307,15 @@ impl Model for HistoryModel {
     }
 
     fn drawer_wanted(&self) -> bool {
-        !self.bar.expanded
+        !self.bar.expanded()
     }
 
     fn handles_back(&self) -> bool {
-        self.bar.expanded
+        self.bar.expanded()
     }
 
     fn back(&mut self) -> bool {
-        if self.bar.expanded {
+        if self.bar.expanded() {
             self.set_search_bar_expanded(false);
             true
         } else {

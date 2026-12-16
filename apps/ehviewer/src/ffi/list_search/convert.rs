@@ -11,8 +11,9 @@ use ehviewer_domain::screen::image_limits::Summary;
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::account_button::{Answer, Dialog as AccountState, View as Account};
 use ehviewer_screens::gallery_list::{
-    AdvancedFlag, Dialog, GalleryListModel, NameRejection, Notice, SearchFilter, SuggestionKind,
+    AdvancedFlag, Dialog, GalleryListModel, NameRejection, Notice, SearchFilter,
 };
+use ehviewer_screens::search_bar::SuggestionKind;
 
 use super::records::{
     AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, CategoryChoice, LimitsBody,

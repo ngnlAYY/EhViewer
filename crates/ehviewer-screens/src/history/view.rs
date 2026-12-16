@@ -5,7 +5,7 @@ pub use ehviewer_domain::screen::history::EmptyHint;
 use ehviewer_thumbnail::request::Request;
 
 use crate::env::Failure;
-use crate::gallery_list::SearchBar;
+use crate::search_bar::SearchBar;
 
 /// What the body shows.
 #[derive(Clone, Debug, Eq, PartialEq)]

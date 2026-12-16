@@ -73,6 +73,13 @@ link, a keyword search and a saved list all name a list the same way.
   in flight. A `Slot` names one logical request: `begin` supersedes the earlier
   ones, and a result whose `Token` is no longer the slot's latest never reaches
   the model.
+- `search_bar`: `Bar<P>`, the search bar of the list screens, follows
+  `ehviewer_domain::screen::search_bar`. It holds whether the bar is expanded
+  and what it suggests; the screen keeps the field's text and runs the `Step`s
+  each call returns in its own scope: a load of the suggestions (the screen's
+  `Offer`s for the text, the recorded searches that start with it, the tags
+  of its last word), a write of the recorded searches, a new text, a collapse,
+  a search to apply, a question before a delete or a tapped offer.
 - `router`: `Router` owns the platform's `Events`. A request that waits for the
   user is registered under its ticket with the entry and tag that asked;
   `drain` returns the answers for entries still on the stack and drops the
@@ -182,8 +189,8 @@ link, a keyword search and a saved list all name a list the same way.
   and the message being shown and the action sheet. A long press on a row
   (`long_pressed`) opens the `gallery_actions` sheet, and the host's favorite
   changes update the loaded rows. Leaving the stack cancels the load.
-  - The search bar (`bar`) follows `ehviewer_domain::screen::search_bar`:
-    while it is expanded each change of the field loads the suggestions (a
+  - The search bar (`bar`) is a `search_bar::Bar` that offers a typed
+    gallery or reader link: while it is expanded each change of the field loads the suggestions (a
     typed gallery or reader link first, then the recorded searches that start
     with the text, then the tags of the last word); a tap completes the text
     or opens the link; a submitted search collapses the bar, is recorded
@@ -463,8 +470,7 @@ link, a keyword search and a saved list all name a list the same way.
     its page count and how far it was read. The host's favorite changes update
     the rows. A tap opens the gallery's detail destination and a long press
     opens the `gallery_actions` sheet.
-  - The search bar follows `ehviewer_domain::screen::search_bar` as a local
-    search: recorded searches that start with the text, then the tags of the
+  - The search bar is a `search_bar::Bar` for a local search: recorded searches that start with the text, then the tags of the
     last word; a tap completes the text, the delete button of a recorded
     search asks first, a submitted search is recorded unless it is empty,
     collapses the bar and applies as the keyword, and the list is read again

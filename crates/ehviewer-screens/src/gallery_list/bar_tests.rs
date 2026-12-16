@@ -4,8 +4,9 @@ use ehviewer_domain::screen::search_bar::LoadedTag;
 use ehviewer_domain::screen::shell::destination::Destination;
 
 use super::step_tests::loaded;
-use super::{Dialog, GalleryListModel, Suggestion, SuggestionKind, query};
+use super::{Dialog, GalleryListModel, query};
 use crate::navigator::{Command, Model};
+use crate::search_bar::{Suggestion, SuggestionKind};
 use crate::testing::{Host, Wrote, page, settle};
 
 use super::tests::pumped;

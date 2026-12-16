@@ -6,7 +6,7 @@ use ehviewer_screens::history::{Body, Dialog, EmptyHint, HistoryModel, Notice, R
 use super::super::gallery_list::{GalleryItem, ListLayout, actions_snapshot, gallery_item};
 use super::super::list_search::{SuggestionRow, SuggestionSource};
 use super::records::{HistoryBar, HistoryBody, HistoryDialog, HistorySnapshot};
-use ehviewer_screens::gallery_list::{Suggestion, SuggestionKind};
+use ehviewer_screens::search_bar::{Suggestion, SuggestionKind};
 
 fn text(catalog: Catalog, key: Str) -> String {
     catalog.text(key).to_owned()

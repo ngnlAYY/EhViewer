@@ -3,8 +3,8 @@ use ehviewer_domain::screen::shell::destination::Destination;
 
 use super::tests::{host, ids, model, pumped};
 use super::{Body, Dialog, INITIAL_LOAD};
-use crate::gallery_list::{Suggestion, SuggestionKind};
 use crate::navigator::{Command, Model};
+use crate::search_bar::{Suggestion, SuggestionKind};
 use crate::testing::{HistoryCall as Call, Wrote, settle};
 
 fn recorded(keyword: &str) -> Suggestion {

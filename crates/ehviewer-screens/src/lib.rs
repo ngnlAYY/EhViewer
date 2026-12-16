@@ -9,6 +9,8 @@
 //! - `scope`: [`Scope`](scope::Scope), the work of one screen on the host's
 //!   runtime, and the [`Slot`](scope::Slot) that drops the answers of
 //!   superseded requests.
+//! - `search_bar`: [`Bar`](search_bar::Bar), the search bar of the list
+//!   screens: its suggestions, the recorded searches and the search it applies.
 //! - `router`: [`Router`](router::Router), the owner of the platform's
 //!   events, which hands each answer to the screen that asked.
 //! - `view`: [`Changes`](view::Changes), the revision counter a renderer
@@ -64,6 +66,7 @@ pub mod reader;
 pub mod root;
 pub mod router;
 pub mod scope;
+pub mod search_bar;
 pub mod settings;
 pub mod sign_in;
 pub mod view;

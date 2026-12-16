@@ -1,41 +1,6 @@
-//! What the search bar, the search filter and the quick searches show.
+//! What the search filter and the quick searches show.
 
 pub use ehviewer_domain::catalog_state::PageRangeError;
-
-/// Where a suggestion of the search bar comes from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SuggestionKind {
-    /// The gallery or reader page a typed link names; the row shows the
-    /// "open gallery" text and no keyword.
-    OpenGallery,
-    /// A recorded search, which has a delete button.
-    History,
-    /// A tag of the dictionary.
-    Tag,
-}
-
-/// One suggestion row of the search bar.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Suggestion {
-    /// Where it comes from.
-    pub kind: SuggestionKind,
-    /// The row's text.
-    pub keyword: String,
-    /// The row's second line.
-    pub hint: Option<String>,
-}
-
-/// The search bar.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct SearchBar {
-    /// Whether the bar is expanded.
-    pub expanded: bool,
-    /// The suggestions, in order.
-    pub suggestions: Vec<Suggestion>,
-    /// Whether the image search button replaces the clear button, because the
-    /// field is empty.
-    pub image_search_offered: bool,
-}
 
 /// One category chip of the search filter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

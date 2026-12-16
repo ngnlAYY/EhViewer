@@ -2361,3 +2361,17 @@ One entry per commit, newest last.
   3136 tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
   armeabi-v7a Clippy and APKs), the coverage scripts and new tests (deferred
   until the rewrite is complete), a device (the cards on the phone).
+- One search bar: the gallery lists and the history drive their search bars
+  through `ehviewer_screens::search_bar::Bar`, which runs
+  `ehviewer_domain::screen::search_bar` and hands the work back as steps (load,
+  write, new text, collapse, apply, ask before a delete, tapped offer); each
+  screen keeps its text and runs the steps in its scope. The suggestion view
+  types moved there from `gallery_list`. A delete that no reload follows now
+  runs too. No behaviour or baseline changed; the screens' and the FFI's bar
+  tests pass unchanged. The first run failed the source layout check (the
+  module was a file at the crate root) and moved it into its directory. Run
+  twice in the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3136 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (no visible change).

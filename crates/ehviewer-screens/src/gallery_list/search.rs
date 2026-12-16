@@ -3,24 +3,17 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::search_bar::LoadedTag;
-
-use super::bar::Bar;
+use super::bar::{Opened, bar};
 use super::quick::Quick;
 use super::view::Notice;
 use crate::env::{QuickSearch, SearchOptions, Searches};
-use crate::navigator::Target;
 use crate::scope::Slot;
+use crate::search_bar::{Bar, Loaded};
 
 /// The work the search starts, answered.
 pub(super) enum SearchMessage {
-    /// The suggestions for `text` loaded.
-    Suggestions {
-        text: String,
-        provided: Vec<Target>,
-        history: Vec<String>,
-        tags: Vec<LoadedTag>,
-    },
+    /// The suggestions of the bar loaded.
+    Suggestions(Loaded<Opened>),
     /// The quick searches loaded.
     QuickLoaded(Vec<QuickSearch>),
     /// A quick search was saved with `save_progress`, or the store refused it.
@@ -35,12 +28,7 @@ pub(super) enum SearchMessage {
 impl super::GalleryListModel {
     pub(super) fn search_message(&mut self, message: SearchMessage) {
         match message {
-            SearchMessage::Suggestions {
-                text,
-                provided,
-                history,
-                tags,
-            } => self.suggestions_loaded(text, &provided, history, tags),
+            SearchMessage::Suggestions(loaded) => self.suggestions_loaded(loaded),
             SearchMessage::QuickLoaded(rows) => self.quick_loaded(rows),
             SearchMessage::QuickAdded {
                 added,
@@ -54,7 +42,7 @@ impl super::GalleryListModel {
 pub(super) struct Search {
     pub searches: Arc<dyn Searches>,
     pub options: SearchOptions,
-    pub bar: Bar,
+    pub bar: Bar<Opened>,
     pub quick: Quick,
     pub notice: Option<Notice>,
     pub suggestions: Slot,
@@ -66,9 +54,9 @@ pub(super) struct Search {
 impl Search {
     pub(super) fn new(searches: Arc<dyn Searches>, options: SearchOptions) -> Self {
         Self {
+            bar: bar(Arc::clone(&searches)),
             searches,
             options,
-            bar: Bar::new(),
             quick: Quick::default(),
             notice: None,
             suggestions: Slot::default(),

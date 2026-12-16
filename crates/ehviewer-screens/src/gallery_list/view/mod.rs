@@ -8,10 +8,11 @@ use ehviewer_thumbnail::request::Request;
 pub use ehviewer_domain::screen::gallery_list::Mode;
 pub use search::{
     AdvancedFlag, CategoryChip, NameRejection, Notice, PageRangeError, QuickRow, QuickSheet,
-    SearchBar, SearchFilter, Suggestion, SuggestionKind,
+    SearchFilter,
 };
 
 use crate::env::LoadError;
+use crate::search_bar::SearchBar;
 
 /// One gallery of the list.
 #[derive(Clone, Debug, PartialEq)]

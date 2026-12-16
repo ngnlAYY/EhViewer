@@ -60,8 +60,8 @@ use ehviewer_thumbnail::request::Request;
 pub use paging::{LoadRequest, LoadState, PAGE_SIZE, PREFETCH_DISTANCE, Page, Paging};
 pub use view::{
     AdvancedFlag, Body, CategoryChip, Dialog, Fab, FabBar, Footer, Mode, NameRejection, Notice,
-    PageRangeError, PageRejection, QuickRow, QuickSheet, Row, SearchBar, SearchFilter, SearchHint,
-    Suggestion, SuggestionKind, Title, ToplistEntry, View,
+    PageRangeError, PageRejection, QuickRow, QuickSheet, Row, SearchFilter, SearchHint, Title,
+    ToplistEntry, View,
 };
 
 use crate::account_button::AccountButton;
