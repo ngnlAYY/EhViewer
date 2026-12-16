@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.RowDrag
@@ -101,7 +102,7 @@ internal fun GroupSheet(
 ) {
   SideSheet(visible = visible, onDismissRequest = onDismiss) {
     TopAppBar(
-      title = { Text(sheet.title) },
+      title = { Text(sheet.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       actions = {
         if (sheet.editable) {
           IconButton(

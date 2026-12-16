@@ -21,8 +21,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +51,7 @@ import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhTheme
+import moe.tarsin.ehviewer.rust.ui.LocalTip
 import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderDialog
@@ -104,10 +103,10 @@ fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
   val current = snapshot ?: return
   val settings = current.settings
   val background = readerBackground(settings.readerTheme)
-  val snackbars = remember { SnackbarHostState() }
+  val tip = LocalTip.current
   LaunchedEffect(current.notice) {
     current.notice?.let {
-      snackbars.showSnackbar(it)
+      tip(it)
       session.dismissNotice()
     }
   }
@@ -138,7 +137,6 @@ fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
       is ReaderBody.Reading ->
         ReadingContent(session, body.reading, settings, texts, background, theme)
     }
-    SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
   }
   when (val dialog = current.dialog) {
     is ReaderDialog.Password -> PasswordDialog(session, dialog, texts, labels)

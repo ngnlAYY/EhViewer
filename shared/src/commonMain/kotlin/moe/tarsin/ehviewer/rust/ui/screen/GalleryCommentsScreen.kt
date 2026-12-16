@@ -31,8 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -54,11 +52,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.component.CommentCardView
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
+import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.CommentsDialog
 import uniffi.ehviewer.CommentsPadding
 import uniffi.ehviewer.CommentsSnapshot
@@ -107,13 +107,13 @@ fun GalleryCommentsScreen(
   val snapshot by session.snapshots.collectAsState(remember(session) { session.current() })
   val state = snapshot ?: return
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-  val snackbars = remember { SnackbarHostState() }
+  val tip = LocalTip.current
   val listState = rememberLazyListState()
   LaunchedEffect(state) { session.takeScroll()?.let { listState.animateScrollToItem(it) } }
   val notice = state.notice
   LaunchedEffect(notice) {
     if (notice != null) {
-      snackbars.showSnackbar(notice)
+      tip(notice)
       session.dismissNotice()
     }
   }
@@ -122,10 +122,12 @@ fun GalleryCommentsScreen(
   Scaffold(
     modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
     topBar = { EhTopAppBar(title = title, onBack = onBack, scrollBehavior = scroll) },
-    snackbarHost = { SnackbarHost(snackbars) },
     floatingActionButton = {
       if (state.offerReply) {
-        FloatingActionButton(onClick = session::reply, modifier = Modifier.testTag(REPLY_TAG)) {
+        FloatingActionButton(
+          onClick = session::reply,
+          modifier = Modifier.snackbarPadding().testTag(REPLY_TAG),
+        ) {
           Icon(EhIcons.Reply, contentDescription = null)
         }
       }

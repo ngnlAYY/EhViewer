@@ -245,5 +245,6 @@ pub(super) fn snapshot(
         dialog,
         read_offer,
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
+        web_url: model.url().to_owned(),
     }
 }

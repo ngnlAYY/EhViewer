@@ -52,7 +52,7 @@ fun ErrorTip(text: String, modifier: Modifier = Modifier) {
   Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
       Icon(
-        imageVector = EhIcons.SentimentDissatisfied,
+        imageVector = EhIcons.SadAndroid,
         contentDescription = null,
         modifier = Modifier.padding(16.dp).size(120.dp),
         tint = MaterialTheme.colorScheme.tertiary,

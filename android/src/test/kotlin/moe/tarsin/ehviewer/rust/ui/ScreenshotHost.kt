@@ -79,6 +79,8 @@ internal fun WithTips(content: @Composable BoxScope.() -> Unit) {
   val scope = rememberCoroutineScope()
   CompositionLocalProvider(
     LocalTip provides { text -> scope.launch { host.showSnackbar(text) } },
+    LocalRootPlatform provides remember { FakePlatform() },
+    LocalSnackbarOffer provides { message, action -> host.offer(message, action) },
     LocalSnackbarFabPadding provides remember { mutableStateOf(0.dp) },
   ) {
     Box(modifier = Modifier.fillMaxSize()) {

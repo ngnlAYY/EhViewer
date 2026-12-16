@@ -1928,3 +1928,23 @@ One entry per commit, newest last.
   until the rewrite is complete), a device (the install returning from the
   settings screen, a shortcut that starts the process, the download
   notification from a killed process).
+- Root notices and screen polish (roadmap step "Application root surfaces"):
+  the image search, gallery detail, comments and reader screens show no
+  snackbar host of their own. Their notices go to the root host through
+  `LocalTip`, the floating buttons of the image search and the comments lift
+  with `snackbarPadding()`, and the gallery detail's offer to read from the
+  linked page is shown by `LocalSnackbarOffer` (a suspend call the root host
+  answers; the entry hands the answer to `readFromAnswered`, so the detail
+  model decides what it does). A snackbar of the shell dismisses an offer that
+  shows. `DetailSnapshot` gains `web_url`, which the gallery detail gives
+  `ProvideAssistContent`. `ErrorTip` draws the sad robot (favorites' empty
+  state and every list failure), the downloads labels sheet's title stays on
+  one line, and the downloads action button shows again 300 ms after a scroll
+  up. The baselines of `list_states`, `list_failed`, `search_without_image`,
+  `compact_load_error` and `compact_link_error` were re-recorded and looked at.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3110 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (the offer snackbar under a shell snackbar,
+  the action button delay under touch).

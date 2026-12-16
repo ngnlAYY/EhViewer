@@ -60,6 +60,28 @@ val LocalTip =
   staticCompositionLocalOf<(String) -> Unit> { error("CompositionLocal LocalTip not present!") }
 
 /**
+ * Shows a snackbar with the action button [action] and a dismiss button in the root's host, until
+ * it is answered, and returns whether the action was pressed. A screen's entry calls it and hands
+ * the answer to Rust, which decides what the answer does. The snackbar goes when the caller's
+ * coroutine ends or a snackbar of the shell replaces it.
+ */
+val LocalSnackbarOffer =
+  staticCompositionLocalOf<suspend (message: String, action: String) -> Boolean> {
+    error("CompositionLocal LocalSnackbarOffer not present!")
+  }
+
+/**
+ * Shows [message] with [action] in this host until it is answered; true when [action] was pressed.
+ */
+suspend fun SnackbarHostState.offer(message: String, action: String): Boolean =
+  showSnackbar(
+    message = message,
+    actionLabel = action,
+    withDismissAction = true,
+    duration = SnackbarDuration.Indefinite,
+  ) == SnackbarResult.ActionPerformed
+
+/**
  * The height the snackbar host takes above the bottom of the window, which floating buttons add to
  * their own bottom padding so that they rise above a snackbar.
  */
@@ -122,6 +144,7 @@ fun RootSnackbarHost(state: SnackbarHostState, session: ShellSession, insets: Bo
 fun SnackbarEffect(snackbar: SnackbarSnapshot?, state: SnackbarHostState, session: ShellSession) {
   LaunchedEffect(snackbar?.serial) {
     if (snackbar != null) {
+      state.currentSnackbarData?.dismiss()
       val result =
         state.showSnackbar(
           message = snackbar.text,

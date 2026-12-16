@@ -384,4 +384,6 @@ pub struct DetailSnapshot {
     pub read_offer: Option<ReadOffer>,
     /// The message being shown.
     pub notice: Option<String>,
+    /// The web page of the gallery, which the assistant sees.
+    pub web_url: String,
 }

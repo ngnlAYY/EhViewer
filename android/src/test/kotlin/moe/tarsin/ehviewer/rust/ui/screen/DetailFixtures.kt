@@ -108,7 +108,16 @@ internal fun detail(
   dialog: DetailDialog? = null,
   notice: String? = null,
   readOffer: uniffi.ehviewer.ReadOffer? = null,
-) = DetailSnapshot("Commented gallery", DetailLabelTexts, body, dialog, readOffer, notice)
+) =
+  DetailSnapshot(
+    "Commented gallery",
+    DetailLabelTexts,
+    body,
+    dialog,
+    readOffer,
+    notice,
+    "https://e-hentai.org/g/1/token/",
+  )
 
 internal fun previewCells(count: Int, clip: Boolean = false) =
   List(count) {

@@ -207,9 +207,19 @@ compact window and compared by eye; the original has no baseline of them.
   snackbar over a screen that draws under the navigation bar keeps clear of
   it by the system bars' inset; the other screens use the scaffold's insets as
   the original does.
-- Floating buttons: the gallery list's action buttons and the filter page's
-  button add the host's measured height, animated, to their bottom padding.
-  The original's `FabLayout` does; its filter page does not.
+- Floating buttons: the gallery list's action buttons, the filter page's
+  button, the comments' reply button and the image search button add the host's
+  measured height, animated, to their bottom padding. The original's
+  `FabLayout` does; its other buttons do not.
+- Notices: every screen hands its notices to the root host (`LocalTip`),
+  as the original's screens use the root `SnackbarHostState`; the reader's
+  notices (saved, copied, cannot save) are the root's snackbars as
+  `PageActions.kt`'s are. The gallery detail's offer to read from the linked
+  page is a snackbar of the same host with the action and dismiss buttons
+  (`LocalSnackbarOffer`); a snackbar of the shell dismisses it, which declines
+  the offer.
+- Assistant: the gallery detail provides the gallery's web page
+  (`ProvideAssistContent`) as the original's `GalleryDetailScreen` does.
 - Download location dialog: the title "Warning", the text in the title-medium
   style and the single "Open settings" button, as `awaitConfirmationOrCancel`
   with `showCancelButton = false`.
@@ -347,8 +357,8 @@ eye on the same window and density:
 | The card | `DownloadCard`: cover, title, uploader and state or progress, rating, category chip, button | Same layout and styles; the progress is a wavy indicator with the counts and the speed above it, the preparing state a wavy indeterminate one |
 | The selection | `CheckableItem` | A selected card takes the hover state layer and a check mark at its top end; the button and the cover turn into plain pictures |
 | The grid | `GalleryInfoGridItem` | Same cover with the page badge (`read/pages` once read) and the favorite mark; the badge has no language |
-| The action button | `FabLayout` | Shuffle, sort and filter; the selection pins the button open with select all, start, stop, remove and move |
-| The side sheet | `ProvideSideSheetContent` | The bar with the add, default label and grouping buttons, the rows with counts, the edit and drag buttons, the swipe to delete and the selected row's color; the title wraps to two lines beside three buttons on a phone |
+| The action button | `FabLayout` | Shuffle, sort and filter; the selection pins the button open with select all, start, stop, remove and move; the button shows again 300 ms after a scroll up, as the original delays it |
+| The side sheet | `ProvideSideSheetContent` | The bar with the add, default label and grouping buttons, the rows with counts, the edit and drag buttons, the swipe to delete and the selected row's color; the title stays on one line beside three buttons on a phone and is cut with an ellipsis where the original wraps it |
 | The dialogs | `awaitSelectItemWithCheckBox`, `awaitSingleChoice`, `awaitSelectItem`, `awaitInputText` | The sort dialog with its box, the state dialog with radio buttons, the checked choice lists and the name dialog with its info icon and supporting text |
 
 The drag of a label row and the swipe to delete are the quick search sheet's
@@ -370,7 +380,7 @@ gray boxes there; the avatar shows the guest icon or the account picture.
 | The category sheet | `compact_sheet`, `compact_sheet_signed_out`, `compact_category`, `expanded_sheet` | Same title, rows, counts, selected row and blur; the sheet is at most 360 dp wide as the original's on the expanded window |
 | The delete question | `compact_delete_confirm` | Pixel-identical frame, title, message and buttons |
 | The move question | `compact_move_signed_in`, `compact_move_signed_out` | Same title and rows (the local favorites and the cloud categories) |
-| The empty list | `compact_local_empty` | Same centered tip and text; the icon is the shared sad face of `ErrorTip` where the original draws a sad robot |
+| The empty list | `compact_local_empty` | Same centered tip and text; the icon is the sad robot of `ErrorTip`, as the original's |
 | The failed next page | `compact_cloud_next_page_failed` | Same message and retry button after the last favorite |
 | The loaded pages | `compact_local_pages`, `compact_cloud`, `compact_cloud_next_pages` | Same list; the paging is Rust's |
 

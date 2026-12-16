@@ -162,6 +162,7 @@ fun EhNavHost(
   CompositionLocalProvider(
     LocalRootPlatform provides platform,
     LocalTip provides { session.tip(it) },
+    LocalSnackbarOffer provides { message, action -> snackbars.offer(message, action) },
     LocalSnackbarFabPadding provides fabPadding,
   ) {
     ModalNavigationDrawer(

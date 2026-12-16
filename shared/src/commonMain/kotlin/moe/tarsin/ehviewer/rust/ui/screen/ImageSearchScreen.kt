@@ -19,20 +19,19 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.image.PickedImage
+import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 
 /** The test tag of the select image button. */
 const val SELECT_IMAGE_TAG = "image-search-select"
@@ -56,11 +55,11 @@ private val PreviewSize = 240.dp
 fun ImageSearchScreen(surface: ImageSearchSurface, modifier: Modifier = Modifier) {
   val snapshot by surface.snapshot.collectAsState(null)
   val state = snapshot ?: return
-  val snackbars = remember { SnackbarHostState() }
+  val tip = LocalTip.current
   val notice = state.notice
   LaunchedEffect(notice) {
     if (notice != null) {
-      snackbars.showSnackbar(notice)
+      tip(notice)
       surface.dismissNotice()
     }
   }
@@ -91,14 +90,15 @@ fun ImageSearchScreen(surface: ImageSearchSurface, modifier: Modifier = Modifier
         }
       }
     }
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-      FloatingActionButton(
-        onClick = surface::search,
-        modifier = Modifier.align(Alignment.End).padding(16.dp).testTag(IMAGE_SEARCH_TAG),
-      ) {
-        Icon(Icons.Default.Search, contentDescription = null)
-      }
-      SnackbarHost(snackbars)
+    FloatingActionButton(
+      onClick = surface::search,
+      modifier =
+        Modifier.align(Alignment.BottomEnd)
+          .padding(16.dp)
+          .snackbarPadding()
+          .testTag(IMAGE_SEARCH_TAG),
+    ) {
+      Icon(Icons.Default.Search, contentDescription = null)
     }
   }
 }

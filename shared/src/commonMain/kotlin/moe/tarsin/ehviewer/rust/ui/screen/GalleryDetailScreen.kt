@@ -22,10 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +37,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.LocalSnackbarOffer
+import moe.tarsin.ehviewer.rust.ui.LocalTip
+import moe.tarsin.ehviewer.rust.ui.ProvideAssistContent
 import moe.tarsin.ehviewer.rust.ui.component.EhCollapsingTopAppBar
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
@@ -75,27 +74,22 @@ fun GalleryDetailScreen(
   val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
   val expanded = windowWidth >= ExpandedWidth
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-  val snackbars = remember { SnackbarHostState() }
+  val tip = LocalTip.current
+  val offerSnackbar = LocalSnackbarOffer.current
   val notice = state.notice
   LaunchedEffect(notice) {
     if (notice != null) {
-      snackbars.showSnackbar(notice)
+      tip(notice)
       session.dismissNotice()
     }
   }
   val offer = state.readOffer
   LaunchedEffect(offer) {
     if (offer != null) {
-      val result =
-        snackbars.showSnackbar(
-          offer.message,
-          actionLabel = offer.action,
-          withDismissAction = true,
-          duration = SnackbarDuration.Indefinite,
-        )
-      session.readFromAnswered(result == SnackbarResult.ActionPerformed)
+      session.readFromAnswered(offerSnackbar(offer.message, offer.action))
     }
   }
+  if (state.webUrl.isNotEmpty()) ProvideAssistContent(state.webUrl)
   run {
     Scaffold(
       modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
@@ -151,7 +145,6 @@ fun GalleryDetailScreen(
           },
         )
       },
-      snackbarHost = { SnackbarHost(snackbars) },
     ) { inner ->
       val direction = LocalLayoutDirection.current
       val navigation = WindowInsets.navigationBars.asPaddingValues()
