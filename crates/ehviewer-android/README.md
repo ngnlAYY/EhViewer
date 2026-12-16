@@ -216,7 +216,9 @@ Android platform adapters. The modules that call the platform are
   `POST_INTERVAL` with the latest winning, a post needs the user's permission,
   `Keep::Release` stops the service and `Keep::Hold` leaves it running. The
   service takes no wake lock. `Controller` queues the commands the
-  screens send (`start`), starts and stops the service, follows the download
+  screens send (`start`), forgets the ended downloads the notification counts
+  without starting the service (`clear`, for the tap on that notification),
+  starts and stops the service, follows the download
   events through the life of one service run (`on_create`, `on_command`,
   `on_destroy`) and posts a waiting notification when its interval ends;
   `on_destroy` posts what waits and releases the lock.

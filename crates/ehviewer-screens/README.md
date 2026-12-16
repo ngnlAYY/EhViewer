@@ -95,6 +95,8 @@ link, a keyword search and a saved list all name a list the same way.
   asks, a refusal can be asked again, and the answer comes back by ticket under
   `NOTIFICATIONS_TAG`. The URL prompt holds the text of a link the site grammars
   reject until it is confirmed (the text goes to the clipboard) or dismissed.
+  The tap on the notification of ended downloads opens the downloads and
+  clears the count that notification keeps (`Downloads::forget_ended`).
   `View` is what the root shows: the drawer (`Drawer`: rows, open, gestures), the
   gate, the permission, the prompt and whether Back does anything.
 - `navigator`: `Navigator` owns the shell's `State` and the back stack, one

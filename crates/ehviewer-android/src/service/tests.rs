@@ -548,6 +548,18 @@ async fn a_failed_command_is_logged_and_the_service_still_decides_to_stay() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_clear_reaches_the_downloads_without_starting_the_service() {
+    let fixture = fixture(34, true);
+    fixture.controller.clear();
+    settle(Duration::from_millis(1)).await;
+    assert_eq!(
+        *fixture.downloads.handled.lock().expect("handled"),
+        vec![Command::Clear]
+    );
+    assert!(fixture.platform.calls().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_restart_without_an_intent_stops_an_idle_service() {
     let fixture = fixture(34, true);
     fixture.controller.on_create();

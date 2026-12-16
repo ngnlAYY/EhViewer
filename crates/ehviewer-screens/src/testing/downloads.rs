@@ -36,6 +36,7 @@ pub(crate) enum Call {
     Delete(Vec<i64>),
     DeleteFiles(Vec<i64>),
     Reset,
+    ForgetEnded,
 }
 
 struct Inner {
@@ -327,6 +328,10 @@ impl Downloads for ScriptedDownloads {
 
     fn asks_notifications(&self) -> bool {
         *lock(&self.asks_notifications)
+    }
+
+    fn forget_ended(&self) {
+        self.record(Call::ForgetEnded);
     }
 
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>> {

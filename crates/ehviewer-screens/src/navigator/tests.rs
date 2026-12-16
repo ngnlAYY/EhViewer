@@ -823,6 +823,25 @@ async fn intents_wait_for_the_content_then_navigate() {
 }
 
 #[tokio::test]
+async fn the_ended_downloads_notification_clears_its_count_as_it_opens_the_downloads() {
+    let mut rig = rig();
+    rig.navigator.initialized();
+    rig.navigator.deliver(Intent::StartDownloadScene {
+        clear_download_service: false,
+    });
+    assert!(rig.downloads.calls().is_empty());
+    rig.navigator.pop();
+    rig.navigator.deliver(Intent::StartDownloadScene {
+        clear_download_service: true,
+    });
+    assert_eq!(screens(&rig), [Screen::HomePage, Screen::Downloads]);
+    assert_eq!(
+        rig.downloads.calls(),
+        [crate::testing::DownloadCall::ForgetEnded]
+    );
+}
+
+#[tokio::test]
 async fn a_link_nobody_reads_is_offered_as_text_to_edit() {
     let mut rig = rig();
     rig.navigator.initialized();

@@ -197,6 +197,7 @@ impl Navigator {
                         log::warn!("The clipboard hash was not stored: {failure}");
                     }
                 }
+                Effect::ClearDownloadService => self.env.downloads().forget_ended(),
                 Effect::QueryMeteredNetwork => {
                     let metered = self.env.effects().metered_network();
                     queue.extend(self.dispatch(Action::MeteredNetworkRead(metered)));

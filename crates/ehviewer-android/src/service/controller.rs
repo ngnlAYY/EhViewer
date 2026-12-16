@@ -77,6 +77,17 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         self.platform.start_service(Request::Queued);
     }
 
+    /// Forgets the ended downloads the service's notification counts, as the
+    /// tap on that notification asks; the service does not start for it.
+    pub fn clear(self: &Arc<Self>) {
+        let controller = Arc::clone(self);
+        self.runtime.spawn(async move {
+            if let Err(error) = controller.downloads.handle(Command::Clear).await {
+                log::error!("download command: {error}");
+            }
+        });
+    }
+
     /// The platform the controller drives.
     #[must_use]
     pub fn platform(&self) -> &Arc<P> {

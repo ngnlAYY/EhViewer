@@ -247,6 +247,17 @@ impl Downloads for Queue {
         Sdk::new(self.sdk).requests_notification_permission()
     }
 
+    #[cfg(target_os = "android")]
+    fn forget_ended(&self) {
+        if let Some(controller) = ehviewer_android::service::controller() {
+            controller.clear();
+        }
+    }
+
+    /// A host without the download service has no notification to clear.
+    #[cfg(not(target_os = "android"))]
+    fn forget_ended(&self) {}
+
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>> {
         let downloads = Arc::clone(&self.downloads);
         Box::pin(async move { downloads.start_range(&gallery_ids).await.map_err(failure) })

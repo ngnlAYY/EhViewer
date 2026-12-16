@@ -140,6 +140,10 @@ pub trait Downloads: Send + Sync {
     /// notifications.
     fn asks_notifications(&self) -> bool;
 
+    /// Forgets the ended downloads the download service's notification
+    /// counts, as the tap on that notification asks.
+    fn forget_ended(&self);
+
     /// Starts the selected downloads that are idle, finished or failed.
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>>;
 

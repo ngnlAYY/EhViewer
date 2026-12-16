@@ -2150,3 +2150,18 @@ One entry per commit, newest last.
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (the lock and the biometric prompt on the
   phone).
+- Ended downloads notification: its tap clears the count it keeps as it opens
+  the downloads, as the original's `ACTION_CLEAR_DOWNLOAD_SERVICE` with
+  `DownloadService.clear()` did. The navigator's host runs the shell's
+  `Effect::ClearDownloadService` through the new `Downloads::forget_ended`,
+  which `ffi`'s queue hands to `AndroidController::clear`: it runs
+  `Command::Clear` on the download service's state without starting the
+  service.
+  `the_ended_downloads_notification_clears_its_count_as_it_opens_the_downloads`
+  and `a_clear_reaches_the_downloads_without_starting_the_service` cover it.
+  Run twice in the main tree: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target except the coverage scripts, 3120 tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), a device (a finished download and its notification on
+  the phone).
