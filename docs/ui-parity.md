@@ -353,6 +353,10 @@ overlay blends, the failed and loading pages, left-to-right bars) have no
 original counterpart. Not compared: the real page in the window, its insets under the
 system bars and the IME, and the zoom and pan feel on a device.
 
+Switching between the pager and the webtoon keeps the bars as they were: as in
+the original's `SliderPagerDoubleSync`, the page the new viewer lands on is not
+a page turn, so it neither hides the bars nor moves the slider.
+
 ## Downloads
 
 The original has no Roborazzi baseline of the downloads list: its `download/`

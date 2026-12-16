@@ -251,6 +251,18 @@ class ReaderScreenTest {
   }
 
   @Test
+  fun switchingBetweenThePagerAndTheWebtoonKeepsTheBars() {
+    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    session.has("image 0")
+    session.update { it.copy(mode = ReaderMode.WEBTOON) }
+    composeRule.waitForIdle()
+    session.update { it.copy(mode = ReaderMode.RIGHT_TO_LEFT) }
+    composeRule.waitForIdle()
+    assertTrue(session.calls.none { it.startsWith("shown") || it == "toggle-bars" })
+    tag(READER_TOP_BAR_TAG).assertIsDisplayed()
+  }
+
+  @Test
   fun theBackButtonLeavesAndTheSettingsButtonOpensTheSheet() {
     val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
     tag(READER_BACK_TAG).performClick()

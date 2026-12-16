@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
@@ -187,17 +188,18 @@ private fun ReadingContent(
     if (webtoon) {
       listState.scrollToItem(index)
       snapshotFlow {
-        with(listState.layoutInfo) {
-          visibleItemsInfo
-            .lastOrNull { it.offset <= max(viewportStartOffset, viewportEndOffset - it.size) }
-            ?.index
+          with(listState.layoutInfo) {
+            visibleItemsInfo
+              .lastOrNull { it.offset <= max(viewportStartOffset, viewportEndOffset - it.size) }
+              ?.index
+          }
         }
-      }
         .filterNotNull()
+        .drop(1)
         .collect { session.pageShown(it) }
     } else {
       pagerState.scrollToPage(index)
-      snapshotFlow { pagerState.currentPage }.collect { session.pageShown(it) }
+      snapshotFlow { pagerState.currentPage }.drop(1).collect { session.pageShown(it) }
     }
   }
 

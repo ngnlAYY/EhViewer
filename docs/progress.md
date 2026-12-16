@@ -2259,3 +2259,14 @@ One entry per commit, newest last.
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
   coverage scripts and new tests (deferred until the rewrite is complete), a
   device (the buttons on the phone).
+- Reader mode switch: switching between the pager and the webtoon keeps the
+  bars as they were. The screen took the page the new viewer landed on as a
+  page turn, and `page_shown` hid the bars; it now skips that first page, as
+  the original's `SliderPagerDoubleSync` did with `drop(1)`, and the page loads
+  still go through `page_visible`.
+  `switchingBetweenThePagerAndTheWebtoonKeepsTheBars` covers it and fails
+  without the change. Run twice in the main tree: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target except the coverage
+  scripts, 3125 tests; arm64 APK built, not installed. Not run: CI (the x86_64
+  and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
+  (deferred until the rewrite is complete), a device (the switch on the phone).
