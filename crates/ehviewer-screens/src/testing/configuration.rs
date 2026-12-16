@@ -332,6 +332,10 @@ impl Configuration for ScriptedConfiguration {
         self.work(Call::Install, "install")
     }
 
+    fn download_location_valid(&self) -> Work<bool> {
+        Box::pin(async { true })
+    }
+
     fn shown_location(&self) -> String {
         "/downloads".to_owned()
     }

@@ -20,6 +20,7 @@ use super::launch::{self, Started};
 use super::progress::ProgressScreen;
 use super::sign_in::SignInScreen;
 use super::site_page::SitePageScreen;
+use super::startup;
 use super::types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry,
@@ -153,6 +154,19 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
                 text,
             }),
         back_enabled: view.as_ref().is_some_and(|view| view.back_enabled),
+        dialog: view
+            .as_ref()
+            .and_then(|view| view.dialog.as_ref())
+            .map(|dialog| startup::dialog(catalog, dialog)),
+        snackbar: view
+            .as_ref()
+            .and_then(|view| view.snackbar.as_ref())
+            .map(|shown| startup::snackbar(catalog, shown)),
+        snackbar_padding: view.as_ref().map_or(0.0, |view| view.snackbar_padding_dp),
+        toast: view
+            .as_ref()
+            .and_then(|view| view.toast.as_ref())
+            .map(startup::toast),
     };
     (stack, application)
 }
@@ -299,9 +313,60 @@ impl Shell {
         self.inner.act(|navigator| navigator.confirm_url_text(text));
     }
 
-    /// The URL prompt was dismissed.
+    /// The URL prompt or the startup check's dialog was dismissed.
     pub fn dismiss_dialog(&self) {
         self.inner.act(Navigator::dismiss_dialog);
+    }
+
+    /// The confirm button of the startup check's dialog was pressed.
+    pub fn confirm_dialog(&self) {
+        self.inner.act(Navigator::confirm_dialog);
+    }
+
+    /// The cancel button of the startup check's dialog was pressed.
+    pub fn cancel_dialog(&self) {
+        self.inner.act(Navigator::cancel_dialog);
+    }
+
+    /// The "don't show again" box of the app-link dialog was set.
+    pub fn check_app_link_box(&self, checked: bool) {
+        self.inner
+            .act(|navigator| navigator.check_app_link_box(checked));
+    }
+
+    /// A screen shows `message` as a tip: a snackbar, or a toast when
+    /// `use_toast`.
+    pub fn tip(&self, message: String, use_toast: bool) {
+        self.inner
+            .act(|navigator| navigator.tip(message, use_toast));
+    }
+
+    /// The snackbar numbered `serial` ended: `performed` when its action
+    /// button was pressed, otherwise it timed out or was dismissed.
+    pub fn snackbar_finished(&self, serial: u64, performed: bool) {
+        self.inner
+            .act(|navigator| navigator.snackbar_finished(serial, performed));
+    }
+
+    /// The snackbar host measured its height, in dp.
+    pub fn snackbar_measured(&self, height: f32) {
+        self.inner
+            .act(|navigator| navigator.snackbar_measured(height));
+    }
+
+    /// The toast numbered `id` was shown.
+    pub fn toast_shown(&self, id: u64) {
+        self.inner.act(|navigator| navigator.toast_shown(id));
+    }
+
+    /// The activity resumed: the clipboard is checked for a gallery link.
+    pub fn resumed(&self) {
+        self.inner.act(Navigator::resumed);
+    }
+
+    /// The activity paused.
+    pub fn paused(&self) {
+        self.inner.act(Navigator::paused);
     }
 
     /// Asks for the permission to post notifications where the platform asks

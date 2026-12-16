@@ -45,6 +45,33 @@ interface ShellSession {
   /** The URL prompt was dismissed. */
   fun dismissDialog()
 
+  /** The confirm button of the startup check's dialog was pressed. */
+  fun confirmDialog()
+
+  /** The cancel button of the startup check's dialog was pressed. */
+  fun cancelDialog()
+
+  /** The box of the app-link dialog was set. */
+  fun checkAppLinkBox(checked: Boolean)
+
+  /** A screen shows [message] as a tip: a snackbar, or a toast when [toast]. */
+  fun tip(message: String, toast: Boolean = false)
+
+  /** The snackbar numbered [serial] ended; [performed] when its action button was pressed. */
+  fun snackbarFinished(serial: ULong, performed: Boolean)
+
+  /** The snackbar host measured its height, in dp. */
+  fun snackbarMeasured(height: Float)
+
+  /** The toast numbered [id] was shown. */
+  fun toastShown(id: ULong)
+
+  /** The activity resumed. */
+  fun resumed()
+
+  /** The activity paused. */
+  fun paused()
+
   /** The sign-in screen of the stack entry [entry]. */
   fun signIn(entry: ULong): SignInSession
 

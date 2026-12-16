@@ -4,6 +4,7 @@ use ehviewer_domain::screen::shell::destination::DrawerItem;
 use ehviewer_screens::root;
 
 use super::destination::Destination;
+use super::startup::{RootDialog, SnackbarSnapshot, ToastSnapshot};
 
 /// An entry of the navigation drawer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -112,7 +113,7 @@ pub struct UrlPrompt {
 }
 
 /// The application root: what surrounds the back stack.
-#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct RootSnapshot {
     /// The navigation drawer.
     pub drawer: DrawerSnapshot,
@@ -127,6 +128,15 @@ pub struct RootSnapshot {
     /// Back closes the drawer, goes back inside a screen or pops the stack;
     /// without it the system handles Back.
     pub back_enabled: bool,
+    /// The startup check's dialog on screen.
+    pub dialog: Option<RootDialog>,
+    /// The snackbar showing; `snackbar_finished` reports how it ended.
+    pub snackbar: Option<SnackbarSnapshot>,
+    /// The bottom padding floating buttons keep to clear the snackbar host,
+    /// in dp; the UI reports the host's height with `snackbar_measured`.
+    pub snackbar_padding: f32,
+    /// The toast to show; `toast_shown` reports it.
+    pub toast: Option<ToastSnapshot>,
 }
 
 /// One entry of the back stack.
@@ -160,7 +170,7 @@ pub enum Phase {
 }
 
 /// Everything the shell shows at one moment.
-#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ShellSnapshot {
     /// The revision of the navigator when the snapshot was read; it moves
     /// with every change of the root and of the entries.

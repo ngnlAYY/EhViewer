@@ -82,6 +82,10 @@ pub trait Effects: Send + Sync {
     /// Whether the active network is metered.
     fn metered_network(&self) -> bool;
 
+    /// Whether a host the application's links name is not verified for it:
+    /// `None` when the platform keeps no verification state.
+    fn app_links_unverified(&self) -> Option<bool>;
+
     /// The application's language.
     fn app_language(&self) -> AppLanguage;
 
@@ -153,6 +157,10 @@ impl Effects for Unsupported {
 
     fn metered_network(&self) -> bool {
         false
+    }
+
+    fn app_links_unverified(&self) -> Option<bool> {
+        None
     }
 
     fn app_language(&self) -> AppLanguage {

@@ -36,10 +36,12 @@ impl ShellListener for Notices {
     }
 }
 
+/// A benchmark build: the startup checks, which reach the release server,
+/// do not run in tests.
 pub(super) const FACTS: Facts = Facts {
     has_network: true,
     sdk: 34,
-    benchmark: false,
+    benchmark: true,
 };
 
 pub(super) fn tags(tags: &[&str]) -> Vec<String> {

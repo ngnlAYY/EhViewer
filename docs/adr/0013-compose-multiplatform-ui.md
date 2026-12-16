@@ -61,7 +61,14 @@ toolkit.
   shows nothing yet). Kotlin keeps the one session of the process (the
   navigator exists once per process), renders the snapshot, follows the
   drawer's open state the snapshot says and reports the drawer's settling, and
-  sends system and predictive Back to `back()`.
+  sends system and predictive Back to `back()`. The application root owns the
+  snackbar host: a screen that has something to say hands the text to Rust as
+  a tip (`LocalTip`), and Rust queues it with the shell's own snackbars (the
+  metered-network warning, the clipboard offer, the update notices) and
+  numbers the one that shows; the host reports how it ended and its height,
+  which floating buttons add to their bottom padding (`snackbarPadding`). The
+  platform supplies only the toast, the page the assistant sees and the
+  activity's resumed state (`RootPlatform`).
 - **Layout.** One Gradle build at the repository root (wrapper 9.5.1).
   `shared` is the Kotlin Multiplatform library
   (`com.android.kotlin.multiplatform.library`): the shared Compose UI and the

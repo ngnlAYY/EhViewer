@@ -13,12 +13,17 @@
 //!   is kept.
 //! - **URL prompt.** A link the site grammars reject is offered as text to
 //!   edit; the edited text goes to the clipboard.
+//! - **Snackbar, toast and startup dialogs.** The snackbar showing carries a
+//!   number that is new for each one; the startup checks' dialogs and the
+//!   toast to show are part of the view.
 
 use ehviewer_domain::screen::shell::DrawerEntry;
 use ehviewer_domain::screen::shell::destination::Screen;
+use ehviewer_domain::screen::shell::snackbar::Snackbar;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::request::{Permission, Request};
 
+use crate::env::Offer;
 use crate::navigator::{Answer, Tag};
 
 /// The tag of the notification permission request.
@@ -73,6 +78,41 @@ pub struct Drawer {
     pub gestures: bool,
 }
 
+/// A dialog of the startup checks.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Dialog {
+    /// The download location is not an existing directory; its button opens
+    /// the download settings.
+    DownloadLocation,
+    /// A host of the application's links is unverified; the button opens the
+    /// system's link settings and the box silences the question for good.
+    AppLinks {
+        /// The "don't show again" box is checked.
+        checked: bool,
+    },
+    /// A newer release exists.
+    NewVersion(Offer),
+}
+
+/// The snackbar showing. The serial is new for every snackbar, so a renderer
+/// that shows one knows when another replaces it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    /// The snackbar's number.
+    pub serial: u64,
+    /// The snackbar.
+    pub snackbar: Snackbar,
+}
+
+/// A text the platform shows briefly outside the window's content.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Toast {
+    /// The toast's number; the renderer reports it when the toast was shown.
+    pub id: u64,
+    /// The text.
+    pub text: String,
+}
+
 /// What the application root shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
@@ -87,6 +127,15 @@ pub struct View {
     /// Whether Back does something in the application: it closes the drawer,
     /// goes back inside a screen or pops the stack.
     pub back_enabled: bool,
+    /// The startup dialog on screen.
+    pub dialog: Option<Dialog>,
+    /// The snackbar showing.
+    pub snackbar: Option<Shown>,
+    /// The bottom padding floating buttons keep to clear the snackbar host,
+    /// in dp.
+    pub snackbar_padding_dp: f32,
+    /// The toast to show.
+    pub toast: Option<Toast>,
 }
 
 /// The root's own state.

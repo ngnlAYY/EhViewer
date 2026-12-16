@@ -19,6 +19,7 @@
 //! A renderer calls it each frame or when the [`Changes`] revision moves.
 
 mod entry;
+mod host;
 mod inputs;
 mod model;
 mod saved;
@@ -36,6 +37,7 @@ use crate::env::Env;
 use crate::root::{Root, SignInGate, drawer_screen};
 use crate::router::Router;
 use crate::view::Changes;
+use host::Host;
 
 pub use entry::{Entry, EntryId, Query, Target};
 pub use model::{Answer, Blank, Blanks, Command, Context, Factory, Model, Saved, Tag};
@@ -77,6 +79,7 @@ pub struct Navigator {
     router: Router,
     changes: Changes,
     root: Root,
+    host: Host,
 }
 
 impl Navigator {
@@ -96,6 +99,7 @@ impl Navigator {
         restored: Option<SavedStack>,
         launch: Intent,
     ) -> Result<(Self, Vec<Setup>), shell::Error> {
+        let handle = env.handle();
         let restored = restored.filter(SavedStack::usable);
         let top = restored
             .as_ref()
@@ -121,6 +125,7 @@ impl Navigator {
             router: Router::new(events),
             changes: Changes::new(),
             root: Root::new(config.need_sign_in),
+            host: Host::new(handle, config.metered_warning),
         };
         for SavedEntry { destination, saved } in entries {
             navigator.push(destination, saved.as_ref());
@@ -287,6 +292,10 @@ impl Navigator {
                 );
             }
             if commands.is_empty() {
+                if self.pump_host() {
+                    moved = true;
+                    continue;
+                }
                 break;
             }
             moved = true;

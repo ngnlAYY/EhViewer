@@ -8,6 +8,7 @@
 //! [`install`], from the Java classes `EffectResult` and
 //! `AuthenticationResult`.
 
+mod app_links;
 mod authentication;
 mod clipboard;
 mod downloads;
@@ -225,6 +226,10 @@ impl Effects for Android {
 
     fn metered_network(&self) -> bool {
         network::metered(self)
+    }
+
+    fn app_links_unverified(&self) -> Option<bool> {
+        app_links::unverified(self)
     }
 
     fn app_language(&self) -> AppLanguage {

@@ -26,6 +26,7 @@ import moe.tarsin.ehviewer.rust.ui.EhApp
 import moe.tarsin.ehviewer.rust.ui.EhNavHost
 import moe.tarsin.ehviewer.rust.ui.EhTheme
 import moe.tarsin.ehviewer.rust.ui.FAILURE_TAG
+import moe.tarsin.ehviewer.rust.ui.FakePlatform
 import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.MENU_TAG
 import moe.tarsin.ehviewer.rust.ui.PROMPT_CONFIRM_TAG
@@ -90,7 +91,7 @@ class EhNavHostTest {
     rule.setContent {
       EhTheme {
         val current by session.snapshot.collectAsState()
-        EhNavHost(current, session, dialogLabels)
+        EhNavHost(current, session, dialogLabels, FakePlatform())
       }
     }
   }
@@ -294,7 +295,7 @@ class EhNavHostTest {
   @Test
   fun theApplicationReadsTheThemeAgainWhenTheServicesStart() {
     val session = FakeSession(snapshot(phase = Phase.Starting))
-    rule.setContent { EhApp(start = { session }, labels = dialogLabels) }
+    rule.setContent { EhApp(start = { session }, labels = dialogLabels, platform = FakePlatform()) }
     rule.waitForIdle()
     assertEquals(1, session.reloads)
     session.snapshot.value = snapshot()
@@ -322,6 +323,7 @@ class EhNavHostTest {
             session
           },
           labels = dialogLabels,
+          platform = FakePlatform(),
         )
       }
       assertNull(restoredStacks.single())

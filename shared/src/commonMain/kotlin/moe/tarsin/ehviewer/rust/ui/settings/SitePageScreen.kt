@@ -9,17 +9,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
 import moe.tarsin.ehviewer.rust.ui.login.WebViewArea
 
@@ -38,16 +35,14 @@ const val APPLY_TAG = "site-page-apply"
 fun SitePageScreen(session: SitePageSession, title: String, modifier: Modifier = Modifier) {
   val snapshot by session.snapshots.collectAsState(remember(session) { session.read() })
   val current = snapshot ?: return
-  val snackbars = remember { SnackbarHostState() }
-  var tip by remember { mutableStateOf<String?>(null) }
+  val tip = LocalTip.current
   val notice = current.notice
   LaunchedEffect(notice) {
     if (notice != null) {
-      tip = notice
+      tip(notice)
       session.dismissNotice()
     }
   }
-  LaunchedEffect(tip) { tip?.let { snackbars.showSnackbar(it) } }
   Scaffold(
     modifier = modifier,
     topBar = {
@@ -67,7 +62,6 @@ fun SitePageScreen(session: SitePageSession, title: String, modifier: Modifier =
         },
       )
     },
-    snackbarHost = { SnackbarHost(snackbars) },
   ) { padding ->
     if (current.available) WebViewArea(session::place, Modifier.padding(padding).fillMaxSize())
   }

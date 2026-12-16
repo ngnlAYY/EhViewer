@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -37,6 +39,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -119,8 +122,24 @@ private const val MAX_BLUR = 10
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabels) {
+fun EhNavHost(
+  snapshot: ShellSnapshot,
+  session: ShellSession,
+  labels: DialogLabels,
+  platform: RootPlatform,
+) {
   val application = snapshot.application
+  val ready = snapshot.phase is Phase.Ready
+  val snackbars = remember { SnackbarHostState() }
+  SnackbarEffect(application.snackbar, snackbars, session)
+  ToastEffect(application.toast, platform, session)
+  val resumed by platform.resumed.collectAsState(false)
+  LaunchedEffect(ready, resumed) {
+    if (ready) {
+      if (resumed) session.resumed() else session.paused()
+    }
+  }
+  val fabPadding = animateDpAsState(application.snackbarPadding.dp, label = "SnackbarFabPadding")
   val drawer = application.drawer
   val drawerState = rememberDrawerState(if (drawer.open) DrawerValue.Open else DrawerValue.Closed)
   val scope = rememberCoroutineScope()
@@ -137,98 +156,106 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
   val blur =
     if (sheetWidth == 0f) 0
     else (MAX_BLUR * drawerFraction(drawerState.offset(), sheetWidth)).toInt()
-  ModalNavigationDrawer(
-    drawerContent = {
-      ModalDrawerSheet(
-        modifier =
-          Modifier.widthIn(max = (windowWidth - 56.dp).coerceAtLeast(0.dp)).onSizeChanged {
-            sheetWidth = it.width.toFloat()
-          },
-        windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Start),
-      ) {
-        Column(
-          Modifier.verticalScroll(rememberScrollState())
-            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+  CompositionLocalProvider(
+    LocalRootPlatform provides platform,
+    LocalTip provides { session.tip(it) },
+    LocalSnackbarFabPadding provides fabPadding,
+  ) {
+    ModalNavigationDrawer(
+      drawerContent = {
+        ModalDrawerSheet(
+          modifier =
+            Modifier.widthIn(max = (windowWidth - 56.dp).coerceAtLeast(0.dp)).onSizeChanged {
+              sheetWidth = it.width.toFloat()
+            },
+          windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Start),
         ) {
-          Image(
-            painter = painterResource(Res.drawable.sadpanda_low_poly),
-            contentDescription = null,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(DRAWER_HEADER_TAG),
-            contentScale = ContentScale.FillWidth,
-          )
-          for (entry in drawer.entries) {
-            NavigationDrawerItem(
-              label = { Text(entry.label) },
-              selected = entry.selected,
-              onClick = { session.select(entry.destination) },
-              modifier =
-                Modifier.padding(horizontal = 12.dp).testTag(drawerEntryTag(entry.destination)),
-              icon = { Icon(entry.destination.icon(), contentDescription = null) },
+          Column(
+            Modifier.verticalScroll(rememberScrollState())
+              .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+          ) {
+            Image(
+              painter = painterResource(Res.drawable.sadpanda_low_poly),
+              contentDescription = null,
+              modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(DRAWER_HEADER_TAG),
+              contentScale = ContentScale.FillWidth,
             )
+            for (entry in drawer.entries) {
+              NavigationDrawerItem(
+                label = { Text(entry.label) },
+                selected = entry.selected,
+                onClick = { session.select(entry.destination) },
+                modifier =
+                  Modifier.padding(horizontal = 12.dp).testTag(drawerEntryTag(entry.destination)),
+                icon = { Icon(entry.destination.icon(), contentDescription = null) },
+              )
+            }
+          }
+        }
+      },
+      drawerState = drawerState,
+      gesturesEnabled = drawer.gestures || drawer.open,
+    ) {
+      val content =
+        Modifier.graphicsLayer {
+            scaleX = 1f - BACK_SCALE * backProgress
+            scaleY = 1f - BACK_SCALE * backProgress
+          }
+          .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
+      val top = snapshot.stack.lastOrNull()
+      val ownsBar = snapshot.phase is Phase.Ready && top?.destination.ownsTopBar()
+      val thumbnails = remember(session) { ThumbnailLoader(session.images) }
+      val listScreen = top?.destination?.showsGalleryList() == true
+      Scaffold(
+        modifier = content,
+        contentWindowInsets = if (ownsBar) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
+        snackbarHost = { RootSnackbarHost(snackbars, session, insets = ownsBar) },
+        topBar = {
+          if (!ownsBar && !listScreen)
+            TopAppBar(
+              title = {
+                Text(
+                  top?.title.orEmpty(),
+                  Modifier.testTag(TITLE_TAG),
+                )
+              },
+              navigationIcon = {
+                if (drawer.gestures) {
+                  IconButton(
+                    onClick = { scope.launch { drawerState.open() } },
+                    modifier = Modifier.testTag(MENU_TAG),
+                  ) {
+                    Icon(Icons.Default.Menu, contentDescription = null)
+                  }
+                } else if (snapshot.stack.size > 1) {
+                  IconButton(onClick = { session.back() }, modifier = Modifier.testTag(UP_TAG)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                  }
+                }
+              },
+            )
+        },
+      ) { padding ->
+        Box(
+          Modifier.fillMaxSize().then(if (listScreen) Modifier else Modifier.padding(padding)),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          when (val phase = snapshot.phase) {
+            is Phase.Starting -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+            is Phase.Failed -> Text(phase.message, Modifier.padding(16.dp).testTag(FAILURE_TAG))
+            is Phase.Ready ->
+              top?.let { entry ->
+                CompositionLocalProvider(LocalThumbnailLoader provides thumbnails) {
+                  EntryScreen(entry, session, labels) { scope.launch { drawerState.open() } }
+                }
+              }
           }
         }
       }
-    },
-    drawerState = drawerState,
-    gesturesEnabled = drawer.gestures || drawer.open,
-  ) {
-    val content =
-      Modifier.graphicsLayer {
-          scaleX = 1f - BACK_SCALE * backProgress
-          scaleY = 1f - BACK_SCALE * backProgress
-        }
-        .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
-    val top = snapshot.stack.lastOrNull()
-    val ownsBar = snapshot.phase is Phase.Ready && top?.destination.ownsTopBar()
-    val thumbnails = remember(session) { ThumbnailLoader(session.images) }
-    val listScreen = top?.destination?.showsGalleryList() == true
-    Scaffold(
-      modifier = content,
-      contentWindowInsets = if (ownsBar) WindowInsets() else ScaffoldDefaults.contentWindowInsets,
-      topBar = {
-        if (!ownsBar && !listScreen)
-          TopAppBar(
-            title = {
-              Text(
-                top?.title.orEmpty(),
-                Modifier.testTag(TITLE_TAG),
-              )
-            },
-            navigationIcon = {
-              if (drawer.gestures) {
-                IconButton(
-                  onClick = { scope.launch { drawerState.open() } },
-                  modifier = Modifier.testTag(MENU_TAG),
-                ) {
-                  Icon(Icons.Default.Menu, contentDescription = null)
-                }
-              } else if (snapshot.stack.size > 1) {
-                IconButton(onClick = { session.back() }, modifier = Modifier.testTag(UP_TAG)) {
-                  Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
-              }
-            },
-          )
-      },
-    ) { padding ->
-      Box(
-        Modifier.fillMaxSize().then(if (listScreen) Modifier else Modifier.padding(padding)),
-        contentAlignment = Alignment.TopCenter,
-      ) {
-        when (val phase = snapshot.phase) {
-          is Phase.Starting -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-          is Phase.Failed -> Text(phase.message, Modifier.padding(16.dp).testTag(FAILURE_TAG))
-          is Phase.Ready ->
-            top?.let { entry ->
-              CompositionLocalProvider(LocalThumbnailLoader provides thumbnails) {
-                EntryScreen(entry, session, labels) { scope.launch { drawerState.open() } }
-              }
-            }
-        }
-      }
     }
+    application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
+    application.dialog?.let { StartupDialog(it, session, labels) }
   }
-  application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
 }
 
 /**

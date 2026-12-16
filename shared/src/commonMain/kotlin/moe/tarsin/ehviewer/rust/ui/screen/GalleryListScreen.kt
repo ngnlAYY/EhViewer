@@ -39,8 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -69,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EmptyState
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
@@ -85,6 +84,7 @@ import moe.tarsin.ehviewer.rust.ui.component.SearchSuggestion
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
+import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.GalleryItem
 import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ListBody
@@ -196,7 +196,6 @@ fun GalleryListScreen(
   }
   val grid = rememberLazyGridState()
   val staggered = rememberLazyStaggeredGridState()
-  val snackbars = remember { SnackbarHostState() }
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().then(if (blur > 0.dp) Modifier.blur(blur) else Modifier)) {
       SearchBarScreen(
@@ -256,7 +255,7 @@ fun GalleryListScreen(
           hidden = state.fabsHidden || searching?.bar?.expanded == true,
           onExpandedChange = surface::setFabsExpanded,
           onClick = { surface.fab(state.fabs[it]) },
-          modifier = Modifier.align(Alignment.BottomEnd).padding(navigation),
+          modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
         )
       }
     }
@@ -282,18 +281,18 @@ fun GalleryListScreen(
         },
       )
     }
-    SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).padding(navigation))
+    val tip = LocalTip.current
     val notice = state.actions.notice
     LaunchedEffect(notice) {
       if (notice != null) {
-        snackbars.showSnackbar(notice)
+        tip(notice)
         surface.dismissNotice()
       }
     }
     val searchNotice = searching?.notice
     LaunchedEffect(searchNotice) {
       if (searchNotice != null) {
-        snackbars.showSnackbar(searchNotice)
+        tip(searchNotice)
         search.dismissNotice()
       }
     }
@@ -301,7 +300,7 @@ fun GalleryListScreen(
   state.dialog?.let { ListDialogs(it, surface, labels) }
   state.actions.sheet?.let { ActionSheetDialog(it, surface, labels) }
   searching?.dialog?.let { SearchDialogs(it, search, labels) }
-  searching?.let { AccountDialogs(it.account, search, labels, snackbars) }
+  searching?.let { AccountDialogs(it.account, search, labels, LocalTip.current) }
 }
 
 /**

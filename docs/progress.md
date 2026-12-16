@@ -1742,3 +1742,34 @@ One entry per commit, newest last.
   the IME of the password dialog); one Robolectric run of ReaderScreenTest's
   long-tap test timed out at its first wait under load before these passes and
   passed when rerun.
+- C12 application root surfaces: the navigator runs the shell's effects
+  (`ehviewer_screens::navigator`, module `host`): the snackbars and toasts are
+  numbered for the UI, the startup checks run in the shell's order (the
+  download location through `Configuration::download_location_valid`, the
+  app-link verification through the new `Effects::app_links_unverified` with
+  its JNI adapter over `DomainVerificationManager` and the system's link
+  settings through `Request::OpenSettings`, the update check through
+  `Configuration::check_update` and the confirmed release's backup, download
+  and install, which the shell now asks for with `Effect::InstallNewVersion`),
+  the clipboard check reads `Effects::clipboard_url` 300 ms after a resume and
+  stores its hash, and the metered-network warning and the secure-screen
+  setting follow their settings. `RootSnapshot` carries the snackbar, the
+  startup dialog, the toast and the padding for floating buttons; `Shell` takes
+  `tip`, `snackbar_finished`, `snackbar_measured`, `toast_shown`,
+  `confirm_dialog`, `cancel_dialog`, `check_app_link_box`, `resumed` and
+  `paused`. `EhNavHost` hosts the snackbar in the root scaffold and shows the
+  dialogs; the site pages, the settings pages, the filter page and the gallery
+  list hand their notices to Rust as tips (`LocalTip`), and the gallery list's
+  and the filter page's buttons rise above a snackbar (`snackbarPadding`).
+  `RootPlatform` is the activity's toast, assistant page
+  (`ProvideAssistContent`) and resumed state. The dialogs and the snackbars
+  were rendered and compared by eye with `MainActivity.kt` of the original
+  ([ui-parity](ui-parity.md)). The ffi tests start the shell as a benchmark
+  build, so the startup checks do not reach the release server. Run twice in
+  the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3109 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the clipboard read after a resume, the app-link state,
+  the system's link settings and connectivity panel, the package installer
+  after a startup offer, the snackbar's motion and the toast).

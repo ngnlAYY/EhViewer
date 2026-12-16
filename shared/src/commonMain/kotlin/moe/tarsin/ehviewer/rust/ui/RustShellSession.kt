@@ -130,6 +130,25 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun dismissDialog() = shell.dismissDialog()
 
+  override fun confirmDialog() = shell.confirmDialog()
+
+  override fun cancelDialog() = shell.cancelDialog()
+
+  override fun checkAppLinkBox(checked: Boolean) = shell.checkAppLinkBox(checked)
+
+  override fun tip(message: String, toast: Boolean) = shell.tip(message, toast)
+
+  override fun snackbarFinished(serial: ULong, performed: Boolean) =
+    shell.snackbarFinished(serial, performed)
+
+  override fun snackbarMeasured(height: Float) = shell.snackbarMeasured(height)
+
+  override fun toastShown(id: ULong) = shell.toastShown(id)
+
+  override fun resumed() = shell.resumed()
+
+  override fun paused() = shell.paused()
+
   override fun signIn(entry: ULong): SignInSession =
     object : SignInSession {
       private val screen = shell.signIn(entry)

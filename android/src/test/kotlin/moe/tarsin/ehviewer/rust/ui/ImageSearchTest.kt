@@ -150,7 +150,7 @@ class ImageSearchTest {
         LocalThumbnailLoader provides ThumbnailLoader(images)
       ) {
         val current by session.snapshot.collectAsState()
-        EhNavHost(current, session, dialogLabels)
+        EhNavHost(current, session, dialogLabels, FakePlatform())
       }
     }
     composeRule.onNodeWithText("图片搜索").assertIsDisplayed()

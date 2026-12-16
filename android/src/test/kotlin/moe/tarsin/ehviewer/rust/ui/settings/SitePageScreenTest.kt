@@ -13,6 +13,7 @@ import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.EhTheme
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
+import moe.tarsin.ehviewer.rust.ui.WithTips
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -31,7 +32,7 @@ class SitePageScreenTest {
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
   private fun show(session: FakeSitePageSession, title: String = MY_TAGS) {
-    composeRule.setContent { EhTheme { SitePageScreen(session, title) } }
+    composeRule.setContent { EhTheme { WithTips { SitePageScreen(session, title) } } }
     composeRule.waitForIdle()
   }
 

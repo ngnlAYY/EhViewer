@@ -150,6 +150,9 @@ pub trait Configuration: Send + Sync {
     /// The download location as the screen shows it.
     fn shown_location(&self) -> String;
 
+    /// Whether the download location is an existing directory.
+    fn download_location_valid(&self) -> Work<bool>;
+
     /// Removes the default download directory if it is empty.
     fn clear_default_directory(&self) -> Cleared;
 

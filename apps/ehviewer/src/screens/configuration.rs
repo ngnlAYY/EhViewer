@@ -364,6 +364,15 @@ impl Configuration for Configured {
         Box::pin(async move { started })
     }
 
+    fn download_location_valid(&self) -> Work<bool> {
+        let moving = Arc::clone(&self.moving);
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || moving.root().is_ok_and(|root| root.is_some()))
+                .await
+                .unwrap_or(false)
+        })
+    }
+
     fn shown_location(&self) -> String {
         match self.target() {
             Some(target) => self.locations.shown(&target),

@@ -8,15 +8,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Duration
+import kotlinx.coroutines.launch
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.robolectric.Shadows.shadowOf
@@ -60,6 +69,25 @@ internal class RegisterHostActivity : TestWatcher() {
   }
 }
 
+/**
+ * Hosts the tips of the screens as the application root does: a snackbar of a host over the content
+ * and no padding for floating buttons.
+ */
+@Composable
+internal fun WithTips(content: @Composable BoxScope.() -> Unit) {
+  val host = remember { SnackbarHostState() }
+  val scope = rememberCoroutineScope()
+  CompositionLocalProvider(
+    LocalTip provides { text -> scope.launch { host.showSnackbar(text) } },
+    LocalSnackbarFabPadding provides remember { mutableStateOf(0.dp) },
+  ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+      content()
+      SnackbarHost(host, Modifier.align(Alignment.BottomCenter))
+    }
+  }
+}
+
 /** Renders [content] in the application theme on a background-colored surface. */
 internal fun AndroidComposeTestRule<*, *>.show(
   settings: ThemeSnapshot = DefaultThemeSnapshot,
@@ -68,7 +96,7 @@ internal fun AndroidComposeTestRule<*, *>.show(
   setContent {
     EhTheme(settings) {
       Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(modifier = Modifier.fillMaxSize(), content = content)
+        WithTips(content)
       }
     }
   }

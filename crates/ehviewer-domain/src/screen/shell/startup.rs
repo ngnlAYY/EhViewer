@@ -35,7 +35,7 @@ pub(super) enum Phase {
 
 /// The dialog on screen.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Dialog {
+pub enum Dialog {
     /// The invalid-download-location warning.
     DownloadLocation,
     /// The unverified-app-links prompt and its "don't show again" box.
@@ -147,6 +147,10 @@ impl State {
                 }
                 self.startup = Phase::AppLinkSettings;
                 effects.push(Effect::OpenAppLinkSettings);
+            }
+            Some(Dialog::NewVersion) => {
+                self.dialog = None;
+                effects.push(Effect::InstallNewVersion);
             }
             _ => {}
         }

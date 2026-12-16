@@ -175,8 +175,15 @@ or business rule lives here.
     `ehviewer-i18n` in that locale and whether the current screen is theirs,
     whether the drawer is open, whether its gestures are on), whether the
     session still needs a sign-in, the notification permission, the URL
-    prompt (a link the site does not read, with its title) and whether Back
-    does anything in the application. An entry's title is the text of the
+    prompt (a link the site does not read, with its title), whether Back
+    does anything in the application, and the root's own surfaces: the
+    snackbar showing (`SnackbarSnapshot`: a serial that is new for every
+    snackbar, its text and action label in that locale, whether it has a
+    dismiss button and whether it stays until it is dismissed), the dialog of
+    a startup check (`RootDialog`: the invalid download location, the
+    unverified app links with their "don't show again" box, a new release
+    with its version and changelog), the toast to show and the bottom padding
+    floating buttons keep above the snackbar host. An entry's title is the text of the
     top bar from `ehviewer-i18n` in that locale: the drawer label of a drawer
     destination, the title of the screen for the others; the gallery list, a
     gallery's detail, the page resolver and the readers have an empty title,
@@ -186,8 +193,14 @@ or business rule lives here.
     screen, pops the stack; `false` when the system handles it),
     `open_url(url)`, `open_intent(ShellIntent)`, `receive_intents()` (takes the
     intents the activities delivered to the platform's queue),
-    `confirm_url_text(text)`, `dismiss_dialog()`, `ask_notifications()`,
-    `save_stack()` (the `SavedStack` of destinations for the platform's saved
+    `confirm_url_text(text)`, `dismiss_dialog()` (the URL prompt or the
+    startup dialog), `confirm_dialog()`, `cancel_dialog()`,
+    `check_app_link_box(checked)`, `tip(message, use_toast)` (a screen's tip:
+    a snackbar that replaces the earlier tip, or a toast),
+    `snackbar_finished(serial, performed)` (a snackbar the shell replaced
+    meanwhile is ignored), `snackbar_measured(height)`, `toast_shown(id)`,
+    `resumed()` and `paused()` (the activity's lifecycle, which starts and
+    cancels the clipboard check), `ask_notifications()`, `save_stack()` (the `SavedStack` of destinations for the platform's saved
     state) and `set_locales(locales)`. A call before the services run does
     nothing. Every input pumps the navigator.
   - `ShellListener` has `changed()` (the snapshot moved) and
@@ -360,10 +373,21 @@ or business rule lives here.
     activity forwards. The listener's `entry_changed(entry)` tells the handle of
     that entry to read again.
   - `Destination` mirrors the navigator's `Target` (the gallery list's query is
-    `ListQuery`) and `ShellIntent` the shell's `Intent`. The shell effects that
-    need a screen to show them (snackbars, the startup checks, the clipboard
-    offer, the shared image's hash) are not run yet; the URL prompt and the
-    copy to the clipboard are.
+    `ListQuery`) and `ShellIntent` the shell's `Intent`. The navigator runs the
+    shell's effects: the snackbars and toasts are numbered for the UI, the
+    startup checks run in order (the download location through
+    `Configuration::download_location_valid`, the app-link verification through
+    `Effects::app_links_unverified` and the system's link settings through
+    `Request::OpenSettings`, the update check through
+    `Configuration::check_update`, and the confirmed release's backup, download
+    and install), the clipboard is read 300 ms after a resume through
+    `Effects::clipboard_url` and its hash stored under
+    `clipboard_text_hash_code`, the metered network is read through
+    `Effects::metered_network` and its panel opened through
+    `Request::OpenSettings`, and the metered-warning and secure-screen settings
+    are read again every 100 ms at most to follow their changes. The shared
+    image's hash is not run yet; the URL prompt and the copy to the clipboard
+    are.
   - `Appearance::open(listener)` reads the settings the theme takes from the
     settings file of the services (defaults before they run): `snapshot()` is
     a `ThemeSnapshot` (the `DarkMode` `FollowSystem`, `Light` or `Dark` from

@@ -191,6 +191,37 @@ original counterpart and are the Rust application's own; the original's
 reports the shown gallery and prefetches its neighbours, the hidden and open
 buttons, the dialogs, the sheet and the notice) are Robolectric tests of
 `GalleryListScreenTest`.
+## Application root surfaces
+
+The snackbar host, the startup dialogs and the shell's snackbars are compared
+with `MainActivity.kt` of commit `11c2e80c3` (`SnackbarHost` in the root
+`Scaffold`, `LocalSnackBarFabPadding`, `checkDownloadLocation`,
+`checkAppLinkVerify`, `showNewVersion`, the metered-network and clipboard
+effects). They were rendered with the Roborazzi rule over the home list on the
+compact window and compared by eye; the original has no baseline of them.
+
+- Snackbar host: the Material 3 snackbar at the bottom of the root scaffold,
+  the text left, the action label in the inverse primary color and the dismiss
+  cross at the right, as the original's metered-network and clipboard
+  snackbars (`showSnackbar(message, actionLabel, true)`, indefinite). A
+  snackbar over a screen that draws under the navigation bar keeps clear of
+  it by the system bars' inset; the other screens use the scaffold's insets as
+  the original does.
+- Floating buttons: the gallery list's action buttons and the filter page's
+  button add the host's measured height, animated, to their bottom padding.
+  The original's `FabLayout` does; its filter page does not.
+- Download location dialog: the title "Warning", the text in the title-medium
+  style and the single "Open settings" button, as `awaitConfirmationOrCancel`
+  with `showCancelButton = false`.
+- App links dialog: the title, the message in the title-medium style, 16 dp
+  below it the "Don't show again" box without ripple, the cancel and the
+  "Open settings" buttons.
+- New version dialog: the title, the version in the headline-small style, 16 dp
+  below it the changelog, scrolling, the cancel and the "Download" buttons.
+- Remaining visible differences: none found in the structure; the dialog
+  widths follow the Material 3 alert dialog of this build and a snackbar's
+  motion is Material's, which only a device shows.
+
 ## Settings screens
 
 `android/src/test/screenshots/{about,advanced,download,eh,filter,privacy}/`

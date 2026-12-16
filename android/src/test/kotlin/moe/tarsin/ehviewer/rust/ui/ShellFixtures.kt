@@ -28,14 +28,17 @@ import uniffi.ehviewer.FilterPageInterface
 import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.Notifications
 import uniffi.ehviewer.Phase
+import uniffi.ehviewer.RootDialog
 import uniffi.ehviewer.RootSnapshot
 import uniffi.ehviewer.SavedEntry
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.SnackbarSnapshot
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.ThemeSnapshot
+import uniffi.ehviewer.ToastSnapshot
 import uniffi.ehviewer.UrlPrompt
 
 /** A session whose snapshot a test sets and whose inputs it records. */
@@ -70,6 +73,50 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun dismissDialog() {
     dismissed++
+  }
+
+  val dialogAnswers = mutableListOf<String>()
+  val tips = mutableListOf<String>()
+  val finished = mutableListOf<Pair<ULong, Boolean>>()
+  val measured = mutableListOf<Float>()
+  val toasted = mutableListOf<ULong>()
+  val boxes = mutableListOf<Boolean>()
+  val lifecycle = mutableListOf<String>()
+
+  override fun confirmDialog() {
+    dialogAnswers += "confirm"
+  }
+
+  override fun cancelDialog() {
+    dialogAnswers += "cancel"
+  }
+
+  override fun checkAppLinkBox(checked: Boolean) {
+    boxes += checked
+  }
+
+  override fun tip(message: String, toast: Boolean) {
+    tips += message
+  }
+
+  override fun snackbarFinished(serial: ULong, performed: Boolean) {
+    finished += serial to performed
+  }
+
+  override fun snackbarMeasured(height: Float) {
+    measured += height
+  }
+
+  override fun toastShown(id: ULong) {
+    toasted += id
+  }
+
+  override fun resumed() {
+    lifecycle += "resumed"
+  }
+
+  override fun paused() {
+    lifecycle += "paused"
   }
 
   val signIns = mutableMapOf<ULong, FakeSignInSession>()
@@ -161,6 +208,9 @@ internal fun snapshot(
   phase: Phase = Phase.Ready,
   prompt: UrlPrompt? = null,
   back: Boolean = stack.size > 1,
+  dialog: RootDialog? = null,
+  snackbar: SnackbarSnapshot? = null,
+  toast: ToastSnapshot? = null,
 ) =
   ShellSnapshot(
     revision = 0uL,
@@ -179,10 +229,29 @@ internal fun snapshot(
         notifications = Notifications.NOT_ASKED,
         urlPrompt = prompt,
         backEnabled = back,
+        dialog = dialog,
+        snackbar = snackbar,
+        snackbarPadding = 0f,
+        toast = toast,
       ),
   )
 
 internal val dialogLabels = DialogLabels("OK", "Cancel")
+
+/** A platform whose toasts and assistant page a test reads and whose resumed state it sets. */
+internal class FakePlatform : RootPlatform {
+  val toasts = mutableListOf<String>()
+  var assistUrl: String? = null
+  override val resumed = MutableStateFlow(false)
+
+  override fun showToast(text: String) {
+    toasts += text
+  }
+
+  override fun provideAssistUrl(url: String?) {
+    assistUrl = url
+  }
+}
 
 /** The titles Rust gives the destinations the tests use, in zh-CN. */
 private fun titleOf(destination: Destination): String =

@@ -18,6 +18,7 @@ struct State {
     failure: Option<Error>,
     clipboard_url: Option<String>,
     metered: bool,
+    app_links_unverified: Option<bool>,
     authentication: bool,
     language: Option<AppLanguage>,
     visible: Option<Visible>,
@@ -76,6 +77,11 @@ impl Recorder {
     /// Sets whether the network is metered.
     pub fn set_metered(&self, metered: bool) {
         self.state().metered = metered;
+    }
+
+    /// Sets whether a host of the application's links is unverified.
+    pub fn set_app_links_unverified(&self, unverified: Option<bool>) {
+        self.state().app_links_unverified = unverified;
     }
 
     /// Sets whether authentication is supported.
@@ -173,6 +179,10 @@ impl Effects for Recorder {
 
     fn metered_network(&self) -> bool {
         self.state().metered
+    }
+
+    fn app_links_unverified(&self) -> Option<bool> {
+        self.state().app_links_unverified
     }
 
     fn app_language(&self) -> AppLanguage {

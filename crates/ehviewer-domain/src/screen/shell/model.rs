@@ -4,6 +4,7 @@ use super::clipboard::ClipboardSnapshot;
 use super::destination::{Destination, DrawerItem, Screen};
 use super::intent::Intent;
 use super::snackbar::{Snackbar, SnackbarResult};
+use super::startup::Dialog;
 use super::system_bars::{BarsAction, BarsEffect, SystemBars};
 
 /// What the shell cannot start with.
@@ -225,8 +226,13 @@ pub enum Effect<L> {
     OpenApplicationDetails,
     /// Check for an update off the main thread; report `UpdateChecked`.
     CheckForUpdate,
-    /// Show the new-version offer; report `NewVersionOffered`.
+    /// Show the new-version offer; report `DialogConfirmed` or
+    /// `DialogDismissed`.
     OfferNewVersion,
+    /// Install the offered release: back the database up when the setting
+    /// says so, download the package and hand it to the installer; report
+    /// `NewVersionOffered`.
+    InstallNewVersion,
     /// Show a snackbar; report `SnackbarFinished`.
     ShowSnackbar(Snackbar),
     /// Dismiss the showing snackbar without reporting.
@@ -278,6 +284,8 @@ pub struct View {
     pub side_sheet_gestures_enabled: bool,
     /// The app lock overlays the shell.
     pub lock_overlay: bool,
+    /// The dialog on screen.
+    pub dialog: Option<Dialog>,
     /// The snackbar showing.
     pub snackbar: Option<Snackbar>,
     /// The bottom padding floating buttons keep to clear the snackbar host,

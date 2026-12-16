@@ -37,8 +37,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,8 +54,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.AddFilterDialog
 import uniffi.ehviewer.FilterModeEntry
 import uniffi.ehviewer.FilterPageInterface
@@ -91,11 +91,11 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
   val page = remember(entry.id) { session.filterPage(entry.id) }
   val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-  val snackbar = remember { SnackbarHostState() }
+  val tip = LocalTip.current
   val notice = snapshot?.notice
   LaunchedEffect(notice) {
     if (notice != null) {
-      snackbar.showSnackbar(notice)
+      tip(notice)
       page.dismissNotice()
     }
   }
@@ -118,11 +118,13 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
       )
     },
     floatingActionButton = {
-      FloatingActionButton(onClick = page::addTapped, modifier = Modifier.testTag(FILTER_ADD_TAG)) {
+      FloatingActionButton(
+        onClick = page::addTapped,
+        modifier = Modifier.snackbarPadding().testTag(FILTER_ADD_TAG),
+      ) {
         Icon(Icons.Default.Add, contentDescription = null)
       }
     },
-    snackbarHost = { SnackbarHost(snackbar) },
   ) { padding ->
     if (snapshot?.loaded == true) {
       LazyColumn(

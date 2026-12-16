@@ -57,6 +57,13 @@ impl Sdk {
         self.0 >= 31
     }
 
+    /// Whether the platform keeps the verification state of the application's
+    /// links (Android 12 and later).
+    #[must_use]
+    pub const fn verifies_app_links(self) -> bool {
+        self.0 >= 31
+    }
+
     /// Whether showing notifications needs the user's permission (Android 13
     /// and later).
     #[must_use]

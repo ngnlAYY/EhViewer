@@ -8,11 +8,11 @@
 use ehviewer_domain::screen::shell::back::BackTarget;
 use ehviewer_domain::screen::shell::destination::DrawerItem;
 use ehviewer_domain::screen::shell::intent::Intent;
-use ehviewer_domain::screen::shell::{Action, Effect};
+use ehviewer_domain::screen::shell::{Action, Dialog};
 use ehviewer_effects::port::Outcome;
 use ehviewer_effects::request::Request;
 
-use super::{Answer, EntryId, Navigator, Query, Tag};
+use super::{Answer, EntryId, Navigator, Tag};
 use crate::root::{self, Drawer, NOTIFICATIONS_TAG, Root};
 
 /// The owner of the requests the application root makes.
@@ -46,6 +46,12 @@ impl Navigator {
     #[must_use]
     pub fn root_view(&self) -> root::View {
         let shell = self.shell.view();
+        let dialog = shell.dialog.and_then(|dialog| match dialog {
+            Dialog::DownloadLocation => Some(root::Dialog::DownloadLocation),
+            Dialog::AppLink { checked } => Some(root::Dialog::AppLinks { checked }),
+            Dialog::NewVersion => self.host.offer().cloned().map(root::Dialog::NewVersion),
+            Dialog::UrlText => None,
+        });
         root::View {
             drawer: Drawer {
                 items: shell.drawer_items,
@@ -56,6 +62,13 @@ impl Navigator {
             notifications: self.root.notifications(),
             url_prompt: self.root.url_prompt().map(str::to_owned),
             back_enabled: self.back_target() != BackTarget::System,
+            dialog,
+            snackbar: shell.snackbar.map(|snackbar| root::Shown {
+                serial: self.host.snackbar_serial(),
+                snackbar,
+            }),
+            snackbar_padding_dp: shell.snackbar_padding_dp,
+            toast: self.host.toast(),
         }
     }
 
@@ -125,7 +138,7 @@ impl Navigator {
         self.changes.bump();
     }
 
-    fn act(&mut self, action: Action) {
+    pub(super) fn act(&mut self, action: Action) {
         let rest = self.dispatch(action);
         self.run(rest);
     }
@@ -139,30 +152,6 @@ impl Navigator {
     fn back_target(&self) -> BackTarget {
         self.shell
             .back_target(self.top_handles_back(), self.stack.len() > 1)
-    }
-
-    /// Runs the shell's effects that no navigation covers; `true` when the
-    /// system is to handle Back.
-    fn run(&mut self, effects: Vec<Effect<Query>>) -> bool {
-        let mut system = false;
-        for effect in effects {
-            match effect {
-                Effect::PromptUrlText { initial } => self.root.prompt(initial),
-                Effect::CopyToClipboard(text) => {
-                    let request = Request::CopyText {
-                        text,
-                        sensitive: false,
-                    };
-                    if self.env.effects().perform(request).is_err() {
-                        log::warn!("The clipboard did not take the text");
-                    }
-                }
-                Effect::LetSystemHandleBack => system = true,
-                _ => {}
-            }
-        }
-        self.changes.bump();
-        system
     }
 
     /// Performs a platform request for `owner`; the answer when it is known

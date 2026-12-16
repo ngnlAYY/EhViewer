@@ -32,7 +32,7 @@ class DrawerScreenshotTest {
     composeRule.setContent {
       EhTheme(DefaultThemeSnapshot.copy(darkMode = mode)) {
         val current by session.snapshot.collectAsState()
-        EhNavHost(current, session, dialogLabels)
+        EhNavHost(current, session, dialogLabels, FakePlatform())
       }
     }
   }

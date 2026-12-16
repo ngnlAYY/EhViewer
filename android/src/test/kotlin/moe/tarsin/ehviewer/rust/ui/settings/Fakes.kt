@@ -192,11 +192,33 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
             notifications = Notifications.GRANTED,
             urlPrompt = null,
             backEnabled = true,
+            dialog = null,
+            snackbar = null,
+            snackbarPadding = 0f,
+            toast = null,
           ),
       )
     )
 
   override fun select(destination: DrawerDestination) = Unit
+
+  override fun confirmDialog() = Unit
+
+  override fun cancelDialog() = Unit
+
+  override fun checkAppLinkBox(checked: Boolean) = Unit
+
+  override fun tip(message: String, toast: Boolean) = Unit
+
+  override fun snackbarFinished(serial: ULong, performed: Boolean) = Unit
+
+  override fun snackbarMeasured(height: Float) = Unit
+
+  override fun toastShown(id: ULong) = Unit
+
+  override fun resumed() = Unit
+
+  override fun paused() = Unit
 
   override fun drawerSettled(open: Boolean) {
     settled += open

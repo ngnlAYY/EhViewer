@@ -50,13 +50,14 @@ mod startup;
 use std::collections::VecDeque;
 
 pub use model::{Action, Config, DrawerEntry, Effect, Error, Platform, Setup, View};
+pub use startup::Dialog;
 
 use back::{BackTarget, back_target};
 use clipboard::{ClipboardSnapshot, ClipboardTarget, clipboard_target, clipboard_text, text_hash};
 use destination::{Destination, DrawerItem, Links, Screen};
 use intent::{Intent, Wait};
 use snackbar::{Message, Owner, Queue, Snackbar, SnackbarResult};
-use startup::{Dialog, Phase};
+use startup::Phase;
 use system_bars::SystemBars;
 
 /// How long after a resume the clipboard is read, in milliseconds.
@@ -251,6 +252,7 @@ impl State {
                 drawer_enabled,
             ),
             lock_overlay: self.composed && self.config.authentication_supported,
+            dialog: self.dialog,
             snackbar: self.snackbars.showing().cloned(),
             snackbar_padding_dp: self.snackbar_padding_dp,
             system_bars: self.bars,

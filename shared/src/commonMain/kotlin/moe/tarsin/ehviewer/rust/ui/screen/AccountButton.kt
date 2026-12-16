@@ -26,7 +26,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -105,7 +104,7 @@ internal fun AccountDialogs(
   account: AccountSnapshot,
   surface: ListSearchSurface,
   labels: DialogLabels,
-  snackbars: SnackbarHostState,
+  tip: (String) -> Unit,
 ) {
   when (val dialog = account.dialog) {
     null -> Unit
@@ -133,7 +132,7 @@ internal fun AccountDialogs(
   val notice = account.notice
   LaunchedEffect(notice) {
     if (notice != null) {
-      snackbars.showSnackbar(notice)
+      tip(notice)
       surface.dismissAccountNotice()
     }
   }

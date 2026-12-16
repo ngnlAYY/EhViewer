@@ -76,6 +76,10 @@ impl<R: Runner> Effects for Desktop<R> {
         Unsupported.metered_network()
     }
 
+    fn app_links_unverified(&self) -> Option<bool> {
+        Unsupported.app_links_unverified()
+    }
+
     fn app_language(&self) -> AppLanguage {
         Unsupported.app_language()
     }

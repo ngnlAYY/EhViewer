@@ -41,6 +41,7 @@ mod settings;
 mod shell;
 mod sign_in;
 mod site_page;
+mod startup;
 mod types;
 mod web_view_sign_in;
 
@@ -76,6 +77,7 @@ pub use settings::{
 pub use shell::Shell;
 pub use sign_in::{PasswordIcon, SignInDialog, SignInScreen, SignInSnapshot, SignInTexts};
 pub use site_page::{SitePageScreen, SitePageSnapshot};
+pub use startup::{RootDialog, SnackbarSnapshot, ToastSnapshot};
 pub use types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry, SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,
