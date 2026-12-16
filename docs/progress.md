@@ -2003,3 +2003,19 @@ One entry per commit, newest last.
   run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts
   and new tests (deferred until the rewrite is complete), the reader of a
   downloaded gallery and of an archive on the phone.
+- Detail download button follows the downloads: the gallery detail model
+  subscribes to the events of the download manager (`Downloads::events`) and
+  redraws on each one, so its download button reads the gallery's state again,
+  as the original's `DownloadManager.collectDownloadState` flow does. On a
+  phone the button stayed at "下载中" after the download had finished while the
+  detail stayed open; with the fix it turns to "下载中" when the download starts
+  and to "已下载" when it finishes, and back to "下载" when the download is removed.
+  `an_event_of_the_download_manager_redraws_the_download_button` failed without
+  the subscription. On the phone the downloaded gallery's reader also opens
+  from the downloads list and turns its pages. The first gate run failed Clippy
+  on an unused import in `gallery_detail/deliver.rs`. Run twice in the main
+  tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3111 tests; arm64
+  APK built and installed on a phone. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), the coverage scripts and new tests (deferred until the
+  rewrite is complete), the reader of an archive on the phone.

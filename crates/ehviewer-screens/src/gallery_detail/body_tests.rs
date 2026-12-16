@@ -1,13 +1,13 @@
 use ehviewer_domain::contracts::{GalleryRating, GalleryVersionSummary};
 use ehviewer_domain::download::DownloadState;
 
-use super::tests::{fetched, loaded, model, pumped};
+use super::tests::{context, fetched, loaded, model, pumped};
 use super::{Body, Content, Detail, Dialog, Notice, open_reader};
 use crate::env::Details as _;
-use crate::env::{Download, Failure};
+use crate::env::{Download, DownloadEvent, Failure};
 use crate::navigator::Model as _;
 use crate::navigator::{Command, Target};
-use crate::testing::{Host, detail_page, gallery, previews};
+use crate::testing::{Host, detail_page, download_item, gallery, previews};
 use ehviewer_domain::gallery_rules::CATEGORY_PRIVATE;
 
 fn content(model: &super::GalleryDetailModel) -> Content {
@@ -51,6 +51,31 @@ async fn a_downloaded_gallery_reads_before_its_page_loads() {
     assert_eq!(content(&model).download, Some(DownloadState::Finished));
     model.read();
     assert_eq!(model.pump().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_event_of_the_download_manager_redraws_the_download_button() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let context = context(&host);
+    let mut model = super::GalleryDetailModel::new(&context, 5, "token5", None);
+    answer.send(Ok(fetched())).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(content(&model).download, None);
+    let before = context.changes.revision();
+
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+    });
+    host.downloads.emit(&DownloadEvent::Finished(download_item(
+        5,
+        DownloadState::Finished,
+        None,
+    )));
+    pumped(&mut model).await;
+    assert!(context.changes.revision() > before);
+    assert_eq!(content(&model).download, Some(DownloadState::Finished));
 }
 
 #[tokio::test(start_paused = true)]

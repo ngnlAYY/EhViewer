@@ -25,8 +25,8 @@
 //! - **Favorites.** The favorite changes of the host update the shown gallery;
 //!   the favorite button changes the status where the default slot says or
 //!   asks.
-//! - **Downloads.** The download button of a downloaded gallery asks to remove
-//!   the download.
+//! - **Downloads.** The download button follows the events of the download
+//!   manager; the button of a downloaded gallery asks to remove the download.
 //! - **Comments.** The body previews the first comments and opens the comments
 //!   destination.
 //! - **Torrents and archives.** The torrent button lists the torrents and a
@@ -64,11 +64,14 @@ pub use view::{
     Dialog, Favorite, Loaded, Notice, Rating, Transferring, View,
 };
 
-use crate::env::{Details, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists, Torrents};
+use crate::env::{
+    Details, DownloadEvent, DownloadFeed, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists,
+    Torrents,
+};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag, Target};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
-use deliver::feed_next;
+use deliver::{download_next, feed_next};
 use previews::{Landed, Previews};
 use transfers::Transfer;
 
@@ -90,6 +93,7 @@ enum Message {
     },
     Removed(Result<(), Failure>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
+    Download(Box<dyn DownloadFeed>, Option<Box<DownloadEvent>>),
     Warmed,
     Torrents(Result<Torrents, Failure>),
     Archives(Result<ArchiveListPage, Failure>),
@@ -114,6 +118,7 @@ struct Slots {
     exports: Slot,
     downloads: Slot,
     favorites: Slot,
+    download_events: Slot,
     notes: Slot,
     changes: Slot,
     removals: Slot,
@@ -169,6 +174,8 @@ impl GalleryDetailModel {
         let slots = Slots::default();
         let feed = details.favorites();
         scope.spawn(&slots.favorites, feed_next(feed));
+        let events = context.env.downloads().events();
+        scope.spawn(&slots.download_events, download_next(events));
         let mut model = Self {
             url: details.url(gallery_id, token),
             details,

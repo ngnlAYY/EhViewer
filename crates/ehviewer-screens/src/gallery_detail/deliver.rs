@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::previews::Landed;
 use super::{GalleryDetailModel, Message, Notice};
-use crate::env::{FavoriteChange, FavoriteFeed};
+use crate::env::{DownloadFeed, FavoriteChange, FavoriteFeed};
 
 impl GalleryDetailModel {
     pub(super) fn deliver(&mut self, message: Message) {
@@ -32,6 +32,12 @@ impl GalleryDetailModel {
                 }
             }
             Message::Favorite(feed, change) => self.favorite_feed(feed, change),
+            Message::Download(feed, event) => {
+                if event.is_some() {
+                    self.scope
+                        .spawn(&self.slots.download_events, download_next(feed));
+                }
+            }
             Message::Warmed => {}
             Message::Torrents(result) => self.torrents_read(result),
             Message::Archives(result) => self.archives_read(result),
@@ -75,4 +81,11 @@ impl GalleryDetailModel {
 pub(super) async fn feed_next(mut feed: Box<dyn FavoriteFeed>) -> Message {
     let change = feed.next().await;
     Message::Favorite(feed, change)
+}
+
+/// Waits for the next event of the download manager; the feed goes on with
+/// the message, whose delivery redraws the download button.
+pub(super) async fn download_next(mut feed: Box<dyn DownloadFeed>) -> Message {
+    let event = feed.next().await.map(Box::new);
+    Message::Download(feed, event)
 }
