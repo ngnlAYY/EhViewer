@@ -289,7 +289,7 @@ private fun Destination?.ownsTopBar(): Boolean =
     else -> false
   }
 
-/** The screen of the top entry: its own where one is built, a placeholder before. */
+/** The screen of the top entry. */
 @Composable
 private fun EntryScreen(
   entry: StackEntry,

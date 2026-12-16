@@ -7,12 +7,11 @@ The EhViewer application: a Rust core under a Compose Multiplatform UI
 The UI is Compose Multiplatform (Kotlin), Android first, then iOS. Its
 navigation host renders the Rust core's back stack, the modal drawer with its
 labels in the device's locale, system and predictive Back and the restored
-stack; each destination shows a placeholder until its screen lands. The
-Material 3 theme and the shared components (`shared/.../ui/component`) have
-screenshot baselines. The UI must match the original EhViewer Android
-application pixel for pixel, with its Roborazzi screenshot baselines read from
-commit `11c2e80c3` through
-`parity/tools/original.py`; see [the UI contract](docs/ui-parity.md).
+stack, and every destination has its screen. The UI follows the original
+EhViewer Android application closely in its look, interactions and usage, and
+looks good; it need not be pixel-identical. The screens' Roborazzi screenshot
+baselines are compared with the original's, read from commit `11c2e80c3`
+through `parity/tools/original.py`; see [the UI contract](docs/ui-parity.md).
 
 ## Layout
 
@@ -23,7 +22,7 @@ commit `11c2e80c3` through
 | `crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
 | `crates/ehviewer-i18n` | The string catalog: typed keys, the resources of every shipped locale, formatting, plural rules and locale resolution |
 | `crates/ehviewer-effects` | The platform effects the screens request: a typed port, its events and rules, a desktop implementation |
-| `crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, the sign-in, gallery list, gallery detail, progress and reader screens |
+| `crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, and the model of every screen (sign-in, gallery lists and search, detail, comments, progress, reader, downloads, favorites, history, settings) |
 | `crates/ehviewer-{signin,text-input,android}` | Sign-in rules, secure-text policy, Android adapter |
 | `shared/` | Kotlin Multiplatform library: the Compose UI and the generated UniFFI bindings |
 | `android/` | The Android application module: manifest, resources, `MainActivity`, platform classes |
@@ -127,14 +126,18 @@ APK verifies v1/v2.
 Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust`
 cannot upgrade the original application.
 
-## Device gates not yet run
+## Device runs
 
-Min SDK 23 and target SDK 37 are build settings, not device evidence. A debug
-build ran on one phone (Android 15, zh-CN; see `docs/progress.md`): the first
+Min SDK 23 and target SDK 37 are build settings, not device evidence. Debug
+builds ran on one phone (Android 15, zh-CN; see `docs/progress.md`): the first
 screen, the device and application locales, CJK text, touch, the drawer, Back
-and the stack after recreation and process death. The IME, selection and
-autofill, TalkBack, the system bars, predictive Back, rotation, low memory,
-other Android versions and the screenshot comparison are unrun on a device.
+and the stack after recreation and process death, the gallery lists with the
+search bar, the gallery detail, a download, the reader of a network gallery,
+of a download and of an archive opened from a file, the downloads, favorites,
+history and settings screens, and the home list in landscape. The IME,
+selection and autofill, TalkBack, predictive Back, low memory, other Android
+versions, a sign-in with credentials and the screenshot comparison are unrun
+on a device.
 Credentials never go through logs; see [input gates](docs/ui-parity.md#android-input-gates).
 
 ## License

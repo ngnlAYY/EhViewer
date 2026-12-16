@@ -51,10 +51,10 @@ One workspace ([architecture](architecture.md)) holds:
   navigator's snapshot (the back stack with typed destinations, the drawer with
   its labels in the device's locale, the application root and whether the
   services started), the drawer, Back, URLs, intents, the saved stack and the
-  locale as inputs, a change callback that names the entries that moved, and the
-  handles of the sign-in screens. The other destinations show a placeholder.
+  locale as inputs, a change callback that names the entries that moved, and a
+  handle for the screen of each entry.
 - `shared/` is the Kotlin Multiplatform library (the navigation host with its
-  drawer, the theme, the generated bindings) and `android/` the Android
+  drawer, every screen, the theme, the generated bindings) and `android/` the Android
   application: the manifest, resources, `MainActivity`, the download service,
   the daily check worker, the shortcuts activity and the `WebView` and effects
   result classes.
@@ -63,8 +63,10 @@ One workspace ([architecture](architecture.md)) holds:
   `scripts/build_apk.py` checks it.
 
 Every adapter is tested on the host against fakes, temporary directories and
-loopback servers. The application has started on one device; the other device
-runs are open ([progress](progress.md) lists the checks per step).
+loopback servers. The debug build runs on one phone, where every screen, the
+network, a download and the readers of a network gallery, a download and an
+archive were checked; the device checks still open are listed per step in
+[progress](progress.md).
 
 ## Next
 
@@ -84,7 +86,7 @@ runs are open ([progress](progress.md) lists the checks per step).
 | Background work | Done: the foreground download service and the daily check job |
 | Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
 | WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the Compose WebView sign-in screen gives it its window area |
-| Device runs | Partly run on one device: the services' start, the platform TLS trust with the verifier's CRL hosts, the tag translation download and the dynamic shortcuts' registration ([progress](progress.md)). Open: every other adapter; a run needs fresh permission |
+| Device runs | Partly run on one phone: the services' start, the platform TLS trust with the verifier's CRL hosts, the tag translation download, the dynamic shortcuts' registration, the HTTP transport behind the lists, the detail and the reader, the download service with a finished download in the application's own directory, and the archive view intent ([progress](progress.md)). Open: the Storage Access Framework location, the daily check, the `WebView` sign-in and its cookies (they need credentials), the updater's install; a run needs fresh permission |
 | Screen wiring | Done: the notification permission request and the navigation after a sign-in (the application root), every queued entry the navigator takes (the activity intents for site links, archives, shared text and the download notification, the daily check's link, the app shortcuts, which open no screen and start their download command as soon as the services run), each opening its screen with its arguments, the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
 
 ### Screen models status
@@ -126,19 +128,6 @@ screen in the navigator's factory.
 | Reader (gallery and archive): pager and webtoon/continuous viewers with zoom, pan and tap zones, the bars and slider, the settings and page sheets, the password dialog, the system bar and window effects, pages as decoded pixels from `Reader::page_image` | Done |
 | Application root surfaces: the snackbar host over every screen with the floating buttons' padding, the download location, app links and new version dialogs, the toast, the assistant's page (`ProvideAssistContent`) and the lifecycle that drives the clipboard check (`shared/.../ui/RootSurfaces.kt`, `RootPlatform.kt`) | Done; the gallery detail provides its gallery's web page; the screens' notices and the read-from offer go through the root host (`LocalTip`, `LocalSnackbarOffer`) |
 | History (`ui/screen/HistoryScreen` over `HistoryScreen` of `ffi`): the shared search bar with the clear all button, the visited galleries as the list's cards (with the reading progress in the page count), swipe to delete, the clearing question, the empty state, a tap opening the detail and a long press the gallery action sheet; the list margin follows the window's width | Done |
-
-### Rules that wait for the screens
-
-Each decision below is a typed value or function in the workspace; the screen
-that shows or applies it is not built yet.
-
-| Rule | Owner | Waits for |
-| --- | --- | --- |
-| Time-ago, span and date wording | `ehviewer_domain::readable_time` | Every list, detail and settings screen that shows a time |
-| Category badge colors | `ehviewer_domain::gallery_rules::category_color` through `ehviewer::ffi::category_colors` | Gallery list and detail screens |
-| Every string and plural of the application, in every shipped locale | `ehviewer_i18n::{Catalog, Str, Plural}` | Every screen: the Compose UI maps the screens' typed view data to these keys; every failure text a screen shows is the catalog string of the failure's key in the shell's locale (`ehviewer_engine::Error::key`, `ehviewer_spider::{PageError, Fatal}::key`, `ehviewer_screens::env::Failure::text`), or the text the site, the transfer or the storage gave |
-| Every stored setting's key and default | `ehviewer_domain::settings::catalog` | The Compose settings widgets |
-| Sensitive clipboard writes, the share chooser, the custom tab, pickers, permission requests and the biometric prompt | `ehviewer_effects` through `Services::effects` | The screens that request them |
 
 ## Rules
 

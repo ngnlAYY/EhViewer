@@ -2019,3 +2019,20 @@ One entry per commit, newest last.
   APK built and installed on a phone. Not run: CI (the x86_64 and armeabi-v7a
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), the reader of an archive on the phone.
+- Documentation of the finished screens: the roadmap's workspace text names a
+  handle for the screen of each entry and what ran on the phone, its N2 "Device
+  runs" row lists the adapters the phone ran, and the section of rules that
+  waited for their screens is gone, since every screen is built and applies
+  them. The README describes the screen of every destination, the UI standard
+  of the UI contract (close to the original and good-looking, not
+  pixel-identical), the models of `ehviewer-screens` and the device runs;
+  `EhNavHost`'s `EntryScreen` and the UI contract's gallery list footers lose
+  their placeholder wording. On the phone the reader of an archive opened from
+  a file (a cbz of four pages through a view intent) shows and turns every
+  page, Back returns to the entry under it, and, as in the original, an archive
+  keeps no reading progress and opens on its first page again. Run twice in the
+  main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3111 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (no behaviour changed).

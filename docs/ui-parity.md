@@ -187,7 +187,8 @@ the gallery texts and ratings, the rows of the toplist sheet (their texts differ
 baselines of the screen (the grid mode, the dark theme, the refresh indicator,
 the failed and empty lists, the action menu, the failed thumbnail) have no
 original counterpart and are the Rust application's own; the original's
-`compact_next_pages` and `compact_next_page_failed` have no counterpart yet. The interactions (tap, long press, pull, scrolling that
+`compact_next_pages` and `compact_next_page_failed` (the loading and failed
+footers, drawn by `Footer`) have no baseline here. The interactions (tap, long press, pull, scrolling that
 reports the shown gallery and prefetches its neighbours, the hidden and open
 buttons, the dialogs, the sheet and the notice) are Robolectric tests of
 `GalleryListScreenTest`.
