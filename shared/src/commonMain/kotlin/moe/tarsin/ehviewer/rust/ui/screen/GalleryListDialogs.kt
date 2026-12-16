@@ -22,6 +22,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -85,20 +86,41 @@ internal fun ListDialogs(dialog: ListDialog, surface: GalleryListSurface, labels
       )
     }
     is ListDialog.Date ->
-      DateDialog(dialog.title, labels, onPick = surface::pickDate, onCancel = surface::cancelDialog)
+      DateDialog(
+        dialog.title,
+        dialog.firstDay..dialog.lastDay,
+        labels,
+        onPick = surface::pickDate,
+        onCancel = surface::cancelDialog,
+      )
   }
 }
 
-/** The dialog that picks a day: [onPick] gets it as `yyyy-MM-dd`, [onCancel] a dismissal. */
+/**
+ * The dialog that picks a day of [days] (UTC midnights in milliseconds): [onPick] gets it as
+ * `yyyy-MM-dd`, [onCancel] a dismissal.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DateDialog(
   title: String,
+  days: LongRange,
   labels: DialogLabels,
   onPick: (String) -> Unit,
   onCancel: () -> Unit,
 ) {
-  val state = rememberDatePickerState()
+  val years = isoYear(days.first)..isoYear(days.last)
+  val state =
+    rememberDatePickerState(
+      initialDisplayedMonthMillis = days.last,
+      yearRange = years,
+      selectableDates =
+        object : SelectableDates {
+          override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in days
+
+          override fun isSelectableYear(year: Int) = year in years
+        },
+    )
   DatePickerDialog(
     onDismissRequest = onCancel,
     confirmButton = {

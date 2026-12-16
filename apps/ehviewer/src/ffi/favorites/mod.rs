@@ -45,8 +45,9 @@ impl FavoritesScreen {
     #[must_use]
     pub fn snapshot(&self) -> Option<FavoritesSnapshot> {
         let catalog = self.access.catalog();
+        let now = self.access.clock()?.now_millis();
         self.access
-            .read(|model: &FavoritesModel| convert::snapshot(model, catalog))
+            .read(|model: &FavoritesModel| convert::snapshot(model, catalog, now))
     }
 
     /// The thumbnails of the favorites around `index`, for the loader to warm

@@ -1,5 +1,6 @@
 //! The gallery list's view data as the records of the surface.
 
+use ehviewer_domain::catalog_state::seek_days;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::gallery_rules::category_name;
 use ehviewer_domain::screen::gallery_transfers::suitable_title;
@@ -144,7 +145,9 @@ pub(in crate::ffi) fn notice(catalog: Catalog, notice: &gallery_actions::Notice)
     text(catalog, key)
 }
 
-pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<ListDialog> {
+/// The dialog in the texts of `catalog`; a date dialog offers the days
+/// `seek_days` gives at `now_millis`.
+pub(super) fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> Option<ListDialog> {
     match dialog {
         Dialog::Page {
             current,
@@ -163,9 +166,14 @@ pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<ListDialog> {
                 PageRejection::OutOfRange => text(catalog, Str::ErrorOutOfRange),
             }),
         }),
-        Dialog::Date => Some(ListDialog::Date {
-            title: text(catalog, Str::GoTo),
-        }),
+        Dialog::Date => {
+            let days = seek_days(now_millis);
+            Some(ListDialog::Date {
+                title: text(catalog, Str::GoTo),
+                first_day: *days.start(),
+                last_day: *days.end(),
+            })
+        }
         _ => None,
     }
 }
@@ -283,7 +291,11 @@ pub(in crate::ffi) fn list_footer(footer: &Footer, catalog: Catalog) -> ListFoot
 }
 
 /// The snapshot of `model` in the texts of `catalog`.
-pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> GalleryListSnapshot {
+pub(super) fn snapshot(
+    model: &GalleryListModel,
+    catalog: Catalog,
+    now_millis: i64,
+) -> GalleryListSnapshot {
     let view = model.view();
     let display = model.display();
     let empty = text(
@@ -342,7 +354,7 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> GalleryLis
         dialog: view
             .dialog
             .as_ref()
-            .and_then(|asked| dialog(catalog, asked)),
+            .and_then(|asked| dialog(catalog, asked, now_millis)),
         toplists: view.toplists.as_ref().map(|entries| ToplistSheet {
             title: text(catalog, Str::Toplist),
             choices: entries

@@ -320,7 +320,13 @@ private fun FavoritesDialogs(
 ) {
   when (dialog) {
     is FavoritesDialog.Date ->
-      DateDialog(dialog.title, labels, onPick = surface::pickDate, onCancel = surface::cancelDialog)
+      DateDialog(
+        dialog.title,
+        dialog.firstDay..dialog.lastDay,
+        labels,
+        onPick = surface::pickDate,
+        onCancel = surface::cancelDialog,
+      )
     is FavoritesDialog.ConfirmDelete ->
       EhAlertDialog(
         onDismissRequest = surface::cancelDialog,

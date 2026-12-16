@@ -115,6 +115,12 @@ pub enum ListDialog {
     Date {
         /// The dialog's title.
         title: String,
+        /// The first day it offers, as the UTC midnight in milliseconds since
+        /// the Unix epoch.
+        first_day: i64,
+        /// The last day it offers, as the UTC midnight in milliseconds since
+        /// the Unix epoch.
+        last_day: i64,
     },
 }
 

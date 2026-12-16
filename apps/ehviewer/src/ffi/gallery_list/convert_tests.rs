@@ -10,6 +10,9 @@ use super::records::{ActionSheet, ChoiceRow, GalleryAction, ListDialog};
 
 const BASE: Catalog = Catalog::new(Locale::Base);
 
+/// 2026-12-16T13:30:00Z.
+const NOW: i64 = 1_797_427_800_000;
+
 #[test]
 fn every_title_has_its_text() {
     let texts: Vec<_> = [
@@ -239,7 +242,8 @@ fn only_the_page_and_date_dialogs_are_shown_by_this_surface() {
                 current: 2,
                 pages: 200,
                 rejection: Some(PageRejection::OutOfRange),
-            }
+            },
+            NOW
         ),
         Some(ListDialog::Page {
             title: "Go to".to_owned(),
@@ -248,12 +252,14 @@ fn only_the_page_and_date_dialogs_are_shown_by_this_surface() {
         })
     );
     assert_eq!(
-        dialog(BASE, &Dialog::Date),
+        dialog(BASE, &Dialog::Date, NOW),
         Some(ListDialog::Date {
-            title: "Go to".to_owned()
+            title: "Go to".to_owned(),
+            first_day: 1_174_435_200_000,
+            last_day: 1_797_292_800_000,
         })
     );
-    assert_eq!(dialog(BASE, &Dialog::QuickSearchHelp), None);
+    assert_eq!(dialog(BASE, &Dialog::QuickSearchHelp, NOW), None);
 }
 
 fn listed(pages: i32) -> Row {

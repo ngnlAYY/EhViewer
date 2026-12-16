@@ -9,6 +9,9 @@ private const val EPOCH_SHIFT = 719_468L
 /** The days of a 400-year cycle of the Gregorian calendar. */
 private const val CYCLE_DAYS = 146_097L
 
+/** The year of [utcMillis], a moment in UTC. */
+fun isoYear(utcMillis: Long): Int = isoDate(utcMillis).substringBefore('-').toInt()
+
 /** The day of [utcMillis], a moment in UTC as the date picker reports its pick, as `yyyy-MM-dd`. */
 fun isoDate(utcMillis: Long): String {
   val shifted = utcMillis.floorDiv(DAY_MILLIS) + EPOCH_SHIFT

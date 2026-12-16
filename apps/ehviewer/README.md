@@ -304,7 +304,8 @@ or business rule lives here.
     the `GalleryItem` records, whether the list is refreshing and offers the
     pull, the counter that moves the list back to its top, the action buttons
     (`ListFab`) with their hidden and expanded state, the page or date
-    `ListDialog`, the `ToplistSheet` of a toplist and the `ActionsSnapshot` of the
+    `ListDialog` (the date dialog offers the days `catalog_state::seek_days`
+    gives: from 2007-03-21 to yesterday in UTC), the `ToplistSheet` of a toplist and the `ActionsSnapshot` of the
     long press (the `ActionSheet` question or menu and the notice). A
     `GalleryItem` carries the display-ready texts of the gallery (title,
     uploader, the pages, led by the page read where the reading progress
@@ -336,7 +337,8 @@ or business rule lives here.
     anything is selected) with their hidden and expanded state, the category
     sheet (the `FavoritesSheetRow` records of the local favorites, and when
     signed in every cloud favorite and the ten cloud categories, each with its
-    name, count and whether the list shows it), the `FavoritesDialog` (the date,
+    name, count and whether the list shows it), the `FavoritesDialog` (the date
+    with the days of `seek_days`,
     the delete question with its count, the places to move to), the notice of a
     failed batch, the `ActionsSnapshot` of the selection's download (its label
     question and notice) and the `AccountSnapshot` of the account button. Inputs:

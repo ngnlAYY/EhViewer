@@ -171,5 +171,21 @@ pub const fn display_page(zero_based: i32) -> i32 {
     zero_based.wrapping_add(1)
 }
 
+/// The milliseconds of a day.
+const DAY_MILLIS: i64 = 86_400_000;
+
+/// The day the site's first gallery was posted, 2007-03-21, as its UTC
+/// midnight in milliseconds since the Unix epoch.
+pub const FIRST_DAY: i64 = 1_174_435_200_000;
+
+/// The days a date jump offers at `now_millis`, as UTC midnights in
+/// milliseconds since the Unix epoch: from the site's first day to the day
+/// before today in UTC.
+#[must_use]
+pub fn seek_days(now_millis: i64) -> std::ops::RangeInclusive<i64> {
+    let today = now_millis.div_euclid(DAY_MILLIS) * DAY_MILLIS;
+    FIRST_DAY..=today - DAY_MILLIS
+}
+
 #[cfg(test)]
 mod tests;

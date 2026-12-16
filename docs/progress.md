@@ -2231,3 +2231,20 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the previews on the phone).
+- Date jump range: the date dialog of the gallery lists and the favorites
+  offers only the days from 2007-03-21, the day the site's first gallery was
+  posted, to yesterday in UTC, and opens on the last of them, as the original's
+  `awaitSelectDate` did with its `SelectableDates` and year range. The domain's
+  `catalog_state::seek_days` gives the days at a moment; `ffi` hands them over
+  as the `first_day` and `last_day` of `ListDialog::Date` and
+  `FavoritesDialog::Date` from the services' clock, and `DateDialog` limits the
+  picker's days and years to them.
+  `a_date_jump_offers_the_sites_first_day_to_yesterday_in_utc`,
+  `only_the_page_and_date_dialogs_are_shown_by_this_surface` and
+  `theDateDialogOpensOnTheLastDayItOffersAndSendsTheDayThatWasPicked` (which
+  now picks a fixed day instead of the 15th of the current month) cover it. Run
+  twice in the main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3125 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the date picker on the phone).

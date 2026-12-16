@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -69,6 +70,13 @@ import uniffi.ehviewer.ToplistSheet
  * The gallery list screen over a fake surface and fake thumbnails: a baseline for each mode and
  * overlay, and every input the screen sends.
  */
+
+/** The site's first day, 2007-03-21, as its UTC midnight in milliseconds. */
+private const val FIRST_DAY = 1_174_435_200_000L
+
+/** 2020-06-20 as its UTC midnight in milliseconds. */
+private const val JUNE_20_2020 = 1_592_611_200_000L
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
@@ -391,20 +399,19 @@ class GalleryListScreenTest {
   }
 
   @Test
-  fun theDateDialogSendsTheDayThatWasPicked() {
-    val surface = show(fakeList().copy(dialog = ListDialog.Date("Jump to date")))
+  fun theDateDialogOpensOnTheLastDayItOffersAndSendsTheDayThatWasPicked() {
+    val date = ListDialog.Date("Jump to date", FIRST_DAY, JUNE_20_2020)
+    val surface = show(fakeList().copy(dialog = date))
     composeRule.onNodeWithText("Jump to date").assertIsDisplayed()
     composeRule.onNodeWithTag(DATE_CONFIRM_TAG).performClick()
     assertEquals("cancel", surface.calls.last())
+    composeRule.onNode(hasText("June 21, 2020", substring = true)).assertIsNotEnabled()
     composeRule
-      .onAllNodes(androidx.compose.ui.test.isRoot())
-      .fetchSemanticsNodes()
-      .forEachIndexed { i, _ -> }
-    composeRule.onNode(hasText(" 15, ", substring = true) and hasClickAction()).performClick()
+      .onNode(hasText("June 15, 2020", substring = true) and hasClickAction())
+      .performClick()
     composeRule.onNodeWithTag(DATE_CONFIRM_TAG).performClick()
-    val sent = surface.calls.last()
-    assertTrue(Regex("date:\\d{4}-\\d{2}-15").matches(sent), sent)
-    surface.state.value = surface.state.value!!.copy(dialog = ListDialog.Date("Jump to date"))
+    assertEquals("date:2020-06-15", surface.calls.last())
+    surface.state.value = surface.state.value!!.copy(dialog = date)
     composeRule.onNodeWithText("Cancel").performClick()
     assertEquals("cancel", surface.calls.last())
   }

@@ -49,8 +49,9 @@ impl GalleryList {
     #[must_use]
     pub fn snapshot(&self) -> Option<GalleryListSnapshot> {
         let catalog = self.access.catalog();
+        let now = self.access.clock()?.now_millis();
         self.access
-            .read(|model: &GalleryListModel| convert::snapshot(model, catalog))
+            .read(|model: &GalleryListModel| convert::snapshot(model, catalog, now))
     }
 
     /// The thumbnails of the galleries around `index`, for the loader to warm

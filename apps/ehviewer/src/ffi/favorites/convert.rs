@@ -1,5 +1,6 @@
 //! The favorites screen's view data as the records of the surface.
 
+use ehviewer_domain::catalog_state::seek_days;
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::favorites::{Dialog, FabAction, FavoritesModel, Name, Notice, Title};
 
@@ -46,11 +47,16 @@ fn fab(action: FabAction) -> FavoritesFab {
     }
 }
 
-fn dialog(catalog: Catalog, dialog: &Dialog) -> FavoritesDialog {
+fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> FavoritesDialog {
     match dialog {
-        Dialog::Date => FavoritesDialog::Date {
-            title: text(catalog, Str::GoTo),
-        },
+        Dialog::Date => {
+            let days = seek_days(now_millis);
+            FavoritesDialog::Date {
+                title: text(catalog, Str::GoTo),
+                first_day: *days.start(),
+                last_day: *days.end(),
+            }
+        }
         Dialog::ConfirmDelete { count } => FavoritesDialog::ConfirmDelete {
             title: text(catalog, Str::DeleteFavoritesDialogTitle),
             message: catalog
@@ -71,7 +77,11 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> FavoritesDialog {
 }
 
 /// The snapshot of `model` in the texts of `catalog`.
-pub(super) fn snapshot(model: &FavoritesModel, catalog: Catalog) -> FavoritesSnapshot {
+pub(super) fn snapshot(
+    model: &FavoritesModel,
+    catalog: Catalog,
+    now_millis: i64,
+) -> FavoritesSnapshot {
     let view = model.view();
     let display = model.display();
     let hint_name = name_text(catalog, &view.search.hint);
@@ -123,7 +133,10 @@ pub(super) fn snapshot(model: &FavoritesModel, catalog: Catalog) -> FavoritesSna
                 selected: row.selected,
             })
             .collect(),
-        dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
+        dialog: view
+            .dialog
+            .as_ref()
+            .map(|asked| dialog(catalog, asked, now_millis)),
         account: account(catalog, model.account().view()),
         notice: view.notice.as_ref().map(|shown| match shown {
             Notice::Failed(failure) => failure.text(catalog),

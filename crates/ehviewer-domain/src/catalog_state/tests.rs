@@ -182,3 +182,15 @@ fn toplist_neighbors_stop_at_the_first_and_last_page() {
         }
     );
 }
+
+#[test]
+fn a_date_jump_offers_the_sites_first_day_to_yesterday_in_utc() {
+    // 2026-12-16T13:30:00Z.
+    let days = seek_days(1_797_427_800_000);
+    assert_eq!(*days.start(), FIRST_DAY);
+    // 2026-12-15T00:00:00Z.
+    assert_eq!(*days.end(), 1_797_292_800_000);
+    // Just past midnight the day before is still the last.
+    assert_eq!(*seek_days(1_797_379_200_001).end(), 1_797_292_800_000);
+    assert_eq!(FIRST_DAY % 86_400_000, 0);
+}
