@@ -1972,3 +1972,17 @@ One entry per commit, newest last.
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (failure texts in
   the device's locale).
+- Debug APK profile: the debug APK's `libehviewer.so` builds with the Cargo
+  profile `android-debug`, the dev profile's checks and debug information at
+  `opt-level` 2, so pages decode at reading speed; release APKs build with
+  `release`. `CargoBuildTask` takes the profile's name and finds the library in
+  the profile's directory (`debug` for `dev`); the UniFFI bindings build with
+  `dev`. A 1280x1810 WebP page decodes in about 125 ms on the host at
+  `opt-level` 2 and in about 2 s at 0. On a phone, a page shows within about
+  1.5 s of opening the reader of a network gallery and a cached page within 0.8
+  s of turning to it; the arm64 debug APK is 41 MB. Run twice in the main tree:
+  every gate and lane of the README "Checks" with the aarch64-linux-android
+  target except the coverage scripts, 3110 tests; arm64 APK built and installed
+  on a phone. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the
+  coverage scripts and new tests (deferred until the rewrite is complete), the
+  reader of a downloaded gallery and of an archive on the phone.

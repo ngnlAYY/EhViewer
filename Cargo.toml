@@ -73,6 +73,12 @@ zip = { path = "vendor/zip" }
 [profile.dev]
 debug = 1
 
+# The native library of the debug APK: the dev profile's checks and debug
+# information, optimized so pages decode at reading speed on a phone.
+[profile.android-debug]
+inherits = "dev"
+opt-level = 2
+
 [profile.release]
 panic = "unwind"
 strip = "debuginfo"

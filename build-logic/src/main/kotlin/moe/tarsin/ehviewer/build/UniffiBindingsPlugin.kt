@@ -31,7 +31,7 @@ class UniffiBindingsPlugin : Plugin<Project> {
         description = "Builds libehviewer for the host: the generator reads its metadata."
         group = "rust"
         packageName.set("ehviewer")
-        release.set(false)
+        profile.set("dev")
         libraryFileName.set(hostLibraryName())
         outputPath.set(hostLibraryName())
         sources.from(project.rustSources())
@@ -95,7 +95,7 @@ class UniffiBindingsPlugin : Plugin<Project> {
       group = "rust"
       packageName.set("ehviewer")
       target.set(triple)
-      release.set(false)
+      profile.set("dev")
       libraryFileName.set("libehviewer.a")
       outputPath.set("libehviewer.a")
       sources.from(project.rustSources())

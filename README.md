@@ -101,7 +101,8 @@ python3 -B scripts/build_apk.py --abi arm64-v8a --abi x86_64 --abi armeabi-v7a -
 
 The script runs `./gradlew :android:assembleDebug -PnativeAbis=...`: the
 `cargoBuild<Variant><Abi>` tasks build `libehviewer.so` for each requested
-ABI with the NDK (`ANDROID_NDK_HOME`, or the `ndkVersion` below the SDK),
+ABI with the Cargo profile `android-debug` (the dev profile at `opt-level` 2;
+release builds use `release`) and the NDK (`ANDROID_NDK_HOME`, or the `ndkVersion` below the SDK),
 `generateUniffiBindings` writes the Kotlin bindings, and `android/` adds the
 manifest, resources, `MainActivity`, the JNI callback classes (cookie
 removal, image decoding, `WebView` page events, activity results, the

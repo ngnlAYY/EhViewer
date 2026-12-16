@@ -33,8 +33,8 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
   /** The Rust target triple; the host when absent. */
   @get:Input @get:Optional abstract val target: Property<String>
 
-  /** Whether the build uses the release profile. */
-  @get:Input abstract val release: Property<Boolean>
+  /** The Cargo profile of the build: `dev`, `release` or a custom one such as `android-debug`. */
+  @get:Input abstract val profile: Property<String>
 
   /** The file name of the artifact in the Cargo target directory, such as libehviewer.so. */
   @get:Input abstract val libraryFileName: Property<String>
@@ -71,7 +71,7 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
     val triple = target.orNull
     val arguments = mutableListOf("build", "--locked", "-p", packageName.get(), "--lib")
     if (triple != null) arguments += listOf("--target", triple)
-    if (release.get()) arguments += "--release"
+    arguments += listOf("--profile", profile.get())
     val environment =
       if (ndkDirectory.isPresent) {
         ndkEnvironment(
@@ -89,7 +89,8 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
     }
     var built = root.resolve("target")
     if (triple != null) built = built.resolve(triple)
-    built = built.resolve(if (release.get()) "release" else "debug").resolve(libraryFileName.get())
+    val profileDirectory = if (profile.get() == "dev") "debug" else profile.get()
+    built = built.resolve(profileDirectory).resolve(libraryFileName.get())
     val destination = outputDirectory.get().asFile.resolve(outputPath.get())
     destination.parentFile.mkdirs()
     built.copyTo(destination, overwrite = true)

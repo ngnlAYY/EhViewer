@@ -28,7 +28,7 @@ class RustJniLibsPlugin : Plugin<Project> {
             group = "rust"
             packageName.set("ehviewer")
             target.set(abi.triple)
-            release.set(variant.buildType == "release")
+            profile.set(if (variant.buildType == "release") "release" else "android-debug")
             libraryFileName.set("libehviewer.so")
             outputPath.set("${abi.abi}/libehviewer.so")
             apiLevel.set(MIN_SDK)
