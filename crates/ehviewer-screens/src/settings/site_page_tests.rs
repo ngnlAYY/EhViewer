@@ -68,6 +68,7 @@ async fn the_page_reports_its_loading_history_and_failures() {
     assert_eq!(view.loading, Loading::Loading { percent: 40 });
     assert!(view.can_go_back);
     assert_eq!(view.failure, Some(PageFailure { code: -2 }));
+    assert!(view.available);
     assert!(!view.can_apply);
     assert_eq!(view.notice, None);
 
@@ -139,4 +140,5 @@ async fn a_platform_without_a_webview_leaves_at_once() {
     model.apply();
     assert!(!model.back());
     assert!(!model.view().shown);
+    assert!(!model.view().available);
 }

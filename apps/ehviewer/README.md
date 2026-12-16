@@ -227,6 +227,17 @@ or business rule lives here.
     `WebView` belongs to `ehviewer-android::webview`: its Java clients report the
     page events to the model, whose page rules decide the cookies and the
     completion; Back reaches the model through `Shell::back`.
+  - `Shell::site_page(entry)` returns the handle of my tags and of the user
+    configuration page. `SitePageScreen::snapshot()` is a `SitePageSnapshot`
+    (`None` once the entry left the stack): whether the platform has a
+    `WebView`, whether it is shown, the `PageLoading` state, whether Back goes inside the page, the page's
+    last error code, whether the apply action shows (the user configuration page)
+    and the apply tip as text until it is read. Its inputs are `place(PageArea)`,
+    the window rectangle in pixels the page fills (the first one shows the
+    page), `apply` (the page's own apply control is pressed and the screen
+    leaves) and `dismiss_notice`; Back goes through `Shell::back`, inside the
+    page while it has history. Leaving the user configuration page writes the
+    cookies to persistent storage and the `WebView` is removed with the entry.
   - `Destination` mirrors the navigator's `Target` (the gallery list's query is
     `ListQuery`) and `ShellIntent` the shell's `Intent`. The shell effects that
     need a screen to show them (snackbars, the startup checks, the clipboard

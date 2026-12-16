@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.Appearance
 import uniffi.ehviewer.AppearanceListener
 import uniffi.ehviewer.DrawerDestination
@@ -115,6 +116,25 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
       override fun read() = screen.snapshot()
 
       override fun place(area: PageArea) = screen.place(area)
+    }
+
+  override fun sitePage(entry: ULong): SitePageSession =
+    object : SitePageSession {
+      private val screen = shell.sitePage(entry)
+
+      override val snapshots = follow(entry, screen::snapshot)
+
+      override fun read() = screen.snapshot()
+
+      override fun place(area: PageArea) = screen.place(area)
+
+      override fun apply() = screen.apply()
+
+      override fun dismissNotice() = screen.dismissNotice()
+
+      override fun back() {
+        shell.back()
+      }
     }
 
   /** The values [read] gives now and after each change notice of [entry]. */

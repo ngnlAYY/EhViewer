@@ -1593,3 +1593,22 @@ One entry per commit, newest last.
   coverage 518/518 sources and 22/22 Kotlin files at 95% or more; arm64 APK
   built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), a device run of this build.
+- C6 my tags and user config pages: `ehviewer-screens` `site_page::View`
+  reports whether the platform opened a `WebView`; `apps/ehviewer::ffi`
+  (`Shell::site_page` returns `SitePageScreen`, whose `SitePageSnapshot`
+  carries the apply tip from `ehviewer-i18n` in the shell's locale, the page
+  state, the failure code and the apply availability, with `place(PageArea)`,
+  `apply` and `dismiss_notice` as inputs) and the Compose `SitePageScreen` in
+  `shared/.../ui/settings` (the original's bar with the back arrow, the entry's
+  title and the check action over the window area for the activity's `WebView`,
+  the tip as a snackbar; `EhNavHost` dispatches `MyTags` and `UserConfig` to it
+  without its own bar; `scripts/build_apk.py` accepts the `ui/settings`
+  classes). Roborazzi baselines cover both pages (the original has none for
+  them, so the comparison is of its source) and interaction tests cover back,
+  apply, the tip and the reported area. Run twice in the main tree: every gate
+  and lane of the README "Checks" with the aarch64-linux-android target, 2956
+  tests; coverage 519/519 sources and 23/23 Kotlin files at 95% or more; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the iOS build, with these device checks: the real `WebView` under the
+  bar (its area, insets and IME), the page's history with Back, the apply
+  control on the live configuration page and the cookie flush after leaving it.

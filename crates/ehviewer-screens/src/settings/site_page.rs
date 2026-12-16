@@ -42,9 +42,15 @@ pub enum Notice {
 
 /// What the screen shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent fact the screen reads"
+)]
 pub struct View {
     /// The page the screen shows.
     pub page: SitePage,
+    /// Whether the platform opened a `WebView` for the page.
+    pub available: bool,
     /// Whether the `WebView` is on the screen.
     pub shown: bool,
     /// The page's loading state.
@@ -144,6 +150,7 @@ impl SitePageModel {
     pub fn view(&self) -> View {
         View {
             page: self.page,
+            available: self.opened.is_some(),
             shown: self.shown,
             loading: self.state.loading(),
             can_go_back: self.state.can_go_back(),

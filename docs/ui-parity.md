@@ -149,6 +149,22 @@ single line field. Not compared: the real WebView page (the platform draws it
 outside Compose), autofill, the IME, TalkBack and the reveal timing; see the
 input gates below.
 
+### Compose site pages
+
+`SitePageScreen` (`shared/.../ui/settings`) shows my tags and the user
+configuration page as the original's `MyTagsScreen` and `UConfigScreen` do: a
+`Scaffold` with a `TopAppBar` (title, the back arrow `IconButton` with the
+expressive shapes, on the configuration page the check mark `IconButton`), the
+page below the bar with the scaffold's insets, and the apply tip as a snackbar.
+The titles and the tip are Rust's (`my_tags`, `u_config`, `apply_tip`). The
+original has no Roborazzi baseline for either page, so there is nothing to
+compare pixel by pixel: the baselines in `android/src/test/screenshots/site_page`
+(`compact_my_tags`, `compact_user_config`, `compact_user_config_tip`,
+`expanded_user_config`) are the Rust application's own, and the comparison with
+the original is of its source. Robolectric draws no page, so they show the bar
+and the window the page fills. Not compared: the real page in the window, its
+insets under the system bars and the IME, and the snackbar's motion on a device.
+
 ## Android input gates
 
 The Compose text fields and the platform input stack close these on a device:

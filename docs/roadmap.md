@@ -117,6 +117,7 @@ screen in the navigator's factory.
 | --- | --- |
 | Sign-in | Done: compact, medium and expanded layouts, the error and visibility icons, the failure dialog and the spinner over `SignInScreen` of `ffi`; baselines pixel-identical to the original's |
 | WebView sign-in | Done: the window area for the activity's `WebView`, whose page events and cookies Rust's page rules decide; the iOS host shows nothing yet |
+| My tags and user config | Done: the bar with the back arrow, the title and the apply action over the window area for the activity's `WebView` (`SitePageScreen` of `ffi`), the apply tip as a snackbar; no original baselines exist for these pages |
 
 ### Rules that wait for the screens
 

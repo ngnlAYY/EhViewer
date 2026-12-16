@@ -124,6 +124,21 @@ class EhNavHostTest {
   }
 
   @Test
+  fun theSitePagesDrawTheirOwnBarAndFillTheWindowBelowIt() {
+    val session = FakeSession(snapshot(listOf(Destination.HomePage, Destination.MyTags)))
+    host(session)
+    rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
+    rule.onNodeWithTag(placeholderTag(1uL)).assertDoesNotExist()
+    assertEquals(listOf(1uL), session.sitePages.keys.toList())
+    assert(session.sitePages.getValue(1uL).areas.isNotEmpty())
+    session.snapshot.value =
+      snapshot(listOf(Destination.HomePage, Destination.MyTags, Destination.UserConfig))
+    rule.waitForIdle()
+    assertEquals(listOf(1uL, 2uL), session.sitePages.keys.toList())
+    assert(session.sitePages.getValue(2uL).areas.isNotEmpty())
+  }
+
+  @Test
   @Config(qualifiers = COMPACT)
   fun theOpenDrawerListsEveryDestinationInRustsLabels() {
     host(FakeSession(snapshot(open = true)))

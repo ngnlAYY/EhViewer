@@ -59,6 +59,7 @@ import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
+import moe.tarsin.ehviewer.rust.ui.settings.SitePageScreen
 import org.jetbrains.compose.resources.painterResource
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
@@ -206,9 +207,12 @@ fun EhNavHost(snapshot: ShellSnapshot, session: ShellSession, labels: DialogLabe
   application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
 }
 
-/** Whether [this] fills the window with no top bar: the screens that sign in. */
+/** Whether [this] draws its own bar and insets: the screens that sign in and the site's pages. */
 private fun Destination?.isBare(): Boolean =
-  this == Destination.SignIn || this == Destination.WebViewSignIn
+  this == Destination.SignIn ||
+    this == Destination.WebViewSignIn ||
+    this == Destination.MyTags ||
+    this == Destination.UserConfig
 
 /** The screen of the top entry: its own where one is built, a placeholder before. */
 @Composable
@@ -217,6 +221,9 @@ private fun EntryScreen(entry: StackEntry, session: ShellSession) {
     Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
     Destination.WebViewSignIn ->
       WebViewSignInScreen(remember(entry.id, session) { session.webViewSignIn(entry.id) })
+    Destination.MyTags,
+    Destination.UserConfig ->
+      SitePageScreen(remember(entry.id, session) { session.sitePage(entry.id) }, entry.title)
     else -> Placeholder(entry.id, entry.title)
   }
 }

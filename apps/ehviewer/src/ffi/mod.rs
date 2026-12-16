@@ -16,6 +16,9 @@
 //!   interval for the sources that cannot wake it; every input pumps it too.
 //! - [`Appearance`] reads the settings the theme takes (`ThemeSnapshot`) and
 //!   [`category_colors`] lists the category badges.
+//! - [`SitePageScreen`] is the handle of my tags and of the user configuration
+//!   page: the page's state, the apply action and the area the `WebView`
+//!   fills.
 //! - A screen's surface follows [`Access`]: a handle object for one entry
 //!   with a `snapshot` and its inputs, found by the entry id of the stack.
 
@@ -27,6 +30,7 @@ mod intent;
 mod launch;
 mod shell;
 mod sign_in;
+mod site_page;
 mod types;
 mod web_view_sign_in;
 
@@ -45,6 +49,7 @@ pub use destination::{Destination, ListQuery};
 pub use intent::ShellIntent;
 pub use shell::Shell;
 pub use sign_in::{PasswordIcon, SignInDialog, SignInScreen, SignInSnapshot, SignInTexts};
+pub use site_page::{SitePageScreen, SitePageSnapshot};
 pub use types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry, SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,

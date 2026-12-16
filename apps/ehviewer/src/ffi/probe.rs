@@ -163,6 +163,15 @@ pub(super) struct Rig {
 
 impl Rig {
     pub(super) fn new(with_page: bool, locales: &[&str]) -> Self {
+        Self::restored(with_page, locales, None)
+    }
+
+    /// A rig whose navigator restores the stack `restored`.
+    pub(super) fn restored(
+        with_page: bool,
+        locales: &[&str],
+        restored: Option<ehviewer_screens::navigator::SavedStack>,
+    ) -> Self {
         let pages = Pages::default();
         let page_host = with_page.then(|| pages.clone());
         let (shell, notices) = started(locales, move || {
@@ -174,7 +183,7 @@ impl Rig {
             })
             .unwrap();
             services.wait_for_background();
-            let started = launch::begin(&Arc::new(services), FACTS, None);
+            let started = launch::begin(&Arc::new(services), FACTS, restored);
             // The directory outlives the test process's use of the services.
             std::mem::forget(root);
             started

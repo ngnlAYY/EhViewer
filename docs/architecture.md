@@ -47,6 +47,13 @@ back; the form's rules are `ehviewer-signin`'s, the texts the catalog's. The
 platform `WebView` is the Rust adapter's, which Compose only gives its window
 area.
 
+### Site pages
+
+`SitePageScreen` (`shared/.../ui/settings`) shows my tags and the user
+configuration page over the handle `Shell::site_page` through the
+`SitePageSession` interface: the bar and the apply action are Compose's, the
+page and its cookies Rust's; Compose gives the `WebView` its window area.
+
 ### Theme and components
 
 `EhTheme` (`shared/.../ui/EhTheme.kt`) is Compose Material 3 with the

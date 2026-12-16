@@ -15,6 +15,7 @@ use super::inner::Inner;
 use super::intent::ShellIntent;
 use super::launch::{self, Started};
 use super::sign_in::SignInScreen;
+use super::site_page::SitePageScreen;
 use super::types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry,
@@ -184,6 +185,13 @@ impl Shell {
     #[must_use]
     pub fn web_view_sign_in(&self, entry: u64) -> Arc<WebViewSignInScreen> {
         Arc::new(WebViewSignInScreen::new(self.access(entry)))
+    }
+
+    /// The handle of the site page (my tags or the user configuration) of
+    /// entry `entry`.
+    #[must_use]
+    pub fn site_page(&self, entry: u64) -> Arc<SitePageScreen> {
+        Arc::new(SitePageScreen::new(self.access(entry)))
     }
 
     /// The shell as it is now.

@@ -1,0 +1,90 @@
+package moe.tarsin.ehviewer.rust.ui.settings
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import moe.tarsin.ehviewer.rust.ui.COMPACT
+import moe.tarsin.ehviewer.rust.ui.EhTheme
+import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
+import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The site page screen over a session whose snapshot the test sets and whose inputs it records. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
+class SitePageScreenTest {
+  private val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+  @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
+
+  private fun show(session: FakeSitePageSession, title: String = MY_TAGS) {
+    composeRule.setContent { EhTheme { SitePageScreen(session, title) } }
+    composeRule.waitForIdle()
+  }
+
+  @Test
+  fun theBarShowsTheEntrysTitleAndGoesBack() {
+    val session = FakeSitePageSession()
+    show(session)
+    composeRule.onNodeWithText("My tags").assertIsDisplayed()
+    composeRule.onNodeWithTag(APPLY_TAG).assertDoesNotExist()
+    composeRule.onNode(hasClickAction()).performClick()
+    assertEquals(listOf("back"), session.calls)
+  }
+
+  @Test
+  fun theConfigurationPageAppliesFromTheBar() {
+    val session = FakeSitePageSession(configSnapshot())
+    show(session, USER_CONFIG)
+    composeRule.onNodeWithText("EHentai settings").assertIsDisplayed()
+    composeRule.onNodeWithTag(APPLY_TAG).performClick()
+    assertEquals(listOf("apply"), session.calls)
+  }
+
+  @Test
+  fun theTipShowsOnceAndIsDismissedTowardsRust() {
+    val session = FakeSitePageSession(configSnapshot("Tap the check mark to save the settings"))
+    show(session, USER_CONFIG)
+    composeRule.onNodeWithText("Tap the check mark to save the settings").assertIsDisplayed()
+    assertEquals(listOf("dismiss"), session.calls)
+  }
+
+  @Test
+  fun theAreaBelowTheBarIsGivenToThePageInPixels() {
+    val session = FakeSitePageSession()
+    show(session)
+    val area = session.areas.distinct().single()
+    // 411 by 891 dp at xhdpi (2x): the window below the status bar and the top bar.
+    assertEquals(0, area.left)
+    assertEquals(822, area.width)
+    assertTrue(area.top > 0 && area.top + area.height == 1782, area.toString())
+  }
+
+  @Test
+  fun aPlatformWithoutAPageReportsNoArea() {
+    val session = FakeSitePageSession(sitePageSnapshot(available = false))
+    show(session)
+    assertTrue(session.areas.isEmpty())
+  }
+
+  @Test
+  fun anEntryThatLeftTheStackShowsNothing() {
+    val session = FakeSitePageSession(null)
+    show(session)
+    assertTrue(session.areas.isEmpty())
+    composeRule.onNode(hasClickAction()).assertDoesNotExist()
+  }
+}
