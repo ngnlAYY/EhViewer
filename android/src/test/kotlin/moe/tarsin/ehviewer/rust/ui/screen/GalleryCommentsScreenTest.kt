@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
@@ -161,6 +162,20 @@ class GalleryCommentsScreenTest {
       )
     composeRule.waitForIdle()
     composeRule.onNodeWithText("from Rust").assertIsDisplayed()
+  }
+
+  @Test
+  fun backClosesTheComposerAndStaysOnTheScreen() {
+    val session =
+      FakeCommentsSession(
+        snapshot(offerReply = false, commenting = true, padding = CommentsPadding.COMPOSER)
+      )
+    show(session)
+    Espresso.pressBack()
+    composeRule.waitForIdle()
+    assertEquals("dismissComposer", session.calls.last())
+    assertEquals(0, backs)
+    composeRule.onNodeWithTag(COMPOSER_TAG).assertDoesNotExist()
   }
 
   @Test

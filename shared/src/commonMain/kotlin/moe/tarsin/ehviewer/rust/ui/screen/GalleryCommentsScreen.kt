@@ -1,5 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui.screen
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,14 +49,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.LocalTip
+import moe.tarsin.ehviewer.rust.ui.backProgress
 import moe.tarsin.ehviewer.rust.ui.component.CommentCardView
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
@@ -87,6 +95,9 @@ fun commentActionTag(name: String): String = "comment-action-$name"
 /** The room under the last comment that the reply button needs. */
 private val ReplyPadding = 88.dp
 
+/** How a back gesture closes the composer. */
+private val BackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+
 /** The height of the composer before it is measured. */
 private val ComposerPadding = 88.dp
 
@@ -119,6 +130,7 @@ fun GalleryCommentsScreen(
   }
   var composerHeight by remember { mutableStateOf(ComposerPadding) }
   val density = LocalDensity.current
+  val closing = composerClosing(state.commenting, session::dismissComposer)
   Scaffold(
     modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
     topBar = { EhTopAppBar(title = title, onBack = onBack, scrollBehavior = scroll) },
@@ -186,20 +198,49 @@ fun GalleryCommentsScreen(
           }
         }
       }
-      if (state.commenting) {
+      if (closing < 1f) {
         Composer(
           draft = state.draft,
           onDraft = session::setDraft,
           onSend = session::send,
           modifier =
-            Modifier.align(Alignment.BottomCenter).onSizeChanged {
-              composerHeight = with(density) { it.height.toDp() }
-            },
+            Modifier.align(Alignment.BottomCenter)
+              .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
+              .graphicsLayer {
+                scaleX = 1f - closing
+                scaleY = 1f - closing
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                shape = RoundedCornerShape((closing * 100).roundToInt())
+                clip = true
+              },
         )
       }
     }
   }
   CommentsDialogs(state, session, labels)
+}
+
+/**
+ * How far the composer is closed: 0 while it is open, 1 once it is gone. It springs open and shut
+ * as [commenting] changes and follows a back gesture in progress; Back asks [onDismiss] to close
+ * it.
+ */
+@Composable
+private fun composerClosing(commenting: Boolean, onDismiss: () -> Unit): Float {
+  var dismissed by remember { mutableStateOf(false) }
+  LaunchedEffect(commenting) { dismissed = false }
+  val open = commenting && !dismissed
+  val gesture =
+    backProgress(open) {
+      dismissed = true
+      onDismiss()
+    }
+  val closing = remember { Animatable(if (open) 0f else 1f) }
+  LaunchedEffect(open, gesture) {
+    if (gesture > 0f) closing.snapTo(BackEasing.transform(gesture))
+    else closing.animateTo(if (open) 0f else 1f, spring())
+  }
+  return closing.value
 }
 
 /** The text field of a new or edited comment over the bottom of the screen, and its send button. */

@@ -2317,3 +2317,14 @@ One entry per commit, newest last.
   arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (the tags on the phone).
+- Composer Back: Back closes the comment composer and stays on the comments, as
+  the original's predictive back did; before, Back left the screen with the
+  composer open. The composer springs open from the bottom of the screen and
+  shrinks back into it with rounded corners, following a back gesture in
+  progress. `backClosesTheComposerAndStaysOnTheScreen` covers it; the comments
+  baselines did not change. Run twice in the main tree: every gate and lane of
+  the README "Checks" with the aarch64-linux-android target except the coverage
+  scripts, 3128 tests; arm64 APK built, not installed. Not run: CI (the x86_64
+  and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
+  (deferred until the rewrite is complete), a device (the gesture on the
+  phone).

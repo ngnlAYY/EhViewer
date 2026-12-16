@@ -328,6 +328,10 @@ level, window and density:
 | `gallery_comments/compact_comments` | Same bar, cards, styled runs, links, vote scores, last-edited line and reply button; card heights are within one pixel per card and the "Last edited" line is slightly larger here. A comment's image shows inside the text at the size the original's `CoilImageGetter` gives it (the source size fitted into the target size of its name, or 200 × 300 pixels), stretched over that box, and opens the link around it; the fixtures hold no image. |
 | `gallery_detail/expanded_detail`, `expanded_overflow`, `compact_add_tag`, `compact_clear_cache`, `compact_download_first`, `compact_link_error`, `compact_load_error`, `gallery_detail_body/*` other than the rate dialog, `gallery_comments/compact_*` other than the list | Not compared one by one; they share the components compared above. |
 
+The comment composer springs open from the bottom of the screen and shrinks back
+into it with rounded corners, following a back gesture in progress as the
+original's does; Back closes it and stays on the comments.
+
 The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
 `GalleryDetailDialogsTest` and `GalleryCommentsScreenTest`.
 
