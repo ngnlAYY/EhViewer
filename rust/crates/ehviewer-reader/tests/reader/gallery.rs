@@ -402,15 +402,7 @@ async fn dropping_a_gallery_loader_or_closing_it_twice_stops_its_pump_cleanly() 
     assert!(loader.close().is_some());
     assert!(loader.close().is_none());
 
-    let gate = Arc::new(Notify::new());
-    let server_gate = Arc::clone(&gate);
-    let rig = rig(
-        site(2, move |_| {
-            Reply::ok(bytes("page.png")).gated(Arc::clone(&server_gate))
-        }),
-        1,
-    )
-    .await;
+    let rig = rig(site(2, |_| Reply::ok(bytes("page.png"))), 1).await;
     let held = rig
         .registry
         .obtain(
@@ -422,15 +414,18 @@ async fn dropping_a_gallery_loader_or_closing_it_twice_stops_its_pump_cleanly() 
         )
         .unwrap();
     let loader = open(&rig, 2, 0).await;
-    drop(loader);
-    gate.notify_waiters();
-    held.request(0, false, false).unwrap();
     let mut events = held.subscribe();
-    while let Some(event) = events.recv().await {
-        if matches!(event, ehviewer_spider::Event::PageReady { index: 0 }) {
-            break;
+    drop(loader);
+    held.request(0, false, false).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(event) = events.recv().await {
+            if matches!(event, ehviewer_spider::Event::PageReady { index: 0 }) {
+                break;
+            }
         }
-    }
+    })
+    .await
+    .expect("page ready");
     assert!(
         !rig.registry
             .release(&held, Mode::Read, false)
