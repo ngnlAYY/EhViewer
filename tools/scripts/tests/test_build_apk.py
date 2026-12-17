@@ -458,6 +458,8 @@ class ApkChecksTest(unittest.TestCase):
             "Lmoe/tarsin/ehviewer/rust/WebPageProgress;",
             "Lmoe/tarsin/ehviewer/rust/shared/R$string;",
             "Lmoe/tarsin/ehviewer/rust/ui/ComposableSingletons$EhNavHostKt;",
+            "Lmoe/tarsin/ehviewer/rust/ui/component/gallery/GalleryCardsKt;",
+            "Lmoe/tarsin/ehviewer/rust/ui/screen/list/GalleryListScreenKt;",
             "Luniffi/ehviewer/ShellSnapshot;",
         ):
             with self.subTest(allowed=allowed):
@@ -470,6 +472,7 @@ class ApkChecksTest(unittest.TestCase):
             (REQUIRED - VERIFIER, "missing the TLS verifier"),
             (REQUIRED | {"Lmoe/tarsin/ehviewer/rust/LoginLogic;"}, "reviewed inventory"),
             (REQUIRED | {"Lmoe/tarsin/ehviewer/rust/rust/MainActivity;"}, "reviewed inventory"),
+            (REQUIRED | {"Lmoe/tarsin/ehviewer/rust/ui/screen/unknown/FooKt;"}, "reviewed inventory"),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 build_apk.verify_class_descriptors(changed, FRAMEWORK)
