@@ -24,7 +24,7 @@ kotlin {
     compileSdk = 37
     buildToolsVersion = "37.0.0"
     minSdk = 23
-    compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
     // The Compose resources travel as the library's Android assets.
     androidResources.enable = true
   }

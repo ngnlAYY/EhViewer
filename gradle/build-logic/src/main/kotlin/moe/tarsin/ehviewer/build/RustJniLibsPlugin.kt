@@ -12,13 +12,9 @@ class RustJniLibsPlugin : Plugin<Project> {
   override fun apply(project: Project) {
     val abis = AndroidAbi.requested(project.providers.gradleProperty("nativeAbis").orNull)
     val components = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
-    val projectDirectory = project.layout.projectDirectory
     val workspaceDirectory = project.rootProject.layout.projectDirectory
-    val ndk =
-      project.providers
-        .environmentVariable("ANDROID_NDK_HOME")
-        .map { projectDirectory.dir(it) }
-        .orElse(components.sdkComponents.ndkDirectory)
+    val ndk = project.ndkDirectory(components, workspaceDirectory)
+    val cargoService = CargoBuildService.register(project)
     components.onVariants { variant ->
       for (abi in abis) {
         val task =
@@ -31,6 +27,7 @@ class RustJniLibsPlugin : Plugin<Project> {
             packageName.set("ehviewer")
             target.set(abi.triple)
             profile.set(if (variant.buildType == "release") "release" else "android-debug")
+            crateType.set("cdylib")
             libraryFileName.set("libehviewer.so")
             outputPath.set("${abi.abi}/libehviewer.so")
             apiLevel.set(MIN_SDK)
@@ -40,6 +37,8 @@ class RustJniLibsPlugin : Plugin<Project> {
             outputDirectory.set(
               project.layout.buildDirectory.dir("rust/${variant.name}/${abi.abi}/jniLibs")
             )
+            cargoBuildService.set(cargoService)
+            usesService(cargoService)
           }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(task, CargoBuildTask::outputDirectory)
       }
