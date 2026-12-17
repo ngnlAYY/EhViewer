@@ -1,0 +1,139 @@
+use std::io::Write;
+use std::sync::Arc;
+
+use ehviewer_domain::download::{
+    DownloadEntry, DownloadQueueError, DownloadQueuePlan, DownloadQueueSnapshot, DownloadState,
+};
+use ehviewer_engine::Engine;
+use ehviewer_http::{Config as HttpConfig, MemoryJar};
+use ehviewer_net::gallery::GallerySite;
+use ehviewer_spider::storage::DiskCache;
+use ehviewer_spider::{Config, Downloads, Gallery, Mode, Queen, Registry, Services};
+
+use super::commands::Completion;
+use super::{Current, Held, Manager, Pacing};
+use crate::error::Error;
+use crate::testing::{Fixture, add, fixture, summary};
+
+const GID: i64 = 7;
+
+fn build(fixture: &Fixture) -> (Arc<Manager>, Services) {
+    let engine = Engine::new(
+        HttpConfig::new("141.0.7390.122"),
+        Arc::new(MemoryJar::new()),
+    )
+    .unwrap();
+    let services = Services {
+        engine: engine.clone(),
+        downloads: fixture.library.clone(),
+        image_cache: Arc::new(DiskCache::images(fixture.temp.path().join("images"), 64).unwrap()),
+        info_cache: Arc::new(DiskCache::info(fixture.temp.path().join("info")).unwrap()),
+    };
+    let registry = Arc::new(Registry::new(
+        services.clone(),
+        Config::new(GallerySite::Public).fixed(),
+    ));
+    let manager = Manager::new(
+        fixture.library.clone(),
+        registry,
+        engine,
+        Arc::new(|| GallerySite::Public),
+        Pacing::default(),
+    )
+    .unwrap();
+    (manager, services)
+}
+
+#[tokio::test]
+async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = build(&fixture);
+    manager.queue.lock().unwrap().current = Some(Current {
+        gallery_id: GID,
+        token: 1,
+        task: None,
+        held: None,
+    });
+
+    assert_eq!(
+        manager.detach(999, false).await.unwrap_err().to_string(),
+        Error::Queue(DownloadQueueError::FinishNotCurrent {
+            gallery_id: 999,
+            current: Some(GID),
+        })
+        .to_string()
+    );
+    assert_eq!(manager.current(), Some(GID));
+
+    let plan = DownloadQueuePlan {
+        snapshot: DownloadQueueSnapshot {
+            entries: vec![DownloadEntry {
+                gallery_id: GID,
+                state: DownloadState::Failed,
+            }],
+            waiting: Vec::new(),
+            current: None,
+        },
+        changes: Vec::new(),
+        start_gallery_id: None,
+        cancel_gallery_id: None,
+    };
+    let completion = Completion {
+        gallery_id: GID,
+        finished: 1,
+        downloaded: 1,
+        total: 1,
+        failed: false,
+    };
+    assert!(matches!(
+        manager.complete(&plan, &completion).await,
+        Err(Error::InvalidInput)
+    ));
+}
+
+#[tokio::test]
+async fn release_logs_unregistered_queen_and_corrupt_archive_cleanup_errors() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, services) = build(&fixture);
+    let item = summary(GID, "Title");
+    let gallery = Gallery {
+        summary: item.clone(),
+        tag_groups: None,
+    };
+
+    let unregistered = Queen::new(
+        services,
+        Config::new(GallerySite::Public).fixed(),
+        gallery.clone(),
+    );
+    manager
+        .release(Held {
+            queen: unregistered,
+            save_as_cbz: false,
+        })
+        .await;
+
+    let directory = Downloads::directory(fixture.library.as_ref(), &item, true)
+        .unwrap()
+        .unwrap();
+    directory
+        .create(&format!("{GID}.cbz"))
+        .unwrap()
+        .write_all(b"corrupt")
+        .unwrap();
+    directory
+        .create("00000001.jpg")
+        .unwrap()
+        .write_all(b"page")
+        .unwrap();
+
+    let registered = manager.registry.obtain(gallery, Mode::Download).unwrap();
+    manager
+        .release(Held {
+            queen: registered,
+            save_as_cbz: true,
+        })
+        .await;
+}

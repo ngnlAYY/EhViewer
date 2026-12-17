@@ -97,7 +97,7 @@ impl Manager {
 
     /// Ends the running download with `result`: its counters and state are
     /// the finished ones and its worker is released. Returns its gallery.
-    async fn complete(
+    pub(super) async fn complete(
         self: &Arc<Self>,
         plan: &DownloadQueuePlan,
         result: &Completion,
@@ -136,7 +136,7 @@ impl Manager {
 
     /// Lets go of the running download `expected`: its worker stops (unless it
     /// is the caller) and its queen reference is released.
-    async fn detach(&self, expected: i64, abort: bool) -> Result<(), Error> {
+    pub(super) async fn detach(&self, expected: i64, abort: bool) -> Result<(), Error> {
         let Current { task, held, .. } = {
             let mut queue = self.queue.locked();
             match queue.current.take() {
@@ -162,7 +162,7 @@ impl Manager {
 
     /// Gives the queen reference back; when that stops the queen, an archived
     /// gallery loses its page files.
-    async fn release(&self, held: Held) {
+    pub(super) async fn release(&self, held: Held) {
         match self
             .registry
             .release(&held.queen, Mode::Download, held.save_as_cbz)

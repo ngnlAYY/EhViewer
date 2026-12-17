@@ -159,3 +159,6 @@ pub(super) async fn blocking<T: Send + 'static>(
         .await
         .map_err(|error| Error::Io(std::io::Error::new(std::io::ErrorKind::Interrupted, error)))
 }
+
+#[cfg(test)]
+mod tests;
