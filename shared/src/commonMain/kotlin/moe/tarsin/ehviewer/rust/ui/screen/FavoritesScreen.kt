@@ -76,6 +76,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -166,13 +167,19 @@ fun FavoritesScreen(
   val navigation = WindowInsets.navigationBars.asPaddingValues()
   val direction = LocalLayoutDirection.current
   var sheetOpen by remember { mutableStateOf(false) }
+  val slop = LocalViewConfiguration.current.touchSlop
   val hidden by rememberUpdatedState(state.fabsHidden)
   val hide =
-    remember(surface) {
+    remember(surface, slop) {
       object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-          if (available.y < 0f && !hidden) surface.setFabsHidden(true)
-          if (available.y > 0f && hidden) surface.setFabsHidden(false)
+        override fun onPostScroll(
+          consumed: Offset,
+          available: Offset,
+          source: NestedScrollSource,
+        ): Offset {
+          val dy = -consumed.y
+          if (dy >= slop && !hidden) surface.setFabsHidden(true)
+          if (dy <= -slop / 2 && hidden) surface.setFabsHidden(false)
           return Offset.Zero
         }
       }

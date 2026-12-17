@@ -2410,3 +2410,13 @@ One entry per commit, newest last.
   and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
   (deferred until the rewrite is complete), a device (the animations on the
   phone).
+- Action button hiding: the action buttons of the gallery lists and the
+  favorites hide once a scroll moves the list up by the touch slop and show
+  again once it moves down by half of it, as the original's `onPostScroll`.
+  Before, any scroll toggled them, so a small drag the other way brought them
+  back; the downloads already followed the original. Run twice in the main
+  tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3137 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the scrolling on the phone).

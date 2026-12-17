@@ -202,7 +202,9 @@ original counterpart and are the Rust application's own; the original's
 footers, drawn by `Footer`) have no baseline here. The interactions (tap, long press, pull, scrolling that
 reports the shown gallery and prefetches its neighbours, the hidden and open
 buttons, the dialogs, the sheet and the notice) are Robolectric tests of
-`GalleryListScreenTest`.
+`GalleryListScreenTest`. The action buttons hide once a scroll moves the list
+up by the touch slop and show again once it moves down by half of it, as the
+original's; the favorites list does the same.
 ## Application root surfaces
 
 The snackbar host, the startup dialogs and the shell's snackbars are compared
