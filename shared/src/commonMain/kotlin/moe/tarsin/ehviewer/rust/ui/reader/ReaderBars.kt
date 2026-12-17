@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,12 +185,21 @@ private fun PageSlider(session: ReaderSession, reading: ReadingSnapshot, contain
     ) {
       Text(text = "${reading.slider}")
       val steps = total - 2
+      val interactions = remember { MutableInteractionSource() }
+      if (steps < MAX_TICKS) {
+        val dragged by interactions.collectIsDraggedAsState()
+        val haptics = LocalHapticFeedback.current
+        LaunchedEffect(reading.slider) {
+          if (dragged) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        }
+      }
       Slider(
         value = reading.slider.toFloat(),
         onValueChange = { session.sliderTo(it.toInt()) },
         modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag(READER_SLIDER_TAG),
         valueRange = 1f..total.toFloat(),
         steps = if (steps < MAX_TICKS) steps else 0,
+        interactionSource = interactions,
       )
       Text(text = "$total")
     }

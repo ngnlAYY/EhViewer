@@ -379,6 +379,9 @@ Switching between the pager and the webtoon keeps the bars as they were: as in
 the original's `SliderPagerDoubleSync`, the page the new viewer lands on is not
 a page turn, so it neither hides the bars nor moves the slider.
 
+While the slider is dragged, each page it passes ticks as the original's
+`ChapterNavigator` does (while the slider shows its ticks).
+
 The mouse wheel turns the pager's pages as the original's `GalleryPager`
 does: down to the next page, up to the previous one, with the page transition
 setting; the continuous modes scroll with it as lists do.

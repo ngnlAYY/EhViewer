@@ -1,21 +1,27 @@
 package moe.tarsin.ehviewer.rust.ui.component
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
 
 /**
  * The drag of one row of a column of equally high rows by its handle: the row follows the finger,
- * the rows it passes move aside by one row, and a drop reports the row's new place.
+ * the rows it passes move aside by one row, and a drop reports the row's new place. [haptics] ticks
+ * when the drag starts, at each row the dragged one passes and when it ends.
  */
 @Stable
-class RowDrag {
+class RowDrag(private val haptics: HapticFeedback) {
   /** The index of the row being dragged, or -1. */
   var dragged by mutableIntStateOf(-1)
     private set
@@ -46,17 +52,33 @@ class RowDrag {
         onDragStart = {
           dragged = index
           offset = 0f
+          haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         },
         onDragEnd = {
           val drop = target(count)
           val from = dragged
           dragged = -1
+          haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
           if (drop != from) onMove(from, drop)
         },
-        onDragCancel = { dragged = -1 },
+        onDragCancel = {
+          dragged = -1
+          haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+        },
       ) { change, amount ->
         change.consume()
+        val passed = target(count)
         offset += amount.y
+        if (target(count) != passed) {
+          haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        }
       }
     }
+}
+
+/** A [RowDrag] with the platform's haptic feedback. */
+@Composable
+fun rememberRowDrag(): RowDrag {
+  val haptics = LocalHapticFeedback.current
+  return remember(haptics) { RowDrag(haptics) }
 }

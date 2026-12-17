@@ -3,6 +3,9 @@ package moe.tarsin.ehviewer.rust.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -76,13 +79,23 @@ class ListSearchTest {
   private val labels = DialogLabels(confirm = "OK", dismiss = "Cancel")
   private val images = FakeImages()
   private var menus = 0
+  private val haptics = mutableListOf<HapticFeedbackType>()
+  private val recorder =
+    object : HapticFeedback {
+      override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+        haptics += hapticFeedbackType
+      }
+    }
 
   private fun show(
     search: FakeSearchSurface,
     list: FakeSurface = FakeSurface(fakeList(count = 40)),
   ): FakeSurface {
     composeRule.show(light) {
-      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
+      CompositionLocalProvider(
+        LocalThumbnailLoader provides ThumbnailLoader(images),
+        LocalHapticFeedback provides recorder,
+      ) {
         GalleryListScreen(list, search, labels, onMenu = { menus++ })
       }
     }
@@ -320,6 +333,9 @@ class ListSearchTest {
     }
     composeRule.waitForIdle()
     assertEquals("quick-moved:0:2", search.calls.last())
+    assertEquals(HapticFeedbackType.GestureThresholdActivate, haptics.first())
+    assertTrue(HapticFeedbackType.SegmentFrequentTick in haptics)
+    assertEquals(HapticFeedbackType.GestureEnd, haptics.last())
   }
 
   @Test

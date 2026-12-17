@@ -32,7 +32,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,10 +43,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
-import moe.tarsin.ehviewer.rust.ui.component.RowDrag
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
 import moe.tarsin.ehviewer.rust.ui.component.draggedItemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
+import moe.tarsin.ehviewer.rust.ui.component.rememberRowDrag
 import uniffi.ehviewer.QuickChoice
 import uniffi.ehviewer.QuickSnapshot
 
@@ -137,7 +136,7 @@ private fun QuickRows(
   onSwipe: (Int) -> Unit,
   onMove: (Int, Int) -> Unit,
 ) {
-  val drag = remember { RowDrag() }
+  val drag = rememberRowDrag()
   LazyColumn(
     modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
     state = rememberLazyListState(),

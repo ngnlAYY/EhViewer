@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,11 +39,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
-import moe.tarsin.ehviewer.rust.ui.component.RowDrag
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
 import moe.tarsin.ehviewer.rust.ui.component.draggedItemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
+import moe.tarsin.ehviewer.rust.ui.component.rememberRowDrag
 import uniffi.ehviewer.DownloadsGroupKind
 import uniffi.ehviewer.DownloadsGroupRow
 import uniffi.ehviewer.DownloadsSheet
@@ -140,7 +139,7 @@ internal fun GroupSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupRows(sheet: DownloadsSheet, onDismiss: () -> Unit, surface: DownloadsSurface) {
-  val drag = remember { RowDrag() }
+  val drag = rememberRowDrag()
   val named = sheet.rows.drop(HEADERS)
   LazyColumn(
     modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),

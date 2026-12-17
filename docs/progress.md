@@ -2448,3 +2448,16 @@ One entry per commit, newest last.
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (a mouse on the
   phone).
+- Haptics: the reader's slider ticks at each page while it is dragged (when it
+  shows its ticks), and the drag of a quick search or a download label by its
+  handle gives the original's feedback: at the start, at each row it passes and
+  at the drop. Before, neither gave any. `RowDrag` takes the platform's
+  `HapticFeedback` (`rememberRowDrag`); the Compose types stand in for the
+  original's Android constants (`GestureThresholdActivate` for the drag start,
+  `SegmentFrequentTick` for a step, `GestureEnd` for the drop). The quick
+  search drag test now checks the feedback. Run twice in the main tree: every
+  gate and lane of the README "Checks" with the aarch64-linux-android target
+  except the coverage scripts, 3139 tests; arm64 APK built, not installed. Not
+  run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts
+  and new tests (deferred until the rewrite is complete), a device (the
+  feedback on the phone).
