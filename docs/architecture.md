@@ -93,8 +93,9 @@ visibility and dialogs come from Rust.
 │   ├── shared/           Kotlin Multiplatform library: Compose UI and generated bindings
 │   └── android/          Android application module: manifest, resources, activity, platform classes
 ├── tools/
+│   ├── baselines/        zero-entry shrink-only layout and directory-density baselines
 │   ├── parity/           evidence lanes bound to the original application
-│   └── scripts/          gates and tools
+│   └── xtask/            workspace gates and JVM/rustc parity runners (`cargo xtask`)
 ├── docs/                 this guide
 └── build/, target/       ignored outputs
 ```
@@ -104,16 +105,17 @@ visibility and dialogs come from Rust.
 | Package | Responsibility | Workspace dependencies |
 | --- | --- | --- |
 | [rust/apps/ehviewer](../rust/apps/ehviewer/README.md) | Composition root: application services, the `ffi` surface of the UI, Android entry, adapter injection | android, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects, screens |
-| [ehviewer-android](../rust/crates/ehviewer-android/README.md) | Android adapters: JNI access and the main-thread queue, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | signin, http, data, reader, spider, storage, download, updater, effects |
+| [ehviewer-android](../rust/crates/ehviewer-android/README.md) | Android adapters: JNI access and the main-thread queue, application directories and device facts, platform TLS trust, WebView cookie manager and sign-in page, document storage and download location, the foreground download service, the platform image decoder, the package install calls, the platform effects | signin, http, net, data, reader, spider, storage, download, updater, effects, screen-rules, domain |
 | [ehviewer-i18n](../rust/crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../rust/crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, the rules the implementations share and a desktop implementation | domain |
-| [ehviewer-screens](../rust/crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the application root (sign-in gate, drawer, notification permission, URL prompt), the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, net, effects, i18n, reader, signin, thumbnail, download |
+| [ehviewer-screen-rules](../rust/crates/ehviewer-screen-rules/README.md) | Stateless screen decision rules and shell state machines (`shell`, `lists`, `gallery`, `settings`) | domain |
+| [ehviewer-screens](../rust/crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the application root (sign-in gate, drawer, notification permission, URL prompt), the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, screen-rules, net, effects, i18n, reader, signin, thumbnail, download |
 | [ehviewer-signin](../rust/crates/ehviewer-signin/README.md) | Sign-in reducer, logical-dp layout and the `WebView` sign-in page | net, domain |
 | [ehviewer-text-input](../rust/crates/ehviewer-text-input/README.md) | Secure-text policy | none |
 | [ehviewer-database](../rust/crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
 | [ehviewer-storage](../rust/crates/ehviewer-storage/README.md) | Bundled SQLite access to Room databases | database, domain |
 | [ehviewer-preferences](../rust/crates/ehviewer-preferences/README.md) | DataStore codec, single-process file store, JVM UTF-8 | none |
-| [ehviewer-domain](../rust/crates/ehviewer-domain/README.md) | Rules and screen logic as typed state, action, view and effect types | none |
+| [ehviewer-domain](../rust/crates/ehviewer-domain/README.md) | Core domain rules and shared contracts (catalog, gallery, downloads, files, lists, reader, search) | none |
 | [ehviewer-net](../rust/crates/ehviewer-net/README.md) | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | domain |
 | [ehviewer-http](../rust/crates/ehviewer-http/README.md) | HTTP transport: runs `ehviewer-net` request plans with cookies, default headers, timeouts and engine decisions | net |
 | [ehviewer-engine](../rust/crates/ehviewer-engine/README.md) | Site operations: plan, send, decide, parse; typed pages or errors | domain, net, http, i18n |
@@ -151,9 +153,8 @@ ehviewer-thumbnail --> ehviewer-reader, ehviewer-spider, ehviewer-engine, ehview
 ehviewer-download --> ehviewer-spider, ehviewer-engine, ehviewer-storage, ehviewer-preferences, ehviewer-archive, ehviewer-net, ehviewer-domain
 ehviewer-updater --> ehviewer-engine, ehviewer-http, ehviewer-net, ehviewer-archive, ehviewer-preferences, ehviewer-domain
 ehviewer-archive, ehviewer-image --> ehviewer-codec-limits
-ehviewer-effects --> ehviewer-domain
-ehviewer-i18n --> ehviewer-domain
-ehviewer-screens --> ehviewer-net, ehviewer-effects, ehviewer-i18n, ehviewer-reader, ehviewer-signin, ehviewer-thumbnail, ehviewer-download, ehviewer-domain
+ehviewer-effects, ehviewer-i18n, ehviewer-screen-rules --> ehviewer-domain
+ehviewer-screens --> ehviewer-screen-rules, ehviewer-net, ehviewer-effects, ehviewer-i18n, ehviewer-reader, ehviewer-signin, ehviewer-thumbnail, ehviewer-download, ehviewer-domain
 ```
 
 - Logic crates depend on no UI toolkit or platform API.
@@ -279,13 +280,12 @@ The filter page reaches the stored filters through the `Filters` port, which
 platform's `WebView` through `WebPages`; the user config page's apply control
 runs through `Surface::load_url`. The licenses page reaches the libraries
 through the `Libraries` port, which `Services` implements over
-`rust/apps/ehviewer/licenses.tsv`, the dependency list `tools/scripts/export_licenses.py`
+`rust/apps/ehviewer/licenses.tsv`, the dependency list `cargo xtask licenses`
 writes from `cargo metadata` (`--check` compares it).
 
 ## Source layout rules
 
-`python3 -B tools/scripts/check_source_layout.py` enforces these rules; its tests are
-in `tools/scripts/tests/`.
+`cargo xtask layout` enforces these rules; its tests are in `tools/xtask/`.
 
 - Root entries follow an explicit allowlist; unexpected tracked root files or
   directories are rejected.
@@ -302,7 +302,7 @@ in `tools/scripts/tests/`.
 - Directories under `rust/` and `client/` hold at most 16 direct production
   source files (`.rs`, `.kt`, `.java`, excluding tests, generated outputs, and
   benchmarks).
-- `tools/scripts/source-layout.baseline` and `tools/scripts/dir-density.baseline`
+- `tools/baselines/source-layout.baseline` and `tools/baselines/dir-density.baseline`
   list the only exceptions and are shrink-only.
 
 ## Lints

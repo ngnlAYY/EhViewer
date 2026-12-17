@@ -69,7 +69,7 @@ toolkit.
   which floating buttons add to their bottom padding (`snackbarPadding`). The
   platform supplies only the toast, the page the assistant sees and the
   activity's resumed state (`RootPlatform`).
-- **Layout.** One Gradle build at the repository root (wrapper 9.5.1).
+- **Layout.** One Gradle build at the repository root (wrapper 9.9.4).
   `client/shared` (`:shared`) is the Kotlin Multiplatform library
   (`com.android.kotlin.multiplatform.library`): the shared Compose UI and the
   generated bindings, with the `androidLibrary` target and the `iosArm64` and
@@ -81,8 +81,8 @@ toolkit.
   build with the repository's plugins. The iOS targets cannot build on Linux: the
   Linux build leaves them out (`kotlin.native.ignoreDisabledTargets`) and the
   iOS build waits for macOS.
-- **Toolchain.** Gradle 9.5.1, AGP 9.2.1, Kotlin 2.4.0, Compose Multiplatform
-  1.11.0, JDK 25, compileSdk and targetSdk 37, minSdk 23, NDK 29.0.14206865,
+- **Toolchain.** Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform
+  1.11.0, JDK 25, compileSdk and targetSdk 37, minSdk 23, NDK 30.0.16248370,
   build tools 37.0.0.
 - **Rust in Gradle.** The repository owns the tasks that build the Rust
   library and generate the bindings; they are typed tasks of `gradle/build-logic`
@@ -137,7 +137,7 @@ toolkit.
   the core holds the badge color of each category, which `gallery_rules` owns.
   The harmonized badge color depends on the theme's primary container, which
   exists in Compose only, so the chip computes it with materialkolor's `Hct`.
-- **Screenshots.** Roborazzi 1.81.0 with Robolectric 4.18.1 native graphics
+- **Screenshots.** Roborazzi 1.82.0 with Robolectric 4.18.1 native graphics
   (Android 16, a 411x891 dp window at xhdpi) records a baseline for the theme and
   every shared component under `client/android/src/test/screenshots`; the unit tests
   verify them with no tolerance. The comparison with the original's baselines is
@@ -160,7 +160,7 @@ toolkit.
   targets from one set of files and keeps the drawer in common code. The
   library target sets `androidResources.enable`, so the files travel as the
   library's Android assets, which the Robolectric tests and the APK carry;
-  `tools/scripts/build_apk.py` accepts the generated `ui/resources` classes.
+  `ehviewer.android-app` (`:android:verifyDebugApk`) accepts the generated `ui/resources` classes.
 - **Thumbnails.** An image reaches Compose as decoded pixels. The Rust core
   fetches, caches on disk and decodes every thumbnail (the cache, a downloaded
   gallery's own file, the codecs and their limits are the core's);
@@ -196,15 +196,16 @@ toolkit.
   A path to the decoded file would not reach an archive entry or a page not yet
   on disk, and would leave the decoding limits and the page budget with the
   platform.
-- **Gates.** Gradle builds the debug APK. `tools/scripts/build_apk.py` runs the build
-  and checks the result: identity, SDK levels, permissions, exported components,
+- **Gates.** Gradle builds and verifies the debug APK (`./gradlew assembleDebug`):
+  `:android:verifyDebugApk` checks identity, SDK levels, permissions, exported components,
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the
   application's reviewed classes and classes of hash-recorded artifacts of
-  reviewed Maven groups), the manifest, resources and signature. Kotlin unit
+  reviewed Maven groups), the manifest, resources and signature, and publishes
+  `build/android/ehviewer-rust.apk`. Kotlin unit
   tests run with Robolectric and verify the screenshots. `./gradlew spotlessCheck` holds the Kotlin and
   Gradle sources of `client/shared`, `client/android` and `gradle/build-logic` to ktfmt's Google style.
   Kover measures the unit tests over `:shared` and `:android`;
-  `tools/scripts/check_kotlin_coverage.py` requires 95% of the lines of every source
+  `./gradlew checkKotlinCoverage` requires 95% of the lines of every source
   file with code (Kover reports lines per file; a file of `expect` declarations
   or bodiless interfaces has no record), except the activity, the process's Rust
   session (`ShellHolder`, `RustShellSession`) and the Java classes whose

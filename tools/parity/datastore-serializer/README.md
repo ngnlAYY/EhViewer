@@ -32,14 +32,14 @@ lengths, invalid tags and wire types, strict keys against replacement-decoded
 values, nested limits, messages that end at the end of input, and group nesting
 limits. 183 cases.
 
-`crates/ehviewer-preferences/tests/preferences.rs` replays every case
+`rust/crates/ehviewer-preferences/tests/preferences.rs` replays every case
 against the Rust codec.
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -I parity/datastore-serializer/verify.py
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 cargo xtask parity datastore-serializer
 ```
 
-`verify.py` checks the SHA-256 of each artifact in the Gradle cache and of the
+`cargo xtask parity datastore-serializer` checks the SHA-256 of each artifact in the Gradle cache and of the
 AARs' `classes.jar`, compiles and runs the oracle in a temporary directory and
 compares its output with `cases.tsv` byte for byte. `--update` rewrites
 `cases.tsv` after a deliberate oracle change.

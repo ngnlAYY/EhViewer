@@ -1,6 +1,6 @@
 # JVM UTF-8 decoder oracle
 
-Evidence for `crates/ehviewer-preferences/src/codec/jvm_utf8.rs`: a decoder that
+Evidence for `rust/crates/ehviewer-preferences/src/codec/jvm_utf8.rs`: a decoder that
 turns malformed UTF-8 into text exactly as the JVM does for DataStore preference
 strings and string sets (`new String(bytes, UTF_8)`, one U+FFFD per maximal
 invalid prefix; ED A0 80 consumes all three bytes for one replacement).
@@ -29,18 +29,18 @@ format, size (5,174,663 bytes), SHA-256 and per-family counts.
 ## Check
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B parity/jvm-utf8/verify.py
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 cargo xtask parity jvm-utf8
 ```
 
-`verify.py` checks the pins in `pins.json` (the DataStore proto and protobuf
+`cargo xtask parity jvm-utf8` checks the pins in `pins.json` (the DataStore proto and protobuf
 jars in the Gradle cache, the JDK `java`, `javac`, `modules`, `libjvm` and
 `release`, and `Oracle.java`), compiles and runs the oracle with the pinned
-JDK, checks `build/oracle.bin` against the frozen digest and record layout
-(UTF-16 and canonical UTF-8 must agree), and runs `test_evidence.py`.
+JDK, and checks `build/jvm-utf8/oracle.bin` (or `JVM_UTF8_BUILD/oracle.bin`)
+against the frozen digest and record layout (UTF-16 and canonical UTF-8 must agree).
 `JVM_UTF8_BUILD` selects another output directory; keep it set for the
 crate's tests.
 
-`crates/ehviewer-preferences/tests/jvm_utf8.rs` replays every record against the
-Rust decoder, so it needs `build/oracle.bin` first.
+`rust/crates/ehviewer-preferences/tests/jvm_utf8.rs` replays every record against the
+Rust decoder, so it needs the oracle binary first.
 
 Not covered: Android's libcore (the host JVM decodes the strings).

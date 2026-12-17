@@ -30,14 +30,14 @@ jobs:
           java-version-file: .java-version
 
       - name: Install Rust Toolchain
-        # rust-toolchain.toml pins the nightly, components and Android targets.
+        # rust-toolchain.toml pins the stable toolchain, components and Android targets.
         run: rustup show active-toolchain || rustup toolchain install
 
       - name: Install Android NDK
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "ndk;29.0.14206865"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          sdkmanager "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
       - name: Rust Cache
         # Swatinem/rust-cache v2
@@ -47,16 +47,18 @@ jobs:
           shared-key: ${{ runner.os }}
 
       - name: Rustfmt Check
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
 
       - name: Source Layout Check
         run: |
-          python3 -B tools/scripts/check_source_layout.py
-          python3 -B tools/scripts/check_names.py
+          cargo xtask layout
+          cargo xtask names
 
-      - name: Python Unit Tests
+      - name: Tooling Unit Tests
         run: |
-          python3 -B -m unittest discover -s tools/scripts/tests -t .
+          cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
           python3 -B -m unittest discover -s tools/parity/tests
 
       - name: Clippy Host
@@ -86,21 +88,21 @@ jobs:
         run: cargo doc --locked --workspace --all-features --no-deps
 
       - name: JVM UTF-8 Fixture
-        run: python3 -B tools/parity/jvm-utf8/verify.py
+        run: cargo xtask parity jvm-utf8
 
       - name: Rust Workspace Unit Test
         run: cargo test --locked --workspace --all-features
 
       - name: Licenses List
-        run: python3 -B tools/scripts/export_licenses.py --check
+        run: cargo xtask licenses --check
 
       - name: Parity Lanes
         run: |
           python3 -B tools/parity/tools/export_signin_baseline.py \
             --output tools/parity/fixtures/signin --check
-          bash tools/parity/secure-text/check_host.sh --coverage
-          python3 -I tools/parity/datastore-serializer/verify.py
-          python3 -I tools/parity/ktor-cookies/verify.py
+          cargo xtask parity secure-text --coverage
+          cargo xtask parity datastore-serializer
+          cargo xtask parity ktor-cookies
           bash tools/parity/database-schema/verify.sh
           python3 -B tools/parity/icu-like/verify.py
           python3 -B tools/parity/java-regex/verify.py
@@ -118,7 +120,7 @@ jobs:
         run: rustup component add llvm-tools-preview
 
       - name: Owner Coverage
-        run: python3 -B tools/scripts/check_coverage.py --run
+        run: cargo xtask coverage --run
 
   apk:
     runs-on: ubuntu-latest
@@ -144,7 +146,10 @@ jobs:
           sdkmanager \
             "platforms;android-37" \
             "build-tools;37.0.0" \
-            "ndk;29.0.14206865"
+            "ndk;30.0.16248370" || sdkmanager \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;30.0.16248370"
 
       - name: Install Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install
@@ -158,24 +163,19 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Setup Gradle
-        # gradle/actions/setup-gradle v6; tools/scripts/build_apk.py runs ./gradlew.
+        # gradle/actions/setup-gradle v6
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
           cache-read-only: true
 
-      - name: Kotlin Format
-        run: ./gradlew --no-daemon --max-workers=2 spotlessCheck
+      - name: Build-Logic Unit Tests
+        run: ./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
 
-      - name: Kotlin Unit Tests and Screenshot Verification
-        run: ./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest
-
-      - name: Kotlin Coverage
-        run: python3 -B tools/scripts/check_kotlin_coverage.py --run
-
-      - name: Build Debug APK
+      - name: Kotlin Format, Unit Tests, Coverage and Debug APK
         run: |
-          python3 -B tools/scripts/build_apk.py --abi arm64-v8a --abi x86_64 \
-            --abi armeabi-v7a --jobs 2
+          ./gradlew --no-daemon --max-workers=2 spotlessCheck \
+            :android:testDebugUnitTest checkKotlinCoverage assembleDebug \
+            -PnativeAbis=arm64-v8a,x86_64,armeabi-v7a
 
       - name: Upload APK
         # actions/upload-artifact v7

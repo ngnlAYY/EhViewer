@@ -1,13 +1,13 @@
 # Secure-text evidence
 
-Evidence for `crates/ehviewer-text-input/src/secure_text`, the password field's
+Evidence for `rust/crates/ehviewer-text-input/src/secure_text`, the password field's
 masking and reveal-last-typed rules. It proves predicates over supplied
 post-transformation metadata, not formal password widget semantics.
 
 ## Evidence binding
 
 `source-binding.json` binds the original `SignInScreen.kt` (read from
-ORIGINAL_COMMIT through `parity/tools/original.py`), the signin fixtures
+ORIGINAL_COMMIT through `tools/parity/tools/original.py`), the signin fixtures
 `material-source.json` and `resolved-dependencies.json`, `cases.tsv`, the cached
 AARs, their `classes.jar`, individual class bytes and the complete
 `javap -c -p -constants` disassembly of each class (`oracle/`). All 17 bound
@@ -126,7 +126,7 @@ bounds paths exercised. Owner coverage includes this missed guard.
 ## Reproduce
 
 ```sh
-bash parity/secure-text/check_host.sh --coverage
+cargo xtask parity secure-text --coverage
 ```
 
 Runner uses std-only isolated rustc harness and private `build/secure-text`,

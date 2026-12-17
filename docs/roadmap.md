@@ -11,9 +11,9 @@ reference at commit `11c2e80c3` (`tools/parity/tools/original.py`).
 
 One workspace ([architecture](architecture.md)) holds:
 
-- Rules and the site: `ehviewer-domain` (rules and screen logic as typed
-  state, action, view and effect types), `ehviewer-net` (URL shapes,
-  requests, HTML/JSON parsing, cookies, HTTP decisions), `ehviewer-http` (the
+- Rules and the site: `ehviewer-domain` (core rules and contracts),
+  `ehviewer-screen-rules` (stateless screen decision rules and shell state
+  machines), `ehviewer-net` (URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions), `ehviewer-http` (the
   transport), `ehviewer-engine` (site operations) and `ehviewer-data` (the data
   services around the engine, the daily check and its schedule).
 - Galleries and files: `ehviewer-spider` (the page fetcher and read cache),
@@ -59,8 +59,8 @@ One workspace ([architecture](architecture.md)) holds:
   the daily check worker, the shortcuts activity and the `WebView` and effects
   result classes.
   The Gradle tasks of `gradle/build-logic` build the Rust library with Cargo and
-  generate the bindings; Gradle builds the debug APK for the requested ABIs and
-  `tools/scripts/build_apk.py` checks it.
+  generate the bindings; `./gradlew :android:assembleDebug` builds the debug APK
+  for the requested ABIs and `:android:verifyDebugApk` checks it.
 
 Every adapter is tested on the host against fakes, temporary directories and
 loopback servers. The debug build runs on one phone, where every screen, the
@@ -139,7 +139,7 @@ One commit.
 - Each library row shows its authors as a `bodyMedium` line between the
   title row and the license badges: `Library` in
   `rust/crates/ehviewer-screens/src/env/libraries.rs` gains `authors`,
-  `tools/scripts/export_licenses.py` writes an authors column from
+  `tools/xtask/src/licenses.rs` writes an authors column from
   `cargo metadata` into `rust/apps/ehviewer/licenses.tsv`, and
   `ui/settings/LicensesScreen.kt` draws it.
 - The page also lists the Kotlin and Android libraries the APK ships, as the
@@ -147,7 +147,7 @@ One commit.
   `gradle/build-logic` task writes the runtime classpath of `android` (name,
   version, license, web page, developers from each POM) to a committed
   `rust/apps/ehviewer/licenses-android.tsv` and checks it like
-  `export_licenses.py --check`; `libraries.rs` reads both lists. Original:
+  `cargo xtask licenses --check`; `libraries.rs` reads both lists. Original:
   `ui/settings/LicenseScreen.kt:34-47`, the `aboutLibraries` block of
   `app/build.gradle.kts`.
 
@@ -184,8 +184,8 @@ an audit that confirms nothing above low impact.
 
 The tests catch up with the rewrite.
 
-- Run `tools/scripts/check_coverage.py --run` and
-  `tools/scripts/check_kotlin_coverage.py --run` and list every file below 95%.
+- Run `cargo xtask coverage --run` and
+  `./gradlew checkKotlinCoverage` and list every file below 95%.
   The last full pass had 533 Rust sources and 43 Kotlin files at 95% or more;
   the Kotlin UI has 111 files since.
 - Rust: tests per crate until every production source reaches 95% of its
@@ -251,7 +251,7 @@ screen in the navigator's factory.
 | History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done |
 | Gallery action sheet of a long press (gallery list and history): read, download with the notification permission and label choice, favorite with slot and note, remove and move the download | Done: read opens the reader at once on the gallery the row holds |
 | Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock, and their host services (log dump, database export and import, backup before an update, package install, download location changes) | Done: the package install continues on its own when the screen that allows installs closes |
-| Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`tools/scripts/export_licenses.py`); the EH and about rows navigate to them | Done |
+| Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`cargo xtask licenses`); the EH and about rows navigate to them | Done |
 | Application root: the sign-in gate and the navigation after a sign-in, the drawer's registrations, the notification permission request, the URL prompt, Back over the drawer, the screen and the stack, the drawer's header image and the screen titles from the catalog | Done: the shell's snackbars and toasts through the root host, the screens' tips, the startup checks (download location, app links, update with its install), the clipboard offer and the metered-network warning, with the settings they follow (`Effects::app_links_unverified`, `Configuration::download_location_valid`), the shared image's hash (`Effect::HashImage` through `Searches::image_hash`, then the image search's gallery list) |
 
 ### Compose screens status

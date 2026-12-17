@@ -11,7 +11,7 @@
 
 ## Naming
 
-`python3 -B tools/scripts/check_names.py` is the naming gate. Names state
+`cargo xtask names` is the naming gate. Names state
 responsibility; `common`, `helpers`, `misc`, `shared`, `util` and
 `utils` are rejected. Inside a module prefer short names (`State`,
 `Action`, `View`, `Effect`, `Error`) over repeating the module name.

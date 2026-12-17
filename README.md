@@ -18,7 +18,7 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
 | Path | Contents |
 | --- | --- |
 | `rust/apps/ehviewer` | Composition root and UniFFI library `ehviewer` (`libehviewer.so`, and a static library for iOS) |
-| `rust/crates/ehviewer-{domain,net,http,engine,data,spider,reader,download,updater,archive,image,codec-limits}` | Rules and screen logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, the application updater, archives, images, codec limits |
+| `rust/crates/ehviewer-{domain,screen-rules,net,http,engine,data,spider,reader,download,updater,archive,image,codec-limits}` | Rules, screen rules and logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, the application updater, archives, images, codec limits |
 | `rust/crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
 | `rust/crates/ehviewer-i18n` | The string catalog: typed keys, the resources of every shipped locale, formatting, plural rules and locale resolution |
 | `rust/crates/ehviewer-effects` | The platform effects the screens request: a typed port, its events and rules, a desktop implementation |
@@ -30,27 +30,28 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
 | `client/android/` | The Android application module: manifest, resources, `MainActivity`, platform classes |
 | `gradle/build-logic/` | Included Gradle build: the Cargo, bindings, formatting and coverage plugins |
 | `tools/parity/` | Evidence lanes bound to the original application |
-| `tools/scripts/` | Gates and tools |
+| `tools/xtask/` | Workspace gates and JVM/rustc parity runners (`cargo xtask`) |
+| `tools/baselines/` | Zero-entry shrink-only layout and directory-density baselines |
 | `docs/` | [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [progress](docs/progress.md), [decisions](docs/adr/), [testing](docs/testing.md), [style](docs/style.md) |
 
 ## Requirements
 
-- Rust: the nightly, components and Android targets pinned in
+- Rust: `1.100.1` stable, components and Android targets pinned in
   `rust-toolchain.toml`.
-- Python 3.12 or newer for the gates and lanes; a JDK (`.java-version`) for
-  Gradle and the JVM oracles.
-- Android SDK 37, Build Tools 37.0.0 and NDK 29.0.14206865 for Android builds.
-  The SDK resolves from `--sdk`, the Android environment, or `local.properties`.
-- Gradle 9.5.1 (the wrapper at the root). Gradle tasks of `gradle/build-logic` run Cargo
-  for the Rust library and `gobley-uniffi-bindgen` 0.3.7 (installed with
-  `cargo install --locked`) for the Kotlin bindings
-  ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md)).
+- JDK 25 LTS (`.java-version`) for Gradle and the JVM oracles; Python 3.12 or
+  newer for the remaining offline parity lanes.
+- Android SDK 37, Build Tools 37.0.0 and NDK r30 LTS (`30.0.16248370`) for
+  Android builds. The SDK resolves from the Android environment or
+  `local.properties`.
+- Gradle 9.9.4 (the wrapper at the root). Gradle tasks of `gradle/build-logic`
+  run Cargo for the Rust library and cache `gobley-uniffi-bindgen` 0.3.7
+  (`.gradle/uniffi-bindgen/0.3.7/`, built with `cargo install --locked`) for the
+  Kotlin bindings ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md)).
 
 ## Checks
 
 The CI workflow (`.github/workflows/ci.yml`) runs these; every commit runs them
-first, the unit tests twice; the coverage scripts run again once the tests
-catch up with the rewrite.
+first, the unit tests twice.
 
 The Gradle test task verifies the Roborazzi screenshots of the theme and the
 shared components (`client/android/src/test/screenshots`, no tolerance) and compares
@@ -60,22 +61,23 @@ clone needs that commit). Record a changed baseline with
 
 ```sh
 cargo fmt --all -- --check
-python3 -B tools/scripts/check_source_layout.py
-python3 -B tools/scripts/check_names.py
-python3 -B -m unittest discover -s tools/scripts/tests -t .
+cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
+cargo xtask layout
+cargo xtask names
+cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
 python3 -B -m unittest discover -s tools/parity/tests
+./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-python3 -B tools/parity/jvm-utf8/verify.py          # also writes the oracle a test replays
+cargo xtask parity jvm-utf8          # also writes the oracle a test replays
 cargo test --locked --workspace --all-features
-python3 -B tools/scripts/export_licenses.py --check
-./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest   # Compose tests on Robolectric, with the screenshot verification
-./gradlew --no-daemon --max-workers=2 spotlessCheck               # ktfmt Google style of the Kotlin and Gradle sources
+cargo xtask licenses --check
+./gradlew --no-daemon --max-workers=2 spotlessCheck :android:testDebugUnitTest checkKotlinCoverage
 # Parity lanes
 python3 -B tools/parity/tools/export_signin_baseline.py --output tools/parity/fixtures/signin --check
-bash tools/parity/secure-text/check_host.sh --coverage
-python3 -I tools/parity/datastore-serializer/verify.py
-python3 -I tools/parity/ktor-cookies/verify.py
+cargo xtask parity secure-text --coverage
+cargo xtask parity datastore-serializer
+cargo xtask parity ktor-cookies
 bash tools/parity/database-schema/verify.sh
 python3 -B tools/parity/icu-like/verify.py
 python3 -B tools/parity/java-regex/verify.py
@@ -83,8 +85,7 @@ python3 -I tools/parity/room-paging/verify.py
 python3 -I tools/parity/room-delegate/export.py --check
 python3 -I tools/parity/room-migrations/export.py --check
 # Coverage: every production source with code at 95% lines and functions
-python3 -B tools/scripts/check_coverage.py --run
-python3 -B tools/scripts/check_kotlin_coverage.py --run   # Kover: 95% of the lines of every Kotlin source file
+cargo xtask coverage --run
 ```
 
 Local checks build Android for `aarch64-linux-android` only: Android Clippy
@@ -94,35 +95,36 @@ APK. The CI workflow runs Android Clippy and the APK for the three ABIs.
 ## Android debug APK
 
 ```sh
-python3 -B tools/scripts/build_apk.py --abi arm64-v8a   # local checks
-python3 -B tools/scripts/build_apk.py --abi arm64-v8a --abi x86_64 --abi armeabi-v7a --jobs 2   # CI
+./gradlew :android:assembleDebug   # local checks (arm64-v8a)
+./gradlew --no-daemon --max-workers=2 :android:assembleDebug -PnativeAbis=arm64-v8a,x86_64,armeabi-v7a   # CI
 ```
 
-The script runs `./gradlew :android:assembleDebug -PnativeAbis=...`: the
-`cargoBuild<Variant><Abi>` tasks build `libehviewer.so` for each requested
-ABI with the Cargo profile `android-debug` (dev checks, `opt-level` 1 with
+`:android:assembleDebug` runs the `cargoBuild<Variant><Abi>` tasks (backed by
+the shared `CargoBuildService`) to build `libehviewer.so` for each requested ABI
+with the Cargo profile `android-debug` (dev checks, `opt-level` 1 with
 `opt-level` 2 for external dependencies and codec crates; release builds use
-`release`) and the NDK (`ANDROID_NDK_HOME`, or the `ndkVersion` below the SDK),
-`generateUniffiBindings` writes the Kotlin bindings, and `client/android/` adds the
-manifest, resources, `MainActivity`, the JNI callback classes (cookie
-removal, image decoding, `WebView` page events, activity results, the
-biometric prompt), the download service class, the daily check worker class
+`release`) and the NDK (`ANDROID_NDK_HOME`, or the `ndkVersion` below the SDK).
+`generateUniffiBindings` writes the Kotlin bindings, and `client/android/` adds
+the manifest, resources, `MainActivity`, the JNI callback classes (cookie
+removal, image decoding, `WebView` page events, activity results, the biometric
+prompt), the download service class, the daily check worker class
 (`androidx.work`), the shortcuts activity and the TLS verifier component from
-`client/android/maven` (pinned by hash in `tools/scripts/build_apk.py`). The manifest
-requests `REQUEST_INSTALL_PACKAGES` and declares the `FileProvider` with
-authority `<application id>.fileprovider` over the cache directories
-(`res/xml/filepaths.xml`) that serves a downloaded update package to the
-installer.
+`client/android/maven` (verified against `ApkContract` in
+`gradle/build-logic`). The manifest requests `REQUEST_INSTALL_PACKAGES` and
+declares the `FileProvider` with authority `<application id>.fileprovider` over
+the cache directories (`res/xml/filepaths.xml`) that serves a downloaded update
+package to the installer.
 
-The script then validates the APK: the native libraries of exactly the
-requested ABIs (ELF headers, 16-KiB segment alignment, the JNI and UniFFI
-exports), real DEX class definitions, the Maven framework artifact hashes
-(`client/android/build/framework-artifacts.tsv`) and class inventory, compile SDK
-stubs and narrowly named D8 support classes; unknown JVM origins are
-rejected. APK identity, SDK levels, merged permissions, exported components,
-16-KiB ZIP alignment and signatures are checked before it writes
-`build/android/ehviewer-rust.apk`. Signing uses the local Gradle debug key; the
-APK verifies v1/v2.
+`:android:verifyDebugApk` (wired onto `:android:assembleDebug` by
+`ehviewer.android-app` in `gradle/build-logic`) then validates the APK: the
+native libraries of exactly the requested ABIs (ELF headers, 16-KiB segment
+alignment, the JNI and UniFFI exports), real DEX class definitions, the Maven
+framework artifact hashes (`client/android/build/framework-artifacts.tsv`) and
+class inventory, compile SDK stubs and narrowly named D8 support classes; unknown
+JVM origins are rejected. APK identity, SDK levels, merged permissions,
+exported components, 16-KiB ZIP alignment and signatures are checked before it
+publishes `build/android/ehviewer-rust.apk`. Signing uses the local Gradle debug
+key; the APK verifies v1/v2.
 
 Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust`
 cannot upgrade the original application.

@@ -25,7 +25,7 @@ one place for its documentation.
   tests, parity lanes, coverage) and `apk` (the debug APK). Both check out the
   full history.
 - Every production source with code reaches 95% line and function coverage on its own
-  (`tools/scripts/check_coverage.py --run`).
+  (`cargo xtask coverage --run`).
 - Each commit passes every gate; the unit tests run twice, the second time
   uncached.
 
