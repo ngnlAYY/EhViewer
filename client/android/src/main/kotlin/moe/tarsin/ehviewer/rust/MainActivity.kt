@@ -71,6 +71,11 @@ class MainActivity : AppCompatActivity(), RootPlatform {
     ShellHolder.receiveIntents()
   }
 
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    ShellHolder.trimMemory(level)
+  }
+
   override fun onDestroy() {
     NativeHost.release(this)
     super.onDestroy()

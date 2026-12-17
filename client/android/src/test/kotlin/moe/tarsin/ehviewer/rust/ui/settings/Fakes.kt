@@ -8,21 +8,21 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
-import moe.tarsin.ehviewer.rust.ui.FakeImages
 import moe.tarsin.ehviewer.rust.ui.ShellSession
-import moe.tarsin.ehviewer.rust.ui.image.ImageSource
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
-import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
-import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
-import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
-import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
+import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
+import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.ListSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.DrawerSnapshot
@@ -251,7 +251,7 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
 
   override fun sitePage(entry: ULong): SitePageSession = error("no site page in this test")
 
-  override val images: ImageSource = FakeImages()
+  override val thumbnails: ThumbnailLoader = ThumbnailLoader(FakeImages())
 
   override fun galleryList(entry: ULong): GalleryListSurface = error("no gallery list in this test")
 

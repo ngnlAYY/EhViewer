@@ -1,0 +1,69 @@
+package moe.tarsin.ehviewer.rust.ui.component.gallery
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import uniffi.ehviewer.GalleryItem
+
+/** The test tag of the list's scrolling layout. */
+const val LIST_TAG = "gallery-list"
+
+/** The test tag of the list's failure tip. */
+const val LIST_FAILURE_TAG = "list-failure"
+
+private val CompactMargin = 12.dp
+private val MediumMargin = 20.dp
+private val WideMargin = 76.dp
+private const val MEDIUM_WIDTH = 600
+private const val WIDE_WIDTH = 720
+val MarginVertical = 4.dp
+val DetailInterval = 12.dp
+val GridInterval = 4.dp
+val WideColumn = 480.dp
+val NarrowColumn = 320.dp
+val FailureWidth = 228.dp
+val MinimumItemHeight = 120.dp
+const val ITEM_HEIGHT_FACTOR = 9
+const val RATIO_MIN = 0.5f
+const val RATIO_MAX = 1.5f
+
+/** Maps a [GalleryItem] snapshot into [GalleryCardData] for detail or thumbnail grid layout. */
+fun GalleryItem.card(grid: Boolean) =
+  GalleryCardData(
+    title = title,
+    uploader = uploader,
+    uploaderDisowned = disowned,
+    rating = rating,
+    favorite = favorite,
+    favoriteText = favoriteText,
+    downloaded = downloaded,
+    language = language,
+    pages = if (grid) badgePages else pages,
+    badge = badge,
+    posted = posted,
+  )
+
+/**
+ * The space at the sides of the galleries: it grows with the smallest width of the window, and
+ * grows more on a wide window in landscape.
+ */
+@Composable
+fun listMarginHorizontal(): Dp {
+  val size = LocalWindowInfo.current.containerSize
+  val density = LocalDensity.current
+  val (width, height) = with(density) { size.width.toDp().value to size.height.toDp().value }
+  return when {
+    minOf(width, height) >= WIDE_WIDTH && width > height -> WideMargin
+    minOf(width, height) >= MEDIUM_WIDTH -> MediumMargin
+    else -> CompactMargin
+  }
+}
+
+/** The height of a gallery of the list with details, for the thumbnail size setting [thumbSize]. */
+@Composable
+fun listItemHeight(thumbSize: UInt): Dp =
+  with(LocalDensity.current) {
+    (thumbSize.toInt().toDp() * ITEM_HEIGHT_FACTOR).coerceAtLeast(MinimumItemHeight)
+  }

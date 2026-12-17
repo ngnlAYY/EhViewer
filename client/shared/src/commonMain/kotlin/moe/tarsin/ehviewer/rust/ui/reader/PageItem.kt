@@ -85,16 +85,11 @@ class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
 /** The pixels of this image cut into strips of at most [rows] rows. */
 fun DecodedImage.toTiles(rows: Int = TILE_ROWS): List<ImageBitmap> {
   val h = height.toInt()
-  val stride = width.toInt() * 4
   val tiles = mutableListOf<ImageBitmap>()
   var top = 0
   while (top < h) {
     val count = minOf(rows, h - top)
-    val part =
-      if (count == h) this
-      else
-        DecodedImage(width, count.toUInt(), rgba.copyOfRange(top * stride, (top + count) * stride))
-    tiles += part.toImageBitmap()
+    tiles += toImageBitmap(top, count)
     top += count
   }
   return tiles

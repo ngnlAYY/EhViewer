@@ -17,10 +17,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +26,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -61,8 +62,8 @@ internal const val SCROLL_FRACTION = 0.75f
 /** The gap between the pages of the continuous vertical mode. */
 private val PAGE_GAP = 15.dp
 
-/** The zoom state of every page of the pager that is composed, by page index. */
-internal typealias PageZooms = MutableMap<Int, ZoomState>
+/** The zoom state cache for pages of the pager, by page index. */
+internal typealias PageZooms = ZoomCache
 
 /** The factor that scales a page of [source] pixels to the viewer's [target] for the scale type. */
 fun scaleFactor(type: Int, source: Size, target: Size): Float {
@@ -159,14 +160,9 @@ private fun PagerPage(
   zooms: PageZooms,
 ) {
   val index = page.index.toInt()
-  val zoom = remember { ZoomState(PAGER_MAX_ZOOM) }
-  DisposableEffect(index, zoom) {
-    zooms[index] = zoom
-    onDispose { zooms.remove(index, zoom) }
-  }
-  val scope = rememberCoroutineScope()
+  val zoom = remember(zooms, index) { zooms.getOrPut(index) { ZoomState(PAGER_MAX_ZOOM) } }
   val current = rememberUpdatedState(settings)
-  val filter = pageColorFilter(settings)
+  val filter = remember(settings.grayScale, settings.invertedColors) { pageColorFilter(settings) }
   val density = LocalDensity.current
   Box(
     Modifier.fillMaxSize()
@@ -268,15 +264,31 @@ internal fun WebtoonViewer(
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
-  val filter = pageColorFilter(settings)
+  val filter = remember(settings.grayScale, settings.invertedColors) { pageColorFilter(settings) }
   val gaps = reading.mode == ReaderMode.CONTINUOUS_VERTICAL
   val width = zoom.viewport.width
   val padding = with(density) { (width * settings.webtoonSidePadding / 100f).toDp() }
   val current = rememberUpdatedState(reading)
   val longTap = rememberUpdatedState(settings.longTapAction)
+  val edgePan =
+    remember(zoom) {
+      object : NestedScrollConnection {
+        override fun onPostScroll(
+          consumed: Offset,
+          available: Offset,
+          source: NestedScrollSource,
+        ): Offset {
+          if (zoom.scale <= 1f || available.y == 0f) return Offset.Zero
+          val before = zoom.offset.y
+          zoom.panBy(Offset(0f, available.y * zoom.scale))
+          return Offset(0f, (zoom.offset.y - before) / zoom.scale)
+        }
+      }
+    }
   Box(
     modifier
       .clipToBounds()
+      .nestedScroll(edgePan)
       .onSizeChanged {
         zoom.resize(it.toSize())
         zoom.place(it.toSize(), 0f, 0f)
@@ -304,7 +316,8 @@ internal fun WebtoonViewer(
           onLongPress = { position ->
             if (longTap.value) {
               val y =
-                (position.y - zoom.viewport.height / 2f) / zoom.scale + zoom.viewport.height / 2f
+                (position.y - zoom.offset.y - zoom.viewport.height / 2f) / zoom.scale +
+                  zoom.viewport.height / 2f
               val hit =
                 listState.layoutInfo.visibleItemsInfo.find {
                   it.offset <= y && it.offset + it.size > y
@@ -321,12 +334,13 @@ internal fun WebtoonViewer(
           scaleX = zoom.scale
           scaleY = zoom.scale
           translationX = zoom.offset.x
+          translationY = zoom.offset.y
         },
       state = listState,
       contentPadding = PaddingValues(horizontal = padding),
       verticalArrangement = Arrangement.spacedBy(if (gaps) PAGE_GAP else 0.dp),
     ) {
-      items(reading.pages, key = { it.index.toInt() }) { page ->
+      items(reading.pages, key = { it.index.toInt() }, contentType = { "page" }) { page ->
         PageItem(session, page, texts) { bitmap ->
           Canvas(
             Modifier.fillMaxWidth()

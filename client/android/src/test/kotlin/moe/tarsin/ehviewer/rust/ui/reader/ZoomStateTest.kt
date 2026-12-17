@@ -118,4 +118,18 @@ class ZoomStateTest {
     assertEquals(0f, zoomStartAlignment(4, rtl = false, vertical = false))
     assertTrue(zoomStartAlignment(9, rtl = true, vertical = true) == 0f)
   }
+
+  @Test
+  fun zoomCacheEvictsLeastRecentlyUsedBeyondMaxSize() {
+    val cache = ZoomCache(maxSize = 3)
+    val z0 = cache.getOrPut(0) { ZoomState(5f) }
+    cache.getOrPut(1) { ZoomState(5f) }
+    cache.getOrPut(2) { ZoomState(5f) }
+    assertEquals(z0, cache[0])
+    cache.getOrPut(3) { ZoomState(5f) }
+    assertNull(cache[1])
+    assertNotNull(cache[0])
+    assertNotNull(cache[2])
+    assertNotNull(cache[3])
+  }
 }

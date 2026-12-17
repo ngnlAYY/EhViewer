@@ -14,6 +14,10 @@ compose.resources {
   generateResClass = always
 }
 
+composeCompiler {
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_compiler_config.conf"))
+}
+
 kotlin {
   androidLibrary {
     namespace = "moe.tarsin.ehviewer.rust.shared"

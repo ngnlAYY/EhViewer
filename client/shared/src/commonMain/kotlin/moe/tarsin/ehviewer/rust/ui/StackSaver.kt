@@ -11,6 +11,7 @@ import uniffi.ehviewer.SavedStack
  * whether a stack is usable and reads the texts; this only carries them.
  */
 object StackSaver {
+  /** Encodes [stack] into lists and primitives that the platform's saved state stores. */
   fun encode(stack: SavedStack): ArrayList<Any?> =
     arrayListOf(
       stack.version.toLong(),

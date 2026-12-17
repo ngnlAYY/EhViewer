@@ -2,6 +2,14 @@ package moe.tarsin.ehviewer.rust.ui.image
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.ThumbnailKey
 
@@ -17,9 +25,16 @@ private const val TRIM_RUNNING_LOW = 10
 /**
  * The thumbnail loader every list and the reader share: a memory cache of the images shown, sized
  * as the Rust core's budget (a quarter of the heap, 15% on a low-RAM device), over the
- * [ImageSource].
+ * [ImageSource]. Concurrent requests for the same cache key coalesce onto one in-flight decode.
  */
 class ThumbnailLoader(private val source: ImageSource) {
+  private class InFlight(var waiters: Int) {
+    lateinit var deferred: Deferred<ImageBitmap>
+  }
+
+  private val lock = SynchronizedObject()
+  private val inFlight = HashMap<String, InFlight>()
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
   private val cache by lazy { ImageCache(source.memoryBudget) }
 
   /** The image of [key] when the memory cache holds it. */
@@ -27,18 +42,12 @@ class ThumbnailLoader(private val source: ImageSource) {
 
   /**
    * The image of [key], from the memory cache or decoded by Rust; cancelling the caller cancels the
-   * request.
+   * request when no other caller awaits the same key.
    *
    * @throws ImageLoadException when the image does not load.
    */
-  suspend fun load(key: ThumbnailKey): ImageBitmap {
-    cached(key)?.let {
-      return it
-    }
-    val image = source.load(key).toImageBitmap()
-    cache.put(key.key, image)
-    return image
-  }
+  suspend fun load(key: ThumbnailKey): ImageBitmap =
+    coalesced(key.key) { source.load(key).toImageBitmap() }
 
   /** The picture at [address] when the memory cache holds it. */
   fun cachedPicture(address: String): ImageBitmap? = cache[address]
@@ -48,14 +57,8 @@ class ThumbnailLoader(private val source: ImageSource) {
    *
    * @throws ImageLoadException when the picture does not load.
    */
-  suspend fun loadPicture(address: String): ImageBitmap {
-    cachedPicture(address)?.let {
-      return it
-    }
-    val image = source.loadPicture(address).toImageBitmap()
-    cache.put(address, image)
-    return image
-  }
+  suspend fun loadPicture(address: String): ImageBitmap =
+    coalesced(address) { source.loadPicture(address).toImageBitmap() }
 
   /** The image of the preview [key] when the memory cache holds it. */
   fun cachedPreview(key: PreviewKey): ImageBitmap? = cache[previewCacheKey(key)]
@@ -66,13 +69,56 @@ class ThumbnailLoader(private val source: ImageSource) {
    *
    * @throws ImageLoadException when the image does not load.
    */
-  suspend fun loadPreview(key: PreviewKey): ImageBitmap {
-    cachedPreview(key)?.let {
+  suspend fun loadPreview(key: PreviewKey): ImageBitmap =
+    coalesced(previewCacheKey(key)) { source.loadPreview(key).toImageBitmap() }
+
+  private suspend fun coalesced(
+    cacheKey: String,
+    decode: suspend () -> ImageBitmap,
+  ): ImageBitmap {
+    cache[cacheKey]?.let {
       return it
     }
-    val image = source.loadPreview(key).toImageBitmap()
-    cache.put(previewCacheKey(key), image)
-    return image
+    val entry =
+      synchronized(lock) {
+        cache[cacheKey]?.let {
+          return it
+        }
+        val existing = inFlight[cacheKey]
+        if (existing != null) {
+          existing.waiters++
+          existing
+        } else {
+          val created = InFlight(waiters = 1)
+          inFlight[cacheKey] = created
+          created.deferred =
+            scope.async(start = CoroutineStart.LAZY) {
+              try {
+                val image = decode()
+                cache.put(cacheKey, image)
+                image
+              } finally {
+                synchronized(lock) {
+                  if (inFlight[cacheKey] === created) inFlight.remove(cacheKey)
+                }
+              }
+            }
+          created
+        }
+      }
+    try {
+      return entry.deferred.await()
+    } finally {
+      var toCancel: Deferred<ImageBitmap>? = null
+      synchronized(lock) {
+        entry.waiters--
+        if (entry.waiters == 0 && !entry.deferred.isCompleted) {
+          if (inFlight[cacheKey] === entry) inFlight.remove(cacheKey)
+          toCancel = entry.deferred
+        }
+      }
+      toCancel?.cancel()
+    }
   }
 
   /** Warms the disk cache with the thumbnails [keys]. */
@@ -86,7 +132,7 @@ class ThumbnailLoader(private val source: ImageSource) {
     source.trimMemory(level)
     when {
       level >= TRIM_BACKGROUND -> cache.clear()
-      level >= TRIM_RUNNING_LOW && level < TRIM_UI_HIDDEN -> cache.trimTo(cache.size / 2)
+      level >= TRIM_RUNNING_LOW && level < TRIM_UI_HIDDEN -> cache.trimHalf()
     }
   }
 }

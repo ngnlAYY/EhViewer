@@ -92,6 +92,12 @@ kotlin {
   compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
+composeCompiler {
+  stabilityConfigurationFiles.add(
+    project(":shared").layout.projectDirectory.file("compose_compiler_config.conf")
+  )
+}
+
 // The rustls-platform-verifier component must match the Rust crate's version in Cargo.lock.
 val verifierVersion =
   repositoryRoot.resolve("Cargo.lock").readLines().let { lines ->

@@ -12,7 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
-import moe.tarsin.ehviewer.rust.ui.LocalTip
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import uniffi.ehviewer.RowControl
@@ -60,16 +60,10 @@ fun SettingsScreen(
   labels: DialogLabels,
 ) {
   val page = remember(entry.id, kind) { session.settingsPage(entry.id, kind) }
+  DisposableEffect(page) { onDispose { (page as? AutoCloseable)?.close() } }
   val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-  val tip = LocalTip.current
-  val notice = snapshot?.notice
-  LaunchedEffect(notice) {
-    if (notice != null) {
-      tip(notice)
-      page.dismissNotice()
-    }
-  }
+  NoticeEffect(snapshot?.notice, page::dismissNotice)
   Scaffold(
     topBar = {
       PageTopBar(entry.title, entry.root, session, scrollBehavior = scroll)
@@ -130,7 +124,7 @@ private fun SettingRow(row: SettingsRow, page: SettingsPageInterface, session: S
       DropdownPreference(
         title = row.title,
         summary = summary,
-        entries = control.entries.map { it.value to it.label },
+        entries = remember(control.entries) { control.entries.map { it.value to it.label } },
         selected = control.selected,
         onSelect = {
           page.choose(row.id, it)
@@ -156,7 +150,7 @@ private fun SettingRow(row: SettingsRow, page: SettingsPageInterface, session: S
       DropdownPreference(
         title = row.title,
         summary = summary,
-        entries = control.entries.map { it.tag to it.label },
+        entries = remember(control.entries) { control.entries.map { it.tag to it.label } },
         selected = control.selected,
         onSelect = { page.chooseLanguage(it) },
         modifier = modifier,

@@ -41,7 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
-import moe.tarsin.ehviewer.rust.ui.LocalTip
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
@@ -89,16 +89,10 @@ fun filterDeleteTag(id: Long): String = "filter-delete-$id"
 @Composable
 fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels) {
   val page = remember(entry.id) { session.filterPage(entry.id) }
+  DisposableEffect(page) { onDispose { (page as? AutoCloseable)?.close() } }
   val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-  val tip = LocalTip.current
-  val notice = snapshot?.notice
-  LaunchedEffect(notice) {
-    if (notice != null) {
-      tip(notice)
-      page.dismissNotice()
-    }
-  }
+  NoticeEffect(snapshot?.notice, page::dismissNotice)
   Scaffold(
     topBar = {
       PageTopBar(

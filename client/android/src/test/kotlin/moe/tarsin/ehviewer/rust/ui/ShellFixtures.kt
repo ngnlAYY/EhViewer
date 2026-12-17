@@ -3,24 +3,30 @@ package moe.tarsin.ehviewer.rust.ui
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.FakeReaderSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
-import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
-import moe.tarsin.ehviewer.rust.ui.screen.FakeCommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.FakeGalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.FakeProgressSession
-import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
-import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
-import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeGalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
+import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImageSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.ListSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.fakeList
+import moe.tarsin.ehviewer.rust.ui.screen.progress.FakeProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.settings.FakeSitePageSession
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.Destination
@@ -161,7 +167,8 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun progress(entry: ULong): ProgressSession =
     progresses.getOrPut(entry) { FakeProgressSession() }
 
-  override val images = FakeImages()
+  val images = FakeImages()
+  override val thumbnails = ThumbnailLoader(images)
   val surfaces = mutableMapOf<ULong, FakeSurface>()
 
   override fun galleryList(entry: ULong): GalleryListSurface =

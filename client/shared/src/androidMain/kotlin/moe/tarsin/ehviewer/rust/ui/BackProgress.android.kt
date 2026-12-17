@@ -1,22 +1,26 @@
 package moe.tarsin.ehviewer.rust.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 
 @Composable
-internal actual fun backProgress(enabled: Boolean, onBack: () -> Unit): Float {
-  val current = rememberUpdatedState(onBack)
-  val state = rememberNavigationEventState(NavigationEventInfo.None)
+internal actual fun backProgress(enabled: Boolean, onBack: () -> Unit): State<Float> {
+  val current = rememberNavigationEventState(NavigationEventInfo.None)
   NavigationBackHandler(
-    state = state,
+    state = current,
     isBackEnabled = enabled,
-    onBackCompleted = { current.value() },
+    onBackCompleted = onBack,
   )
-  return (state.transitionState as? NavigationEventTransitionState.InProgress)
-    ?.latestEvent
-    ?.progress ?: 0f
+  return remember(current) {
+    derivedStateOf {
+      (current.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent?.progress
+        ?: 0f
+    }
+  }
 }

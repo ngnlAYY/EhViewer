@@ -2,19 +2,19 @@ package moe.tarsin.ehviewer.rust.ui
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import moe.tarsin.ehviewer.rust.ui.image.ImageSource
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
-import moe.tarsin.ehviewer.rust.ui.screen.CommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.DownloadsSurface
-import moe.tarsin.ehviewer.rust.ui.screen.FavoritesSurface
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryListSurface
-import moe.tarsin.ehviewer.rust.ui.screen.HistorySurface
-import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.ListSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.ProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
+import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
+import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListSurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.ListSearchSurface
+import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressSession
+import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.FilterPageInterface
@@ -109,7 +109,7 @@ interface ShellSession {
   fun reloadTheme()
 
   /** The loader of the thumbnails the lists show. */
-  val images: ImageSource
+  val thumbnails: ThumbnailLoader
 
   /** The handle of the gallery list at entry [entry] of the stack. */
   fun galleryList(entry: ULong): GalleryListSurface

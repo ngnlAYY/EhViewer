@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ fun libraryTag(index: Int): String = "library-$index"
 @Composable
 fun LicensesScreen(entry: StackEntry, session: ShellSession) {
   val page = remember(entry.id) { session.licensesPage(entry.id) }
+  DisposableEffect(page) { onDispose { (page as? AutoCloseable)?.close() } }
   val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   Scaffold(topBar = { PageTopBar(entry.title, entry.root, session, scrollBehavior = scroll) }) {
@@ -41,7 +43,11 @@ fun LicensesScreen(entry: StackEntry, session: ShellSession) {
       modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
       contentPadding = padding,
     ) {
-      itemsIndexed(snapshot?.libraries.orEmpty()) { index, library ->
+      itemsIndexed(
+        snapshot?.libraries.orEmpty(),
+        key = { index, library -> "${library.name}:${library.version}:$index" },
+        contentType = { _, _ -> "library" },
+      ) { index, library ->
         Column(
           modifier =
             Modifier.fillMaxWidth()

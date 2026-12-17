@@ -14,8 +14,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -73,10 +73,14 @@ fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Mo
       is ThumbnailState.Loaded -> {
         val fade = remember(state) { Animatable(if (state.fresh) 0f else 1f) }
         LaunchedEffect(state) { if (state.fresh) fade.animateTo(1f, tween(PREVIEW_FADE_MILLIS)) }
+        val painter = remember(state.image, key.clip) { clipped(state.image, key) }
         Image(
-          painter = clipped(state.image, key),
+          painter = painter,
           contentDescription = null,
-          modifier = Modifier.matchParentSize().alpha(fade.value).testTag(THUMBNAIL_IMAGE_TAG),
+          modifier =
+            Modifier.matchParentSize()
+              .graphicsLayer { alpha = fade.value }
+              .testTag(THUMBNAIL_IMAGE_TAG),
           contentScale = ContentScale.Crop,
         )
       }

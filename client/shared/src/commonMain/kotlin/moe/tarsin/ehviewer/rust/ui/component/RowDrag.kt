@@ -1,12 +1,17 @@
 package moe.tarsin.ehviewer.rust.ui.component
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -14,6 +19,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * The drag of one row of a column of equally high rows by its handle: the row follows the finger,
@@ -81,4 +87,28 @@ class RowDrag(private val haptics: HapticFeedback) {
 fun rememberRowDrag(): RowDrag {
   val haptics = LocalHapticFeedback.current
   return remember(haptics) { RowDrag(haptics) }
+}
+
+/** A row that is swiped to the start to delete it; it springs back, the question follows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Swipeable(
+  onSwipe: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val state = rememberSwipeToDismissBoxState()
+  val scope = rememberCoroutineScope()
+  SwipeToDismissBox(
+    state = state,
+    backgroundContent = {},
+    modifier = modifier,
+    enableDismissFromStartToEnd = false,
+    onDismiss = { value ->
+      if (value == SwipeToDismissBoxValue.EndToStart) onSwipe()
+      scope.launch { state.reset() }
+    },
+  ) {
+    content()
+  }
 }

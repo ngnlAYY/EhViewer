@@ -10,13 +10,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import moe.tarsin.ehviewer.rust.ui.LocalTip
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
 import moe.tarsin.ehviewer.rust.ui.login.WebViewArea
 
@@ -35,14 +34,7 @@ const val APPLY_TAG = "site-page-apply"
 fun SitePageScreen(session: SitePageSession, title: String, modifier: Modifier = Modifier) {
   val snapshot by session.snapshots.collectAsState(remember(session) { session.read() })
   val current = snapshot ?: return
-  val tip = LocalTip.current
-  val notice = current.notice
-  LaunchedEffect(notice) {
-    if (notice != null) {
-      tip(notice)
-      session.dismissNotice()
-    }
-  }
+  NoticeEffect(current.notice, session::dismissNotice)
   Scaffold(
     modifier = modifier,
     topBar = {

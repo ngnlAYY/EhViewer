@@ -1,6 +1,5 @@
 package moe.tarsin.ehviewer.rust.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,12 +8,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -26,8 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,7 +42,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -55,9 +49,8 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.BackButton
-import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
-import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyColumn
+import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import uniffi.ehviewer.SettingsDialog
 import uniffi.ehviewer.SettingsPageInterface
 
@@ -122,24 +115,6 @@ fun PageTopBar(
     },
     actions = actions,
     scrollBehavior = scrollBehavior,
-  )
-}
-
-/** A row of a choice dialog: the chosen item is in the primary color with a check mark. */
-@Composable
-private fun CheckableItem(text: String, checked: Boolean, modifier: Modifier = Modifier) {
-  val style = MaterialTheme.typography.titleMedium
-  val primary = MaterialTheme.colorScheme.primary
-  ListItem(
-    headlineContent = { Text(text, style = if (checked) style.copy(color = primary) else style) },
-    modifier = modifier,
-    trailingContent =
-      if (checked) {
-        { Icon(Icons.Default.Check, contentDescription = null, tint = primary) }
-      } else {
-        null
-      },
-    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
   )
 }
 
@@ -263,28 +238,14 @@ fun SettingsDialogs(dialog: SettingsDialog, page: SettingsPageInterface, labels:
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
       )
     is SettingsDialog.Choose ->
-      EhDialogFrame(onDismissRequest = page::dismissDialog) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-          Text(
-            dialog.title,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.headlineSmall,
-          )
-          FastScrollLazyColumn {
-            itemsIndexed(dialog.items) { index, item ->
-              CheckableItem(
-                text = item,
-                checked = index == dialog.selected,
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clickable { page.pickItem(index) }
-                    .padding(horizontal = 8.dp)
-                    .testTag(dialogItemTag(index)),
-              )
-            }
-          }
-        }
-      }
+      SelectItemDialog(
+        rows = dialog.items,
+        onDismissRequest = page::dismissDialog,
+        onPick = page::pickItem,
+        rowTag = ::dialogItemTag,
+        title = dialog.title,
+        selected = dialog.selected,
+      )
     is SettingsDialog.Time -> {
       val state = rememberTimePickerState(dialog.hour, dialog.minute)
       TimePickerDialog(
