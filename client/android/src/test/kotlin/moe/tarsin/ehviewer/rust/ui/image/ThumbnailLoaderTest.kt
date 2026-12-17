@@ -147,4 +147,41 @@ class ThumbnailLoaderTest {
     assertEquals(loaded, loader.cached(key))
     assertEquals(listOf(key.key, key.key), images.loads)
   }
+
+  @Test
+  fun concurrentLoadsForThumbnailAndPictureDeduplicateInFlightWork() = runBlocking {
+    val images = FakeImages()
+    val gate = CompletableDeferred<Unit>()
+    images.gate = gate
+    val loader = ThumbnailLoader(images)
+    val key = fakeKey(21)
+    val t1 = async { loader.load(key) }
+    val t2 = async { loader.load(key) }
+    yield()
+    gate.complete(Unit)
+    assertEquals(t1.await(), t2.await())
+    assertEquals(listOf(key.key), images.loads)
+
+    val p1 = async { loader.loadPicture("https://pics.test/avatar.png") }
+    val p2 = async { loader.loadPicture("https://pics.test/avatar.png") }
+    assertEquals(p1.await(), p2.await())
+    assertEquals(listOf("https://pics.test/avatar.png"), images.pictures)
+    assertEquals(p1.await(), loader.cachedPicture("https://pics.test/avatar.png"))
+  }
+
+  @Test
+  fun trimMemoryRunningLowDropsHalfAndBackgroundClearsAll() = runBlocking {
+    val images = FakeImages()
+    val loader = ThumbnailLoader(images)
+    for (index in 1..4) loader.load(fakeKey(index))
+    loader.trimMemory(10)
+    assertNull(loader.cached(fakeKey(1)))
+    assertNull(loader.cached(fakeKey(2)))
+    assertNotNull(loader.cached(fakeKey(3)))
+    assertNotNull(loader.cached(fakeKey(4)))
+    loader.trimMemory(40)
+    assertNull(loader.cached(fakeKey(3)))
+    assertNull(loader.cached(fakeKey(4)))
+    assertEquals(listOf(10, 40), images.trims)
+  }
 }

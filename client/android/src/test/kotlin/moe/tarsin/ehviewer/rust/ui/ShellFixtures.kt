@@ -15,7 +15,10 @@ import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeGalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.downloads.FakeDownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.screen.favorites.FakeFavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
+import moe.tarsin.ehviewer.rust.ui.screen.history.FakeHistorySurface
 import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
@@ -174,7 +177,10 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun galleryList(entry: ULong): GalleryListSurface =
     surfaces.getOrPut(entry) { FakeSurface(fakeList()) }
 
-  override fun favorites(entry: ULong): FavoritesSurface = error("no favorites in this test")
+  val favoriteSurfaces = mutableMapOf<ULong, FakeFavoritesSurface>()
+
+  override fun favorites(entry: ULong): FavoritesSurface =
+    favoriteSurfaces.getOrPut(entry) { FakeFavoritesSurface() }
 
   override fun entryChanges(entry: ULong): Flow<ULong> = emptyFlow()
 
@@ -191,9 +197,12 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun listSearch(entry: ULong): ListSearchSurface =
     searches.getOrPut(entry) { FakeSearchSurface() }
 
-  val imageSearches = mutableMapOf<ULong, FakeImageSearchSurface>()
+  val historySurfaces = mutableMapOf<ULong, FakeHistorySurface>()
 
-  override fun history(entry: ULong): HistorySurface = error("no history in this test")
+  override fun history(entry: ULong): HistorySurface =
+    historySurfaces.getOrPut(entry) { FakeHistorySurface() }
+
+  val imageSearches = mutableMapOf<ULong, FakeImageSearchSurface>()
 
   override fun imageSearch(entry: ULong): ImageSearchSurface =
     imageSearches.getOrPut(entry) { FakeImageSearchSurface() }
@@ -202,7 +211,10 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun reader(entry: ULong): ReaderSession = readers.getOrPut(entry) { FakeReaderSession() }
 
-  override fun downloads(entry: ULong): DownloadsSurface = error("no downloads in this test")
+  val downloadSurfaces = mutableMapOf<ULong, FakeDownloadsSurface>()
+
+  override fun downloads(entry: ULong): DownloadsSurface =
+    downloadSurfaces.getOrPut(entry) { FakeDownloadsSurface() }
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination, null) })

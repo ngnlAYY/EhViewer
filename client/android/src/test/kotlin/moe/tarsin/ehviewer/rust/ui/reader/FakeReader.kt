@@ -332,6 +332,8 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
   var doubleTapAnswer = ReaderDoubleTap.IGNORE
   var taps = mutableListOf<List<Float?>>()
   var fractions = mutableListOf<Float?>()
+  var frameNullAfter: Int? = null
+  private var frameCalls = 0
 
   override val snapshots: Flow<ReaderSnapshot?>
     get() = state
@@ -365,6 +367,9 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
 
   override fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage? {
     calls += "frame $index $image $frame"
+    frameCalls++
+    val limit = frameNullAfter
+    if (limit != null && frameCalls > limit) return null
     return solidImage(PageColors[(index + frame) % PageColors.size])
   }
 

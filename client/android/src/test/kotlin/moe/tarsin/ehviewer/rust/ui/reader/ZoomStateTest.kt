@@ -132,4 +132,16 @@ class ZoomStateTest {
     assertNotNull(cache[2])
     assertNotNull(cache[3])
   }
+
+  @Test
+  fun defaultZoomCacheCapsRetainedStatesAtSixteen() {
+    val cache = ZoomCache()
+    for (index in 0..MAX_ZOOM_STATES) {
+      cache.getOrPut(index) { ZoomState(5f) }
+    }
+    assertNull(cache[0])
+    for (index in 1..MAX_ZOOM_STATES) {
+      assertNotNull(cache[index])
+    }
+  }
 }

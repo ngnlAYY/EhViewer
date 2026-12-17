@@ -667,6 +667,38 @@ class ReaderScreenTest {
     session.has("shown 0")
   }
 
+  @Test
+  fun brightnessSliderRoundsToIntAndColorSlidersFlushOnlyOnRelease() {
+    val settings =
+      settingsView()
+        .copy(customBrightness = true, colorFilter = true, colorFilterValue = 0x80102030u)
+    val session =
+      show(
+        FakeReaderSession(
+          readerSnapshot(
+            dialog = ReaderDialog.Settings(ReaderSettingsPage.COLOR_FILTER),
+            settings = settings,
+          )
+        )
+      )
+    progress(settingTag("brightness"), 12.6f)
+    session.has("choice BRIGHTNESS_VALUE 13")
+    progress(settingTag("brightness"), 12.4f)
+    session.has("choice BRIGHTNESS_VALUE 12")
+
+    session.calls.clear()
+    tag(settingTag("red")).performTouchInput {
+      down(center)
+      moveBy(Offset(40f, 0f))
+    }
+    composeRule.waitForIdle()
+    assertTrue(session.calls.none { it.startsWith("choice COLOR_FILTER_VALUE") })
+
+    tag(settingTag("red")).performTouchInput { up() }
+    composeRule.waitForIdle()
+    assertTrue(session.calls.any { it.startsWith("choice COLOR_FILTER_VALUE") })
+  }
+
   private companion object {
     const val TIMEOUT = 10_000L
   }

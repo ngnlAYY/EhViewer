@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.core.app.ApplicationProvider
@@ -34,6 +35,7 @@ import moe.tarsin.ehviewer.rust.ui.PROMPT_FIELD_TAG
 import moe.tarsin.ehviewer.rust.ui.StackSaver
 import moe.tarsin.ehviewer.rust.ui.TITLE_TAG
 import moe.tarsin.ehviewer.rust.ui.UP_TAG
+import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
 import moe.tarsin.ehviewer.rust.ui.dialogLabels
 import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
 import moe.tarsin.ehviewer.rust.ui.labels
@@ -43,6 +45,11 @@ import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeGalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.detail.commentsSnapshot
 import moe.tarsin.ehviewer.rust.ui.screen.detail.detail
+import moe.tarsin.ehviewer.rust.ui.screen.downloads.downloadTag
+import moe.tarsin.ehviewer.rust.ui.screen.favorites.favoriteTag
+import moe.tarsin.ehviewer.rust.ui.screen.history.historyTag
+import moe.tarsin.ehviewer.rust.ui.screen.list.MENU_BUTTON_TAG
+import moe.tarsin.ehviewer.rust.ui.screen.list.fakeList
 import moe.tarsin.ehviewer.rust.ui.screen.list.galleryTag
 import moe.tarsin.ehviewer.rust.ui.screen.progress.PROGRESS_TAG
 import moe.tarsin.ehviewer.rust.ui.snapshot
@@ -54,12 +61,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.ListQuery
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.SavedEntry
 import uniffi.ehviewer.SavedStack
+import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.UrlPrompt
 
 /**
@@ -139,6 +148,70 @@ class EhNavHostTest {
     host(session)
     rule.onNodeWithTag(galleryTag(0)).assertIsDisplayed()
     assertEquals(setOf(0uL), session.surfaces.keys)
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun listVariantsDownloadsFavoritesAndHistoryShowTheirScreensAndOpenTheDrawer() {
+    val session = FakeSession(snapshot(listOf(Destination.Subscription)))
+    host(session)
+    rule.onNodeWithTag(galleryTag(0)).assertIsDisplayed()
+    rule.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+    rule.waitForIdle()
+    rule.onNodeWithTag(drawerEntryTag(DrawerDestination.HOME_PAGE)).assertIsDisplayed()
+
+    for (destination in
+      listOf(
+        Destination.Whatshot,
+        Destination.Toplist,
+        Destination.Downloads,
+        Destination.Favourites,
+        Destination.History,
+      )) {
+      session.snapshot.value = snapshot(listOf(destination))
+      rule.waitForIdle()
+    }
+    rule.onNodeWithTag(historyTag(0)).assertIsDisplayed()
+    assertEquals(setOf(0uL), session.downloadSurfaces.keys)
+    assertEquals(setOf(0uL), session.favoriteSurfaces.keys)
+    assertEquals(setOf(0uL), session.historySurfaces.keys)
+
+    session.snapshot.value = snapshot(listOf(Destination.Downloads))
+    rule.waitForIdle()
+    rule.onNodeWithTag(downloadTag(0)).assertIsDisplayed()
+
+    session.snapshot.value = snapshot(listOf(Destination.Favourites))
+    rule.waitForIdle()
+    rule.onNodeWithTag(favoriteTag(0)).assertIsDisplayed()
+  }
+
+  @Test
+  fun keyEntryIdIsolatesUiStateAcrossEntriesWithTheSameDestination() {
+    val session = FakeSession(snapshot(listOf(Destination.HomePage)))
+    session.surfaces[0uL] =
+      moe.tarsin.ehviewer.rust.ui.screen.list.FakeSurface(
+        fakeList(count = 40).copy(actions = ActionsSnapshot(null, "Notice 0"))
+      )
+    host(session)
+    rule.waitForIdle()
+    assertEquals(listOf("Notice 0"), session.tips)
+    rule.onNodeWithTag(LIST_TAG).performScrollToIndex(25)
+    rule.onNodeWithTag(galleryTag(0)).assertDoesNotExist()
+
+    session.surfaces[1uL] =
+      moe.tarsin.ehviewer.rust.ui.screen.list.FakeSurface(fakeList(count = 40))
+    val current = session.snapshot.value
+    session.snapshot.value =
+      current.copy(stack = listOf(StackEntry(1uL, Destination.HomePage, "主页", true)))
+    rule.waitForIdle()
+    rule.onNodeWithTag(galleryTag(0)).assertIsDisplayed()
+  }
+
+  @Test
+  fun aReadyShellWithAnEmptyStackShowsNothing() {
+    val session = FakeSession(snapshot(emptyList(), phase = Phase.Ready))
+    host(session)
+    rule.onNodeWithTag(TITLE_TAG).assertTextEquals("")
   }
 
   @Test

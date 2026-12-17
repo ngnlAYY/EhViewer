@@ -1,7 +1,14 @@
 package moe.tarsin.ehviewer.rust.ui.screen.comments
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -10,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
@@ -39,7 +47,10 @@ import uniffi.ehviewer.CommentActionRow
 import uniffi.ehviewer.CommentsDialog
 import uniffi.ehviewer.CommentsPadding
 import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DraftFormat
 import uniffi.ehviewer.DraftSpan
+import uniffi.ehviewer.DraftStyle
+import uniffi.ehviewer.FormatEntry
 import uniffi.ehviewer.VoterRow
 
 /** The comments screen over a session whose snapshot a test sets and whose inputs it records. */
@@ -252,6 +263,71 @@ class GalleryCommentsScreenTest {
     val session = FakeCommentsSession(snapshot(refreshing = true))
     show(session)
     composeRule.onNodeWithTag(COMMENTS_LIST_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun composerRendersDraftStylesAndTextMenuAppliesFormat() {
+    val spans =
+      listOf(
+        DraftSpan(DraftStyle.BOLD, 0u, 4u),
+        DraftSpan(DraftStyle.ITALIC, 5u, 11u),
+        DraftSpan(DraftStyle.UNDERLINE, 12u, 21u),
+        DraftSpan(DraftStyle.STRIKETHROUGH, 22u, 28u),
+      )
+    val formats =
+      listOf(
+        FormatEntry(DraftFormat.BOLD, "Bold"),
+        FormatEntry(DraftFormat.PLAIN, "Plain"),
+      )
+    val session =
+      FakeCommentsSession(
+        snapshot(
+            offerReply = false,
+            commenting = true,
+            draft = "bold italic underline struck",
+            draftSpans = spans,
+            padding = CommentsPadding.COMPOSER,
+          )
+          .copy(formats = formats)
+      )
+    var closed = false
+    val menuProvider =
+      object : TextContextMenuProvider {
+        override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+          val bold =
+            dataProvider.data().components.filterIsInstance<TextContextMenuItem>().firstOrNull {
+              it.key == DraftFormat.BOLD
+            } ?: return
+          bold.onClick(
+            object : TextContextMenuSession {
+              override fun close() {
+                closed = true
+              }
+            }
+          )
+        }
+      }
+    composeRule.show {
+      CompositionLocalProvider(
+        LocalThumbnailLoader provides ThumbnailLoader(FakeImages()),
+        LocalTextContextMenuDropdownProvider provides menuProvider,
+        LocalTextContextMenuToolbarProvider provides menuProvider,
+      ) {
+        GalleryCommentsScreen(
+          session,
+          "Gallery Comments",
+          DialogLabels("OK", "Cancel"),
+          { backs++ },
+        )
+      }
+    }
+    composeRule.onNodeWithTag(COMPOSER_TAG).performClick()
+    composeRule.onNodeWithTag(COMPOSER_TAG).performSemanticsAction(SemanticsActions.SetSelection) {
+      it(0, 4, false)
+    }
+    composeRule.waitForIdle()
+    assertTrue(closed)
+    assertTrue(session.calls.any { it.startsWith("formatDraft:") })
   }
 
   private companion object {
