@@ -502,7 +502,8 @@ or business rule lives here.
   - `Appearance::open(listener)` reads the settings the theme takes from the
     settings file of the services (defaults before they run): `snapshot()` is
     a `ThemeSnapshot` (the `DarkMode` `FollowSystem`, `Light` or `Dark` from
-    `theme_2`, `black_dark_theme` and `harmonize_category_color`), `reload()`
+    `theme_2`, `black_dark_theme`, `harmonize_category_color` and
+    `animate_items`), `reload()`
     reads again and calls `AppearanceListener::changed` when the values
     differ. `category_colors()` lists the ten selectable categories and the
     unknown one with their upper-case labels and the badge colors of

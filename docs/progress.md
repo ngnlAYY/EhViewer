@@ -2393,3 +2393,20 @@ One entry per commit, newest last.
   arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
   Clippy and APKs), the coverage scripts and new tests (deferred until the
   rewrite is complete), a device (the bars on the phone).
+- Row animations: the "animate items" setting now animates the rows the
+  original animates: the search bar's suggestions, the search filter's chips,
+  the favorites' and the downloads' cards, the comments and the label rows of
+  the downloads' side sheet and the quick search sheet (fade only, since a drag
+  moves them itself). Before, only the history and the filter settings animated
+  their rows. `ThemeSnapshot` carries `animate_items`, the theme provides it as
+  `LocalAnimateItems` and `itemAnimation` and `draggedItemAnimation` apply it;
+  the setting's row reloads the theme like the other theme rows. The
+  suggestions and the chips start with the original's empty item, which moves
+  the chips 8 dp to line up with the filter's second row; `expanded_filter` and
+  `expanded_recent` were re-recorded and looked at. The appearance tests check
+  the stored value. Run twice in the main tree: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target except the coverage
+  scripts, 3137 tests; arm64 APK built, not installed. Not run: CI (the x86_64
+  and armeabi-v7a Clippy and APKs), the coverage scripts and new tests
+  (deferred until the rewrite is complete), a device (the animations on the
+  phone).

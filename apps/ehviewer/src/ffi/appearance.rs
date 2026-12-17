@@ -1,5 +1,5 @@
-//! The values the Compose theme and the category badges take from the
-//! settings.
+//! The values the Compose theme, the category badges and the list rows take
+//! from the settings.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -29,6 +29,8 @@ pub struct ThemeSnapshot {
     /// Whether the category colors take the hue of the theme's primary
     /// container.
     pub harmonize_category_color: bool,
+    /// Whether the rows of the lists animate when they appear, move or leave.
+    pub animate_items: bool,
 }
 
 impl Default for ThemeSnapshot {
@@ -37,6 +39,7 @@ impl Default for ThemeSnapshot {
             dark_mode: DarkMode::FollowSystem,
             black_dark_theme: false,
             harmonize_category_color: true,
+            animate_items: true,
         }
     }
 }
@@ -129,6 +132,7 @@ impl Appearance {
             dark_mode,
             black_dark_theme: flag(catalog::BLACK_DARK_THEME, false),
             harmonize_category_color: flag(catalog::HARMONIZE_CATEGORY_COLOR, true),
+            animate_items: flag(catalog::ANIMATE_ITEMS, true),
         }
     }
 }

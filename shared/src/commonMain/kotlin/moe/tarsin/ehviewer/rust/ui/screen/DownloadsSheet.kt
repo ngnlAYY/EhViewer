@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.RowDrag
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
+import moe.tarsin.ehviewer.rust.ui.component.draggedItemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
+import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import uniffi.ehviewer.DownloadsGroupKind
 import uniffi.ehviewer.DownloadsGroupRow
 import uniffi.ehviewer.DownloadsSheet
@@ -157,11 +159,13 @@ private fun GroupRows(sheet: DownloadsSheet, onDismiss: () -> Unit, surface: Dow
         }
         onDismiss()
       }
-      if (index < HEADERS || !sheet.editable) {
+      if (index < HEADERS) {
         GroupRow(row, index, open, Modifier, RestingElevation, null)
+      } else if (!sheet.editable) {
+        GroupRow(row, index, open, itemAnimation(), RestingElevation, null)
       } else {
         val label = index - HEADERS
-        Swipeable(onSwipe = { surface.deleteLabel(row.name) }) {
+        Swipeable(onSwipe = { surface.deleteLabel(row.name) }, modifier = draggedItemAnimation()) {
           val elevation by
             animateDpAsState(if (label == drag.dragged) DraggedElevation else RestingElevation)
           GroupRow(

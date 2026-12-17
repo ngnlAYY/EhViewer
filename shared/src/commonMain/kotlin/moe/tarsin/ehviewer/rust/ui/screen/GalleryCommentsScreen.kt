@@ -76,6 +76,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
+import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.textMenuItem
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.CommentsDialog
@@ -193,7 +194,7 @@ fun GalleryCommentsScreen(
               onClick = { session.commentTapped(index) },
               onAuthor = { session.authorTapped(index) },
               onLink = session::linkTapped,
-              modifier = Modifier.testTag(commentTag(index)),
+              modifier = itemAnimation().testTag(commentTag(index)),
             )
           }
           if (state.hasMore || state.loadingMore) {

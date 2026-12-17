@@ -94,6 +94,7 @@ import moe.tarsin.ehviewer.rust.ui.component.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
+import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
@@ -445,7 +446,7 @@ private fun Favorites(
     ) {
       items(items.size, key = { items[it].item.gid }) { index ->
         val favorite = items[index]
-        SelectableItem(favorite.checked, Modifier.testTag(favoriteTag(index))) { source ->
+        SelectableItem(favorite.checked, itemAnimation().testTag(favoriteTag(index))) { source ->
           GalleryListItem(
             data = favorite.card(grid = false),
             onClick = { surface.tap(favorite.item.gid) },
@@ -484,7 +485,7 @@ private fun Favorites(
     ) {
       items(items.size, key = { items[it].item.gid }) { index ->
         val favorite = items[index]
-        SelectableItem(favorite.checked, Modifier.testTag(favoriteTag(index))) { source ->
+        SelectableItem(favorite.checked, itemAnimation().testTag(favoriteTag(index))) { source ->
           GalleryGridItem(
             data = favorite.card(grid = true),
             onClick = { surface.tap(favorite.item.gid) },

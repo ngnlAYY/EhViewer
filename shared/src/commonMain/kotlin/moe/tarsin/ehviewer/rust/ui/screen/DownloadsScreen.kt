@@ -70,6 +70,7 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import moe.tarsin.ehviewer.rust.ui.component.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
+import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
@@ -314,6 +315,7 @@ private fun CardColumn(
     items(state.cards, key = { it.gid }) { card ->
       CheckedItem(
         checked = card.checked,
+        modifier = itemAnimation(),
         markModifier = Modifier.testTag(downloadCheckTag(card.gid)),
       ) { source ->
         DownloadCard(
@@ -353,7 +355,7 @@ private fun CoverGrid(state: DownloadsSnapshot, surface: DownloadsSurface, paddi
         data = card.grid(),
         onClick = { surface.tap(card.gid) },
         onLongClick = { surface.openDetail(card.gid) },
-        modifier = Modifier.testTag(downloadTag(card.gid)),
+        modifier = itemAnimation().testTag(downloadTag(card.gid)),
       ) {
         ThumbnailImage(
           card.thumbnail,

@@ -211,7 +211,12 @@ fun SearchBarScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
       ) {
-        itemsIndexed(suggestions) { row, suggestion ->
+        // An empty first row keeps the list at its top while rows are prepended.
+        item {}
+        itemsIndexed(
+          suggestions,
+          key = { _, it -> "${it.opensGallery}:${it.deletable}:${it.keyword}" },
+        ) { row, suggestion ->
           ListItem(
             headlineContent = { Text(suggestion.keyword) },
             supportingContent = suggestion.hint?.let { { Text(it) } },
@@ -236,7 +241,7 @@ fun SearchBarScreen(
                 null
               },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable { onSuggestion(row) }.testTag(suggestionTag(row)),
+            modifier = itemAnimation().clickable { onSuggestion(row) }.testTag(suggestionTag(row)),
           )
         }
       }

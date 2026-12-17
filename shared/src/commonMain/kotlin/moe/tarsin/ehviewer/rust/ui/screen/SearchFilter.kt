@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.DropdownFilterChip
+import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import uniffi.ehviewer.AdvancedOption
 import uniffi.ehviewer.SearchFilterSnapshot
 
@@ -50,12 +51,14 @@ internal fun SearchFilter(
       contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 16.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      // An empty first item keeps the row at its start while the chips move.
+      item {}
       items(filter.categories, key = { it.category }) { chip ->
         FilterChip(
           selected = chip.selected,
           onClick = { surface.toggleCategory(chip.category) },
           label = { Text(chip.label) },
-          modifier = Modifier.testTag(categoryChipTag(chip.category)),
+          modifier = itemAnimation().testTag(categoryChipTag(chip.category)),
         )
       }
     }

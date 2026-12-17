@@ -39,7 +39,12 @@ const val SETTINGS_BUSY_TAG = "settings-busy"
 
 /** The rows whose change moves the theme. */
 private val THEME_ROWS =
-  setOf(RowId.DARK_THEME, RowId.BLACK_DARK_THEME, RowId.HARMONIZE_CATEGORY_COLOR)
+  setOf(
+    RowId.DARK_THEME,
+    RowId.BLACK_DARK_THEME,
+    RowId.HARMONIZE_CATEGORY_COLOR,
+    RowId.ANIMATE_ITEMS,
+  )
 
 /**
  * A settings page: the hub or one of the pages of rows Rust shows. [entry] is the stack entry whose

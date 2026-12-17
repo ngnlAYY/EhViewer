@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.RowDrag
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
+import moe.tarsin.ehviewer.rust.ui.component.draggedItemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
 import uniffi.ehviewer.QuickChoice
 import uniffi.ehviewer.QuickSnapshot
@@ -144,7 +145,7 @@ private fun QuickRows(
   ) {
     itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
       val shift = drag.shift(index, rows.size)
-      Swipeable(onSwipe = { onSwipe(index) }) {
+      Swipeable(onSwipe = { onSwipe(index) }, modifier = draggedItemAnimation()) {
         val elevation by
           animateDpAsState(if (index == drag.dragged) DraggedElevation else RestingElevation)
         ListItem(
@@ -174,12 +175,17 @@ private fun QuickRows(
 /** A row that is swiped to the start to delete it; it springs back, the question follows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Swipeable(onSwipe: () -> Unit, content: @Composable () -> Unit) {
+internal fun Swipeable(
+  onSwipe: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
   val state = rememberSwipeToDismissBoxState()
   val scope = rememberCoroutineScope()
   SwipeToDismissBox(
     state = state,
     backgroundContent = {},
+    modifier = modifier,
     enableDismissFromStartToEnd = false,
     onDismiss = { value ->
       if (value == SwipeToDismissBoxValue.EndToStart) onSwipe()

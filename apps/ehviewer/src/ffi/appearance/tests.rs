@@ -36,6 +36,7 @@ fn no_settings_file_reads_the_defaults() {
     assert_eq!(appearance.snapshot().dark_mode, DarkMode::FollowSystem);
     assert!(!appearance.snapshot().black_dark_theme);
     assert!(appearance.snapshot().harmonize_category_color);
+    assert!(appearance.snapshot().animate_items);
     appearance.reload();
     assert_eq!(count.load(Ordering::SeqCst), 0);
 }
@@ -51,6 +52,7 @@ fn the_stored_values_are_read_and_a_change_is_announced_once() {
     write_value(&settings, "theme_2", Value::Integer(2));
     write_value(&settings, "black_dark_theme", Value::Boolean(true));
     write_value(&settings, "harmonize_category_color", Value::Boolean(false));
+    write_value(&settings, "animate_items", Value::Boolean(false));
     appearance.reload();
     appearance.reload();
     assert_eq!(
@@ -59,6 +61,7 @@ fn the_stored_values_are_read_and_a_change_is_announced_once() {
             dark_mode: DarkMode::Dark,
             black_dark_theme: true,
             harmonize_category_color: false,
+            animate_items: false,
         }
     );
     assert_eq!(count.load(Ordering::SeqCst), 1);

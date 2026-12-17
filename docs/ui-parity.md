@@ -71,6 +71,17 @@ the baselines do not cover: their baselines are the Rust application's own, and
 `ThemeSchemeTest` checks the scheme selection per Android level against
 materialkolor's `dynamicColorScheme` and Material 3's baseline schemes.
 
+The rows the original animates with `animateItem` while its "animate items"
+setting is on animate the same way here (`itemAnimation`): the search bar's
+suggestions, the search filter's category chips, the favorites' and the
+downloads' cards, the comments and the label rows of the downloads' side sheet
+and the quick search sheet, which a drag moves itself and which therefore only
+fade in and out. The setting reaches the UI with the theme's settings; the
+history's rows and the filter settings read it from their own snapshots. As in the original, the suggestions and the category chips
+start with an empty item, which keeps them at their start while rows are added
+before the first one; the chips now begin 16 dp from the edge, in line with the
+filter's second row (`expanded_filter`, `expanded_recent` re-recorded).
+
 ## Sign-in
 
 - `crates/ehviewer-signin/src/state` holds the sign-in reducer; its tests are
@@ -412,8 +423,9 @@ gray boxes there; the avatar shows the guest icon or the account picture.
 | The loaded pages | `compact_local_pages`, `compact_cloud`, `compact_cloud_next_pages` | Same list; the paging is Rust's |
 
 In the list with details a favorite shows its note in italics where the gallery
-list shows the favorite mark and the upright name of its slot; the thumbnail mode shows no favorite mark. The
-cards do not animate their placement. The select-all, download, delete and move
+list shows the favorite mark and the upright name of its slot; the thumbnail
+mode shows no favorite mark. While the "animate items" setting is on, the cards
+fade in, move and fade out as the original's `animateItem` rows do. The select-all, download, delete and move
 actions, the selection that follows a long press and a tap, the category pick,
 the search, Back and the date jump are decided by Rust
 (`ehviewer_screens::favorites`). The expanded search bar suggests the recorded
