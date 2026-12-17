@@ -50,12 +50,30 @@ pub async fn serving(body: impl AsRef<[u8]> + Send + Sync + 'static) -> (Engine,
     answering(move |_| Reply::ok(&body)).await
 }
 
+/// Like [`serving`], with transport timeouts disabled for `start_paused` tests.
+pub async fn serving_without_timeouts(
+    body: impl AsRef<[u8]> + Send + Sync + 'static,
+) -> (Engine, Server) {
+    answering_without_timeouts(move |_| Reply::ok(&body)).await
+}
+
 /// A server running `handler`, and an engine for it.
 pub async fn answering(
     handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static,
 ) -> (Engine, Server) {
     let server = Server::start(handler).await;
     let (engine, _) = engine_for(&server);
+    (engine, server)
+}
+
+/// Like [`answering`], with transport timeouts disabled for `start_paused` tests.
+pub async fn answering_without_timeouts(
+    handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static,
+) -> (Engine, Server) {
+    let server = Server::start(handler).await;
+    let mut config = routed(&server);
+    config.timeouts = ehviewer_net::http_defaults::Timeouts::default();
+    let engine = Engine::new(config, Arc::new(MemoryJar::new())).expect("engine");
     (engine, server)
 }
 

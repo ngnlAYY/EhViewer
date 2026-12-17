@@ -416,5 +416,13 @@ fn a_removed_download_leaves_the_list_with_or_without_its_files() {
 #[test]
 fn the_services_are_the_detail_hosts_env() {
     let rig = rig();
+    let details = rig.details();
+    assert!(!details.has_download(999));
+    assert!(details.has_downloads(&[999]).is_empty());
+    assert!(details.read_pages(&[999]).is_empty());
+    details.filter_uploader("bad_uploader").unwrap();
+    details.filter_tag("male:bad_tag").unwrap();
+    details.remember_link("https://e-hentai.org/g/42/0123456789/");
+    details.delete_document(&Uri::new("content://missing"));
     let _ = Env::details(rig.services.as_ref());
 }

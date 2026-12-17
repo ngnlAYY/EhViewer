@@ -102,3 +102,9 @@ async fn the_factory_builds_the_hub_and_each_page() {
         None | Some(Saved::Blank | Saved::GalleryList(_))
     )));
 }
+
+#[test]
+#[should_panic(expected = "no row")]
+fn missing_settings_row_lookup_panics() {
+    super::support::find(&[], Id::Eh);
+}

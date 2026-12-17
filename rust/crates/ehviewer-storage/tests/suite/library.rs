@@ -1,73 +1,23 @@
 //! Gallery library records over synthetic current copies.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::{
+    copy_with as eh_copy_with, current_ro as current, forged_eh_ro as forged, open_ro as open,
+};
 use ehviewer_storage::{
-    inspection::{self, ReadOnlyCopy},
     library::{self, Gallery, Progress, TimeRecord},
     query::Error,
 };
-use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn database_path() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-library-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
-}
+use std::path::PathBuf;
 
 /// DDL of `version` plus caller rows; foreign keys are not enforced so
 /// rows `ON DELETE NO ACTION` could leave behind can be built.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .pragma_update(None, "synchronous", "OFF")
-        .unwrap();
-    connection
-        .pragma_update(None, "foreign_keys", "OFF")
-        .unwrap();
-    for statement in schema(Database::Eh, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
-
-fn open(path: &Path) -> ReadOnlyCopy {
-    inspection::open(path, Database::Eh).unwrap()
-}
-
-fn current(rows: &str) -> ReadOnlyCopy {
-    open(&copy_with(25, rows))
-}
-
-/// Tables that are not the schema's own, under a valid current identity.
-fn forged(tables: &str) -> ReadOnlyCopy {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    connection.execute_batch(tables).unwrap();
-    for statement in schema(Database::Eh, 25).unwrap().setup_queries {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.pragma_update(None, "user_version", 25).unwrap();
-    drop(connection);
-    open(&path)
+    eh_copy_with(
+        ehviewer_database::schema::Database::Eh,
+        version,
+        rows,
+        false,
+    )
 }
 
 const GALLERY_COLUMNS: &str = "(GID,TOKEN,TITLE,TITLE_JPN,THUMB,CATEGORY,POSTED,UPLOADER,RATING,SIMPLE_TAGS,PAGES,SIMPLE_LANGUAGE,FAVORITE_SLOT)";
@@ -338,4 +288,63 @@ fn records_are_redacted() {
         debug,
         "[Gallery([redacted])] [TimeRecord([redacted])] [Progress([redacted])]"
     );
+}
+
+#[test]
+fn batched_local_favorite_ids_and_read_pages_handle_empty_large_and_error_inputs() {
+    let empty = current("");
+    assert!(library::local_favorite_ids(&empty, &[]).unwrap().is_empty());
+    assert!(library::read_pages(&empty, &[]).unwrap().is_empty());
+
+    let total = 2_100_i64;
+    let copy = current(&format!(
+        "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < {total})
+         INSERT INTO GALLERIES (GID,TOKEN,CATEGORY,RATING,FAVORITE_SLOT) SELECT x, 't' || x, 0, 0, 0 FROM n;
+         WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < {total})
+         INSERT INTO LOCAL_FAVORITES (GID,TIME) SELECT x, x FROM n WHERE x % 3 = 0;
+         WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < {total})
+         INSERT INTO PROGRESS (GID,PAGE) SELECT x, x * 2 FROM n WHERE x % 5 = 0;"
+    ));
+    let query_gids: Vec<i64> = (1..=total + 50).collect();
+    let fav_ids = library::local_favorite_ids(&copy, &query_gids).unwrap();
+    let expected_favs: std::collections::HashSet<i64> =
+        (1..=total).filter(|g| g % 3 == 0).collect();
+    assert_eq!(fav_ids, expected_favs);
+
+    let pages = library::read_pages(&copy, &query_gids).unwrap();
+    let expected_pages: std::collections::HashMap<i64, i32> = (1..=total)
+        .filter(|g| g % 5 == 0)
+        .map(|g| (g, i32::try_from(g * 2).unwrap()))
+        .collect();
+    assert_eq!(pages, expected_pages);
+
+    let nullable = forged(
+        "CREATE TABLE PROGRESS (GID INTEGER PRIMARY KEY, PAGE INTEGER);
+         INSERT INTO PROGRESS VALUES (1, NULL), (2, 7);",
+    );
+    let pages = library::read_pages(&nullable, &[1, 2, 3]).unwrap();
+    assert_eq!(pages, std::collections::HashMap::from([(1, 0), (2, 7)]));
+
+    let previous = open(&copy_with(24, &plain_rows(&[1])));
+    assert_eq!(
+        library::local_favorite_ids(&previous, &[1]),
+        Err(Error::UnsupportedSchema)
+    );
+    assert_eq!(
+        library::read_pages(&previous, &[1]),
+        Err(Error::UnsupportedSchema)
+    );
+
+    let missing = forged("CREATE TABLE other (x INTEGER);");
+    assert_eq!(
+        library::local_favorite_ids(&missing, &[1]),
+        Err(Error::Unreadable)
+    );
+    assert_eq!(library::read_pages(&missing, &[1]), Err(Error::Unreadable));
+
+    let corrupt = current(&format!(
+        "{} INSERT INTO PROGRESS (GID,PAGE) VALUES (1,'bad');",
+        plain_rows(&[1])
+    ));
+    assert_eq!(library::read_pages(&corrupt, &[1]), Err(Error::Corrupt));
 }

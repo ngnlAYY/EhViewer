@@ -1,6 +1,7 @@
 //! The invalidation tracker driven by writes on synthetic copies.
 
-use ehviewer_database::schema::{Database, schema, schemas};
+use super::support::{copy_with, platform};
+use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::{
     downloads::{self, Download},
     invalidation::{self, Invalidation, SubscribeError, Subscription, observed},
@@ -8,51 +9,14 @@ use ehviewer_storage::{
     lists::{self, DownloadLabel},
     query::Error,
     suggestions,
-    writer::{self, JournalMode, Platform, Writer},
+    writer::{self, JournalMode, Writer},
 };
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn database_path() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-invalidation-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
-}
+use std::path::PathBuf;
 
 fn create(database: Database, extra: &str) -> PathBuf {
-    let path = database_path();
     let version = schemas(database).last().unwrap().version;
-    let connection = Connection::open(&path).unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(extra).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
+    copy_with(database, version, extra, true)
 }
 
 fn open(database: Database) -> Writer {

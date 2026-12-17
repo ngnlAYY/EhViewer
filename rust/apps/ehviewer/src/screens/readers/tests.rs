@@ -117,11 +117,11 @@ fn the_progress_of_a_closed_reader_is_stored_in_the_background() {
     });
     let data = Arc::clone(&rig.services.data);
     rig.runtime.block_on(async {
-        for _ in 0..200 {
+        for _ in 0..10_000 {
             if data.read_page(gid).unwrap() == 6 {
                 return;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            tokio::task::yield_now().await;
         }
         panic!("the progress was not stored");
     });
@@ -253,8 +253,10 @@ fn a_page_is_copied_to_the_shared_temporary_directory() {
 
     let without = super::Viewers {
         temp: None,
+        settings: ehviewer_preferences::shared::SharedPreferences::new(temp.path()),
         ..viewers
     };
+    let _ = ehviewer_screens::env::Readers::settings(&without);
     assert_eq!(
         rig.runtime
             .block_on(without.provide_image(loader.clone(), 0)),
@@ -464,4 +466,61 @@ fn an_accepted_password_is_saved_and_tried_first_on_the_next_open() {
         })
         .unwrap();
     assert!(saved_passwords(&rig.services.settings).is_empty());
+}
+
+#[test]
+fn unlock_open_now_save_progress_and_provide_image_work() {
+    use crate::services::Host as _;
+    let rig = rig();
+    let path = rig.archive("locked2.cbz", Some("secret"));
+    let readers = rig.readers();
+    assert!(readers.now() > 0);
+    let layout =
+        crate::services::Layout::of(crate::services::Desktop::new(rig.root.path()).environment());
+    std::fs::write(&layout.settings, b"corrupt-settings-pb").unwrap();
+    let _ = readers.settings();
+    let Ok(Archive::Locked(prompt)) = rig.runtime.block_on(readers.open_archive(path)) else {
+        panic!("expected locked archive");
+    };
+    assert_eq!(
+        rig.runtime
+            .block_on(prompt.try_password("secret".to_owned()))
+            .ok(),
+        Some(true)
+    );
+    let loader = rig.runtime.block_on(prompt.open()).unwrap();
+    assert!(
+        rig.runtime
+            .block_on(readers.provide_image(loader.clone(), 0))
+            .is_some()
+    );
+    loader.close();
+    readers.save_progress(ReadProgress {
+        gallery_id: 999_999,
+        page: 1,
+    });
+
+    // Open a downloaded gallery when neither detail cache nor history contains it.
+    let dl_gid = 777_777;
+    rig.services
+        .downloads
+        .library()
+        .adopt_imported(Vec::new(), vec![row(dl_gid)])
+        .unwrap();
+    let dl_dir = rig
+        .services
+        .default_downloads
+        .join(format!("{dl_gid}-Title"));
+    std::fs::create_dir_all(&dl_dir).unwrap();
+    let dl_cbz = dl_dir.join(format!("{dl_gid}.cbz"));
+    let mut writer = ZipWriter::new(std::fs::File::create(&dl_cbz).unwrap());
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    writer.start_file("1.png", options).unwrap();
+    writer.write_all(b"pixels").unwrap();
+    writer.finish().unwrap();
+    let opened = rig
+        .runtime
+        .block_on(readers.open_gallery(dl_gid, "0123456789".to_owned(), 0))
+        .expect("download-only gallery opens");
+    opened.loader.close();
 }

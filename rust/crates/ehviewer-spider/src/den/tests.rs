@@ -290,3 +290,119 @@ fn a_file_that_cannot_be_opened_is_an_error_and_none_without_a_directory() {
     f.den.state.locked().directory = None;
     assert_eq!(f.den.read_file(0).unwrap(), None);
 }
+
+#[tokio::test]
+async fn sink_write_chunk_writes_files_and_cache_and_enforces_cache_limit() {
+    let f = fixture();
+    let cache_sink = f.den.open_sink(0, "png").unwrap().unwrap();
+    let cache_sink = cache_sink
+        .write_chunk(bytes::Bytes::from_static(b"hello"))
+        .await
+        .unwrap();
+    let oversized = vec![0_u8; 128 * 1024 * 1024 + 1];
+    let mut cache_sink = cache_sink;
+    let err = cache_sink.write(&oversized).unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    let err = cache_sink
+        .write_chunk(bytes::Bytes::from(oversized))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    let cache_sink = f.den.open_sink(2, "png").unwrap().unwrap();
+    let cache_sink = cache_sink
+        .write_chunk(bytes::Bytes::from_static(b"hello"))
+        .await
+        .unwrap();
+    f.den.finish(cache_sink).unwrap();
+    assert_eq!(f.den.page_image(2).unwrap().data, b"hello");
+
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    let file_sink = f.den.open_sink(1, "jpg").unwrap().unwrap();
+    let file_sink = file_sink
+        .write_chunk(bytes::Bytes::from_static(b"file-bytes"))
+        .await
+        .unwrap();
+    f.den.finish(file_sink).unwrap();
+    assert_eq!(f.den.page_image(1).unwrap().data, b"file-bytes");
+}
+
+struct DummyDir;
+
+impl crate::Directory for DummyDir {
+    fn names(&self) -> io::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+    fn exists(&self, _name: &str) -> io::Result<bool> {
+        Ok(false)
+    }
+    fn open(&self, _name: &str) -> io::Result<Box<dyn io::Read + Send>> {
+        Err(io::Error::from(io::ErrorKind::NotFound))
+    }
+    fn open_seekable(&self, _name: &str) -> io::Result<Box<dyn crate::ReadSeek>> {
+        Err(io::Error::from(io::ErrorKind::NotFound))
+    }
+    fn create(&self, _name: &str) -> io::Result<Box<dyn io::Write + Send>> {
+        Err(io::Error::other("unused"))
+    }
+    fn rename(&self, _from: &str, _to: &str) -> io::Result<()> {
+        Ok(())
+    }
+    fn delete(&self, _name: &str) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct FailingWriter;
+
+impl io::Write for FailingWriter {
+    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("write error"))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::Error::other("flush error"))
+    }
+}
+
+#[tokio::test]
+async fn sink_file_errors_and_cancelled_blocking_fail() {
+    let broken_chunk = super::sink::Sink::File {
+        directory: Arc::new(DummyDir),
+        temp: "broken.tmp".to_owned(),
+        name: "broken.png".to_owned(),
+        writer: Box::new(FailingWriter),
+    };
+    assert!(
+        broken_chunk
+            .write_chunk(bytes::Bytes::from_static(b"x"))
+            .await
+            .is_err()
+    );
+    let broken_finish = super::sink::Sink::File {
+        directory: Arc::new(DummyDir),
+        temp: "broken2.tmp".to_owned(),
+        name: "broken2.png".to_owned(),
+        writer: Box::new(FailingWriter),
+    };
+    assert!(broken_finish.finish().is_err());
+
+    let dead_rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dead_handle = dead_rt.handle().clone();
+    dead_rt.shutdown_background();
+    let _dead_guard = dead_handle.enter();
+    let cancelled_sink = super::sink::Sink::File {
+        directory: Arc::new(DummyDir),
+        temp: "cancel.tmp".to_owned(),
+        name: "cancel.png".to_owned(),
+        writer: Box::new(FailingWriter),
+    };
+    let mut pinned = std::pin::pin!(cancelled_sink.write_chunk(bytes::Bytes::from_static(b"x")));
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(matches!(
+        std::future::Future::poll(pinned.as_mut(), &mut cx),
+        std::task::Poll::Ready(Err(_))
+    ));
+}

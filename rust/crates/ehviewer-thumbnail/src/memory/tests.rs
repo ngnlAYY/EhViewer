@@ -124,3 +124,18 @@ fn clearing_drops_every_entry() {
     assert!(cache.get("a").is_none());
     assert!(cache.get("b").is_none());
 }
+
+#[test]
+fn repeated_touches_and_evictions_compact_order_and_weak_tables() {
+    let cache = cache(50);
+    cache.set("hot", entry(20));
+    for _ in 0..75 {
+        assert!(cache.get("hot").is_some());
+    }
+    for i in 0..70 {
+        let key = format!("k{i}");
+        cache.set(&key, entry(40));
+    }
+    assert!(cache.state.locked().order.len() < 75);
+    assert!(cache.state.locked().weak.len() < 64);
+}

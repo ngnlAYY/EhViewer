@@ -1,65 +1,25 @@
 //! List writes over synthetic copies of the current `EhDatabase`.
 
-use ehviewer_database::schema::{Database, schema, schemas};
+use super::support::{
+    copy_with as db_copy_with, current_writer as current, database_path as db_path, platform,
+};
+use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::{
     inspection,
     lists::{self, DownloadLabel, Filter, FilterMode, QuickSearch},
     query::Error,
-    writer::{self, JournalMode, OpenError, Platform, Writer},
+    writer::{self, JournalMode, OpenError, Writer},
 };
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
+use std::{fs, path::PathBuf};
 
 fn database_path() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-list-writes-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
+    db_path("list-writes")
 }
 
 /// DDL of `version` plus caller rows.
 fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
-
-fn current(rows: &str) -> Writer {
-    let path = copy_with(Database::Eh, 25, rows);
-    writer::open(
-        &path,
-        Database::Eh,
-        &platform(JournalMode::WriteAheadLogging),
-    )
-    .unwrap()
+    db_copy_with(database, version, rows, true)
 }
 
 fn quick(id: Option<i64>, name: &str, position: i32) -> QuickSearch {

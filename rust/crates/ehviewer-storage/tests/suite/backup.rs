@@ -1,55 +1,16 @@
 //! Export of the library database over synthetic copies of the current `EhDatabase`.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::{copy_with, platform, scratch};
+use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ExportError},
     inspection,
     library::{self, Gallery},
     query::Error,
-    writer::{self, JournalMode, Platform, Writer},
+    writer::{self, JournalMode, Writer},
 };
 use rusqlite::Connection;
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn scratch() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-backup-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory
-}
-
-fn copy(directory: &Path, database: Database, version: u32) -> PathBuf {
-    let path = directory.join("copy.db");
-    let connection = Connection::open(&path).unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
+use std::{fs, io};
 
 fn gallery(gid: i64) -> Gallery {
     Gallery {
@@ -83,8 +44,9 @@ impl io::Write for Broken {
 
 #[test]
 fn export_checkpoints_vacuums_and_copies_an_identified_file() {
-    let directory = scratch();
-    let path = copy(&directory, Database::Eh, 25);
+    let directory = scratch("backup");
+    let path = copy_with(Database::Eh, 25, "", true);
+    let wal_dir = path.parent().unwrap().to_path_buf();
     let mut writer: Writer = writer::open(
         &path,
         Database::Eh,
@@ -97,7 +59,7 @@ fn export_checkpoints_vacuums_and_copies_an_identified_file() {
     library::clear_history(&mut writer).unwrap();
     library::put_history(&mut writer, &gallery(7), 7).unwrap();
     // Uncheckpointed frames live in the WAL until export folds them in.
-    assert!(fs::metadata(directory.join("copy.db-wal")).unwrap().len() > 0);
+    assert!(fs::metadata(wal_dir.join("copy.db-wal")).unwrap().len() > 0);
     let mut exported = Vec::new();
     let copied = backup::export(&mut writer, &mut exported).unwrap();
     assert_eq!(copied, u64::try_from(exported.len()).unwrap());
@@ -121,8 +83,7 @@ fn export_checkpoints_vacuums_and_copies_an_identified_file() {
 
 #[test]
 fn export_fails_before_copying_when_sqlite_refuses() {
-    let directory = scratch();
-    let search = copy(&directory, Database::Search, 2);
+    let search = copy_with(Database::Search, 2, "", true);
     let mut writer =
         writer::open(&search, Database::Search, &platform(JournalMode::Truncate)).unwrap();
     let mut sink = Vec::new();
@@ -130,8 +91,7 @@ fn export_fails_before_copying_when_sqlite_refuses() {
         backup::export(&mut writer, &mut sink),
         Err(ExportError::Store(Error::UnsupportedSchema))
     );
-    let eh_directory = scratch();
-    let path = copy(&eh_directory, Database::Eh, 25);
+    let path = copy_with(Database::Eh, 25, "", true);
     let mut writer = writer::open(&path, Database::Eh, &platform(JournalMode::Truncate)).unwrap();
     let other = Connection::open(&path).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();

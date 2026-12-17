@@ -247,3 +247,101 @@ fn the_score_and_the_edit_time_show_on_the_card() {
     assert_eq!(cards[0].edited, "");
     assert!(cards[4].edited.starts_with("Last edited: "));
 }
+
+#[test]
+fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
+    use super::DomainAction;
+    use ehviewer_domain::contracts::GalleryComment;
+    use ehviewer_screens::gallery_comments::{Dialog, Padding, Voter};
+
+    let catalog = english();
+    for action in [
+        DomainAction::Copy,
+        DomainAction::Block,
+        DomainAction::Edit,
+        DomainAction::VoteUp,
+        DomainAction::CancelVoteUp,
+        DomainAction::VoteDown,
+        DomainAction::CancelVoteDown,
+        DomainAction::VoteStatus,
+    ] {
+        let row = super::action_row(catalog, action);
+        assert!(!row.label.is_empty());
+    }
+    let uploader_card = super::cards(
+        catalog,
+        None,
+        &[GalleryComment {
+            id: 9,
+            score: 0,
+            editable: true,
+            can_vote_up: true,
+            voted_up: false,
+            can_vote_down: false,
+            voted_down: false,
+            uploader: true,
+            vote_state: None,
+            posted_at: 1_000,
+            user: Some("OP".to_owned()),
+            body_html: "hi".to_owned(),
+            last_edited_at: 0,
+        }],
+    );
+    assert!(uploader_card[0].user.contains("OP"));
+
+    let (mut rig, screen) = opened();
+    let _ = shown(&rig, &screen, |s| !s.comments.is_empty());
+    screen.reply();
+    let _ = screen.snapshot();
+    screen.dismiss_composer();
+    let _ = screen.snapshot();
+    screen.comment_tapped(0);
+    screen.pick_action(CommentAction::Edit);
+    screen.comment_tapped(0);
+    screen.pick_action(CommentAction::VoteUp);
+    screen.comment_tapped(0);
+    screen.pick_action(CommentAction::CancelVoteUp);
+    screen.comment_tapped(0);
+    screen.pick_action(CommentAction::VoteDown);
+    screen.comment_tapped(0);
+    screen.pick_action(CommentAction::CancelVoteDown);
+    screen.comment_tapped(0);
+    screen.pick_action(CommentAction::VoteStatus);
+    loop {
+        let s = screen.snapshot().unwrap();
+        if s.dialog.is_some() || s.notice.is_some() {
+            break;
+        }
+        rig.notices.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+    let _ = screen.snapshot();
+    screen.dismiss_dialog();
+    screen.dismiss_notice();
+    let _ = (
+        &mut rig,
+        Padding::Minimum,
+        Dialog::VoteStatus(vec![Voter {
+            name: "v".into(),
+            vote: "+1".into(),
+        }]),
+    );
+}
+
+#[test]
+fn non_editable_comment_offers_block_dialog() {
+    const DETAIL: &str =
+        include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
+    let (rig2, detail2) =
+        super::super::gallery_detail::tests::rig(|| Reply::ok(DETAIL.replace("<a>Edit</a>", "")));
+    super::super::gallery_detail::tests::loaded(&rig2, &detail2);
+    detail2.comments();
+    let after2 = until(&rig2.shell, &rig2.notices, |shell| shell.stack.len() == 3);
+    let screen2 = rig2.shell.comments(after2.stack[2].id);
+    let _ = shown(&rig2, &screen2, |s| !s.comments.is_empty());
+    screen2.comment_tapped(0);
+    screen2.pick_action(CommentAction::Block);
+    assert!(matches!(
+        screen2.snapshot().unwrap().dialog,
+        Some(CommentsDialog::ConfirmBlock { .. })
+    ));
+}

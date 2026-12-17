@@ -276,3 +276,44 @@ async fn labels_move_downloads_between_lists() {
     );
     assert_eq!(rig.stored()[0].download.label.as_deref(), Some("Keep"));
 }
+
+#[tokio::test]
+async fn non_default_sort_mode_starts_manager_without_reset() {
+    let rig = Rig::with(
+        &Site::new(1),
+        &[(
+            "download_sort_mode",
+            ehviewer_preferences::preferences::Value::Integer(16 | (2 << 1)),
+        )],
+    )
+    .await;
+    assert_eq!(rig.manager.current(), None);
+}
+
+#[test]
+fn start_download_on_shut_down_runtime_reports_blocking_interrupted() {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
+    let setup_rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let rig = setup_rt.block_on(Rig::new(&Site::new(1)));
+
+    let dead_rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = dead_rt.handle().clone();
+    dead_rt.shutdown_background();
+
+    let _guard = handle.enter();
+    let item = gallery(GID, 1);
+    let fut = rig.manager.start_download(&item, None);
+    let mut pinned = pin!(fut);
+    let mut cx = Context::from_waker(Waker::noop());
+    let result = pinned.as_mut().poll(&mut cx);
+    assert!(matches!(result, std::task::Poll::Ready(Err(_))));
+}

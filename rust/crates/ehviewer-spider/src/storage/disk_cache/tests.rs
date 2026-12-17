@@ -123,3 +123,83 @@ fn a_missing_directory_fails_every_lookup_quietly() {
     assert!(cache.read("k").is_err());
     assert!(cache.write("k", "x", b"1").is_err());
 }
+
+#[test]
+fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+
+    // Non-entry files, invalid hex, .tmp files, and subdirectories are ignored.
+    std::fs::create_dir(dir.join("nested")).unwrap();
+    std::fs::write(dir.join("plain"), b"ignored").unwrap();
+    std::fs::write(dir.join("zzzz.jpg"), b"bad-hex").unwrap();
+    std::fs::write(
+        format!("{}/{}.tmp", dir.display(), crate::hex::encode(b"tmp")),
+        b"tmp",
+    )
+    .unwrap();
+
+    // Two tags for the same key "dup": older one must be deleted during index load.
+    let dup_hex = crate::hex::encode(b"dup");
+    let old_path = dir.join(format!("{dup_hex}.{}", crate::hex::encode(b"old")));
+    let new_path = dir.join(format!("{dup_hex}.{}", crate::hex::encode(b"new")));
+    std::fs::write(&old_path, b"1111").unwrap();
+    std::fs::write(&new_path, b"2222").unwrap();
+    File::options()
+        .write(true)
+        .open(&old_path)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(200))
+        .unwrap();
+    File::options()
+        .write(true)
+        .open(&new_path)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(50))
+        .unwrap();
+
+    // Another older key "a" and newer key "b".
+    let a_path = dir.join(format!(
+        "{}.{}",
+        crate::hex::encode(b"a"),
+        crate::hex::encode(b"x")
+    ));
+    let b_path = dir.join(format!(
+        "{}.{}",
+        crate::hex::encode(b"b"),
+        crate::hex::encode(b"x")
+    ));
+    std::fs::write(&a_path, b"aaaa").unwrap();
+    std::fs::write(&b_path, b"bbbb").unwrap();
+    File::options()
+        .write(true)
+        .open(&a_path)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_mins(2))
+        .unwrap();
+    File::options()
+        .write(true)
+        .open(&b_path)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(10))
+        .unwrap();
+
+    // Reopen with capacity 12 (all 3 entries: dup=4, a=4, b=4 fit).
+    let cache = DiskCache::new(dir, 12).unwrap();
+    assert!(!old_path.exists());
+    assert!(new_path.exists());
+    assert_eq!(cache.read("dup").unwrap().unwrap().tag, "new");
+
+    // Touch "a" so "b" becomes the oldest unvisited entry, then write "c" (4 bytes).
+    assert_eq!(cache.read("a").unwrap().unwrap().data, b"aaaa");
+    cache.write("c", "x", b"cccc").unwrap();
+    assert!(cache.contains("dup"));
+    assert!(cache.contains("a"));
+    assert!(!cache.contains("b"));
+    assert!(cache.contains("c"));
+
+    // External deletion prunes the in-memory index on read().
+    std::fs::remove_file(&a_path).unwrap();
+    assert!(!cache.contains("a"));
+    assert_eq!(cache.read("a").unwrap(), None);
+}

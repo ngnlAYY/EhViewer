@@ -108,4 +108,28 @@ fn a_value_of_another_shape_is_refused() {
         remembered.advanced_search(),
         Err(Error::SettingType(key)) if key == "AdvancedSearchOption"
     ));
+
+    // Definite-length map with extra future field and wrong field type.
+    let mut extra = Vec::new();
+    let payload = ciborium::Value::Map(vec![
+        (
+            ciborium::Value::Text("minRating".to_owned()),
+            ciborium::Value::Integer(4.into()),
+        ),
+        (
+            ciborium::Value::Text("futureFlag".to_owned()),
+            ciborium::Value::Bool(true),
+        ),
+    ]);
+    ciborium::into_writer(&payload, &mut extra).unwrap();
+    put(&path, "AdvancedSearchOption", Value::Bytes(extra));
+    let fresh = Remembered::new(PreferencesFile::new(&path));
+    assert_eq!(
+        fresh.advanced_search().unwrap(),
+        Some(AdvancedSearch {
+            min_rating: 4,
+            from_page: 0,
+            to_page: 0,
+        })
+    );
 }

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 /// One request as it arrived: names keep their case and order.
@@ -51,10 +52,19 @@ pub enum Reply {
     },
     /// The inner reply after a pause.
     Delayed(Duration, Box<Reply>),
+    /// The inner reply after a gate opens.
+    Gated(Arc<Notify>, Box<Reply>),
     /// A chunked body, each chunk after its pause.
     Chunked {
         headers: Vec<(String, String)>,
         chunks: Vec<(Duration, Vec<u8>)>,
+    },
+    /// A chunked body whose second chunk waits for a gate.
+    ChunkedGated {
+        headers: Vec<(String, String)>,
+        first: Vec<u8>,
+        gate: Arc<Notify>,
+        rest: Vec<u8>,
     },
     /// A head that announces `announced` body bytes, `sent` of them, and then
     /// the pause before the connection closes.
@@ -94,6 +104,10 @@ impl Reply {
 
     pub fn after(self, pause: Duration) -> Self {
         Self::Delayed(pause, Box::new(self))
+    }
+
+    pub fn gated(self, gate: Arc<Notify>) -> Self {
+        Self::Gated(gate, Box::new(self))
     }
 }
 
@@ -230,6 +244,10 @@ async fn write_reply(stream: &mut TcpStream, reply: Reply) -> std::io::Result<()
                 tokio::time::sleep(pause).await;
                 pending.push(*inner);
             }
+            Reply::Gated(gate, inner) => {
+                gate.notified().await;
+                pending.push(*inner);
+            }
             Reply::Chunked { headers, chunks } => {
                 let framing = "Transfer-Encoding: chunked\r\n";
                 stream.write_all(&head(200, &headers, framing)).await?;
@@ -243,6 +261,27 @@ async fn write_reply(stream: &mut TcpStream, reply: Reply) -> std::io::Result<()
                     stream.flush().await?;
                 }
                 stream.write_all(b"0\r\n\r\n").await?;
+            }
+            Reply::ChunkedGated {
+                headers,
+                first,
+                gate,
+                rest,
+            } => {
+                let framing = "Transfer-Encoding: chunked\r\n";
+                stream.write_all(&head(200, &headers, framing)).await?;
+                stream
+                    .write_all(format!("{:x}\r\n", first.len()).as_bytes())
+                    .await?;
+                stream.write_all(&first).await?;
+                stream.write_all(b"\r\n").await?;
+                stream.flush().await?;
+                gate.notified().await;
+                stream
+                    .write_all(format!("{:x}\r\n", rest.len()).as_bytes())
+                    .await?;
+                stream.write_all(&rest).await?;
+                stream.write_all(b"\r\n0\r\n\r\n").await?;
             }
             Reply::Short {
                 sent,

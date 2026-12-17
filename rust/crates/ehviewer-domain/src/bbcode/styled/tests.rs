@@ -90,3 +90,20 @@ fn offsets_widen_to_the_characters_they_touch_and_bad_spans_drop() {
     );
     assert_eq!(kept.spans(), [span(0, 2, 2)]);
 }
+
+#[test]
+fn cutting_decoration_from_mixed_style_keeps_other_flags_and_invalid_to_bbcode_falls_back() {
+    let mut draft = StyledText::new("abcdef".to_owned(), vec![span(0, 6, 1 | 4)]);
+    draft.format(2, 4, Format::Strikethrough);
+    assert_eq!(
+        draft.spans(),
+        [span(0, 6, 1), span(0, 2, 4), span(4, 6, 4), span(2, 4, 8)]
+    );
+    assert_eq!(draft.to_bbcode(), "[b][u]ab[/u][s]cd[/s][u]ef[/u][/b]");
+
+    let invalid = StyledText {
+        text: "abc".to_owned(),
+        spans: vec![span(0, 9, 1)],
+    };
+    assert_eq!(invalid.to_bbcode(), "abc");
+}

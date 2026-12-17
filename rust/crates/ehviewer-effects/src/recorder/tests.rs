@@ -105,6 +105,8 @@ fn queries_answer_what_they_were_given() {
     assert!(!recorder.authentication_supported());
     assert_eq!(recorder.bars_visible(), None);
     assert_eq!(recorder.pictures_directory(), None);
+    assert_eq!(recorder.app_links_unverified(), None);
+    assert!(!recorder.may_install_packages());
     let visible = Visible {
         status: true,
         navigation: false,
@@ -115,6 +117,13 @@ fn queries_answer_what_they_were_given() {
     recorder.set_authentication_supported(true);
     recorder.set_visible(Some(visible));
     recorder.set_pictures_directory(Some(PathBuf::from("/p")));
+    recorder.set_app_links_unverified(Some(true));
+    assert!(!recorder.may_install_packages());
+    recorder.set_installable(true);
+    assert!(recorder.may_install_packages());
+    recorder.set_installable(false);
+    assert!(!recorder.may_install_packages());
+    assert_eq!(recorder.app_links_unverified(), Some(true));
     assert_eq!(recorder.app_language(), AppLanguage::Tag("ja".to_owned()));
     assert_eq!(
         recorder.clipboard_url().as_deref(),

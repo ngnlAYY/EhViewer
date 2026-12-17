@@ -24,6 +24,7 @@ struct Fake {
     effects: Arc<Recorder>,
     downloads: Arc<crate::testing::ScriptedDownloads>,
     configuration: Arc<crate::testing::ScriptedConfiguration>,
+    searches: Arc<crate::testing::ScriptedSearches>,
 }
 
 impl Env for Fake {
@@ -48,7 +49,7 @@ impl Env for Fake {
     }
 
     fn searches(&self) -> Arc<dyn crate::env::Searches> {
-        Arc::new(crate::testing::ScriptedSearches::default())
+        self.searches.clone()
     }
 
     fn details(&self) -> Arc<dyn crate::env::Details> {
@@ -222,6 +223,7 @@ fn config() -> Config {
 struct Rig {
     configuration: Arc<crate::testing::ScriptedConfiguration>,
     downloads: Arc<crate::testing::ScriptedDownloads>,
+    searches: Arc<crate::testing::ScriptedSearches>,
     navigator: Navigator,
     probes: Probes,
     recorder: Arc<Recorder>,
@@ -234,11 +236,13 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
     let probes = Probes::default();
     let downloads = Arc::new(crate::testing::ScriptedDownloads::default());
     let configuration = Arc::new(crate::testing::ScriptedConfiguration::default());
+    let searches = Arc::new(crate::testing::ScriptedSearches::default());
     let (navigator, _) = Navigator::start(
         Arc::new(Fake {
             effects: recorder.clone(),
             downloads: downloads.clone(),
             configuration: configuration.clone(),
+            searches: searches.clone(),
         }),
         Box::new(probes.clone()),
         events,
@@ -249,6 +253,7 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
     Ok(Rig {
         configuration,
         downloads,
+        searches,
         navigator,
         probes,
         recorder,
@@ -633,6 +638,7 @@ async fn the_blank_factory_builds_screens_without_state() {
             effects: recorder,
             downloads: Arc::default(),
             configuration: Arc::default(),
+            searches: Arc::default(),
         }),
         Box::new(Blanks),
         events,
@@ -1127,4 +1133,199 @@ fn every_saved_state_survives_its_text() {
         Saved::decode(r#"{"GalleryDetail":{"key":"no_such_key","message":""}}"#),
         None
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end() {
+    use ehviewer_domain::settings::catalog;
+    use ehviewer_screen_rules::shell::snackbar::Snackbar;
+
+    let mut rig = rig_with(
+        Config {
+            app_link_verify_tip_shown: false,
+            metered_warning: true,
+            ..config()
+        },
+        None,
+    )
+    .unwrap();
+    rig.recorder.set_app_links_unverified(Some(true));
+    rig.recorder.set_metered(true);
+    rig.recorder
+        .set_clipboard_url(Some("https://e-hentai.org/g/1/0123456789/"));
+    rig.configuration.offer_release();
+    rig.configuration
+        .put_flag(catalog::BACKUP_BEFORE_UPDATE, true);
+    rig.configuration
+        .put_flag(catalog::METERED_NETWORK_WARNING, true);
+    rig.configuration.put_flag(catalog::ENABLED_SECURITY, false);
+
+    rig.navigator.initialized();
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+
+    // AppLinks dialog flows first, then NewVersion dialog appears.
+    assert!(matches!(
+        rig.navigator.root_view().dialog,
+        Some(crate::root::Dialog::AppLinks { .. })
+    ));
+    rig.navigator.check_app_link_box(true);
+    rig.navigator.confirm_dialog();
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    assert!(matches!(
+        rig.navigator.root_view().dialog,
+        Some(crate::root::Dialog::NewVersion(_))
+    ));
+    rig.navigator.confirm_dialog();
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    // Dismiss all queued snackbars so UpdateFailed moves to the front when triggered.
+    while let Some(shown) = rig.navigator.root_view().snackbar {
+        rig.navigator.snackbar_finished(shown.serial, false);
+    }
+
+    // Trigger check failure and install failure so failure_of matches UpdateFailed snackbar.
+    rig.configuration.fail("check");
+    rig.navigator.run(vec![Effect::CheckForUpdate]);
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    while let Some(shown) = rig.navigator.root_view().snackbar {
+        if matches!(
+            shown.snackbar.message,
+            ehviewer_screen_rules::shell::snackbar::Message::UpdateFailed(_)
+        ) {
+            assert!(shown.failure.is_some());
+        }
+        rig.navigator.snackbar_measured(48.0);
+        rig.navigator.snackbar_measured(48.0);
+        rig.navigator.snackbar_finished(shown.serial + 99, false);
+        rig.navigator.snackbar_finished(shown.serial, false);
+    }
+    rig.configuration.fail("backup");
+    rig.configuration.offer_release();
+    rig.navigator.run(vec![Effect::InstallNewVersion]);
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    rig.configuration.fail("download");
+    rig.configuration.offer_release();
+    rig.navigator.run(vec![Effect::InstallNewVersion]);
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    rig.configuration.fail("install");
+    rig.configuration.offer_release();
+    rig.navigator.run(vec![Effect::InstallNewVersion]);
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    let bogus_snackbar =
+        Snackbar::plain(ehviewer_screen_rules::shell::snackbar::Message::MeteredNetwork);
+    assert!(rig.navigator.host.failure_of(&bogus_snackbar).is_none());
+    let uf_snackbar = Snackbar::plain(
+        ehviewer_screen_rules::shell::snackbar::Message::UpdateFailed("x".to_owned()),
+    );
+    let _ = rig.navigator.host.failure_of(&uf_snackbar);
+
+    // Toast + tip + metered network snackbar + action performed.
+    rig.navigator.tip("toast-msg".to_owned(), true);
+    let toast = rig.navigator.root_view().toast.expect("toast");
+    rig.navigator.toast_shown(toast.id + 1);
+    rig.navigator.toast_shown(toast.id);
+    assert!(rig.navigator.root_view().toast.is_none());
+    rig.navigator.tip("bar-msg".to_owned(), false);
+    let bar_serial = rig.navigator.root_view().snackbar.expect("snackbar").serial;
+    rig.navigator.snackbar_finished(bar_serial, true);
+}
+
+#[tokio::test(start_paused = true)]
+async fn host_effects_intents_clipboard_and_error_paths_work() {
+    use ehviewer_domain::settings::catalog;
+
+    let mut rig = rig_with(
+        Config {
+            metered_warning: true,
+            ..config()
+        },
+        None,
+    )
+    .unwrap();
+    rig.recorder.set_metered(true);
+    rig.recorder
+        .set_clipboard_url(Some("https://e-hentai.org/g/1/0123456789/"));
+    rig.configuration
+        .put_flag(catalog::METERED_NETWORK_WARNING, true);
+    rig.configuration.put_flag(catalog::ENABLED_SECURITY, false);
+    rig.navigator.initialized();
+
+    // Intents: PromptUrlText, HashImage (Ok + Err), StartDownloadScene.
+    rig.navigator.deliver(Intent::View(Some(Uri::Other {
+        text: "nonsense".to_owned(),
+    })));
+    assert!(rig.navigator.root_view().url_prompt.is_some());
+    rig.navigator
+        .confirm_url_text("https://e-hentai.org/".to_owned());
+    let img_ok = rig.searches.hashes.expect();
+    rig.navigator
+        .deliver(Intent::Send(Share::Image(Some("content://img".to_owned()))));
+    img_ok.send(Ok("abcdef".to_owned())).unwrap();
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    let img_err = rig.searches.hashes.expect();
+    rig.navigator
+        .deliver(Intent::Send(Share::Image(Some("content://bad".to_owned()))));
+    img_err.send(Err(crate::env::Failure::new("bad"))).unwrap();
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    rig.navigator.deliver(Intent::StartDownloadScene {
+        clear_download_service: true,
+    });
+
+    // Clipboard timer + cancel + settings sync after 100ms interval.
+    rig.navigator.run(vec![
+        Effect::ScheduleClipboardRead { delay_ms: 10 },
+        Effect::CancelClipboardRead,
+        Effect::ScheduleClipboardRead { delay_ms: 10 },
+        Effect::ObserveSecureScreen,
+        Effect::OpenApplicationDetails,
+        Effect::OpenInternetPanel,
+        Effect::SetSecureScreen(true),
+        Effect::CopyToClipboard("clip".to_owned()),
+        Effect::StoreClipboardHash(42),
+        Effect::StoreAppLinkVerifyTip,
+    ]);
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_millis(200)).await;
+    tokio::task::yield_now().await;
+    rig.navigator.pump();
+    rig.configuration
+        .put_flag(catalog::METERED_NETWORK_WARNING, false);
+    rig.configuration.put_flag(catalog::ENABLED_SECURITY, true);
+    tokio::time::advance(Duration::from_millis(200)).await;
+    rig.navigator.resumed();
+    rig.navigator.pump();
+    rig.navigator.paused();
+
+    // Error paths on store/perform + InstallNewVersion without offer + cancelled/absent answer.
+    rig.configuration.fail("set");
+    rig.recorder.fail_with(Some(port::Error::Failed));
+    let mut no_offer = self::rig();
+    no_offer.navigator.run(vec![Effect::InstallNewVersion]);
+    assert!(rig.navigator.run(vec![
+        Effect::LetSystemHandleBack,
+        Effect::StoreAppLinkVerifyTip,
+        Effect::StoreClipboardHash(7),
+        Effect::OpenApplicationDetails,
+    ]));
+    rig.navigator.cancel_dialog();
+    assert!(!rig.navigator.answer(EntryId::new(999_999), 1, Answer::Done));
+
+    // Cover Dialog::DownloadLocation in root_view() during Phase::DownloadLocation.
+    no_offer.navigator.initialized();
+    no_offer
+        .navigator
+        .act(Action::DownloadLocationChecked { valid: false });
+    assert_eq!(
+        no_offer.navigator.root_view().dialog,
+        Some(crate::root::Dialog::DownloadLocation)
+    );
+    let _ = no_offer.navigator.back();
 }

@@ -142,40 +142,44 @@ async fn ready_or_success(events: &mut tokio::sync::mpsc::UnboundedReceiver<Even
 
 #[tokio::test]
 async fn a_download_in_flight_is_cancelled_with_its_page() {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let server_gate = Arc::clone(&gate);
     let mut site = Site::new(6);
-    site.image = Arc::new(|index, _| Reply::ok(image_bytes(index)).after(Duration::from_secs(30)));
+    site.image =
+        Arc::new(move |index, _| Reply::ok(image_bytes(index)).gated(Arc::clone(&server_gate)));
     let rig = Rig::new(&site).await;
     let registry = rig.registry();
     let queen = registry.obtain(gallery(6), Mode::Read).unwrap();
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     queen.preload(&[0], &(0..=0)).unwrap();
-    while rig.server.under("/img/").is_empty() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    rig.server.wait_under("/img/", 1).await;
     queen.preload(&[], &(4..=5)).unwrap();
     assert_eq!(failure(&mut events, 0).await.as_deref(), Some("Cancelled"));
     assert!(queen.page_image(0).is_err());
+    gate.notify_waiters();
 }
 
 #[tokio::test]
 async fn stopping_cancels_the_fetches_without_reporting_them() {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let server_gate = Arc::clone(&gate);
     let mut site = Site::new(6);
-    site.image = Arc::new(|index, _| Reply::ok(image_bytes(index)).after(Duration::from_secs(30)));
+    site.image =
+        Arc::new(move |index, _| Reply::ok(image_bytes(index)).gated(Arc::clone(&server_gate)));
     let rig = Rig::new(&site).await;
     let queen = rig.queen(gallery(6));
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     queen.request(0, false, false).unwrap();
-    while rig.server.under("/img/").is_empty() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    rig.server.wait_under("/img/", 1).await;
     queen.stop(false).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::task::yield_now().await;
     assert_eq!(queen.page_state(0), PageState::Downloading);
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(event, Event::PageFailure { .. }), "{event:?}");
     }
+    gate.notify_waiters();
 }
 
 #[tokio::test]

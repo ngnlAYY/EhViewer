@@ -16,6 +16,7 @@ use ehviewer_reader::page::PageStatus;
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Mode, Registry, Services, Timing};
 use tempfile::TempDir;
+use tokio::sync::Notify;
 
 use crate::fixtures::{bytes, options};
 use crate::server::{Recorded, Reply, Server};
@@ -113,7 +114,7 @@ fn summary(pages: i32) -> GalleryItemSummary {
 }
 
 struct Rig {
-    _server: Server,
+    server: Server,
     server_paths: Box<dyn Fn() -> Vec<String>>,
     _temp: TempDir,
     registry: Arc<Registry>,
@@ -147,7 +148,7 @@ async fn rig(handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static, threa
     };
     let paths = server.paths_handle();
     Rig {
-        _server: server,
+        server,
         server_paths: Box::new(paths),
         _temp: temp,
         registry: Arc::new(Registry::new(services, config.fixed())),
@@ -244,7 +245,7 @@ async fn a_gallery_page_is_fetched_decoded_and_preloaded_around() {
     assert_eq!(loader.image_filename(5), None);
     let progress = loader.close().unwrap();
     assert_eq!((progress.gallery_id, progress.page), (GID, 0));
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::task::yield_now().await;
 }
 
 #[tokio::test]
@@ -290,16 +291,25 @@ async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails()
 
 #[tokio::test]
 async fn jumping_ahead_cancels_the_queued_preloads_behind() {
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
     let rig = rig(
-        site(20, |_| {
-            Reply::ok(bytes("page.png")).after(Duration::from_millis(400))
+        site(20, move |index| {
+            let reply = Reply::ok(bytes("page.png"));
+            if index == 0 {
+                reply.gated(Arc::clone(&server_gate))
+            } else {
+                reply
+            }
         }),
         1,
     )
     .await;
     let loader = open(&rig, 20, 2).await;
     loader.request(0).unwrap();
+    rig.server.wait_prefix("/img/0.jpg", 1).await;
     loader.request(12).unwrap();
+    gate.notify_waiters();
     for index in 0..3 {
         let failed = until(&loader, index, |status| {
             matches!(status, PageStatus::Failed(_))
@@ -344,7 +354,9 @@ async fn a_gallery_without_pages_does_not_open_and_releases_its_reference() {
 
 #[tokio::test]
 async fn a_dropped_open_gives_its_reference_back() {
-    let rig = rig(|_| Reply::ok("").after(Duration::from_mins(1)), 3).await;
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
+    let rig = rig(move |_| Reply::ok("").gated(Arc::clone(&server_gate)), 3).await;
     let opening = tokio::spawn(EhPageLoader::open(
         Arc::clone(&rig.registry),
         Gallery {
@@ -354,7 +366,7 @@ async fn a_dropped_open_gives_its_reference_back() {
         false,
         loader_config(2),
     ));
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    rig.server.wait_prefix("/g/", 1).await;
     opening.abort();
     assert!(
         opening
@@ -362,7 +374,8 @@ async fn a_dropped_open_gives_its_reference_back() {
             .err()
             .is_some_and(|error| error.is_cancelled())
     );
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    gate.notify_waiters();
+    tokio::task::yield_now().await;
     // Nothing else holds the gallery, so a new reference is the last one.
     let queen = rig
         .registry

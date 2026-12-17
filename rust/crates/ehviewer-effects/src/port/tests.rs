@@ -42,6 +42,8 @@ fn an_unsupported_host_answers_queries_with_nothing() {
     assert_eq!(host.bars_visible(), None);
     assert!(!host.permission_granted(Permission::Notifications));
     assert_eq!(host.pictures_directory(), None);
+    assert_eq!(host.app_links_unverified(), None);
+    assert!(!host.may_install_packages());
 }
 
 #[test]

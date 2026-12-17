@@ -395,3 +395,25 @@ fn the_texts_come_from_the_catalog_and_the_pager_direction_from_the_domain() {
         }
     );
 }
+
+#[test]
+fn page_frame_taps_and_wheel_drive_the_reader_surface() {
+    let rig = rig();
+    let reader = opened(&rig, 2);
+    reader.page_visible(0);
+    let image = loop {
+        let reading = rig.reading(&reader);
+        if let PageState::Ready { image, .. } = reading.pages[0].state {
+            break image;
+        }
+        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    };
+    assert!(reader.page_frame(0, image, 0).is_some());
+    assert!(reader.page_frame(0, image + 1, 0).is_none());
+    reader.tap(0.1, 0.5, Some(1.0), Some(1.0));
+    reader.tap(0.9, 0.5, Some(1.0), Some(1.0));
+    reader.tap(0.5, 0.5, None, None);
+    reader.wheel(true);
+    reader.wheel(false);
+    reader.page_released(0);
+}

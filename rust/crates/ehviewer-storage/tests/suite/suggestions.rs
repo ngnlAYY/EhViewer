@@ -1,47 +1,19 @@
 //! Search suggestions over synthetic current `SearchDatabase` copies.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::copy_with;
+use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     inspection::{self, ReadOnlyCopy},
     query::Error,
     suggestions::{self, Suggestion},
 };
-use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-suggestions-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("copy.db");
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .pragma_update(None, "synchronous", "OFF")
-        .unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
 
 fn current(rows: &str) -> ReadOnlyCopy {
-    inspection::open(&copy_with(Database::Search, 2, rows), Database::Search).unwrap()
+    inspection::open(
+        &copy_with(Database::Search, 2, rows, true),
+        Database::Search,
+    )
+    .unwrap()
 }
 
 fn texts(list: &[Suggestion]) -> Vec<&str> {
@@ -135,7 +107,8 @@ fn matching_uses_android_icu_like() {
 
 #[test]
 fn queries_run_only_on_the_current_search_schema() {
-    let previous = inspection::open(&copy_with(Database::Search, 1, ""), Database::Search).unwrap();
+    let previous =
+        inspection::open(&copy_with(Database::Search, 1, "", true), Database::Search).unwrap();
     assert_eq!(
         suggestions::recent(&previous, 1),
         Err(Error::UnsupportedSchema)
@@ -144,7 +117,7 @@ fn queries_run_only_on_the_current_search_schema() {
         suggestions::matching(&previous, "a", 1),
         Err(Error::UnsupportedSchema)
     );
-    let eh = inspection::open(&copy_with(Database::Eh, 25, ""), Database::Eh).unwrap();
+    let eh = inspection::open(&copy_with(Database::Eh, 25, "", true), Database::Eh).unwrap();
     assert_eq!(suggestions::recent(&eh, 1), Err(Error::UnsupportedSchema));
 }
 

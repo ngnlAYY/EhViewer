@@ -27,6 +27,7 @@ fn rules_change_at_their_api_levels() {
             "API {level}"
         );
         assert_eq!(sdk.requests_storage_permission(), level < 29);
+        assert_eq!(sdk.verifies_app_links(), level >= 31);
     }
 }
 

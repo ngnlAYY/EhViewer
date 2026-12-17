@@ -197,7 +197,7 @@ async fn an_image_cached_in_hardware_does_not_serve_a_request_that_disallows_it(
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_slow_server_times_out() {
     let png = fixture("page.png");
     let rig = Rig::with(
@@ -217,7 +217,7 @@ async fn a_slow_server_times_out() {
     ));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_request_without_a_timeout_waits_for_the_answer() {
     let png = fixture("page.png");
     let rig = Rig::with(

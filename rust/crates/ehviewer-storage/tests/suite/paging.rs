@@ -1,70 +1,20 @@
 //! Limit/offset paging of the lazy gallery lists over
 //! synthetic current copies.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::{copy_with as eh_copy_with, forged_eh_ro as forged, open_ro as open};
+use ehviewer_database::schema::Database;
 use ehviewer_storage::{
-    inspection::{self, ReadOnlyCopy},
+    inspection::ReadOnlyCopy,
     library::Gallery,
     paging::{self, Error, GalleryList, InitialPage, Load, Page},
     query,
 };
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn database_path() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-paging-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
-}
+use std::path::PathBuf;
 
 /// DDL (with the FTS content triggers) of `version` plus caller rows.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .pragma_update(None, "synchronous", "OFF")
-        .unwrap();
-    connection
-        .pragma_update(None, "foreign_keys", "OFF")
-        .unwrap();
-    for statement in schema(Database::Eh, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
-
-fn open(path: &Path) -> ReadOnlyCopy {
-    inspection::open(path, Database::Eh).unwrap()
-}
-
-/// Tables that are not the schema's own, under a valid current identity.
-fn forged(tables: &str) -> ReadOnlyCopy {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    connection.execute_batch(tables).unwrap();
-    for statement in schema(Database::Eh, 25).unwrap().setup_queries {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.pragma_update(None, "user_version", 25).unwrap();
-    drop(connection);
-    open(&path)
+    eh_copy_with(Database::Eh, version, rows, false)
 }
 
 /// Five galleries; history and favorites order them by `TIME DESC`.

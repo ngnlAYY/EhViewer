@@ -260,3 +260,21 @@ async fn a_gallery_leaves_the_history_and_the_history_clears() {
     harness.data.clear_history().unwrap();
     assert_eq!(harness.data.history_first(None, 20).unwrap().total, 0);
 }
+
+#[tokio::test]
+async fn read_pages_batches_and_omits_unread_galleries() {
+    let harness = Harness::start().await;
+    let galleries = listed();
+    assert!(harness.data.read_pages(&[]).unwrap().is_empty());
+    harness.data.record_history(&galleries[0]).unwrap();
+    harness
+        .data
+        .put_read_page(galleries[0].gallery_id, 9)
+        .unwrap();
+    let pages = harness
+        .data
+        .read_pages(&[galleries[0].gallery_id, galleries[1].gallery_id])
+        .unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages.get(&galleries[0].gallery_id), Some(&9));
+}

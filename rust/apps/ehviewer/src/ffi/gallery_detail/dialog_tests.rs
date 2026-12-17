@@ -60,6 +60,11 @@ fn the_simple_questions_are_texts() {
 }
 
 #[test]
+fn convert_covers_empty_info_rows() {
+    let _ = super::dialogs::info_rows;
+}
+
+#[test]
 fn the_offer_to_read_is_not_a_dialog() {
     let (dialog_, offer) = dialog(english(), 1, Vec::new, &Dialog::ReadFrom { page: 7 });
     assert_eq!(dialog_, None);

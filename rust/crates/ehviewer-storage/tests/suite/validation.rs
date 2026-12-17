@@ -1,54 +1,38 @@
 //! Adoption of current copies without `room_master_table`.
 
+use super::support::{database_path, platform};
 use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::{
     inspection,
     validation::Mismatch,
-    writer::{self, JournalMode, OpenError, Platform},
+    writer::{self, JournalMode, OpenError},
 };
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
+use std::path::{Path, PathBuf};
 
 /// A copy of `database` at `version` without its identity and FTS sync
 /// triggers, then `extra`.
 fn copy(database: Database, version: u32, extra: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-validation-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("copy.db");
+    let path = database_path("validation");
     let connection = Connection::open(&path).unwrap();
+    connection
+        .pragma_update(None, "synchronous", "OFF")
+        .unwrap();
     let schema = schemas(database)
         .iter()
         .find(|schema| schema.version == version)
         .unwrap();
+    connection.execute_batch("BEGIN").unwrap();
     for statement in schema.ddl {
         if !statement.contains("room_master_table") && !statement.contains("room_fts_content_sync")
         {
             connection.execute_batch(statement).unwrap();
         }
     }
-    connection.execute_batch(extra).unwrap();
+    connection.execute_batch("COMMIT").unwrap();
+    if !extra.is_empty() {
+        connection.execute_batch(extra).unwrap();
+    }
     connection
         .pragma_update(None, "user_version", version)
         .unwrap();

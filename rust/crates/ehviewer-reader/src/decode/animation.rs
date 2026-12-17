@@ -165,4 +165,33 @@ mod tests {
         assert!(!is_animated_webp(&WEBP[..20]));
         assert!(!is_animated_webp(b"RIFF"));
     }
+
+    #[test]
+    fn animated_webp_budget_is_checked_before_canvas_allocation() {
+        assert_eq!(&WEBP[12..16], b"VP8X");
+        assert_eq!(&WEBP[30..34], b"ANIM");
+        assert_eq!(&WEBP[44..48], b"ANMF");
+        let anmf_size = u32::from_le_bytes(WEBP[48..52].try_into().unwrap()) as usize;
+        let anmf_end = 52 + anmf_size + (anmf_size & 1);
+        let first_anmf = &WEBP[44..anmf_end];
+
+        let mut huge = WEBP[..44].to_vec();
+        let width_m1 = (4000_u32 - 1).to_le_bytes();
+        let height_m1 = (2000_u32 - 1).to_le_bytes();
+        huge[24..27].copy_from_slice(&width_m1[..3]);
+        huge[27..30].copy_from_slice(&height_m1[..3]);
+        for _ in 0..9 {
+            huge.extend_from_slice(first_anmf);
+        }
+        let riff_len = u32::try_from(huge.len() - 8).unwrap().to_le_bytes();
+        huge[4..8].copy_from_slice(&riff_len);
+
+        assert!(matches!(
+            webp(huge, crate::decode::MAX_ANIMATION_BYTES),
+            Err(Error::TooLarge {
+                width: 4000,
+                height: 2000
+            })
+        ));
+    }
 }

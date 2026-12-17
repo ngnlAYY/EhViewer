@@ -603,3 +603,76 @@ async fn a_platform_answer_changes_nothing() {
     model.answered(1, crate::navigator::Answer::Done);
     assert_eq!(model.view(), before);
 }
+
+#[tokio::test(start_paused = true)]
+async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
+    let host = host();
+    *host.searches.history.lock().unwrap() = vec!["alpha".to_owned(), "beta".to_owned()];
+    host.lists.display.lock().unwrap().show_progress = true;
+    *host.details.read.lock().unwrap() = 2;
+    let mut model = cloud(&host, 3).await;
+
+    assert!(model.meta_view().entries.is_empty());
+    let _ = model.account();
+    let _ = model.account_mut();
+    let _ = model.actions_mut();
+    assert!(!model.display().grid);
+    assert!(!model.downloaded(1));
+    assert!(!model.downloaded_cached(1));
+    assert_eq!(model.read_progress(1), Some(3));
+    assert_eq!(model.read_progress_cached(1), Some(3));
+    assert!(!model.is_selected(1));
+    model.long_press(1);
+    assert!(model.is_selected(1));
+    model.tap(1);
+    assert!(!model.is_selected(1));
+
+    // Search bar expand, text change, tap, delete confirm/cancel, search_view.
+    model.search_bar_toggled(true);
+    pumped(&mut model).await;
+    assert!(model.search_view().expanded);
+    model.set_search_text("a");
+    pumped(&mut model).await;
+    model.suggestion_tapped(0);
+    pumped(&mut model).await;
+
+    model.search_bar_toggled(true);
+    model.set_search_text("");
+    pumped(&mut model).await;
+    model.suggestion_delete_tapped(1);
+    assert!(matches!(
+        model.view().dialog,
+        Some(Dialog::DeleteSearch { .. })
+    ));
+    model.answer_search_delete(false);
+    assert_eq!(model.view().dialog, None);
+    model.suggestion_delete_tapped(1);
+    model.answer_search_delete(true);
+    pumped(&mut model).await;
+    model.search_bar_toggled(false);
+
+    // Pull refresh with failed page triggers RetryFailed and then HideRefreshing.
+    let fail = host.favorites.cloud.expect();
+    model.pull();
+    fail.send(Err(offline())).unwrap();
+    pumped(&mut model).await;
+    let retry = host.favorites.cloud.expect();
+    model.pull();
+    retry.send(Ok(cloud_page(1..2, None, None))).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().refreshing);
+
+    // Cover handles_back / back for search bar, expanded FAB, and default false, plus read_pages on_resume.
+    assert!(!model.handles_back());
+    assert!(!model.back());
+    model.search_bar_toggled(true);
+    assert!(model.handles_back());
+    assert!(model.back());
+    model.toggle_menu(true);
+    assert!(model.handles_back());
+    assert!(model.back());
+    assert!(!model.handles_back());
+    *host.details.read.lock().unwrap() = 5;
+    model.on_resume();
+    assert_eq!(model.read_progress(1), Some(6));
+}

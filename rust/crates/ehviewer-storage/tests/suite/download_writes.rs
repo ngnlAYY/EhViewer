@@ -1,51 +1,17 @@
 //! Download writes over synthetic copies of the current `EhDatabase`.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::open_writer;
+use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     downloads::{self, Artist, Dirname, Download, DownloadInfo},
     library::{self, Gallery},
     lists::{self, DownloadLabel},
     query::Error,
-    writer::{self, JournalMode, Platform, Writer},
+    writer::{JournalMode, Writer},
 };
-use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn open(database: Database, version: u32) -> Writer {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-download-writes-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    let path: PathBuf = directory.join("copy.db");
-    let connection = Connection::open(&path).unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    drop(connection);
-    writer::open(&path, database, &platform(JournalMode::WriteAheadLogging)).unwrap()
+    open_writer(database, version, JournalMode::WriteAheadLogging)
 }
 
 fn current() -> Writer {

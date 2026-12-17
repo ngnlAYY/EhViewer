@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
@@ -50,7 +50,7 @@ impl Reply {
 /// A loopback HTTP/1.1 server that records the targets it is asked for.
 pub struct Server {
     address: SocketAddr,
-    targets: Arc<Mutex<Vec<String>>>,
+    targets: Arc<(Mutex<Vec<String>>, Condvar)>,
     task: JoinHandle<()>,
 }
 
@@ -59,7 +59,7 @@ impl Server {
     pub async fn start(handler: impl Fn(&str) -> Reply + Send + Sync + 'static) -> Self {
         let listener = AsyncListener::bind("127.0.0.1:0").await.expect("bind");
         let address = listener.local_addr().expect("address");
-        let targets = Arc::new(Mutex::new(Vec::new()));
+        let targets = Arc::new((Mutex::new(Vec::new()), Condvar::new()));
         let handler = Arc::new(handler);
         let log = Arc::clone(&targets);
         let task = tokio::spawn(async move {
@@ -85,7 +85,16 @@ impl Server {
 
     /// The request targets so far, in order.
     pub fn targets(&self) -> Vec<String> {
-        self.targets.lock().expect("log").clone()
+        self.targets.0.lock().expect("log").clone()
+    }
+
+    /// Blocks until `target` appears in the recorded request targets.
+    pub fn wait_target(&self, target: &str) {
+        let (lock, condvar) = &*self.targets;
+        let mut guard = lock.lock().expect("log");
+        while !guard.iter().any(|recorded| recorded == target) {
+            guard = condvar.wait(guard).expect("log");
+        }
     }
 }
 
@@ -98,7 +107,7 @@ impl Drop for Server {
 async fn serve(
     mut stream: TcpStream,
     handler: &(dyn Fn(&str) -> Reply + Send + Sync),
-    log: &Mutex<Vec<String>>,
+    log: &(Mutex<Vec<String>>, Condvar),
 ) -> std::io::Result<()> {
     let mut buffer = Vec::new();
     while !buffer.windows(4).any(|window| window == b"\r\n\r\n") {
@@ -112,7 +121,8 @@ async fn serve(
     let head = String::from_utf8_lossy(&buffer).into_owned();
     let target = head.split(' ').nth(1).unwrap_or_default().to_owned();
     let reply = handler(&target);
-    log.lock().expect("log").push(target);
+    log.0.lock().expect("log").push(target);
+    log.1.notify_all();
     let mut head = format!(
         "HTTP/1.1 {} Reply\r\nContent-Length: {}\r\nConnection: close\r\n",
         reply.status,
