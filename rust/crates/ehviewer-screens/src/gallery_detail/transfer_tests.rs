@@ -449,4 +449,18 @@ async fn a_failed_list_read_answers_every_later_tap_of_the_page() {
         Some(Notice::TransferFailed(Failure::new("offline")))
     );
     assert_eq!(*host.transfers.reads.lock().unwrap(), 1);
+
+    model.dismiss_notice();
+    let failed_archives = host.transfers.archives.expect();
+    model.archives_tapped();
+    failed_archives
+        .send(Err(Failure::new("no archives")))
+        .unwrap();
+    pumped(&mut model).await;
+    model.dismiss_notice();
+    model.archives_tapped();
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::TransferFailed(Failure::new("no archives")))
+    );
 }

@@ -292,6 +292,11 @@ fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
     let (mut rig, screen) = opened();
     let _ = shown(&rig, &screen, |s| !s.comments.is_empty());
     screen.reply();
+    let _ = screen.format_draft(0, 1, DraftFormat::Bold);
+    let _ = screen.format_draft(0, 1, DraftFormat::Italic);
+    let _ = screen.format_draft(0, 1, DraftFormat::Underline);
+    let _ = screen.format_draft(0, 1, DraftFormat::Strikethrough);
+    let _ = screen.format_draft(0, 1, DraftFormat::Plain);
     let _ = screen.snapshot();
     screen.dismiss_composer();
     let _ = screen.snapshot();

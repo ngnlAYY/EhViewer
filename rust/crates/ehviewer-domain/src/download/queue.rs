@@ -115,6 +115,12 @@ impl MutableDownloadQueue {
             .find(|entry| entry.gallery_id == gallery_id)
     }
 
+    fn set_state(&mut self, gallery_id: i64, state: DownloadState) {
+        if let Some(entry) = self.entry_mut(gallery_id) {
+            entry.state = state;
+        }
+    }
+
     pub(super) fn start_one(&mut self, gallery_id: i64) -> Result<(), DownloadQueueError> {
         if self.current == Some(gallery_id) {
             return Ok(());
@@ -142,16 +148,10 @@ impl MutableDownloadQueue {
     }
 
     pub(super) fn start_all(&mut self) {
-        let gallery_ids = self
-            .entries
-            .iter()
-            .filter(|entry| entry.state.can_start_all())
-            .map(|entry| entry.gallery_id)
-            .collect::<Vec<_>>();
-        for gallery_id in gallery_ids {
-            if let Some(entry) = self.entry_mut(gallery_id) {
+        for entry in &mut self.entries {
+            if entry.state.can_start_all() {
                 entry.state = DownloadState::Waiting;
-                self.waiting.push_back(gallery_id);
+                self.waiting.push_back(entry.gallery_id);
             }
         }
     }
@@ -159,9 +159,7 @@ impl MutableDownloadQueue {
     pub(super) fn stop_one(&mut self, gallery_id: i64) -> (bool, Option<i64>) {
         if self.current == Some(gallery_id) {
             self.current = None;
-            if let Some(entry) = self.entry_mut(gallery_id) {
-                entry.state = DownloadState::None;
-            }
+            self.set_state(gallery_id, DownloadState::None);
             return (true, Some(gallery_id));
         }
         let waiting_position = self
@@ -170,9 +168,7 @@ impl MutableDownloadQueue {
             .position(|&waiting| waiting == gallery_id);
         if let Some(position) = waiting_position {
             self.waiting.remove(position);
-            if let Some(entry) = self.entry_mut(gallery_id) {
-                entry.state = DownloadState::None;
-            }
+            self.set_state(gallery_id, DownloadState::None);
             return (true, None);
         }
         (false, None)
@@ -180,15 +176,11 @@ impl MutableDownloadQueue {
 
     pub(super) fn stop_all(&mut self) -> Option<i64> {
         for gallery_id in self.waiting.drain(..).collect::<Vec<_>>() {
-            if let Some(entry) = self.entry_mut(gallery_id) {
-                entry.state = DownloadState::None;
-            }
+            self.set_state(gallery_id, DownloadState::None);
         }
         let cancelled = self.current.take();
-        if let Some(gallery_id) = cancelled
-            && let Some(entry) = self.entry_mut(gallery_id)
-        {
-            entry.state = DownloadState::None;
+        if let Some(gallery_id) = cancelled {
+            self.set_state(gallery_id, DownloadState::None);
         }
         cancelled
     }
@@ -198,9 +190,7 @@ impl MutableDownloadQueue {
         let cancel_gallery_id = self.current.filter(|current| selected.contains(current));
         if let Some(gallery_id) = cancel_gallery_id {
             self.current = None;
-            if let Some(entry) = self.entry_mut(gallery_id) {
-                entry.state = DownloadState::None;
-            }
+            self.set_state(gallery_id, DownloadState::None);
         }
 
         let waiting_to_stop = self
@@ -212,9 +202,7 @@ impl MutableDownloadQueue {
         self.waiting
             .retain(|gallery_id| !selected.contains(gallery_id));
         for gallery_id in &waiting_to_stop {
-            if let Some(entry) = self.entry_mut(*gallery_id) {
-                entry.state = DownloadState::None;
-            }
+            self.set_state(*gallery_id, DownloadState::None);
         }
         (
             cancel_gallery_id.is_some() || !waiting_to_stop.is_empty(),
@@ -234,13 +222,14 @@ impl MutableDownloadQueue {
             });
         }
         self.current = None;
-        if let Some(entry) = self.entry_mut(gallery_id) {
-            entry.state = if failed {
+        self.set_state(
+            gallery_id,
+            if failed {
                 DownloadState::Failed
             } else {
                 DownloadState::Finished
-            };
-        }
+            },
+        );
         Ok(())
     }
 

@@ -317,3 +317,32 @@ fn start_download_on_shut_down_runtime_reports_blocking_interrupted() {
     let result = pinned.as_mut().poll(&mut cx);
     assert!(matches!(result, std::task::Poll::Ready(Err(_))));
 }
+
+#[tokio::test]
+async fn finishing_a_download_while_a_reader_holds_the_gallery_keeps_the_queen() {
+    let rig = Rig::new(&Site::new(1)).await;
+    let reader = rig
+        .registry
+        .obtain(
+            ehviewer_spider::Gallery {
+                summary: gallery(GID, 1),
+                tag_groups: None,
+            },
+            ehviewer_spider::Mode::Read,
+        )
+        .expect("reader");
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 1), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    assert_eq!(rig.library.state(GID), DownloadState::Finished);
+    assert!(
+        rig.registry
+            .release(&reader, ehviewer_spider::Mode::Read, false)
+            .await
+            .expect("release")
+    );
+}

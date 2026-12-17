@@ -36,27 +36,21 @@ impl GalleryDetailModel {
             FavoriteEntry::Ask { fetch_note, .. } => Placement::Ask { fetch_note },
         };
         for effect in plan(Action::FavouriteRequested(placement)) {
-            match effect {
-                Effect::ApplyChosen => {
-                    if let FavoriteEntry::Decided(slot) = entry {
-                        self.change_favorite(slot.map_or(NOT_FAVORITED, Slot::id), "");
-                    }
+            match (effect, &entry) {
+                (Effect::ApplyChosen, FavoriteEntry::Decided(slot)) => {
+                    self.change_favorite(slot.map_or(NOT_FAVORITED, Slot::id), "");
                 }
-                Effect::FetchNote => {
-                    if let FavoriteEntry::Ask { remove_row, .. } = entry {
-                        self.favoring = Some(remove_row);
-                        let work = self
-                            .details
-                            .favorite_note(self.gallery_id, self.token.clone());
-                        self.scope
-                            .spawn(&self.slots.notes, async move { Message::Note(work.await) });
-                    }
+                (Effect::FetchNote, FavoriteEntry::Ask { remove_row, .. }) => {
+                    self.favoring = Some(*remove_row);
+                    let work = self
+                        .details
+                        .favorite_note(self.gallery_id, self.token.clone());
+                    self.scope
+                        .spawn(&self.slots.notes, async move { Message::Note(work.await) });
                     break;
                 }
-                Effect::AskSlot => {
-                    if let FavoriteEntry::Ask { remove_row, .. } = entry {
-                        self.ask_slot(remove_row);
-                    }
+                (Effect::AskSlot, FavoriteEntry::Ask { remove_row, .. }) => {
+                    self.ask_slot(*remove_row);
                     break;
                 }
                 _ => {}
@@ -130,15 +124,13 @@ impl GalleryDetailModel {
 
     /// Asks to remove the gallery's download.
     pub(super) fn ask_remove(&mut self) {
-        for effect in plan(Action::RemoveRequested) {
-            if effect == Effect::ConfirmRemove {
-                self.dialog = Some(Dialog::ConfirmRemoveDownload {
-                    title: self
-                        .summary()
-                        .map_or_default(|gallery| gallery.title.clone()),
-                    remove_files: self.details.remove_files(),
-                });
-            }
+        if plan(Action::RemoveRequested).contains(&Effect::ConfirmRemove) {
+            self.dialog = Some(Dialog::ConfirmRemoveDownload {
+                title: self
+                    .summary()
+                    .map_or_default(|gallery| gallery.title.clone()),
+                remove_files: self.details.remove_files(),
+            });
         }
     }
 

@@ -18,48 +18,36 @@ const ARCHIVE_MIME: &str = "application/vnd.comicbook+zip";
 impl GalleryDetailModel {
     /// Runs one effect of the load or the toolbar.
     pub(super) fn run(&mut self, effect: Effect) {
-        match effect {
-            Effect::FetchDetail => self.fetch(),
-            Effect::CacheDetail => {
-                if let Some(page) = &self.staged {
-                    self.details.cache(page.clone());
-                }
+        match (effect, &self.staged, &self.shown) {
+            (Effect::FetchDetail, ..) => self.fetch(),
+            (Effect::CacheDetail, Some(page), _) => self.details.cache(page.clone()),
+            (Effect::RecordHistory, Some(page), _) => self
+                .details
+                .record_history(page.detail.gallery_info.clone()),
+            (Effect::RecordListed, _, Shown::Listed(gallery)) => {
+                self.details.record_history((**gallery).clone());
             }
-            Effect::RecordHistory => {
-                if let Some(page) = &self.staged {
-                    self.details
-                        .record_history(page.detail.gallery_info.clone());
-                }
-            }
-            Effect::RecordListed => {
-                if let Shown::Listed(gallery) = &self.shown {
-                    self.details.record_history((**gallery).clone());
-                }
-            }
-            Effect::ShowDetail => self.show_detail(),
-            Effect::PreloadPreviews => self.preload_previews(),
-            Effect::ClearError => self.error = None,
-            Effect::ShareLink => {
+            (Effect::ShowDetail, ..) => self.show_detail(),
+            (Effect::PreloadPreviews, ..) => self.preload_previews(),
+            (Effect::ClearError, ..) => self.error = None,
+            (Effect::ShareLink, ..) => {
                 self.command(Platform::ShareText(self.url.clone()));
             }
-            Effect::RememberLink => self.details.remember_link(&self.url),
-            Effect::SaySignInFirst => self.notice = Some(Notice::SignInFirst),
-            Effect::AskTags => self.dialog = Some(Dialog::AddTags),
-            Effect::VoteTags => {
-                if let Shown::Detail(page) = &self.shown {
-                    let tags = std::mem::take(&mut self.voting);
-                    self.start_vote((**page).clone(), tags, 1);
-                }
+            (Effect::RememberLink, ..) => self.details.remember_link(&self.url),
+            (Effect::SaySignInFirst, ..) => self.notice = Some(Notice::SignInFirst),
+            (Effect::AskTags, ..) => self.dialog = Some(Dialog::AddTags),
+            (Effect::VoteTags, _, Shown::Detail(page)) => {
+                let page = (**page).clone();
+                let tags = std::mem::take(&mut self.voting);
+                self.start_vote(page, tags, 1);
             }
-            Effect::SayVoted => self.notice = Some(Notice::TagsVoted),
-            Effect::ForgetCached => self.details.forget(self.gallery_id),
-            Effect::ShowListed => {
-                if let Shown::Detail(page) = &self.shown {
-                    self.shown = Shown::Listed(Box::new(page.detail.gallery_info.clone()));
-                }
+            (Effect::SayVoted, ..) => self.notice = Some(Notice::TagsVoted),
+            (Effect::ForgetCached, ..) => self.details.forget(self.gallery_id),
+            (Effect::ShowListed, _, Shown::Detail(page)) => {
+                self.shown = Shown::Listed(Box::new(page.detail.gallery_info.clone()));
             }
-            Effect::ConfirmClear => self.dialog = Some(Dialog::ConfirmClearCache),
-            Effect::ClearCache => {
+            (Effect::ConfirmClear, ..) => self.dialog = Some(Dialog::ConfirmClearCache),
+            (Effect::ClearCache, ..) => {
                 if let Some(gallery) = self.summary().cloned() {
                     let details = Arc::clone(&self.details);
                     self.scope.spawn(&self.slots.clears, async move {
@@ -68,11 +56,11 @@ impl GalleryDetailModel {
                     });
                 }
             }
-            Effect::OpenBrowser => {
+            (Effect::OpenBrowser, ..) => {
                 self.command(Platform::OpenUrl(self.url.clone()));
             }
-            Effect::SayDownloadFirst => self.dialog = Some(Dialog::DownloadFirst),
-            Effect::AskDocument => {
+            (Effect::SayDownloadFirst, ..) => self.dialog = Some(Dialog::DownloadFirst),
+            (Effect::AskDocument, ..) => {
                 let title = self
                     .summary()
                     .map_or_default(|gallery| gallery.title.clone());
@@ -82,26 +70,17 @@ impl GalleryDetailModel {
                 });
                 self.picking = Some(tag);
             }
-            // The error text is kept when the load fails; the notices and the
-            // document's removal follow the answer of the vote, the cache
-            // clearing and the export.
-            Effect::ShowError
-            | Effect::SayVoteFailed
-            | Effect::SayCleared
-            | Effect::ExportArchive
-            | Effect::SayExported
-            | Effect::SayExportFailed
-            | Effect::DeleteDocument => {}
-            Effect::OfferReadFrom => {
+            (Effect::OfferReadFrom, ..) => {
                 self.dialog = Some(Dialog::ReadFrom {
                     page: self.link_page,
                 });
             }
-            Effect::OpenReader => {
+            (Effect::OpenReader, ..) => {
                 if let Some(gallery) = self.summary().cloned() {
                     self.commands.push(open_reader(&gallery, self.link_page));
                 }
             }
+            _ => {}
         }
     }
 

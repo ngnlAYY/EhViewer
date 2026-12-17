@@ -140,16 +140,14 @@ impl GalleryDetailModel {
         );
         let link = magnet_link(&torrent.info_hash, &torrent.name, &tracker);
         self.dialog = None;
-        for effect in steps::update(Action::TorrentChosen) {
-            if effect == Effect::OpenMagnet {
-                let tag = self.command(Platform::OpenWith {
-                    url: link.clone(),
-                    mime: None,
-                });
-                self.transfer
-                    .opening
-                    .push((tag, Opening::Magnet(link.clone())));
-            }
+        if steps::update(Action::TorrentChosen).contains(&Effect::OpenMagnet) {
+            let tag = self.command(Platform::OpenWith {
+                url: link.clone(),
+                mime: None,
+            });
+            self.transfer
+                .opening
+                .push((tag, Opening::Magnet(link.clone())));
         }
         self.changes.bump();
     }
@@ -228,10 +226,8 @@ impl GalleryDetailModel {
             return;
         };
         self.dialog = None;
-        for effect in steps::update(Action::ArchiveChosen) {
-            if effect == Effect::RequestArchive {
-                self.request_archive(option.clone());
-            }
+        if steps::update(Action::ArchiveChosen).contains(&Effect::RequestArchive) {
+            self.request_archive(option);
         }
         self.changes.bump();
     }
@@ -328,10 +324,10 @@ impl GalleryDetailModel {
     /// queued it.
     fn archive_delivered(&mut self) {
         let metadata = self.transfer.port.archive_metadata();
-        for effect in steps::update(Action::ArchiveDelivered { metadata }) {
-            if effect == Effect::WriteArchiveMetadata {
-                self.write_archive_metadata();
-            }
+        if steps::update(Action::ArchiveDelivered { metadata })
+            .contains(&Effect::WriteArchiveMetadata)
+        {
+            self.write_archive_metadata();
         }
     }
 

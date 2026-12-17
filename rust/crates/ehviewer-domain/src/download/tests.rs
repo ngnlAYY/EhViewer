@@ -429,4 +429,11 @@ fn typed_queue_errors_have_stable_diagnostics() {
     for (error, expected) in cases {
         assert_eq!(error.to_string(), expected);
     }
+    assert_eq!(
+        reduce_download_queue(
+            snapshot(vec![entry(1, DownloadState::None)], vec![], None),
+            DownloadCommand::StartOne { gallery_id: 999 }
+        ),
+        Err(DownloadQueueError::MissingStartEntry(999))
+    );
 }

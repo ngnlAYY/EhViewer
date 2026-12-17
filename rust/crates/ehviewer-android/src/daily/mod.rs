@@ -8,8 +8,8 @@
 //!   pane becomes.
 //! - `run`: [`run`] runs one check and posts its notice through a [`Notifier`].
 //! - `work` and `notifier` reach the platform through JNI: `WorkManager` for
-//!   the unique periodic job (its [`Schedule` ](ehviewer_data::dawn::Schedule) is
-//!   planned by `ehviewer-data`), `NotificationManagerCompat` for the notice. The
+//!   the unique periodic job (its schedule is planned by
+//!   `ehviewer_data::dawn::Schedule`), `NotificationManagerCompat` for the notice. The
 //!   Java class `DailyCheckWorker` only calls the native method the
 //!   application exports.
 

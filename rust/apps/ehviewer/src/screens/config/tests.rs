@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::shared::SharedPreferences;
 
-use super::{Facts, shell_config};
+use super::{Facts, from_settings, shell_config};
 use crate::screens::Error;
 use crate::services::testing::{closed_origin, routes};
 use crate::services::{Desktop, Services};
@@ -86,5 +87,17 @@ fn a_setting_of_another_type_is_refused_by_its_key() {
     assert_eq!(
         shell_config(&services, FACTS),
         Err(Error::Setting(catalog::NEED_SIGN_IN.key))
+    );
+}
+
+#[test]
+fn an_unreadable_settings_file_returns_a_settings_error() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("broken.preferences_pb");
+    std::fs::write(&path, [0xff_u8; 8]).unwrap();
+    let broken = SharedPreferences::new(path);
+    assert_eq!(
+        from_settings(&broken, false, FACTS),
+        Err(Error::Setting("settings"))
     );
 }
