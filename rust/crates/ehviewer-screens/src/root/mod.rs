@@ -17,11 +17,11 @@
 //!   number that is new for each one; the startup checks' dialogs and the
 //!   toast to show are part of the view.
 
-use ehviewer_domain::screen::shell::DrawerEntry;
-use ehviewer_domain::screen::shell::destination::Screen;
-use ehviewer_domain::screen::shell::snackbar::Snackbar;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::request::{Permission, Request};
+use ehviewer_screen_rules::shell::DrawerEntry;
+use ehviewer_screen_rules::shell::destination::Screen;
+use ehviewer_screen_rules::shell::snackbar::Snackbar;
 
 use crate::env::{Failure, Offer};
 use crate::navigator::{Answer, Tag};

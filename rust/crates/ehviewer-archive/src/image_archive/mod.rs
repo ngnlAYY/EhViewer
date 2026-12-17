@@ -17,10 +17,13 @@ mod seven_zip;
 #[cfg(test)]
 mod tests;
 
+use std::fmt;
 use std::fs::File;
-use std::io::{Read, Seek, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 
+use ehviewer_codec_limits::AllocationBudget;
 use zeroize::Zeroizing;
+use zip::ZipArchive;
 
 use crate::archive_filters::DecodedSource;
 use crate::production_tar::{self, TarMember};
@@ -82,6 +85,57 @@ enum Scan {
     PasswordRequired,
 }
 
+enum ContainerSource {
+    File(File),
+    Filtered(DecodedSource<'static, File>),
+}
+
+impl ContainerSource {
+    fn budget(&self) -> Option<AllocationBudget> {
+        match self {
+            Self::File(_) => None,
+            Self::Filtered(source) => Some(source.allocation_budget()),
+        }
+    }
+}
+
+impl Read for ContainerSource {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::File(file) => file.read(buf),
+            Self::Filtered(source) => source.read(buf),
+        }
+    }
+}
+
+impl Seek for ContainerSource {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        match self {
+            Self::File(file) => file.seek(pos),
+            Self::Filtered(source) => source.seek(pos),
+        }
+    }
+}
+
+enum ContainerCache {
+    None,
+    Zip {
+        archive: Box<ZipArchive<ContainerSource>>,
+        budget: Option<AllocationBudget>,
+    },
+    Tar(ContainerSource),
+}
+
+impl fmt::Debug for ContainerCache {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => f.write_str("None"),
+            Self::Zip { .. } => f.write_str("Zip(..)"),
+            Self::Tar(_) => f.write_str("Tar(..)"),
+        }
+    }
+}
+
 /// An open archive: its image members and the password state.
 #[derive(Debug)]
 pub struct ImageArchive {
@@ -92,6 +146,7 @@ pub struct ImageArchive {
     locked: bool,
     entries: Vec<ImageEntry>,
     unsafe_path: bool,
+    cache: ContainerCache,
 }
 
 impl ImageArchive {
@@ -107,15 +162,15 @@ impl ImageArchive {
     /// archive without images.
     pub fn open(mut file: File, sort_entries: bool) -> Result<Self, ImageArchiveError> {
         let kind = scan::detect(&mut file)?;
-        let (entries, locked, unsafe_path) =
-            match scan::scan(&file, kind, None, sort_entries, false)? {
-                Scan::Complete {
-                    entries,
-                    encrypted,
-                    unsafe_path,
-                } => (entries, encrypted, unsafe_path),
-                Scan::PasswordRequired => (Vec::new(), true, false),
-            };
+        let (scan_result, cache) = scan::scan(&file, kind, None, sort_entries, false)?;
+        let (entries, locked, unsafe_path) = match scan_result {
+            Scan::Complete {
+                entries,
+                encrypted,
+                unsafe_path,
+            } => (entries, encrypted, unsafe_path),
+            Scan::PasswordRequired => (Vec::new(), true, false),
+        };
         if !locked && entries.is_empty() {
             return Err(ImageArchiveError::NoImages);
         }
@@ -127,6 +182,7 @@ impl ImageArchive {
             locked,
             entries,
             unsafe_path,
+            cache,
         })
     }
 
@@ -151,7 +207,19 @@ impl ImageArchive {
             return Err(ImageArchiveError::InvalidPassword);
         }
         let password = Zeroizing::new(password.to_vec());
-        match scan::scan(&self.file, self.kind, Some(&password), self.sort, true)? {
+        let scan_result = if let ContainerCache::Zip { archive, budget } = &mut self.cache {
+            let mut run = || scan::unlock_zip(archive, &password, self.sort);
+            match budget {
+                Some(budget) => budget.run(run)?,
+                None => run()?,
+            }
+        } else {
+            let (result, cache) =
+                scan::scan(&self.file, self.kind, Some(&password), self.sort, true)?;
+            self.cache = cache;
+            result
+        };
+        match scan_result {
             Scan::PasswordRequired => Ok(false),
             Scan::Complete {
                 entries,
@@ -243,48 +311,56 @@ impl ImageArchive {
         index: usize,
         output: &mut dyn Write,
     ) -> Result<u64, ImageArchiveError> {
-        let entry = self.entry(index)?.clone();
+        if self.locked {
+            return Err(ImageArchiveError::PasswordRequired);
+        }
+        let count = self.entries.len();
+        let entry = self
+            .entries
+            .get(index)
+            .ok_or(ImageArchiveError::OutOfRange { index, count })?;
         let password = self.password.as_ref().map(|password| password.as_slice());
-        let filtered = matches!(self.kind, Kind::Filtered);
+        let cache = &mut self.cache;
         scan::with_position(&self.file, |file| match &entry.locator {
             Locator::Rar(position) => rar::extract(file, password, *position, entry.size, output),
             Locator::SevenZip(position) => {
                 seven_zip::extract(file, password, *position, entry.size, output)
             }
             Locator::Container(member) => {
-                extract_container(file, filtered, password, member, output)
+                extract_container(cache, password, member, &entry.name, output)
             }
         })
     }
 }
 
-/// Extracts a ZIP or TAR member, through the gzip and XZ filters when the
-/// archive has them.
+/// Extracts a ZIP or TAR member from the retained archive/source state.
 fn extract_container(
-    file: &File,
-    filtered: bool,
+    cache: &mut ContainerCache,
     password: Option<&[u8]>,
     member: &Member,
+    name: &str,
     output: &mut dyn Write,
 ) -> Result<u64, ImageArchiveError> {
-    let input = file.try_clone()?;
-    if filtered {
-        let mut input = DecodedSource::new(input)?;
-        let budget = input.allocation_budget();
-        budget.run(|| extract_member(&mut input, password, member, output))
-    } else {
-        extract_member(&mut { input }, password, member, output)
+    match (cache, member) {
+        (ContainerCache::Zip { archive, budget }, Member::Zip(member)) => {
+            let mut run = || {
+                Ok(production_zip::extract_from_archive(
+                    archive, password, member, name, output,
+                )?)
+            };
+            match budget {
+                Some(budget) => budget.run(run),
+                None => run(),
+            }
+        }
+        (ContainerCache::Tar(source), Member::Tar(member)) => {
+            let budget = source.budget();
+            let mut run = || Ok(production_tar::extract_validated(source, member, output)?);
+            match budget {
+                Some(budget) => budget.run(run),
+                None => run(),
+            }
+        }
+        _ => unreachable!("container cache kind always matches member locator"),
     }
-}
-
-fn extract_member<R: Read + Seek>(
-    input: &mut R,
-    password: Option<&[u8]>,
-    member: &Member,
-    output: &mut dyn Write,
-) -> Result<u64, ImageArchiveError> {
-    Ok(match member {
-        Member::Zip(member) => production_zip::extract(input, password, member, output)?,
-        Member::Tar(member) => production_tar::extract(input, member, output)?,
-    })
 }

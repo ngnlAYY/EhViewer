@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ehviewer_domain::screen::shell::system_bars::BarsEffect;
+use ehviewer_domain::system_bars::BarsEffect;
 
 use crate::language::AppLanguage;
 use crate::settings::Screen;

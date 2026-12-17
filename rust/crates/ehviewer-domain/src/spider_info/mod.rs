@@ -64,7 +64,10 @@ impl SpiderInfo {
         reason = "the struct holds only primitive fields, which always serialize"
     )]
     pub fn to_cbor(&self) -> Vec<u8> {
-        serde_cbor::to_vec(self).expect("SpiderInfo primitives serialize infallibly")
+        let mut bytes = Vec::new();
+        ciborium::into_writer(self, &mut bytes)
+            .expect("SpiderInfo primitives serialize infallibly");
+        bytes
     }
 
     /// Decodes the CBOR form. Unknown fields are ignored and indefinite
@@ -73,7 +76,13 @@ impl SpiderInfo {
     /// # Errors
     /// Returns [`Malformed`] when `bytes` is not a metadata map.
     pub fn from_cbor(bytes: &[u8]) -> Result<Self, Malformed> {
-        serde_cbor::from_slice(bytes).map_err(|_| Malformed)
+        let mut slice = bytes;
+        let info = ciborium::from_reader(&mut slice).map_err(|_| Malformed)?;
+        if slice.is_empty() {
+            Ok(info)
+        } else {
+            Err(Malformed)
+        }
     }
 
     /// Decodes a metadata file of a download directory: the CBOR form, or

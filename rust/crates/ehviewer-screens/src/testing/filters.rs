@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use ehviewer_domain::screen::filter::{Mode, StoredFilter};
+use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 
 use super::lock;
 use crate::env::{Failure, Filters, Work};

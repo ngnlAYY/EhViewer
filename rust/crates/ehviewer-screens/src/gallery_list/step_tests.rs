@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::tests::{list, pumped};
 use super::{Body, Dialog, Fab, GalleryListModel, PageRejection, Title, query};

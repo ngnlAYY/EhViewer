@@ -148,10 +148,18 @@ impl Manager {
             site: (self.site)(),
             downloads: self.library.as_ref(),
         };
+        let library = Arc::clone(&self.library);
+        let summary = gallery.summary.clone();
         let archived = async {
-            let directory = Downloads::directory(self.library.as_ref(), &gallery.summary, false)
-                .map_err(archive::Error::Io)?
-                .ok_or(archive::Error::Io(std::io::ErrorKind::NotFound.into()))?;
+            let directory =
+                super::blocking(move || Downloads::directory(library.as_ref(), &summary, false))
+                    .await
+                    .map_err(|error| match error {
+                        crate::error::Error::Io(io_error) => archive::Error::Io(io_error),
+                        other => archive::Error::Io(std::io::Error::other(other)),
+                    })?
+                    .map_err(archive::Error::Io)?
+                    .ok_or(archive::Error::Io(std::io::ErrorKind::NotFound.into()))?;
             archive::archive(context, directory, &mut gallery, pages).await
         }
         .await;
@@ -204,7 +212,7 @@ impl Manager {
         };
         let item = {
             let mut lists = self.library.lists();
-            let Some(item) = lists.items.iter_mut().find(|item| item.gid() == gallery_id) else {
+            let Some(item) = lists.get_mut(gallery_id) else {
                 return;
             };
             item.apply(&plan_download_progress(item.progress(), command).snapshot);
@@ -217,13 +225,7 @@ impl Manager {
     }
 
     fn set_pages(&self, gallery_id: i64, pages: usize) {
-        if let Some(item) = self
-            .library
-            .lists()
-            .items
-            .iter_mut()
-            .find(|item| item.gid() == gallery_id)
-        {
+        if let Some(item) = self.library.lists().get_mut(gallery_id) {
             item.gallery.pages = count(pages);
         }
     }

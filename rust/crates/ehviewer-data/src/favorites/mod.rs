@@ -3,6 +3,8 @@
 
 mod changes;
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::GalleryItemSummary;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
@@ -73,7 +75,7 @@ impl Data {
     /// The error of the database write; the status is published before it.
     pub fn publish_favorite(&self, status: FavoriteStatus) -> Result<(), Error> {
         if let Some(page) = self.cache().get_mut(&status.gallery_id) {
-            let info = &mut page.detail.gallery_info;
+            let info = &mut Arc::make_mut(page).detail.gallery_info;
             info.favorite_slot = status.slot;
             info.favorite_name.clone_from(&status.name);
             info.favorite_note.clone_from(&status.note);

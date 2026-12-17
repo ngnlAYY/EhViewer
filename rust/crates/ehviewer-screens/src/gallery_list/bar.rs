@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::shell::destination::{Destination, GalleryRef, Links, PageRef};
 use ehviewer_net::gallery::site_links::SiteLinks;
+use ehviewer_screen_rules::shell::destination::{Destination, GalleryRef, Links, PageRef};
 
 use super::search::SearchMessage;
 use super::view::Dialog;

@@ -470,8 +470,10 @@ fn initial(force: bool, skip_hath: bool, original_requested: bool) -> ReaderFetc
     ReaderFetchState::initial(force, skip_hath, original_requested)
 }
 
-// Test fixtures name each independent fact explicitly for readable cases.
-#[allow(clippy::fn_params_excessive_bools)]
+#[allow(
+    clippy::fn_params_excessive_bools,
+    reason = "test fixtures name each independent fetch flag explicitly"
+)]
 fn fetching(
     attempt: u8,
     force_html: bool,

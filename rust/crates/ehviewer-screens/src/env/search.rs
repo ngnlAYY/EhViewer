@@ -2,7 +2,7 @@
 //! suggestions, the quick searches and the fingerprint of a picked image.
 
 use ehviewer_domain::library::QuickSearchSnapshot;
-use ehviewer_domain::screen::search_bar::LoadedTag;
+use ehviewer_screen_rules::search_bar::LoadedTag;
 
 use super::{Failure, Work};
 

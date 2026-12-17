@@ -6,14 +6,14 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use ehviewer_domain::screen::shell::clipboard::ClipboardSnapshot;
-use ehviewer_domain::screen::shell::snackbar::{
-    Message as SnackbarMessage, Snackbar, SnackbarResult,
-};
-use ehviewer_domain::screen::shell::{Action, Effect};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
 use ehviewer_effects::settings::Screen;
+use ehviewer_screen_rules::shell::clipboard::ClipboardSnapshot;
+use ehviewer_screen_rules::shell::snackbar::{
+    Message as SnackbarMessage, Snackbar, SnackbarResult,
+};
+use ehviewer_screen_rules::shell::{Action, Effect};
 use tokio::runtime::Handle;
 
 use super::{Navigator, Query};

@@ -16,10 +16,10 @@ logic.
 
 ## Decision
 
-Indexing and extraction in `ehviewer_archive::reader` use the exactly pinned
-`rawzip` crate. The generated-CBZ writer, the generated-CBZ validator and the
-test fixture builder use `zip`, whose eager representation is safe for data
-the application produces itself.
+Indexing and central-directory preflight in `ehviewer_archive::production_zip` (used by
+`ehviewer_archive::image_archive`) use the exactly pinned `rawzip` crate. The generated-CBZ
+writer, the generated-CBZ validator and the test fixture builder use `zip`, whose eager
+representation is safe for data the application produces itself.
 
 1. Locate the classic EOCD or ZIP64 record through
    `rawzip::ZipArchive::from_seekable` with a fixed record buffer
@@ -46,5 +46,5 @@ Android target builds before the lockfile changes.
   validation), each with its documented role.
 - File names stay byte strings during filtering and sorting, so invalid UTF-8
   needs no lossy conversion.
-- Encrypted ZIP, unsupported compression, RAR, 7z and tar are outside this
-  reader.
+- Encrypted ZIP, unsupported compression, RAR, 7z and tar are handled by
+  `production_zip` (`zip` fallback) and `image_archive`, outside `rawzip`.

@@ -17,12 +17,16 @@ pub(crate) fn unescape(raw: &str) -> Result<Cow<'_, str>, EscapeError> {
 }
 
 /// Decodes the seven entities the site uses (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#039;`, `&nbsp;`, `&times;`)
-/// in one pass.
+/// in one pass, borrowing when no `&` is present.
 ///
 /// Unknown entities stay unchanged, and replacement output is never scanned again.
-pub(crate) fn unescape_site_entities(input: &str) -> String {
+pub(crate) fn unescape_site_entities(input: &str) -> Cow<'_, str> {
+    let Some(first) = input.find('&') else {
+        return Cow::Borrowed(input);
+    };
     let mut output = String::with_capacity(input.len());
-    let mut remainder = input;
+    output.push_str(&input[..first]);
+    let mut remainder = &input[first..];
     while let Some(offset) = remainder.find('&') {
         output.push_str(&remainder[..offset]);
         remainder = &remainder[offset..];
@@ -38,7 +42,7 @@ pub(crate) fn unescape_site_entities(input: &str) -> String {
         }
     }
     output.push_str(remainder);
-    output
+    Cow::Owned(output)
 }
 
 #[inline]

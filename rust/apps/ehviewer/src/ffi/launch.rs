@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::shell::intent::Intent;
+use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
 use tokio::runtime::Handle;
 

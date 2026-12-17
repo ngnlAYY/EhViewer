@@ -1,6 +1,6 @@
-use ehviewer_domain::screen::shell::destination::Destination;
-use ehviewer_domain::screen::shell::intent::Intent;
-use ehviewer_domain::screen::shell::{Config, Platform};
+use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_screen_rules::shell::intent::Intent;
+use ehviewer_screen_rules::shell::{Config, Platform};
 
 use super::rows::{Id, Kind};
 use super::support::{context, ids};

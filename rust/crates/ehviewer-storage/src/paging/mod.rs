@@ -18,7 +18,7 @@ use crate::{
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
-use rusqlite::{Connection, Params, Row, params_from_iter};
+use rusqlite::{Connection, Params, Row, ToSql, params_from_iter};
 use std::fmt;
 
 const HISTORY: &str =
@@ -171,14 +171,18 @@ fn count(connection: &Connection, source: &str, params: impl Params) -> Result<i
 fn page<T>(
     connection: &Connection,
     source: &str,
-    params: impl Params,
+    params: &[&dyn ToSql],
     load: Load,
     item_count: i32,
     map: impl FnMut(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Page<T>, Error> {
     let (limit, offset) = window(load, item_count);
-    let sql = format!("SELECT * FROM ( {source} ) LIMIT {limit} OFFSET {offset}");
-    let data = query::collect(connection, &sql, params, map)?;
+    let sql = format!("SELECT * FROM ( {source} ) LIMIT ? OFFSET ?");
+    let mut bound = Vec::with_capacity(params.len() + 2);
+    bound.extend_from_slice(params);
+    bound.push(&limit);
+    bound.push(&offset);
+    let data = query::collect(connection, &sql, params_from_iter(bound), map)?;
     // A list never holds more than `i32::MAX` rows.
     let size = i32::try_from(data.len()).unwrap_or(i32::MAX);
     let next_position = offset.wrapping_add(size);
@@ -193,6 +197,17 @@ fn page<T>(
         items_after: item_count.wrapping_sub(next_position).max(0),
         data,
     })
+}
+
+/// The total item count of `list` without loading any rows.
+///
+/// # Errors
+///
+/// A redacted [`Error`].
+pub fn item_count(store: &Store, list: GalleryList, title: Option<&str>) -> Result<i32, Error> {
+    let connection = query::current(store, Database::Eh)?;
+    let source = list.source(title.is_some());
+    count(connection, source, params_from_iter(title))
 }
 
 /// The first load of `list`: count and page
@@ -217,10 +232,11 @@ pub fn initial_load(
         .map_err(|_| query::Error::Unreadable)?;
     // The title variant binds its MATCH argument; the plain one binds nothing.
     let item_count = count(&transaction, source, params_from_iter(title))?;
+    let title_param = title.as_ref().map(|t| t as &dyn ToSql);
     let page = page(
         &transaction,
         source,
-        params_from_iter(title),
+        title_param.as_slice(),
         load,
         item_count,
         library::gallery_row,
@@ -243,10 +259,11 @@ pub fn non_initial_load(
 ) -> Result<Page<Gallery>, Error> {
     let connection = query::current(store, Database::Eh)?;
     let source = list.source(title.is_some());
+    let title_param = title.as_ref().map(|t| t as &dyn ToSql);
     page(
         connection,
         source,
-        params_from_iter(title),
+        title_param.as_slice(),
         load,
         item_count,
         library::gallery_row,

@@ -72,17 +72,7 @@ impl Data {
             paging::initial_load(&database, GalleryList::LocalFavorites, title, first)
                 .map(|initial| initial.page)
         } else {
-            let count = paging::initial_load(
-                &database,
-                GalleryList::LocalFavorites,
-                title,
-                Load::Refresh {
-                    key: None,
-                    load_size: 1,
-                },
-            )
-            .map(|initial| initial.item_count);
-            count.and_then(|count| {
+            paging::item_count(&database, GalleryList::LocalFavorites, title).and_then(|count| {
                 let load = Load::Append { key, load_size };
                 paging::non_initial_load(&database, GalleryList::LocalFavorites, title, load, count)
             })

@@ -1,7 +1,7 @@
 //! The snackbar, the toast and the startup dialogs of the application root.
 
-use ehviewer_domain::screen::shell::snackbar::{Duration, Message};
 use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_screen_rules::shell::snackbar::{Duration, Message};
 use ehviewer_screens::root::{Dialog, Shown, Toast};
 
 /// A snackbar to show. It is replaced when a snapshot carries another

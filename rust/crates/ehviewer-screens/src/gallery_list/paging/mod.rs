@@ -5,9 +5,9 @@
 //! A load starts when an item shows within [`PREFETCH_DISTANCE`] of an edge
 //! whose cursor is still there; one load runs at a time, and a reload
 //! supersedes the one in flight. The kind of each load and what it does to the
-//! query are `ehviewer_domain::screen::list_paging`'s.
+//! query are `ehviewer_screen_rules::list_paging`'s.
 
-use ehviewer_domain::screen::list_paging::Load;
+use ehviewer_screen_rules::list_paging::Load;
 
 use super::view::Row;
 use crate::env::{FavoriteChange, LoadError};

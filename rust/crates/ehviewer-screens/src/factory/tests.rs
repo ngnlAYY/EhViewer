@@ -1,9 +1,9 @@
-use ehviewer_domain::screen::shell::back::BackTarget;
-use ehviewer_domain::screen::shell::destination::Screen;
-use ehviewer_domain::screen::shell::intent::Intent;
-use ehviewer_domain::screen::shell::{Action, Config, Platform};
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::request::{Request, Uri};
+use ehviewer_screen_rules::shell::back::BackTarget;
+use ehviewer_screen_rules::shell::destination::Screen;
+use ehviewer_screen_rules::shell::intent::Intent;
+use ehviewer_screen_rules::shell::{Action, Config, Platform};
 
 use super::Screens;
 use crate::downloads::DownloadsModel;

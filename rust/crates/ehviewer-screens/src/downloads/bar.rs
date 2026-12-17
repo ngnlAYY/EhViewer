@@ -46,8 +46,9 @@ impl DownloadsModel {
     /// text.
     pub fn set_search_expanded(&mut self, expanded: bool) {
         self.fab.hidden = expanded;
-        if expanded {
+        if expanded && !self.selected.is_empty() {
             self.selected.clear();
+            self.rebuild_cards();
         }
         let steps = self.bar.set_expanded(expanded, &self.search_text);
         self.run_bar(steps);

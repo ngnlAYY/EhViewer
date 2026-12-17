@@ -237,6 +237,24 @@ pub(crate) fn try_delete_gallery(writer: &mut Writer, gid: i64) {
     });
 }
 
+/// Deletes each gallery in `gids` inside one transaction, ignoring per-row
+/// failures so galleries still referenced by another table stay.
+pub(crate) fn try_delete_galleries(writer: &mut Writer, gids: impl IntoIterator<Item = i64>) {
+    let mut gids = gids.into_iter().peekable();
+    if gids.peek().is_none() {
+        return;
+    }
+    let _kept = eh(writer, |connection| {
+        let mut statement = connection
+            .prepare(GALLERY_DELETE_BY_KEY)
+            .map_err(room_writes::failure)?;
+        for gid in gids {
+            let _ = statement.execute([gid]);
+        }
+        Ok(())
+    });
+}
+
 /// Sets the favorite slot of a gallery: loads it, then updates it with the new
 /// slot when it exists.
 ///
@@ -345,9 +363,7 @@ pub fn delete_history(writer: &mut Writer, gid: i64) -> Result<(), Error> {
 pub fn clear_history(writer: &mut Writer) -> Result<(), Error> {
     let listed = super::history(writer)?;
     delete_all_history(writer)?;
-    for record in listed {
-        let _kept = delete_gallery_by_key(writer, record.gid);
-    }
+    try_delete_galleries(writer, listed.into_iter().map(|record| record.gid));
     Ok(())
 }
 
@@ -444,8 +460,18 @@ pub fn remove_local_favorite(writer: &mut Writer, gid: i64) -> Result<(), Error>
 ///
 /// The first failure; earlier galleries stay removed.
 pub fn remove_local_favorites(writer: &mut Writer, gids: &[i64]) -> Result<(), Error> {
-    gids.iter()
-        .try_for_each(|&gid| remove_local_favorite(writer, gid))
+    if gids.is_empty() {
+        return Ok(());
+    }
+    eh(writer, |connection| {
+        room_writes::each(
+            connection,
+            LOCAL_FAVORITE_DELETE_BY_KEY,
+            gids.iter().map(|&gid| [gid]),
+        )
+    })?;
+    try_delete_galleries(writer, gids.iter().copied());
+    Ok(())
 }
 
 /// Inserts progress rows, skipping existing `GID`s.

@@ -25,6 +25,7 @@ const SITE_EX: i32 = 1;
 const SITE_PUBLIC: i32 = 0;
 
 /// The settings file, shared with every other reader and writer of it.
+#[derive(Clone)]
 pub struct Settings {
     file: SharedPreferences,
 }

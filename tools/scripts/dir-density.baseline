@@ -3,6 +3,3 @@
 # Format: <production files>  <directory relative to the repository root>
 21  client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/ui/component
 31  client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/ui/screen
-25  rust/apps/ehviewer/src/services
-28  rust/crates/ehviewer-domain/src/screen
-27  rust/crates/ehviewer-net/src/gallery

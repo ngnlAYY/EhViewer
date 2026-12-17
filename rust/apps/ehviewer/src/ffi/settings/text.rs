@@ -1,7 +1,7 @@
 //! The texts of the settings rows, dialogs and messages in a locale.
 
-use ehviewer_domain::screen::eh_settings::FavSlotSummary;
 use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_screen_rules::eh_settings::FavSlotSummary;
 use ehviewer_screens::settings::{Choice, Id, Kind, Label, Row, Summary};
 
 use super::language;

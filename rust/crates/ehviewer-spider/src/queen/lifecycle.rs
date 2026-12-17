@@ -1,24 +1,38 @@
 //! The ends of a queen's life: resolving the page count and stopping.
 
 use std::io;
+use std::sync::Arc;
 
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 use ehviewer_domain::spider_info::SpiderInfo;
 
-use super::{Queen, Unprepared, cancel};
+use super::{Queen, Unprepared, blocking, cancel};
 use crate::comic;
+use crate::den::Den;
 use crate::event::{Event, PageState};
-use crate::gallery::Gallery;
 use crate::info;
 use crate::locks::Locked;
+use crate::storage::BlobCache;
 
 impl Queen {
     pub(super) async fn prepare(&self) -> Result<usize, Unprepared> {
         let gallery = self.gallery();
-        self.den
-            .find_directory(&gallery.summary)
-            .map_err(|error| Unprepared::Storage(error.kind(), error.to_string()))?;
-        let loaded = match self.read_local(&gallery) {
+        let den = Arc::clone(&self.den);
+        let info_cache = Arc::clone(&self.services.info_cache);
+        let summary = gallery.summary.clone();
+        let local = blocking(move || -> io::Result<Option<SpiderInfo>> {
+            den.find_directory(&summary)?;
+            Ok(read_local(
+                &den,
+                info_cache.as_ref(),
+                summary.gallery_id,
+                &summary.token,
+            ))
+        })
+        .await
+        .and_then(|res| res)
+        .map_err(|error| Unprepared::Storage(error.kind(), error.to_string()))?;
+        let loaded = match local {
             Some(info) => Ok(info),
             None => self.info_from_previews().await,
         };
@@ -43,23 +57,19 @@ impl Queen {
         Ok(pages)
     }
 
-    /// The metadata file of the download directory, else the cache.
-    fn read_local(&self, gallery: &Gallery) -> Option<SpiderInfo> {
-        let (gid, token) = (gallery.summary.gallery_id, gallery.summary.token.as_str());
-        self.den
-            .directory()
-            .and_then(|directory| info::read_directory(directory.as_ref(), gid, token))
-            .or_else(|| info::read_cache(self.services.info_cache.as_ref(), gid, token))
-    }
-
     /// Ends the queen: a download gets its `ComicInfo.xml`, the metadata is
     /// stored and every fetch is cancelled. With `save_as_cbz` a download
     /// directory that holds its `<gid>.cbz` gets neither, because the files
     /// are about to be removed.
     pub async fn stop(&self, save_as_cbz: bool) {
-        if save_as_cbz && self.archived() {
-            self.cancel_jobs();
-            return;
+        if save_as_cbz {
+            let den = Arc::clone(&self.den);
+            let gid = self.gallery().summary.gallery_id;
+            let archived = blocking(move || archived(&den, gid)).await.unwrap_or(false);
+            if archived {
+                self.cancel_jobs();
+                return;
+            }
         }
         let downloading = self.core.locked().worker_download_mode;
         if downloading {
@@ -67,7 +77,7 @@ impl Queen {
                 &self.den,
                 &self.services.engine,
                 self.site(),
-                self.services.downloads.as_ref(),
+                &self.services.downloads,
                 &self.gallery,
                 true,
             )
@@ -76,20 +86,17 @@ impl Queen {
                 log::warn!("ComicInfo.xml not written: {}", failure.message());
             }
         }
-        if let Err(error) = self.write_info() {
-            log::warn!("metadata not written: {error}");
+        let info = { self.info.locked().clone() }.filter(|_| self.size() > 0);
+        if let Some(info) = info {
+            let den = Arc::clone(&self.den);
+            let info_cache = Arc::clone(&self.services.info_cache);
+            let written = blocking(move || write_info(&den, info_cache.as_ref(), &info)).await;
+            match written {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) | Err(error) => log::warn!("metadata not written: {error}"),
+            }
         }
         self.cancel_jobs();
-    }
-
-    /// Whether the download directory holds the archive of the gallery.
-    fn archived(&self) -> bool {
-        let gallery_id = self.gallery().summary.gallery_id;
-        self.den.directory().is_some_and(|directory| {
-            directory
-                .exists(&format!("{gallery_id}.cbz"))
-                .unwrap_or(false)
-        })
     }
 
     fn cancel_jobs(&self) {
@@ -97,19 +104,29 @@ impl Queen {
             job.cancel(cancel::Reason::Dropped);
         }
     }
+}
 
-    /// Stores the metadata in the download directory and the cache.
-    fn write_info(&self) -> io::Result<()> {
-        let Some(info) = self.info.locked().clone() else {
-            return Ok(());
-        };
-        if self.size() == 0 {
-            return Ok(());
-        }
-        if let Some(directory) = self.den.directory() {
-            info::write_directory(directory.as_ref(), &info)?;
-        }
-        info::write_cache(self.services.info_cache.as_ref(), &info);
-        Ok(())
+/// The metadata file of the download directory, else the cache.
+fn read_local(den: &Den, info_cache: &dyn BlobCache, gid: i64, token: &str) -> Option<SpiderInfo> {
+    den.directory()
+        .and_then(|directory| info::read_directory(directory.as_ref(), gid, token))
+        .or_else(|| info::read_cache(info_cache, gid, token))
+}
+
+/// Whether the download directory holds the archive of the gallery.
+fn archived(den: &Den, gallery_id: i64) -> bool {
+    den.directory().is_some_and(|directory| {
+        directory
+            .exists(&format!("{gallery_id}.cbz"))
+            .unwrap_or(false)
+    })
+}
+
+/// Stores the metadata in the download directory and the cache.
+fn write_info(den: &Den, info_cache: &dyn BlobCache, info: &SpiderInfo) -> io::Result<()> {
+    if let Some(directory) = den.directory() {
+        info::write_directory(directory.as_ref(), info)?;
     }
+    info::write_cache(info_cache, info);
+    Ok(())
 }

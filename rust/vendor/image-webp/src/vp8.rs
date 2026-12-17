@@ -1975,9 +1975,9 @@ impl<R: Read> Vp8Decoder<R> {
                 self.macroblocks.push(mb);
             }
 
-            self.left_border_y = vec![129u8; 1 + 16];
-            self.left_border_u = vec![129u8; 1 + 8];
-            self.left_border_v = vec![129u8; 1 + 8];
+            self.left_border_y.fill(129);
+            self.left_border_u.fill(129);
+            self.left_border_v.fill(129);
         }
 
         //do loop filtering

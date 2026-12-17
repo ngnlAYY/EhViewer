@@ -8,12 +8,12 @@
 //! reset drops the answer, pays, and refreshes; a failed payment leaves the
 //! answer dropped and shows its reason. As a guest, a tap asks to sign in and
 //! then signs out, which leads to the sign-in screen. The steps are
-//! `ehviewer_domain::screen::image_limits`'s.
+//! `ehviewer_screen_rules::image_limits`'s.
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::image_limits::{Action, Effect, Plan, View as Limits, update as plan};
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::image_limits::{Action, Effect, Plan, View as Limits, update as plan};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use crate::env::{Account, Configuration, Failure, Usage};
 use crate::navigator::{Command, Context};

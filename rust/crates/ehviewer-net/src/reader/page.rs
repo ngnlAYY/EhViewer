@@ -1,7 +1,5 @@
 //! Reader image-source response parsing.
 
-use std::borrow::Cow;
-
 use ehviewer_domain::contracts::ReaderPage;
 
 use crate::Error;
@@ -57,22 +55,7 @@ fn parse_html_fragment(input: &str) -> Result<ReaderPage, Error> {
 }
 
 fn decode_entities(raw: &str) -> String {
-    const ENTITIES: [(&str, &str); 7] = [
-        ("&amp;", "&"),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#039;", "'"),
-        ("&nbsp;", " "),
-        ("&times;", "×"),
-    ];
-    let mut decoded = Cow::Borrowed(raw);
-    for (entity, replacement) in ENTITIES {
-        if decoded.contains(entity) {
-            decoded = Cow::Owned(decoded.replace(entity, replacement));
-        }
-    }
-    decoded.into_owned()
+    crate::text::unescape_site_entities(raw).into_owned()
 }
 
 #[cfg(test)]

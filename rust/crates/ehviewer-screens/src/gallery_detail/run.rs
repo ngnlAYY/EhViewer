@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryDetailPage;
-use ehviewer_domain::screen::gallery_detail::{self as steps, Action, Effect, Fetch};
 use ehviewer_effects::request::{Request as Platform, Uri};
+use ehviewer_screen_rules::gallery_detail::{self as steps, Action, Effect, Fetch};
 use ehviewer_thumbnail::request::Request;
 
 use super::view::open_reader;

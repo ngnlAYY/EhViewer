@@ -1,7 +1,7 @@
 //! The search bar the history, the favorites, the downloads and the gallery
 //! lists share.
 //!
-//! [`Bar`] follows `ehviewer_domain::screen::search_bar`: while it is
+//! [`Bar`] follows `ehviewer_screen_rules::search_bar`: while it is
 //! expanded its suggestions follow the field's text (the screen's own offers,
 //! the recorded searches that start with the text, then the tags of its last
 //! word); a tapped suggestion completes or replaces the text, or hands its
@@ -13,7 +13,7 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use ehviewer_domain::screen::search_bar::{Action, Effect, LoadedTag, ProvidedSuggestion, State};
+use ehviewer_screen_rules::search_bar::{Action, Effect, LoadedTag, ProvidedSuggestion, State};
 
 use crate::env::{Searches, Work};
 

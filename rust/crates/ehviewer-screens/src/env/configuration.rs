@@ -5,7 +5,7 @@
 use ehviewer_domain::settings::catalog::Setting;
 use ehviewer_effects::request::Uri;
 
-pub use ehviewer_domain::screen::advanced::Page as FavoritesPage;
+pub use ehviewer_screen_rules::advanced::Page as FavoritesPage;
 
 use super::{Failure, Work};
 

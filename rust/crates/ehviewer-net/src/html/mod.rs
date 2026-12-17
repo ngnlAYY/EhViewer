@@ -49,9 +49,10 @@ pub(crate) fn first_descendant_attr<'a>(
     parser: &'a Parser<'_>,
     attribute: &'a str,
 ) -> Option<&'a str> {
-    let selector = format!("[{attribute}]");
-    let mut matches = node.as_tag()?.query_selector(parser, &selector)?;
-    handle_attr(matches.next()?, parser, attribute)
+    let handle = node.find_node(parser, &mut |candidate| {
+        node_attr(candidate, attribute).is_some()
+    })?;
+    handle_attr(handle, parser, attribute)
 }
 
 pub(crate) fn handle_attr<'a>(

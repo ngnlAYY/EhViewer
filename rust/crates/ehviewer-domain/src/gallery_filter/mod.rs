@@ -77,6 +77,28 @@ pub struct Comment {
     pub commenter: Option<String>,
 }
 
+/// Borrowed fields of a gallery that filters look at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GalleryView<'a> {
+    /// The primary title; absence means an empty title.
+    pub title: Option<&'a str>,
+    /// The uploader.
+    pub uploader: Option<&'a str>,
+    /// The simple tags in source order, once metadata is loaded.
+    pub tags: Option<&'a [String]>,
+}
+
+/// Borrowed fields of a comment that filters look at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommentView<'a> {
+    /// The signed comment score.
+    pub score: i32,
+    /// Whether the comment belongs to the gallery uploader.
+    pub uploader: bool,
+    /// The commenter name; absence means an empty name.
+    pub commenter: Option<&'a str>,
+}
+
 /// Whether any enabled tag or tag-namespace filter needs gallery tags.
 #[must_use]
 pub fn needs_tags(filters: &[Filter]) -> bool {
@@ -90,13 +112,26 @@ pub fn needs_tags(filters: &[Filter]) -> bool {
 /// enabled uploader filter equals its uploader.
 #[must_use]
 pub fn keep_before_enrichment(filters: &[Filter], gallery: &Gallery) -> bool {
+    keep_before_enrichment_view(
+        filters,
+        GalleryView {
+            title: gallery.title.as_deref(),
+            uploader: gallery.uploader.as_deref(),
+            tags: gallery.tags.as_deref(),
+        },
+    )
+}
+
+/// Borrowed variant of [`keep_before_enrichment`].
+#[must_use]
+pub fn keep_before_enrichment_view(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
     !filters.iter().any(|filter| {
         filter.enabled
             && match filter.mode {
                 Mode::Title => {
-                    contains_ignore_case(gallery.title.as_deref().unwrap_or_default(), &filter.text)
+                    contains_ignore_case(gallery.title.unwrap_or_default(), &filter.text)
                 }
-                Mode::Uploader => gallery.uploader.as_ref() == Some(&filter.text),
+                Mode::Uploader => gallery.uploader == Some(filter.text.as_str()),
                 Mode::Tag | Mode::TagNamespace | Mode::Commenter | Mode::Comment => false,
             }
     })
@@ -110,15 +145,28 @@ pub fn keep_before_enrichment(filters: &[Filter], gallery: &Gallery) -> bool {
 /// namespaced filter by name, and the reverse.
 #[must_use]
 pub fn keep_after_enrichment(filters: &[Filter], gallery: &Gallery) -> bool {
+    keep_after_enrichment_view(
+        filters,
+        GalleryView {
+            title: gallery.title.as_deref(),
+            uploader: gallery.uploader.as_deref(),
+            tags: gallery.tags.as_deref(),
+        },
+    )
+}
+
+/// Borrowed variant of [`keep_after_enrichment`].
+#[must_use]
+pub fn keep_after_enrichment_view(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
     !filters.iter().any(|filter| {
         filter.enabled
             && match filter.mode {
-                Mode::Uploader => gallery.uploader.as_ref() == Some(&filter.text),
-                Mode::Tag => gallery.tags.as_ref().is_some_and(|tags| {
+                Mode::Uploader => gallery.uploader == Some(filter.text.as_str()),
+                Mode::Tag => gallery.tags.is_some_and(|tags| {
                     let lowered_filter = filter.text.to_lowercase();
                     tags.iter().any(|tag| matches_tag(tag, &lowered_filter))
                 }),
-                Mode::TagNamespace => gallery.tags.as_ref().is_some_and(|tags| {
+                Mode::TagNamespace => gallery.tags.is_some_and(|tags| {
                     let lowered_filter = filter.text.to_lowercase();
                     tags.iter()
                         .any(|tag| tag_namespace(tag) == Some(lowered_filter.as_str()))
@@ -139,6 +187,25 @@ pub fn keep_comment(
     filters: &[Filter],
     comment: &Comment,
     threshold: i32,
+    matches: impl FnMut(&str) -> bool,
+) -> bool {
+    keep_comment_view(
+        filters,
+        CommentView {
+            score: comment.score,
+            uploader: comment.uploader,
+            commenter: comment.commenter.as_deref(),
+        },
+        threshold,
+        matches,
+    )
+}
+
+/// Borrowed variant of [`keep_comment`].
+pub fn keep_comment_view(
+    filters: &[Filter],
+    comment: CommentView<'_>,
+    threshold: i32,
     mut matches: impl FnMut(&str) -> bool,
 ) -> bool {
     if comment.uploader {
@@ -147,7 +214,7 @@ pub fn keep_comment(
     if comment.score <= threshold {
         return false;
     }
-    let commenter = comment.commenter.as_deref().unwrap_or_default();
+    let commenter = comment.commenter.unwrap_or_default();
     if filters
         .iter()
         .any(|filter| filter.enabled && filter.mode == Mode::Commenter && filter.text == commenter)

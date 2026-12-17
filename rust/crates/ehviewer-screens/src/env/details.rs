@@ -2,6 +2,7 @@
 //! page and its cache, the previews, the votes and ratings, the downloads and
 //! the favorite changes.
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -118,6 +119,22 @@ pub trait Details: Send + Sync {
     /// The gallery's download, when it has one.
     fn download(&self, gallery_id: i64) -> Option<Download>;
 
+    /// Whether `gallery_id` is in the download list with a valid state.
+    fn has_download(&self, gallery_id: i64) -> bool {
+        self.download(gallery_id).is_some_and(|download| {
+            download.state != ehviewer_domain::download::DownloadState::Invalid
+        })
+    }
+
+    /// Which of `gallery_ids` are in the download list with a valid state.
+    fn has_downloads(&self, gallery_ids: &[i64]) -> HashSet<i64> {
+        gallery_ids
+            .iter()
+            .copied()
+            .filter(|&gid| self.has_download(gid))
+            .collect()
+    }
+
     /// Writes the gallery's downloaded pages in `dirname` as an archive to the
     /// document `target`.
     fn export_archive(
@@ -149,6 +166,17 @@ pub trait Details: Send + Sync {
     /// The page the reader stopped at in the gallery; `0` when it was not
     /// read.
     fn read_page(&self, gallery_id: i64) -> i32;
+
+    /// The saved pages of `gallery_ids`; absent galleries have no entry.
+    fn read_pages(&self, gallery_ids: &[i64]) -> HashMap<i64, i32> {
+        gallery_ids
+            .iter()
+            .filter_map(|&gid| {
+                let page = self.read_page(gid);
+                (page > 0).then_some((gid, page))
+            })
+            .collect()
+    }
 
     /// The favorite changes from now on.
     fn favorites(&self) -> Box<dyn FavoriteFeed>;

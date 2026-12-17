@@ -58,7 +58,10 @@ struct Group {
 
 // serde_json's default object map sorts keys. Insertion order and last-value-wins duplicates
 // are kept instead, for a stable suggestion tie ordering.
-struct OrderedMap<T>(Vec<(String, T)>);
+struct OrderedMap<T> {
+    entries: Vec<(String, T)>,
+    positions: HashMap<String, usize>,
+}
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for OrderedMap<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct OrderedVisitor<T>(std::marker::PhantomData<T>);
@@ -68,17 +71,17 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for OrderedMap<T> {
                 formatter.write_str("an ordered string-keyed object")
             }
             fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
-                let mut values = Vec::new();
+                let mut entries = Vec::new();
                 let mut positions = HashMap::<String, usize>::new();
                 while let Some((key, value)) = access.next_entry::<String, T>()? {
                     if let Some(&index) = positions.get(&key) {
-                        values[index] = (key, value);
+                        entries[index] = (key, value);
                     } else {
-                        positions.insert(key.clone(), values.len());
-                        values.push((key, value));
+                        positions.insert(key.clone(), entries.len());
+                        entries.push((key, value));
                     }
                 }
-                Ok(OrderedMap(values))
+                Ok(OrderedMap { entries, positions })
             }
         }
         deserializer.deserialize_map(OrderedVisitor(std::marker::PhantomData))
@@ -157,27 +160,27 @@ impl TagIndex {
                     let prefix = namespace(&group.namespace).ok_or_else(invalid)?;
                     let tags = group
                         .data
-                        .0
+                        .entries
                         .into_iter()
                         .map(|(tag, value)| (tag, value.name))
                         .collect();
-                    Ok((prefix.to_owned(), tags))
+                    Ok((prefix.to_owned(), tags, group.data.positions))
                 })
                 .collect::<Result<Vec<_>, Error>>()?
         } else {
             let source: OrderedMap<OrderedMap<String>> =
                 serde_json::from_reader(reader).map_err(|_| invalid())?;
             source
-                .0
+                .entries
                 .into_iter()
-                .map(|(prefix, tags)| (prefix, tags.0))
+                .map(|(prefix, tags)| (prefix, tags.entries, tags.positions))
                 .collect()
         };
         let mut index = Self {
             groups: Vec::new(),
             positions: HashMap::new(),
         };
-        for (prefix, tags) in groups {
+        for (prefix, tags, positions) in groups {
             if prefix.len() > 128
                 || tags
                     .iter()
@@ -185,11 +188,6 @@ impl TagIndex {
             {
                 return Err(invalid());
             }
-            let positions = tags
-                .iter()
-                .enumerate()
-                .map(|(index, (tag, _))| (tag.clone(), index))
-                .collect();
             let group = Group {
                 prefix: prefix.clone(),
                 tags,
@@ -271,11 +269,10 @@ fn append_matches(
     weighted: bool,
     limit: usize,
 ) {
-    let word_query = format!(" {keyword}");
     for (tag, hint) in &group.tags {
         let score = if starts_ignore_case(tag, keyword) {
             utf16_length(tag)
-        } else if contains_ignore_case(tag, &word_query) {
+        } else if contains_space_prefixed_ignore_case(tag, keyword) {
             utf16_length(tag) * 2.0
         } else if translate {
             if starts_ignore_case(hint, keyword) {
@@ -382,6 +379,11 @@ fn contains_ignore_case(value: &str, query: &str) -> bool {
     value
         .char_indices()
         .any(|(offset, _)| starts_ignore_case(&value[offset..], query))
+}
+fn contains_space_prefixed_ignore_case(value: &str, query: &str) -> bool {
+    value
+        .match_indices(' ')
+        .any(|(offset, _)| starts_ignore_case(&value[offset + 1..], query))
 }
 fn is_trim_whitespace(value: char) -> bool {
     (value.is_whitespace() && value != '\u{0085}') || matches!(value, '\u{001c}'..='\u{001f}')

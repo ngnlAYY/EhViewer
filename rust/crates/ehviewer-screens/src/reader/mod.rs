@@ -5,7 +5,7 @@
 //! - **Opening.** A gallery opens through [`Readers::open_gallery`] at the
 //!   destination's page (`-1` continues where the reader stopped), an archive
 //!   through [`Readers::open_archive`]; a locked archive asks for its password
-//!   with the steps of `ehviewer_domain::screen::reader`, and dismissing the
+//!   with the steps of `ehviewer_screen_rules::reader`, and dismissing the
 //!   dialog leaves the screen. The first pages show the navigation overlay as
 //!   those steps say.
 //! - **Pages.** [`View::body`] holds every page with its state and decoded
@@ -23,7 +23,7 @@
 //!   bars, the reading mode and the navigation overlay when the tap layout or
 //!   its inversion changes. The color overlay and the dimming are view data.
 //! - **Page actions.** A long tap opens the page's sheet; retry, share, copy,
-//!   save and save to a document follow `ehviewer_domain::screen::page_actions`
+//!   save and save to a document follow `ehviewer_screen_rules::page_actions`
 //!   through the platform's effects.
 //! - **Leaving.** Leaving the stack closes the loader, stores the reading
 //!   progress and gives the window back.
@@ -193,11 +193,27 @@ impl ReaderModel {
     /// What the screen shows.
     #[must_use]
     pub fn view(&self) -> View {
+        self.build_view(true)
+    }
+
+    /// Screen metadata without cloning `pages` (callers read [`Self::pages`]).
+    #[must_use]
+    pub fn meta_view(&self) -> View {
+        self.build_view(false)
+    }
+
+    /// The loaded pages of an open reader; empty before opening.
+    #[must_use]
+    pub fn pages(&self) -> &[ehviewer_reader::page::Page] {
+        self.reading_ref().map_or(&[], |open| open.loader.pages())
+    }
+
+    fn build_view(&self, include_pages: bool) -> View {
         let body = match &self.state {
             State::Opening => Body::Opening,
             State::Failed(failure) => Body::Failed(failure.clone()),
             State::Locked { .. } => Body::Locked,
-            State::Reading(open) => Body::Reading(Box::new(self.reading(open))),
+            State::Reading(open) => Body::Reading(Box::new(self.reading(open, include_pages))),
         };
         let dialog = match &self.state {
             State::Locked { error, busy, .. } => Some(Dialog::Password {
@@ -214,21 +230,24 @@ impl ReaderModel {
         }
     }
 
-    fn reading(&self, open: &Open) -> Reading {
+    fn reading(&self, open: &Open, include_pages: bool) -> Reading {
         let settings = &self.settings;
         let brightness = settings.choice(Choice::BrightnessValue);
         Reading {
             title: open.loader.title().to_owned(),
             mode: open.mode,
-            pages: open
-                .loader
-                .pages()
-                .iter()
-                .map(|page| PageView {
-                    index: page.index(),
-                    status: page.status(),
-                })
-                .collect(),
+            pages: if include_pages {
+                open.loader
+                    .pages()
+                    .iter()
+                    .map(|page| PageView {
+                        index: page.index(),
+                        status: page.status(),
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             slider: open.slider,
             reversed: open.mode.is_right_to_left(),
             bars: open.bars,

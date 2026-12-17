@@ -9,6 +9,7 @@ use ehviewer_screens::downloads::{
 };
 use ehviewer_screens::env::FilterMode;
 
+use super::super::access::text;
 use super::super::appearance::CategoryColor;
 use super::super::gallery_list::ListLayout;
 use super::super::images::ThumbnailKey;
@@ -21,10 +22,6 @@ use super::records::{
 
 /// The stored favorite slot of a gallery that is not a favorite.
 const NOT_FAVORITED: i32 = -2;
-
-fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
 
 fn with_text(catalog: Catalog, key: Str, argument: &str) -> String {
     catalog
@@ -325,7 +322,7 @@ fn notice(catalog: Catalog, notice: &Notice) -> String {
 
 /// The snapshot of `model` in the texts of `catalog`.
 pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSnapshot {
-    let view: View = model.view();
+    let view: View = model.meta_view();
     let display = model.display();
     let title = title(catalog, &view.title);
     let mode = if view.sheet.editable {
@@ -349,8 +346,8 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSna
             },
             Body::Cards => DownloadsBody::Cards,
         },
-        cards: view
-            .cards
+        cards: model
+            .cards()
             .iter()
             .map(|shown| card(catalog, shown))
             .collect(),
@@ -363,7 +360,7 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSna
             reset_progress: text(catalog, Str::DownloadResetReadingProgress),
             start_all_reversed: text(catalog, Str::DownloadStartAllReversed),
         },
-        bar: bar_snapshot(catalog, view.search.bar.clone(), view.search.text.clone()),
+        bar: bar_snapshot(catalog, view.search.bar, view.search.text),
         sheet: sheet(catalog, mode, &view.sheet),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),

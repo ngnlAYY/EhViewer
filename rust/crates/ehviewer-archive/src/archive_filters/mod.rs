@@ -2,9 +2,9 @@
 //! Compressed payloads are never buffered wholesale or written to temporary paths.
 //! A full first pass checks every outer trailer before exposing the archive view.
 
-use std::cell::{Cell, RefCell};
 use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_codec_limits::AllocationBudget;
 use flate2::bufread::MultiGzDecoder;
@@ -26,37 +26,40 @@ enum Filter {
     Xz,
 }
 
-struct Shared<R>(Rc<RefCell<R>>);
+struct Shared<R>(Arc<Mutex<R>>);
 impl<R: Read> Read for Shared<R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.0.borrow_mut().read(bytes)
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .read(bytes)
     }
 }
 
 /// Owning seekable decompression view; backward seeks replay with fixed buffers.
 pub struct DecodedSource<'a, R> {
-    source: Rc<RefCell<R>>,
-    reader: Box<dyn Read + 'a>,
+    source: Arc<Mutex<R>>,
+    reader: Box<dyn Read + Send + 'a>,
     filters: Vec<Filter>,
     position: u64,
     length: u64,
-    work: Rc<Cell<u64>>,
+    work: Arc<AtomicU64>,
     budget: AllocationBudget,
 }
 
-impl<'a, R: Read + Seek + 'a> DecodedSource<'a, R> {
+impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
     /// Decode/validate outer streams and identify nested filters by content.
     ///
     /// # Errors
     /// Rejects corrupt trailers, excessive nesting, dictionaries, decoded size or work.
     pub fn new(mut source: R) -> io::Result<Self> {
         source.seek(SeekFrom::Start(0))?;
-        let source = Rc::new(RefCell::new(source));
+        let source = Arc::new(Mutex::new(source));
         let budget = AllocationBudget::new(MAX_DICTIONARY_BYTES);
-        let work = Rc::new(Cell::new(0));
+        let work = Arc::new(AtomicU64::new(0));
         let (reader, filters) = budget.run(|| {
             ehviewer_codec_limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
-                let mut reader: Box<dyn Read + 'a> = Box::new(Shared(source.clone()));
+                let mut reader: Box<dyn Read + Send + 'a> = Box::new(Shared(Arc::clone(&source)));
                 let mut filters = Vec::new();
                 loop {
                     let mut prefix = Vec::with_capacity(6);
@@ -71,13 +74,13 @@ impl<'a, R: Read + Seek + 'a> DecodedSource<'a, R> {
                         None
                     };
                     let Some(filter) = filter else {
-                        return Ok((Box::new(buffered) as Box<dyn Read>, filters));
+                        return Ok((Box::new(buffered) as Box<dyn Read + Send>, filters));
                     };
                     if filters.len() == MAX_FILTERS {
                         return Err(limit("archive filter depth exceeds limit"));
                     }
                     filters.push(filter);
-                    reader = wrap_filter(filter, buffered, work.clone());
+                    reader = wrap_filter(filter, buffered, Arc::clone(&work));
                 }
             })
         })?;
@@ -91,7 +94,11 @@ impl<'a, R: Read + Seek + 'a> DecodedSource<'a, R> {
             budget,
         };
         if view.filters.is_empty() {
-            view.length = view.source.borrow_mut().seek(SeekFrom::End(0))?;
+            view.length = view
+                .source
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .seek(SeekFrom::End(0))?;
         } else {
             let mut buffer = vec![0; BUFFER];
             while view.read(&mut buffer)? != 0 {}
@@ -110,11 +117,14 @@ impl<'a, R: Read + Seek + 'a> DecodedSource<'a, R> {
     fn rewind(&mut self) -> io::Result<()> {
         // Drop dictionaries before constructing replacements, retaining quota accounting.
         self.reader = Box::new(io::empty());
-        self.source.borrow_mut().seek(SeekFrom::Start(0))?;
-        let mut reader: Box<dyn Read + 'a> = Box::new(Shared(self.source.clone()));
+        self.source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .seek(SeekFrom::Start(0))?;
+        let mut reader: Box<dyn Read + Send + 'a> = Box::new(Shared(Arc::clone(&self.source)));
         for filter in &self.filters {
             let buffered = BufReader::with_capacity(BUFFER, reader);
-            reader = wrap_filter(*filter, buffered, self.work.clone());
+            reader = wrap_filter(*filter, buffered, Arc::clone(&self.work));
         }
         self.reader = reader;
         self.position = 0;
@@ -127,8 +137,11 @@ impl<'a, R: Read + Seek + 'a> DecodedSource<'a, R> {
         }
         if self.filters.is_empty() {
             self.reader = Box::new(io::empty());
-            self.source.borrow_mut().seek(SeekFrom::Start(target))?;
-            self.reader = Box::new(Shared(self.source.clone()));
+            self.source
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .seek(SeekFrom::Start(target))?;
+            self.reader = Box::new(Shared(Arc::clone(&self.source)));
             self.position = target;
             return Ok(target);
         }
@@ -159,7 +172,8 @@ impl<R: Read + Seek> Read for DecodedSource<'_, R> {
             .checked_add(count as u64)
             .ok_or_else(|| limit("archive decoded length overflow"))?;
         if !self.filters.is_empty()
-            && (self.position > MAX_DECODED_BYTES || self.work.get() > MAX_REPLAY_BYTES)
+            && (self.position > MAX_DECODED_BYTES
+                || self.work.load(Ordering::Relaxed) > MAX_REPLAY_BYTES)
         {
             return Err(limit("archive decoded size or replay work exceeds limit"));
         }
@@ -167,7 +181,7 @@ impl<R: Read + Seek> Read for DecodedSource<'_, R> {
     }
 }
 
-impl<'a, R: Read + Seek + 'a> Seek for DecodedSource<'a, R> {
+impl<'a, R: Read + Seek + Send + 'a> Seek for DecodedSource<'a, R> {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
         let target = match from {
             SeekFrom::Start(position) => Some(position),
@@ -180,9 +194,9 @@ impl<'a, R: Read + Seek + 'a> Seek for DecodedSource<'a, R> {
 }
 
 struct Layer<'a> {
-    reader: Box<dyn Read + 'a>,
+    reader: Box<dyn Read + Send + 'a>,
     decoded: u64,
-    work: Rc<Cell<u64>>,
+    work: Arc<AtomicU64>,
 }
 impl Read for Layer<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
@@ -191,24 +205,25 @@ impl Read for Layer<'_> {
             .decoded
             .checked_add(count as u64)
             .ok_or_else(|| limit("archive layer length overflow"))?;
-        self.work.set(
-            self.work
-                .get()
-                .checked_add(count as u64)
-                .ok_or_else(|| limit("archive replay count overflow"))?,
-        );
-        if self.decoded > MAX_DECODED_BYTES || self.work.get() > MAX_REPLAY_BYTES {
+        let total_work = self
+            .work
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                current.checked_add(count as u64)
+            })
+            .map(|previous| previous + count as u64)
+            .map_err(|_| limit("archive replay count overflow"))?;
+        if self.decoded > MAX_DECODED_BYTES || total_work > MAX_REPLAY_BYTES {
             return Err(limit("archive layer size or replay work exceeds limit"));
         }
         Ok(count)
     }
 }
-fn wrap_filter<'a, R: Read + 'a>(
+fn wrap_filter<'a, R: Read + Send + 'a>(
     filter: Filter,
     input: BufReader<R>,
-    work: Rc<Cell<u64>>,
-) -> Box<dyn Read + 'a> {
-    let reader: Box<dyn Read + 'a> = match filter {
+    work: Arc<AtomicU64>,
+) -> Box<dyn Read + Send + 'a> {
+    let reader: Box<dyn Read + Send + 'a> = match filter {
         Filter::Gzip => Box::new(MultiGzDecoder::new(input)),
         Filter::Xz => Box::new(XzReader::new(input, true)),
     };

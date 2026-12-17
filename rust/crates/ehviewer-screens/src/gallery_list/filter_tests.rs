@@ -1,4 +1,4 @@
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::step_tests::loaded;
 use super::{AdvancedFlag, Dialog, PageRangeError, query};

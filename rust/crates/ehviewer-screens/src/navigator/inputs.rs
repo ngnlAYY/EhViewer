@@ -5,12 +5,12 @@
 //! The caller calls [`pump`](Navigator::pump) after it to perform what the
 //! input asked for.
 
-use ehviewer_domain::screen::shell::back::BackTarget;
-use ehviewer_domain::screen::shell::destination::DrawerItem;
-use ehviewer_domain::screen::shell::intent::Intent;
-use ehviewer_domain::screen::shell::{Action, Dialog};
 use ehviewer_effects::port::Outcome;
 use ehviewer_effects::request::Request;
+use ehviewer_screen_rules::shell::back::BackTarget;
+use ehviewer_screen_rules::shell::destination::DrawerItem;
+use ehviewer_screen_rules::shell::intent::Intent;
+use ehviewer_screen_rules::shell::{Action, Dialog};
 
 use super::{Answer, EntryId, LOCK, Navigator, Tag};
 use crate::root::{self, Drawer, NOTIFICATIONS_TAG, Root};

@@ -5,7 +5,7 @@ mod search;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_thumbnail::request::Request;
 
-pub use ehviewer_domain::screen::gallery_list::Mode;
+pub use ehviewer_screen_rules::gallery_list::Mode;
 pub use search::{
     AdvancedFlag, CategoryChip, NameRejection, Notice, PageRangeError, QuickRow, QuickSheet,
     SearchFilter,

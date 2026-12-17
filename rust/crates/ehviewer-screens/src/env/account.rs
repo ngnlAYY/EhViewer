@@ -4,8 +4,8 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
-use ehviewer_domain::screen::image_limits::{Funds, Limits};
 use ehviewer_i18n::{Catalog, Locale, Str};
+use ehviewer_screen_rules::image_limits::{Funds, Limits};
 
 /// The work of one session operation, which runs on the host's runtime.
 pub type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;

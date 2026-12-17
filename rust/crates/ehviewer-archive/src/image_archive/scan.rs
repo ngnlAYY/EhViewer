@@ -3,14 +3,16 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
+use zip::ZipArchive;
+
 use crate::archive_filters::DecodedSource;
 use crate::production_tar;
-use crate::production_zip::{self, ZipScan};
+use crate::production_zip::{self, ZipMember, ZipScan};
 
 use super::names::{is_unsafe_path, natural_compare, playable_extension};
 use super::{
-    ImageArchiveError, ImageEntry, Kind, Locator, MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Member,
-    Scan, rar, seven_zip,
+    ContainerCache, ContainerSource, ImageArchiveError, ImageEntry, Kind, Locator,
+    MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Member, Scan, rar, seven_zip,
 };
 
 const RAR4_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x00";
@@ -67,12 +69,23 @@ pub(super) fn scan(
     password: Option<&[u8]>,
     sort: bool,
     validate: bool,
-) -> Result<Scan, ImageArchiveError> {
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     with_position(file, |file| match kind {
-        Kind::Zip => scan_zip(&mut file.try_clone()?, password, sort, validate),
-        Kind::Tar => scan_tar(&mut file.try_clone()?, sort),
-        Kind::Rar => rar::scan(file, password, sort, validate),
-        Kind::SevenZip => seven_zip::scan(file, password, sort, validate),
+        Kind::Zip => scan_zip(
+            ContainerSource::File(file.try_clone()?),
+            password,
+            sort,
+            validate,
+        ),
+        Kind::Tar => scan_tar(ContainerSource::File(file.try_clone()?), sort),
+        Kind::Rar => Ok((
+            rar::scan(file, password, sort, validate)?,
+            ContainerCache::None,
+        )),
+        Kind::SevenZip => Ok((
+            seven_zip::scan(file, password, sort, validate)?,
+            ContainerCache::None,
+        )),
         Kind::Filtered => {
             let mut input = DecodedSource::new(file.try_clone()?)?;
             let budget = input.allocation_budget();
@@ -81,32 +94,61 @@ pub(super) fn scan(
                 input.by_ref().take(512).read_to_end(&mut header)?;
                 input.seek(SeekFrom::Start(0))?;
                 if production_tar::recognizes_header(&header) {
-                    scan_tar(&mut input, sort)
+                    scan_tar(ContainerSource::Filtered(input), sort)
                 } else {
-                    scan_zip(&mut input, password, sort, validate)
+                    scan_zip(ContainerSource::Filtered(input), password, sort, validate)
                 }
             })
         }
     })
 }
 
-fn scan_zip<R: Read + Seek>(
-    input: &mut R,
+pub(super) fn unlock_zip(
+    archive: &mut ZipArchive<ContainerSource>,
+    password: &[u8],
+    sort: bool,
+) -> Result<Scan, ImageArchiveError> {
+    let Some(members) = production_zip::unlock_archive(archive, password)? else {
+        return Ok(Scan::PasswordRequired);
+    };
+    zip_scan_from_members(members, sort)
+}
+
+fn scan_zip(
+    input: ContainerSource,
     password: Option<&[u8]>,
     sort: bool,
     validate: bool,
-) -> Result<Scan, ImageArchiveError> {
-    let ZipScan::Complete(members) = production_zip::scan(input, password, validate)? else {
-        return Ok(Scan::PasswordRequired);
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
+    let budget = input.budget();
+    let (zip_scan, archive) = production_zip::scan_with_archive(input, password, validate)?;
+    let cache = match archive {
+        Some(archive) => ContainerCache::Zip {
+            archive: Box::new(archive),
+            budget,
+        },
+        None => ContainerCache::None,
     };
+    let ZipScan::Complete(members) = zip_scan else {
+        return Ok((Scan::PasswordRequired, cache));
+    };
+    Ok((zip_scan_from_members(members, sort)?, cache))
+}
+
+fn zip_scan_from_members(members: Vec<ZipMember>, sort: bool) -> Result<Scan, ImageArchiveError> {
     let encrypted = members.iter().any(|member| member.encrypted);
     let candidates = members
         .into_iter()
-        .map(|member| Candidate {
-            name: member.name.clone(),
-            size: member.size,
-            regular: member.regular,
-            locator: Locator::Container(Member::Zip(member)),
+        .map(|mut member| {
+            let name = std::mem::take(&mut member.name);
+            let size = member.size;
+            let regular = member.regular;
+            Candidate {
+                name,
+                size,
+                regular,
+                locator: Locator::Container(Member::Zip(member)),
+            }
         })
         .collect();
     let (entries, unsafe_path) = image_entries(candidates, sort)?;
@@ -117,22 +159,34 @@ fn scan_zip<R: Read + Seek>(
     })
 }
 
-fn scan_tar<R: Read + Seek>(input: &mut R, sort: bool) -> Result<Scan, ImageArchiveError> {
-    let candidates = production_tar::scan(input)?
+fn scan_tar(
+    mut input: ContainerSource,
+    sort: bool,
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
+    let members = production_tar::scan(&mut input)?;
+    let candidates = members
         .into_iter()
-        .map(|member| Candidate {
-            name: member.name.clone(),
-            size: member.size,
-            regular: member.regular,
-            locator: Locator::Container(Member::Tar(member)),
+        .map(|mut member| {
+            let name = std::mem::take(&mut member.name);
+            let size = member.size;
+            let regular = member.regular;
+            Candidate {
+                name,
+                size,
+                regular,
+                locator: Locator::Container(Member::Tar(member)),
+            }
         })
         .collect();
     let (entries, unsafe_path) = image_entries(candidates, sort)?;
-    Ok(Scan::Complete {
-        entries,
-        encrypted: false,
-        unsafe_path,
-    })
+    Ok((
+        Scan::Complete {
+            entries,
+            encrypted: false,
+            unsafe_path,
+        },
+        ContainerCache::Tar(input),
+    ))
 }
 
 /// Fails when an archive lists more members than the reader indexes.

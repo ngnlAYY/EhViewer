@@ -32,11 +32,11 @@ mod saved;
 use std::any::Any;
 use std::sync::Arc;
 
-use ehviewer_domain::screen::shell::destination::{Screen, url_destination};
-use ehviewer_domain::screen::shell::intent::Intent;
-use ehviewer_domain::screen::shell::{self, Action, Config, Setup, State};
 use ehviewer_effects::event::Events;
 use ehviewer_net::gallery::site_links::SiteLinks;
+use ehviewer_screen_rules::shell::destination::{Screen, url_destination};
+use ehviewer_screen_rules::shell::intent::Intent;
+use ehviewer_screen_rules::shell::{self, Action, Config, Setup, State};
 
 use crate::env::Env;
 use crate::root::{Root, SignInGate, drawer_screen};
@@ -169,6 +169,12 @@ impl Navigator {
                 })
                 .collect(),
         }
+    }
+
+    /// The back stack entries, root first.
+    #[must_use]
+    pub fn stack(&self) -> &[Entry] {
+        &self.stack
     }
 
     /// The model of entry `id` as an `M`; `None` when the entry is not on the
@@ -442,6 +448,9 @@ impl Navigator {
 
     /// Tells the shell which screen is on top.
     fn arrived(&mut self) {
+        if let Some(top) = self.stack.last_mut() {
+            top.model.on_resume();
+        }
         if let Some(screen) = self.top_screen() {
             self.shell
                 .update(&self.links, Action::DestinationChanged(screen));

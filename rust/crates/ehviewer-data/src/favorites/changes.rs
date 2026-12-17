@@ -5,9 +5,12 @@ use ehviewer_domain::favorite_batch::{Action, Plan};
 use ehviewer_domain::library::{LocalFavoriteAction, plan_local_favorite_mutation};
 use ehviewer_net::gallery::favorite_mutation::{FavoriteMutation, build};
 
+use std::sync::Arc;
+
 use super::FavoriteStatus;
-use crate::data::Data;
+use crate::data::{Data, blocking};
 use crate::error::Error;
+use crate::library::stored;
 
 /// The destination that removes a cloud favorite.
 const REMOVE: i32 = -1;
@@ -33,10 +36,18 @@ impl Data {
         requested_slot: i32,
         note: &str,
     ) -> Result<bool, Error> {
-        let local = self.is_local_favorite(gallery.gallery_id)?;
-        let plan = plan_local_favorite_mutation(requested_slot, gallery.favorite_slot, local)
-            .map_err(|_| Error::InvalidInput)?;
-        let site = self.site()?;
+        let handles = self.handles();
+        let gallery_id = gallery.gallery_id;
+        let current_slot = gallery.favorite_slot;
+        let (plan, site) = blocking(move || -> Result<_, Error> {
+            let local =
+                ehviewer_storage::library::is_local_favorite(&handles.database(), gallery_id)?;
+            let plan = plan_local_favorite_mutation(requested_slot, current_slot, local)
+                .map_err(|_| Error::InvalidInput)?;
+            let site = handles.site()?;
+            Ok((plan, site))
+        })
+        .await??;
         match plan.action {
             LocalFavoriteAction::RemoveCloud => {
                 self.engine
@@ -46,22 +57,62 @@ impl Data {
                 gallery.favorite_note = None;
             }
             LocalFavoriteAction::RemoveLocal => {
-                self.remove_local_favorites(&[gallery.gallery_id])?;
+                let handles = self.handles();
+                blocking(move || {
+                    ehviewer_storage::library::remove_local_favorites(
+                        &mut handles.database(),
+                        &[gallery_id],
+                    )
+                })
+                .await??;
             }
             LocalFavoriteAction::AddLocal => {
-                self.add_local_favorites(std::slice::from_ref(gallery))?;
+                let handles = self.handles();
+                let row = stored(gallery);
+                blocking(move || {
+                    ehviewer_storage::library::put_local_favorites(
+                        &mut handles.database(),
+                        &[row],
+                        || handles.clock.now_millis(),
+                    )
+                })
+                .await??;
             }
             LocalFavoriteAction::SetCloud => {
                 let slot = plan.cloud_slot.unwrap_or_default();
                 self.engine
                     .modify_favorite(site, gallery.gallery_id, &gallery.token, slot, note)
                     .await?;
-                gallery.favorite_name = Some(self.settings().favorite_category(slot)?);
+                let handles = self.handles();
+                gallery.favorite_name =
+                    Some(blocking(move || handles.settings.favorite_category(slot)).await??);
                 gallery.favorite_note = Some(note.to_owned());
             }
         }
         gallery.favorite_slot = plan.next_favorite_slot;
-        self.publish_favorite(FavoriteStatus::of(gallery))?;
+        let handles = self.handles();
+        let status = FavoriteStatus::of(gallery);
+        blocking(move || {
+            if let Some(page) = handles
+                .details
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get_mut(&status.gallery_id)
+            {
+                let info = &mut Arc::make_mut(page).detail.gallery_info;
+                info.favorite_slot = status.slot;
+                info.favorite_name.clone_from(&status.name);
+                info.favorite_note.clone_from(&status.note);
+            }
+            let (gallery_id, slot) = (status.gallery_id, status.slot);
+            let _ = handles.statuses.send(status);
+            ehviewer_storage::library::update_favorite_slot(
+                &mut handles.database(),
+                gallery_id,
+                slot,
+            )
+        })
+        .await??;
         Ok(plan.added)
     }
 
@@ -78,7 +129,8 @@ impl Data {
         source: i32,
         destination: i32,
     ) -> Result<GalleryFavoritesPage, Error> {
-        let site = self.site()?;
+        let handles = self.handles();
+        let site = blocking(move || handles.site()).await??;
         let mutation = FavoriteMutation::Bulk {
             ids: gallery_ids.to_vec(),
             source,
@@ -120,21 +172,50 @@ impl Data {
         let ids: Vec<i64> = galleries.iter().map(|gallery| gallery.gallery_id).collect();
         match (plan.action, destination) {
             (Action::None, _) => Ok(()),
-            (Action::DeleteLocal, _) => self.remove_local_favorites(&ids),
+            (Action::DeleteLocal, _) => {
+                let handles = self.handles();
+                blocking(move || {
+                    Ok(ehviewer_storage::library::remove_local_favorites(
+                        &mut handles.database(),
+                        &ids,
+                    )?)
+                })
+                .await?
+            }
             (Action::DeleteCloud, None) => {
                 self.modify_favorites(&ids, source, REMOVE).await.map(drop)
             }
             (Action::UploadThenRemoveLocal, Some(destination)) => {
+                let handles = self.handles();
+                let site = blocking(move || handles.site()).await??;
                 let pending: Vec<(i64, String)> = galleries
                     .iter()
                     .map(|gallery| (gallery.gallery_id, gallery.token.clone()))
                     .collect();
                 self.engine
-                    .add_favorites(self.site()?, &pending, destination)
+                    .add_favorites(site, &pending, destination)
                     .await?;
-                self.remove_local_favorites(&ids)
+                let handles = self.handles();
+                blocking(move || {
+                    Ok(ehviewer_storage::library::remove_local_favorites(
+                        &mut handles.database(),
+                        &ids,
+                    )?)
+                })
+                .await?
             }
-            (Action::SaveLocal, Some(_)) => self.add_local_favorites(galleries),
+            (Action::SaveLocal, Some(_)) => {
+                let handles = self.handles();
+                let rows: Vec<_> = galleries.iter().map(stored).collect();
+                blocking(move || {
+                    Ok(ehviewer_storage::library::put_local_favorites(
+                        &mut handles.database(),
+                        &rows,
+                        || handles.clock.now_millis(),
+                    )?)
+                })
+                .await?
+            }
             (Action::MoveCloud, Some(destination)) => self
                 .modify_favorites(&ids, source, destination)
                 .await

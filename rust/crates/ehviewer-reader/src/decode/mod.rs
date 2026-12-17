@@ -43,7 +43,7 @@ const SDK_HARDWARE: u32 = 26;
 /// First Android release that crops into hardware buffers.
 const SDK_HARDWARE_CROP: u32 = 29;
 /// First Android release with the short GIF frame delay behaviour.
-const SDK_GIF_WORKAROUND: u32 = 28;
+const SDK_GIF_SHORT_DELAY: u32 = 28;
 /// First Android release without it.
 const SDK_GIF_FIXED: u32 = 34;
 
@@ -94,7 +94,7 @@ impl DecodeOptions {
             hardware_supported: device.sdk >= SDK_HARDWARE,
             hardware_crop_supported: device.sdk >= SDK_HARDWARE_CROP,
             crop_border,
-            gif_delay_workaround: (SDK_GIF_WORKAROUND..SDK_GIF_FIXED).contains(&device.sdk),
+            gif_delay_workaround: (SDK_GIF_SHORT_DELAY..SDK_GIF_FIXED).contains(&device.sdk),
         }
     }
 }
@@ -202,7 +202,7 @@ pub fn decode_with(
     };
     match format {
         Format::WebP if animation::is_animated_webp(&source) => {
-            animation::webp(&source, MAX_ANIMATION_BYTES)
+            animation::webp(source, MAX_ANIMATION_BYTES)
         }
         Format::Gif => {
             let animation::Gif {

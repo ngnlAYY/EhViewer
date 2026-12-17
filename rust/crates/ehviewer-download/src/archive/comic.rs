@@ -1,5 +1,7 @@
 //! The `ComicInfo.xml` an archive carries.
 
+use std::sync::Arc;
+
 use ehviewer_domain::comic_info::{ComicInfo, decode_xml, encode_xml, from_gallery};
 use ehviewer_domain::comic_info_policy::{
     Action, FetchMode, Metadata, prepare, resolve_export, write as plan_write,
@@ -26,22 +28,18 @@ fn count(pages: usize) -> Result<i32, Error> {
         .map_err(|_| Error::Pages(ehviewer_domain::comic_info_policy::Error::InvalidPages))
 }
 
-/// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages:
-/// an existing file keeps its content and gets the page count, a missing one is
-/// made from the gallery after a metadata refresh that may fail.
-pub(super) async fn prepare_file(
+struct PreparedWrite {
+    xml: Vec<u8>,
+    artists: Option<Vec<String>>,
+}
+
+async fn plan_and_encode(
     context: Context<'_>,
-    directory: &dyn Directory,
+    stored: Option<ComicInfo>,
     gallery: &mut Gallery,
-    expected_pages: usize,
-) -> Result<(), Error> {
-    let expected = count(expected_pages)?;
+    expected: i32,
+) -> Result<Option<PreparedWrite>, Error> {
     let detailed = gallery.tag_groups.is_some();
-    let read = prepare(true, detailed, expected, Metadata::Unread).map_err(Error::Pages)?;
-    let stored = match read.action {
-        Action::ReadMetadata => observe(directory),
-        _ => None,
-    };
     let step =
         prepare(true, detailed, expected, metadata(stored.as_ref())).map_err(Error::Pages)?;
     if step.fetch_mode == FetchMode::Continue {
@@ -67,20 +65,91 @@ pub(super) async fn prepare_file(
         (Action::Create, _) => {
             let comic = from_gallery(gallery.comic_source(context.site));
             let xml = encode_xml(&comic).map_err(Error::Xml)?;
-            directory.write_file(COMIC_INFO_FILE, &xml)?;
-            context.downloads.artists_written(
-                gallery.summary.gallery_id,
-                &comic.penciller.unwrap_or_default(),
-            );
+            Ok(Some(PreparedWrite {
+                xml,
+                artists: Some(comic.penciller.unwrap_or_default()),
+            }))
         }
         (Action::Rewrite, Some(comic)) => {
             let comic = ComicInfo {
                 page_count: gallery.summary.page_count,
                 ..comic
             };
-            directory.write_file(COMIC_INFO_FILE, &encode_xml(&comic).map_err(Error::Xml)?)?;
+            Ok(Some(PreparedWrite {
+                xml: encode_xml(&comic).map_err(Error::Xml)?,
+                artists: None,
+            }))
         }
-        _ => {}
+        _ => Ok(None),
+    }
+}
+
+/// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages:
+/// an existing file keeps its content and gets the page count, a missing one is
+/// made from the gallery after a metadata refresh that may fail.
+pub(super) async fn prepare_file(
+    context: Context<'_>,
+    directory: &dyn Directory,
+    gallery: &mut Gallery,
+    expected_pages: usize,
+) -> Result<(), Error> {
+    let expected = count(expected_pages)?;
+    let read = prepare(
+        true,
+        gallery.tag_groups.is_some(),
+        expected,
+        Metadata::Unread,
+    )
+    .map_err(Error::Pages)?;
+    let stored = match read.action {
+        Action::ReadMetadata => observe(directory),
+        _ => None,
+    };
+    if let Some(write) = plan_and_encode(context, stored, gallery, expected).await? {
+        directory.write_file(COMIC_INFO_FILE, &write.xml)?;
+        if let Some(artists) = write.artists {
+            context
+                .downloads
+                .artists_written(gallery.summary.gallery_id, &artists);
+        }
+    }
+    Ok(())
+}
+
+/// Offloaded version of [`prepare_file`] for async archive creation.
+pub(super) async fn prepare_file_async(
+    context: Context<'_>,
+    directory: Arc<dyn Directory>,
+    gallery: &mut Gallery,
+    expected_pages: usize,
+) -> Result<(), Error> {
+    let expected = count(expected_pages)?;
+    let read = prepare(
+        true,
+        gallery.tag_groups.is_some(),
+        expected,
+        Metadata::Unread,
+    )
+    .map_err(Error::Pages)?;
+    let stored = match read.action {
+        Action::ReadMetadata => {
+            let dir = Arc::clone(&directory);
+            tokio::task::spawn_blocking(move || observe(dir.as_ref()))
+                .await
+                .map_err(|_| Error::Interrupted)?
+        }
+        _ => None,
+    };
+    if let Some(write) = plan_and_encode(context, stored, gallery, expected).await? {
+        let xml = write.xml;
+        tokio::task::spawn_blocking(move || directory.write_file(COMIC_INFO_FILE, &xml))
+            .await
+            .map_err(|_| Error::Interrupted)??;
+        if let Some(artists) = write.artists {
+            context
+                .downloads
+                .artists_written(gallery.summary.gallery_id, &artists);
+        }
     }
     Ok(())
 }

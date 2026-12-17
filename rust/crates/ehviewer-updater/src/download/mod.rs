@@ -108,30 +108,44 @@ pub async fn fetch(
         return Err(Error::Status(download.status));
     }
     let mut body = Body::new(download, &request.timing, request.min_speed);
-    let mut staged = scratch("update-download-", directory)?;
+    let dir_owned = directory.to_owned();
+    let mut staged = tokio::task::spawn_blocking(move || scratch("update-download-", &dir_owned))
+        .await
+        .map_err(|_| Error::Io(std::io::ErrorKind::Interrupted))??;
     let mut count = 0_u64;
     while let Some(chunk) = body.next().await? {
-        count += u64::try_from(chunk.len()).unwrap_or(u64::MAX);
+        let len = chunk.len();
+        count += u64::try_from(len).unwrap_or(u64::MAX);
         if count > request.limit {
             return Err(Error::TooLarge);
         }
-        staged.write_all(&chunk)?;
-        progress(body.progress(chunk.len()));
+        let mut handle = staged;
+        staged = tokio::task::spawn_blocking(move || -> Result<NamedTempFile, Error> {
+            handle.write_all(&chunk)?;
+            Ok(handle)
+        })
+        .await
+        .map_err(|_| Error::Io(std::io::ErrorKind::Interrupted))??;
+        progress(body.progress(len));
     }
     if count == 0 {
         return Err(Error::Empty);
     }
-    staged.as_file().sync_all()?;
     let package = request.package.to_owned();
+    let target = request.target.to_owned();
     let directory = directory.to_owned();
-    let finished =
-        tokio::task::spawn_blocking(move || complete(staged, &directory, zip, &package)).await;
-    let Ok(finished) = finished else {
-        return Err(Error::Io(std::io::ErrorKind::Interrupted));
-    };
-    match finished?.persist(request.target) {
-        Ok(_) => Ok(()),
-        Err(error) => Err(Error::Io(error.error.kind())),
+    let finished = tokio::task::spawn_blocking(move || -> Result<(), Error> {
+        staged.as_file().sync_all()?;
+        let finished = complete(staged, &directory, zip, &package)?;
+        match finished.persist(target) {
+            Ok(_) => Ok(()),
+            Err(error) => Err(Error::Io(error.error.kind())),
+        }
+    })
+    .await;
+    match finished {
+        Ok(result) => result,
+        Err(_) => Err(Error::Io(std::io::ErrorKind::Interrupted)),
     }
 }
 

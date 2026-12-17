@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Action as Cursor;
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};
-use ehviewer_domain::screen::favorites::{self as steps, Action, Effect};
-use ehviewer_domain::screen::list_paging::{self, Effect as PagingEffect, Load};
-use ehviewer_domain::screen::list_pull::Effect as Pull;
+use ehviewer_screen_rules::favorites::{self as steps, Action, Effect};
+use ehviewer_screen_rules::list_paging::{self, Effect as PagingEffect, Load};
+use ehviewer_screen_rules::list_pull::Effect as Pull;
 use ehviewer_thumbnail::request::Request;
 
 use super::{FavoritesModel, Message};
@@ -175,6 +175,7 @@ impl FavoritesModel {
                 .collect();
             self.selected.retain(|gid| shown.contains(gid));
         }
+        self.refresh_row_meta();
         self.states_changed();
     }
 }

@@ -6,7 +6,7 @@ mod schedule;
 
 pub use schedule::{OutOfDay, PERIOD, Schedule};
 
-use crate::data::Data;
+use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
 
 /// The text of the event pane that announces a monster of the Hentai@Home
@@ -20,11 +20,7 @@ impl Data {
     /// # Errors
     /// The error of reading the settings.
     pub fn event_notice(&self, html: String) -> Result<Option<String>, Error> {
-        if self.settings().hide_hv_events()? && html.contains(MONSTER_EVENT) {
-            Ok(None)
-        } else {
-            Ok(Some(html))
-        }
+        self.handles().event_notice(html)
     }
 
     /// Runs the daily event check: when the account is signed in (the stored
@@ -35,27 +31,45 @@ impl Data {
     /// # Errors
     /// The errors of the news read and of the settings.
     pub async fn check_dawn(&self, session_signed_in: bool) -> Result<Option<String>, Error> {
-        let decision = decide(
-            self.settings().has_signed_in(session_signed_in)?,
-            self.settings().last_dawn_days()?,
-            self.clock.now_millis().div_euclid(1000),
-        );
+        let handles = self.handles();
+        let decision = blocking(move || -> Result<_, Error> {
+            Ok(decide(
+                handles.settings.has_signed_in(session_signed_in)?,
+                handles.settings.last_dawn_days()?,
+                handles.clock.now_millis().div_euclid(1000),
+            ))
+        })
+        .await??;
         if !decision.should_check {
             return Ok(None);
         }
         match self.engine.news(true).await? {
             Some(html) => {
-                self.settings().set_last_dawn_days(decision.today)?;
-                self.event_notice(html)
+                let handles = self.handles();
+                blocking(move || {
+                    handles.settings.set_last_dawn_days(decision.today)?;
+                    handles.event_notice(html)
+                })
+                .await?
             }
             None => Ok(None),
+        }
+    }
+}
+
+impl Handles {
+    pub(crate) fn event_notice(&self, html: String) -> Result<Option<String>, Error> {
+        if self.settings.hide_hv_events()? && html.contains(MONSTER_EVENT) {
+            Ok(None)
+        } else {
+            Ok(Some(html))
         }
     }
 
     /// Stores today as the day an event pane was seen and returns its notice.
     pub(crate) fn note_event(&self, html: String) -> Result<Option<String>, Error> {
         let today = decide(false, 0, self.clock.now_millis().div_euclid(1000)).today;
-        self.settings().set_last_dawn_days(today)?;
+        self.settings.set_last_dawn_days(today)?;
         self.event_notice(html)
     }
 }

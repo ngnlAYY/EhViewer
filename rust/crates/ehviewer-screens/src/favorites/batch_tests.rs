@@ -1,5 +1,5 @@
 use ehviewer_domain::favorite_batch::{Action as Batch, Plan};
-use ehviewer_domain::screen::favorites::Category;
+use ehviewer_screen_rules::favorites::Category;
 
 use super::tests::{checked, cloud, host, local, offline, pumped};
 use super::{Destination, Dialog, FabAction, Name, Notice};

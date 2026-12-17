@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ehviewer-domain.workspace = true
 ehviewer-net.workspace = true
+ehviewer-screen-rules.workspace = true
 serde = { version = "1.0", features = ["derive"] }
 
 [lints]

@@ -3,7 +3,7 @@
 
 use std::convert::Infallible;
 
-use ehviewer_domain::screen::favorites::Action;
+use ehviewer_screen_rules::favorites::Action;
 
 use super::{Dialog, Facts, FavoritesModel, Message};
 use crate::search_bar::{Loaded, Step};

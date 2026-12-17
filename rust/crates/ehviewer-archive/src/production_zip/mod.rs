@@ -1,4 +1,4 @@
-//! Production ZIP decoding without libarchive, filesystem paths or platform objects.
+//! In-memory ZIP decoding over byte slices and seekable readers.
 //! Central-directory limits are checked before the codec builds its metadata table.
 //! Every member index, including duplicate names, remains stable. Password checking
 //! drains one encrypted regular member through CRC/authentication before acceptance.
@@ -90,47 +90,82 @@ pub fn scan<R: Read + Seek>(
     password: Option<&[u8]>,
     validate_password: bool,
 ) -> Result<ZipScan, ProductionZipError> {
-    lzma_rust2::limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
-        with_position(source, |source| {
-            let count = preflight(source)?;
-            if count == 0 {
-                return Ok(ZipScan::Complete(Vec::new()));
-            }
-            let mut archive = open_indexed(source)?;
-            if archive.len() as u64 != count {
-                return Err(ProductionZipError::ChangedMember);
-            }
-            let mut members = Vec::with_capacity(archive.len());
-            for index in 0..archive.len() {
-                let member = observe(&archive.by_index_raw(index)?, index);
-                members.push(member);
-            }
-            if validate_password
-                && let Some(member) = members
-                    .iter()
-                    .find(|member| member.regular && member.encrypted)
-            {
-                let Some(password) = password else {
-                    return Ok(ZipScan::PasswordRequired);
-                };
-                let mut file = match archive.by_index_decrypt(member.index, password) {
-                    Ok(file) => file,
-                    Err(ZipError::InvalidPassword) => return Ok(ZipScan::PasswordRequired),
-                    Err(error) => return Err(error.into()),
-                };
-                match copy_exact(&mut file, &mut io::sink(), member.size) {
-                    Ok(_) => {}
-                    Err(ProductionZipError::Io(error))
-                        if error.kind() != io::ErrorKind::OutOfMemory =>
-                    {
-                        return Ok(ZipScan::PasswordRequired);
-                    }
-                    Err(error) => return Err(error),
-                }
-            }
-            Ok(ZipScan::Complete(members))
-        })
+    with_position(source, |source| {
+        let (scan, _) = scan_with_archive(source, password, validate_password)?;
+        Ok(scan)
     })
+}
+
+pub(crate) fn scan_with_archive<R: Read + Seek>(
+    mut source: R,
+    password: Option<&[u8]>,
+    validate_password: bool,
+) -> Result<(ZipScan, Option<ZipArchive<R>>), ProductionZipError> {
+    lzma_rust2::limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
+        source.seek(SeekFrom::Start(0))?;
+        let count = preflight(&mut source)?;
+        if count == 0 {
+            return Ok((ZipScan::Complete(Vec::new()), None));
+        }
+        let mut archive = open_indexed(source)?;
+        if archive.len() as u64 != count {
+            return Err(ProductionZipError::ChangedMember);
+        }
+        let mut members = Vec::with_capacity(archive.len());
+        for index in 0..archive.len() {
+            let member = observe(&archive.by_index_raw(index)?, index);
+            members.push(member);
+        }
+        if validate_password && !verify_archive_password(&mut archive, &members, password)? {
+            return Ok((ZipScan::PasswordRequired, Some(archive)));
+        }
+        Ok((ZipScan::Complete(members), Some(archive)))
+    })
+}
+
+pub(crate) fn unlock_archive<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    password: &[u8],
+) -> Result<Option<Vec<ZipMember>>, ProductionZipError> {
+    lzma_rust2::limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
+        let mut members = Vec::with_capacity(archive.len());
+        for index in 0..archive.len() {
+            let member = observe(&archive.by_index_raw(index)?, index);
+            members.push(member);
+        }
+        if !verify_archive_password(archive, &members, Some(password))? {
+            return Ok(None);
+        }
+        Ok(Some(members))
+    })
+}
+
+fn verify_archive_password<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    members: &[ZipMember],
+    password: Option<&[u8]>,
+) -> Result<bool, ProductionZipError> {
+    let Some(member) = members
+        .iter()
+        .find(|member| member.regular && member.encrypted)
+    else {
+        return Ok(true);
+    };
+    let Some(password) = password else {
+        return Ok(false);
+    };
+    let mut file = match archive.by_index_decrypt(member.index, password) {
+        Ok(file) => file,
+        Err(ZipError::InvalidPassword) => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    match copy_exact(&mut file, &mut io::sink(), member.size) {
+        Ok(_) => Ok(true),
+        Err(ProductionZipError::Io(error)) if error.kind() != io::ErrorKind::OutOfMemory => {
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Decode a scanned regular member, checking identity, length, CRC and AES MAC.
@@ -145,19 +180,39 @@ pub fn extract<R: Read + Seek, W: Write + ?Sized>(
     member: &ZipMember,
     output: &mut W,
 ) -> Result<u64, ProductionZipError> {
-    lzma_rust2::limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
-        with_position(source, |source| {
+    with_position(source, |source| {
+        lzma_rust2::limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
             preflight(source)?;
             let mut archive = open_indexed(source)?;
-            let mut file = match password {
-                Some(password) => archive.by_index_decrypt(member.index, password)?,
-                None => archive.by_index(member.index)?,
-            };
-            if !member.regular || observe(&file, member.index) != *member {
-                return Err(ProductionZipError::ChangedMember);
-            }
-            copy_exact(&mut file, output, member.size)
+            extract_from_archive(&mut archive, password, member, &member.name, output)
         })
+    })
+}
+
+pub(crate) fn extract_from_archive<R: Read + Seek, W: Write + ?Sized>(
+    archive: &mut ZipArchive<R>,
+    password: Option<&[u8]>,
+    member: &ZipMember,
+    expected_name: &str,
+    output: &mut W,
+) -> Result<u64, ProductionZipError> {
+    lzma_rust2::limits::with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
+        let mut file = match password {
+            Some(password) => archive.by_index_decrypt(member.index, password)?,
+            None => archive.by_index(member.index)?,
+        };
+        if !member.regular
+            || !file.is_file()
+            || file
+                .unix_mode()
+                .is_some_and(|mode| !matches!(mode & 0o170_000, 0 | 0o100_000))
+            || file.size() != member.size
+            || file.encrypted() != member.encrypted
+            || raw_name(&file) != expected_name
+        {
+            return Err(ProductionZipError::ChangedMember);
+        }
+        copy_exact(&mut file, output, member.size)
     })
 }
 
@@ -196,15 +251,19 @@ fn open_indexed<R: Read + Seek>(source: R) -> Result<ZipArchive<R>, ProductionZi
     )?)
 }
 
-fn observe<R: Read>(file: &ZipFile<'_, R>, index: usize) -> ZipMember {
+fn raw_name<R: Read>(file: &ZipFile<'_, R>) -> String {
     let bytes = file.name_raw();
     let end = bytes
         .iter()
         .position(|byte| *byte == 0)
         .unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+fn observe<R: Read>(file: &ZipFile<'_, R>, index: usize) -> ZipMember {
     ZipMember {
         index,
-        name: String::from_utf8_lossy(&bytes[..end]).into_owned(),
+        name: raw_name(file),
         size: file.size(),
         regular: file.is_file()
             && file.unix_mode().is_none_or(|mode| {

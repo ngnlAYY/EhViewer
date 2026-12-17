@@ -96,6 +96,22 @@ pub fn apply_rows<R>(
 ) -> Result<R> {
     match format {
         PixelFormat::Rgba8888 => {
+            let row_bytes = usize::try_from(width)?
+                .checked_mul(4)
+                .context("bitmap row size overflow")?;
+            if stride == row_bytes {
+                let layout = ImageLayout::new(width, height, stride, 4)?;
+                ensure!(
+                    bytes.len() >= layout.required_len(),
+                    "bitmap storage is shorter than its layout"
+                );
+                let total = usize::try_from(height)?
+                    .checked_mul(row_bytes)
+                    .context("bitmap element count overflow")?;
+                let image = ImageBuffer::<Rgba8888, _>::from_raw(width, height, &bytes[..total])
+                    .context("bitmap dimensions do not match its pixels")?;
+                return consumer.apply(&image);
+            }
             pack::<Rgba8888, R>(bytes, width, height, stride, consumer, |unit| unit[0])
         }
         PixelFormat::Rgb565 => pack::<Rgb565, R>(bytes, width, height, stride, consumer, |unit| {

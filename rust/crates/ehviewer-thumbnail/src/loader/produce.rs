@@ -29,27 +29,48 @@ pub(super) enum Source {
 
 /// Bytes with where they came from and the disk key they are stored under.
 struct Bytes {
-    data: Vec<u8>,
+    data: Arc<Vec<u8>>,
     origin: Origin,
     disk_key: Option<String>,
 }
 
 impl Shared {
+    pub(super) fn cached_memory(&self, request: &Request, key: &str) -> Option<Loaded> {
+        if !request.memory_policy.read {
+            return None;
+        }
+        let entry = self.memory.get(key)?;
+        if !request.allow_hardware && entry.residency == Residency::Hardware {
+            return None;
+        }
+        Some(loaded(
+            request,
+            &entry,
+            Origin::MemoryCache,
+            Some(key.to_owned()),
+        ))
+    }
+
     /// Loads `request` from `source`.
     pub(super) async fn produce(&self, request: &Request, source: Source) -> Result<Loaded, Error> {
+        self.produce_with_bytes(request, source)
+            .await
+            .map(|(loaded, _)| loaded)
+    }
+
+    /// Loads `request` from `source`, also returning the fetched/read bytes when available.
+    pub(super) async fn produce_with_bytes(
+        &self,
+        request: &Request,
+        source: Source,
+    ) -> Result<(Loaded, Option<Arc<Vec<u8>>>), Error> {
         let key = request.memory_cache_key();
-        if request.memory_policy.read
-            && let Some(key) = key
-            && let Some(entry) = self.memory.get(key)
-            && (request.allow_hardware || entry.residency != Residency::Hardware)
+        if let Some(key) = key
+            && let Some(hit) = self.cached_memory(request, key)
         {
-            return Ok(loaded(
-                request,
-                &entry,
-                Origin::MemoryCache,
-                Some(key.to_owned()),
-            ));
+            return Ok((hit, None));
         }
+        let is_remote = matches!(source, Source::Remote);
         let bytes = match source {
             Source::Remote => self.remote(request).await?,
             Source::File { directory, name } => {
@@ -57,23 +78,28 @@ impl Shared {
                     .await?
                     .map_err(Error::Storage)?;
                 Bytes {
-                    data,
+                    data: Arc::new(data),
                     origin: Origin::Disk,
                     disk_key: None,
                 }
             }
         };
         if request.decode == Decode::Discard {
-            return Ok(Loaded {
-                image: None,
-                pixels: PixelFormat::Rgba8888,
-                origin: bytes.origin,
-                memory_key: None,
-                disk_key: bytes.disk_key,
-                clip: request.clip,
-                crossfade_millis: None,
-            });
+            let retained = bytes.disk_key.is_some().then(|| Arc::clone(&bytes.data));
+            return Ok((
+                Loaded {
+                    image: None,
+                    pixels: PixelFormat::Rgba8888,
+                    origin: bytes.origin,
+                    memory_key: None,
+                    disk_key: bytes.disk_key,
+                    clip: request.clip,
+                    crossfade_millis: None,
+                },
+                retained,
+            ));
         }
+        let retained = (is_remote && bytes.disk_key.is_some()).then(|| Arc::clone(&bytes.data));
         let entry = self.decode(request, bytes.data, bytes.disk_key).await?;
         let stored = match key {
             Some(key) if request.memory_policy.write => {
@@ -82,7 +108,7 @@ impl Shared {
             }
             _ => None,
         };
-        Ok(loaded(request, &entry, bytes.origin, stored))
+        Ok((loaded(request, &entry, bytes.origin, stored), retained))
     }
 
     /// The bytes of the request's URL: the disk cache when it reads, else the
@@ -97,7 +123,7 @@ impl Shared {
             {
                 Some(Stored::Image(data)) => {
                     return Ok(Bytes {
-                        data,
+                        data: Arc::new(data),
                         origin: Origin::Disk,
                         disk_key: Some(key),
                     });
@@ -117,24 +143,27 @@ impl Shared {
         if success && fetched.body.is_empty() {
             return Err(Error::Empty);
         }
+        let body = Arc::new(fetched.body);
         let stored = request.disk_policy.write && is_cacheable(fetched.status);
         if stored {
             let (disk, write) = (self.disk.clone(), key.clone());
             let status = fetched.status;
-            let body = if success {
-                fetched.body.clone()
-            } else {
-                Vec::new()
-            };
-            blocking(move || disk.write(&write, status, &body))
-                .await?
-                .map_err(Error::Storage)?;
+            let cached = success.then(|| Arc::clone(&body));
+            blocking(move || {
+                disk.write(
+                    &write,
+                    status,
+                    cached.as_deref().map_or(&[][..], Vec::as_slice),
+                )
+            })
+            .await?
+            .map_err(Error::Storage)?;
         }
         if !success {
             return Err(Error::Status(fetched.status));
         }
         Ok(Bytes {
-            data: fetched.body,
+            data: body,
             origin: Origin::Network,
             disk_key: stored.then_some(key),
         })
@@ -144,14 +173,15 @@ impl Shared {
     async fn decode(
         &self,
         request: &Request,
-        data: Vec<u8>,
+        data: Arc<Vec<u8>>,
         disk_key: Option<String>,
     ) -> Result<Arc<Entry>, Error> {
         let options = options(&self.config, request);
         let platform = self.platform.clone();
         let allow_rgb565 = self.config.allow_rgb565();
         blocking(move || {
-            let content = decode_with(data, &options, platform.as_deref())?;
+            let owned = Arc::try_unwrap(data).unwrap_or_else(|shared| (*shared).clone());
+            let content = decode_with(owned, &options, platform.as_deref())?;
             let pixels = pixel_format(&content, allow_rgb565);
             let size = entry_size(&content, pixels);
             let residency = content.residency;

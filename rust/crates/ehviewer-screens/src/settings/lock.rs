@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::security::{Action, Effect, State};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::request::Request;
+use ehviewer_screen_rules::security::{Action, Effect, State};
 
 use crate::env::Configuration;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};

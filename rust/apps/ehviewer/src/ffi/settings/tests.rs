@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use ehviewer_domain::screen::eh_settings::FavSlotSummary;
+use ehviewer_screen_rules::eh_settings::FavSlotSummary;
 use ehviewer_screens::navigator::{SavedEntry, SavedStack};
 use ehviewer_screens::settings::{
     Choice, Id, Kind, Label, Row, Summary, about, advanced, download, eh, privacy,

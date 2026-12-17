@@ -1,7 +1,7 @@
 //! What the filter screen needs of the host: the stored filters and their
 //! three changes.
 
-use ehviewer_domain::screen::filter::{Mode, StoredFilter};
+use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 
 use super::{Failure, Work};
 

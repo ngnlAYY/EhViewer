@@ -61,14 +61,16 @@ fn the_values_are_cbor_byte_arrays_under_the_screens_names() {
     let Some(Value::Bytes(bytes)) = preferences.get("AdvancedSearchOption") else {
         panic!("the options are stored as bytes");
     };
-    let value: serde_cbor::Value = serde_cbor::from_slice(bytes).unwrap();
-    let serde_cbor::Value::Map(map) = value else {
+    let value: ciborium::Value = ciborium::from_reader(bytes.as_slice()).unwrap();
+    let ciborium::Value::Map(map) = value else {
         panic!("the options are a map");
     };
     assert_eq!(map.len(), 3);
     assert_eq!(
-        map.get(&serde_cbor::Value::Text("minRating".to_owned())),
-        Some(&serde_cbor::Value::Integer(2))
+        map.iter()
+            .find(|(k, _)| k == &ciborium::Value::Text("minRating".to_owned()))
+            .map(|(_, v)| v),
+        Some(&ciborium::Value::Integer(2.into()))
     );
 }
 

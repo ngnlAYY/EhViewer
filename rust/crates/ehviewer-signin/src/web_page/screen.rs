@@ -1,7 +1,7 @@
 //! The sign-in screen's `WebView` side: the platform surface, the cookie
 //! store and the reducer's effects.
 
-use ehviewer_domain::screen::web_view_sign_in::{Action, Effect, Outcome, State};
+use ehviewer_screen_rules::web_view_sign_in::{Action, Effect, Outcome, State};
 
 use super::page::{Area, Event, Page, SIGN_IN_URL, Settings};
 

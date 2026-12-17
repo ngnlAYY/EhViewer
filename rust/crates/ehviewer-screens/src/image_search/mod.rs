@@ -4,15 +4,15 @@
 //! The picker opens through the platform's [`Effects`](ehviewer_effects::port::Effects)
 //! and answers by ticket. The search reads the picked image's fingerprint
 //! through the host and opens the list of the galleries the site finds for it.
-//! The decisions are `ehviewer_domain::screen::image_search`'s.
+//! The decisions are `ehviewer_screen_rules::image_search`'s.
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::image_search::{Action, Effect, State};
-use ehviewer_domain::screen::shell::destination::{Destination, Links};
 use ehviewer_effects::event::Event;
 use ehviewer_effects::request::Request;
 use ehviewer_net::gallery::site_links::SiteLinks;
+use ehviewer_screen_rules::image_search::{Action, Effect, State};
+use ehviewer_screen_rules::shell::destination::{Destination, Links};
 
 use crate::env::{Failure, Searches};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};

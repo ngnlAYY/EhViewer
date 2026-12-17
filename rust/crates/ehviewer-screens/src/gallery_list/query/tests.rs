@@ -1,5 +1,5 @@
 use ehviewer_domain::catalog_state::Action;
-use ehviewer_domain::screen::gallery_list::Keyword;
+use ehviewer_screen_rules::gallery_list::Keyword;
 
 use super::{
     HOME, SUBSCRIPTION, TOPLIST, WHATS_HOT, blank, navigate, page, search, shape, toplist,

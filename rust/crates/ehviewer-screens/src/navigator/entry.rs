@@ -1,7 +1,7 @@
 //! One screen on the back stack.
 
-use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::model::Model;
 use crate::view::Changes;
@@ -41,4 +41,18 @@ pub struct Entry {
     pub(super) changes: Changes,
     /// Whether the entry's drawer registration is held in the shell.
     pub(super) drawer: bool,
+}
+
+impl Entry {
+    /// The entry's identity on the stack.
+    #[must_use]
+    pub const fn id(&self) -> EntryId {
+        self.id
+    }
+
+    /// The destination the entry displays.
+    #[must_use]
+    pub const fn destination(&self) -> &Target {
+        &self.destination
+    }
 }

@@ -32,13 +32,14 @@ fn cbor_defaults_unknown_fields_and_indefinite_maps() {
     let bytes = info.to_cbor();
     assert_eq!(SpiderInfo::from_cbor(&bytes).unwrap(), info);
     let value = serde_json::json!({"gid":7,"token":"x","pages":3,"future":"ignored"});
-    let bytes = serde_cbor::to_vec(&value).unwrap();
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&value, &mut bytes).unwrap();
     let decoded = SpiderInfo::from_file(&bytes).unwrap();
     assert_eq!(decoded.p_token_map, BTreeMap::new());
     assert_eq!(decoded.preview_per_page, -1);
     let bytes = decoded.to_cbor();
-    let value: serde_cbor::Value = serde_cbor::from_slice(&bytes).unwrap();
-    let serde_cbor::Value::Map(map) = value else {
+    let value: ciborium::Value = ciborium::from_reader(bytes.as_slice()).unwrap();
+    let ciborium::Value::Map(map) = value else {
         panic!("storage map")
     };
     assert_eq!(map.len(), 3);
@@ -47,7 +48,9 @@ fn cbor_defaults_unknown_fields_and_indefinite_maps() {
     indefinite.push(0xff);
     assert_eq!(SpiderInfo::from_cbor(&indefinite).unwrap(), decoded);
     let wrong = serde_json::json!({"gid":7,"token":"x","pages":3,"pTokenMap":"not a map"});
-    assert!(SpiderInfo::from_cbor(&serde_cbor::to_vec(&wrong).unwrap()).is_err());
+    let mut wrong_bytes = Vec::new();
+    ciborium::into_writer(&wrong, &mut wrong_bytes).unwrap();
+    assert!(SpiderInfo::from_cbor(&wrong_bytes).is_err());
 }
 
 #[test]

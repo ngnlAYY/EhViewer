@@ -5,6 +5,7 @@
 
 mod history;
 
+use std::collections::HashMap;
 use std::sync::PoisonError;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -80,6 +81,14 @@ impl Data {
     /// The error of the database read.
     pub fn read_page(&self, gallery_id: i64) -> Result<i32, Error> {
         Ok(library::progress_page(&self.database(), gallery_id)?)
+    }
+
+    /// The saved pages of `gallery_ids`; galleries without a row are omitted.
+    ///
+    /// # Errors
+    /// The error of the database read.
+    pub fn read_pages(&self, gallery_ids: &[i64]) -> Result<HashMap<i64, i32>, Error> {
+        Ok(library::read_pages(&self.database(), gallery_ids)?)
     }
 
     /// Stores the page the reader stopped at in the gallery.

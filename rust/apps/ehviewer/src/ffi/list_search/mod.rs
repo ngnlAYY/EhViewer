@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ehviewer_screens::gallery_list::GalleryListModel;
 
-use super::access::Access;
+use super::access::{Access, widen};
 use super::shell::Shell;
 
 pub use image_search::ImageSearchScreen;
@@ -206,12 +206,6 @@ impl ListSearch {
     pub fn dismiss_account_notice(&self) {
         self.write(|model| model.account_mut().dismiss_notice());
     }
-}
-
-/// A row index the surface counts in 32 bits; an index beyond the platform's
-/// range is one the model does not have.
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
 }
 
 #[cfg(test)]

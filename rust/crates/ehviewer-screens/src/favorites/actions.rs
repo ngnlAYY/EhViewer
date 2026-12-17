@@ -2,9 +2,9 @@
 
 use ehviewer_domain::catalog_state::{Action as Cursor, Navigation};
 use ehviewer_domain::favorite_batch;
-use ehviewer_domain::screen::favorites::{self as steps, Action, Category, Effect};
-use ehviewer_domain::screen::list_selection::{self as selection, Tap};
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::favorites::{self as steps, Action, Category, Effect};
+use ehviewer_screen_rules::list_selection::{self as selection, Tap};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{Batch, Dialog, FabAction, Facts, FavoritesModel, Message, view};
 use crate::gallery_detail::open_reader;

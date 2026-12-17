@@ -73,9 +73,9 @@ fn gif_plays(source: &[u8]) -> Option<u32> {
 
 /// An animated WebP with premultiplied frames and their durations, within
 /// `limit` bytes of pixels.
-pub(super) fn webp(source: &[u8], limit: usize) -> Result<Content, Error> {
-    let mut decoder = WebpAnimation::new(source)?;
-    let info = decoder.info();
+pub(super) fn webp(source: Vec<u8>, limit: usize) -> Result<Content, Error> {
+    let prepared = WebpAnimation::prepare(source)?;
+    let info = prepared.info();
     let canvas = frame_length(info.width, info.height)?;
     if canvas.saturating_mul(info.frame_count as usize) > limit {
         return Err(Error::TooLarge {
@@ -83,7 +83,8 @@ pub(super) fn webp(source: &[u8], limit: usize) -> Result<Content, Error> {
             height: info.height,
         });
     }
-    let mut frames = Vec::new();
+    let mut decoder = prepared.into_decoder()?;
+    let mut frames = Vec::with_capacity(info.frame_count as usize);
     let mut shown = 0_i32;
     for _ in 0..info.frame_count {
         let (rgba, timestamp) = decoder.next_frame(false, |canvas, _, timestamp| {
@@ -132,9 +133,9 @@ mod tests {
             })
         ));
         // Six 6x4 frames take 576 bytes.
-        assert!(webp(WEBP, 576).is_ok());
+        assert!(webp(WEBP.to_vec(), 576).is_ok());
         assert!(matches!(
-            webp(WEBP, 575),
+            webp(WEBP.to_vec(), 575),
             Err(Error::TooLarge {
                 width: 6,
                 height: 4

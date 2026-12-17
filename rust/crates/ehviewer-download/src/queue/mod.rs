@@ -151,3 +151,11 @@ impl Manager {
             .map(|current| current.gallery_id)
     }
 }
+
+pub(super) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Error> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| Error::Io(std::io::Error::new(std::io::ErrorKind::Interrupted, error)))
+}

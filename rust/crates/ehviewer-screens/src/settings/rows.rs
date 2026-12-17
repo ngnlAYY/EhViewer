@@ -1,6 +1,6 @@
 //! The rows of the settings pages as view data.
 
-use ehviewer_domain::screen::eh_settings::FavSlotSummary;
+use ehviewer_screen_rules::eh_settings::FavSlotSummary;
 
 use crate::env::Build;
 

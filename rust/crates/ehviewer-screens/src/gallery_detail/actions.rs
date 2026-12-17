@@ -1,10 +1,10 @@
 //! The favorite button, removing a download and the comments of the body.
 
 use ehviewer_domain::entry_actions::{FavoriteEntry, Slot, favorite_entry, favorite_selection};
-use ehviewer_domain::screen::common_operations::{Action, Effect, Placement, Removal, plan};
-use ehviewer_domain::screen::shell::destination::{Links as _, url_destination};
 use ehviewer_effects::request::Request as Platform;
 use ehviewer_net::gallery::site_links::SiteLinks;
+use ehviewer_screen_rules::common_operations::{Action, Effect, Placement, Removal, plan};
+use ehviewer_screen_rules::shell::destination::{Links as _, url_destination};
 
 use super::view::{CommentsFooter, CommentsPreview, Dialog, Notice, open_reader};
 use super::{GalleryDetailModel, Message, Shown};

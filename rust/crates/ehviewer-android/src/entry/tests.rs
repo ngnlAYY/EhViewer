@@ -1,10 +1,10 @@
 use std::io::{self, ErrorKind, Write as _};
 
-use ehviewer_domain::screen::shell::destination::Destination;
-use ehviewer_domain::screen::shell::intent::{Intent, Shared, Uri};
-use ehviewer_domain::screen::shell::{Action, Config, Effect, Platform, State};
 use ehviewer_download::service::Command;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
+use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
+use ehviewer_screen_rules::shell::{Action, Config, Effect, Platform, State};
 
 use super::{CAPACITY, Data, Entries, Entry, Received, Shortcut, SiteLinks, image_hash};
 use crate::documents::memory::{MemoryStore, ROOT};
@@ -312,7 +312,7 @@ fn a_shared_image_is_hashed_and_searched() {
     assert!(effects.contains(&Effect::HashImage {
         stream: "content://m/9".to_owned()
     }));
-    let list = ehviewer_domain::screen::shell::destination::Links::image_search_list(
+    let list = ehviewer_screen_rules::shell::destination::Links::image_search_list(
         &SiteLinks,
         "da39a3ee5e6b4b0d3255bfef95601890afd80709",
     );
@@ -325,7 +325,7 @@ fn a_shared_image_is_hashed_and_searched() {
 
 #[test]
 fn site_links_reject_the_other_grammar() {
-    use ehviewer_domain::screen::shell::destination::Links;
+    use ehviewer_screen_rules::shell::destination::Links;
     assert_eq!(
         SiteLinks.page("https://e-hentai.org/g/1/0123456789/", true),
         None

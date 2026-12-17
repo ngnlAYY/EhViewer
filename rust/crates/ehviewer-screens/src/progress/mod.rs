@@ -2,13 +2,13 @@
 //!
 //! It asks the site for the gallery's token through [`Details`], then replaces
 //! itself with the gallery's detail screen, or shows why it could not. The
-//! decisions are `ehviewer_domain::screen::progress`'s: it checks the link,
+//! decisions are `ehviewer_screen_rules::progress`'s: it checks the link,
 //! runs one token request at a time and keeps the error text across a restart.
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::progress::{Action, Effect, Message as Text, Outcome, State};
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::progress::{Action, Effect, Message as Text, Outcome, State};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use crate::env::{Details, Failure};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};

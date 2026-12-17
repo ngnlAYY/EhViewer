@@ -49,34 +49,22 @@
 
 #[cfg(target_os = "android")]
 pub mod android;
-pub mod background;
-pub mod build;
-pub(crate) mod changes;
-pub mod cleanup;
-pub mod crash;
-pub mod daily;
-mod databases;
-pub mod desktop;
-mod environment;
 mod error;
 mod host;
-pub mod layout;
-mod live;
-pub mod loaders;
-pub mod location;
-pub mod parse_errors;
-pub mod process;
-pub mod repair;
-pub mod session;
-pub mod startup;
-mod stored;
-pub mod system_log;
-pub mod tags;
+pub mod media;
+pub mod platform;
+pub mod runtime;
+pub mod state;
 #[cfg(test)]
 pub(crate) mod testing;
-pub mod thumbnails;
-pub mod update;
-pub mod zone;
+
+pub use media::{loaders, location, tags, thumbnails};
+pub use platform::{desktop, environment, layout, zone};
+pub use runtime::{
+    background, build, cleanup, crash, daily, parse_errors, process, system_log, update,
+};
+pub(crate) use state::changes;
+pub use state::{databases, live, repair, session, startup, stored};
 
 use std::path::PathBuf;
 use std::sync::Arc;

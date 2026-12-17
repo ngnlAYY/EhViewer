@@ -8,8 +8,8 @@ use ehviewer_domain::list_order::{delete_positions, finish_drag};
 use ehviewer_domain::quick_search::{
     self, Created, NameError, Saved as SavedSearch, saved_progress,
 };
-use ehviewer_domain::screen::quick_searches::{self as steps, Action, Effect, NameCheck};
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::quick_searches::{self as steps, Action, Effect, NameCheck};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::search::SearchMessage;
 use super::view::{Dialog, NameRejection, Notice, QuickRow, QuickSheet, Title};

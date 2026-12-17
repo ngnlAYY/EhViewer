@@ -2,7 +2,7 @@
 
 use ehviewer_domain::contracts::GalleryRating;
 use ehviewer_domain::display_rules::rating_at_least_half;
-use ehviewer_domain::screen::gallery_detail_body::{self as steps, Action, Effect, Page};
+use ehviewer_screen_rules::gallery_detail_body::{self as steps, Action, Effect, Page};
 
 use super::view::{Dialog, Notice};
 use super::{GalleryDetailModel, Message, Shown, list};

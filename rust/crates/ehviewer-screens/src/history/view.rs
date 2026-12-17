@@ -1,7 +1,7 @@
 //! What the history screen shows.
 
 use ehviewer_domain::contracts::GalleryItemSummary;
-pub use ehviewer_domain::screen::history::EmptyHint;
+pub use ehviewer_screen_rules::history::EmptyHint;
 use ehviewer_thumbnail::request::Request;
 
 use crate::env::Failure;

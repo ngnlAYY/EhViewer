@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 
 use ehviewer_domain::library::QuickSearchSnapshot;
-use ehviewer_domain::screen::search_bar::LoadedTag;
+use ehviewer_screen_rules::search_bar::LoadedTag;
 
 use super::{Queue, lock};
 use crate::env::{Failure, QuickSearch, Searches, Work};

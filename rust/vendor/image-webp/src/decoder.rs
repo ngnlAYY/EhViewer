@@ -663,6 +663,81 @@ impl<R: BufRead + Seek> WebPDecoder<R> {
             .checked_mul(bytes_per_pixel)
     }
 
+    /// Returns the raw RGBA bytes of a static image.
+    ///
+    /// Fails with `ImageTooLarge` if `buf` has length different from `width * height * 4`
+    /// or if the image is animated.
+    pub fn read_rgba(&mut self, buf: &mut [u8]) -> Result<(), DecodingError> {
+        let expected = (self.width as usize)
+            .checked_mul(self.height as usize)
+            .and_then(|pixels| pixels.checked_mul(4));
+        if Some(buf.len()) != expected || self.is_animated() {
+            return Err(DecodingError::ImageTooLarge);
+        }
+
+        if let Some(range) = self.chunks.get(&WebPRiffChunk::VP8L) {
+            let mut decoder = LosslessDecoder::new(range_reader(&mut self.r, range.clone())?);
+            decoder.decode_frame(self.width, self.height, false, buf)?;
+            if !self.has_alpha {
+                for pixel in buf.chunks_exact_mut(4) {
+                    pixel[3] = 255;
+                }
+            }
+        } else {
+            self.decode_vp8_rgba(buf, self.has_alpha())?;
+        }
+
+        Ok(())
+    }
+
+    fn decode_vp8_rgba(&mut self, buf: &mut [u8], with_alpha: bool) -> Result<(), DecodingError> {
+        let range = self
+            .chunks
+            .get(&WebPRiffChunk::VP8)
+            .ok_or(DecodingError::ChunkMissing)?;
+        let reader = range_reader(&mut self.r, range.start..range.end)?;
+        let frame = Vp8Decoder::decode_frame(reader)?;
+        if u32::from(frame.width) != self.width || u32::from(frame.height) != self.height {
+            return Err(DecodingError::InconsistentImageSizes);
+        }
+
+        frame.fill_rgba(buf, self.webp_decode_options.lossy_upsampling);
+        if with_alpha {
+            let range = self
+                .chunks
+                .get(&WebPRiffChunk::ALPH)
+                .ok_or(DecodingError::ChunkMissing)?
+                .clone();
+            let alpha_chunk = read_alpha_chunk(
+                &mut range_reader(&mut self.r, range)?,
+                self.width as u16,
+                self.height as u16,
+            )?;
+
+            for y in 0..frame.height {
+                for x in 0..frame.width {
+                    let predictor: u8 = get_alpha_predictor(
+                        x.into(),
+                        y.into(),
+                        frame.width.into(),
+                        alpha_chunk.filtering_method,
+                        buf,
+                    );
+
+                    let alpha_index = usize::from(y) * usize::from(frame.width) + usize::from(x);
+                    let buffer_index = alpha_index * 4 + 3;
+
+                    buf[buffer_index] = predictor.wrapping_add(alpha_chunk.data[alpha_index]);
+                }
+            }
+        } else {
+            for pixel in buf.chunks_exact_mut(4) {
+                pixel[3] = 255;
+            }
+        }
+        Ok(())
+    }
+
     /// Returns the raw bytes of the image. For animated images, this is the first frame.
     ///
     /// Fails with `ImageTooLarge` if `buf` has length different than `output_buffer_size()`
@@ -684,12 +759,15 @@ impl<R: BufRead + Seek> WebPDecoder<R> {
             if self.has_alpha {
                 decoder.decode_frame(self.width, self.height, false, buf)?;
             } else {
-                let mut data = crate::allocation::filled(0, self.width as usize * self.height as usize * 4)?;
+                let mut data =
+                    crate::allocation::filled(0, self.width as usize * self.height as usize * 4)?;
                 decoder.decode_frame(self.width, self.height, false, &mut data)?;
                 for (rgba_val, chunk) in data.chunks_exact(4).zip(buf.chunks_exact_mut(3)) {
                     chunk.copy_from_slice(&rgba_val[..3]);
                 }
             }
+        } else if self.has_alpha() {
+            self.decode_vp8_rgba(buf, true)?;
         } else {
             let range = self
                 .chunks
@@ -700,41 +778,7 @@ impl<R: BufRead + Seek> WebPDecoder<R> {
             if u32::from(frame.width) != self.width || u32::from(frame.height) != self.height {
                 return Err(DecodingError::InconsistentImageSizes);
             }
-
-            if self.has_alpha() {
-                frame.fill_rgba(buf, self.webp_decode_options.lossy_upsampling);
-
-                let range = self
-                    .chunks
-                    .get(&WebPRiffChunk::ALPH)
-                    .ok_or(DecodingError::ChunkMissing)?
-                    .clone();
-                let alpha_chunk = read_alpha_chunk(
-                    &mut range_reader(&mut self.r, range)?,
-                    self.width as u16,
-                    self.height as u16,
-                )?;
-
-                for y in 0..frame.height {
-                    for x in 0..frame.width {
-                        let predictor: u8 = get_alpha_predictor(
-                            x.into(),
-                            y.into(),
-                            frame.width.into(),
-                            alpha_chunk.filtering_method,
-                            buf,
-                        );
-
-                        let alpha_index =
-                            usize::from(y) * usize::from(frame.width) + usize::from(x);
-                        let buffer_index = alpha_index * 4 + 3;
-
-                        buf[buffer_index] = predictor.wrapping_add(alpha_chunk.data[alpha_index]);
-                    }
-                }
-            } else {
-                frame.fill_rgb(buf, self.webp_decode_options.lossy_upsampling);
-            }
+            frame.fill_rgb(buf, self.webp_decode_options.lossy_upsampling);
         }
 
         Ok(())

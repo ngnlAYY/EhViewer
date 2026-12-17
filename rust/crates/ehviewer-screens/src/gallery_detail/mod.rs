@@ -2,7 +2,7 @@
 //!
 //! [`GalleryDetailModel`] holds what the screen shows (the gallery from the
 //! list, then the page) and runs the effects the domain decides:
-//! `ehviewer_domain::screen::gallery_detail` for the load and the toolbar,
+//! `ehviewer_screen_rules::gallery_detail` for the load and the toolbar,
 //! `gallery_detail_body` for the buttons, chips and rating. Requests run in the
 //! entry's [`Scope`], one [`Slot`] per kind, so a refresh supersedes the load
 //! in flight and a screen that left the stack gets no answer.
@@ -55,8 +55,8 @@ use ehviewer_domain::contracts::{
     ArchiveListPage, GalleryDetailPage, GalleryItemSummary, GalleryRating,
 };
 use ehviewer_domain::preview_paging::Load;
-use ehviewer_domain::screen::gallery_detail::{self as steps, Action, Viewer};
 use ehviewer_effects::request::Uri;
+use ehviewer_screen_rules::gallery_detail::{self as steps, Action, Viewer};
 use ehviewer_thumbnail::request::Request;
 
 pub use previews::{Item, LoadState};

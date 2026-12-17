@@ -1,7 +1,7 @@
 //! The records of the search for the states the host tests of the screen do not reach.
 
-use ehviewer_domain::screen::image_limits::{Summary, View};
 use ehviewer_i18n::Catalog;
+use ehviewer_screen_rules::image_limits::{Summary, View};
 use ehviewer_screens::account_button::Answer;
 use ehviewer_screens::gallery_list::{
     AdvancedFlag, CategoryChip, Dialog, NameRejection, Notice, SearchFilter,

@@ -1,9 +1,9 @@
 //! The steps of the list's query: the domain's effects, run in order.
 
 use ehviewer_domain::catalog_state::{Action as Cursor, TOPLIST_PAGES};
-use ehviewer_domain::screen::gallery_list::{self as steps, Effect};
-use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::search::wrap_tag_keyword;
+use ehviewer_screen_rules::gallery_list::{self as steps, Effect};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::view::{Dialog, PageRejection};
 use super::{Facts, GalleryListModel, Message, SEARCH_BAR_CLOSE, query};

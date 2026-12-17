@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::thread;
 
-use ehviewer_domain::screen::shell::destination::DrawerItem;
 use ehviewer_i18n::{Catalog, Locale, Str};
+use ehviewer_screen_rules::shell::destination::DrawerItem;
 use ehviewer_screens::navigator::{EntryId, Navigator, Saved, SavedEntry, SavedStack as Stack};
 use ehviewer_screens::root::SignInGate;
 
@@ -114,14 +114,13 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
     );
     let stack = navigator.map_or_else(Vec::new, |navigator| {
         navigator
-            .view()
-            .stack
+            .stack()
             .iter()
             .enumerate()
             .map(|(index, entry)| {
-                let destination = Destination::from(&entry.destination);
+                let destination = Destination::from(entry.destination());
                 StackEntry {
-                    id: entry.id.number(),
+                    id: entry.id().number(),
                     title: destination.title(catalog),
                     destination,
                     root: index == 0,
@@ -245,7 +244,7 @@ impl Shell {
     #[must_use]
     pub fn snapshot(&self) -> ShellSnapshot {
         let state = self.inner.state();
-        let locale = Locale::resolve(&state.locales);
+        let locale = state.locale;
         let catalog = Catalog::new(locale);
         let (stack, application) = snapshot_of(state.navigator.as_ref(), catalog);
         ShellSnapshot {
@@ -385,7 +384,7 @@ impl Shell {
     pub fn lock_focused(&self) {
         let title = {
             let state = self.inner.state();
-            Catalog::new(Locale::resolve(&state.locales))
+            Catalog::new(state.locale)
                 .text(Str::SettingsPrivacyRequireUnlock)
                 .to_owned()
         };
@@ -400,6 +399,9 @@ impl Shell {
 
     /// Replaces the device's language tags, most preferred first.
     pub fn set_locales(&self, locales: Vec<String>) {
-        self.inner.change(|state| state.locales = locales);
+        self.inner.change(|state| {
+            state.locale = Locale::resolve(&locales);
+            state.locales = locales;
+        });
     }
 }

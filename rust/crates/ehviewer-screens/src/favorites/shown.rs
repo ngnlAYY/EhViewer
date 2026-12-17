@@ -1,8 +1,8 @@
 //! The view of the screen: what the loaded pages, the query and the host's
 //! stored categories show.
 
-use ehviewer_domain::screen::favorites::{self as steps, Action, Category, Effect};
-use ehviewer_domain::screen::list_selection as selection;
+use ehviewer_screen_rules::favorites::{self as steps, Action, Category, Effect};
+use ehviewer_screen_rules::list_selection as selection;
 use ehviewer_thumbnail::prefetch::{DETAIL_LIST_DISTANCE, THUMB_LIST_DISTANCE, around};
 use ehviewer_thumbnail::request::Request;
 
@@ -15,6 +15,16 @@ impl FavoritesModel {
     /// What the screen shows.
     #[must_use]
     pub fn view(&self) -> View {
+        self.build_view(true)
+    }
+
+    /// Screen metadata without cloning `entries` (callers read [`Self::rows`]).
+    #[must_use]
+    pub fn meta_view(&self) -> View {
+        self.build_view(false)
+    }
+
+    fn build_view(&self, include_entries: bool) -> View {
         let heading = self.heading();
         let selecting = !self.selected.is_empty();
         let mut fab = FabBar {
@@ -51,15 +61,18 @@ impl FavoritesModel {
                 }
                 LoadState::Error(error) => Footer::Failed(error.clone()),
             },
-            entries: self
-                .pages
-                .rows()
-                .iter()
-                .map(|row| Entry {
-                    row: row.clone(),
-                    checked: self.selected.contains(&row.gallery.gallery_id),
-                })
-                .collect(),
+            entries: if include_entries {
+                self.pages
+                    .rows()
+                    .iter()
+                    .map(|row| Entry {
+                        row: row.clone(),
+                        checked: self.selected.contains(&row.gallery.gallery_id),
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             refreshing: self.pulling.refreshing,
             position: Position {
                 keep_on_refresh: heading.keep_place,

@@ -2,7 +2,7 @@
 //!
 //! [`FavoritesModel`] shows the local favorites or one cloud category and runs
 //! what the screen offers over [`Favorites`]. Every step is decided by
-//! `ehviewer_domain::screen::favorites` (the title, the category sheet, the
+//! `ehviewer_screen_rules::favorites` (the title, the category sheet, the
 //! action buttons, the order of the effects of each action and the paging of
 //! each kind of list), `favorite_batch` (the batch a delete or a move runs) and
 //! `list_selection`; the model holds the state and runs the effects.
@@ -19,7 +19,7 @@
 //!   asks first.
 //! - **Paging.** The local favorites page twenty at a time from the device,
 //!   narrowed by the keyword when it is not blank. A cloud category pages by
-//!   the site's links (`ehviewer_domain::screen::list_paging`), drops a gallery
+//!   the site's links (`ehviewer_screen_rules::list_paging`), drops a gallery
 //!   an earlier page of the load listed, and remembers the categories' names
 //!   and counts each page shows. One load runs at a time.
 //! - **Action buttons.** Shuffle opens a random local favorite; go to asks for
@@ -53,11 +53,10 @@ use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::GalleryFavoritesPage;
-use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::favorite_batch::Plan;
-use ehviewer_domain::screen::favorites::{Action, Category, Effect};
-use ehviewer_domain::screen::list_paging::Load;
-use ehviewer_domain::screen::list_pull::{self, Action as PullAction, Effect as Pull};
+use ehviewer_screen_rules::favorites::{Action, Category, Effect};
+use ehviewer_screen_rules::list_paging::Load;
+use ehviewer_screen_rules::list_pull::{self, Action as PullAction, Effect as Pull};
 
 pub use view::{
     Destination, Dialog, Entry, FabAction, FabBar, Name, Notice, Position, Search, SheetRow, Title,
@@ -67,6 +66,7 @@ pub use view::{
 use crate::account_button::AccountButton;
 use crate::env::{Details, Failure, Favorites, ListDisplay, Lists, LocalPage};
 use crate::gallery_actions::GalleryActions;
+use crate::gallery_list::row_meta::RowMeta;
 use crate::gallery_list::{Paging, Row};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::{Scope, Slot};
@@ -151,6 +151,7 @@ pub struct FavoritesModel {
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     actions: GalleryActions,
+    row_meta: RowMeta,
     commands: Vec<Command>,
     changes: Changes,
     account: AccountButton,
@@ -189,6 +190,7 @@ impl FavoritesModel {
             dialog: None,
             notice: None,
             actions: GalleryActions::new(context),
+            row_meta: RowMeta::default(),
             commands: Vec::new(),
             changes: context.changes.clone(),
             account: AccountButton::new(context),
@@ -306,9 +308,13 @@ impl FavoritesModel {
     /// Whether gallery `gallery_id` is in the download list.
     #[must_use]
     pub fn downloaded(&self, gallery_id: i64) -> bool {
-        self.details
-            .download(gallery_id)
-            .is_some_and(|download| download.state != DownloadState::Invalid)
+        self.details.has_download(gallery_id)
+    }
+
+    /// Cached download membership for `gallery_id`.
+    #[must_use]
+    pub fn downloaded_cached(&self, gallery_id: i64) -> bool {
+        self.row_meta.is_downloaded(gallery_id)
     }
 
     /// The page the reader stopped at in gallery `gallery_id`, counted from
@@ -316,6 +322,33 @@ impl FavoritesModel {
     #[must_use]
     pub fn read_progress(&self, gallery_id: i64) -> Option<i32> {
         self.actions.read_progress(gallery_id)
+    }
+
+    /// Cached reading progress (1-based) for `gallery_id`.
+    #[must_use]
+    pub fn read_progress_cached(&self, gallery_id: i64) -> Option<i32> {
+        self.row_meta.read_progress(gallery_id)
+    }
+
+    /// Whether gallery `gallery_id` is currently selected.
+    #[must_use]
+    pub fn is_selected(&self, gallery_id: i64) -> bool {
+        self.selected.contains(&gallery_id)
+    }
+
+    /// The search bar view without cloning the list rows.
+    #[must_use]
+    pub fn search_view(&self) -> crate::search_bar::SearchBar {
+        self.bar.view(&self.search_text)
+    }
+
+    pub(super) fn refresh_row_meta(&mut self) {
+        let include_reads = self.lists.display().show_progress;
+        self.row_meta.refresh(
+            self.details.as_ref(),
+            self.pages.rows().iter().map(|row| row.gallery.gallery_id),
+            include_reads,
+        );
     }
 
     fn deliver(&mut self, message: Message) {
@@ -352,11 +385,18 @@ impl Model for FavoritesModel {
         let mut commands = std::mem::take(&mut self.commands);
         commands.extend(self.account.pump());
         commands.extend(self.actions.pump());
+        if self.actions.take_downloads_changed() {
+            self.refresh_row_meta();
+        }
         commands
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.actions.answered(tag, &answer);
+    }
+
+    fn on_resume(&mut self) {
+        self.refresh_row_meta();
     }
 
     fn drawer_wanted(&self) -> bool {

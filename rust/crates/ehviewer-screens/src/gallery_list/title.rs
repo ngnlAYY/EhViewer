@@ -1,7 +1,7 @@
 //! The list's title.
 
-use ehviewer_domain::screen::gallery_list::{self as steps, Effect};
 use ehviewer_domain::search::wrap_tag_keyword;
+use ehviewer_screen_rules::gallery_list::{self as steps, Effect};
 
 use super::GalleryListModel;
 use super::query;

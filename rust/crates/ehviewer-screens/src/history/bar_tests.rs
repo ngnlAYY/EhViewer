@@ -1,5 +1,5 @@
-use ehviewer_domain::screen::search_bar::LoadedTag;
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::search_bar::LoadedTag;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::tests::{host, ids, model, pumped};
 use super::{Body, Dialog, INITIAL_LOAD};

@@ -36,34 +36,21 @@ pub struct FormField {
     pub value: String,
 }
 
-pub mod archive;
-pub mod archive_request;
-pub mod comment_vote;
-pub mod comments;
-pub mod detail;
 mod error;
-pub mod favorite_mutation;
-pub mod favorite_note;
-pub mod favorites;
-pub mod favorites_url;
-pub mod image_hash;
-pub mod list;
-pub mod list_url;
-pub mod list_url_parser;
-pub mod list_url_text;
-pub mod metadata;
-pub mod navigation;
-pub mod network_policy;
-pub mod preview;
-pub mod rate;
-pub mod request;
-pub mod site_links;
-mod site_pages;
-pub mod tag_vote;
-mod tags;
-pub mod token;
+pub mod listing;
+pub mod mutations;
+pub mod pages;
+pub mod transport;
 
 pub use error::Error;
+pub use listing::{
+    favorites, favorites_url, list, list_url, list_url_parser, list_url_text, navigation,
+};
+pub use mutations::{favorite_mutation, favorite_note, rate, tag_vote, tags};
+pub use pages::{
+    archive, archive_request, comment_vote, comments, detail, image_hash, metadata, preview, token,
+};
+pub use transport::{network_policy, request, site_links};
 
 /// Reads a signed integer from either a JSON number or the quoted numeric form
 /// accepted by the response APIs.

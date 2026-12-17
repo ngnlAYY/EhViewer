@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use ehviewer_domain::screen::filter::Mode;
+use ehviewer_screen_rules::filter::Mode;
 use ehviewer_screens::env::{Env, Filters};
 use tokio::runtime::Runtime;
 

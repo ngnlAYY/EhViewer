@@ -1,7 +1,7 @@
 //! The filter page: the stored filters by mode, and adding, switching and
 //! deleting them.
 //!
-//! [`FilterModel`] holds `ehviewer_domain::screen::filter::State`,
+//! [`FilterModel`] holds `ehviewer_screen_rules::filter::State`,
 //! which decides each step, and runs its effects through
 //! [`Filters`]: the store's reads and changes run on the
 //! screen's scope and their answers go back to the state. The add dialog,
@@ -10,8 +10,8 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::filter::{Action, AddError, Effect, Group, Mode, State, StoredFilter};
 use ehviewer_domain::settings::catalog;
+use ehviewer_screen_rules::filter::{Action, AddError, Effect, Group, Mode, State, StoredFilter};
 
 use crate::env::{Configuration, Failure, Filters};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};

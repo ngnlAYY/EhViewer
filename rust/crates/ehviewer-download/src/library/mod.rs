@@ -20,6 +20,7 @@ mod ordering;
 mod records;
 mod removal;
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::download::DownloadState;
@@ -42,8 +43,45 @@ use crate::settings::Settings;
 pub(crate) struct Lists {
     /// Every download, in display order.
     pub(crate) items: Vec<Item>,
+    /// Maps each download's gallery id to its slot in `items`.
+    index: HashMap<i64, usize>,
     /// Every label, in position order.
     pub(crate) labels: Vec<DownloadLabel>,
+}
+
+impl Lists {
+    fn new(items: Vec<Item>, labels: Vec<DownloadLabel>) -> Self {
+        let mut lists = Self {
+            items,
+            index: HashMap::new(),
+            labels,
+        };
+        lists.rebuild_index();
+        lists
+    }
+
+    pub(crate) fn rebuild_index(&mut self) {
+        self.index.clear();
+        self.index.reserve(self.items.len());
+        for (at, item) in self.items.iter().enumerate() {
+            self.index.insert(item.gid(), at);
+        }
+    }
+
+    pub(crate) fn get(&self, gid: i64) -> Option<&Item> {
+        self.index.get(&gid).and_then(|&at| self.items.get(at))
+    }
+
+    pub(crate) fn get_mut(&mut self, gid: i64) -> Option<&mut Item> {
+        self.index
+            .get(&gid)
+            .copied()
+            .and_then(|at| self.items.get_mut(at))
+    }
+
+    pub(crate) fn contains(&self, gid: i64) -> bool {
+        self.index.contains_key(&gid)
+    }
 }
 
 /// The download list and labels.
@@ -88,10 +126,10 @@ impl Library {
             location,
             clock,
             preferences: preferences.into(),
-            lists: Mutex::new(Lists {
-                items: rows.into_iter().map(Item::from_row).collect(),
+            lists: Mutex::new(Lists::new(
+                rows.into_iter().map(Item::from_row).collect(),
                 labels,
-            }),
+            )),
             events: Events::default(),
         }))
     }
@@ -126,25 +164,43 @@ impl Library {
     /// The download of a gallery.
     #[must_use]
     pub fn item(&self, gallery_id: i64) -> Option<Item> {
-        self.lists
-            .locked()
-            .items
-            .iter()
-            .find(|item| item.gid() == gallery_id)
-            .cloned()
+        self.lists.locked().get(gallery_id).cloned()
     }
 
     /// Whether the gallery is in the list.
     #[must_use]
     pub fn contains(&self, gallery_id: i64) -> bool {
-        self.item(gallery_id).is_some()
+        self.lists.locked().contains(gallery_id)
+    }
+
+    /// Whether the gallery has a non-invalid entry in the download list, without cloning its [`Item`].
+    #[must_use]
+    pub fn has_download(&self, gallery_id: i64) -> bool {
+        self.state(gallery_id) != DownloadState::Invalid
+    }
+
+    /// The subset of `gallery_ids` currently in the download list with a non-invalid state.
+    #[must_use]
+    pub fn has_downloads(&self, gallery_ids: &[i64]) -> HashSet<i64> {
+        let lists = self.lists.locked();
+        gallery_ids
+            .iter()
+            .copied()
+            .filter(|gid| {
+                lists
+                    .get(*gid)
+                    .is_some_and(|item| item.state != DownloadState::Invalid)
+            })
+            .collect()
     }
 
     /// The state of a download; a gallery that is not in the list is
     /// [`DownloadState::Invalid`].
     #[must_use]
     pub fn state(&self, gallery_id: i64) -> DownloadState {
-        self.item(gallery_id)
+        self.lists
+            .locked()
+            .get(gallery_id)
             .map_or(DownloadState::Invalid, |item| item.state)
     }
 
@@ -191,11 +247,7 @@ impl Library {
     pub(crate) fn set_state(&self, gallery_id: i64, state: DownloadState) -> Result<Item, Error> {
         let item = {
             let mut lists = self.lists();
-            let item = lists
-                .items
-                .iter_mut()
-                .find(|item| item.gid() == gallery_id)
-                .ok_or(Error::InvalidInput)?;
+            let item = lists.get_mut(gallery_id).ok_or(Error::InvalidInput)?;
             item.state = state;
             item.clone()
         };
@@ -229,6 +281,7 @@ impl Library {
         if !imported.is_empty() {
             lists.items.extend(imported.into_iter().map(Item::from_row));
             ordering::arrange(&mut lists.items, settings);
+            lists.rebuild_index();
         }
         Ok(())
     }

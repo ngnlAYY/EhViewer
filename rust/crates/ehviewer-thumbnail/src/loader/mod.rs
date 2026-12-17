@@ -212,12 +212,14 @@ impl Thumbnails {
 
 impl Shared {
     async fn merged(&self, request: &Request) -> Result<Loaded, Error> {
-        let mut loaded = match request.memory_key.as_deref() {
+        let mut loaded = match request.memory_cache_key() {
             Some(key) => {
-                let cached = self.memory.get(key).is_some();
+                if let Some(hit) = self.cached_memory(request, key) {
+                    return Ok(hit);
+                }
                 let _place = self.flights.enter(key).await;
                 let mut loaded = self.routed(request).await?;
-                if loaded.origin == Origin::MemoryCache && !cached {
+                if loaded.origin == Origin::MemoryCache {
                     loaded.origin = Origin::Memory;
                 }
                 loaded

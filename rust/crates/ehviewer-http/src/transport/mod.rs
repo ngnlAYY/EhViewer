@@ -264,7 +264,11 @@ impl Transport {
     async fn read(&self, mut response: reqwest::Response, url: Url) -> Result<Response, Error> {
         let status = response.status().as_u16();
         let headers = headers_of(response.headers());
-        let mut body = Vec::new();
+        let capacity = response
+            .content_length()
+            .and_then(|len| usize::try_from(len).ok())
+            .map_or(0, |len| len.min(self.body_limit));
+        let mut body = Vec::with_capacity(capacity);
         while let Some(chunk) = response.chunk().await.map_err(Error::from_reqwest)? {
             if body.len() + chunk.len() > self.body_limit {
                 return Err(Error::BodyTooLarge {

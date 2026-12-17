@@ -1,6 +1,6 @@
 //! The settings hub: the list of settings pages.
 
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::rows::{Id, Kind, Row};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};

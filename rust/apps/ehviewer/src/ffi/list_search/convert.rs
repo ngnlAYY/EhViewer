@@ -7,28 +7,21 @@ use ehviewer_domain::gallery_rules::{
     CATEGORY_GAME_CG, CATEGORY_IMAGE_SET, CATEGORY_MANGA, CATEGORY_MISC, CATEGORY_NON_H,
     CATEGORY_WESTERN,
 };
-use ehviewer_domain::screen::image_limits::Summary;
 use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_screen_rules::image_limits::Summary;
 use ehviewer_screens::account_button::{Answer, Dialog as AccountState, View as Account};
 use ehviewer_screens::gallery_list::{
     AdvancedFlag, Dialog, GalleryListModel, NameRejection, Notice, SearchFilter,
 };
 use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
 
+use super::super::access::{format_one as format, text};
 use super::records::{
     AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, BarSnapshot, CategoryChoice,
     LimitsBody, LimitsSummary, ListSearchSnapshot, MenuChoice, QuickChoice, QuickSnapshot,
     ResetButton, SearchBarSnapshot, SearchDialog, SearchFilterSnapshot, SuggestionRow,
     SuggestionSource,
 };
-
-fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
-
-fn format(catalog: Catalog, key: Str, argument: Arg<'_>) -> String {
-    catalog.format(key, &[argument]).unwrap_or_default()
-}
 
 /// The categories of the filter with their names.
 const CATEGORY_NAMES: [(i32, Str); 10] = [

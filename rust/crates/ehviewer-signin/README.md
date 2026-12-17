@@ -17,7 +17,7 @@ platform and no I/O; it depends on `ehviewer-domain` (the `WebView` sign-in redu
   events and the loading state they make, and `Screen` the screen over a
   `Surface` (the platform `WebView`: show, place, back, load a URL, remove) and `Cookies`
   (the cookie store's facts and flush). `Screen` runs the reducer of
-  `ehviewer_domain::screen::web_view_sign_in`: each change of the page between
+  `ehviewer_screen_rules::web_view_sign_in`: each change of the page between
   loading and finished is reported with the cookie facts read at that moment,
   the cookies are flushed before a sign-in completes, and it returns the
   `Request`s the host runs (begin the attempt, turn "Desktop site" off,

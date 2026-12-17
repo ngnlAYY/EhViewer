@@ -41,10 +41,11 @@ impl Transport {
             mut headers,
             form,
         } = prepare(plan, credentials, &self.chrome_version, self.desktop_site())?;
-        let (form, content_type) = match json {
+        let (mut form, content_type) = match json {
             Some(body) => (Some(body.to_vec()), JSON_CONTENT_TYPE),
             None => (form, FORM_CONTENT_TYPE),
         };
+        let can_redirect = plan.follow_redirects && method == Method::Get;
         let mut url = parse_url(&plan.url)?;
         let origin_is_secure = url.scheme() == "https";
         let mut follows = 0;
@@ -56,8 +57,12 @@ impl Transport {
                     &headers,
                     form.is_some().then_some(content_type),
                 )?);
-            if let Some(body) = &form {
-                request = request.body(body.clone());
+            if let Some(body) = if can_redirect {
+                form.clone()
+            } else {
+                form.take()
+            } {
+                request = request.body(body);
             }
             if let Some(limit) = per_request {
                 request = request.timeout(limit);
@@ -70,10 +75,7 @@ impl Transport {
                 .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
                 .collect();
             self.jar.save_response(&url, &set_cookie)?;
-            if !plan.follow_redirects
-                || method != Method::Get
-                || !is_redirect(response.status().as_u16())
-            {
+            if !can_redirect || !is_redirect(response.status().as_u16()) {
                 return Ok(Exchanged { response, url });
             }
             if follows == MAX_REDIRECTS {

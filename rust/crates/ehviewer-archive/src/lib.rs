@@ -1,20 +1,21 @@
-//! Safe, host-testable CBZ writing, validation, and bounded ZIP/CBZ reading.
+//! Safe, host-testable CBZ writing, validation, and bounded archive reading.
 //!
 //! This crate deliberately owns no platform, path, database, or download
-//! lifecycle behavior. [`writer`] emits the exact generated Stored-ZIP shape,
-//! this module validates it, and [`reader`] indexes and extracts the supported
-//! unencrypted Stored/Deflate ZIP subset behind bounded, host-testable APIs.
+//! lifecycle behavior. [`writer`] emits the generated Stored-ZIP shape,
+//! this module validates it, and [`image_archive`] (backed by [`production_zip`],
+//! [`production_tar`], [`archive_filters`], 7z, and RAR decoders) indexes and
+//! extracts supported image archives behind bounded, host-testable APIs.
 //!
 //! # Example
 //!
 //! ```no_run
 //! use std::fs::File;
 //!
-//! use ehviewer_archive::reader::ZipArchiveReader;
+//! use ehviewer_archive::image_archive::ImageArchive;
 //!
 //! let source = File::open("gallery.cbz")?;
-//! let reader = ZipArchiveReader::open(source, true)?;
-//! assert!(reader.entry_count() > 0);
+//! let archive = ImageArchive::open(source, true)?;
+//! assert!(!archive.entries().is_empty());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -25,8 +26,6 @@ pub mod image_archive;
 pub mod production_tar;
 /// Full production ZIP codecs, encryption, metadata and bounded extraction.
 pub mod production_zip;
-/// Safe ZIP/CBZ reader metadata, extraction and sorting.
-pub mod reader;
 /// Update ZIP selection and bounded extraction, separate from comic archives.
 pub mod update_package;
 /// Deterministic, sequential application-generated CBZ writing.
@@ -95,7 +94,7 @@ pub enum CbzValidationError {
         /// Zero-based archive entry position.
         index: usize,
     },
-    /// The existing native writer emits Stored entries only.
+    /// The native writer emits Stored entries only.
     #[error("CBZ entry {index} is not stored without compression")]
     UnsupportedCompression {
         /// Zero-based archive entry position.

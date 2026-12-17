@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::download::{Action, Effect, plan};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port::Error;
 use ehviewer_effects::request::{Permission, Request, Uri};
+use ehviewer_screen_rules::download::{Action, Effect, plan};
 
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;

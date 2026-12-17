@@ -4,7 +4,7 @@
 //! [`GalleryListModel`] holds the list's query (the navigator's
 //! [`Query`]), the pages it loaded and their load
 //! states, and runs the steps the domain decides: the query's actions
-//! (`ehviewer_domain::screen::gallery_list`), the kind of each page load
+//! (`ehviewer_screen_rules::gallery_list`), the kind of each page load
 //! (`list_paging`), the pull to refresh (`list_pull`). Requests run in the
 //! entry's [`Scope`] on one [`Slot`], so a reload
 //! supersedes the load in flight and a screen that left the stack gets no
@@ -40,6 +40,7 @@ mod load;
 mod paging;
 mod query;
 mod quick;
+pub(crate) mod row_meta;
 mod run;
 mod search;
 mod title;
@@ -50,10 +51,10 @@ use std::time::Duration;
 
 use ehviewer_domain::catalog_state::Neighbors;
 use ehviewer_domain::contracts::GalleryPage;
-use ehviewer_domain::screen::gallery_list::{self as steps, Effect};
-use ehviewer_domain::screen::list_paging::Load;
-use ehviewer_domain::screen::list_pull::{self, Action as PullAction, Effect as Pull};
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::gallery_list::{self as steps, Effect};
+use ehviewer_screen_rules::list_paging::Load;
+use ehviewer_screen_rules::list_pull::{self, Action as PullAction, Effect as Pull};
+use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_thumbnail::prefetch::{DETAIL_LIST_DISTANCE, THUMB_LIST_DISTANCE, around};
 use ehviewer_thumbnail::request::Request;
 
@@ -70,6 +71,7 @@ use crate::gallery_actions::GalleryActions;
 use crate::navigator::{Answer, Command, Context, Model, Query, Saved, Tag, Target};
 use crate::scope::{Scope, Slot};
 use crate::view::Changes;
+use row_meta::RowMeta;
 use search::{Search, SearchMessage};
 
 /// How long the search bar takes to close; a search that opens another list
@@ -124,6 +126,7 @@ pub struct GalleryListModel {
     lists: Arc<dyn Lists>,
     actions: GalleryActions,
     account: AccountButton,
+    row_meta: RowMeta,
     query: Query,
     search_text: String,
     pages: Paging,
@@ -168,6 +171,7 @@ impl GalleryListModel {
         let mut model = Self {
             actions: GalleryActions::new(context),
             account: AccountButton::new(context),
+            row_meta: RowMeta::default(),
             lists,
             query,
             search_text: restored
@@ -462,12 +466,19 @@ impl Model for GalleryListModel {
         }
         let mut commands = std::mem::take(&mut self.commands);
         commands.extend(self.actions.pump());
+        if self.actions.take_downloads_changed() {
+            self.refresh_row_meta();
+        }
         commands.extend(self.account.pump());
         commands
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.actions.answered(tag, &answer);
+    }
+
+    fn on_resume(&mut self) {
+        self.refresh_row_meta();
     }
 }
 

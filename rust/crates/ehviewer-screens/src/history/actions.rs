@@ -1,7 +1,7 @@
 //! What the user does on the history screen.
 
-use ehviewer_domain::screen::history::Action;
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::history::Action;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{HistoryModel, INITIAL_LOAD, Message, PAGE_SIZE, PREFETCH_DISTANCE};
 use crate::env::{FavoriteChange, FavoriteFeed};

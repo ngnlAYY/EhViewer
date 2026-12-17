@@ -25,8 +25,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_effects::request::Request;
+use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_signin::state::{
     FieldEmptiness, JobId, LoginAction, LoginEffect, LoginState, LoginView, SignInOutcome,
 };

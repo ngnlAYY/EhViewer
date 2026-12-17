@@ -1,6 +1,6 @@
 //! What the favorites screen shows.
 
-use ehviewer_domain::screen::favorites::Category;
+use ehviewer_screen_rules::favorites::Category;
 
 use crate::env::Failure;
 use crate::gallery_actions;

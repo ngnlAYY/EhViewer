@@ -1,15 +1,15 @@
-//! A page's sheet and its actions, as `ehviewer_domain::screen::page_actions`
+//! A page's sheet and its actions, as `ehviewer_screen_rules::page_actions`
 //! plans them.
 
 use std::collections::VecDeque;
 
-use ehviewer_domain::screen::page_actions::{Action, Effect, plan};
 use ehviewer_effects::event::Event;
 use ehviewer_effects::gallery::{NewImage, picture_path, prepare_directory};
 use ehviewer_effects::mime::image_type;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::{Permission, Request, Uri};
 use ehviewer_reader::loader::PageLoader;
+use ehviewer_screen_rules::page_actions::{Action, Effect, plan};
 
 use super::{Dialog, Flag, Message, Notice, ReaderModel};
 use crate::navigator::{Answer, Command, Tag};

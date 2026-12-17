@@ -6,7 +6,8 @@
 //! crates toward this one.
 //!
 //! - [`contracts`]: the page and detail values the network parsers return.
-//! - [`screen`]: each screen's decisions as stateless steps.
+//! - [`destination`], [`system_bars`]: navigation targets, link grammars and
+//!   system-bar contracts shared across the network, effects and UI layers.
 //! - [`download`], [`download_catalog`], [`download_metadata`],
 //!   [`download_startup`]: the download queue, catalog ordering, metadata
 //!   backfill and restart normalization.
@@ -54,6 +55,7 @@ pub mod comic_info_policy;
 pub mod comment_display;
 pub mod contracts;
 pub mod daily;
+pub mod destination;
 pub mod display_rules;
 pub mod download;
 pub mod download_catalog;
@@ -78,12 +80,12 @@ pub mod reader;
 pub mod reader_navigation;
 pub mod reader_options;
 pub mod reader_policy;
-pub mod screen;
 pub mod search;
 pub mod session;
 pub mod settings;
 pub mod spider_info;
 pub mod storage_rules;
+pub mod system_bars;
 pub mod text_spans;
 pub mod thumbnail_flow;
 pub mod transfer_speed;

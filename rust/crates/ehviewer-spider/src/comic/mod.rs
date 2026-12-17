@@ -1,6 +1,6 @@
 //! `ComicInfo.xml` of a download directory.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::comic_info::{encode_xml, from_gallery};
 use ehviewer_domain::comic_info_policy::{Action, FetchMode, write as plan_write};
@@ -11,6 +11,7 @@ use crate::den::Den;
 use crate::error::Failure;
 use crate::gallery::Gallery;
 use crate::locks::Locked;
+use crate::queen::blocking;
 use crate::storage::Downloads;
 
 /// The name of the file in a download directory.
@@ -28,7 +29,7 @@ pub(crate) async fn write(
     den: &Den,
     engine: &Engine,
     site: GallerySite,
-    downloads: &dyn Downloads,
+    downloads: &Arc<dyn Downloads>,
     gallery: &Mutex<Gallery>,
     refresh: bool,
 ) -> Result<(), Failure> {
@@ -56,9 +57,15 @@ pub(crate) async fn write(
         )
     };
     let xml = encode_xml(&comic).map_err(|_| Failure::Xml)?;
-    directory
-        .write_file(FILE_NAME, &xml)
-        .map_err(Failure::Storage)?;
-    downloads.artists_written(gid, &comic.penciller.unwrap_or_default());
+    let downloads = Arc::clone(downloads);
+    let artists = comic.penciller.unwrap_or_default();
+    blocking(move || {
+        directory.write_file(FILE_NAME, &xml)?;
+        downloads.artists_written(gid, &artists);
+        Ok(())
+    })
+    .await
+    .and_then(|res| res)
+    .map_err(Failure::Storage)?;
     Ok(())
 }

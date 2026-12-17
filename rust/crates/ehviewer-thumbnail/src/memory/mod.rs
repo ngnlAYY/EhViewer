@@ -4,7 +4,7 @@
 //! replaced entry stays reachable through a weak reference while a caller
 //! still holds its image.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
 
 use ehviewer_reader::picture::{Image, Residency};
@@ -70,20 +70,29 @@ struct Slot {
 #[derive(Default)]
 struct State {
     strong: HashMap<String, Slot>,
+    order: VecDeque<(String, u64)>,
     weak: HashMap<String, Weak<Entry>>,
+    weak_ops: u32,
     size: u64,
     clock: u64,
 }
 
 impl State {
+    fn touch(&mut self, key: String, clock: u64) {
+        self.order.push_back((key, clock));
+        if self.order.len() > self.strong.len().saturating_mul(4).saturating_add(64) {
+            let strong = &self.strong;
+            self.order
+                .retain(|(k, seq)| strong.get(k).is_some_and(|slot| slot.used == *seq));
+        }
+    }
+
     fn evict_oldest(&mut self) {
-        let oldest = self
-            .strong
-            .iter()
-            .min_by_key(|(_, slot)| slot.used)
-            .map(|(key, _)| key.clone());
-        if let Some(key) = oldest {
-            self.remove(&key);
+        while let Some((key, seq)) = self.order.pop_front() {
+            if self.strong.get(&key).is_some_and(|slot| slot.used == seq) {
+                self.remove(&key);
+                return;
+            }
         }
     }
 
@@ -96,7 +105,10 @@ impl State {
     }
 
     fn keep_weakly(&mut self, key: &str, entry: &Arc<Entry>) {
-        self.weak.retain(|_, weak| weak.strong_count() > 0);
+        self.weak_ops = self.weak_ops.wrapping_add(1);
+        if self.weak_ops.is_multiple_of(64) {
+            self.weak.retain(|_, weak| weak.strong_count() > 0);
+        }
         self.weak.insert(key.to_owned(), Arc::downgrade(entry));
     }
 }
@@ -123,7 +135,9 @@ impl MemoryCache {
         let clock = state.clock;
         if let Some(slot) = state.strong.get_mut(key) {
             slot.used = clock;
-            return Some(Arc::clone(&slot.entry));
+            let entry = Arc::clone(&slot.entry);
+            state.touch(key.to_owned(), clock);
+            return Some(entry);
         }
         let entry = state.weak.get(key)?.upgrade();
         if entry.is_none() {
@@ -145,6 +159,7 @@ impl MemoryCache {
         let used = state.clock;
         state.size += entry.size;
         state.strong.insert(key.to_owned(), Slot { entry, used });
+        state.touch(key.to_owned(), used);
         while state.size > self.limit {
             state.evict_oldest();
         }
@@ -162,6 +177,7 @@ impl MemoryCache {
     pub(crate) fn clear(&self) {
         let mut state = self.state.locked();
         state.strong.clear();
+        state.order.clear();
         state.weak.clear();
         state.size = 0;
     }

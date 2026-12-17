@@ -40,7 +40,7 @@ mod queue;
 mod received;
 mod shortcut;
 
-use ehviewer_domain::screen::shell::intent::Intent;
+use ehviewer_screen_rules::shell::intent::Intent;
 
 pub use ehviewer_net::gallery::site_links::SiteLinks;
 pub use image::image_hash;

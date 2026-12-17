@@ -2,7 +2,7 @@
 //!
 //! [`GalleryCommentsModel`] shows the comments of the detail page the cache
 //! holds and runs the effects the domain decides
-//! (`ehviewer_domain::screen::gallery_comments`); the lists of what a comment
+//! (`ehviewer_screen_rules::gallery_comments`); the lists of what a comment
 //! offers, the vote messages and the vote rows come from
 //! `ehviewer_domain::gallery_actions`. Requests run in the entry's [`Scope`],
 //! one [`Slot`] per kind. The comments the screen shows are written back to the
@@ -39,7 +39,7 @@ use ehviewer_domain::contracts::{
 use ehviewer_domain::gallery_actions::{
     Anchor, CommentAction, CommentFacts, Direction, comment_anchor, comment_menu,
 };
-use ehviewer_domain::screen::gallery_comments::{Action, Effect, Link, update};
+use ehviewer_screen_rules::gallery_comments::{Action, Effect, Link, update};
 
 pub use view::{Dialog, Notice, Padding, View, Voter};
 
@@ -150,6 +150,22 @@ impl GalleryCommentsModel {
     /// What the screen shows.
     #[must_use]
     pub fn view(&self) -> View {
+        self.build_view(true)
+    }
+
+    /// Screen metadata without cloning `comments` (callers read [`Self::comments`]).
+    #[must_use]
+    pub fn meta_view(&self) -> View {
+        self.build_view(false)
+    }
+
+    /// The loaded comments.
+    #[must_use]
+    pub fn comments(&self) -> &[GalleryComment] {
+        &self.list.comments
+    }
+
+    fn build_view(&self, include_comments: bool) -> View {
         let signed_in = self.details.signed_in();
         let looks = update(Action::ScreenShown {
             signed_in,
@@ -157,7 +173,11 @@ impl GalleryCommentsModel {
             has_more: self.list.has_more,
         });
         View {
-            comments: self.list.comments.clone(),
+            comments: if include_comments {
+                self.list.comments.clone()
+            } else {
+                Vec::new()
+            },
             has_more: self.list.has_more,
             offer_reply: looks.contains(&Effect::OfferReply),
             padding: if looks.contains(&Effect::PadForComposer) {

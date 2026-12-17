@@ -97,12 +97,7 @@ impl Library {
         let mut lists = self.lists();
         let stale = patches.iter().any(|patch| {
             let pinned = &batch[patch.index];
-            !pinned.is_current(
-                lists
-                    .items
-                    .iter()
-                    .find(|item| item.gid() == pinned.item.gid()),
-            )
+            !pinned.is_current(lists.get(pinned.item.gid()))
         });
         if stale {
             log::info!("download metadata step is stale; nothing applied");
@@ -112,7 +107,7 @@ impl Library {
         let mut artists_changed = Vec::new();
         for patch in patches {
             let gid = batch[patch.index].item.gid();
-            let Some(item) = lists.items.iter_mut().find(|item| item.gid() == gid) else {
+            let Some(item) = lists.get_mut(gid) else {
                 continue;
             };
             if let Some(pages) = patch.pages {

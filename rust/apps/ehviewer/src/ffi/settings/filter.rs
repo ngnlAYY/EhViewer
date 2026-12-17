@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::filter::{AddError, Mode};
 use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_screen_rules::filter::{AddError, Mode};
 use ehviewer_screens::settings::FilterModel;
 use ehviewer_screens::settings::filter::Notice;
 

@@ -23,6 +23,27 @@ impl GalleryListModel {
         self.actions.read_progress(gallery_id)
     }
 
+    /// Cached download membership for `gallery_id`.
+    #[must_use]
+    pub fn downloaded_cached(&self, gallery_id: i64) -> bool {
+        self.row_meta.is_downloaded(gallery_id)
+    }
+
+    /// Cached reading progress (1-based) for `gallery_id`.
+    #[must_use]
+    pub fn read_progress_cached(&self, gallery_id: i64) -> Option<i32> {
+        self.row_meta.read_progress(gallery_id)
+    }
+
+    pub(super) fn refresh_row_meta(&mut self) {
+        let include_reads = self.lists.display().show_progress;
+        self.row_meta.refresh(
+            self.actions.details().as_ref(),
+            self.pages.rows().iter().map(|row| row.gallery.gallery_id),
+            include_reads,
+        );
+    }
+
     /// Shows the list as a grid of thumbnails or as galleries with their
     /// details, and stores the choice.
     pub fn set_grid(&mut self, grid: bool) {

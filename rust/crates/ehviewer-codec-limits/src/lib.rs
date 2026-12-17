@@ -2,7 +2,8 @@
 //! Outside a scope, codec behavior is unchanged; bounds never leak to other readers.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 std::thread_local! {
     #[cfg_attr(
@@ -14,7 +15,7 @@ std::thread_local! {
     )]
     static LIMITS: Cell<(usize, u64)> = const { Cell::new((usize::MAX, u64::MAX)) };
     #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local, reason = "Const Android TLS fallback expansion"))]
-    static BUDGET: RefCell<Option<Rc<AllocationState>>> = const { RefCell::new(None) };
+    static BUDGET: RefCell<Option<Arc<AllocationState>>> = const { RefCell::new(None) };
 }
 
 /// Run decoding with dictionary and XZ-index bounds, restoring prior limits on unwind.
@@ -69,27 +70,27 @@ pub fn check_index(records: u64) -> std::io::Result<()> {
 
 struct AllocationState {
     limit: usize,
-    used: Cell<usize>,
+    used: AtomicUsize,
 }
 
-/// Shared heap budget for simultaneously live nested decoders on one thread.
+/// Shared heap budget for simultaneously live nested decoders across threads.
 #[derive(Clone)]
-pub struct AllocationBudget(Rc<AllocationState>);
+pub struct AllocationBudget(Arc<AllocationState>);
 
 impl AllocationBudget {
     /// Create a live-allocation budget; no memory is reserved until decoding.
     #[must_use]
     pub fn new(limit: usize) -> Self {
-        Self(Rc::new(AllocationState {
+        Self(Arc::new(AllocationState {
             limit,
-            used: Cell::new(0),
+            used: AtomicUsize::new(0),
         }))
     }
 
     /// Run with this budget. An existing outer budget remains authoritative.
     /// Tickets retain their budget after this scope returns and release on drop.
     pub fn run<T>(&self, operation: impl FnOnce() -> T) -> T {
-        struct Restore(Option<Rc<AllocationState>>);
+        struct Restore(Option<Arc<AllocationState>>);
         impl Drop for Restore {
             fn drop(&mut self) {
                 BUDGET.with(|budget| *budget.borrow_mut() = self.0.take());
@@ -98,7 +99,7 @@ impl AllocationBudget {
         let previous = BUDGET.with(|budget| {
             let previous = budget.borrow().clone();
             if previous.is_none() {
-                *budget.borrow_mut() = Some(self.0.clone());
+                *budget.borrow_mut() = Some(Arc::clone(&self.0));
             }
             previous
         });
@@ -109,14 +110,14 @@ impl AllocationBudget {
 
 /// Owns one decoder's memory credit until its dictionary/model is destroyed.
 pub struct DictionaryReservation {
-    state: Option<Rc<AllocationState>>,
+    state: Option<Arc<AllocationState>>,
     size: usize,
 }
 
 impl Drop for DictionaryReservation {
     fn drop(&mut self) {
         if let Some(state) = &self.state {
-            state.used.set(state.used.get() - self.size);
+            state.used.fetch_sub(self.size, Ordering::Relaxed);
         }
     }
 }
@@ -129,18 +130,19 @@ pub fn reserve_dictionary(size: usize) -> std::io::Result<DictionaryReservation>
     check_dictionary(size)?;
     let state = BUDGET.with(|budget| budget.borrow().clone());
     if let Some(state) = &state {
-        let used = state
+        state
             .used
-            .get()
-            .checked_add(size)
-            .filter(|used| *used <= state.limit)
-            .ok_or_else(|| {
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                current
+                    .checked_add(size)
+                    .filter(|used| *used <= state.limit)
+            })
+            .map_err(|_| {
                 std::io::Error::new(
                     std::io::ErrorKind::OutOfMemory,
                     "nested archive decoder memory limit exceeded",
                 )
             })?;
-        state.used.set(used);
     }
     Ok(DictionaryReservation { state, size })
 }
@@ -155,18 +157,19 @@ pub fn charge_allocation(size: usize) -> std::io::Result<()> {
     check_dictionary(size)?;
     BUDGET.with(|budget| {
         if let Some(state) = budget.borrow().as_ref() {
-            let used = state
+            state
                 .used
-                .get()
-                .checked_add(size)
-                .filter(|used| *used <= state.limit)
-                .ok_or_else(|| {
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                    current
+                        .checked_add(size)
+                        .filter(|used| *used <= state.limit)
+                })
+                .map_err(|_| {
                     std::io::Error::new(
                         std::io::ErrorKind::OutOfMemory,
                         "codec allocation budget exceeded",
                     )
                 })?;
-            state.used.set(used);
         }
         Ok(())
     })

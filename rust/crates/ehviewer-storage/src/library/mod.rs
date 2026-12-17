@@ -11,7 +11,8 @@ use crate::{
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
-use rusqlite::{Params, Row};
+use rusqlite::{Params, Row, params_from_iter};
+use std::collections::{HashMap, HashSet};
 
 const GALLERY_LOAD: &str = "SELECT * FROM GALLERIES WHERE GID = ?";
 const GALLERY_LIST: &str = "SELECT * FROM GALLERIES";
@@ -80,7 +81,6 @@ pub struct Progress {
 redacted_debug!(Gallery, TimeRecord, Progress);
 
 mod writes;
-pub(crate) use writes::try_delete_gallery;
 pub use writes::{
     clear_history, clear_progress, delete_all_history, delete_gallery, delete_gallery_by_key,
     delete_history, delete_history_by_key, delete_local_favorite_by_key,
@@ -89,6 +89,7 @@ pub use writes::{
     put_read_progress, remove_local_favorite, remove_local_favorites, update_favorite_slot,
     update_galleries, update_gallery, upsert_history, upsert_local_favorite,
 };
+pub(crate) use writes::{try_delete_galleries, try_delete_gallery};
 
 /// Maps a `GALLERIES` row, shared with the download relation loader.
 pub(crate) fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
@@ -197,6 +198,34 @@ pub fn is_local_favorite(store: &Store, gid: i64) -> Result<bool, Error> {
     .map(Option::unwrap_or_default)
 }
 
+/// Which of `gids` are local favorites.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial set is returned.
+pub fn local_favorite_ids(store: &Store, gids: &[i64]) -> Result<HashSet<i64>, Error> {
+    if gids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let connection = query::current(store, Database::Eh)?;
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|_| Error::Unreadable)?;
+    let mut found = HashSet::new();
+    for batch in gids.chunks(999) {
+        let sql = query::in_clause_sql(
+            "SELECT GID FROM LOCAL_FAVORITES WHERE GID IN (",
+            batch.len(),
+        );
+        for gid in query::collect(&transaction, &sql, params_from_iter(batch), |row| {
+            room_values::long(row, 0)
+        })? {
+            found.insert(gid);
+        }
+    }
+    Ok(found)
+}
+
 /// One favorited gallery chosen by `RANDOM()`.
 ///
 /// # Errors
@@ -214,6 +243,34 @@ pub fn random_local_favorite(store: &Store) -> Result<Option<Gallery>, Error> {
 pub fn progress_page(store: &Store, gid: i64) -> Result<i32, Error> {
     first(store, PROGRESS_PAGE, [gid], |row| room_values::int(row, 0))
         .map(Option::unwrap_or_default)
+}
+
+/// The saved pages of `gids`; galleries without a row are omitted.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial map is returned.
+pub fn read_pages(store: &Store, gids: &[i64]) -> Result<HashMap<i64, i32>, Error> {
+    if gids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let connection = query::current(store, Database::Eh)?;
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|_| Error::Unreadable)?;
+    let mut pages = HashMap::new();
+    for batch in gids.chunks(999) {
+        let sql = query::in_clause_sql(
+            "SELECT GID, IFNULL(PAGE, 0) FROM PROGRESS WHERE GID IN (",
+            batch.len(),
+        );
+        for (gid, page) in query::collect(&transaction, &sql, params_from_iter(batch), |row| {
+            Ok((room_values::long(row, 0)?, room_values::int(row, 1)?))
+        })? {
+            pages.insert(gid, page);
+        }
+    }
+    Ok(pages)
 }
 
 /// All `PROGRESS` rows; there is no `ORDER BY`, so rows follow `SQLite`'s table scan.

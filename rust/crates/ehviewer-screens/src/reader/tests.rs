@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use ehviewer_domain::reader_navigation::{DoubleTap, Key, Mode, Side};
-use ehviewer_domain::screen::shell::system_bars::BarsEffect;
 use ehviewer_effects::request::Request;
 use ehviewer_effects::window::{Brightness, Orientation};
 use ehviewer_reader::loader::{PageLoader, ReadProgress};
 use ehviewer_reader::page::PageStatus;
+use ehviewer_screen_rules::shell::system_bars::BarsEffect;
 use ehviewer_spider::PageError;
 
 use super::{
@@ -453,7 +453,7 @@ async fn leaving_closes_the_loader_stores_the_progress_and_gives_the_window_back
     assert_eq!(
         requests.last(),
         Some(&Request::Bars(BarsEffect::SetBehavior(
-            ehviewer_domain::screen::shell::system_bars::BarsBehavior::Default
+            ehviewer_screen_rules::shell::system_bars::BarsBehavior::Default
         )))
     );
 }

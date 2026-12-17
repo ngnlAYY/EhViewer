@@ -1,8 +1,21 @@
 //! A comment's body HTML as styled text runs.
 
+use std::collections::{HashMap, VecDeque};
+use std::sync::{LazyLock, Mutex, PoisonError};
+
 use ehviewer_domain::comment_display::display_size;
 
 use super::BodyRun;
+
+const BODY_CACHE_CAP: usize = 256;
+
+#[derive(Default)]
+struct BodyCache {
+    order: VecDeque<String>,
+    entries: HashMap<String, Vec<BodyRun>>,
+}
+
+static BODY_CACHE: LazyLock<Mutex<BodyCache>> = LazyLock::new(|| Mutex::new(BodyCache::default()));
 
 /// The schemes a bare address in the text starts with.
 const SCHEMES: [&str; 2] = ["https://", "http://"];
@@ -28,6 +41,27 @@ struct Style {
 /// is dropped and the entities are decoded. Addresses written out in the text
 /// are links.
 pub(super) fn runs(html: &str) -> Vec<BodyRun> {
+    {
+        let cache = BODY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(cached) = cache.entries.get(html) {
+            return cached.clone();
+        }
+    }
+    let parsed = parse_runs(html);
+    let mut cache = BODY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if !cache.entries.contains_key(html) {
+        if cache.order.len() >= BODY_CACHE_CAP
+            && let Some(evicted) = cache.order.pop_front()
+        {
+            cache.entries.remove(&evicted);
+        }
+        cache.order.push_back(html.to_owned());
+        cache.entries.insert(html.to_owned(), parsed.clone());
+    }
+    parsed
+}
+
+fn parse_runs(html: &str) -> Vec<BodyRun> {
     let mut out = Vec::new();
     let mut style = Style::default();
     let mut open: Vec<(String, Style)> = Vec::new();

@@ -75,7 +75,7 @@ pub struct Queen {
     /// The settings as stored now, read per page job, transfer and request.
     source: Source,
     gallery: Mutex<Gallery>,
-    den: Den,
+    den: Arc<Den>,
     core: Mutex<Core>,
     info: Mutex<Option<SpiderInfo>>,
     listeners: Mutex<Vec<UnboundedSender<Event>>>,
@@ -102,11 +102,11 @@ impl Queen {
     #[must_use]
     pub fn new(services: Services, source: Source, gallery: Gallery) -> Arc<Self> {
         let config = source();
-        let den = Den::new(
+        let den = Arc::new(Den::new(
             gallery.summary.gallery_id,
             Arc::clone(&services.downloads),
             Arc::clone(&services.image_cache),
-        );
+        ));
         let queen = Arc::new(Self {
             semaphore: Semaphore::new(config.threads.max(1)),
             services,
@@ -435,9 +435,14 @@ impl Queen {
         } else {
             Mode::Read
         };
-        if let Err(error) = self.den.set_mode(mode, &self.gallery().summary) {
-            log::warn!("mode not applied: {error}");
-            return;
+        let den = Arc::clone(&self.den);
+        let summary = self.gallery().summary;
+        match blocking(move || den.set_mode(mode, &summary)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) | Err(error) => {
+                log::warn!("mode not applied: {error}");
+                return;
+            }
         }
         let into_download = mode == Mode::Download;
         if into_download && !self.core.locked().download_mode {
@@ -454,6 +459,14 @@ impl Queen {
         }
         self.core.locked().download_mode = into_download;
     }
+}
+
+pub(super) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| io::Error::new(io::ErrorKind::Interrupted, error))
 }
 
 #[cfg(test)]

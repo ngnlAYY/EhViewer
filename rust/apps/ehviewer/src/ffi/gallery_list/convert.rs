@@ -3,12 +3,13 @@
 use ehviewer_domain::catalog_state::seek_days;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::gallery_rules::category_name;
-use ehviewer_domain::screen::gallery_transfers::suitable_title;
 use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_screen_rules::gallery_transfers::suitable_title;
 use ehviewer_screens::env::{ListDisplay, LoadError};
 use ehviewer_screens::gallery_actions::{self, Choice, NOTE_LIMIT, Sheet};
 use ehviewer_screens::gallery_list::{Body, Dialog, Fab, Footer, GalleryListModel, Row, Title};
 
+use super::super::access::text;
 use super::super::appearance::CategoryColor;
 use super::super::images::ThumbnailKey;
 use super::records::{
@@ -20,10 +21,6 @@ use ehviewer_screens::gallery_list::{Mode, PageRejection};
 
 /// The cloud favorite categories come after the removal row and the local one.
 const LOCAL_FAVORITE: i32 = -1;
-
-pub(in crate::ffi) fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
 
 pub(super) fn title_text(catalog: Catalog, title: &Title) -> String {
     match title {
@@ -328,11 +325,11 @@ pub(super) fn snapshot(
             .map(|row| {
                 let gid = row.gallery.gallery_id;
                 let read = if display.show_progress {
-                    model.read_progress(gid)
+                    model.read_progress_cached(gid)
                 } else {
                     None
                 };
-                item(model.downloaded(gid), read, row, display)
+                item(model.downloaded_cached(gid), read, row, display)
             })
             .collect(),
         refreshing: view.refreshing,

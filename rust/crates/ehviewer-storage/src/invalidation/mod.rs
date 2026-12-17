@@ -208,6 +208,9 @@ impl Tracker {
     /// Reads the invalidated tables in an `IMMEDIATE` transaction, then bumps the
     /// version each observer collects.
     pub(crate) fn refresh(&mut self, connection: &Connection) -> rusqlite::Result<()> {
+        if !self.observed.iter().any(|&observed| observed) {
+            return Ok(());
+        }
         let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
         let ids: Vec<i64> = transaction
             .prepare(INVALIDATED)?

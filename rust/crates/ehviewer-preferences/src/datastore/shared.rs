@@ -46,8 +46,16 @@ impl SharedPreferences {
         self.lock().data().cloned()
     }
 
-    /// Reads the file, applies `edit` to the content and writes the result
-    /// when it differs. Returns whether it wrote.
+    /// Borrows the current preferences without cloning the map.
+    ///
+    /// # Errors
+    /// What [`PreferencesFile::data`] returns.
+    pub fn with<R>(&self, read: impl FnOnce(&Preferences) -> R) -> Result<R, Error> {
+        Ok(read(self.lock().data()?))
+    }
+
+    /// Applies `edit` to what the file holds (`transformAndWrite`) and writes
+    /// and caches the result when it differs. Returns whether it wrote.
     ///
     /// # Errors
     /// [`Error`] when the file cannot be read or written.

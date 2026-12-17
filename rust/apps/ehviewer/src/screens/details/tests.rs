@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use ehviewer_data::favorites::FavoriteStatus;
 use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary};
-use ehviewer_domain::screen::shell::clipboard::text_hash;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_effects::request::Uri;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_screen_rules::shell::clipboard::text_hash;
 use ehviewer_screens::env::{Details, Env};
 use ehviewer_thumbnail::request::Request;
 use tokio::runtime::Runtime;

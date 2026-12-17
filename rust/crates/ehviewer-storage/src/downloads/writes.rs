@@ -9,7 +9,7 @@
 
 use super::{Dirname, Download, DownloadInfo};
 use crate::{
-    library::{self, try_delete_gallery},
+    library::{self, try_delete_galleries, try_delete_gallery},
     query::{Error, redacted_debug},
     room_writes,
     writer::Writer,
@@ -166,15 +166,25 @@ pub fn remove_download_info(writer: &mut Writer, info: &DownloadInfo) -> Result<
     Ok(())
 }
 
-/// One [`remove_download_info`] per download.
+/// Deletes every download and then attempts to delete their galleries in one
+/// batch, ignoring still-referenced galleries.
 ///
 /// # Errors
 ///
-/// The first failure; earlier downloads stay removed.
+/// A redacted [`Error`] from the download deletes only.
 pub fn remove_download_infos(writer: &mut Writer, infos: &[DownloadInfo]) -> Result<(), Error> {
-    infos
-        .iter()
-        .try_for_each(|info| remove_download_info(writer, info))
+    if infos.is_empty() {
+        return Ok(());
+    }
+    eh(writer, |connection| {
+        room_writes::each(
+            connection,
+            DOWNLOAD_DELETE,
+            infos.iter().map(|info| [info.download.gid]),
+        )
+    })?;
+    try_delete_galleries(writer, infos.iter().map(|info| info.gallery.gid));
+    Ok(())
 }
 
 /// Inserts artists, skipping existing pairs.

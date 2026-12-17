@@ -11,6 +11,7 @@ use ehviewer_domain::readable_time::{Local, TimeAgo, time_ago};
 use ehviewer_i18n::{Arg, Catalog, Plural, Str};
 use ehviewer_screens::gallery_comments::{Dialog, GalleryCommentsModel, Notice, Padding, View};
 
+use super::access::text;
 use ehviewer_data::clock::Clock;
 
 use super::access::Access;
@@ -20,10 +21,6 @@ pub use records::{
     BodyRun, CommentAction, CommentActionRow, CommentCard, CommentsDialog, CommentsPadding,
     CommentsSnapshot, DraftFormat, DraftSpan, DraftStyle, FormatEntry, VoterRow,
 };
-
-fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
 
 /// How long ago `millis` was, in the catalog's language.
 fn ago(catalog: Catalog, now: Local, millis: i64, offset: i32) -> String {
@@ -170,7 +167,6 @@ fn snapshot(
     clock: Option<&Arc<dyn Clock>>,
 ) -> CommentsSnapshot {
     let View {
-        comments,
         has_more,
         offer_reply,
         padding,
@@ -181,10 +177,10 @@ fn snapshot(
         dialog,
         notice: shown,
         ..
-    } = model.view();
+    } = model.meta_view();
     let draft_spans = draft::styles(model.draft());
     CommentsSnapshot {
-        comments: cards(catalog, clock, &comments),
+        comments: cards(catalog, clock, model.comments()),
         has_more,
         more_text: text(catalog, Str::ClickMoreComments),
         offer_reply,
@@ -254,10 +250,10 @@ impl CommentsScreen {
     /// The screen as it is now; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<CommentsSnapshot> {
-        let catalog = self.access.catalog();
-        let clock = self.access.clock();
         self.access
-            .read(|model: &GalleryCommentsModel| snapshot(model, catalog, clock.as_ref()))
+            .snapshot_with(|model: &GalleryCommentsModel, catalog, clock| {
+                snapshot(model, catalog, clock)
+            })
     }
 
     /// The index of the comment the list scrolls to, once.

@@ -1,4 +1,4 @@
-use ehviewer_domain::screen::list_paging::Load;
+use ehviewer_screen_rules::list_paging::Load;
 use ehviewer_thumbnail::request::Request;
 
 use super::{LoadRequest, LoadState, PREFETCH_DISTANCE, Page, Paging};

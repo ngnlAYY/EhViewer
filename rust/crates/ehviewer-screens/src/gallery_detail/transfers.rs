@@ -6,12 +6,12 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::{ArchiveListPage, ArchiveOption};
 use ehviewer_domain::display_rules::{ArchiveCost, ArchiveFacts, ArchiveName, archive_options};
 use ehviewer_domain::file_rules::{archive_name, archive_public_path};
-use ehviewer_domain::screen::gallery_transfers::{
-    self as steps, Action, Effect, magnet_link, suitable_title,
-};
 use ehviewer_effects::request::Request as Platform;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
+use ehviewer_screen_rules::gallery_transfers::{
+    self as steps, Action, Effect, magnet_link, suitable_title,
+};
 
 use super::view::{ArchiveLabel, ArchiveRow, CostLabel, Dialog, Notice, Transferring};
 use super::{GalleryDetailModel, Message, Shown};

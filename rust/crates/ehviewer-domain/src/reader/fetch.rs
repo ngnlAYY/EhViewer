@@ -75,8 +75,10 @@ pub enum ReaderFetchErrorSource {
 }
 
 /// Complete sanitized state for one deterministic reader-image fetch operation.
-// These independent booleans are separate facts, not interchangeable binary states.
-#[allow(clippy::struct_excessive_bools)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent fetch flags are separate facts, not interchangeable binary states"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderFetchState {
     /// Current closed control-flow phase.
@@ -264,8 +266,10 @@ impl std::error::Error for ReaderFetchError {}
 /// Returns [`ReaderFetchError`] for an invalid state shape, an attempt outside
 /// `0..=2`, a terminal or otherwise unsupported transition, or a page-source
 /// mismatch.
-// Keeping the transition table in one exhaustive match makes ordering auditable.
-#[allow(clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "keeping the transition table in one exhaustive match makes ordering auditable"
+)]
 pub fn plan_reader_fetch(
     mut state: ReaderFetchState,
     event: ReaderFetchEvent,

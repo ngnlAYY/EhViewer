@@ -9,7 +9,7 @@ use ehviewer_i18n::Str;
 use ehviewer_screens::downloads::DownloadsModel;
 use ehviewer_screens::env::FilterMode;
 
-use super::access::Access;
+use super::access::{Access, widen};
 use super::shell::Shell;
 
 pub use records::{
@@ -48,9 +48,8 @@ impl DownloadsScreen {
     /// the downloads screen.
     #[must_use]
     pub fn snapshot(&self) -> Option<DownloadsSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read(|model: &DownloadsModel| convert::snapshot(model, catalog))
+            .snapshot_with(|model: &DownloadsModel, catalog, _| convert::snapshot(model, catalog))
     }
 
     /// The card of the download `gid` was tapped: it selects while anything
@@ -293,10 +292,4 @@ impl DownloadsScreen {
         let name = self.access.catalog().text(Str::DefaultDownloadLabelName);
         self.write(|model| model.set_reserved_label(name));
     }
-}
-
-/// A row or position the surface counts in 32 bits; one beyond the
-/// platform's range is one the model does not have.
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
 }

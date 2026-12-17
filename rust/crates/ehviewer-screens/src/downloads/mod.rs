@@ -4,7 +4,7 @@
 //! screen offers over [`Downloads`]: the filter by
 //! group, state and keyword, the sort mode, the selection, the queue commands
 //! and the labels. Which effects a tap, a long press or a menu choice has is
-//! decided by `ehviewer_domain::screen::list_selection` and
+//! decided by `ehviewer_screen_rules::list_selection` and
 //! `common_operations` (removing and moving several downloads); the order and
 //! the visible galleries by the download library over
 //! `ehviewer_domain::download_catalog`.
@@ -46,8 +46,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
-use ehviewer_domain::screen::list_selection as selection;
 use ehviewer_download::item::state_code;
+use ehviewer_screen_rules::list_selection as selection;
 
 pub use cards::byte_count;
 pub use view::{
@@ -121,6 +121,7 @@ pub struct DownloadsModel {
     items: Vec<DownloadItem>,
     shown: Vec<i64>,
     reads: HashMap<i64, i32>,
+    cards: Vec<Card>,
     restoring: bool,
     selected: Vec<i64>,
     /// The downloads a dialog acts on, taken from the selection.
@@ -162,6 +163,7 @@ impl DownloadsModel {
             items: Vec::new(),
             shown: Vec::new(),
             reads: HashMap::new(),
+            cards: Vec::new(),
             restoring: false,
             selected: Vec::new(),
             pending: Vec::new(),
@@ -195,25 +197,31 @@ impl DownloadsModel {
     /// What the screen shows.
     #[must_use]
     pub fn view(&self) -> View {
+        self.build_view(true)
+    }
+
+    /// Screen metadata without cloning `cards` (callers read [`Self::cards`]).
+    #[must_use]
+    pub fn meta_view(&self) -> View {
+        self.build_view(false)
+    }
+
+    /// The visible download cards.
+    #[must_use]
+    pub fn cards(&self) -> &[Card] {
+        &self.cards
+    }
+
+    fn build_view(&self, include_cards: bool) -> View {
         let options = self.downloads.options();
-        let ex_hentai = self.lists.ex_hentai();
-        let cards: Vec<Card> = self
-            .shown
-            .iter()
-            .filter_map(|gid| self.items.iter().find(|item| item.gid() == *gid))
-            .map(|item| {
-                cards::card(
-                    item,
-                    options.japanese_title,
-                    ex_hentai,
-                    self.selected.contains(&item.gid()),
-                    &self.reads,
-                )
-            })
-            .collect();
+        let cards = if include_cards {
+            self.cards.clone()
+        } else {
+            Vec::new()
+        };
         let body = if self.restoring {
             Body::Restoring
-        } else if cards.is_empty() {
+        } else if self.cards.is_empty() {
             Body::Empty
         } else {
             Body::Cards
@@ -338,15 +346,46 @@ impl DownloadsModel {
             &self.filter.keyword,
         );
         self.selected.retain(|gid| self.shown.contains(gid));
+        self.refresh_reads();
+        self.rebuild_cards();
+    }
+
+    fn refresh_reads(&mut self) {
         self.reads.clear();
         if self.downloads.options().show_progress {
-            for item in &self.items {
-                if item.state == DownloadState::Finished && self.shown.contains(&item.gid()) {
-                    self.reads
-                        .insert(item.gid(), self.details.read_page(item.gid()));
-                }
+            let gids: Vec<i64> = self
+                .items
+                .iter()
+                .filter(|item| {
+                    item.state == DownloadState::Finished && self.shown.contains(&item.gid())
+                })
+                .map(DownloadItem::gid)
+                .collect();
+            if !gids.is_empty() {
+                self.reads = self.details.read_pages(&gids);
             }
         }
+    }
+
+    pub(super) fn rebuild_cards(&mut self) {
+        let options = self.downloads.options();
+        let ex_hentai = self.lists.ex_hentai();
+        let by_gid: HashMap<i64, &DownloadItem> =
+            self.items.iter().map(|item| (item.gid(), item)).collect();
+        self.cards = self
+            .shown
+            .iter()
+            .filter_map(|gid| by_gid.get(gid).copied())
+            .map(|item| {
+                cards::card(
+                    item,
+                    options.japanese_title,
+                    ex_hentai,
+                    self.selected.contains(&item.gid()),
+                    &self.reads,
+                )
+            })
+            .collect();
     }
 
     fn deliver(&mut self, message: Message) {
@@ -373,12 +412,25 @@ impl DownloadsModel {
                 self.notice = Some(Notice::Fatal(Failure::of(fatal.key(), fatal.to_string())));
             }
             DownloadEvent::Progress(item) => {
-                if let Some(shown) = self
-                    .items
-                    .iter_mut()
-                    .find(|shown| shown.gid() == item.gid())
-                {
+                let gid = item.gid();
+                if let Some(shown) = self.items.iter_mut().find(|shown| shown.gid() == gid) {
                     *shown = item;
+                    let options = self.downloads.options();
+                    let ex_hentai = self.lists.ex_hentai();
+                    let checked = self.selected.contains(&gid);
+                    if let Some(card) = self
+                        .cards
+                        .iter_mut()
+                        .find(|card| card.gallery.gallery_id == gid)
+                    {
+                        *card = cards::card(
+                            shown,
+                            options.japanese_title,
+                            ex_hentai,
+                            checked,
+                            &self.reads,
+                        );
+                    }
                 }
             }
             DownloadEvent::Started(_)
@@ -419,6 +471,13 @@ impl Model for DownloadsModel {
 
     fn drawer_wanted(&self) -> bool {
         !self.bar.expanded() && self.selected.is_empty()
+    }
+
+    fn on_resume(&mut self) {
+        if !self.restoring {
+            self.refresh_reads();
+            self.rebuild_cards();
+        }
     }
 }
 

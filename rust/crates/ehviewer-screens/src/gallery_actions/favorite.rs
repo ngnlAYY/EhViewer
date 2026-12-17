@@ -1,7 +1,7 @@
 //! Adding the gallery to the favorites or removing it.
 
 use ehviewer_domain::entry_actions::{FavoriteEntry, Slot, favorite_entry, favorite_selection};
-use ehviewer_domain::screen::common_operations::{Action as Step, Effect, Placement, plan};
+use ehviewer_screen_rules::common_operations::{Action as Step, Effect, Placement, plan};
 
 use super::{GalleryActions, Message, NOT_FAVORITED, NOTE_LIMIT, Notice, Sheet};
 use crate::env::Failure;

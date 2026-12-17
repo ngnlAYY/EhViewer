@@ -70,12 +70,20 @@ impl Shared {
                 return result;
             }
         }
-        let result = self.produce(request, Source::Remote).await;
+        let (result, remote_bytes) = match self.produce_with_bytes(request, Source::Remote).await {
+            Ok((loaded, bytes)) => (Ok(loaded), bytes),
+            Err(error) => (Err(error), None),
+        };
         if let (Action::CacheWrite, Some(directory)) = (
             after_remote(result.is_ok(), directory.is_some()),
             &directory,
-        ) {
-            self.copy_cached(request, directory, &name).await?;
+        ) && result
+            .as_ref()
+            .ok()
+            .is_some_and(|loaded| loaded.disk_key.is_some())
+        {
+            self.copy_cached(request, directory, &name, remote_bytes)
+                .await?;
             if after_cache_write(different_old_path).delete_old {
                 self.delete_old(directory).await?;
             }
@@ -97,19 +105,23 @@ impl Shared {
         }
     }
 
-    /// Overwrites the thumbnail file with the bytes of the disk cache; a miss
-    /// writes nothing.
+    /// Overwrites the thumbnail file with the loaded bytes or a disk-cache lookup;
+    /// a miss writes nothing.
     async fn copy_cached(
         &self,
         request: &Request,
         directory: &Arc<dyn Directory>,
         name: &str,
+        remote_bytes: Option<Arc<Vec<u8>>>,
     ) -> Result<(), Error> {
         let (disk, key) = (self.disk.clone(), request.disk_cache_key().to_owned());
         let (directory, name) = (Arc::clone(directory), name.to_owned());
-        blocking(move || match disk.read_data(&key)? {
+        blocking(move || match remote_bytes {
             Some(data) => directory.write_file(&name, &data),
-            None => Ok(()),
+            None => match disk.read_data(&key)? {
+                Some(data) => directory.write_file(&name, &data),
+                None => Ok(()),
+            },
         })
         .await?
         .map_err(Error::Storage)

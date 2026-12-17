@@ -107,7 +107,15 @@ impl PageCache {
 
     /// Removes every entry.
     pub(crate) fn clear(&mut self) -> Vec<Removal> {
-        self.remove_if(|_| true)
+        self.total = 0;
+        self.hand = 0;
+        self.entries
+            .drain(..)
+            .map(|entry| Removal::Gone {
+                index: entry.index,
+                image: entry.image,
+            })
+            .collect()
     }
 
     fn position(&self, index: usize) -> Option<usize> {

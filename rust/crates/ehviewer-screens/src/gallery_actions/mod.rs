@@ -6,7 +6,7 @@
 //! question as a [`Sheet`]. The detail screen's download button and the
 //! favorites' selection hand their galleries to
 //! [`download`](GalleryActions::download), which runs the same download. What is offered and the order of every step is
-//! decided by `ehviewer_domain::screen::common_operations`; the label of a
+//! decided by `ehviewer_screen_rules::common_operations`; the label of a
 //! new download and the favorite slot by `ehviewer_domain::entry_actions`.
 //!
 //! - **Read.** The visit is recorded, then the reader opens at once on the
@@ -37,10 +37,9 @@ use std::sync::Arc;
 
 use ehviewer_domain::InvalidInput;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::entry_actions::label_selection;
-use ehviewer_domain::screen::common_operations::{Action as Step, Effect, Moving, Removal, plan};
-use ehviewer_domain::screen::gallery_transfers::suitable_title;
+use ehviewer_screen_rules::common_operations::{Action as Step, Effect, Moving, Removal, plan};
+use ehviewer_screen_rules::gallery_transfers::suitable_title;
 
 pub use view::{Choice, NOTE_LIMIT, Notice, Sheet, View};
 
@@ -84,6 +83,7 @@ pub struct GalleryActions {
     downloading: Vec<GalleryItemSummary>,
     /// Whether the download waits for the notification permission's answer.
     permission: bool,
+    downloads_changed: bool,
     notice: Option<Notice>,
 }
 
@@ -102,8 +102,13 @@ impl GalleryActions {
             favoring: None,
             downloading: Vec::new(),
             permission: false,
+            downloads_changed: false,
             notice: None,
         }
+    }
+
+    pub(crate) fn take_downloads_changed(&mut self) -> bool {
+        std::mem::take(&mut self.downloads_changed)
     }
 
     /// What the sheet shows.
@@ -118,9 +123,11 @@ impl GalleryActions {
     /// Whether gallery `gallery_id` is in the download list.
     #[must_use]
     pub fn is_downloaded(&self, gallery_id: i64) -> bool {
-        self.details
-            .download(gallery_id)
-            .is_some_and(|download| download.state != DownloadState::Invalid)
+        self.details.has_download(gallery_id)
+    }
+
+    pub(crate) fn details(&self) -> &Arc<dyn Details> {
+        &self.details
     }
 
     /// The page the reader stopped at in gallery `gallery_id`, counted from
@@ -290,7 +297,9 @@ impl GalleryActions {
             Message::Started(Err(failure)) | Message::Removed(Err(failure)) => {
                 self.notice = Some(Notice::Failed(failure));
             }
-            Message::Started(Ok(())) | Message::Removed(Ok(())) => {}
+            Message::Started(Ok(())) | Message::Removed(Ok(())) => {
+                self.downloads_changed = true;
+            }
             Message::Note(result) => self.note_fetched(result),
             Message::Favorite { adding, result } => self.favorite_ended(adding, result.is_err()),
         }

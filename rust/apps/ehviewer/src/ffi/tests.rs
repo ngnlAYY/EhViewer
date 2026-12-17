@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use ehviewer_domain::screen::shell::destination::DrawerItem;
 use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_screen_rules::shell::destination::DrawerItem;
 use ehviewer_screens::navigator::Blank;
 use ehviewer_screens::sign_in::SignInModel;
 
@@ -544,7 +544,7 @@ fn every_destination_round_trips_through_the_boundary() {
 
 #[test]
 fn every_intent_reaches_the_shell_as_the_intent_it_names() {
-    use ehviewer_domain::screen::shell::intent::{Intent, Shared, Uri};
+    use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
     let cases = [
         (ShellIntent::Main, Intent::Main),
         (

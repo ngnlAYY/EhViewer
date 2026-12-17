@@ -3,7 +3,7 @@
 
 use std::convert::Infallible;
 
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{Dialog, HistoryModel, Message};
 use crate::navigator::Command;

@@ -1,16 +1,16 @@
 //! The stored filters and the filtering of galleries and comments by them.
 
-use std::collections::HashMap;
+use std::sync::{Arc, PoisonError};
 
 use ehviewer_domain::contracts::{GalleryComment, GalleryItemSummary};
-use ehviewer_domain::gallery_filter::{self, Comment, Gallery, Mode};
+use ehviewer_domain::gallery_filter::{self, CommentView, GalleryView, Mode};
 use ehviewer_storage::lists::{self, Filter, FilterMode};
 
-use crate::data::Data;
+use crate::data::{Data, Handles};
 use crate::error::Error;
 
 mod pattern;
-use pattern::Pattern;
+pub(crate) use pattern::Pattern;
 
 impl Data {
     /// The stored filters, in storage order.
@@ -52,26 +52,6 @@ impl Data {
         Ok(lists::delete_filter(&mut self.database(), filter)?)
     }
 
-    /// The stored filters as the filtering rules read them.
-    pub(crate) fn gallery_filters(&self) -> Result<Vec<gallery_filter::Filter>, Error> {
-        Ok(self
-            .filters()?
-            .into_iter()
-            .map(|filter| gallery_filter::Filter {
-                mode: match filter.mode {
-                    FilterMode::Title => Mode::Title,
-                    FilterMode::Uploader => Mode::Uploader,
-                    FilterMode::Tag => Mode::Tag,
-                    FilterMode::TagNamespace => Mode::TagNamespace,
-                    FilterMode::Commenter => Mode::Commenter,
-                    FilterMode::Comment => Mode::Comment,
-                },
-                text: filter.text,
-                enabled: filter.enable,
-            })
-            .collect())
-    }
-
     /// The comments that stay visible: a comment of the uploader always does;
     /// any other one is dropped at or below the score threshold of the
     /// settings, for an enabled commenter filter naming its author and for an
@@ -90,22 +70,58 @@ impl Data {
         &self,
         comments: Vec<GalleryComment>,
     ) -> Result<Vec<GalleryComment>, Error> {
+        self.handles().filter_comments(comments)
+    }
+}
+
+impl Handles {
+    pub(crate) fn gallery_filters(&self) -> Result<Vec<gallery_filter::Filter>, Error> {
+        Ok(lists::filters(&self.database())?
+            .into_iter()
+            .map(|filter| gallery_filter::Filter {
+                mode: match filter.mode {
+                    FilterMode::Title => Mode::Title,
+                    FilterMode::Uploader => Mode::Uploader,
+                    FilterMode::Tag => Mode::Tag,
+                    FilterMode::TagNamespace => Mode::TagNamespace,
+                    FilterMode::Commenter => Mode::Commenter,
+                    FilterMode::Comment => Mode::Comment,
+                },
+                text: filter.text,
+                enabled: filter.enable,
+            })
+            .collect())
+    }
+
+    pub(crate) fn filter_comments(
+        &self,
+        comments: Vec<GalleryComment>,
+    ) -> Result<Vec<GalleryComment>, Error> {
         let filters = self.gallery_filters()?;
-        let threshold = self.settings().comment_threshold()?;
-        let mut patterns: HashMap<String, Option<Pattern>> = HashMap::new();
+        let threshold = self.settings.comment_threshold()?;
         let mut invalid = false;
         let kept: Vec<GalleryComment> = comments
             .into_iter()
             .filter(|comment| {
-                let facts = Comment {
+                let facts = CommentView {
                     score: comment.score,
                     uploader: comment.uploader,
-                    commenter: comment.user.clone(),
+                    commenter: comment.user.as_deref(),
                 };
-                gallery_filter::keep_comment(&filters, &facts, threshold, |pattern| {
-                    let regex = patterns
-                        .entry(pattern.to_owned())
-                        .or_insert_with(|| Pattern::new(pattern).ok());
+                gallery_filter::keep_comment_view(&filters, facts, threshold, |pattern| {
+                    let regex = {
+                        let mut cache = self
+                            .comment_patterns
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner);
+                        if let Some(entry) = cache.get(&pattern.to_owned()) {
+                            entry.clone()
+                        } else {
+                            let compiled = Pattern::new(pattern).ok().map(Arc::new);
+                            cache.put(pattern.to_owned(), compiled.clone());
+                            compiled
+                        }
+                    };
                     if let Some(regex) = regex {
                         regex.is_match(&comment.body_html)
                     } else {
@@ -123,11 +139,11 @@ impl Data {
     }
 }
 
-/// The fields of a listed gallery that filters look at.
-pub(crate) fn filtered_fields(gallery: &GalleryItemSummary) -> Gallery {
-    Gallery {
-        title: Some(gallery.title.clone()),
-        uploader: gallery.uploader.clone(),
-        tags: Some(gallery.tags.clone()),
+/// The borrowed fields of a listed gallery that filters look at.
+pub(crate) fn filtered_fields(gallery: &GalleryItemSummary) -> GalleryView<'_> {
+    GalleryView {
+        title: Some(&gallery.title),
+        uploader: gallery.uploader.as_deref(),
+        tags: Some(&gallery.tags),
     }
 }

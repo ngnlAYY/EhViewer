@@ -2,10 +2,10 @@
 
 use ehviewer_domain::bbcode::StyledText;
 use ehviewer_domain::gallery_actions::{vote_feedback, vote_status};
-use ehviewer_domain::screen::gallery_comments::{Action, Effect, update};
-use ehviewer_domain::screen::shell::destination::{Links as _, url_destination};
 use ehviewer_effects::request::Request as Platform;
 use ehviewer_net::gallery::site_links::SiteLinks;
+use ehviewer_screen_rules::gallery_comments::{Action, Effect, update};
+use ehviewer_screen_rules::shell::destination::{Links as _, url_destination};
 
 use super::view::{Dialog, Notice, Voter};
 use super::{GalleryCommentsModel, Message, Waiting, text};

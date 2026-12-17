@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::{Action as Cursor, Neighbors, toplist_neighbors};
 use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
-use ehviewer_domain::screen::list_paging::{self, Effect as PagingEffect, Load};
-use ehviewer_domain::screen::list_pull::Effect as Pull;
+use ehviewer_screen_rules::list_paging::{self, Effect as PagingEffect, Load};
+use ehviewer_screen_rules::list_pull::Effect as Pull;
 use ehviewer_thumbnail::request::Request;
 
 use super::paging::{LoadRequest, LoadState, Page};
@@ -112,6 +112,7 @@ impl GalleryListModel {
             }
         });
         self.pages.landed(load, result);
+        self.refresh_row_meta();
         self.states_changed();
     }
 }

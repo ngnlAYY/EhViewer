@@ -6,10 +6,9 @@ mod records;
 
 use std::sync::Arc;
 
-use ehviewer_screens::gallery_actions::Choice;
 use ehviewer_screens::history::HistoryModel;
 
-use super::access::Access;
+use super::access::{Access, widen};
 use super::gallery_list::GalleryAction;
 use super::shell::Shell;
 
@@ -42,9 +41,8 @@ impl HistoryScreen {
     /// the history.
     #[must_use]
     pub fn snapshot(&self) -> Option<HistorySnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read(|model: &HistoryModel| convert::snapshot(model, catalog))
+            .snapshot_with(|model: &HistoryModel, catalog, _| convert::snapshot(model, catalog))
     }
 
     /// The gallery at `index` shows: the next page loads when it is close to
@@ -128,15 +126,7 @@ impl HistoryScreen {
 
     /// An action of the gallery action menu was picked.
     pub fn pick_action(&self, action: GalleryAction) {
-        let choice = match action {
-            GalleryAction::Read => Choice::Read,
-            GalleryAction::Download => Choice::Download,
-            GalleryAction::DeleteDownload => Choice::DeleteDownload,
-            GalleryAction::Favorite => Choice::Favorite,
-            GalleryAction::Unfavorite => Choice::Unfavorite,
-            GalleryAction::Move => Choice::Move,
-        };
-        self.write(|model| model.actions_mut().pick(choice));
+        self.write(|model| model.actions_mut().pick(action.into()));
     }
 
     /// The label of a new download was picked: row `0` is the default group.
@@ -173,10 +163,4 @@ impl HistoryScreen {
     pub fn dismiss_sheet_notice(&self) {
         self.write(|model| model.actions_mut().dismiss_notice());
     }
-}
-
-/// A row index the surface counts in 32 bits; an index beyond the platform's
-/// range is one the model does not have.
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
 }

@@ -161,6 +161,19 @@ pub enum GalleryAction {
     Move,
 }
 
+impl From<GalleryAction> for ehviewer_screens::gallery_actions::Choice {
+    fn from(action: GalleryAction) -> Self {
+        match action {
+            GalleryAction::Read => Self::Read,
+            GalleryAction::Download => Self::Download,
+            GalleryAction::DeleteDownload => Self::DeleteDownload,
+            GalleryAction::Favorite => Self::Favorite,
+            GalleryAction::Unfavorite => Self::Unfavorite,
+            GalleryAction::Move => Self::Move,
+        }
+    }
+}
+
 /// A row of the action menu.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct ActionRow {

@@ -5,13 +5,13 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ehviewer_domain::screen::advanced::{Action, Effect, State};
 use ehviewer_domain::settings::{catalog, language};
 use ehviewer_effects::event::Event;
 use ehviewer_effects::language::AppLanguage;
 use ehviewer_effects::port::{Effects, Error};
 use ehviewer_effects::request::{Request, Uri};
 use ehviewer_effects::settings::Screen;
+use ehviewer_screen_rules::advanced::{Action, Effect, State};
 
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;

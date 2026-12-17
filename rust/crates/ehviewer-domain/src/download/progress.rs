@@ -119,18 +119,11 @@ pub fn plan_download_progress(
             } else {
                 // The transfer count is used as a 32-bit signed value; oversized
                 // vectors keep the low-bit conversion while ordinary sizes stay exact.
-                #[allow(clippy::manual_unwrap_or)]
-                let count = match i64::try_from(transfers.len()) {
-                    Ok(value) => value,
-                    Err(_) => i64::MAX,
-                };
-                #[allow(clippy::manual_unwrap_or)]
+                let count = i64::try_from(transfers.len()).unwrap_or(i64::MAX);
                 let count_i32 = i32::from_ne_bytes(
-                    match u32::try_from(transfers.len()) {
-                        Ok(value) => value,
-                        Err(_) => u32::MAX,
-                    }
-                    .to_ne_bytes(),
+                    u32::try_from(transfers.len())
+                        .unwrap_or(u32::MAX)
+                        .to_ne_bytes(),
                 );
                 let mut remaining = 0_i64;
                 let mut content_sum = 0_i64;

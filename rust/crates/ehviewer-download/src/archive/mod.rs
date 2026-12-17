@@ -124,8 +124,15 @@ pub async fn archive(
     let name = archive_name(gallery.summary.gallery_id);
     let temporary = format!("{name}.tmp");
     let made: Result<(), Error> = async {
-        comic::prepare_file(context, directory.as_ref(), gallery, expected_pages).await?;
-        let (writing, target, finished) = (directory.clone(), temporary.clone(), name);
+        comic::prepare_file_async(
+            context,
+            std::sync::Arc::clone(&directory),
+            gallery,
+            expected_pages,
+        )
+        .await?;
+        let (writing, target, finished) =
+            (std::sync::Arc::clone(&directory), temporary.clone(), name);
         tokio::task::spawn_blocking(move || {
             let output = writing.create(&target)?;
             cbz::write(writing.as_ref(), output, expected_pages)?;
@@ -136,10 +143,12 @@ pub async fn archive(
         .map_err(|_| Error::Interrupted)?
     }
     .await;
-    if made.is_err()
-        && let Err(error) = directory.delete(&temporary)
-    {
-        log::warn!("partial archive not deleted: {error}");
+    if made.is_err() {
+        let dir = std::sync::Arc::clone(&directory);
+        let temp = temporary;
+        if let Ok(Err(error)) = tokio::task::spawn_blocking(move || dir.delete(&temp)).await {
+            log::warn!("partial archive not deleted: {error}");
+        }
     }
     made
 }

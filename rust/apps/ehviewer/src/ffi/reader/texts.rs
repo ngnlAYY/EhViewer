@@ -1,5 +1,6 @@
 //! The reader's texts in the shell's locale.
 
+use super::super::access::text;
 use ehviewer_i18n::{Catalog, Str};
 
 /// A value of a choice with its label.
@@ -139,10 +140,6 @@ pub struct ReaderTexts {
     pub setting_inverted_colors: String,
     /// The lists of choices.
     pub options: ReaderOptions,
-}
-
-fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
 }
 
 fn choices(catalog: Catalog, entries: &[(i32, Str)]) -> Vec<ChoiceLabel> {

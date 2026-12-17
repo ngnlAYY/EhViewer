@@ -104,7 +104,7 @@ fn short_reads_preserve_filter_recognition_and_shared_memory_credit() {
         let mut layer = Layer {
             reader: Box::new(Cursor::new(b"x")),
             decoded,
-            work: Rc::new(Cell::new(work)),
+            work: Arc::new(AtomicU64::new(work)),
         };
         assert!(layer.read(&mut [0; 1]).is_err());
     }
@@ -113,7 +113,7 @@ fn short_reads_preserve_filter_recognition_and_shared_memory_credit() {
 #[test]
 fn replay_limits_fail_without_huge_allocation() {
     let mut source = DecodedSource::new(Cursor::new(gzip(b"page"))).unwrap();
-    source.work.set(MAX_REPLAY_BYTES);
+    source.work.store(MAX_REPLAY_BYTES, Ordering::Relaxed);
     assert!(source.read(&mut [0; 1]).is_err());
     let mut source = DecodedSource::new(Cursor::new(gzip(b"page"))).unwrap();
     source.position = MAX_DECODED_BYTES;

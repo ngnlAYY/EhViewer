@@ -1,6 +1,8 @@
 //! The fetch of one page: the transitions of
 //! `ehviewer_domain::reader::fetch`, executed against the site.
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::ReaderPage;
 use ehviewer_domain::download_files::expected_image_hash;
 use ehviewer_domain::reader::fetch::{
@@ -90,7 +92,10 @@ pub(super) async fn run(
                     next = Some(attempt.download(target).await);
                     preapplied = attempt.failure.is_some();
                 }
-                Action::RemoveIntermediateFiles => queen.den.remove_intermediate(index),
+                Action::RemoveIntermediateFiles => {
+                    let den = Arc::clone(&queen.den);
+                    let _ = super::blocking(move || den.remove_intermediate(index)).await;
+                }
                 Action::NotifyFatal => {
                     let fatal = attempt.failure.as_ref().and_then(Failure::fatal);
                     queen.notify(&Event::Fatal(
@@ -148,21 +153,27 @@ async fn bootstrap(
     loop {
         let state = plan.state.clone();
         match plan.actions[0] {
-            Action::CheckCache => match queen.den.contains(index) {
-                Ok(hit) => {
-                    let event = if hit {
-                        FetchEvent::CacheHit
-                    } else {
-                        FetchEvent::CacheMiss
-                    };
-                    plan = step(state, event);
+            Action::CheckCache => {
+                let den = std::sync::Arc::clone(&queen.den);
+                let hit = super::blocking(move || den.contains(index))
+                    .await
+                    .and_then(|res| res);
+                match hit {
+                    Ok(hit) => {
+                        let event = if hit {
+                            FetchEvent::CacheHit
+                        } else {
+                            FetchEvent::CacheMiss
+                        };
+                        plan = step(state, event);
+                    }
+                    Err(error) => {
+                        let message = Failure::Storage(error).page_error();
+                        queen.update_page_state(index, PageState::Failed, Some(message));
+                        return Ok(Bootstrap::Done);
+                    }
                 }
-                Err(error) => {
-                    let message = Failure::Storage(error).page_error();
-                    queen.update_page_state(index, PageState::Failed, Some(message));
-                    return Ok(Bootstrap::Done);
-                }
-            },
+            }
             Action::AcquireTokens => {
                 let signed = i64::try_from(index).unwrap_or(i64::MAX);
                 let Some(p_token) = cancel.run(queen.p_token(signed)).await? else {
@@ -369,7 +380,9 @@ impl Attempt<'_> {
         {
             Ok(()) => FetchEvent::ImageSucceeded,
             Err(failure) => {
-                self.queen.den.remove_intermediate(self.index);
+                let den = std::sync::Arc::clone(&self.queen.den);
+                let index = self.index;
+                let _ = super::blocking(move || den.remove_intermediate(index)).await;
                 let kind = if matches!(failure, Failure::Cancelled) {
                     ImageFailure::Cancellation
                 } else if failure.is_not_found() {
@@ -413,9 +426,11 @@ impl Queen {
         )
         .await?;
         let final_url = body.url().to_string();
-        let mut sink = self
-            .den
-            .open_sink(index, &extension_of(&final_url))
+        let den = std::sync::Arc::clone(&self.den);
+        let extension = extension_of(&final_url);
+        let mut sink = super::blocking(move || den.open_sink(index, &extension))
+            .await
+            .and_then(|res| res)
             .map_err(Failure::Storage)?
             .ok_or(Failure::NotSaved)?;
         let expected = expected_image_hash(&final_url);
@@ -430,7 +445,7 @@ impl Queen {
                 received: body.received(),
                 bytes_read: u32::try_from(chunk.len()).unwrap_or(u32::MAX),
             });
-            sink.write(&chunk).map_err(Failure::Storage)?;
+            sink = sink.write_chunk(chunk).await.map_err(Failure::Storage)?;
         }
         if let (Some(expected), Some(hasher)) = (expected, hasher) {
             let actual = crate::hex::encode(&hasher.finalize());
@@ -442,7 +457,11 @@ impl Queen {
                 });
             }
         }
-        self.den.finish(sink).map_err(Failure::Storage)
+        let den = std::sync::Arc::clone(&self.den);
+        super::blocking(move || den.finish(sink))
+            .await
+            .and_then(|res| res)
+            .map_err(Failure::Storage)
     }
 
     /// Waits until the delay since the last request has passed.

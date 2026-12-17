@@ -12,7 +12,7 @@ use ehviewer_i18n::{Catalog, Str};
 use ehviewer_screens::gallery_detail::GalleryDetailModel;
 
 use super::Shell;
-use super::access::Access;
+use super::access::{Access, widen};
 use super::images::PreviewKey;
 
 #[cfg(test)]
@@ -73,19 +73,15 @@ impl Shell {
     }
 }
 
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
-}
-
 #[uniffi::export]
 impl GalleryDetailScreen {
     /// The screen as it is now; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<DetailSnapshot> {
-        let catalog = self.access.catalog();
-        let clock = self.access.clock();
         self.access
-            .read(|model: &GalleryDetailModel| convert::snapshot(model, catalog, clock.as_ref()))
+            .snapshot_with(|model: &GalleryDetailModel, catalog, clock| {
+                convert::snapshot(model, catalog, clock)
+            })
     }
 
     /// The previews to load into the caches while the preview at `index`

@@ -1,6 +1,6 @@
 //! The intents the activity hands to the shell as typed values.
 
-use ehviewer_domain::screen::shell::intent::{Intent, Shared, Uri};
+use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
 
 /// An intent the activity received, classified by what the shell reads of it.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]

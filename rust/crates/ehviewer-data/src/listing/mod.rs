@@ -7,14 +7,16 @@ use ehviewer_domain::entry_actions::Slot;
 use ehviewer_domain::favorite_batch::needs_local_overlay;
 use ehviewer_domain::gallery_enrichment::language_tag;
 use ehviewer_domain::gallery_enrichment::{MetadataFacts, infer_language};
-use ehviewer_domain::gallery_filter::{keep_after_enrichment, keep_before_enrichment, needs_tags};
+use ehviewer_domain::gallery_filter::{
+    keep_after_enrichment_view, keep_before_enrichment_view, needs_tags,
+};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::favorites_url::{self, FavoritesUrlRequest};
 use ehviewer_net::gallery::list_url::{self, GalleryListMode, GalleryListUrlRequest};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 use crate::clock::format_posted;
-use crate::data::Data;
+use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
 use crate::filters::filtered_fields;
 use crate::library::LOCAL_FAVORITED;
@@ -89,7 +91,8 @@ impl Data {
     /// The errors of the engine read, of the metadata fill, of the filters
     /// and of the database and settings reads.
     pub async fn gallery_list(&self, url: &str) -> Result<GalleryPage, Error> {
-        let site = self.site()?;
+        let handles = self.handles();
+        let site = blocking(move || handles.site()).await??;
         let mut page = self.engine.gallery_list(site, url).await?;
         self.enrich(site, &mut page.items, url, true).await?;
         if page.items.is_empty() {
@@ -106,7 +109,8 @@ impl Data {
     /// The errors of the engine read, of the metadata fill and of the
     /// database and settings reads.
     pub async fn favorites(&self, url: &str) -> Result<GalleryFavoritesPage, Error> {
-        let site = self.site()?;
+        let handles = self.handles();
+        let site = blocking(move || handles.site()).await??;
         let mut page = self.engine.favorites(site, url).await?;
         self.enrich(site, &mut page.page.items, url, false).await?;
         Ok(page)
@@ -119,7 +123,10 @@ impl Data {
     /// Those of [`Self::favorites`] and of [`Self::remember_favorites`].
     pub async fn cloud_favorites(&self, url: &str) -> Result<GalleryFavoritesPage, Error> {
         let page = self.favorites(url).await?;
-        self.remember_favorites(&page)?;
+        let handles = self.handles();
+        let categories = page.categories.clone();
+        let counts = page.counts.clone();
+        blocking(move || handles.settings.remember_favorites(&categories, &counts)).await??;
         Ok(page)
     }
 
@@ -154,19 +161,26 @@ impl Data {
         url: &str,
         filter: bool,
     ) -> Result<(), Error> {
-        let filters = if filter {
-            self.gallery_filters()?
-        } else {
-            Vec::new()
-        };
+        let handles = self.handles();
+        let (filters, show_pages) = blocking(move || -> Result<_, Error> {
+            let filters = if filter {
+                handles.gallery_filters()?
+            } else {
+                Vec::new()
+            };
+            let show_pages = handles.settings.show_gallery_pages()?;
+            Ok((filters, show_pages))
+        })
+        .await??;
         if filter {
-            galleries.retain(|gallery| keep_before_enrichment(&filters, &filtered_fields(gallery)));
+            galleries
+                .retain(|gallery| keep_before_enrichment_view(&filters, filtered_fields(gallery)));
         }
         let facts = MetadataFacts {
             filter,
             needs_tags: filter && needs_tags(&filters),
             has_tags: galleries.iter().any(|gallery| !gallery.tags.is_empty()),
-            show_pages: self.settings().show_gallery_pages()?,
+            show_pages,
             has_pages: galleries.iter().any(|gallery| gallery.page_count != 0),
             has_rated: galleries.iter().any(|gallery| gallery.rated),
         };
@@ -180,11 +194,21 @@ impl Data {
                 .await?;
         }
         if filter {
-            galleries.retain(|gallery| keep_after_enrichment(&filters, &filtered_fields(gallery)));
+            galleries
+                .retain(|gallery| keep_after_enrichment_view(&filters, filtered_fields(gallery)));
         }
-        self.overlay_local_favorites(galleries, !fetch)
+        let handles = self.handles();
+        let mut owned = std::mem::take(galleries);
+        *galleries = blocking(move || {
+            handles.overlay_local_favorites(&mut owned, !fetch)?;
+            Ok::<_, Error>(owned)
+        })
+        .await??;
+        Ok(())
     }
+}
 
+impl Handles {
     /// Marks local favorites among galleries the site lists as no favorite and
     /// infers the language of each gallery when `infer` is set.
     fn overlay_local_favorites(
@@ -192,9 +216,19 @@ impl Data {
         galleries: &mut [GalleryItemSummary],
         infer: bool,
     ) -> Result<(), Error> {
+        let probe: Vec<i64> = galleries
+            .iter()
+            .filter(|gallery| needs_local_overlay(Slot::from_id(gallery.favorite_slot)))
+            .map(|gallery| gallery.gallery_id)
+            .collect();
+        let local_ids = if probe.is_empty() {
+            std::collections::HashSet::new()
+        } else {
+            ehviewer_storage::library::local_favorite_ids(&self.database(), &probe)?
+        };
         for gallery in galleries {
             if needs_local_overlay(Slot::from_id(gallery.favorite_slot))
-                && self.is_local_favorite(gallery.gallery_id)?
+                && local_ids.contains(&gallery.gallery_id)
             {
                 gallery.favorite_slot = LOCAL_FAVORITED;
             }

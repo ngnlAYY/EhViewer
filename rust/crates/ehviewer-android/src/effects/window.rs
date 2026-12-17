@@ -3,9 +3,9 @@
 
 use std::sync::Mutex;
 
-use ehviewer_domain::screen::shell::system_bars::{BarsBehavior, BarsEffect};
 use ehviewer_effects::port::{Outcome, Visible};
 use ehviewer_effects::window::{Brightness, Orientation};
+use ehviewer_screen_rules::shell::system_bars::{BarsBehavior, BarsEffect};
 use jni::errors::Error as JniError;
 use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};

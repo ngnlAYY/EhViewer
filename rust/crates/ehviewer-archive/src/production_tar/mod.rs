@@ -1,10 +1,19 @@
 //! Bounded TAR indexing and extraction: V7/USTAR, GNU, PAX and sparse 0.x/1.0.
 //! Header helpers come from tar-rs; no paths are unpacked and no links are followed.
 
-use std::collections::BTreeMap;
+mod pax;
+mod sparse;
+
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use tar::{GnuExtSparseHeader, GnuSparseHeader, Header};
+use tar::Header;
 use thiserror::Error;
+
+use pax::Extensions;
+#[cfg(test)]
+use pax::{decimal, parse_pax};
+#[cfg(test)]
+use sparse::{read_decimal_line, sun_sparse_map};
+use sparse::{sparse_layout, validate_map};
 
 const BLOCK: u64 = 512;
 /// Maximum visible TAR members and sparse map records.
@@ -15,6 +24,7 @@ pub const MAX_EXTENSION_BYTES: u64 = 512 * 1024;
 pub const MAX_METADATA_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_HEADERS: usize = 1_000_000;
 const BUFFER: usize = 64 * 1024;
+static ZEROS: [u8; BUFFER] = [0; BUFFER];
 
 /// Physical TAR member identity and optional sparse data layout.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -98,83 +108,45 @@ pub fn extract<R: Read + Seek, W: Write + ?Sized>(
         if members.get(member.index) != Some(member) {
             return Err(TarError::ChangedMember);
         }
-        source.seek(SeekFrom::Start(member.data_offset))?;
-        if let Some(map) = &member.sparse {
-            let zeros = vec![0; BUFFER];
-            let mut position = 0;
-            for &(offset, size) in map {
-                fill_zeros(output, offset - position, &zeros)?;
-                if member.inplace_sparse {
-                    source.seek(SeekFrom::Start(member.data_offset + offset))?;
-                }
-                copy_bytes(source, output, size)?;
-                position = offset + size;
-            }
-            fill_zeros(output, member.size - position, &zeros)?;
-        } else {
-            copy_bytes(source, output, member.size)?;
-        }
-        Ok(member.size)
+        extract_member_body(source, member, output)
     })
 }
 
-#[derive(Default)]
-struct Extensions {
-    global: BTreeMap<String, Vec<u8>>,
-    local: Vec<(String, Vec<u8>)>,
-    long_name: Option<Vec<u8>>,
-    pending: bool,
+/// Copy a member whose header and layout have already been validated for `source`.
+pub(crate) fn extract_validated<R: Read + Seek, W: Write + ?Sized>(
+    source: &mut R,
+    member: &TarMember,
+    output: &mut W,
+) -> Result<u64, TarError> {
+    with_position(source, |source| {
+        if !member.regular || member.size > crate::production_zip::MAX_MEMBER_BYTES {
+            return Err(TarError::Limit);
+        }
+        extract_member_body(source, member, output)
+    })
 }
-impl Extensions {
-    fn value(&self, key: &str) -> Option<&[u8]> {
-        self.local
-            .iter()
-            .rev()
-            .find(|(name, _)| name == key)
-            .map(|(_, value)| value.as_slice())
-            .or_else(|| self.global.get(key).map(Vec::as_slice))
-            .filter(|value| !value.is_empty())
-    }
-    fn number(&self, key: &str) -> Result<Option<u64>, TarError> {
-        self.value(key).map(decimal).transpose()
-    }
-    fn apply(&mut self, tag: u8, data: Vec<u8>, metadata: &mut u64) -> Result<(), TarError> {
-        match tag {
-            b'L' => {
-                self.long_name = Some(data);
-                self.pending = true;
+
+fn extract_member_body<R: Read + Seek, W: Write + ?Sized>(
+    source: &mut R,
+    member: &TarMember,
+    output: &mut W,
+) -> Result<u64, TarError> {
+    source.seek(SeekFrom::Start(member.data_offset))?;
+    if let Some(map) = &member.sparse {
+        let mut position = 0;
+        for &(offset, size) in map {
+            fill_zeros(output, offset - position, &ZEROS)?;
+            if member.inplace_sparse {
+                source.seek(SeekFrom::Start(member.data_offset + offset))?;
             }
-            b'K' => self.pending = true,
-            b'x' | b'X' => {
-                self.local.extend(pax_records(&data, metadata)?);
-                self.pending = true;
-            }
-            b'g' => {
-                for (key, value) in pax_records(&data, metadata)? {
-                    if value.is_empty() {
-                        self.global.remove(&key);
-                    } else {
-                        self.global.insert(key, value);
-                    }
-                }
-            }
-            _ => unreachable!(),
+            copy_bytes(source, output, size)?;
+            position = offset + size;
         }
-        Ok(())
+        fill_zeros(output, member.size - position, &ZEROS)?;
+    } else {
+        copy_bytes(source, output, member.size)?;
     }
-    fn stored_size(&self) -> Result<Option<u64>, TarError> {
-        if self.number("GNU.sparse.major")? == Some(1)
-            && let Some(size) = self.number("GNU.sparse.size")?
-        {
-            return Ok(Some(size));
-        }
-        self.number("size")
-    }
-    fn reset_local(&mut self) {
-        self.local.clear();
-        self.long_name = None;
-        self.pending = false;
-    }
+    Ok(member.size)
 }
 
 fn scan_inner<R: Read + Seek>(source: &mut R) -> Result<Vec<TarMember>, TarError> {
@@ -307,258 +279,12 @@ fn member_name(header: &Header, extensions: &Extensions) -> String {
     String::from_utf8_lossy(&path).into_owned()
 }
 
-type SparseLayout = (u64, u64, Option<Vec<(u64, u64)>>, bool);
-fn sparse_layout<R: Read + Seek>(
-    source: &mut R,
-    header: &Header,
-    tag: u8,
-    extensions: &Extensions,
-    stored: u64,
-    metadata_bytes: &mut u64,
-) -> Result<SparseLayout, TarError> {
-    let mut sparse = None;
-    let mut inplace_sparse = false;
-    let mut data_offset = source.stream_position()?;
-    let mut logical_size = stored;
-    if tag == b'S' {
-        let gnu = header.as_gnu().ok_or(TarError::Invalid)?;
-        logical_size = gnu.real_size()?;
-        let mut map = Vec::new();
-        append_gnu_map(&mut map, &gnu.sparse)?;
-        let mut extended = gnu.is_extended();
-        while extended {
-            account(metadata_bytes, BLOCK)?;
-            let mut extra = GnuExtSparseHeader::new();
-            source.read_exact(extra.as_mut_bytes())?;
-            append_gnu_map(&mut map, extra.sparse())?;
-            extended = extra.is_extended();
-        }
-        data_offset = source.stream_position()?;
-        sparse = Some(map);
-    } else if extensions.value("GNU.sparse.size").is_some()
-        || extensions.value("GNU.sparse.realsize").is_some()
-        || extensions.value("GNU.sparse.major").is_some()
-    {
-        logical_size = extensions
-            .number("GNU.sparse.realsize")?
-            .or(extensions.number("GNU.sparse.size")?)
-            .ok_or(TarError::Invalid)?;
-        let major = extensions.number("GNU.sparse.major")?.unwrap_or(0);
-        let minor = extensions.number("GNU.sparse.minor")?.unwrap_or(0);
-        let map = match (major, minor) {
-            (1, 0) => {
-                let start = source.stream_position()?;
-                let count = read_decimal_line(source, start)?;
-                if count > MAX_ENTRIES as u64 {
-                    return Err(TarError::Limit);
-                }
-                let mut map = Vec::new();
-                for _ in 0..count {
-                    let offset = read_decimal_line(source, start)?;
-                    let size = read_decimal_line(source, start)?;
-                    map.push((offset, size));
-                }
-                let consumed = source.stream_position()? - start;
-                let padded = padded(consumed)?;
-                if padded > stored {
-                    return Err(TarError::Invalid);
-                }
-                account(metadata_bytes, padded)?;
-                let mut padding =
-                    vec![0; usize::try_from(padded - consumed).map_err(|_| TarError::Limit)?];
-                source.read_exact(&mut padding)?;
-                if padding.iter().any(|byte| *byte != 0) {
-                    return Err(TarError::Invalid);
-                }
-                data_offset = source.stream_position()?;
-                map
-            }
-            (0, 0 | 1) => pax_sparse_map(extensions)?,
-            _ => return Err(TarError::UnsupportedSparse),
-        };
-        sparse = Some(map);
-    }
-    if let Some(holes) = extensions.value("SUN.holesdata") {
-        if sparse.is_some() {
-            return Err(TarError::Invalid);
-        }
-        logical_size = extensions.number("SCHILY.realsize")?.unwrap_or(stored);
-        sparse = Some(sun_sparse_map(holes, logical_size)?);
-        inplace_sparse = true;
-    } else if sparse.is_none()
-        && let Some(real) = extensions.number("SCHILY.realsize")?
-    {
-        logical_size = real;
-        sparse = Some(vec![(0, stored)]);
-    }
-    Ok((logical_size, data_offset, sparse, inplace_sparse))
-}
-
-fn sun_sparse_map(value: &[u8], logical: u64) -> Result<Vec<(u64, u64)>, TarError> {
-    let rest = value.strip_prefix(b" ").ok_or(TarError::Invalid)?;
-    let mut map = Vec::new();
-    let mut previous = 0;
-    for (index, number) in rest.split(|byte| *byte == b' ').enumerate() {
-        if index >= MAX_ENTRIES * 2 {
-            return Err(TarError::Limit);
-        }
-        let end = decimal(number)?;
-        if end < previous || end > logical {
-            return Err(TarError::Invalid);
-        }
-        if index % 2 == 1 && end > previous {
-            map.push((previous, end - previous));
-        }
-        previous = end;
-    }
-    if previous != logical {
-        return Err(TarError::Invalid);
-    }
-    Ok(map)
-}
-
-fn pax_records(data: &[u8], metadata: &mut u64) -> Result<Vec<(String, Vec<u8>)>, TarError> {
-    let records = parse_pax(data)?;
-    account(metadata, (records.len() as u64) * 96)?;
-    Ok(records)
-}
-fn parse_pax(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, TarError> {
-    let mut entries = Vec::new();
-    let mut cursor = 0;
-    while cursor < data.len() {
-        let tail = &data[cursor..];
-        let split = tail
-            .iter()
-            .position(|byte| *byte == b' ')
-            .ok_or(TarError::Invalid)?;
-        let size = usize::try_from(decimal(&tail[..split])?).map_err(|_| TarError::Limit)?;
-        if size <= split + 2 || size > tail.len() || tail[size - 1] != b'\n' {
-            return Err(TarError::Invalid);
-        }
-        let pair = &tail[split + 1..size - 1];
-        let equal = pair
-            .iter()
-            .position(|byte| *byte == b'=')
-            .ok_or(TarError::Invalid)?;
-        if equal == 0 || equal > 1024 {
-            return Err(TarError::Invalid);
-        }
-        let key = std::str::from_utf8(&pair[..equal])
-            .map_err(|_| TarError::Invalid)?
-            .to_owned();
-        if entries.len() == MAX_ENTRIES {
-            return Err(TarError::Limit);
-        }
-        entries.push((key, pair[equal + 1..].to_vec()));
-        cursor += size;
-    }
-    Ok(entries)
-}
-
-fn pax_sparse_map(extensions: &Extensions) -> Result<Vec<(u64, u64)>, TarError> {
-    let mut map = Vec::new();
-    if let Some(values) = extensions.value("GNU.sparse.map") {
-        let mut numbers = values.split(|byte| *byte == b',');
-        while let Some(offset) = numbers.next() {
-            let size = numbers.next().ok_or(TarError::Invalid)?;
-            if map.len() == MAX_ENTRIES {
-                return Err(TarError::Limit);
-            }
-            map.push((decimal(offset)?, decimal(size)?));
-        }
-    } else {
-        let mut offset = None;
-        for (key, value) in &extensions.local {
-            match key.as_str() {
-                "GNU.sparse.offset" => {
-                    if offset.is_some() {
-                        return Err(TarError::Invalid);
-                    }
-                    offset = Some(decimal(value)?);
-                }
-                "GNU.sparse.numbytes" => {
-                    if map.len() == MAX_ENTRIES {
-                        return Err(TarError::Limit);
-                    }
-                    map.push((offset.take().ok_or(TarError::Invalid)?, decimal(value)?));
-                }
-                _ => {}
-            }
-        }
-        if offset.is_some() {
-            return Err(TarError::Invalid);
-        }
-    }
-    if extensions
-        .number("GNU.sparse.numblocks")?
-        .is_some_and(|count| count != map.len() as u64)
-    {
-        return Err(TarError::Invalid);
-    }
-    Ok(map)
-}
-
-fn append_gnu_map(map: &mut Vec<(u64, u64)>, records: &[GnuSparseHeader]) -> Result<(), TarError> {
-    for record in records {
-        if record.is_empty() {
-            continue;
-        }
-        if map.len() == MAX_ENTRIES {
-            return Err(TarError::Limit);
-        }
-        map.push((record.offset()?, record.length()?));
-    }
-    Ok(())
-}
-
-fn validate_map(map: &[(u64, u64)], logical: u64, stored: u64) -> Result<(), TarError> {
-    let mut previous = 0;
-    let mut total = 0_u64;
-    for &(offset, size) in map {
-        let end = offset.checked_add(size).ok_or(TarError::Invalid)?;
-        if offset < previous || end > logical {
-            return Err(TarError::Invalid);
-        }
-        total = total.checked_add(size).ok_or(TarError::Invalid)?;
-        previous = end;
-    }
-    if total != stored {
-        return Err(TarError::Invalid);
-    }
-    Ok(())
-}
-
-fn read_decimal_line<R: Read + Seek>(source: &mut R, start: u64) -> Result<u64, TarError> {
-    let mut bytes = Vec::new();
-    loop {
-        if bytes.len() == 32
-            || source.stream_position()?.saturating_sub(start) >= MAX_EXTENSION_BYTES
-        {
-            return Err(TarError::Limit);
-        }
-        let mut byte = [0];
-        source.read_exact(&mut byte)?;
-        if byte[0] == b'\n' {
-            return decimal(&bytes);
-        }
-        bytes.push(byte[0]);
-    }
-}
-
-fn decimal(bytes: &[u8]) -> Result<u64, TarError> {
-    if bytes.is_empty() || !bytes.iter().all(u8::is_ascii_digit) {
-        return Err(TarError::Invalid);
-    }
-    std::str::from_utf8(bytes)
-        .map_err(|_| TarError::Invalid)?
-        .parse()
-        .map_err(|_| TarError::Invalid)
-}
 fn padded(size: u64) -> Result<u64, TarError> {
     size.checked_add(BLOCK - 1)
         .map(|size| size / BLOCK * BLOCK)
         .ok_or(TarError::Invalid)
 }
+
 fn bounded_end(offset: u64, size: u64, length: u64) -> Result<u64, TarError> {
     let end = offset
         .checked_add(padded(size)?)
@@ -566,6 +292,7 @@ fn bounded_end(offset: u64, size: u64, length: u64) -> Result<u64, TarError> {
         .ok_or(TarError::Invalid)?;
     Ok(end)
 }
+
 fn account(total: &mut u64, amount: u64) -> Result<(), TarError> {
     *total = total
         .checked_add(amount)
@@ -573,6 +300,7 @@ fn account(total: &mut u64, amount: u64) -> Result<(), TarError> {
         .ok_or(TarError::Limit)?;
     Ok(())
 }
+
 fn copy_bytes<R: Read, W: Write + ?Sized>(
     source: &mut R,
     output: &mut W,
@@ -584,6 +312,7 @@ fn copy_bytes<R: Read, W: Write + ?Sized>(
     }
     Ok(())
 }
+
 fn fill_zeros<W: Write + ?Sized>(
     output: &mut W,
     mut count: u64,
@@ -596,6 +325,7 @@ fn fill_zeros<W: Write + ?Sized>(
     }
     Ok(())
 }
+
 fn with_position<R: Read + Seek, T>(
     source: &mut R,
     operation: impl FnOnce(&mut R) -> Result<T, TarError>,

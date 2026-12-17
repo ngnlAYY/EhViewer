@@ -32,6 +32,7 @@ ehviewer-image = { path = "rust/crates/ehviewer-image" }
 ehviewer-net = { path = "rust/crates/ehviewer-net" }
 ehviewer-preferences = { path = "rust/crates/ehviewer-preferences" }
 ehviewer-reader = { path = "rust/crates/ehviewer-reader" }
+ehviewer-screen-rules = { path = "rust/crates/ehviewer-screen-rules" }
 ehviewer-screens = { path = "rust/crates/ehviewer-screens" }
 ehviewer-signin = { path = "rust/crates/ehviewer-signin" }
 ehviewer-spider = { path = "rust/crates/ehviewer-spider" }

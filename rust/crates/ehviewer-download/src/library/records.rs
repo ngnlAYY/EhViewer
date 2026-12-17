@@ -20,12 +20,7 @@ impl Library {
     /// `<gid>-<title>` made safe for FAT, which is then stored.
     pub(crate) fn dirname(&self, gallery: &GalleryItemSummary) -> Result<String, Error> {
         let gid = gallery.gallery_id;
-        let listed = self
-            .lists()
-            .items
-            .iter()
-            .find(|item| item.gid() == gid)
-            .and_then(|item| item.dirname.clone());
+        let listed = self.lists().get(gid).and_then(|item| item.dirname.clone());
         if let Some(name) = listed {
             return Ok(name);
         }
@@ -64,12 +59,7 @@ impl Library {
         let mut gallery = self.item(gallery_id).ok_or(Error::InvalidInput)?.gallery;
         gallery.thumb_key = Some(key.to_owned());
         self.write(|database| ehviewer_storage::library::put_gallery(database, &gallery))?;
-        if let Some(item) = self
-            .lists()
-            .items
-            .iter_mut()
-            .find(|item| item.gid() == gallery_id)
-        {
+        if let Some(item) = self.lists().get_mut(gallery_id) {
             item.gallery.thumb_key = Some(key.to_owned());
         }
         Ok(())
@@ -89,14 +79,10 @@ impl Downloads for Library {
     fn artists_written(&self, gid: i64, artists: &[String]) {
         let item = {
             let mut lists = self.lists();
-            lists
-                .items
-                .iter_mut()
-                .find(|item| item.gid() == gid)
-                .map(|item| {
-                    item.artists = artists.to_vec();
-                    item.clone()
-                })
+            lists.get_mut(gid).map(|item| {
+                item.artists = artists.to_vec();
+                item.clone()
+            })
         };
         let Some(item) = item else {
             return;

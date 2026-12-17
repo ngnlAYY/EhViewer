@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use ehviewer_domain::screen::history::{EmptyHint, State};
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::history::{EmptyHint, State};
+use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_thumbnail::request::Request;
 
 use super::{Body, Dialog, HistoryModel, INITIAL_LOAD, Notice, PAGE_SIZE, Pages, View};

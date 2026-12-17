@@ -2,14 +2,15 @@
 
 use ehviewer_domain::contracts::{GalleryTag, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::download::DownloadState;
-use ehviewer_domain::screen::gallery_transfers::suitable_title;
 use ehviewer_i18n::{Arg, Catalog, Plural, Str};
+use ehviewer_screen_rules::gallery_transfers::suitable_title;
 use ehviewer_screens::gallery_detail::{
     Body, CommentsFooter, Content, Detail, GalleryDetailModel, LoadState, Loaded,
 };
 
 use std::sync::Arc;
 
+use super::super::access::text;
 use super::super::appearance::CategoryColor;
 use super::super::comments::{CommentCard, cards};
 use super::super::gallery_list::actions_snapshot;
@@ -20,10 +21,6 @@ use super::records::{
     DetailState, DetailTag, DetailTagGroup, InfoCard, PreviewCell, PreviewState,
 };
 use ehviewer_data::clock::Clock;
-
-fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
 
 fn download_text(catalog: Catalog, state: Option<DownloadState>) -> String {
     text(

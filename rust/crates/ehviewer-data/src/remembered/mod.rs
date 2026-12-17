@@ -76,15 +76,22 @@ impl Remembered {
     fn decode<T: for<'a> Deserialize<'a>>(&self, key: &str) -> Result<Option<T>, Error> {
         match self.file.read()?.get(key) {
             None => Ok(None),
-            Some(Value::Bytes(bytes)) => serde_cbor::from_slice(bytes)
-                .map(Some)
-                .map_err(|_| Error::SettingType(key.to_owned())),
+            Some(Value::Bytes(bytes)) => {
+                let mut slice = bytes.as_slice();
+                ciborium::from_reader(&mut slice)
+                    .ok()
+                    .filter(|_| slice.is_empty())
+                    .map(Some)
+                    .ok_or_else(|| Error::SettingType(key.to_owned()))
+            }
             Some(_) => Err(Error::SettingType(key.to_owned())),
         }
     }
 
     fn encode<T: Serialize>(&self, key: &str, value: &T) -> Result<(), Error> {
-        let bytes = serde_cbor::to_vec(value).expect("integers and structs of integers serialize");
+        let mut bytes = Vec::new();
+        ciborium::into_writer(value, &mut bytes)
+            .expect("integers and structs of integers serialize");
         self.file
             .change(|preferences| preferences.set(key.to_owned(), Value::Bytes(bytes)))?;
         Ok(())

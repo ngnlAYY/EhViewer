@@ -303,14 +303,15 @@ pub(crate) fn read_alpha_chunk<R: BufRead>(
     let data = if lossless_compression {
         let mut decoder = LosslessDecoder::new(reader);
 
-        let mut data = crate::allocation::filled(0, usize::from(width) * usize::from(height) * 4)?;
+        let pixels = usize::from(width) * usize::from(height);
+        let mut data = crate::allocation::filled(0, pixels * 4)?;
         decoder.decode_frame(u32::from(width), u32::from(height), true, &mut data)?;
 
-        let mut green = crate::allocation::filled(0, usize::from(width) * usize::from(height))?;
-        for (rgba_val, green_val) in data.chunks_exact(4).zip(green.iter_mut()) {
-            *green_val = rgba_val[1];
+        for index in 0..pixels {
+            data[index] = data[index * 4 + 1];
         }
-        green
+        data.truncate(pixels);
+        data
     } else {
         let mut framedata = crate::allocation::filled(0, width as usize * height as usize)?;
         reader.read_exact(&mut framedata)?;

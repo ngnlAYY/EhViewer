@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 ehviewer-archive.workspace = true
-ehviewer-codec-limits.workspace = true
 ehviewer-domain.workspace = true
 ehviewer-image.workspace = true
 ehviewer-spider.workspace = true
@@ -17,7 +16,7 @@ anyhow = "1.0"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
 log.workspace = true
 thiserror = "2.0"
-tokio = { version = "1", default-features = false, features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 ehviewer-engine.workspace = true

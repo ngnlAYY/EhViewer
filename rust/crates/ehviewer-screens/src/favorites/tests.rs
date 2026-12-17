@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Navigation;
-use ehviewer_domain::screen::favorites::Category;
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::favorites::Category;
+use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_thumbnail::request::Request;
 
 use super::{

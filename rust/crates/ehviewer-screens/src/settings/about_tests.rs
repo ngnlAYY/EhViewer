@@ -1,6 +1,6 @@
-use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::about::{AboutModel, Dialog, Notice};
 use super::rows::{Id, Kind, Summary};

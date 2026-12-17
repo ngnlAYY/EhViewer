@@ -110,19 +110,6 @@ pub fn downloads(store: &Store) -> Result<Vec<Download>, Error> {
     query::rows(store, Database::Eh, DOWNLOAD_LIST, [], download_row)
 }
 
-/// The relation query for one batch of keys.
-fn relation_sql(prefix: &str, keys: &[i64]) -> String {
-    let mut sql = String::from(prefix);
-    for index in 0..keys.len() {
-        if index > 0 {
-            sql.push(',');
-        }
-        sql.push('?');
-    }
-    sql.push(')');
-    sql
-}
-
 /// Relation rows keyed by `GID`.
 struct Relations {
     galleries: HashMap<i64, Gallery>,
@@ -132,7 +119,7 @@ struct Relations {
 fn relations(connection: &Connection, keys: &[i64]) -> Result<Relations, Error> {
     let mut galleries = HashMap::new();
     for batch in keys.chunks(RELATION_BATCH) {
-        let sql = relation_sql(GALLERY_RELATION, batch);
+        let sql = query::in_clause_sql(GALLERY_RELATION, batch.len());
         for gallery in query::collect(
             connection,
             &sql,
@@ -145,7 +132,7 @@ fn relations(connection: &Connection, keys: &[i64]) -> Result<Relations, Error> 
     let mut artists: HashMap<i64, Vec<String>> =
         keys.iter().map(|&gid| (gid, Vec::new())).collect();
     for batch in keys.chunks(RELATION_BATCH) {
-        let sql = relation_sql(ARTIST_RELATION, batch);
+        let sql = query::in_clause_sql(ARTIST_RELATION, batch.len());
         let rows = query::collect(connection, &sql, params_from_iter(batch), |row| {
             Ok((
                 room_values::long(row, "GID")?,
@@ -184,16 +171,16 @@ pub fn download_infos(store: &Store) -> Result<Vec<DownloadInfo>, Error> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let Relations { galleries, artists } = relations(&transaction, &keys)?;
+    let Relations {
+        mut galleries,
+        mut artists,
+    } = relations(&transaction, &keys)?;
     rows.into_iter()
         .map(|(download, dirname)| {
             Ok(DownloadInfo {
-                gallery: galleries
-                    .get(&download.gid)
-                    .cloned()
-                    .ok_or(Error::Corrupt)?,
+                gallery: galleries.remove(&download.gid).ok_or(Error::Corrupt)?,
                 dirname,
-                artists: artists.get(&download.gid).cloned().unwrap_or_default(),
+                artists: artists.remove(&download.gid).unwrap_or_default(),
                 download,
             })
         })

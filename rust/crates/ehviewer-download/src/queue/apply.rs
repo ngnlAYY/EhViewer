@@ -11,7 +11,7 @@ use ehviewer_domain::download::{DownloadQueueError, DownloadQueuePlan, DownloadS
 use ehviewer_spider::{Downloads, Gallery, Mode};
 
 use super::commands::Completion;
-use super::{Current, Held, Manager};
+use super::{Current, Held, Manager, blocking};
 use crate::archive::{self, find_archive};
 use crate::error::Error;
 use crate::event::Event;
@@ -46,9 +46,7 @@ impl Manager {
             let item = {
                 let mut lists = self.library.lists();
                 let item = lists
-                    .items
-                    .iter_mut()
-                    .find(|item| item.gid() == change.gallery_id)
+                    .get_mut(change.gallery_id)
                     .ok_or(Error::InvalidInput)?;
                 if change.current == DownloadState::Downloading {
                     let reset =
@@ -58,10 +56,24 @@ impl Manager {
                 item.state = change.current;
                 item.clone()
             };
-            if let Err(error) = self.library.persist(&item) {
+            changed.push(item);
+        }
+        if !changed.is_empty() {
+            let library = Arc::clone(&self.library);
+            let to_persist = changed.clone();
+            let persist_error = blocking(move || {
+                let mut first_error = None;
+                for item in &to_persist {
+                    if let Err(error) = library.persist(item) {
+                        first_error.get_or_insert(error);
+                    }
+                }
+                first_error
+            })
+            .await?;
+            if let Some(error) = persist_error {
                 deferred.get_or_insert(error);
             }
-            changed.push(item);
         }
 
         for item in changed
@@ -78,7 +90,7 @@ impl Manager {
         }
 
         if let Some(gallery_id) = plan.start_gallery_id {
-            self.start(gallery_id)?;
+            self.start(gallery_id).await?;
         }
         deferred.map_or(Ok(()), Err)
     }
@@ -117,13 +129,7 @@ impl Manager {
     }
 
     fn take_progress(&self, gallery_id: i64, snapshot: &DownloadProgressSnapshot) {
-        if let Some(item) = self
-            .library
-            .lists()
-            .items
-            .iter_mut()
-            .find(|item| item.gid() == gallery_id)
-        {
+        if let Some(item) = self.library.lists().get_mut(gallery_id) {
             item.apply(snapshot);
         }
     }
@@ -164,19 +170,26 @@ impl Manager {
         {
             Ok(true) => {
                 let gallery = held.queen.gallery();
-                let cleaned = Downloads::directory(self.library.as_ref(), &gallery.summary, false)
-                    .map_err(archive::Error::Io)
-                    .and_then(|directory| {
-                        directory.map_or(Ok(false), |directory| {
-                            archive::post_archive(
-                                directory.as_ref(),
-                                gallery.summary.gallery_id,
-                                held.save_as_cbz,
-                            )
+                let library = Arc::clone(&self.library);
+                let save_as_cbz = held.save_as_cbz;
+                let cleaned = blocking(move || {
+                    Downloads::directory(library.as_ref(), &gallery.summary, false)
+                        .map_err(archive::Error::Io)
+                        .and_then(|directory| {
+                            directory.map_or(Ok(false), |directory| {
+                                archive::post_archive(
+                                    directory.as_ref(),
+                                    gallery.summary.gallery_id,
+                                    save_as_cbz,
+                                )
+                            })
                         })
-                    });
-                if let Err(error) = cleaned {
-                    log::warn!("archived pages not cleaned up: {error}");
+                })
+                .await;
+                match cleaned {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => log::warn!("archived pages not cleaned up: {error}"),
+                    Err(error) => log::warn!("archived pages not cleaned up: {error}"),
                 }
             }
             Ok(false) => {}
@@ -186,68 +199,83 @@ impl Manager {
 
     /// Starts the download of `gallery_id`, which the plan made the running
     /// one.
-    fn start(self: &Arc<Self>, gallery_id: i64) -> Result<(), Error> {
-        let item = self.library.item(gallery_id).ok_or(Error::InvalidInput)?;
-        let token = {
-            let mut queue = self.queue.locked();
-            queue.tokens += 1;
-            let token = queue.tokens;
-            queue.starting = false;
-            queue.current = Some(Current {
-                gallery_id,
-                token,
-                task: None,
-                held: None,
-            });
-            token
-        };
-        let archived = self
-            .library
-            .directory_of(&item)
-            .ok()
-            .flatten()
-            .is_some_and(|directory| {
-                find_archive(directory.as_ref(), gallery_id).is_ok_and(|found| found.is_some())
-            });
-        if archived {
-            self.library.emit(&Event::Changed(item.clone()));
-            let pages = item.gallery.pages;
-            self.settle(token, move |manager| async move {
-                let _ = manager.finish(token, pages, pages, pages, false).await;
-            });
-            return Ok(());
-        }
-        let save_as_cbz = self.library.settings()?.save_as_cbz;
-        let gallery = Gallery {
-            summary: item.summary(),
-            tag_groups: None,
-        };
-        match self.registry.obtain(gallery, Mode::Download) {
-            Ok(queen) => {
-                let events = queen.subscribe();
-                let worker = Arc::clone(self);
-                let followed = Arc::clone(&queen);
-                let task = tokio::spawn(async move {
-                    worker
-                        .work(token, gallery_id, followed, events, save_as_cbz)
-                        .await;
+    fn start<'a>(
+        self: &'a Arc<Self>,
+        gallery_id: i64,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
+        Box::pin(async move {
+            let item = self.library.item(gallery_id).ok_or(Error::InvalidInput)?;
+            let token = {
+                let mut queue = self.queue.locked();
+                queue.tokens += 1;
+                let token = queue.tokens;
+                queue.starting = false;
+                queue.current = Some(Current {
+                    gallery_id,
+                    token,
+                    task: None,
+                    held: None,
                 });
-                if let Some(current) = self.queue.locked().current.as_mut() {
-                    current.task = Some(task);
-                    current.held = Some(Held { queen, save_as_cbz });
+                token
+            };
+            let library = Arc::clone(&self.library);
+            let probe_item = item.clone();
+            let (archived, save_as_cbz) = blocking(move || -> Result<(bool, bool), Error> {
+                let archived = library
+                    .directory_of(&probe_item)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|directory| {
+                        find_archive(directory.as_ref(), gallery_id)
+                            .is_ok_and(|found| found.is_some())
+                    });
+                let save_as_cbz = if archived {
+                    false
+                } else {
+                    library.settings()?.save_as_cbz
+                };
+                Ok((archived, save_as_cbz))
+            })
+            .await??;
+            if archived {
+                self.library.emit(&Event::Changed(item.clone()));
+                let pages = item.gallery.pages;
+                self.settle(token, move |manager| async move {
+                    let _ = manager.finish(token, pages, pages, pages, false).await;
+                });
+                return Ok(());
+            }
+            let gallery = Gallery {
+                summary: item.summary(),
+                tag_groups: None,
+            };
+            match self.registry.obtain(gallery, Mode::Download) {
+                Ok(queen) => {
+                    let events = queen.subscribe();
+                    let worker = Arc::clone(self);
+                    let followed = Arc::clone(&queen);
+                    let task = tokio::spawn(async move {
+                        worker
+                            .work(token, gallery_id, followed, events, save_as_cbz)
+                            .await;
+                    });
+                    if let Some(current) = self.queue.locked().current.as_mut() {
+                        current.task = Some(task);
+                        current.held = Some(Held { queen, save_as_cbz });
+                    }
+                }
+                Err(error) => {
+                    log::warn!("download not started: {error}");
+                    let total = item.gallery.pages.max(0);
+                    self.settle(token, move |manager| async move {
+                        let _ = manager.finish(token, 0, 0, total, true).await;
+                    });
                 }
             }
-            Err(error) => {
-                log::warn!("download not started: {error}");
-                let total = item.gallery.pages.max(0);
-                self.settle(token, move |manager| async move {
-                    let _ = manager.finish(token, 0, 0, total, true).await;
-                });
-            }
-        }
-        self.library.emit(&Event::Started(item.clone()));
-        self.library.emit(&Event::Changed(item));
-        Ok(())
+            self.library.emit(&Event::Started(item.clone()));
+            self.library.emit(&Event::Changed(item));
+            Ok(())
+        })
     }
 
     /// Runs `work` as the task of run `token`.

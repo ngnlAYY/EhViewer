@@ -8,15 +8,12 @@ use ehviewer_screens::gallery_detail::{
     ArchiveLabel, ArchiveRow, CostLabel, Dialog, GalleryDetailModel, Notice,
 };
 
+use super::super::access::text;
 use super::super::comments::plain;
 use super::super::gallery_list::action_sheet;
 use super::records::{
     ArchiveItem, DetailDialog, FundsItem, InfoAction, InfoRow, ReadOffer, TorrentRow,
 };
-
-fn text(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
 
 /// The text a rating of `halves` half stars shows.
 fn rating_name(catalog: Catalog, stars: f32) -> String {

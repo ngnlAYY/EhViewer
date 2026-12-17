@@ -1,6 +1,6 @@
 //! The action buttons: a tap, hiding them and opening their menu.
 
-use ehviewer_domain::screen::gallery_list as steps;
+use ehviewer_screen_rules::gallery_list as steps;
 
 use super::view::Fab;
 use super::{Facts, GalleryListModel};

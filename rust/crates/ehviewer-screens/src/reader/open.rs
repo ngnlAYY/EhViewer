@@ -4,11 +4,11 @@ use std::collections::{HashMap, HashSet};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::reader_navigation;
-use ehviewer_domain::screen::reader::{Action, Effect, update};
-use ehviewer_domain::screen::shell::system_bars::{BarsBehavior, BarsEffect};
 use ehviewer_effects::request::Request;
 use ehviewer_effects::window::{Brightness, Orientation};
 use ehviewer_reader::loader::PageLoader;
+use ehviewer_screen_rules::reader::{Action, Effect, update};
+use ehviewer_screen_rules::shell::system_bars::{BarsBehavior, BarsEffect};
 
 use super::{
     Archive, Choice, Dialog, Flag, Message, Open, PasswordError, ReaderModel, Setting,

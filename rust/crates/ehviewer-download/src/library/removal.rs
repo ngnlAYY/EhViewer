@@ -19,15 +19,19 @@ impl Library {
             let lists = self.lists();
             gallery_ids
                 .iter()
-                .filter_map(|gid| lists.items.iter().find(|item| item.gid() == *gid))
+                .filter_map(|gid| lists.get(*gid))
                 .cloned()
                 .collect()
         };
         let rows: Vec<_> = removed.iter().map(Item::to_row).collect();
         self.write(|database| downloads::remove_download_infos(database, &rows))?;
-        self.lists()
-            .items
-            .retain(|item| !removed.iter().any(|gone| gone.gid() == item.gid()));
+        {
+            let mut lists = self.lists();
+            lists
+                .items
+                .retain(|item| !removed.iter().any(|gone| gone.gid() == item.gid()));
+            lists.rebuild_index();
+        }
         for item in &removed {
             self.emit(&Event::Removed(item.clone()));
         }

@@ -1,6 +1,6 @@
 //! The values the shell's boundary carries.
 
-use ehviewer_domain::screen::shell::destination::DrawerItem;
+use ehviewer_screen_rules::shell::destination::DrawerItem;
 use ehviewer_screens::root;
 
 use super::destination::Destination;

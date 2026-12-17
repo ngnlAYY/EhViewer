@@ -4,9 +4,8 @@ use ehviewer_domain::catalog_state::seek_days;
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::favorites::{Dialog, FabAction, FavoritesModel, Name, Notice, Title};
 
-use super::super::gallery_list::convert::{
-    actions_snapshot, item, layout, list_body, list_footer, text,
-};
+use super::super::access::text;
+use super::super::gallery_list::convert::{actions_snapshot, item, layout, list_body, list_footer};
 use super::super::list_search::convert::{account, bar_snapshot};
 use super::records::{
     FavoritesDialog, FavoritesFab, FavoritesItem, FavoritesSheetRow, FavoritesSnapshot,
@@ -88,7 +87,7 @@ pub(super) fn snapshot(
     catalog: Catalog,
     now_millis: i64,
 ) -> FavoritesSnapshot {
-    let view = model.view();
+    let view = model.meta_view();
     let display = model.display();
     let hint_name = name_text(catalog, &view.search.hint);
     FavoritesSnapshot {
@@ -100,22 +99,25 @@ pub(super) fn snapshot(
         layout: layout(display),
         body: list_body(&view.body, text(catalog, Str::GalleryListEmptyHit), catalog),
         footer: list_footer(&view.footer, catalog),
-        items: view
-            .entries
+        items: model
+            .rows()
             .iter()
-            .map(|entry| FavoritesItem {
-                item: item(
-                    model.downloaded(entry.row.gallery.gallery_id),
-                    if display.show_progress {
-                        model.read_progress(entry.row.gallery.gallery_id)
-                    } else {
-                        None
-                    },
-                    &entry.row,
-                    display,
-                ),
-                note: entry.row.gallery.favorite_note.clone(),
-                checked: entry.checked,
+            .map(|row| {
+                let gid = row.gallery.gallery_id;
+                FavoritesItem {
+                    item: item(
+                        model.downloaded_cached(gid),
+                        if display.show_progress {
+                            model.read_progress_cached(gid)
+                        } else {
+                            None
+                        },
+                        row,
+                        display,
+                    ),
+                    note: row.gallery.favorite_note.clone(),
+                    checked: model.is_selected(gid),
+                }
             })
             .collect(),
         refreshing: view.refreshing,

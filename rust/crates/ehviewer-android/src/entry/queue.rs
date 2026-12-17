@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use ehviewer_domain::screen::shell::intent::Intent;
 use ehviewer_download::service::Command;
+use ehviewer_screen_rules::shell::intent::Intent;
 
 use super::{Entry, Shortcut};
 

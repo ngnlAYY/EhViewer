@@ -3,7 +3,7 @@
 //! [`HistoryModel`] shows the galleries the user visited, newest first, over
 //! [`Histories`]: the whole history, or the galleries whose title matches the
 //! applied keyword. What a search, the clear button, the clearing and a swipe
-//! do is decided by `ehviewer_domain::screen::history`; the model keeps the
+//! do is decided by `ehviewer_screen_rules::history`; the model keeps the
 //! rows and runs its effects.
 //!
 //! - **List.** The first page holds [`INITIAL_LOAD`] galleries and each
@@ -13,7 +13,7 @@
 //!   of its favorite category, its cover request and, when the settings show
 //!   them, its page count and how far it was read. Favorite changes of the
 //!   host update the rows.
-//! - **Search.** The bar follows `ehviewer_domain::screen::search_bar` as a
+//! - **Search.** The bar follows `ehviewer_screen_rules::search_bar` as a
 //!   local search: the recorded searches that start with the text, then the
 //!   tags of the last word. A submitted search is recorded unless it is
 //!   empty, collapses the bar and applies as the keyword; the list is read
@@ -34,7 +34,7 @@ mod view;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use ehviewer_domain::screen::history::{Effect, State};
+use ehviewer_screen_rules::history::{Effect, State};
 use ehviewer_thumbnail::request::Request;
 
 pub use view::{Body, Dialog, EmptyHint, Notice, Pages, Row, View};
@@ -89,6 +89,7 @@ pub struct HistoryModel {
     commands: Vec<Command>,
     state: State,
     rows: Vec<Row>,
+    downloaded: std::collections::HashSet<i64>,
     total: i32,
     next: Option<i32>,
     refreshing: bool,
@@ -118,6 +119,7 @@ impl HistoryModel {
                 _ => State::new(),
             },
             rows: Vec::new(),
+            downloaded: std::collections::HashSet::new(),
             total: 0,
             next: None,
             refreshing: false,
@@ -140,6 +142,16 @@ impl HistoryModel {
     /// What the screen shows.
     #[must_use]
     pub fn view(&self) -> View {
+        self.build_view(true)
+    }
+
+    /// Screen metadata without cloning `rows` (callers read [`Self::rows`]).
+    #[must_use]
+    pub fn meta_view(&self) -> View {
+        self.build_view(false)
+    }
+
+    fn build_view(&self, include_rows: bool) -> View {
         let domain = self.state.view();
         let body = if let Some(failure) = &self.failure {
             Body::Failed(failure.clone())
@@ -152,7 +164,11 @@ impl HistoryModel {
         };
         View {
             body,
-            rows: self.rows.clone(),
+            rows: if include_rows {
+                self.rows.clone()
+            } else {
+                Vec::new()
+            },
             keyword: domain.search,
             loading_more: self.appending,
             search_bar: self.bar_view(),
@@ -162,6 +178,50 @@ impl HistoryModel {
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
             actions: self.actions.view(),
+        }
+    }
+
+    /// The loaded history rows, newest first.
+    #[must_use]
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    /// The search bar view without cloning the history rows.
+    #[must_use]
+    pub fn search_view(&self) -> crate::search_bar::SearchBar {
+        self.bar_view()
+    }
+
+    /// Cached download membership for `gallery_id`.
+    #[must_use]
+    pub fn downloaded_cached(&self, gallery_id: i64) -> bool {
+        self.downloaded.contains(&gallery_id)
+    }
+
+    fn refresh_row_meta(&mut self, refresh_reads: bool) {
+        let gids: Vec<i64> = self.rows.iter().map(|row| row.gallery.gallery_id).collect();
+        self.downloaded = self.details.has_downloads(&gids);
+        if refresh_reads {
+            let options = self.histories.options();
+            let pages = if options.show_pages && options.show_progress {
+                self.details.read_pages(&gids)
+            } else {
+                std::collections::HashMap::new()
+            };
+            for row in &mut self.rows {
+                if let Some(row_pages) = &mut row.pages {
+                    row_pages.read = if options.show_progress {
+                        pages
+                            .get(&row.gallery.gallery_id)
+                            .copied()
+                            .filter(|&page| page > 0)
+                            .map(|page| page + 1)
+                    } else {
+                        None
+                    };
+                }
+            }
         }
     }
 
@@ -211,12 +271,13 @@ impl HistoryModel {
 
     /// The row of `gallery` as the settings show it.
     fn row(
-        &self,
-        mut gallery: ehviewer_domain::contracts::GalleryItemSummary,
+        gallery: ehviewer_domain::contracts::GalleryItemSummary,
         options: HistoryOptions,
         categories: &[String],
         ex_hentai: bool,
+        reads: &std::collections::HashMap<i64, i32>,
     ) -> Row {
+        let mut gallery = gallery;
         gallery.favorite_name = usize::try_from(gallery.favorite_slot)
             .ok()
             .and_then(|slot| categories.get(slot))
@@ -224,8 +285,10 @@ impl HistoryModel {
         let pages = (options.show_pages && gallery.page_count != 0).then(|| Pages {
             total: gallery.page_count,
             read: if options.show_progress {
-                Some(self.details.read_page(gallery.gallery_id))
-                    .filter(|page| *page > 0)
+                reads
+                    .get(&gallery.gallery_id)
+                    .copied()
+                    .filter(|&page| page > 0)
                     .map(|page| page + 1)
             } else {
                 None
@@ -258,16 +321,23 @@ impl HistoryModel {
                 let options = self.histories.options();
                 let categories = self.details.favorite_categories();
                 let ex_hentai = self.lists.ex_hentai();
+                let gids: Vec<i64> = page.galleries.iter().map(|g| g.gallery_id).collect();
+                let reads = if options.show_pages && options.show_progress {
+                    self.details.read_pages(&gids)
+                } else {
+                    std::collections::HashMap::new()
+                };
                 let rows: Vec<Row> = page
                     .galleries
                     .into_iter()
-                    .map(|gallery| self.row(gallery, options, &categories, ex_hentai))
+                    .map(|gallery| Self::row(gallery, options, &categories, ex_hentai, &reads))
                     .collect();
                 if append {
                     self.rows.extend(rows);
                 } else {
                     self.rows = rows;
                 }
+                self.refresh_row_meta(false);
                 self.total = page.total;
                 self.next = page.next;
                 self.refreshing = false;
@@ -330,11 +400,18 @@ impl Model for HistoryModel {
         }
         let mut commands = std::mem::take(&mut self.commands);
         commands.extend(self.actions.pump());
+        if self.actions.take_downloads_changed() {
+            self.refresh_row_meta(false);
+        }
         commands
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.actions.answered(tag, &answer);
+    }
+
+    fn on_resume(&mut self) {
+        self.refresh_row_meta(true);
     }
 }
 

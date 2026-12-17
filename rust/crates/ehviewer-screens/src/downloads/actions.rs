@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::entry_actions::label_selection;
-use ehviewer_domain::screen::common_operations::{self as operations, Moving, Removal};
-use ehviewer_domain::screen::list_selection::{self as selection, Tap};
-use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_download::sort_mode::menu;
+use ehviewer_screen_rules::common_operations::{self as operations, Moving, Removal};
+use ehviewer_screen_rules::list_selection::{self as selection, Tap};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{Dialog, DownloadsModel, Message, Notice};
 use crate::env::SortMode;
@@ -46,24 +46,38 @@ impl DownloadsModel {
     }
 
     fn selecting(&mut self, action: selection::Action, gallery_id: i64) {
+        let mut selection_changed = false;
         for effect in selection::plan(action) {
             match effect {
                 selection::Effect::CheckItem => {
                     if self.shown.contains(&gallery_id) && !self.selected.contains(&gallery_id) {
                         self.selected.push(gallery_id);
+                        selection_changed = true;
                     }
                 }
-                selection::Effect::UncheckItem => self.selected.retain(|gid| *gid != gallery_id),
+                selection::Effect::UncheckItem => {
+                    self.selected.retain(|gid| *gid != gallery_id);
+                    selection_changed = true;
+                }
                 selection::Effect::OpenItem => self.open_reader(gallery_id, true),
-                selection::Effect::CheckLoaded => self.selected.clone_from(&self.shown),
+                selection::Effect::CheckLoaded => {
+                    self.selected.clone_from(&self.shown);
+                    selection_changed = true;
+                }
                 selection::Effect::OpenMenu => self.fab.expanded = true,
                 selection::Effect::CloseMenu => self.fab.expanded = false,
-                selection::Effect::ClearSelection => self.selected.clear(),
+                selection::Effect::ClearSelection => {
+                    self.selected.clear();
+                    selection_changed = true;
+                }
                 selection::Effect::PinMenu
                 | selection::Effect::OfferSelectionActions
                 | selection::Effect::OfferListActions
                 | selection::Effect::LockDrawer => {}
             }
+        }
+        if selection_changed {
+            self.rebuild_cards();
         }
         self.changes.bump();
     }
@@ -175,8 +189,12 @@ impl DownloadsModel {
 
     fn take_selection(&mut self) -> Vec<i64> {
         self.fab.expanded = false;
+        let taken = std::mem::take(&mut self.selected);
+        if !taken.is_empty() {
+            self.rebuild_cards();
+        }
         self.changes.bump();
-        std::mem::take(&mut self.selected)
+        taken
     }
 
     /// Asks to remove the selected downloads.

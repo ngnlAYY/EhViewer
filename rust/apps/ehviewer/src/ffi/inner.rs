@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+use ehviewer_i18n::Locale;
 use ehviewer_screens::navigator::Navigator;
 use ehviewer_screens::scope;
 use tokio::runtime::Handle;
@@ -31,6 +32,7 @@ pub(super) struct Notices {
 
 pub(super) struct State {
     pub locales: Vec<String>,
+    pub locale: Locale,
     pub phase: Phase,
     pub navigator: Option<Navigator>,
     pub services: Option<Arc<Services>>,
@@ -78,9 +80,11 @@ pub(super) struct Inner {
 
 impl Inner {
     pub(super) fn new(locales: Vec<String>, listener: Box<dyn ShellListener>) -> Arc<Self> {
+        let locale = Locale::resolve(&locales);
         Arc::new(Self {
             state: Mutex::new(State {
                 locales,
+                locale,
                 phase: Phase::Starting,
                 navigator: None,
                 services: None,

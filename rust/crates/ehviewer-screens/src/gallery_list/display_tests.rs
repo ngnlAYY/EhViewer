@@ -1,5 +1,5 @@
 use ehviewer_domain::download::DownloadState;
-use ehviewer_domain::screen::shell::destination::Destination;
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::tests::list;
 use crate::env::{Download, ListDisplay};

@@ -21,7 +21,7 @@
 
 use std::fmt;
 
-use ehviewer_domain::screen::web_view_sign_in::Outcome;
+use ehviewer_screen_rules::web_view_sign_in::Outcome;
 use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading, Request, Screen};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 

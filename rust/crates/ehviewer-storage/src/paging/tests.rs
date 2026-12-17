@@ -51,7 +51,7 @@ fn replay_load(connection: &Connection, field: &[&str]) -> String {
     let load = load(field[1], field[2], field[3].parse().unwrap());
     let item_count: i32 = field[4].parse().unwrap();
     let total: i64 = field[5].parse().unwrap();
-    let result = page(connection, SOURCE, [total], load, item_count, |row| {
+    let result = page(connection, SOURCE, &[&total], load, item_count, |row| {
         room_values::long(row, 0)
     });
     let page = match result {

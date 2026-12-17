@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::eh_settings::{Action, Effect, plan};
-use ehviewer_domain::screen::shell::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
+use ehviewer_screen_rules::eh_settings::{Action, Effect, plan};
+use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;

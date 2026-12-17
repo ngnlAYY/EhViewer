@@ -92,6 +92,20 @@ fn run<T>(
     read(statement.query(params).map_err(|_| Error::Unreadable)?)
 }
 
+/// Builds `"{prefix}?,?,...)"` for `count` bound parameters.
+pub(crate) fn in_clause_sql(prefix: &str, count: usize) -> String {
+    let mut sql = String::with_capacity(prefix.len() + count.saturating_mul(2) + 1);
+    sql.push_str(prefix);
+    for index in 0..count {
+        if index > 0 {
+            sql.push(',');
+        }
+        sql.push('?');
+    }
+    sql.push(')');
+    sql
+}
+
 /// Every row of `sql` on an already checked connection, mapped in `SQLite` order.
 pub(crate) fn collect<T>(
     connection: &Connection,

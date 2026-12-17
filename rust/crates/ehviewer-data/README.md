@@ -8,7 +8,7 @@ shared with the other parts of the application); its API is
 plain async and sync Rust with typed results and no UI. Depends on
 `ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage` and
 `ehviewer-preferences`, plus `fancy-regex`, `futures-util`, `log`, `serde`,
-`serde_cbor` and `tokio`'s `rt` and `sync`.
+`ciborium` and `tokio`'s `rt` and `sync`.
 
 ## Modules
 

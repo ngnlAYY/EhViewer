@@ -8,7 +8,7 @@ use ehviewer_domain::download::{
     recover_download_queue,
 };
 
-use super::Manager;
+use super::{Manager, blocking};
 use crate::error::Error;
 use crate::event::Event;
 use crate::item::Item;
@@ -36,19 +36,21 @@ impl Manager {
         label: Option<&str>,
     ) -> Result<(), Error> {
         let _gate = self.gate.lock().await;
-        self.recover_orphans()?;
-        let gid = gallery.gallery_id;
-        let inserted = !self.library.contains(gid);
-        if inserted {
-            let dirname = self.library.dirname(gallery)?;
-            let item = Item::new(
-                gallery,
-                dirname,
-                label.map(str::to_owned),
-                self.library.now_millis(),
-            );
-            self.library.insert(item)?;
-        }
+        let manager = Arc::clone(self);
+        let summary = gallery.clone();
+        let label = label.map(str::to_owned);
+        let (gid, inserted) = blocking(move || -> Result<(i64, bool), Error> {
+            manager.recover_orphans()?;
+            let gid = summary.gallery_id;
+            let inserted = !manager.library.contains(gid);
+            if inserted {
+                let dirname = manager.library.dirname(&summary)?;
+                let item = Item::new(&summary, dirname, label, manager.library.now_millis());
+                manager.library.insert(item)?;
+            }
+            Ok((gid, inserted))
+        })
+        .await??;
         let plan = match self.plan(DownloadCommand::StartOne { gallery_id: gid }) {
             Ok(plan) => plan,
             Err(error) => {
@@ -60,7 +62,8 @@ impl Manager {
         };
         self.apply(plan, None).await?;
         if inserted && let Some(item) = self.library.item(gid) {
-            self.library.record_history(&item)?;
+            let library = Arc::clone(&self.library);
+            blocking(move || library.record_history(&item)).await??;
         }
         Ok(())
     }
@@ -125,14 +128,20 @@ impl Manager {
         delete_files: bool,
     ) -> Result<(), Error> {
         let _gate = self.gate.lock().await;
-        self.recover_orphans()?;
+        let manager = Arc::clone(self);
+        blocking(move || manager.recover_orphans()).await??;
         let plan = self.plan(DownloadCommand::StopOne { gallery_id })?;
         self.apply(plan, None).await?;
-        for item in self.library.remove(&[gallery_id])? {
-            if delete_files {
-                self.library.remove_files(&item)?;
+        let library = Arc::clone(&self.library);
+        blocking(move || -> Result<(), Error> {
+            for item in library.remove(&[gallery_id])? {
+                if delete_files {
+                    library.remove_files(&item)?;
+                }
             }
-        }
+            Ok(())
+        })
+        .await??;
         Ok(())
     }
 
@@ -143,19 +152,23 @@ impl Manager {
     /// As [`Manager::start_range`].
     pub async fn delete_range(self: &Arc<Self>, gallery_ids: &[i64]) -> Result<(), Error> {
         let _gate = self.gate.lock().await;
-        self.recover_orphans()?;
+        let manager = Arc::clone(self);
+        blocking(move || manager.recover_orphans()).await??;
         let plan = self.plan(DownloadCommand::StopRange {
             gallery_ids: gallery_ids.to_vec(),
         })?;
         self.apply(plan, None).await?;
-        self.library.remove(gallery_ids)?;
+        let library = Arc::clone(&self.library);
+        let ids = gallery_ids.to_vec();
+        blocking(move || library.remove(&ids)).await??;
         Ok(())
     }
 
     /// Reduces and applies one command.
     async fn run(self: &Arc<Self>, command: DownloadCommand) -> Result<(), Error> {
         let _gate = self.gate.lock().await;
-        self.recover_orphans()?;
+        let manager = Arc::clone(self);
+        blocking(move || manager.recover_orphans()).await??;
         let plan = self.plan(command)?;
         self.apply(plan, None).await
     }
@@ -175,14 +188,9 @@ impl Manager {
             log::warn!("ignoring stale download callback");
             return Ok(());
         };
-        self.recover_orphans()?;
-        if let Some(item) = self
-            .library
-            .lists()
-            .items
-            .iter_mut()
-            .find(|item| item.gid() == gallery_id)
-        {
+        let manager = Arc::clone(self);
+        blocking(move || manager.recover_orphans()).await??;
+        if let Some(item) = self.library.lists().get_mut(gallery_id) {
             item.gallery.pages = total;
         }
         let plan = self.plan(DownloadCommand::Finish { gallery_id, failed })?;

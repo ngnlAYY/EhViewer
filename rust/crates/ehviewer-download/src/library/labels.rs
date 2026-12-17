@@ -153,23 +153,17 @@ impl Library {
         }
         let mut rows = Vec::new();
         let mut changed = Vec::new();
-        for item in lists
-            .items
-            .iter()
-            .filter(|item| gallery_ids.contains(&item.gid()))
-        {
-            let mut moved = item.clone();
-            moved.label = label.map(str::to_owned);
-            rows.push(moved.to_row().download);
-            changed.push(moved);
+        for &gid in gallery_ids {
+            if let Some(item) = lists.get(gid) {
+                let mut moved = item.clone();
+                moved.label = label.map(str::to_owned);
+                rows.push(moved.to_row().download);
+                changed.push(moved);
+            }
         }
         self.write(|database| downloads::update_downloads(database, &rows))?;
         for moved in &changed {
-            if let Some(item) = lists
-                .items
-                .iter_mut()
-                .find(|item| item.gid() == moved.gid())
-            {
+            if let Some(item) = lists.get_mut(moved.gid()) {
                 item.label.clone_from(&moved.label);
             }
         }

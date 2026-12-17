@@ -1,8 +1,9 @@
 //! A bounded cache of blobs in a host directory.
 
-use std::fs::{self, File, OpenOptions};
+use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
@@ -18,6 +19,119 @@ const INFO_CACHE_BYTES: u64 = 20 * MIB;
 pub const DEFAULT_READ_CACHE_MIB: i32 = 640;
 const TEMP_EXTENSION: &str = "tmp";
 
+#[derive(Debug)]
+struct EntryMeta {
+    file_name: String,
+    tag: String,
+    size: u64,
+    seq: u64,
+}
+
+#[derive(Debug)]
+struct CacheIndex {
+    entries: HashMap<String, EntryMeta>,
+    order: VecDeque<(String, u64)>,
+    total_bytes: u64,
+    next_seq: u64,
+}
+
+impl CacheIndex {
+    fn load(directory: &PathBuf) -> io::Result<Self> {
+        let mut initial: Vec<(SystemTime, String, String, String, u64)> = Vec::new();
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            let file_name = entry.file_name().to_string_lossy().into_owned();
+            let Some((key_hex, tag_hex)) = file_name.split_once('.') else {
+                continue;
+            };
+            if tag_hex == TEMP_EXTENSION {
+                continue;
+            }
+            let (Some(key), Some(tag)) = (unhex(key_hex), unhex(tag_hex)) else {
+                continue;
+            };
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            initial.push((modified, key, file_name, tag, meta.len()));
+        }
+        initial.sort_by_key(|left| left.0);
+        let mut index = Self {
+            entries: HashMap::with_capacity(initial.len()),
+            order: VecDeque::with_capacity(initial.len()),
+            total_bytes: 0,
+            next_seq: 0,
+        };
+        for (_, key, file_name, tag, size) in initial {
+            if let Some(old) = index.entries.remove(&key) {
+                index.total_bytes = index.total_bytes.saturating_sub(old.size);
+                let _ = fs::remove_file(directory.join(old.file_name));
+            }
+            index.next_seq += 1;
+            let seq = index.next_seq;
+            index.total_bytes = index.total_bytes.saturating_add(size);
+            index.order.push_back((key.clone(), seq));
+            index.entries.insert(
+                key,
+                EntryMeta {
+                    file_name,
+                    tag,
+                    size,
+                    seq,
+                },
+            );
+        }
+        Ok(index)
+    }
+
+    fn touch(&mut self, key: &str) {
+        if let Some(meta) = self.entries.get_mut(key) {
+            self.next_seq += 1;
+            meta.seq = self.next_seq;
+            self.order.push_back((key.to_owned(), self.next_seq));
+        }
+    }
+
+    fn record(&mut self, key: String, file_name: String, tag: String, size: u64) {
+        if let Some(old) = self.entries.remove(&key) {
+            self.total_bytes = self.total_bytes.saturating_sub(old.size);
+        }
+        self.next_seq += 1;
+        let seq = self.next_seq;
+        self.total_bytes = self.total_bytes.saturating_add(size);
+        self.order.push_back((key.clone(), seq));
+        self.entries.insert(
+            key,
+            EntryMeta {
+                file_name,
+                tag,
+                size,
+                seq,
+            },
+        );
+    }
+
+    fn remove_key(&mut self, key: &str) -> Option<EntryMeta> {
+        let old = self.entries.remove(key)?;
+        self.total_bytes = self.total_bytes.saturating_sub(old.size);
+        Some(old)
+    }
+
+    fn pop_evictable(&mut self, max_bytes: u64) -> Option<EntryMeta> {
+        while self.total_bytes > max_bytes {
+            let (key, seq) = self.order.pop_front()?;
+            if self.entries.get(&key).is_some_and(|meta| meta.seq == seq) {
+                return self.remove_key(&key);
+            }
+        }
+        None
+    }
+}
+
 /// A least-recently-used blob cache in one directory.
 ///
 /// An entry is the file `<hex key>.<hex tag>`; a write goes through a
@@ -27,21 +141,22 @@ const TEMP_EXTENSION: &str = "tmp";
 pub struct DiskCache {
     directory: PathBuf,
     max_bytes: u64,
-    guard: Mutex<()>,
+    state: Mutex<CacheIndex>,
 }
 
 impl DiskCache {
     /// A cache in `directory` (created if missing) holding at most `max_bytes`.
     ///
     /// # Errors
-    /// Any failure to create the directory.
+    /// Any failure to create or scan the directory.
     pub fn new(directory: impl Into<PathBuf>, max_bytes: u64) -> io::Result<Self> {
         let directory = directory.into();
         fs::create_dir_all(&directory)?;
+        let index = CacheIndex::load(&directory)?;
         Ok(Self {
             directory,
             max_bytes,
-            guard: Mutex::new(()),
+            state: Mutex::new(index),
         })
     }
 
@@ -49,7 +164,7 @@ impl DiskCache {
     /// read-cache size in mebibytes, clamped to the supported range.
     ///
     /// # Errors
-    /// Any failure to create the directory.
+    /// Any failure to create or scan the directory.
     pub fn images(directory: impl Into<PathBuf>, configured_mib: i32) -> io::Result<Self> {
         let mib = u64::try_from(read_cache_size_mib(configured_mib)).unwrap_or_default();
         Self::new(directory, mib * MIB)
@@ -58,95 +173,71 @@ impl DiskCache {
     /// The cache of metadata files, limited to 20 MiB.
     ///
     /// # Errors
-    /// Any failure to create the directory.
+    /// Any failure to create or scan the directory.
     pub fn info(directory: impl Into<PathBuf>) -> io::Result<Self> {
         Self::new(directory, INFO_CACHE_BYTES)
-    }
-
-    fn entries(&self, key: &str) -> io::Result<Vec<(PathBuf, String)>> {
-        let prefix = format!("{}.", hex(key));
-        let mut found = Vec::new();
-        for entry in fs::read_dir(&self.directory)? {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            if let Some(tag) = name.strip_prefix(&prefix)
-                && tag != TEMP_EXTENSION
-                && let Some(tag) = unhex(tag)
-            {
-                found.push((self.directory.join(&name), tag));
-            }
-        }
-        Ok(found)
-    }
-
-    fn evict(&self) -> io::Result<()> {
-        let mut files = Vec::new();
-        for entry in fs::read_dir(&self.directory)? {
-            let entry = entry?;
-            let meta = entry.metadata()?;
-            files.push((
-                meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                meta.len(),
-                entry.path(),
-            ));
-        }
-        files.sort();
-        let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
-        for (_, size, path) in files {
-            if total <= self.max_bytes {
-                break;
-            }
-            fs::remove_file(path)?;
-            total -= size;
-        }
-        Ok(())
     }
 }
 
 impl BlobCache for DiskCache {
     fn contains(&self, key: &str) -> bool {
-        let _guard = self.guard.locked();
-        self.entries(key).is_ok_and(|entries| !entries.is_empty())
+        let index = self.state.locked();
+        let Some(meta) = index.entries.get(key) else {
+            return false;
+        };
+        self.directory.join(&meta.file_name).is_file()
     }
 
     fn read(&self, key: &str) -> io::Result<Option<Blob>> {
-        let _guard = self.guard.locked();
-        let Some((path, tag)) = self.entries(key)?.into_iter().next() else {
+        let mut index = self.state.locked();
+        let Some((file_name, tag)) = index
+            .entries
+            .get(key)
+            .map(|meta| (meta.file_name.clone(), meta.tag.clone()))
+        else {
+            fs::metadata(&self.directory)?;
             return Ok(None);
         };
-        let data = fs::read(&path)?;
-        touch(&path)?;
+        let path = self.directory.join(&file_name);
+        let data = match fs::read(&path) {
+            Ok(data) => data,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                index.remove_key(key);
+                fs::metadata(&self.directory)?;
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
+        index.touch(key);
         Ok(Some(Blob { tag, data }))
     }
 
     fn write(&self, key: &str, tag: &str, data: &[u8]) -> io::Result<()> {
-        let _guard = self.guard.locked();
-        for (path, _) in self.entries(key)? {
-            fs::remove_file(path)?;
-        }
+        let mut index = self.state.locked();
         let base = hex(key);
         let temp = self.directory.join(format!("{base}.{TEMP_EXTENSION}"));
+        let file_name = format!("{base}.{}", hex(tag));
         fs::write(&temp, data)?;
-        fs::rename(&temp, self.directory.join(format!("{base}.{}", hex(tag))))?;
-        self.evict()
+        if let Some(old) = index.remove_key(key)
+            && old.file_name != file_name
+        {
+            let _ = fs::remove_file(self.directory.join(old.file_name));
+        }
+        fs::rename(&temp, self.directory.join(&file_name))?;
+        index.record(key.to_owned(), file_name, tag.to_owned(), data.len() as u64);
+        while let Some(evicted) = index.pop_evictable(self.max_bytes) {
+            let _ = fs::remove_file(self.directory.join(evicted.file_name));
+        }
+        Ok(())
     }
 
     fn remove(&self, key: &str) -> bool {
-        let _guard = self.guard.locked();
-        let Ok(entries) = self.entries(key) else {
+        let mut index = self.state.locked();
+        let Some(old) = index.remove_key(key) else {
             return false;
         };
-        let mut removed = false;
-        for (path, _) in entries {
-            removed |= fs::remove_file(path).is_ok();
-        }
-        removed
+        fs::remove_file(self.directory.join(old.file_name)).is_ok()
     }
-}
-
-/// Marks a file as used now.
-fn touch(path: &Path) -> io::Result<()> {
-    let file: File = OpenOptions::new().write(true).open(path)?;
-    file.set_modified(SystemTime::now())
 }
 
 fn hex(text: &str) -> String {

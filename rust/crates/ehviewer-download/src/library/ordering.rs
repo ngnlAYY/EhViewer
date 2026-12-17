@@ -45,7 +45,9 @@ impl Library {
     /// The error of reading the settings.
     pub fn sort(&self, mode: SortMode) -> Result<(), Error> {
         let prefer_japanese = self.settings()?.japanese_title;
-        arrange_by(&mut self.lists().items, mode, prefer_japanese);
+        let mut lists = self.lists();
+        arrange_by(&mut lists.items, mode, prefer_japanese);
+        lists.rebuild_index();
         Ok(())
     }
 
@@ -59,13 +61,16 @@ impl Library {
         let mut lists = self.lists();
         lists.items.push(item);
         arrange(&mut lists.items, settings);
+        lists.rebuild_index();
         Ok(())
     }
 
     /// Takes the download of `gallery_id` out of the list without touching the
     /// database; the rollback of an insertion.
     pub(crate) fn discard(&self, gallery_id: i64) {
-        self.lists().items.retain(|item| item.gid() != gallery_id);
+        let mut lists = self.lists();
+        lists.items.retain(|item| item.gid() != gallery_id);
+        lists.rebuild_index();
     }
 
     /// The galleries the list shows for `label`, `state` (a state code, or

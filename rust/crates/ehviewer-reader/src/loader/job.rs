@@ -41,10 +41,22 @@ impl Inner {
     }
 
     pub(super) fn notify_succeed(&self, index: usize, image: &Arc<Image>, replace_cache: bool) {
+        if self.closed.load(Ordering::SeqCst) {
+            return;
+        }
         if replace_cache {
             let size = self.policy.entry_size(image.allocation_size());
-            let removals = self.cache.locked().put(index, Arc::clone(image), size);
+            let removals = {
+                let mut cache = self.cache.locked();
+                if self.closed.load(Ordering::SeqCst) {
+                    return;
+                }
+                cache.put(index, Arc::clone(image), size)
+            };
             self.release(removals);
+        }
+        if self.closed.load(Ordering::SeqCst) {
+            return;
         }
         self.pages[index].ready(Arc::clone(image));
         // Another decode may have evicted the image between its put and the

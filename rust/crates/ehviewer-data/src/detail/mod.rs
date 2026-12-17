@@ -1,12 +1,12 @@
 //! The gallery detail: loading, preparation and the cache of loaded pages.
 
+use std::sync::{Arc, MutexGuard, PoisonError};
+
 use ehviewer_domain::contracts::{GalleryDetailPage, GalleryTagPower};
 use ehviewer_domain::gallery_enrichment::detail_language_code;
 
-use std::sync::{MutexGuard, PoisonError};
-
 use crate::cache::SieveCache;
-use crate::data::Data;
+use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
 use crate::library::{LOCAL_FAVORITED, NOT_FAVORITED};
 
@@ -32,16 +32,21 @@ impl Data {
     /// The errors of the engine read, of the settings and of the filters and
     /// database reads.
     pub async fn gallery_detail(&self, url: &str) -> Result<DetailLoad, Error> {
-        let site = self.site()?;
+        let handles = self.handles();
+        let site = blocking(move || handles.site()).await??;
         let mut page = self.engine.gallery_detail(site, url).await?;
-        let notice = match page.event_html.clone() {
-            Some(html) => self.note_event(html)?,
-            None => None,
-        };
-        self.fill_detail(&mut page)?;
-        page.comments.comments =
-            self.filter_comments(std::mem::take(&mut page.comments.comments))?;
-        Ok(DetailLoad { page, notice })
+        let handles = self.handles();
+        blocking(move || {
+            let notice = match page.event_html.clone() {
+                Some(html) => handles.note_event(html)?,
+                None => None,
+            };
+            handles.fill_detail(&mut page)?;
+            page.comments.comments =
+                handles.filter_comments(std::mem::take(&mut page.comments.comments))?;
+            Ok(DetailLoad { page, notice })
+        })
+        .await?
     }
 
     /// Prepares a detail page for the database and the lists: the short
@@ -53,6 +58,44 @@ impl Data {
     /// # Errors
     /// The error of the database read.
     pub fn fill_detail(&self, page: &mut GalleryDetailPage) -> Result<(), Error> {
+        self.handles().fill_detail(page)
+    }
+
+    /// The cached detail page of a gallery, shared without cloning.
+    #[must_use]
+    pub fn cached_detail_arc(&self, gallery_id: i64) -> Option<Arc<GalleryDetailPage>> {
+        self.cache().get(&gallery_id).cloned()
+    }
+
+    /// The cached detail page of a gallery.
+    #[must_use]
+    pub fn cached_detail(&self, gallery_id: i64) -> Option<GalleryDetailPage> {
+        self.cached_detail_arc(gallery_id)
+            .map(|page| (*page).clone())
+    }
+
+    /// Caches a shared detail page under its gallery; 25 pages stay cached.
+    pub fn cache_detail_arc(&self, page: Arc<GalleryDetailPage>) {
+        self.cache().put(page.detail.gallery_info.gallery_id, page);
+    }
+
+    /// Caches a detail page under its gallery; 25 pages stay cached.
+    pub fn cache_detail(&self, page: GalleryDetailPage) {
+        self.cache_detail_arc(Arc::new(page));
+    }
+
+    /// Forgets the cached detail page of a gallery.
+    pub fn forget_detail(&self, gallery_id: i64) {
+        self.cache().remove(&gallery_id);
+    }
+
+    pub(crate) fn cache(&self) -> MutexGuard<'_, SieveCache<i64, Arc<GalleryDetailPage>>> {
+        self.details.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Handles {
+    pub(crate) fn fill_detail(&self, page: &mut GalleryDetailPage) -> Result<(), Error> {
         if let Some(code) = page
             .detail
             .language
@@ -71,29 +114,11 @@ impl Data {
             })
             .collect();
         let info = &mut page.detail.gallery_info;
-        if info.favorite_slot == NOT_FAVORITED && self.is_local_favorite(info.gallery_id)? {
+        if info.favorite_slot == NOT_FAVORITED
+            && ehviewer_storage::library::is_local_favorite(&self.database(), info.gallery_id)?
+        {
             info.favorite_slot = LOCAL_FAVORITED;
         }
         Ok(())
-    }
-
-    /// The cached detail page of a gallery.
-    #[must_use]
-    pub fn cached_detail(&self, gallery_id: i64) -> Option<GalleryDetailPage> {
-        self.cache().get(&gallery_id).cloned()
-    }
-
-    /// Caches a detail page under its gallery; 25 pages stay cached.
-    pub fn cache_detail(&self, page: GalleryDetailPage) {
-        self.cache().put(page.detail.gallery_info.gallery_id, page);
-    }
-
-    /// Forgets the cached detail page of a gallery.
-    pub fn forget_detail(&self, gallery_id: i64) {
-        self.cache().remove(&gallery_id);
-    }
-
-    pub(crate) fn cache(&self) -> MutexGuard<'_, SieveCache<i64, GalleryDetailPage>> {
-        self.details.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

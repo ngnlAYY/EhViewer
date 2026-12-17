@@ -4,7 +4,7 @@
 //! where it sits ([`Area`]), how it is configured ([`Settings`]), what the
 //! page's events mean ([`Page`]), when the user is signed in and what the
 //! screen does next ([`Screen`], which runs the reducer of
-//! `ehviewer_domain::screen::web_view_sign_in`).
+//! `ehviewer_screen_rules::web_view_sign_in`).
 //!
 //! The `WebView` is shown once the session attempt began and the UI gave an
 //! area, moved when the area changes and removed when the sign-in ended. Back

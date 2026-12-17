@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::bail;
 use sha2::{Digest as _, Sha256};
 
 #[test]
@@ -13,7 +14,7 @@ fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
             include_bytes!("test_data/lossy-alpha.rgba").as_slice(),
         ),
     ] {
-        let mut decoder = AnimationDecoder::new(encoded).unwrap();
+        let mut decoder = AnimationDecoder::new(encoded.to_vec()).unwrap();
         assert_eq!(
             decoder.info(),
             ImageInfo {
@@ -44,10 +45,9 @@ fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
 }
 #[test]
 fn existing_animation_matches_pinned_c_frame_hashes() {
-    let mut decoder = AnimationDecoder::new(&hex(include_str!(
-        "../../../../test_data/animated.webp.hex"
-    )))
-    .unwrap();
+    let mut decoder =
+        AnimationDecoder::new(hex(include_str!("../../../../test_data/animated.webp.hex")))
+            .unwrap();
     for hash in include_str!("test_data/animated.sha256").lines() {
         decoder
             .next_frame(false, |frame, _, _| {
@@ -79,7 +79,7 @@ fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
         include_bytes!("test_data/lossless-blend.webp").as_slice(),
         include_bytes!("test_data/lossy-alpha.webp").as_slice(),
     ] {
-        let animation = AnimationDecoder::new(bytes).unwrap();
+        let animation = AnimationDecoder::new(bytes.to_vec()).unwrap();
         let frame = &animation.frames[0];
         let mut source = FrameSource::new(
             &animation.data[frame.payload.clone()],
@@ -96,16 +96,16 @@ fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
         source.seek(SeekFrom::Start(0)).unwrap();
         let mut static_image = Vec::new();
         source.read_to_end(&mut static_image).unwrap();
-        let mut decoder = AnimationDecoder::new(&static_image).unwrap();
+        let mut decoder = AnimationDecoder::new(static_image).unwrap();
         assert_eq!(decoder.info().frame_count, 1);
         assert_eq!(decoder.info().loop_count, 1);
         assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err());
         let raw = riff(&animation.data[frame.payload.clone()]);
-        assert!(AnimationDecoder::new(&raw).is_ok());
+        assert!(AnimationDecoder::new(raw).is_ok());
     }
     let unknown = chunk(*b"JUNK", b"ignored");
     assert!(payload_dimensions(&unknown, 0..unknown.len()).is_err());
-    assert!(AnimationDecoder::new(&riff(&unknown)).is_err());
+    assert!(AnimationDecoder::new(riff(&unknown)).is_err());
 }
 
 #[test]
@@ -117,10 +117,11 @@ fn frame_metadata_chunk_order_and_resource_errors_are_explicit() {
         riff(b"1234"),
         riff(&[b'J', b'U', b'N', b'K', 255, 255, 255, 255]),
     ] {
-        assert!(AnimationDecoder::new(&data).is_err());
+        assert!(AnimationDecoder::new(data).is_err());
     }
-    assert!(AnimationDecoder::new(&vec![0; MAX_INPUT_BYTES + 1]).is_err());
-    let decoder = AnimationDecoder::new(include_bytes!("test_data/lossless-blend.webp")).unwrap();
+    assert!(AnimationDecoder::new(vec![0; MAX_INPUT_BYTES + 1]).is_err());
+    let decoder =
+        AnimationDecoder::new(include_bytes!("test_data/lossless-blend.webp").to_vec()).unwrap();
     let frame = &decoder.frames[0];
     let payload = &decoder.data[frame.payload.clone()];
     assert!(validate_payload(payload, 0..payload.len(), 1, 1).is_err());
@@ -146,7 +147,7 @@ fn frame_metadata_chunk_order_and_resource_errors_are_explicit() {
 #[test]
 fn codec_allocation_gate_and_callback_failure_preserve_live_decoder_state() {
     let bytes = include_bytes!("test_data/lossless-blend.webp");
-    let mut decoder = AnimationDecoder::new(bytes).unwrap();
+    let mut decoder = AnimationDecoder::new(bytes.to_vec()).unwrap();
     AllocationBudget::new(0).run(|| assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err()));
     assert_eq!(decoder.next, 0);
     assert!(
@@ -164,12 +165,12 @@ fn codec_allocation_gate_and_callback_failure_preserve_live_decoder_state() {
 fn truncations_and_deterministic_bit_flips_never_panic() {
     let bytes = include_bytes!("test_data/lossy-alpha.webp");
     for n in [0, 4, 11, 12, 20, 40, bytes.len() - 1] {
-        assert!(AnimationDecoder::new(&bytes[..n]).is_err());
+        assert!(AnimationDecoder::new(bytes[..n].to_vec()).is_err());
     }
     for index in (12..bytes.len()).step_by(31) {
         let mut data = bytes.to_vec();
         data[index] ^= 0x80;
-        if let Ok(mut decoder) = AnimationDecoder::new(&data) {
+        if let Ok(mut decoder) = AnimationDecoder::new(data) {
             let _ = decoder.next_frame(false, |_, _, _| Ok(()));
         }
     }
@@ -188,7 +189,7 @@ fn hex(value: &str) -> Vec<u8> {
 #[test]
 fn existing_animation_has_exact_timing_reset_and_owned_input() {
     let mut input = hex(include_str!("../../../../test_data/animated.webp.hex"));
-    let mut decoder = AnimationDecoder::new(&input).unwrap();
+    let mut decoder = AnimationDecoder::new(input.clone()).unwrap();
     input.fill(0);
     let info = decoder.info();
     assert_eq!(
@@ -211,7 +212,7 @@ fn existing_animation_has_exact_timing_reset_and_owned_input() {
 #[test]
 fn malformed_and_size_limits_fail_before_allocation() {
     for input in [b"".as_slice(), b"not a webp", b"RIFF\xFF\xFF\xFF\xFFWEBP"] {
-        assert!(AnimationDecoder::new(input).is_err());
+        assert!(AnimationDecoder::new(input.to_vec()).is_err());
     }
     for (w, h) in [
         (0, 1),

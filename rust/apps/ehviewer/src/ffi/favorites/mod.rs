@@ -6,10 +6,10 @@ mod records;
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::favorites::Category;
+use ehviewer_screen_rules::favorites::Category;
 use ehviewer_screens::favorites::{FabAction, FavoritesModel};
 
-use super::access::Access;
+use super::access::{Access, widen};
 use super::images::ThumbnailKey;
 use super::shell::Shell;
 
@@ -44,10 +44,11 @@ impl FavoritesScreen {
     /// the favorites screen.
     #[must_use]
     pub fn snapshot(&self) -> Option<FavoritesSnapshot> {
-        let catalog = self.access.catalog();
-        let now = self.access.clock()?.now_millis();
         self.access
-            .read(|model: &FavoritesModel| convert::snapshot(model, catalog, now))
+            .snapshot_with(|model: &FavoritesModel, catalog, clock| {
+                clock.map(|clock| convert::snapshot(model, catalog, clock.now_millis()))
+            })
+            .flatten()
     }
 
     /// The thumbnails of the favorites around `index`, for the loader to warm
@@ -239,10 +240,4 @@ impl FavoritesScreen {
     pub fn dismiss_account_notice(&self) {
         self.write(|model| model.account_mut().dismiss_notice());
     }
-}
-
-/// A row index the surface counts in 32 bits; an index beyond the platform's
-/// range is one the model does not have.
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
 }

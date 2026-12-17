@@ -7,7 +7,41 @@
 
 use crate::InvalidInput;
 use crate::entry_actions::Slot;
-use crate::screen::favorites::Category;
+
+/// A favourites category, as the site numbers it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+pub enum Category {
+    /// The local favourites.
+    Local,
+    /// Every cloud favourite.
+    All,
+    /// One of the site's ten cloud categories, `0..=9`.
+    Cloud(u8),
+}
+
+impl Category {
+    /// The category the number names: `-2` for the local favourites, `-1`
+    /// for every cloud favourite and `0..=9` for a cloud category.
+    #[must_use]
+    pub fn from_id(id: i32) -> Option<Self> {
+        match id {
+            -2 => Some(Self::Local),
+            -1 => Some(Self::All),
+            0..=9 => u8::try_from(id).ok().map(Self::Cloud),
+            _ => None,
+        }
+    }
+
+    /// The category's number.
+    #[must_use]
+    pub fn id(self) -> i32 {
+        match self {
+            Self::Local => -2,
+            Self::All => -1,
+            Self::Cloud(index) => i32::from(index),
+        }
+    }
+}
 
 /// What a batch does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

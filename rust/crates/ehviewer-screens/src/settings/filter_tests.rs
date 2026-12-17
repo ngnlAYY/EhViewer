@@ -1,5 +1,5 @@
-use ehviewer_domain::screen::filter::{AddError, Mode};
 use ehviewer_domain::settings::catalog;
+use ehviewer_screen_rules::filter::{AddError, Mode};
 
 use super::filter::{AddDialog, Confirm, FilterModel, Notice};
 use super::support::context;

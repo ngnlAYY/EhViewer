@@ -1,14 +1,14 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ehviewer_domain::screen::shell::back::BackTarget;
-use ehviewer_domain::screen::shell::destination::{DrawerItem, Screen};
-use ehviewer_domain::screen::shell::intent::{Intent, Shared as Share, Uri};
-use ehviewer_domain::screen::shell::{Action, Config, Effect, Error, Platform};
 use ehviewer_effects::event::{Event, Sink, Ticket, channel};
 use ehviewer_effects::port::{self, Effects};
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_effects::request::{Permission, Request};
+use ehviewer_screen_rules::shell::back::BackTarget;
+use ehviewer_screen_rules::shell::destination::{DrawerItem, Screen};
+use ehviewer_screen_rules::shell::intent::{Intent, Shared as Share, Uri};
+use ehviewer_screen_rules::shell::{Action, Config, Effect, Error, Platform};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
@@ -1044,10 +1044,10 @@ fn a_blank_model_has_no_step_back_of_its_own() {
 fn every_saved_state_survives_its_text() {
     use ehviewer_domain::catalog_state::Navigation;
     use ehviewer_domain::download::DownloadState;
-    use ehviewer_domain::screen::favorites::Category;
-    use ehviewer_domain::screen::history::{Action as HistoryAction, State as HistoryState};
-    use ehviewer_domain::screen::progress::State as ProgressState;
     use ehviewer_i18n::Str;
+    use ehviewer_screen_rules::favorites::Category;
+    use ehviewer_screen_rules::history::{Action as HistoryAction, State as HistoryState};
+    use ehviewer_screen_rules::progress::State as ProgressState;
     use ehviewer_signin::state::{JobId, JobPhase, LoginParts};
 
     use crate::downloads::FilterState;

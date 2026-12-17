@@ -1,5 +1,3 @@
-#![allow(clippy::float_cmp, reason = "scores are exact single-precision values")]
-
 use super::*;
 
 const CACHED: &str = r#"{"n":{"female":"女性","male":"男性"},"f":{"zz":"同","aa":"同","big aa":"别名","other":"aa 提示","empty":"  "},"m":{"aa":"男性"},"a":{"artist":"作者"}}"#;
@@ -31,6 +29,7 @@ fn parses_remote_and_cached_dictionaries_and_looks_up_trimmed_names() {
     assert_eq!(whitespace.translation("f", "y"), Some("\u{0085}"));
 }
 #[test]
+#[allow(clippy::float_cmp, reason = "scores are exact single-precision values")]
 fn preserves_prefix_order_specific_order_word_and_translated_matches() {
     let index = index();
     let rows = index.suggest(&query("-~tag:weak:f:aa", true, 50));
@@ -54,6 +53,7 @@ fn preserves_prefix_order_specific_order_word_and_translated_matches() {
     assert_eq!(index.suggest(&query("aa", false, 0)), []);
 }
 #[test]
+#[allow(clippy::float_cmp, reason = "scores are exact single-precision values")]
 fn weights_global_rows_and_preserves_ties_and_last_value_duplicates() {
     let rows = index().suggest(&query("aa", false, 50));
     assert_eq!(
@@ -78,6 +78,7 @@ fn weights_global_rows_and_preserves_ties_and_last_value_duplicates() {
     assert_eq!(tied.suggest(&query("f:h", true, 1))[0].tag, "f:zz");
 }
 #[test]
+#[allow(clippy::float_cmp, reason = "scores are exact single-precision values")]
 fn handles_case_utf16_lengths_unknown_namespaces_and_all_weights() {
     let names = [
         "rows",

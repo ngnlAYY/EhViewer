@@ -3,11 +3,11 @@
 use std::any::Any;
 use std::sync::Arc;
 
-use ehviewer_domain::screen::history::State as HistoryState;
-use ehviewer_domain::screen::progress::State as ProgressState;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port;
 use ehviewer_effects::request::Request;
+use ehviewer_screen_rules::history::State as HistoryState;
+use ehviewer_screen_rules::progress::State as ProgressState;
 use ehviewer_signin::state::LoginParts;
 
 use super::entry::{EntryId, Target};
@@ -130,6 +130,9 @@ pub trait Model: Any + Send {
     fn back(&mut self) -> bool {
         false
     }
+
+    /// Called when this entry becomes the top of the stack again.
+    fn on_resume(&mut self) {}
 }
 
 /// What a model needs to be built.

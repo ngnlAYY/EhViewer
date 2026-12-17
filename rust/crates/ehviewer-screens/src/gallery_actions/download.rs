@@ -2,8 +2,8 @@
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::entry_actions::{DefaultLabel as Default, Start, default_start, partition};
-use ehviewer_domain::screen::common_operations::{Action as Step, Effect, LabelStart, plan};
 use ehviewer_effects::request::{Permission, Request};
+use ehviewer_screen_rules::common_operations::{Action as Step, Effect, LabelStart, plan};
 
 use super::{GalleryActions, Message, Notice, PERMISSION_TAG, Sheet, label_of};
 use crate::env::DefaultLabel;

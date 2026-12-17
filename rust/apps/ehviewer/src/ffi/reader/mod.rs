@@ -18,7 +18,7 @@ use std::sync::Arc;
 use ehviewer_domain::reader_navigation::{DoubleTap, Side, pager_direction};
 use ehviewer_screens::reader::{ReaderModel, Setting};
 
-use super::access::Access;
+use super::access::{Access, widen};
 use super::images::{DecodedImage, pixels};
 use super::shell::Shell;
 
@@ -54,10 +54,6 @@ impl Reader {
     }
 }
 
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
-}
-
 #[uniffi::export]
 impl Reader {
     /// The handle of the reader at entry `entry` of `shell`'s stack.
@@ -73,9 +69,8 @@ impl Reader {
     /// a reader.
     #[must_use]
     pub fn snapshot(&self) -> Option<ReaderSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read(|model: &ReaderModel| convert::snapshot(model, catalog))
+            .snapshot_with(|model: &ReaderModel, catalog, _| convert::snapshot(model, catalog))
     }
 
     /// The texts of the screen in the shell's locale.

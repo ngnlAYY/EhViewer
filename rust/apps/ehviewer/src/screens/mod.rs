@@ -2,6 +2,7 @@
 //! [`Env`] and the navigator started over them.
 
 mod account;
+mod blocking;
 mod comments;
 mod config;
 mod configuration;
@@ -15,13 +16,14 @@ mod libraries;
 mod lists;
 mod readers;
 mod searches;
+mod settings_read;
 mod transfers;
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::shell::intent::Intent;
-use ehviewer_domain::screen::shell::{self, Config, Setup};
 use ehviewer_effects::port::Effects;
+use ehviewer_screen_rules::shell::intent::Intent;
+use ehviewer_screen_rules::shell::{self, Config, Setup};
 use ehviewer_screens::env::{
     Account, Comments, Configuration, Details, Downloads, Env, Favorites, Filters, Histories,
     Libraries, Lists, Readers, Searches, Transfers, WebPages,

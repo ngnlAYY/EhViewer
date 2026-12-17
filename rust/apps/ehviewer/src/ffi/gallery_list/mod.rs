@@ -7,10 +7,9 @@ mod records;
 
 use std::sync::Arc;
 
-use ehviewer_screens::gallery_actions::Choice;
 use ehviewer_screens::gallery_list::{Fab, GalleryListModel};
 
-use super::access::Access;
+use super::access::{Access, widen};
 use super::images::ThumbnailKey;
 use super::shell::Shell;
 
@@ -48,10 +47,11 @@ impl GalleryList {
     /// gallery list.
     #[must_use]
     pub fn snapshot(&self) -> Option<GalleryListSnapshot> {
-        let catalog = self.access.catalog();
-        let now = self.access.clock()?.now_millis();
         self.access
-            .read(|model: &GalleryListModel| convert::snapshot(model, catalog, now))
+            .snapshot_with(|model: &GalleryListModel, catalog, clock| {
+                clock.map(|clock| convert::snapshot(model, catalog, clock.now_millis()))
+            })
+            .flatten()
     }
 
     /// The thumbnails of the galleries around `index`, for the loader to warm
@@ -158,15 +158,7 @@ impl GalleryList {
 
     /// An action of the gallery action menu was picked.
     pub fn pick_action(&self, action: GalleryAction) {
-        let choice = match action {
-            GalleryAction::Read => Choice::Read,
-            GalleryAction::Download => Choice::Download,
-            GalleryAction::DeleteDownload => Choice::DeleteDownload,
-            GalleryAction::Favorite => Choice::Favorite,
-            GalleryAction::Unfavorite => Choice::Unfavorite,
-            GalleryAction::Move => Choice::Move,
-        };
-        self.write(|model| model.actions_mut().pick(choice));
+        self.write(|model| model.actions_mut().pick(action.into()));
     }
 
     /// The label of a new download was picked: row `0` is the default group.
@@ -203,12 +195,6 @@ impl GalleryList {
     pub fn dismiss_notice(&self) {
         self.write(|model| model.actions_mut().dismiss_notice());
     }
-}
-
-/// A row or gallery index the surface counts in 32 bits; an index beyond the
-/// platform's range is one the model does not have.
-fn widen(index: u32) -> usize {
-    usize::try_from(index).unwrap_or(usize::MAX)
 }
 
 #[cfg(test)]

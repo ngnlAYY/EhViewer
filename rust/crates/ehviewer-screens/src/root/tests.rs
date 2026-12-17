@@ -1,7 +1,7 @@
-use ehviewer_domain::screen::shell::destination::Screen;
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::port::Error;
 use ehviewer_effects::request::{Permission, Request};
+use ehviewer_screen_rules::shell::destination::Screen;
 
 use super::{NOTIFICATIONS_TAG, Notifications, Root, SignInGate, drawer_screen};
 use crate::navigator::Answer;

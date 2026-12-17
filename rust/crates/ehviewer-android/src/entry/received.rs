@@ -1,6 +1,6 @@
 //! The facts of one intent and the entry they make.
 
-use ehviewer_domain::screen::shell::intent::{Intent, Shared, Uri};
+use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
 
 use super::{Entry, Shortcut};
 use crate::service::OPEN_DOWNLOADS_ACTION;

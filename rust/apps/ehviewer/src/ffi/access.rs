@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use ehviewer_data::clock::Clock;
-use ehviewer_i18n::{Catalog, Locale};
+use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::navigator::{EntryId, Model};
 
 use super::inner::Inner;
@@ -36,7 +36,7 @@ impl Access {
     /// The catalog of the shell's locale, for the texts a snapshot carries.
     #[must_use]
     pub fn catalog(&self) -> Catalog {
-        Catalog::new(Locale::resolve(&self.inner.state().locales))
+        Catalog::new(self.inner.state().locale)
     }
 
     /// The clock in the device's time zone; `None` until the services run.
@@ -55,10 +55,38 @@ impl Access {
         state.navigator.as_ref()?.model::<M>(self.entry).map(read)
     }
 
+    /// Reads the model of the entry together with the cached [`Catalog`] and
+    /// [`Clock`] under a single state lock.
+    pub fn snapshot_with<M: Model, R>(
+        &self,
+        read: impl FnOnce(&M, Catalog, Option<&Arc<dyn Clock>>) -> R,
+    ) -> Option<R> {
+        let state = self.inner.state();
+        let catalog = Catalog::new(state.locale);
+        let clock = state.services.as_ref().map(|services| &services.clock);
+        let model = state.navigator.as_ref()?.model::<M>(self.entry)?;
+        Some(read(model, catalog, clock))
+    }
+
     /// Sends an input to the model of the entry as an `M`.
     pub fn write<M: Model, R>(&self, write: impl FnOnce(&mut M) -> R) -> Option<R> {
         self.inner
             .act(|navigator| navigator.model_mut::<M>(self.entry).map(write))
             .flatten()
     }
+}
+
+/// Widens a 32-bit FFI row index; values beyond `usize` map to `usize::MAX`.
+pub(super) fn widen(index: u32) -> usize {
+    usize::try_from(index).unwrap_or(usize::MAX)
+}
+
+/// Reads an owned string from `catalog`.
+pub(super) fn text(catalog: Catalog, key: Str) -> String {
+    catalog.text(key).to_owned()
+}
+
+/// Formats a single-argument string from `catalog`.
+pub(super) fn format_one(catalog: Catalog, key: Str, argument: Arg<'_>) -> String {
+    catalog.format(key, &[argument]).unwrap_or_default()
 }

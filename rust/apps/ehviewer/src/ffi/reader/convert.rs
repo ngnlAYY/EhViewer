@@ -1,7 +1,7 @@
 //! The reader's view data as the surface's records.
 
 use ehviewer_i18n::{Arg, Catalog, Str};
-use ehviewer_reader::page::PageStatus;
+use ehviewer_reader::page::{Page, PageStatus};
 use ehviewer_screens::reader::{
     Body, Choice, Dialog, Flag, Notice, PasswordError, ReaderModel, ReaderSettings, Reading, View,
 };
@@ -57,16 +57,15 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
     }
 }
 
-fn reading(reading: &Reading, catalog: Catalog) -> ReadingSnapshot {
+fn reading(reading: &Reading, pages: &[Page], catalog: Catalog) -> ReadingSnapshot {
     ReadingSnapshot {
         title: reading.title.clone(),
         mode: reading.mode.into(),
-        pages: reading
-            .pages
+        pages: pages
             .iter()
             .map(|page| ReaderPage {
-                index: narrow(page.index),
-                state: state(&page.status, catalog),
+                index: narrow(page.index()),
+                state: state(&page.status(), catalog),
             })
             .collect(),
         slider: narrow(reading.slider),
@@ -173,7 +172,7 @@ pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog) -> ReaderSnapshot 
         dialog: open,
         notice: message,
         settings: stored,
-    } = model.view();
+    } = model.meta_view();
     ReaderSnapshot {
         body: match &body {
             Body::Opening => ReaderBody::Opening,
@@ -182,7 +181,7 @@ pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog) -> ReaderSnapshot 
             },
             Body::Locked => ReaderBody::Locked,
             Body::Reading(shown) => ReaderBody::Reading {
-                reading: reading(shown, catalog),
+                reading: reading(shown, model.pages(), catalog),
             },
         },
         dialog: open.as_ref().map(|open| dialog(open, catalog)),

@@ -1,7 +1,7 @@
 //! The list's query and how the list's steps change it.
 
 use ehviewer_domain::catalog_state::{Action, Navigation, display_page};
-use ehviewer_domain::screen::gallery_list::Keyword;
+use ehviewer_screen_rules::gallery_list::Keyword;
 
 use crate::env::SearchOptions;
 use crate::navigator::Query;

@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use ehviewer_domain::screen::web_view_sign_in::Outcome;
+use ehviewer_screen_rules::web_view_sign_in::Outcome;
 use ehviewer_signin::web_page::{
     Area, Cookies, Event, Failure, Loading, Page, Request, SIGN_IN_URL, Screen, Settings, Surface,
 };

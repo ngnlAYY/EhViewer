@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::screen::privacy::{Action, Effect, update};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::port::Effects;
+use ehviewer_screen_rules::privacy::{Action, Effect, update};
 
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;
