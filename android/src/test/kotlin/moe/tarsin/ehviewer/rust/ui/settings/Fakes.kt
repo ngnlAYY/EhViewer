@@ -177,6 +177,7 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   var licenses: FakeLicensesPage = FakeLicensesPage(null)
   val changes = MutableSharedFlow<ULong>(extraBufferCapacity = 16)
   val settled = mutableListOf<Boolean>()
+  val sideSheets = mutableListOf<Boolean>()
   var backs = 0
   var themeReloads = 0
   var kinds = mutableListOf<SettingsKind>()
@@ -228,6 +229,10 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
 
   override fun drawerSettled(open: Boolean) {
     settled += open
+  }
+
+  override fun sideSheetSettled(open: Boolean) {
+    sideSheets += open
   }
 
   override fun back(): Boolean {

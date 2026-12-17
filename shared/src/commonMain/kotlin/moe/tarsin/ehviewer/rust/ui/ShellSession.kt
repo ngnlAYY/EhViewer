@@ -39,6 +39,9 @@ interface ShellSession {
   /** The drawer settled open or closed after the user's gesture or the program's animation. */
   fun drawerSettled(open: Boolean)
 
+  /** A side sheet of the screen opened or closed; while one is open the drawer takes no swipe. */
+  fun sideSheetSettled(open: Boolean)
+
   /** Back was pressed or swiped; false when nothing in the application took it. */
   fun back(): Boolean
 

@@ -22,6 +22,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import moe.tarsin.ehviewer.rust.ui.backProgress
 
 /** How long the buttons take to open, close, show and hide, in milliseconds. */
@@ -121,4 +123,19 @@ fun BoxScope.FabLayout(
       }
     }
   }
+}
+
+/**
+ * Whether the action buttons are hidden: they hide at once when [hidden] turns true and show again
+ * as long after it turns false as they take to hide, as the original's lists delay them; [pinned]
+ * (a selection that holds the buttons open) shows them at once.
+ */
+@Composable
+fun delayedFabHidden(hidden: Boolean, pinned: Boolean = false): Boolean {
+  val delayed by
+    produceState(hidden, hidden, pinned) {
+      if (!hidden && !pinned) delay(FAB_MILLIS.toLong())
+      value = hidden
+    }
+  return delayed
 }

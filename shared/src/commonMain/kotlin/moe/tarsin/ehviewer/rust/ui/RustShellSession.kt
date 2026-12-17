@@ -136,6 +136,8 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun drawerSettled(open: Boolean) = shell.drawerSettled(open)
 
+  override fun sideSheetSettled(open: Boolean) = shell.sideSheetSettled(open)
+
   override fun back(): Boolean = shell.back()
 
   override fun confirmUrlText(text: String) = shell.confirmUrlText(text)

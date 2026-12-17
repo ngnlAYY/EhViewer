@@ -732,6 +732,23 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
 }
 
 #[tokio::test]
+async fn an_open_side_sheet_holds_the_drawer_gestures() {
+    let mut rig = rig_with(
+        Config {
+            launch_page: 7,
+            ..config()
+        },
+        None,
+    )
+    .unwrap();
+    rig.navigator.navigate(Target::History, false);
+    rig.navigator.side_sheet_settled(true);
+    assert!(!rig.navigator.root_view().drawer.gestures);
+    rig.navigator.side_sheet_settled(false);
+    assert!(rig.navigator.root_view().drawer.gestures);
+}
+
+#[tokio::test]
 async fn a_screen_can_withdraw_its_drawer_registration_and_take_it_back() {
     let mut rig = rig_with(
         Config {

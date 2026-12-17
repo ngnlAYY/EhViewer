@@ -82,6 +82,7 @@ internal fun WithTips(content: @Composable BoxScope.() -> Unit) {
     LocalRootPlatform provides remember { FakePlatform() },
     LocalSnackbarOffer provides { message, action -> host.offer(message, action) },
     LocalSnackbarFabPadding provides remember { mutableStateOf(0.dp) },
+    LocalSideSheetSettled provides {},
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
       content()

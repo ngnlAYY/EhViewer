@@ -33,7 +33,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -71,7 +71,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
-import moe.tarsin.ehviewer.rust.ui.component.EmptyState
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
 import moe.tarsin.ehviewer.rust.ui.component.FabLayout
 import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalGrid
@@ -82,6 +81,7 @@ import moe.tarsin.ehviewer.rust.ui.component.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.LoadFailure
 import moe.tarsin.ehviewer.rust.ui.component.LoadingIndicator
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
+import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
@@ -255,7 +255,7 @@ fun GalleryListScreen(
         FabLayout(
           icons = state.fabs.map { it.icon() },
           expanded = state.fabsExpanded,
-          hidden = state.fabsHidden || searching?.bar?.expanded == true,
+          hidden = delayedFabHidden(state.fabsHidden || searching?.bar?.expanded == true),
           onExpandedChange = surface::setFabsExpanded,
           onClick = { surface.fab(state.fabs[it]) },
           modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
@@ -386,7 +386,7 @@ private fun ListContent(
       ListBody.Spinner ->
         Surface(Modifier.fillMaxSize()) {
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.testTag(LIST_SPINNER_TAG))
+            CircularWavyProgressIndicator(Modifier.testTag(LIST_SPINNER_TAG))
           }
         }
       is ListBody.Failed ->
@@ -399,7 +399,7 @@ private fun ListContent(
               .testTag(LIST_FAILURE_TAG),
           )
         }
-      is ListBody.Empty -> EmptyState(body.message, Modifier.widthIn(max = FailureWidth))
+      is ListBody.Empty -> ErrorTip(body.message, Modifier.widthIn(max = FailureWidth))
       ListBody.Rows -> Unit
     }
   }

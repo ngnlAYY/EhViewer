@@ -28,6 +28,7 @@ import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import moe.tarsin.ehviewer.rust.ui.LocalSideSheetSettled
 import moe.tarsin.ehviewer.rust.ui.backProgress
 
 /** The room a side sheet leaves at the start of the window. */
@@ -68,7 +70,8 @@ const val SIDE_SHEET_TAG = "side-sheet"
  * A modal sheet at the end of the window: the window less [SheetMargin] wide, at most
  * [SheetMaxWidth], with the corners at its start rounded, over a scrim that dismisses it when
  * tapped. Back dismisses it too, the sheet following a back gesture in progress, and so does a drag
- * toward the end past half its width or a quick one; a shorter drag lets it settle back.
+ * toward the end past half its width or a quick one; a shorter drag lets it settle back. While it
+ * is visible the application root's drawer takes no swipe.
  */
 @Composable
 fun SideSheet(
@@ -78,6 +81,11 @@ fun SideSheet(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val back = backProgress(visible, onDismissRequest)
+  val settled = LocalSideSheetSettled.current
+  DisposableEffect(visible, settled) {
+    if (visible) settled(true)
+    onDispose { if (visible) settled(false) }
+  }
   BoxWithConstraints(modifier.fillMaxSize()) {
     val width = (maxWidth - SheetMargin).coerceIn(0.dp, SheetMaxWidth)
     val density = LocalDensity.current

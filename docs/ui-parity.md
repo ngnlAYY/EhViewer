@@ -204,7 +204,11 @@ reports the shown gallery and prefetches its neighbours, the hidden and open
 buttons, the dialogs, the sheet and the notice) are Robolectric tests of
 `GalleryListScreenTest`. The action buttons hide once a scroll moves the list
 up by the touch slop and show again once it moves down by half of it, as the
-original's; the favorites list does the same.
+original's; the favorites list does the same. They show again only 300 ms after
+the list stops hiding them, as the original delays them, and a selection shows
+them at once. An empty list shows the sad robot of `ErrorTip` and the first
+load the wavy spinner, as the original's `GalleryList`; while a side sheet is
+open the drawer takes no swipe, as the original's `gesturesEnabled`.
 ## Application root surfaces
 
 The snackbar host, the startup dialogs and the shell's snackbars are compared

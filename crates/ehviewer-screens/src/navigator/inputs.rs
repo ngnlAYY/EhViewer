@@ -84,6 +84,12 @@ impl Navigator {
         self.act(Action::NavDrawerSettled { open });
     }
 
+    /// A side sheet of the screen opened or closed: while one is open the
+    /// drawer takes no swipe.
+    pub fn side_sheet_settled(&mut self, open: bool) {
+        self.act(Action::SideSheetSettled { open });
+    }
+
     /// A drawer item was clicked: its destination opens and the drawer
     /// closes.
     pub fn select(&mut self, item: DrawerItem) {

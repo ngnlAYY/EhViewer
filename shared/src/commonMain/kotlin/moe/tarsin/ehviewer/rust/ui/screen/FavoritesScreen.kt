@@ -43,7 +43,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -95,6 +95,7 @@ import moe.tarsin.ehviewer.rust.ui.component.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
+import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
@@ -240,7 +241,7 @@ fun FavoritesScreen(
       FabLayout(
         icons = state.fabs.map { it.icon() },
         expanded = state.fabsExpanded,
-        hidden = state.fabsHidden,
+        hidden = delayedFabHidden(state.fabsHidden, state.selecting),
         onExpandedChange = surface::setFabsExpanded,
         onClick = { surface.fab(state.fabs[it]) },
         modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
@@ -388,7 +389,7 @@ private fun FavoritesContent(
       ListBody.Spinner ->
         Surface(Modifier.fillMaxSize()) {
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.testTag(FAVORITES_SPINNER_TAG))
+            CircularWavyProgressIndicator(Modifier.testTag(FAVORITES_SPINNER_TAG))
           }
         }
       is ListBody.Failed ->

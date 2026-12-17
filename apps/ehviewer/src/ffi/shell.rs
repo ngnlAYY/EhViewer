@@ -287,6 +287,13 @@ impl Shell {
         self.inner.act(|navigator| navigator.drawer_settled(open));
     }
 
+    /// A side sheet of the screen opened or closed: while one is open the
+    /// drawer takes no swipe.
+    pub fn side_sheet_settled(&self, open: bool) {
+        self.inner
+            .act(|navigator| navigator.side_sheet_settled(open));
+    }
+
     /// Back was pressed or swiped. `false` when nothing in the application
     /// took it and the system handles it.
     pub fn back(&self) -> bool {

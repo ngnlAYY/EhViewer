@@ -169,6 +169,7 @@ fun EhNavHost(
     LocalTip provides { session.tip(it) },
     LocalSnackbarOffer provides { message, action -> snackbars.offer(message, action) },
     LocalSnackbarFabPadding provides fabPadding,
+    LocalSideSheetSettled provides session::sideSheetSettled,
   ) {
     Box(Modifier.fillMaxSize()) {
       ModalNavigationDrawer(

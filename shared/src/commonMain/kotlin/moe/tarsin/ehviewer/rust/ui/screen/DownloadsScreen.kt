@@ -40,7 +40,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -58,7 +57,6 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.LocalTip
 import moe.tarsin.ehviewer.rust.ui.component.DEFAULT_THUMB_RATIO
@@ -70,6 +68,7 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import moe.tarsin.ehviewer.rust.ui.component.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.SearchBarScreen
+import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
@@ -121,11 +120,6 @@ private fun DownloadsCard.grid() =
   )
 
 /**
- * How long the action button waits after a scroll up before it shows again, as it takes to hide.
- */
-private const val FAB_SHOW_DELAY = 300L
-
-/**
  * The downloads of an entry: the search bar over the cards or the grid of covers with the action
  * buttons, the side sheet of the labels and the dialogs. The state is the [surface]'s snapshot;
  * [onMenu] opens the drawer.
@@ -160,11 +154,7 @@ fun DownloadsScreen(
         }
       }
     }
-  val hideFab by
-    produceState(state.fab.hidden, state.fab.hidden, state.selecting) {
-      if (!state.fab.hidden && !state.selecting) delay(FAB_SHOW_DELAY)
-      value = state.fab.hidden
-    }
+  val hideFab = delayedFabHidden(state.fab.hidden, state.selecting)
   val blur by animateDpAsState(if (sheetOpen) SheetBlur else 0.dp)
   val margin = listMarginHorizontal()
   val field = rememberTextFieldState()

@@ -59,6 +59,12 @@ const val ROOT_DIALOG_BOX_TAG = "root-dialog-box"
 val LocalTip =
   staticCompositionLocalOf<(String) -> Unit> { error("CompositionLocal LocalTip not present!") }
 
+/** Tells the application root that a side sheet of the screen opened (true) or closed (false). */
+val LocalSideSheetSettled =
+  staticCompositionLocalOf<(Boolean) -> Unit> {
+    error("CompositionLocal LocalSideSheetSettled not present!")
+  }
+
 /**
  * Shows a snackbar with the action button [action] and a dismiss button in the root's host, until
  * it is answered, and returns whether the action was pressed. A screen's entry calls it and hands

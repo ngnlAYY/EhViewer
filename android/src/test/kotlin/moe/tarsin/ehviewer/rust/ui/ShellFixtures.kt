@@ -49,6 +49,7 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override val snapshot: MutableStateFlow<ShellSnapshot> = MutableStateFlow(initial)
   val selected = mutableListOf<DrawerDestination>()
   val settled = mutableListOf<Boolean>()
+  val sideSheets = mutableListOf<Boolean>()
   val confirmed = mutableListOf<String>()
   var dismissed = 0
   var backs = 0
@@ -59,6 +60,10 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
 
   override fun drawerSettled(open: Boolean) {
     settled += open
+  }
+
+  override fun sideSheetSettled(open: Boolean) {
+    sideSheets += open
   }
 
   /** Pops like the navigator: the top entry leaves while another one is below it. */

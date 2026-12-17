@@ -2461,3 +2461,21 @@ One entry per commit, newest last.
   run: CI (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts
   and new tests (deferred until the rewrite is complete), a device (the
   feedback on the phone).
+- List parity (second audit): the action buttons of the gallery list and the
+  favorites show again 300 ms after a scroll up or a closed search bar, as the
+  original's `FAB_ANIMATE_TIME` delay (a selection shows them at once); the
+  downloads' delay moved into the shared `delayedFabHidden`. An empty gallery
+  list shows the sad robot of `ErrorTip` and the first loads of the gallery
+  list and the favorites the wavy spinner, as the original's `GalleryList`;
+  `list_empty` was re-recorded and looked at. A side sheet tells the shell it
+  is open (`Shell::side_sheet_settled`, `Navigator::side_sheet_settled`), so
+  the drawer takes no swipe over it, as the original's `gesturesEnabled`.
+  Before, the buttons came back at once, the empty list showed the history icon
+  and a swipe over an open sheet opened the drawer under it. Test:
+  `an_open_side_sheet_holds_the_drawer_gestures`. The second audit's findings
+  are in `build/audit-2026-12-17.json`. Run twice in the main tree: every gate
+  and lane of the README "Checks" with the aarch64-linux-android target except
+  the coverage scripts, 3140 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (the lists on the
+  phone).
