@@ -25,4 +25,9 @@ object ShellHolder {
   fun receiveIntents() {
     session?.receiveIntents()
   }
+
+  /** Forwards platform memory pressure to the running session's image loader. */
+  fun trimMemory(level: Int) {
+    session?.trimMemory(level)
+  }
 }

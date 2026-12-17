@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -48,11 +46,10 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhTheme
-import moe.tarsin.ehviewer.rust.ui.LocalTip
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderDialog
@@ -104,18 +101,13 @@ fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
   val current = snapshot ?: return
   val settings = current.settings
   val background = readerBackground(settings.readerTheme)
-  val tip = LocalTip.current
-  LaunchedEffect(current.notice) {
-    current.notice?.let {
-      tip(it)
-      session.dismissNotice()
-    }
-  }
+  NoticeEffect(current.notice, session::dismissNotice)
   Box(Modifier.fillMaxSize().background(background).testTag(READER_TAG)) {
+    val dark = background != Color.White
     val theme =
-      DefaultThemeSnapshot.copy(
-        darkMode = if (background == Color.White) DarkMode.LIGHT else DarkMode.DARK
-      )
+      remember(dark) {
+        DefaultThemeSnapshot.copy(darkMode = if (dark) DarkMode.DARK else DarkMode.LIGHT)
+      }
     when (val body = current.body) {
       ReaderBody.Opening ->
         EhTheme(theme) {
@@ -167,24 +159,31 @@ private fun ReadingContent(
   val pagerState = rememberPagerState(start) { count }
   val listState = rememberLazyListState(start)
   val webZoom = remember { ZoomState(WEBTOON_MAX_ZOOM) }
-  val zooms = remember { HashMap<Int, ZoomState>() }
-  val scope = rememberCoroutineScope()
-  val latest = rememberUpdatedState(Triple(reading, settings, webtoon))
+  val zooms = remember { ZoomCache() }
+  val currentReading = rememberUpdatedState(reading)
+  val currentSettings = rememberUpdatedState(settings)
+  val currentWebtoon = rememberUpdatedState(webtoon)
   val system = isSystemInDarkTheme()
   StatusBarIcons(if (reading.bars) !system else background == Color.White)
 
   LaunchedEffect(session) {
-    session.snapshots.collect {
-      for (move in session.takeMoves()) {
-        scope.launch {
-          val (shown, stored, continuous) = latest.value
-          perform(move, shown, stored.pageTransitions, continuous, pagerState, listState, zooms)
+    snapshotFlow { currentReading.value }
+      .collect {
+        for (move in session.takeMoves()) {
+          perform(
+            move,
+            currentReading.value,
+            currentSettings.value.pageTransitions,
+            currentWebtoon.value,
+            pagerState,
+            listState,
+            zooms,
+          )
         }
       }
-    }
   }
   LaunchedEffect(webtoon) {
-    val index = (latest.value.first.slider.toInt() - 1).coerceIn(0, max(0, count - 1))
+    val index = (currentReading.value.slider.toInt() - 1).coerceIn(0, max(0, count - 1))
     if (webtoon) {
       listState.scrollToItem(index)
       snapshotFlow {
@@ -215,7 +214,9 @@ private fun ReadingContent(
       .pointerInput(session) {
         awaitEachGesture {
           awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-          waitForUpOrCancellation(PointerEventPass.Initial)
+          do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+          } while (event.changes.any { it.pressed })
           session.touchReleased()
         }
       }
@@ -264,7 +265,7 @@ private suspend fun perform(
   webtoon: Boolean,
   pagerState: androidx.compose.foundation.pager.PagerState,
   listState: androidx.compose.foundation.lazy.LazyListState,
-  zooms: Map<Int, ZoomState>,
+  zooms: PageZooms,
 ) {
   when (move) {
     is ReaderMove.To -> {

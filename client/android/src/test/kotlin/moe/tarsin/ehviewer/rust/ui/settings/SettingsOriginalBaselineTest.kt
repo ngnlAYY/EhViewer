@@ -1,10 +1,10 @@
 package moe.tarsin.ehviewer.rust.ui.settings
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import java.io.File
 import kotlin.test.assertEquals
-import moe.tarsin.ehviewer.rust.ui.SCREENSHOTS
+import moe.tarsin.ehviewer.rust.ui.OriginalPair
+import moe.tarsin.ehviewer.rust.ui.assertPixelIdentical
+import moe.tarsin.ehviewer.rust.ui.originalBaselinesRoot
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -97,37 +97,16 @@ class SettingsOriginalBaselineTest {
         ),
     )
 
-  private fun decode(file: File): Bitmap =
-    checkNotNull(BitmapFactory.decodeFile(file.path)) { "$file" }
-
   @Test
   fun everyBaselineMatchesTheOriginalsPixelForPixel() {
-    val root = File(System.getProperty("original.baselines"), "app/src/test/screenshots")
-    val different = mutableMapOf<String, Int>()
-    var pairs = 0
-    for ((directory, names) in baselines) {
-      for (name in names) {
-        pairs++
-        val original = decode(File(root, "$directory/$name.png"))
-        val mine = decode(File("$SCREENSHOTS/$directory/$name.png"))
-        assertEquals(
-          original.width to original.height,
-          mine.width to mine.height,
-          "$directory/$name",
-        )
-        var count = 0
-        for (y in 0 until original.height) {
-          for (x in 0 until original.width) if (original.getPixel(x, y) != mine.getPixel(x, y))
-            count++
-        }
-        println("original comparison: $directory/$name: $count differ")
-        if (count > 0) different["$directory/$name"] = count
-      }
+    val root = originalBaselinesRoot()
+    val pairs = baselines.flatMap { (directory, names) ->
+      names.map { OriginalPair(directory, it) }
     }
     assertEquals(
       baselines.keys.sumOf { File(root, it).listFiles { f -> f.extension == "png" }!!.size },
-      pairs,
+      pairs.size,
     )
-    assertEquals(emptyMap(), different)
+    assertPixelIdentical(pairs)
   }
 }

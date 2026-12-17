@@ -14,8 +14,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -103,7 +103,10 @@ fun ThumbnailImage(
         Image(
           bitmap = state.image,
           contentDescription = null,
-          modifier = Modifier.matchParentSize().alpha(fade.value).testTag(THUMBNAIL_IMAGE_TAG),
+          modifier =
+            Modifier.matchParentSize()
+              .graphicsLayer { alpha = fade.value }
+              .testTag(THUMBNAIL_IMAGE_TAG),
           contentScale = contentScale,
         )
       }

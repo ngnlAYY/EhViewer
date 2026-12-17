@@ -39,9 +39,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,20 +65,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
-import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderScreen
 import moe.tarsin.ehviewer.rust.ui.resources.Res
 import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
-import moe.tarsin.ehviewer.rust.ui.screen.DownloadsScreen
-import moe.tarsin.ehviewer.rust.ui.screen.FavoritesScreen
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryCommentsScreen
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryDetailScreen
-import moe.tarsin.ehviewer.rust.ui.screen.GalleryListScreen
-import moe.tarsin.ehviewer.rust.ui.screen.HistoryScreen
-import moe.tarsin.ehviewer.rust.ui.screen.ImageSearchScreen
-import moe.tarsin.ehviewer.rust.ui.screen.ProgressScreen
+import moe.tarsin.ehviewer.rust.ui.screen.comments.GalleryCommentsScreen
+import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailScreen
+import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsScreen
+import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesScreen
+import moe.tarsin.ehviewer.rust.ui.screen.history.HistoryScreen
+import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListScreen
+import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressScreen
+import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchScreen
 import moe.tarsin.ehviewer.rust.ui.settings.FilterScreen
 import moe.tarsin.ehviewer.rust.ui.settings.LicensesScreen
 import moe.tarsin.ehviewer.rust.ui.settings.SettingsScreen
@@ -161,15 +163,25 @@ fun EhNavHost(
   val density = LocalDensity.current
   val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
   var sheetWidth by remember { mutableFloatStateOf(0f) }
-  val blur =
-    if (sheetWidth == 0f) 0
-    else (MAX_BLUR * drawerFraction(drawerState.offset(), sheetWidth)).toInt()
+  val tip = remember(session) { { message: String -> session.tip(message) } }
+  val snackbarOffer =
+    remember(snackbars) {
+      suspend { message: String, action: String -> snackbars.offer(message, action) }
+    }
+  val sideSheetSettled = remember(session) { session::sideSheetSettled }
+  val openDrawer =
+    remember(scope, drawerState) {
+      {
+        scope.launch { drawerState.open() }
+        Unit
+      }
+    }
   CompositionLocalProvider(
     LocalRootPlatform provides platform,
-    LocalTip provides { session.tip(it) },
-    LocalSnackbarOffer provides { message, action -> snackbars.offer(message, action) },
+    LocalTip provides tip,
+    LocalSnackbarOffer provides snackbarOffer,
     LocalSnackbarFabPadding provides fabPadding,
-    LocalSideSheetSettled provides session::sideSheetSettled,
+    LocalSideSheetSettled provides sideSheetSettled,
   ) {
     Box(Modifier.fillMaxSize()) {
       ModalNavigationDrawer(
@@ -208,15 +220,23 @@ fun EhNavHost(
         drawerState = drawerState,
         gesturesEnabled = drawer.gestures || drawer.open,
       ) {
-        val content =
-          Modifier.graphicsLayer {
-              scaleX = 1f - BACK_SCALE * backProgress
-              scaleY = 1f - BACK_SCALE * backProgress
-            }
-            .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
+        val content = Modifier.graphicsLayer {
+          val back = backProgress.value
+          scaleX = 1f - BACK_SCALE * back
+          scaleY = 1f - BACK_SCALE * back
+          val blurRadius =
+            if (sheetWidth == 0f) 0f
+            else (MAX_BLUR * drawerFraction(drawerState.offset(), sheetWidth)).toInt().dp.toPx()
+          if (blurRadius > 0f) {
+            renderEffect = BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
+            clip = true
+          } else {
+            renderEffect = null
+            clip = false
+          }
+        }
         val top = snapshot.stack.lastOrNull()
         val ownsBar = snapshot.phase is Phase.Ready && top?.destination.ownsTopBar()
-        val thumbnails = remember(session) { ThumbnailLoader(session.images) }
         val listScreen = top?.destination?.showsSearchBar() == true
         Scaffold(
           modifier = content,
@@ -258,8 +278,8 @@ fun EhNavHost(
               is Phase.Failed -> Text(phase.message, Modifier.padding(16.dp).testTag(FAILURE_TAG))
               is Phase.Ready ->
                 top?.let { entry ->
-                  CompositionLocalProvider(LocalThumbnailLoader provides thumbnails) {
-                    EntryScreen(entry, session, labels) { scope.launch { drawerState.open() } }
+                  CompositionLocalProvider(LocalThumbnailLoader provides session.thumbnails) {
+                    EntryScreen(entry, session, labels, openDrawer)
                   }
                 }
             }
@@ -315,6 +335,14 @@ private fun Destination?.ownsTopBar(): Boolean =
     else -> false
   }
 
+/** Remembers a screen handle and closes it when it leaves the composition. */
+@Composable
+private fun <T> rememberHandle(key1: Any?, key2: Any?, create: () -> T): T {
+  val handle = remember(key1, key2) { create() }
+  DisposableEffect(handle) { onDispose { (handle as? AutoCloseable)?.close() } }
+  return handle
+}
+
 /** The screen of the top entry. */
 @Composable
 private fun EntryScreen(
@@ -323,62 +351,76 @@ private fun EntryScreen(
   labels: DialogLabels,
   onMenu: () -> Unit,
 ) {
-  when (entry.destination) {
-    Destination.SignIn -> SignInScreen(remember(entry.id, session) { session.signIn(entry.id) })
-    Destination.WebViewSignIn ->
-      WebViewSignInScreen(remember(entry.id, session) { session.webViewSignIn(entry.id) })
-    Destination.Downloads ->
-      DownloadsScreen(remember(entry.id, session) { session.downloads(entry.id) }, labels, onMenu)
-    Destination.ImageSearch ->
-      ImageSearchScreen(remember(entry.id, session) { session.imageSearch(entry.id) })
-    Destination.MyTags,
-    Destination.UserConfig ->
-      SitePageScreen(remember(entry.id, session) { session.sitePage(entry.id) }, entry.title)
-    Destination.Settings -> SettingsScreen(entry, SettingsKind.HUB, session, labels)
-    Destination.EhSettings -> SettingsScreen(entry, SettingsKind.EH, session, labels)
-    Destination.PrivacySettings -> SettingsScreen(entry, SettingsKind.PRIVACY, session, labels)
-    Destination.AdvancedSettings -> SettingsScreen(entry, SettingsKind.ADVANCED, session, labels)
-    Destination.DownloadSettings -> SettingsScreen(entry, SettingsKind.DOWNLOAD, session, labels)
-    Destination.AboutSettings -> SettingsScreen(entry, SettingsKind.ABOUT, session, labels)
-    Destination.Filter -> FilterScreen(entry, session, labels)
-    Destination.Licenses -> LicensesScreen(entry, session)
-    Destination.History ->
-      HistoryScreen(remember(entry.id, session) { session.history(entry.id) }, labels, onMenu)
-    Destination.Favourites ->
-      FavoritesScreen(
-        remember(entry.id, session) { session.favorites(entry.id) },
-        labels,
-        onMenu = onMenu,
-      )
-    is Destination.Progress ->
-      ProgressScreen(remember(entry.id, session) { session.progress(entry.id) })
-    is Destination.GalleryDetail ->
-      GalleryDetailScreen(
-        remember(entry.id, session) { session.galleryDetail(entry.id) },
-        labels,
-        onBack = { session.back() },
-      )
-    is Destination.GalleryComments ->
-      GalleryCommentsScreen(
-        remember(entry.id, session) { session.comments(entry.id) },
-        title = entry.title,
-        labels = labels,
-        onBack = { session.back() },
-      )
-    is Destination.Reader,
-    is Destination.ReaderArchive ->
-      ReaderScreen(remember(entry.id, session) { session.reader(entry.id) }, labels)
-    Destination.HomePage,
-    Destination.Subscription,
-    Destination.Whatshot,
-    Destination.Toplist,
-    is Destination.GalleryList ->
-      GalleryListScreen(
-        remember(entry.id, session) { session.galleryList(entry.id) },
-        remember(entry.id, session) { session.listSearch(entry.id) },
-        labels,
-        onMenu = onMenu,
-      )
+  key(entry.id) {
+    when (entry.destination) {
+      Destination.SignIn ->
+        SignInScreen(rememberHandle(entry.id, session) { session.signIn(entry.id) })
+      Destination.WebViewSignIn ->
+        WebViewSignInScreen(rememberHandle(entry.id, session) { session.webViewSignIn(entry.id) })
+      Destination.Downloads ->
+        DownloadsScreen(
+          rememberHandle(entry.id, session) { session.downloads(entry.id) },
+          labels,
+          onMenu,
+        )
+      Destination.ImageSearch ->
+        ImageSearchScreen(rememberHandle(entry.id, session) { session.imageSearch(entry.id) })
+      Destination.MyTags,
+      Destination.UserConfig ->
+        SitePageScreen(
+          rememberHandle(entry.id, session) { session.sitePage(entry.id) },
+          entry.title,
+        )
+      Destination.Settings -> SettingsScreen(entry, SettingsKind.HUB, session, labels)
+      Destination.EhSettings -> SettingsScreen(entry, SettingsKind.EH, session, labels)
+      Destination.PrivacySettings -> SettingsScreen(entry, SettingsKind.PRIVACY, session, labels)
+      Destination.AdvancedSettings -> SettingsScreen(entry, SettingsKind.ADVANCED, session, labels)
+      Destination.DownloadSettings -> SettingsScreen(entry, SettingsKind.DOWNLOAD, session, labels)
+      Destination.AboutSettings -> SettingsScreen(entry, SettingsKind.ABOUT, session, labels)
+      Destination.Filter -> FilterScreen(entry, session, labels)
+      Destination.Licenses -> LicensesScreen(entry, session)
+      Destination.History ->
+        HistoryScreen(
+          rememberHandle(entry.id, session) { session.history(entry.id) },
+          labels,
+          onMenu,
+        )
+      Destination.Favourites ->
+        FavoritesScreen(
+          rememberHandle(entry.id, session) { session.favorites(entry.id) },
+          labels,
+          onMenu = onMenu,
+        )
+      is Destination.Progress ->
+        ProgressScreen(rememberHandle(entry.id, session) { session.progress(entry.id) })
+      is Destination.GalleryDetail ->
+        GalleryDetailScreen(
+          rememberHandle(entry.id, session) { session.galleryDetail(entry.id) },
+          labels,
+          onBack = { session.back() },
+        )
+      is Destination.GalleryComments ->
+        GalleryCommentsScreen(
+          rememberHandle(entry.id, session) { session.comments(entry.id) },
+          title = entry.title,
+          labels = labels,
+          onBack = { session.back() },
+        )
+      is Destination.Reader,
+      is Destination.ReaderArchive ->
+        ReaderScreen(rememberHandle(entry.id, session) { session.reader(entry.id) }, labels)
+      Destination.HomePage,
+      Destination.Subscription,
+      Destination.Whatshot,
+      Destination.Toplist,
+      is Destination.GalleryList ->
+        GalleryListScreen(
+          rememberHandle(entry.id, session) { session.galleryList(entry.id) },
+          rememberHandle(entry.id, session) { session.listSearch(entry.id) },
+          labels,
+          onMenu = onMenu,
+        )
+    }
   }
 }
 

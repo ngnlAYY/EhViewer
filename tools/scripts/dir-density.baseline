@@ -1,5 +1,3 @@
 # Shrink-only directory density counts of directories above the 16-file limit.
 # Split by domain/responsibility and lower or delete the row; never raise it.
 # Format: <production files>  <directory relative to the repository root>
-21  client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/ui/component
-31  client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/ui/screen

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -636,6 +637,34 @@ class ReaderScreenTest {
     }
     tag(settingTag("crop-borders")).performClick()
     session.has("flag CROP_BORDERS true")
+  }
+
+  @Test
+  fun zoomedWebtoonScrollsCleanlyToBothEnds() {
+    val session =
+      FakeReaderSession(
+        readerSnapshot(
+          reading(
+            pages = List(5) { readyPage(it, 400, 800) },
+            mode = ReaderMode.WEBTOON,
+          )
+        )
+      )
+    session.doubleTapAnswer = ReaderDoubleTap.ZOOM_IN
+    show(session)
+    drawn(0)
+    tag(READER_TAG).performTouchInput { doubleClick(center) }
+    composeRule.waitForIdle()
+    repeat(4) {
+      tag(READER_TAG).performTouchInput { swipeUp() }
+      composeRule.waitForIdle()
+    }
+    session.has("shown 4")
+    repeat(4) {
+      tag(READER_TAG).performTouchInput { swipeDown() }
+      composeRule.waitForIdle()
+    }
+    session.has("shown 0")
   }
 
   private companion object {

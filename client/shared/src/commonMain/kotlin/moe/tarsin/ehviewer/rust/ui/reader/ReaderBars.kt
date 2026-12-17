@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.component.BackButton
 import uniffi.ehviewer.ChoiceLabel
 import uniffi.ehviewer.ReaderChoice
@@ -195,7 +196,7 @@ private fun PageSlider(session: ReaderSession, reading: ReadingSnapshot, contain
       }
       Slider(
         value = reading.slider.toFloat(),
-        onValueChange = { session.sliderTo(it.toInt()) },
+        onValueChange = { session.sliderTo(it.roundToInt()) },
         modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag(READER_SLIDER_TAG),
         valueRange = 1f..total.toFloat(),
         steps = if (steps < MAX_TICKS) steps else 0,

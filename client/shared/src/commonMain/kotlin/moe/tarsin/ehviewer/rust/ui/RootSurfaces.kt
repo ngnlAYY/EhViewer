@@ -29,7 +29,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -160,6 +162,19 @@ fun SnackbarEffect(snackbar: SnackbarSnapshot?, state: SnackbarHostState, sessio
             if (snackbar.indefinite) SnackbarDuration.Indefinite else SnackbarDuration.Short,
         )
       session.snackbarFinished(snackbar.serial, result == SnackbarResult.ActionPerformed)
+    }
+  }
+}
+
+/** Shows [notice] once via [LocalTip] and invokes [onDismiss] afterward. */
+@Composable
+fun NoticeEffect(notice: String?, onDismiss: () -> Unit) {
+  val tip = LocalTip.current
+  val dismiss by rememberUpdatedState(onDismiss)
+  LaunchedEffect(notice) {
+    if (notice != null) {
+      tip(notice)
+      dismiss()
     }
   }
 }

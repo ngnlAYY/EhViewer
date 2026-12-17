@@ -1,11 +1,15 @@
 package moe.tarsin.ehviewer.rust.ui.component
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -13,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -23,10 +28,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import moe.tarsin.ehviewer.rust.ui.DialogLabels
 
 /** The width of a dialog frame that keeps the platform's default width. */
 private val FrameWidth = 280.dp
@@ -91,8 +107,8 @@ fun EhAlertDialog(
 }
 
 /**
- * A dialog of [rows] to pick one from, under [title] when there is one, as the original's
- * `awaitSelectItem`; [rowTag] names each row.
+ * A dialog of [rows] to pick one from, under [title] when there is one, with [selected] marked
+ * checked and an optional [footer] below the list; [rowTag] names each row.
  */
 @Composable
 fun SelectItemDialog(
@@ -101,6 +117,8 @@ fun SelectItemDialog(
   onPick: (Int) -> Unit,
   rowTag: (Int) -> String,
   title: String? = null,
+  selected: Int? = null,
+  footer: (@Composable () -> Unit)? = null,
 ) {
   EhDialogFrame(onDismissRequest = onDismissRequest) {
     Column(Modifier.padding(vertical = 8.dp)) {
@@ -115,7 +133,7 @@ fun SelectItemDialog(
         itemsIndexed(rows) { index, row ->
           CheckableItem(
             text = row,
-            checked = false,
+            checked = index == selected,
             modifier =
               Modifier.fillMaxWidth()
                 .clickable { onPick(index) }
@@ -124,6 +142,75 @@ fun SelectItemDialog(
           )
         }
       }
+      footer?.invoke()
+    }
+  }
+}
+
+/**
+ * Confirmation dialog for removing a download, with a check box asking whether to also delete the
+ * downloaded files; [onConfirm] receives the final check-box state.
+ */
+@Composable
+fun ConfirmRemoveDialog(
+  key: Any,
+  title: String,
+  message: String,
+  filesText: String,
+  initialFiles: Boolean,
+  labels: DialogLabels,
+  onConfirm: (Boolean) -> Unit,
+  onDismiss: () -> Unit,
+  confirmTag: String,
+  filesTag: String,
+) {
+  var files by remember(key) { mutableStateOf(initialFiles) }
+  EhAlertDialog(
+    onDismissRequest = onDismiss,
+    onConfirm = { onConfirm(files) },
+    confirmText = labels.confirm,
+    dismissText = labels.dismiss,
+    title = title,
+    confirmModifier = Modifier.testTag(confirmTag),
+  ) {
+    Column {
+      Text(message, style = MaterialTheme.typography.titleMedium)
+      Spacer(Modifier.height(16.dp))
+      LabeledCheckbox(
+        checked = files,
+        onCheckedChange = { files = it },
+        label = filesText,
+        modifier = Modifier.fillMaxWidth().testTag(filesTag),
+        indication = null,
+      )
+    }
+  }
+}
+
+private val TransparentBrush = SolidColor(Color.Transparent)
+
+/**
+ * Outlined card border with a transparent brush, matching Material outlined shape without stroke.
+ */
+@Composable
+fun transparentCardBorder(): BorderStroke =
+  CardDefaults.outlinedCardBorder().copy(brush = TransparentBrush)
+
+/** Default blur radius applied behind an open side sheet. */
+val SheetBlur = 10.dp
+
+/** Applies an animated blur [radius] while [blurred] is true without recomposing on each frame. */
+@Composable
+fun Modifier.animatedBlur(blurred: Boolean, radius: Dp = SheetBlur): Modifier {
+  val blur = animateDpAsState(if (blurred) radius else 0.dp)
+  return graphicsLayer {
+    val px = blur.value.toPx()
+    if (px > 0f) {
+      renderEffect = BlurEffect(px, px, TileMode.Clamp)
+      clip = true
+    } else {
+      renderEffect = null
+      clip = false
     }
   }
 }

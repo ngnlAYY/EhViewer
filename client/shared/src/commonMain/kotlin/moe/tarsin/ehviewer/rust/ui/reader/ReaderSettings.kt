@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import uniffi.ehviewer.ChoiceLabel
 import uniffi.ehviewer.ReaderChoice
 import uniffi.ehviewer.ReaderFlag
@@ -134,6 +135,7 @@ private fun SliderChoice(
   range: IntRange,
   value: Int,
   tag: String,
+  onChangeFinished: (() -> Unit)? = null,
   onChange: (Int) -> Unit,
 ) {
   Row(
@@ -143,9 +145,10 @@ private fun SliderChoice(
     start()
     Slider(
       value = value.toFloat(),
-      onValueChange = { onChange(it.toInt()) },
+      onValueChange = { onChange(it.roundToInt()) },
       modifier = Modifier.weight(1f).padding(8.dp).testTag(tag),
       valueRange = range.first.toFloat()..range.last.toFloat(),
+      onValueChangeFinished = onChangeFinished,
     )
     end()
   }
@@ -435,41 +438,38 @@ internal fun ReaderColorSettings(
   }
 }
 
-/** The four sliders of the overlay's color, each 0 to 255; every move stores the whole color. */
+/**
+ * The four sliders of the overlay's color, each 0 to 255; drags update locally and flush on
+ * release.
+ */
 @Composable
 private fun ColorSliders(session: ReaderSession, argb: UInt) {
   val color = argb.toInt()
-  var alpha by remember { mutableIntStateOf((color ushr 24) and 0xFF) }
-  var red by remember { mutableIntStateOf((color shr 16) and 0xFF) }
-  var green by remember { mutableIntStateOf((color shr 8) and 0xFF) }
-  var blue by remember { mutableIntStateOf(color and 0xFF) }
+  var alpha by remember(argb) { mutableIntStateOf((color ushr 24) and 0xFF) }
+  var red by remember(argb) { mutableIntStateOf((color shr 16) and 0xFF) }
+  var green by remember(argb) { mutableIntStateOf((color shr 8) and 0xFF) }
+  var blue by remember(argb) { mutableIntStateOf(color and 0xFF) }
   fun store() =
     session.setChoice(
       ReaderChoice.COLOR_FILTER_VALUE,
       (alpha shl 24) or (red shl 16) or (green shl 8) or blue,
     )
   Column {
-    ColorSlider("R", red, settingTag("red")) {
-      red = it
-      store()
-    }
-    ColorSlider("G", green, settingTag("green")) {
-      green = it
-      store()
-    }
-    ColorSlider("B", blue, settingTag("blue")) {
-      blue = it
-      store()
-    }
-    ColorSlider("A", alpha, settingTag("alpha")) {
-      alpha = it
-      store()
-    }
+    ColorSlider("R", red, settingTag("red"), onChange = { red = it }, onFinished = ::store)
+    ColorSlider("G", green, settingTag("green"), onChange = { green = it }, onFinished = ::store)
+    ColorSlider("B", blue, settingTag("blue"), onChange = { blue = it }, onFinished = ::store)
+    ColorSlider("A", alpha, settingTag("alpha"), onChange = { alpha = it }, onFinished = ::store)
   }
 }
 
 @Composable
-private fun ColorSlider(name: String, value: Int, tag: String, onChange: (Int) -> Unit) {
+private fun ColorSlider(
+  name: String,
+  value: Int,
+  tag: String,
+  onChange: (Int) -> Unit,
+  onFinished: () -> Unit,
+) {
   SliderChoice(
     start = { Text(name) },
     end = { Text("$value") },
@@ -477,5 +477,6 @@ private fun ColorSlider(name: String, value: Int, tag: String, onChange: (Int) -
     value = value,
     tag = tag,
     onChange = onChange,
+    onChangeFinished = onFinished,
   )
 }

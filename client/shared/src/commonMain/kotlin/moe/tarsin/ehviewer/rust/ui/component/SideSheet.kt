@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -34,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -97,11 +97,13 @@ fun SideSheet(
     val drag = rememberDraggableState { delta ->
       scope.launch { dragged.snapTo((dragged.value + delta).coerceIn(0f, widthPx)) }
     }
-    val shown = if (widthPx > 0f) 1f - dragged.value / widthPx else 1f
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
       androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize()
-          .background(Color.Black.copy(alpha = SCRIM_ALPHA * shown))
+          .drawBehind {
+            val shown = if (widthPx > 0f) 1f - dragged.value / widthPx else 1f
+            drawRect(Color.Black.copy(alpha = SCRIM_ALPHA * shown))
+          }
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -120,7 +122,7 @@ fun SideSheet(
         modifier =
           Modifier.fillMaxHeight()
             .width(width)
-            .graphicsLayer { translationX = dragged.value + back * widthPx * BACK_SHIFT }
+            .graphicsLayer { translationX = dragged.value + back.value * widthPx * BACK_SHIFT }
             .draggable(
               drag,
               Orientation.Horizontal,

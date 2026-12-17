@@ -20,6 +20,34 @@ import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 import kotlin.math.max
 
+/** Maximum number of per-page [ZoomState] instances retained in the LRU cache. */
+const val MAX_ZOOM_STATES = 16
+
+/**
+ * Bounded LRU cache of [ZoomState] keyed by page index, capping retained states at [maxSize] while
+ * preserving zoom across nearby page turns.
+ */
+@Stable
+class ZoomCache(private val maxSize: Int = MAX_ZOOM_STATES) {
+  private val entries = LinkedHashMap<Int, ZoomState>()
+
+  /** The cached [ZoomState] for [index], promoted to most-recently-used, or null. */
+  operator fun get(index: Int): ZoomState? = entries.remove(index)?.also { entries[index] = it }
+
+  /** Returns the cached [ZoomState] for [index], or creates and stores one via [create]. */
+  fun getOrPut(index: Int, create: () -> ZoomState): ZoomState {
+    get(index)?.let {
+      return it
+    }
+    val created = create()
+    entries[index] = created
+    while (entries.size > maxSize) {
+      entries.remove(entries.keys.first())
+    }
+    return created
+  }
+}
+
 /** The axis a pager turns along: a drag along it that the page cannot use turns the page. */
 enum class PagerAxis {
   Horizontal,

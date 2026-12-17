@@ -21,18 +21,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import moe.tarsin.ehviewer.rust.ui.backProgress
 
 /** How long the buttons take to open, close, show and hide, in milliseconds. */
@@ -85,15 +95,18 @@ fun BoxScope.FabLayout(
   }
   val gesture = backProgress(expanded) { onExpandedChange(false) }
   val opened = remember { Animatable(if (expanded) 1f else 0f) }
-  LaunchedEffect(expanded, gesture) {
-    if (gesture > 0f) {
-      opened.snapTo(1f - BackEasing.transform(gesture))
-    } else {
-      opened.animateTo(if (expanded) 1f else 0f, tween(FAB_MILLIS))
-    }
+  LaunchedEffect(expanded) {
+    snapshotFlow { gesture.value }
+      .collectLatest { progress ->
+        if (progress > 0f) {
+          opened.snapTo(1f - BackEasing.transform(progress))
+        } else {
+          opened.animateTo(if (expanded) 1f else 0f, tween(FAB_MILLIS))
+        }
+      }
   }
-  val fraction = opened.value
-  val rotation = CLOSED_ROTATION * (1f - fraction)
+  val showSmall by remember { derivedStateOf { opened.value > 0f } }
+  val density = LocalDensity.current
   AnimatedVisibility(
     visible = !hidden,
     modifier = modifier,
@@ -101,14 +114,15 @@ fun BoxScope.FabLayout(
     exit = scaleOut(tween(FAB_MILLIS)) + fadeOut(tween(FAB_MILLIS)),
   ) {
     Box(contentAlignment = Alignment.BottomEnd) {
-      if (expanded || fraction > 0f) {
+      if (expanded || showSmall) {
         icons.forEachIndexed { index, icon ->
+          val stepPx = with(density) { (FabInterval * (icons.size - index) + FabGap).toPx() }
           SmallFloatingActionButton(
             onClick = { onClick(index) },
             modifier =
               Modifier.padding(20.dp)
-                .offset(y = -(FabInterval * (icons.size - index) + FabGap) * fraction)
-                .alpha(fraction)
+                .offset { IntOffset(0, (-stepPx * opened.value).roundToInt()) }
+                .graphicsLayer { alpha = opened.value }
                 .testTag(fabTag(index)),
           ) {
             Icon(icon, contentDescription = null)
@@ -119,7 +133,11 @@ fun BoxScope.FabLayout(
         onClick = { onExpandedChange(!expanded) },
         modifier = Modifier.padding(16.dp).testTag(FAB_MAIN_TAG),
       ) {
-        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.rotate(rotation))
+        Icon(
+          Icons.Default.Close,
+          contentDescription = null,
+          modifier = Modifier.graphicsLayer { rotationZ = CLOSED_ROTATION * (1f - opened.value) },
+        )
       }
     }
   }
@@ -127,8 +145,8 @@ fun BoxScope.FabLayout(
 
 /**
  * Whether the action buttons are hidden: they hide at once when [hidden] turns true and show again
- * as long after it turns false as they take to hide, as the original's lists delay them; [pinned]
- * (a selection that holds the buttons open) shows them at once.
+ * after [FAB_MILLIS] once it turns false; [pinned] (a selection that holds the buttons open) shows
+ * them at once.
  */
 @Composable
 fun delayedFabHidden(hidden: Boolean, pinned: Boolean = false): Boolean {
@@ -138,4 +156,32 @@ fun delayedFabHidden(hidden: Boolean, pinned: Boolean = false): Boolean {
       value = hidden
     }
   return delayed
+}
+
+/**
+ * Remembers a [NestedScrollConnection] that hides the FAB when the user scrolls down past touch
+ * slop and shows it again on an upward scroll.
+ */
+@Composable
+fun rememberFabHideConnection(
+  hidden: Boolean,
+  onHiddenChange: (Boolean) -> Unit,
+): NestedScrollConnection {
+  val slop = LocalViewConfiguration.current.touchSlop
+  val currentHidden by rememberUpdatedState(hidden)
+  val currentCallback by rememberUpdatedState(onHiddenChange)
+  return remember(slop) {
+    object : NestedScrollConnection {
+      override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+      ): Offset {
+        val dy = -consumed.y
+        if (dy >= slop && !currentHidden) currentCallback(true)
+        if (dy <= -slop / 2 && currentHidden) currentCallback(false)
+        return Offset.Zero
+      }
+    }
+  }
 }

@@ -29,11 +29,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -230,10 +231,10 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
 ) {
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
-  var trackHeight by remember { mutableStateOf(0) }
+  var trackHeight by remember { mutableIntStateOf(0) }
   var dragging by remember { mutableStateOf(false) }
   val alpha = remember { Animatable(0f) }
-  LaunchedEffect(Unit) {
+  LaunchedEffect(metrics) {
     snapshotFlow { dragging || metrics.scrolling }
       .collectLatest { active ->
         if (active) {
@@ -243,14 +244,15 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
         }
       }
   }
-  val total = metrics.total
-  val visible = metrics.visible
-  val scrollable = total > 0 && visible > 0 && visible < total && trackHeight > 0
   val thumbPx = with(density) { (ThumbLength + ThumbPadding * 2).toPx() }
-  val fraction =
-    if (scrollable) ((metrics.first + metrics.partial) / (total - visible)).coerceIn(0f, 1f) else 0f
-  val currentFraction by rememberUpdatedState(fraction)
-  val travel = (trackHeight - thumbPx).coerceAtLeast(0f)
+  val scrollable by
+    remember(metrics) {
+      derivedStateOf {
+        val total = metrics.total
+        val visible = metrics.visible
+        total > 0 && visible > 0 && visible < total && trackHeight > 0
+      }
+    }
   Box(
     modifier =
       Modifier.matchParentSize()
@@ -266,20 +268,31 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
         modifier =
           Modifier.align(Alignment.TopEnd)
             .testTag(FAST_SCROLL_THUMB_TAG)
-            .offset { IntOffset(0, (fraction * travel).roundToInt()) }
+            .offset {
+              val range = metrics.total - metrics.visible
+              val fraction =
+                if (range > 0) ((metrics.first + metrics.partial) / range).coerceIn(0f, 1f) else 0f
+              val travel = (trackHeight - thumbPx).coerceAtLeast(0f)
+              IntOffset(0, (fraction * travel).roundToInt())
+            }
             .padding(ThumbPadding)
             .width(ThumbThickness)
             .height(ThumbLength)
             .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(ThumbThickness / 2))
-            .pointerInput(total, travel) {
+            .pointerInput(metrics, thumbPx) {
               detectVerticalDragGestures(
                 onDragStart = { dragging = true },
                 onDragEnd = { dragging = false },
                 onDragCancel = { dragging = false },
               ) { change, amount ->
                 change.consume()
-                val target = (currentFraction + amount / travel).coerceIn(0f, 1f)
-                scope.launch { metrics.scrollTo((target * (total - visible)).roundToInt()) }
+                val travel = (trackHeight - thumbPx).coerceAtLeast(0f)
+                val range = metrics.total - metrics.visible
+                if (travel > 0f && range > 0) {
+                  val current = ((metrics.first + metrics.partial) / range).coerceIn(0f, 1f)
+                  val target = (current + amount / travel).coerceIn(0f, 1f)
+                  scope.launch { metrics.scrollTo((target * range).roundToInt()) }
+                }
               }
             }
       )
