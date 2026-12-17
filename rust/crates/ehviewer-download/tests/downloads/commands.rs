@@ -346,3 +346,19 @@ async fn finishing_a_download_while_a_reader_holds_the_gallery_keeps_the_queen()
             .expect("release")
     );
 }
+
+#[tokio::test]
+async fn releasing_a_stopped_download_tolerates_an_unusable_directory() {
+    let rig = Rig::new(&stalled(2, GID)).await;
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    running(&rig, GID).await;
+    let download_root = rig.temp.path().join("download");
+    std::fs::remove_dir_all(&download_root).expect("remove dir");
+    std::fs::write(&download_root, b"x").expect("write file");
+    rig.manager.stop_all().await.expect("stop all");
+    rig.idle().await;
+    assert!(rig.manager.is_idle());
+}

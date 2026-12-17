@@ -137,19 +137,19 @@ impl Manager {
     /// Lets go of the running download `expected`: its worker stops (unless it
     /// is the caller) and its queen reference is released.
     async fn detach(&self, expected: i64, abort: bool) -> Result<(), Error> {
-        let current = {
+        let Current { task, held, .. } = {
             let mut queue = self.queue.locked();
-            let running = queue.current.as_ref().map(|current| current.gallery_id);
-            if running != Some(expected) {
-                return Err(Error::Queue(DownloadQueueError::FinishNotCurrent {
-                    gallery_id: expected,
-                    current: running,
-                }));
+            match queue.current.take() {
+                Some(current) if current.gallery_id == expected => current,
+                other => {
+                    let running = other.as_ref().map(|current| current.gallery_id);
+                    queue.current = other;
+                    return Err(Error::Queue(DownloadQueueError::FinishNotCurrent {
+                        gallery_id: expected,
+                        current: running,
+                    }));
+                }
             }
-            queue.current.take()
-        };
-        let Some(Current { task, held, .. }) = current else {
-            return Ok(());
         };
         if abort && let Some(task) = task {
             task.abort();
@@ -186,10 +186,13 @@ impl Manager {
                         })
                 })
                 .await;
-                match cleaned {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(error)) => log::warn!("archived pages not cleaned up: {error}"),
-                    Err(error) => log::warn!("archived pages not cleaned up: {error}"),
+                let failure: Option<&dyn std::fmt::Display> = match &cleaned {
+                    Ok(Ok(_)) => None,
+                    Ok(Err(error)) => Some(error),
+                    Err(error) => Some(error),
+                };
+                if let Some(error) = failure {
+                    log::warn!("archived pages not cleaned up: {error}");
                 }
             }
             Ok(false) => {}
@@ -259,10 +262,7 @@ impl Manager {
                             .work(token, gallery_id, followed, events, save_as_cbz)
                             .await;
                     });
-                    if let Some(current) = self.queue.locked().current.as_mut() {
-                        current.task = Some(task);
-                        current.held = Some(Held { queen, save_as_cbz });
-                    }
+                    self.attach_task(token, task, Some(Held { queen, save_as_cbz }));
                 }
                 Err(error) => {
                     log::warn!("download not started: {error}");
@@ -285,6 +285,10 @@ impl Manager {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let task = tokio::spawn(work(Arc::clone(self)));
+        self.attach_task(token, task, None);
+    }
+
+    fn attach_task(&self, token: u64, task: tokio::task::JoinHandle<()>, held: Option<Held>) {
         if let Some(current) = self
             .queue
             .locked()
@@ -293,6 +297,9 @@ impl Manager {
             .filter(|current| current.token == token)
         {
             current.task = Some(task);
+            if held.is_some() {
+                current.held = held;
+            }
         }
     }
 }
