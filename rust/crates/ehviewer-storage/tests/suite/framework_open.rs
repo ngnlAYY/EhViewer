@@ -1,51 +1,20 @@
 //! What the framework's open steps leave in a file: page layout for
 //! new files and `android_metadata`.
 
-use ehviewer_database::schema::{Database, schema, schemas};
+use super::support::{copy_with, database_path, platform_with as platform};
+use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::writer::{self, JournalMode, OpenError, Platform};
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{fs, path::Path};
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn scratch() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-framework-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
+fn scratch() -> std::path::PathBuf {
+    database_path("framework")
 }
 
 /// A current copy of `EhDatabase`, then `extra`.
-fn current(extra: &str) -> PathBuf {
-    let path = scratch();
-    let connection = Connection::open(&path).unwrap();
+fn current(extra: &str) -> std::path::PathBuf {
     let version = schemas(Database::Eh).last().unwrap().version;
-    for statement in schema(Database::Eh, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(extra).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
-
-fn platform(journal: JournalMode, page_size: i64, locale: &str) -> Platform {
-    Platform {
-        journal,
-        page_size,
-        locale: locale.to_owned(),
-    }
+    copy_with(Database::Eh, version, extra, true)
 }
 
 fn open(path: &Path, platform: &Platform) -> Result<(), OpenError> {

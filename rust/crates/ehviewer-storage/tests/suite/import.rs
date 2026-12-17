@@ -1,72 +1,29 @@
 //! Backup import on synthetic copies: merge rules, failures and cleanup.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::{platform, query, scratch, write_copy};
+use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ImportError, Imported},
     lists::DownloadLabel,
     query::Error,
-    writer::{self, JournalMode, OpenError, Platform, Writer},
+    writer::{self, JournalMode, OpenError, Writer},
 };
 use rusqlite::Connection;
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
 fn directory() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-import-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory
+    scratch("import")
 }
 
 /// A file `name` in `directory` holding `database` at `version` (its DDL
 /// and identity), then `rows`.
 fn copy(directory: &Path, name: &str, database: Database, version: u32, rows: &str) -> PathBuf {
     let path = directory.join(name);
-    let connection = Connection::open(&path).unwrap();
-    // The copies never enforce foreign keys outside the writer.
-    connection
-        .execute_batch("PRAGMA foreign_keys = OFF; BEGIN")
-        .unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection.execute_batch("COMMIT").unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
+    write_copy(&path, database, version, i64::from(version), rows, false);
     path
-}
-
-fn query<T: rusqlite::types::FromSql>(path: &Path, sql: &str) -> Vec<Vec<T>> {
-    let connection = Connection::open(path).unwrap();
-    let mut statement = connection.prepare(sql).unwrap();
-    let columns = statement.column_count();
-    statement
-        .query_map([], |row| (0..columns).map(|index| row.get(index)).collect())
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap()
 }
 
 fn open(path: &Path) -> Writer {

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ehviewer_http::Route;
 use ehviewer_screens::env::Env;
@@ -84,16 +84,20 @@ fn rig(limits: impl Fn() -> Reply + Send + Sync + 'static, guest: bool) -> Rig {
 /// Waits until the store holds `query` among the recorded searches.
 fn recorded(rig: &Rig, query: &str) {
     let searches = Env::searches(&*rig.services);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !rig
-        .runtime
-        .block_on(searches.history(query.to_owned(), 10))
-        .iter()
-        .any(|recorded| recorded == query)
-    {
-        assert!(Instant::now() < deadline, "{query} is not recorded");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    rig.runtime.block_on(async {
+        for _ in 0..10_000 {
+            if searches
+                .history(query.to_owned(), 10)
+                .await
+                .iter()
+                .any(|recorded| recorded == query)
+            {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("{query} is not recorded");
+    });
 }
 
 fn home() -> Reply {

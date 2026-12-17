@@ -77,7 +77,6 @@ fn a_panic_writes_a_report_while_the_setting_is_on() {
 
     crash::set_enabled(false);
     assert!(!crash::enabled());
-    std::thread::sleep(std::time::Duration::from_millis(5));
     panic_in_a_thread("no report while the setting is off");
     assert_eq!(reports(&directory).len(), 1);
 

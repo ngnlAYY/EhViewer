@@ -252,3 +252,24 @@ async fn the_image_search_button_opens_the_image_search() {
         }]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn search_bar_direct_edges_cover_local_switch_overflow_and_standalone_delete() {
+    use crate::search_bar::Bar;
+    use std::convert::Infallible;
+
+    let host = Host::new();
+    remember(&host, &["cats"]);
+    let mut bar: Bar<Infallible> = Bar::new(true, host.searches.clone());
+    bar.set_local(true);
+    bar.set_local(false);
+    assert!(bar.tapped(usize::MAX, "").is_empty());
+    assert!(bar.delete_tapped(usize::MAX).is_empty());
+    let steps = bar.delete_confirmed("cats".to_owned());
+    for step in steps {
+        if let crate::search_bar::Step::Write(work) = step {
+            work.await;
+        }
+    }
+    assert_eq!(host.searches.wrote(), [Wrote::Delete("cats".to_owned())]);
+}

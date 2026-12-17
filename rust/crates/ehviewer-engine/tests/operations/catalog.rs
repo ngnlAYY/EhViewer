@@ -3,7 +3,7 @@ use ehviewer_domain::session::Failure;
 use ehviewer_net::gallery::{detail, favorites, list, metadata, preview};
 
 use crate::server::Reply;
-use crate::support::{EX, PUBLIC, answering, failure, fixture, serving};
+use crate::support::{EX, PUBLIC, answering, failure, fixture, serving, serving_without_timeouts};
 
 const SHELL: &str = "<!doctype html><html><body>BODY</body></html>";
 
@@ -226,11 +226,11 @@ async fn the_metadata_fill_of_an_empty_list_sends_nothing() {
     assert!(server.requests().is_empty());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_metadata_fill_batches_galleries_by_25_and_waits_between_waves_of_five() {
-    let (engine, server) = serving(r#"{"gmetadata":[]}"#).await;
+    let (engine, server) = serving_without_timeouts(r#"{"gmetadata":[]}"#).await;
     let mut galleries: Vec<_> = (0..126).map(|gid| gallery(gid, "tttttttttt")).collect();
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     engine
         .fill_gallery_list(EX, &mut galleries, None, |_| String::new())
         .await
@@ -249,11 +249,11 @@ async fn the_metadata_fill_batches_galleries_by_25_and_waits_between_waves_of_fi
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_metadata_fill_stops_at_the_first_failing_wave() {
-    let (engine, server) = serving("not json").await;
+    let (engine, server) = serving_without_timeouts("not json").await;
     let mut galleries: Vec<_> = (0..126).map(|gid| gallery(gid, "tttttttttt")).collect();
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     let result = engine
         .fill_gallery_list(PUBLIC, &mut galleries, None, |_| String::new())
         .await;

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 /// One request as it arrived.
@@ -40,8 +41,8 @@ impl Recorded {
 pub struct Reply {
     pub status: u16,
     pub body: Vec<u8>,
-    /// How long the server waits before it answers.
-    pub delay: Duration,
+    /// Optional gate to wait on before answering.
+    pub gate: Option<Arc<Notify>>,
     /// Sends only this many body bytes, then stalls with the connection open.
     pub stall_after: Option<usize>,
 }
@@ -55,13 +56,13 @@ impl Reply {
         Self {
             status,
             body: body.as_ref().to_vec(),
-            delay: Duration::ZERO,
+            gate: None,
             stall_after: None,
         }
     }
 
-    pub fn after(mut self, delay: Duration) -> Self {
-        self.delay = delay;
+    pub fn gated(mut self, gate: Arc<Notify>) -> Self {
+        self.gate = Some(gate);
         self
     }
 
@@ -74,6 +75,7 @@ impl Reply {
 pub struct Server {
     address: SocketAddr,
     log: Arc<Mutex<Vec<Recorded>>>,
+    hit_notify: Arc<Notify>,
     task: JoinHandle<()>,
 }
 
@@ -82,23 +84,49 @@ impl Server {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let address = listener.local_addr().expect("address");
         let log = Arc::new(Mutex::new(Vec::new()));
+        let hit_notify = Arc::new(Notify::new());
         let handler = Arc::new(handler);
         let recorded = Arc::clone(&log);
+        let notified = Arc::clone(&hit_notify);
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let handler = Arc::clone(&handler);
                 let recorded = Arc::clone(&recorded);
+                let notified = Arc::clone(&notified);
                 tokio::spawn(async move {
-                    let _ = serve(stream, &*handler, &recorded).await;
+                    let _ = serve(stream, &*handler, &recorded, &notified).await;
                 });
             }
         });
-        Self { address, log, task }
+        Self {
+            address,
+            log,
+            hit_notify,
+            task,
+        }
     }
 
     /// The `http` origin of the server.
     pub fn origin(&self) -> String {
         format!("http://{}", self.address)
+    }
+
+    /// Waits until at least `count` requests whose path starts with `prefix` arrive.
+    pub async fn wait_prefix(&self, prefix: &str, count: usize) {
+        loop {
+            let notified = self.hit_notify.notified();
+            let hits = self
+                .log
+                .lock()
+                .expect("log")
+                .iter()
+                .filter(|request| request.path().starts_with(prefix))
+                .count();
+            if hits >= count {
+                return;
+            }
+            notified.await;
+        }
     }
 
     /// A function that reports the paths requested so far, in order.
@@ -124,6 +152,7 @@ async fn serve(
     mut stream: TcpStream,
     handler: &(dyn Fn(&Recorded) -> Reply + Send + Sync),
     log: &Mutex<Vec<Recorded>>,
+    hit_notify: &Notify,
 ) -> std::io::Result<()> {
     let mut buffer = Vec::new();
     let head_end = loop {
@@ -164,7 +193,10 @@ async fn serve(
     };
     let reply = handler(&recorded);
     log.lock().expect("log").push(recorded);
-    tokio::time::sleep(reply.delay).await;
+    hit_notify.notify_waiters();
+    if let Some(gate) = reply.gate {
+        gate.notified().await;
+    }
     let head = format!(
         "HTTP/1.1 {} Reply\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         reply.status,

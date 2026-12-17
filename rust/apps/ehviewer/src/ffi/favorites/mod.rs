@@ -241,3 +241,6 @@ impl FavoritesScreen {
         self.write(|model| model.account_mut().dismiss_notice());
     }
 }
+
+#[cfg(test)]
+mod tests;

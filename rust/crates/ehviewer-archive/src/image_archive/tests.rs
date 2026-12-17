@@ -573,3 +573,38 @@ fn the_member_count_is_bounded() {
         Err(ImageArchiveError::TooManyEntries)
     ));
 }
+
+#[test]
+fn multi_page_extraction_reuses_container_state_out_of_order_and_across_formats() {
+    let tar_bytes = tar_of(&[("a.png", b"alpha"), ("b.png", b"beta"), ("c.png", b"gamma")]);
+    for bytes in [MIXED_ZIP, MIXED_ZIP_GZ, MIXED_ZIP_XZ, tar_bytes.as_slice()] {
+        let mut source = fixture_file(bytes);
+        source.seek(SeekFrom::Start(5)).unwrap();
+        let mut archive = ImageArchive::open(source.try_clone().unwrap(), true).unwrap();
+        let _ = format!("{archive:?}");
+        assert_eq!(archive.entry_count(), 3);
+        let second = archive.extract(2).unwrap();
+        let zeroth = archive.extract(0).unwrap();
+        let first = archive.extract(1).unwrap();
+        assert_eq!(archive.extract(2).unwrap(), second);
+        assert_eq!(archive.extract(0).unwrap(), zeroth);
+        assert_ne!(zeroth, first);
+        assert_eq!(source.stream_position().unwrap(), 5);
+    }
+
+    let mut locked = ImageArchive::open(fixture_file(ZIP_ENCRYPTED), false).unwrap();
+    assert!(matches!(
+        locked.extract_to(0, &mut Vec::new()),
+        Err(ImageArchiveError::PasswordRequired)
+    ));
+    assert!(locked.provide_password(b"secret").unwrap());
+    assert!(matches!(
+        locked.extract_to(99, &mut Vec::new()),
+        Err(ImageArchiveError::OutOfRange {
+            index: 99,
+            count: 1
+        })
+    ));
+    assert_eq!(locked.extract(0).unwrap(), PAGE);
+    assert_eq!(locked.extract(0).unwrap(), PAGE);
+}

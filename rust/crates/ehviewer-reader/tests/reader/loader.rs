@@ -5,7 +5,7 @@ use std::io;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use ehviewer_domain::reader::ReaderScheduleError;
@@ -33,6 +33,7 @@ struct Fake {
     broken: Mutex<Vec<usize>>,
     fail_fetch: AtomicBool,
     closed: AtomicBool,
+    entered: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     gate: Mutex<Option<Receiver<()>>>,
 }
 
@@ -46,6 +47,7 @@ impl Fake {
             broken: Mutex::new(Vec::new()),
             fail_fetch: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            entered: Mutex::new(None),
             gate: Mutex::new(None),
         })
     }
@@ -71,6 +73,9 @@ impl PageSource for Source {
     }
 
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
+        if let Some(entered) = self.0.entered.lock().unwrap().take() {
+            let _ = entered.send(());
+        }
         if let Some(gate) = self.0.gate.lock().unwrap().take() {
             gate.recv().unwrap();
         }
@@ -379,19 +384,21 @@ async fn requests_outside_the_pages_are_rejected() {
     assert!(loader.request(usize::MAX).is_err());
 }
 
-fn gated(fake: &Arc<Fake>) -> Sender<()> {
+fn gated(fake: &Arc<Fake>) -> (tokio::sync::oneshot::Receiver<()>, Sender<()>) {
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (sender, receiver) = channel();
+    *fake.entered.lock().unwrap() = Some(entered_tx);
     *fake.gate.lock().unwrap() = Some(receiver);
-    sender
+    (entered_rx, sender)
 }
 
 #[tokio::test]
 async fn cancelling_a_running_request_fails_the_page_without_a_message() {
     let fake = Fake::new(3);
     let loader = loader(&fake);
-    let release = gated(&fake);
+    let (entered, release) = gated(&fake);
     loader.request(0).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    entered.await.unwrap();
     loader.cancel_request(0);
     assert_eq!(failure(&loader.pages()[0].status()), None);
     // The decode that already started finishes and publishes the page.
@@ -409,9 +416,9 @@ async fn a_second_source_ready_while_a_job_runs_starts_no_second_job() {
     let fake = Fake::new(2);
     let decoder = Arc::new(Scripted::new(10, Vec::new()));
     let loader = loader_with(&fake, decoder.clone(), 1000);
-    let release = gated(&fake);
+    let (entered, release) = gated(&fake);
     loader.notify_source_ready(0);
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    entered.await.unwrap();
     loader.notify_source_ready(0);
     release.send(()).unwrap();
     until(&loader, 0, is_ready).await;
@@ -550,6 +557,7 @@ async fn a_second_memory_failure_fails_the_page() {
 struct Counting {
     now: AtomicUsize,
     peak: AtomicUsize,
+    barrier: Barrier,
 }
 
 impl std::fmt::Debug for Counting {
@@ -562,7 +570,7 @@ impl Decoder for Counting {
     fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
         let now = self.now.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(100));
+        self.barrier.wait();
         self.now.fetch_sub(1, Ordering::SeqCst);
         Ok(content(10))
     }
@@ -574,6 +582,7 @@ async fn decodes_run_at_most_as_wide_as_the_policy_allows() {
     let counting = Arc::new(Counting {
         now: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
+        barrier: Barrier::new(2),
     });
     let loader = loader_with(&fake, counting.clone(), 1000);
     for index in 0..4 {
@@ -689,7 +698,86 @@ async fn a_ready_page_always_has_its_pixels_while_the_reader_pages_back_and_fort
         for (index, pin) in pins.drain() {
             loader.release_pin(index, pin);
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        assert_eq!(dead_pages(&loader), Vec::<usize>::new(), "round {round}");
+        while let Some(index) = dead_pages(&loader).into_iter().next() {
+            let mut receiver = loader.pages()[index].subscribe();
+            let settled = tokio::time::timeout(
+                Duration::from_secs(5),
+                receiver.wait_for(|status| {
+                    !matches!(status, PageStatus::Ready(image) if image.content().is_none())
+                }),
+            )
+            .await;
+            assert!(settled.is_ok(), "round {round}: page {index} stayed dead");
+        }
     }
+}
+
+#[tokio::test]
+async fn an_in_flight_decode_finishing_after_close_does_not_leak_into_page_cache() {
+    struct SignalDecoder {
+        done: Arc<tokio::sync::Notify>,
+    }
+    impl std::fmt::Debug for SignalDecoder {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("SignalDecoder")
+        }
+    }
+    impl Decoder for SignalDecoder {
+        fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
+            self.done.notify_one();
+            Ok(content(10))
+        }
+    }
+
+    let fake = Fake::new(2);
+    let done = Arc::new(tokio::sync::Notify::new());
+    let loader = loader_with(
+        &fake,
+        Arc::new(SignalDecoder {
+            done: Arc::clone(&done),
+        }),
+        1000,
+    );
+    let (entered, release) = gated(&fake);
+    loader.request(0).unwrap();
+    entered.await.unwrap();
+    assert_eq!(loader.close(), None);
+    release.send(()).unwrap();
+    done.notified().await;
+    tokio::task::yield_now().await;
+    assert!(is_wait(&loader.pages()[0].status()));
+    assert!(dead_pages(&loader).is_empty());
+}
+
+#[tokio::test]
+async fn releasing_last_pin_or_reset_released_returns_evicted_page_to_waiting() {
+    let fake = Fake::new(2);
+    let loader = loader_with(&fake, Arc::new(Scripted::new(60, Vec::new())), 60);
+    loader.request(0).unwrap();
+    let image0 = ready_image(&until(&loader, 0, is_ready).await);
+    let pin0 = image0.pin().expect("pinned");
+
+    // Evict page 0 from cache while pin0 still holds it alive, then release_pin resets page 0.
+    loader.request(1).unwrap();
+    let _image1 = ready_image(&until(&loader, 1, is_ready).await);
+    loader.release_pin(0, pin0);
+    assert!(is_wait(&loader.pages()[0].status()));
+
+    // Request again while another pin keeps users() > 0, then test reset_released after unpin.
+    loader.request(0).unwrap();
+    let image0_again = ready_image(&until(&loader, 0, is_ready).await);
+    let held_pin = image0_again.pin().unwrap();
+    loader.reset_released(0, &image0_again);
+    assert!(is_ready(&loader.pages()[0].status()));
+    drop(held_pin);
+
+    let fake2 = Fake::new(1);
+    let loader2 = loader_with(&fake2, Arc::new(Scripted::new(10, Vec::new())), 10);
+    loader2.request(0).unwrap();
+    let img = ready_image(&until(&loader2, 0, is_ready).await);
+    let pin2 = img.pin().unwrap();
+    loader2.close();
+    assert!(pin2.release());
+    loader2.reset_released(0, &img);
+    assert!(is_wait(&loader2.pages()[0].status()));
 }

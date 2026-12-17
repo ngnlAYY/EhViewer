@@ -111,5 +111,39 @@ fn restricted_and_normal_limits_have_their_own_summary() {
 
 #[test]
 fn a_notice_names_its_reason() {
+    use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
+
     assert!(!notice(english(), &Notice::ImageSearchNotQuickSearch).is_empty());
+    assert!(!notice(english(), &Notice::DuplicateQuickSearch("dup".to_owned())).is_empty());
+    let bar = super::convert::bar_snapshot(
+        english(),
+        SearchBar {
+            expanded: true,
+            suggestions: vec![
+                Suggestion {
+                    kind: SuggestionKind::OpenGallery,
+                    keyword: "ignored".to_owned(),
+                    hint: None,
+                },
+                Suggestion {
+                    kind: SuggestionKind::History,
+                    keyword: "hist".to_owned(),
+                    hint: None,
+                },
+                Suggestion {
+                    kind: SuggestionKind::Tag,
+                    keyword: "artist:a".to_owned(),
+                    hint: Some("A".to_owned()),
+                },
+                Suggestion {
+                    kind: SuggestionKind::Label,
+                    keyword: "label:Keep".to_owned(),
+                    hint: None,
+                },
+            ],
+            image_search_offered: false,
+        },
+        "txt".to_owned(),
+    );
+    assert_eq!(bar.suggestions.len(), 4);
 }

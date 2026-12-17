@@ -77,3 +77,17 @@ fn a_launch_page_outside_the_drawer_does_not_start() {
         Err(Error::Shell(shell::Error::LaunchPageOutOfRange(9)))
     ));
 }
+
+#[test]
+fn timeout_failure_maps_to_timeout_key_and_offload_catches_panics() {
+    use ehviewer_i18n::{Catalog, Locale, Str};
+    use ehviewer_screens::env::Failure;
+
+    let mapped = super::failure::failure(ehviewer_http::Error::Timeout);
+    let catalog = Catalog::new(Locale::resolve::<&str>(&[]));
+    assert_eq!(mapped.text(catalog), catalog.text(Str::ErrorTimeout));
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let result: Result<(), Failure> = runtime.block_on(super::blocking::offload(|| panic!("boom")));
+    assert!(result.is_err());
+}

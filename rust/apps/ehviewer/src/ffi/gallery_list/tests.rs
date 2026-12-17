@@ -396,15 +396,19 @@ fn a_thumbnail_the_site_does_not_have_fails_and_a_prefetch_warms_the_disk() {
         key: "other/key.png".to_owned(),
         gid: 8,
     }]);
-    while !rig.server.targets().contains(&"/other/key.png".to_owned()) {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    rig.server.wait_target("/other/key.png");
 }
 
 #[test]
 fn a_cancelled_request_is_never_answered() {
-    let rig = rig(|| {
-        std::thread::sleep(Duration::from_millis(400));
+    let gate = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+    let server_gate = Arc::clone(&gate);
+    let rig = rig(move || {
+        let (lock, condvar) = &*server_gate;
+        let mut open = lock.lock().unwrap();
+        while !*open {
+            open = condvar.wait(open).unwrap();
+        }
         page_ok()
     });
     let _ = top(&rig);
@@ -415,7 +419,21 @@ fn a_cancelled_request_is_never_answered() {
         .request(key(), Box::new(Listener(sender)));
     ticket.cancel();
     ticket.cancel();
-    assert!(receiver.recv_timeout(Duration::from_millis(900)).is_err());
+    {
+        let (lock, condvar) = &*gate;
+        *lock.lock().unwrap() = true;
+        condvar.notify_all();
+    }
+    let (probe_tx, probe_rx) = channel();
+    let _probe = rig.shell.images().request(
+        ThumbnailKey {
+            key: "other/key.png".to_owned(),
+            gid: 8,
+        },
+        Box::new(Listener(probe_tx)),
+    );
+    assert!(probe_rx.recv_timeout(Duration::from_secs(10)).is_ok());
+    assert!(receiver.try_recv().is_err());
 }
 
 #[test]

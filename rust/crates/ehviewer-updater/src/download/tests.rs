@@ -203,7 +203,7 @@ async fn a_target_without_a_directory_is_refused() {
     assert!(matches!(result, Err(Error::Io(_))));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_server_that_does_not_answer_is_a_connect_timeout() {
     let server = Server::start(|_| Reply::After(Duration::from_secs(5), Vec::new())).await;
     let directory = TempDir::new().unwrap();
@@ -258,7 +258,7 @@ async fn a_zero_minimum_speed_accepts_a_slow_transfer() {
     assert_eq!(progress[0].total, None);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn dropping_the_future_cancels_and_removes_the_scratch_files() {
     let server = Server::start(|_| trickle()).await;
     let directory = TempDir::new().unwrap();
@@ -289,4 +289,144 @@ async fn a_target_that_cannot_be_replaced_is_an_error_and_leaves_nothing_else() 
     let (result, _) = fetch_to(&engine(), request(&server.url("/asset"), &target)).await;
     assert!(matches!(result, Err(Error::Io(_))));
     assert_eq!(names(directory.path()), ["update.apk"]);
+}
+
+#[tokio::test]
+async fn an_empty_zip_apk_and_unreachable_server_report_errors() {
+    let empty_apk_zip = zip(&[("app.apk", b"")]);
+    let server = Server::start(move |_| Reply::ok(&empty_apk_zip)).await;
+    let directory = TempDir::new().unwrap();
+    let target = directory.path().join("update.apk");
+    let (result, _) = fetch_to(&engine(), request(&server.url("/a.zip"), &target)).await;
+    assert!(matches!(result, Err(Error::Package(_) | Error::TooLarge)));
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let dead_url = format!("http://127.0.0.1:{port}/asset");
+    let (result, _) = fetch_to(&engine(), request(&dead_url, &target)).await;
+    assert!(result.is_err());
+}
+
+struct WakeSignal {
+    count: std::sync::atomic::AtomicUsize,
+    lock: std::sync::Mutex<()>,
+    cv: std::sync::Condvar,
+}
+
+impl std::task::Wake for WakeSignal {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.count
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
+        let _g = self.lock.lock().unwrap();
+        self.cv.notify_all();
+    }
+}
+
+fn probe_shutdown_cancel(
+    engine: &Engine,
+    url: &str,
+    target_step: usize,
+) -> Option<(bool, bool, bool)> {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::task::{Context, Poll, Waker};
+
+    let directory = TempDir::new().unwrap();
+    let target = directory.path().join("u.apk");
+    let mut rt = Some(
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap(),
+    );
+    let handle = rt.as_ref().unwrap().handle().clone();
+    let _guard = handle.enter();
+    let signal = Arc::new(WakeSignal {
+        count: AtomicUsize::new(0),
+        lock: std::sync::Mutex::new(()),
+        cv: std::sync::Condvar::new(),
+    });
+    let progress_called = AtomicBool::new(false);
+    let waker = Waker::from(Arc::clone(&signal));
+    let mut cx = Context::from_waker(&waker);
+    let req = request(url, &target);
+    let fut = fetch(engine.transport(), None, req, |_| {
+        progress_called.store(true, Ordering::Release);
+    });
+    let mut fut = pin!(fut);
+    let mut step = 0;
+    loop {
+        let before = signal.count.load(Ordering::Acquire);
+        if let Poll::Ready(res) = fut.as_mut().poll(&mut cx) {
+            return res.ok().map(|()| (false, false, true));
+        }
+        step += 1;
+        let mut guard = signal.lock.lock().unwrap();
+        while signal.count.load(Ordering::Acquire) == before {
+            guard = signal.cv.wait(guard).unwrap();
+        }
+        drop(guard);
+        if step == target_step {
+            let had_scratch = fs::read_dir(directory.path()).unwrap().next().is_some();
+            let saw_progress = progress_called.load(Ordering::Acquire);
+            rt.take().unwrap().shutdown_background();
+            let cancelled = matches!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    fut.as_mut().poll(&mut cx)
+                })),
+                Ok(Poll::Ready(Err(Error::Io(std::io::ErrorKind::Interrupted))))
+            );
+            return cancelled.then_some((had_scratch, saw_progress, false));
+        }
+    }
+}
+
+#[test]
+fn fetch_on_shut_down_runtime_maps_spawn_blocking_cancellation() {
+    let server_rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let apk_bytes = apk(PACKAGE);
+    let fast_bytes = apk_bytes.clone();
+    let server = server_rt.block_on(Server::start(move |request| {
+        if request.path == "/chunked.apk" {
+            Reply::Chunks(vec![
+                (std::time::Duration::from_millis(5), b"part1".to_vec()),
+                (std::time::Duration::from_millis(5), apk_bytes.clone()),
+            ])
+        } else {
+            Reply::ok(&fast_bytes)
+        }
+    }));
+    let fast_url = server.url("/app.apk");
+    let chunked_url = server.url("/chunked.apk");
+    let engine = engine();
+
+    let mut hit_scratch_cancel = false;
+    let mut hit_chunk_cancel = false;
+    for (url, want_chunk) in [(&fast_url, false), (&chunked_url, true)] {
+        for target_step in 1..=16 {
+            if let Some((had_scratch, saw_progress, finished)) =
+                probe_shutdown_cancel(&engine, url, target_step)
+            {
+                if finished {
+                    break;
+                }
+                if !want_chunk && !had_scratch {
+                    hit_scratch_cancel = true;
+                    break;
+                }
+                if want_chunk && had_scratch && saw_progress {
+                    hit_chunk_cancel = true;
+                    break;
+                }
+            }
+        }
+    }
+    assert!(hit_scratch_cancel);
+    assert!(hit_chunk_cancel);
 }

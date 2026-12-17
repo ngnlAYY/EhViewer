@@ -91,4 +91,26 @@ fn an_undecodable_file_is_an_error_for_every_clone() {
         shared.clone().change(|_| {}),
         Err(Error::Corrupt(_))
     ));
+    assert!(matches!(shared.with(|_| ()), Err(Error::Corrupt(_))));
+}
+
+#[test]
+fn with_borrows_current_preferences_across_clones_without_cloning() {
+    let scratch = Scratch::new("with");
+    let first = SharedPreferences::new(scratch.path());
+    let second = first.clone();
+    assert_eq!(
+        second.with(|prefs| prefs.get("theme").cloned()).unwrap(),
+        None
+    );
+    first
+        .change(|prefs| prefs.set("theme".to_owned(), Value::String("dark".to_owned())))
+        .unwrap();
+    let seen = second
+        .with(|prefs| match prefs.get("theme") {
+            Some(Value::String(value)) => Some(value.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(seen.as_deref(), Some("dark"));
 }

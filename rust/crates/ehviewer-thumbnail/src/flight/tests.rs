@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use super::*;
 
 #[tokio::test]
@@ -12,7 +10,7 @@ async fn a_second_load_of_a_key_waits_for_the_first() {
             let _place = flights.enter("a").await;
         })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::task::yield_now().await;
     assert!(!waiting.is_finished());
     drop(first);
     waiting.await.unwrap();
@@ -37,7 +35,7 @@ async fn a_cancelled_wait_gives_its_registration_back() {
             let _place = flights.enter("a").await;
         })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::task::yield_now().await;
     waiting.abort();
     let _ = waiting.await;
     drop(first);

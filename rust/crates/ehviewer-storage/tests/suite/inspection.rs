@@ -1,5 +1,6 @@
 //! Read-only inspection against synthetic copies built from supported DDL.
 
+use super::support::{scratch, write_copy};
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::inspection::{Error, inspect};
 use rusqlite::Connection;
@@ -7,38 +8,12 @@ use std::{
     fs,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
 };
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-/// Fresh private directory under Cargo's integration-test scratch root.
-fn scratch(name: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-{}-{}-{name}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory
-}
 
 /// Database file with the exact DDL of `ddl_version`, labelled `version`.
 fn copy(database: Database, ddl_version: u32, version: i64) -> PathBuf {
     let path = scratch("copy").join("copy.db");
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .pragma_update(None, "synchronous", "OFF")
-        .unwrap();
-    for statement in schema(database, ddl_version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
+    write_copy(&path, database, ddl_version, version, "", true);
     path
 }
 
@@ -106,9 +81,11 @@ fn committed_wal_frames_are_read_without_checkpointing() {
     let writer = Connection::open(&path).unwrap();
     writer.pragma_update(None, "journal_mode", "WAL").unwrap();
     writer.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
+    writer.execute_batch("BEGIN").unwrap();
     for statement in schema(Database::Eh, 25).unwrap().ddl {
         writer.execute_batch(statement).unwrap();
     }
+    writer.execute_batch("COMMIT").unwrap();
     writer.pragma_update(None, "user_version", 25).unwrap();
     let main = fs::read(&path).unwrap();
     assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);

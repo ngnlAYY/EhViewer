@@ -321,6 +321,11 @@ fn a_preview_opens_the_reader_and_the_tags_the_list() {
     screen.uploader();
     screen.preview_shown(5);
     screen.retry_previews();
+    let _ = &screen;
+    screen.pick_download_label(0, false);
+    screen.dismiss_sheet();
+    screen.dismiss_sheet_notice();
+    screen.rating_chosen(4.0);
     assert!(!screen.prefetch(0).is_empty());
     assert!(screen.prefetch(u32::MAX).is_empty());
 }
@@ -378,4 +383,159 @@ fn a_preview_the_site_refuses_fails() {
         .request_preview(preview(None), Box::new(Listener(sender)));
     let failure = receiver.recv_timeout(Duration::from_secs(20)).unwrap();
     assert!(matches!(failure, Err(ImageFailure::Failed { .. })));
+}
+
+#[test]
+fn detail_loading_failed_and_read_progress_snapshots_render() {
+    let (gate_tx, gate_rx) = std::sync::mpsc::channel::<()>();
+    let gate_rx = std::sync::Mutex::new(Some(gate_rx));
+    let rig = rig_site(Some(stack()), move |target| {
+        if target.starts_with("/g/") {
+            if let Some(rx) = gate_rx.lock().unwrap().take() {
+                let _ = rx.recv_timeout(Duration::from_secs(5));
+            }
+            Reply::status(500, "")
+        } else {
+            page_ok()
+        }
+    });
+    let snap = until(&rig.shell, &rig.notices, ready);
+    let entry = snap.stack.last().unwrap().id;
+    let screen = GalleryDetailScreen::new(rig.shell.access(entry));
+    let loading = screen.snapshot().unwrap();
+    assert!(matches!(
+        loading.body,
+        super::DetailBody::Loading
+            | super::DetailBody::Content {
+                content: super::DetailContent {
+                    state: super::DetailState::Loading,
+                    ..
+                }
+            }
+    ));
+    screen.info();
+    let _ = screen.snapshot();
+    drop(gate_tx);
+    let failed = shown(&rig, &screen, |s| {
+        matches!(
+            &s.body,
+            super::DetailBody::Failed { .. }
+                | super::DetailBody::Content {
+                    content: super::DetailContent {
+                        state: super::DetailState::Failed { .. },
+                        ..
+                    }
+                }
+        )
+    });
+    assert!(matches!(
+        failed.body,
+        super::DetailBody::Failed { .. } | super::DetailBody::Content { .. }
+    ));
+}
+
+#[test]
+fn detail_read_progress_and_preview_states_render() {
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let hits_server = std::sync::Arc::clone(&hits);
+    let (p_tx, p_rx) = std::sync::mpsc::channel::<()>();
+    let p_rx = std::sync::Mutex::new(Some(p_rx));
+    let rig_ok = rig_site(Some(stack()), move |target| {
+        if target.starts_with("/g/") {
+            if target.contains("?p=") {
+                if let Some(rx) = p_rx.lock().unwrap().take() {
+                    let _ = rx.recv_timeout(Duration::from_secs(5));
+                }
+                Reply::status(500, "")
+            } else if hits_server.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+                Reply::ok(DETAIL)
+            } else {
+                Reply::status(500, "")
+            }
+        } else {
+            page_ok()
+        }
+    });
+    let snap_ok = until(&rig_ok.shell, &rig_ok.notices, ready);
+    let screen_ok = GalleryDetailScreen::new(rig_ok.shell.access(snap_ok.stack.last().unwrap().id));
+    let _ = shown(&rig_ok, &screen_ok, |s| {
+        matches!(
+            &s.body,
+            super::DetailBody::Content {
+                content: super::DetailContent {
+                    state: super::DetailState::Loaded { page: _ },
+                    ..
+                }
+            }
+        )
+    });
+    rig_ok.services.data.put_read_page(42, 2).unwrap();
+    rig_ok.shell.resumed();
+    let _ = screen_ok.snapshot();
+    screen_ok.confirm_remove(false);
+    screen_ok.favorite();
+    screen_ok.pick_favorite_slot(1, "");
+    screen_ok.preview_shown(5);
+    let _ = shown(&rig_ok, &screen_ok, |s| {
+        matches!(
+            &s.body,
+            super::DetailBody::Content {
+                content: super::DetailContent {
+                    state: super::DetailState::Loaded { page },
+                    ..
+                }
+            } if matches!(page.previews_state, super::PreviewState::Loading)
+        )
+    });
+    drop(p_tx);
+    let _ = shown(&rig_ok, &screen_ok, |s| {
+        matches!(
+            &s.body,
+            super::DetailBody::Content {
+                content: super::DetailContent {
+                    state: super::DetailState::Loaded { page },
+                    ..
+                }
+            } if matches!(page.previews_state, super::PreviewState::Failed { .. })
+        )
+    });
+    screen_ok.refresh();
+    let _ = screen_ok.snapshot();
+}
+
+#[test]
+fn detail_unfavorited_no_comments_and_local_favorite_render() {
+    let cdiv_start = DETAIL.find(r#"<div id="cdiv">"#).unwrap();
+    let unfav_nocomments = format!(
+        "{}<div id=\"cdiv\"><div id=\"chd\"></div></div>\n  </body>\n</html>\n",
+        DETAIL[..cdiv_start].replace(
+            r#"<div title="Read &amp; Later" style="background-position:0px -2px"></div>"#,
+            "",
+        )
+    );
+    let (rig_unfav, screen_unfav) = self::rig(move || Reply::ok(unfav_nocomments.clone()));
+    let _ = shown(&rig_unfav, &screen_unfav, |s| {
+        matches!(
+            &s.body,
+            super::DetailBody::Content {
+                content: super::DetailContent {
+                    state: super::DetailState::Loaded { .. },
+                    ..
+                }
+            }
+        )
+    });
+    screen_unfav.favorite();
+    screen_unfav.pick_favorite_slot(0, "");
+    let _ = shown(&rig_unfav, &screen_unfav, |s| {
+        matches!(
+            &s.body,
+            super::DetailBody::Content {
+                content: super::DetailContent {
+                    state: super::DetailState::Loaded { page },
+                    ..
+                }
+            } if page.favorite_text == "Local Favorites"
+        )
+    });
 }

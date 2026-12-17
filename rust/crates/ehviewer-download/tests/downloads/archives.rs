@@ -123,6 +123,29 @@ async fn a_failed_archive_fails_the_download() {
 }
 
 #[tokio::test]
+async fn a_missing_directory_fails_archiving() {
+    let remove_at = Arc::new(Mutex::new(None::<std::path::PathBuf>));
+    let mut site = Site::new(1);
+    let hook = Arc::clone(&remove_at);
+    site.image = Arc::new(move |index, _| {
+        if let Some(directory) = hook.lock().expect("hook").take() {
+            let _ = std::fs::remove_dir_all(directory);
+        }
+        Reply::ok(image_bytes(index))
+    });
+    let rig = Rig::with(&site, &archiving()).await;
+    *remove_at.lock().expect("hook") = Some(rig.dir(GID));
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 1), None)
+        .await
+        .expect("start");
+    let item = ended(&mut events, GID).await;
+    assert_eq!(item.state, DownloadState::Failed);
+    rig.idle().await;
+}
+
+#[tokio::test]
 async fn a_download_exports_as_cbz_with_and_without_an_archive() {
     let rig = Rig::new(&Site::new(2)).await;
     let mut events = rig.library.subscribe();

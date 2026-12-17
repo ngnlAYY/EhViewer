@@ -209,12 +209,14 @@ async fn a_failed_image_is_retried_and_a_page_fails_after_three_attempts() {
 #[tokio::test]
 async fn a_forced_request_replaces_the_running_fetch_and_asks_for_the_skip_key() {
     let calls = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let server_gate = Arc::clone(&gate);
     let mut site = Site::new(7);
     let seen = calls.clone();
     site.image = Arc::new(move |index, _| {
         let reply = Reply::ok(image_bytes(index));
         if seen.fetch_add(1, Ordering::SeqCst) == 0 {
-            reply.after(Duration::from_secs(30))
+            reply.gated(Arc::clone(&server_gate))
         } else {
             reply
         }
@@ -224,11 +226,10 @@ async fn a_forced_request_replaces_the_running_fetch_and_asks_for_the_skip_key()
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
     queen.request(0, false, false).unwrap();
-    while rig.server.under("/img/").is_empty() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    rig.server.wait_under("/img/", 1).await;
     queen.request(0, true, false).unwrap();
     ready(&mut events, 0).await;
+    gate.notify_waiters();
     assert_eq!(rig.server.under("/img/").len(), 2);
     // The replacement reads the page through the API first, then through the
     // reader page with the skip key.

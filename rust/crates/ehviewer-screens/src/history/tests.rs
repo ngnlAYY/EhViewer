@@ -394,3 +394,67 @@ async fn a_long_press_opens_the_action_sheet_and_the_permission_answer_reaches_i
     model.answered(PERMISSION_TAG, Answer::Done);
     assert_eq!(host.downloads.calls().len(), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn meta_view_display_and_cached_download_and_read_progress_work() {
+    use crate::env::Download;
+    use ehviewer_domain::download::DownloadState;
+
+    let host = host(1..=2);
+    host.history.galleries.lock().unwrap()[1].page_count = 0;
+    *host.history.options.lock().unwrap() = crate::env::HistoryOptions {
+        show_pages: true,
+        show_progress: true,
+        animate_items: false,
+    };
+    *host.details.read.lock().unwrap() = 6;
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+    });
+    let mut model = model(&host);
+    pumped(&mut model).await;
+
+    assert!(model.meta_view().rows.is_empty());
+    assert_eq!(model.rows().len(), 2);
+    assert!(!model.search_view().expanded);
+    assert!(!model.display().grid);
+    assert!(model.downloaded(1));
+    assert!(model.downloaded_cached(1));
+    assert_eq!(model.rows()[0].pages.as_ref().and_then(|p| p.read), Some(7));
+
+    *host.history.options.lock().unwrap() = crate::env::HistoryOptions {
+        show_pages: true,
+        show_progress: false,
+        animate_items: false,
+    };
+    model.on_resume();
+    assert_eq!(model.rows()[0].pages.as_ref().and_then(|p| p.read), None);
+    *host.history.options.lock().unwrap() = crate::env::HistoryOptions {
+        show_pages: true,
+        show_progress: true,
+        animate_items: false,
+    };
+    *host.details.read.lock().unwrap() = 8;
+    model.on_resume();
+    assert_eq!(model.rows()[0].pages.as_ref().and_then(|p| p.read), Some(9));
+
+    assert!(!model.handles_back());
+    assert!(!model.back());
+    *host.searches.history.lock().unwrap() = vec!["cats".to_owned()];
+    model.set_search_bar_expanded(true);
+    pumped(&mut model).await;
+    assert!(model.handles_back());
+    assert!(model.back());
+    assert!(!model.search_view().expanded);
+    model.set_search_bar_expanded(true);
+    pumped(&mut model).await;
+    model.suggestion_delete_tapped(0);
+    assert!(matches!(
+        model.view().dialog,
+        Some(Dialog::DeleteSearch { .. })
+    ));
+    model.dismiss();
+    assert_eq!(model.view().dialog, None);
+    assert!(model.back());
+}

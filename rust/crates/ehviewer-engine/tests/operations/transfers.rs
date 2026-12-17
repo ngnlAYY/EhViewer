@@ -5,7 +5,8 @@ use ehviewer_net::{home, torrent};
 use crate::server::Reply;
 use crate::server::Server;
 use crate::support::{
-    EX, PUBLIC, answering, engine_for, failure, fixture, serving, shared_fixture,
+    EX, PUBLIC, answering, answering_without_timeouts, engine_for, failure, fixture, serving,
+    serving_without_timeouts, shared_fixture,
 };
 
 const FUNDS: &str = "<p>Available: 1,234 Credits</p><p>Available: 56 kGP</p>";
@@ -125,10 +126,10 @@ async fn an_archive_download_returns_the_url_the_site_prepares() {
     assert_eq!(request.header("Referer"), Some(GALLERY));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_resample_archive_asks_again_a_second_later() {
     let count = std::sync::atomic::AtomicUsize::new(0);
-    let (engine, server) = answering(move |_| {
+    let (engine, server) = answering_without_timeouts(move |_| {
         if count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
             Reply::ok("<!doctype html><html><body>preparing</body></html>")
         } else {
@@ -136,7 +137,7 @@ async fn a_resample_archive_asks_again_a_second_later() {
         }
     })
     .await;
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     let url = engine
         .archive_download(PUBLIC, 42, "0123456789", "640", false)
         .await
@@ -151,9 +152,10 @@ async fn a_resample_archive_asks_again_a_second_later() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_archive_that_stays_unprepared_is_unavailable() {
-    let (engine, server) = serving("<!doctype html><html><body>preparing</body></html>").await;
+    let (engine, server) =
+        serving_without_timeouts("<!doctype html><html><body>preparing</body></html>").await;
     let result = engine
         .archive_download(PUBLIC, 42, "640", "640", false)
         .await;

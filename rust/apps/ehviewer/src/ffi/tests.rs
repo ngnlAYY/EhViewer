@@ -611,3 +611,104 @@ fn every_notification_state_reaches_the_boundary() {
         assert_eq!(Notifications::from(inner), outer);
     }
 }
+
+#[test]
+fn shell_access_and_startup_conversions_cover_root_dialogs_snackbars_and_toasts() {
+    use ehviewer_i18n::{Catalog, Locale};
+    use ehviewer_screen_rules::shell::snackbar::{Duration as SnackDuration, Message, Snackbar};
+    use ehviewer_screens::env::{Failure, Offer};
+    use ehviewer_screens::root::{Dialog, Shown, Toast};
+
+    use super::{RootDialog, startup};
+
+    let catalog = Catalog::new(Locale::resolve::<&str>(&[]));
+    for message in [
+        Message::NoNetwork,
+        Message::UpdateFailed("boom".to_owned()),
+        Message::Tip("tip".to_owned()),
+        Message::MeteredNetwork,
+        Message::ClipboardGalleryUrl,
+    ] {
+        let shown = Shown {
+            serial: 1,
+            snackbar: Snackbar {
+                message,
+                action: true,
+                dismiss_action: true,
+                duration: SnackDuration::Indefinite,
+            },
+            failure: Some(Failure::new("detail")),
+        };
+        let snap = startup::snackbar(catalog, &shown);
+        assert_eq!(snap.serial, 1);
+    }
+    let no_failure = Shown {
+        serial: 2,
+        snackbar: Snackbar {
+            message: Message::UpdateFailed("boom".to_owned()),
+            action: false,
+            dismiss_action: true,
+            duration: SnackDuration::Short,
+        },
+        failure: None,
+    };
+    assert_eq!(startup::snackbar(catalog, &no_failure).serial, 2);
+    let toast = startup::toast(&Toast {
+        id: 7,
+        text: "hello".to_owned(),
+    });
+    assert_eq!((toast.id, toast.text.as_str()), (7, "hello"));
+
+    assert!(matches!(
+        startup::dialog(catalog, &Dialog::DownloadLocation),
+        RootDialog::DownloadLocation { .. }
+    ));
+    assert!(matches!(
+        startup::dialog(catalog, &Dialog::AppLinks { checked: true }),
+        RootDialog::AppLinks { checked: true, .. }
+    ));
+    assert!(matches!(
+        startup::dialog(
+            catalog,
+            &Dialog::NewVersion(Offer {
+                version: "2.0".to_owned(),
+                changelog: "fixes".to_owned(),
+                link: "https://example.org/app.apk".to_owned(),
+            }),
+        ),
+        RootDialog::NewVersion { .. }
+    ));
+
+    let (shell, notices) = running(&["en-US"], None, signed_in);
+    let snap = until(&shell, &notices, ready);
+    let entry = snap.stack[0].id;
+    let access = shell.access(entry);
+    assert!(access.clock().is_some());
+    assert!(
+        access
+            .snapshot_with(
+                |_: &ehviewer_screens::gallery_list::GalleryListModel, _, clock| clock.is_some()
+            )
+            .unwrap_or(false)
+    );
+
+    shell.tip("snack".to_owned(), false);
+    let s = shell.snapshot().application.snackbar.unwrap();
+    shell.snackbar_measured(32.0);
+    shell.snackbar_finished(s.serial, false);
+
+    shell.tip("toast".to_owned(), true);
+    let t = shell.snapshot().application.toast.unwrap();
+    shell.toast_shown(t.id);
+
+    shell.side_sheet_settled(true);
+    shell.side_sheet_settled(false);
+    shell.check_app_link_box(true);
+    shell.confirm_dialog();
+    shell.cancel_dialog();
+    shell.resumed();
+    shell.paused();
+    shell.lock_focused();
+    shell.set_locales(vec!["ja".to_owned()]);
+    assert_eq!(shell.snapshot().locale, "ja");
+}

@@ -293,3 +293,6 @@ impl DownloadsScreen {
         self.write(|model| model.set_reserved_label(name));
     }
 }
+
+#[cfg(test)]
+mod tests;

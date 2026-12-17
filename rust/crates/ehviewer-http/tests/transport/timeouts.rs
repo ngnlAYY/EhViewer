@@ -1,7 +1,9 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_http::{Config, Error};
 use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, TRANSFER_TIMEOUTS};
+use tokio::sync::Notify;
 
 use crate::loopback::{Reply, Server};
 use crate::support::{CHROME, get, timeouts, with_config};
@@ -27,12 +29,13 @@ fn production_values_are_the_net_constants() {
 
 #[tokio::test]
 async fn a_slow_response_runs_into_the_request_timeout() {
-    let server = Server::start(|_| Reply::ok("late").after(LONG)).await;
-    let (transport, _) = with_config(config(Some(100), None, None));
-    let started = std::time::Instant::now();
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
+    let server = Server::start(move |_| Reply::ok("late").gated(Arc::clone(&server_gate))).await;
+    let (transport, _) = with_config(config(Some(50), None, None));
     let error = transport.send(&get(&server.url("/"), true), None).await;
     assert!(matches!(error, Err(Error::Timeout)), "{error:?}");
-    assert!(started.elapsed() < LONG);
+    gate.notify_one();
 }
 
 #[tokio::test]
@@ -49,25 +52,33 @@ async fn the_request_timeout_covers_the_body() {
 
 #[tokio::test]
 async fn the_head_does_not_wait_for_a_slow_body() {
-    let server = Server::start(|_| Reply::Chunked {
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
+    let server = Server::start(move |_| Reply::ChunkedGated {
         headers: Vec::new(),
-        chunks: vec![(Duration::ZERO, b"head".to_vec()), (LONG, b"tail".to_vec())],
+        first: b"head".to_vec(),
+        gate: Arc::clone(&server_gate),
+        rest: b"tail".to_vec(),
     })
     .await;
-    let (transport, _) = with_config(config(Some(100), None, None));
+    let (transport, _) = with_config(config(Some(1_000), None, None));
     let plan = get(&server.url("/"), true);
     let head = transport.send_head(&plan, None).await.unwrap();
     assert_eq!(head.status, 200);
+    gate.notify_one();
 }
 
 #[tokio::test]
 async fn the_request_timeout_covers_the_head() {
-    let server = Server::start(|_| Reply::ok("late").after(LONG)).await;
-    let (transport, _) = with_config(config(Some(100), None, None));
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
+    let server = Server::start(move |_| Reply::ok("late").gated(Arc::clone(&server_gate))).await;
+    let (transport, _) = with_config(config(Some(50), None, None));
     let error = transport
         .send_head(&get(&server.url("/"), true), None)
         .await;
     assert!(matches!(error, Err(Error::Timeout)), "{error:?}");
+    gate.notify_one();
 }
 
 #[tokio::test]

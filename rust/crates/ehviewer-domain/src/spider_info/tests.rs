@@ -82,3 +82,33 @@ fn malformed_files_are_rejected() {
     }
     assert_eq!(Malformed.to_string(), "malformed download metadata");
 }
+
+#[test]
+fn ciborium_handles_definite_indefinite_and_integer_key_edges() {
+    // Indefinite-length outer map + indefinite-length pTokenMap + negative previewPerPage.
+    let mut indefinite = Vec::new();
+    indefinite.push(0xbf);
+    ciborium::into_writer(&"gid", &mut indefinite).unwrap();
+    ciborium::into_writer(&99_i64, &mut indefinite).unwrap();
+    ciborium::into_writer(&"token", &mut indefinite).unwrap();
+    ciborium::into_writer(&"abcdef1234", &mut indefinite).unwrap();
+    ciborium::into_writer(&"pages", &mut indefinite).unwrap();
+    ciborium::into_writer(&12_i32, &mut indefinite).unwrap();
+    ciborium::into_writer(&"pTokenMap", &mut indefinite).unwrap();
+    indefinite.push(0xbf);
+    ciborium::into_writer(&0_i32, &mut indefinite).unwrap();
+    ciborium::into_writer(&"p0", &mut indefinite).unwrap();
+    indefinite.push(0xff);
+    ciborium::into_writer(&"previewPerPage", &mut indefinite).unwrap();
+    ciborium::into_writer(&-1_i32, &mut indefinite).unwrap();
+    indefinite.push(0xff);
+
+    let decoded = SpiderInfo::from_file(&indefinite).unwrap();
+    assert_eq!(decoded.gid, 99);
+    assert_eq!(decoded.pages, 12);
+    assert_eq!(decoded.preview_per_page, -1);
+    assert_eq!(decoded.p_token_map.get(&0).map(String::as_str), Some("p0"));
+
+    let roundtrip = decoded.to_cbor();
+    assert_eq!(SpiderInfo::from_cbor(&roundtrip).unwrap(), decoded);
+}

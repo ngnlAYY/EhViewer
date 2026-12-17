@@ -1,73 +1,26 @@
 //! Create and migrate transactions on synthetic copies of every supported version.
 
+use super::support::{copy_with, database_path, platform, query};
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::{
     inspection,
     validation::Mismatch,
-    writer::{self, JournalMode, OpenError, Platform},
+    writer::{self, JournalMode, OpenError},
 };
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{fs, path::Path};
 
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
-fn platform(journal: JournalMode) -> Platform {
-    Platform {
-        journal,
-        page_size: 4096,
-        locale: "en_US".to_owned(),
-    }
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn scratch() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-migrations-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
+fn scratch() -> std::path::PathBuf {
+    database_path("migrations")
 }
 
 /// A copy of `database` at `version` (its DDL and identity), then `rows`.
-fn copy(database: Database, version: u32, rows: &str) -> PathBuf {
-    let path = scratch();
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .execute_batch("PRAGMA synchronous = OFF; BEGIN")
-        .unwrap();
-    for statement in schema(database, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection.execute_batch("COMMIT").unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
+fn copy(database: Database, version: u32, rows: &str) -> std::path::PathBuf {
+    copy_with(database, version, rows, true)
 }
 
 fn open(path: &Path, database: Database) -> Result<(), OpenError> {
     writer::open(path, database, &platform(JournalMode::WriteAheadLogging)).map(drop)
-}
-
-fn query<T: rusqlite::types::FromSql>(path: &Path, sql: &str) -> Vec<Vec<T>> {
-    let connection = Connection::open(path).unwrap();
-    let mut statement = connection.prepare(sql).unwrap();
-    let columns = statement.column_count();
-    statement
-        .query_map([], |row| (0..columns).map(|index| row.get(index)).collect())
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap()
 }
 
 fn version(path: &Path) -> i64 {

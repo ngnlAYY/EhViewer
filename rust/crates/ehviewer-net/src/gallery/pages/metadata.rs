@@ -498,6 +498,36 @@ mod tests {
             .items
             .remove(0);
         assert_eq!(item.rating.to_bits(), 4.5_f32.to_bits());
+
+        let lenient = r#"{"extra":1,"gmetadata":[{"gid":1,"title":"t","title_jpn":"","category":"misc","thumb":"thumb","uploader":null,"posted":"12","filecount":-3,"rating":-1,"tags":[],"ignored":{"k":1}}]}"#;
+        let parsed = parse(lenient).expect("lenient numbers and unknown fields should parse");
+        assert_eq!(parsed.items[0].posted, 12);
+        assert_eq!(parsed.items[0].page_count, -3);
+        assert_eq!(parsed.items[0].rating.to_bits(), (-1.0_f32).to_bits());
+
+        let valid = raw_item(1, "title", "misc", "thumb", "null", "4.5", 1);
+        let wrap = |item: String| format!(r#"{{"gmetadata":[{item}]}}"#);
+        for bad in [
+            wrap(valid.replace(r#""posted":0"#, r#""posted":true"#)),
+            wrap(valid.replace(r#""posted":0"#, r#""posted":"bad""#)),
+            wrap(valid.replace(r#""posted":0"#, r#""posted":18446744073709551615"#)),
+            wrap(valid.replace(r#""rating":4.5"#, r#""rating":true"#)),
+            wrap(valid.replace(r#""rating":4.5"#, r#""rating":"NaN""#)),
+            wrap(valid.replace(r#""rating":4.5"#, r#""rating":"not_a_float""#)),
+            wrap(r#"{"gid":1,"title_jpn":"","category":"misc","thumb":"t","posted":0,"filecount":1,"rating":4.5,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","category":"misc","thumb":"t","posted":0,"filecount":1,"rating":4.5,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","title_jpn":"","thumb":"t","posted":0,"filecount":1,"rating":4.5,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","title_jpn":"","category":"misc","posted":0,"filecount":1,"rating":4.5,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","title_jpn":"","category":"misc","thumb":"t","filecount":1,"rating":4.5,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","title_jpn":"","category":"misc","thumb":"t","posted":0,"rating":4.5,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","title_jpn":"","category":"misc","thumb":"t","posted":0,"filecount":1,"tags":[]}"#.to_owned()),
+            wrap(r#"{"gid":1,"title":"t","title_jpn":"","category":"misc","thumb":"t","posted":0,"filecount":1,"rating":4.5}"#.to_owned()),
+            r#"{"gmetadata":[123]}"#.to_owned(),
+            r#"{"gmetadata":"x"}"#.to_owned(),
+        ] {
+            let err = parse(&bad).expect_err("invalid lenient/shape should fail");
+            assert_eq!(err, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        }
     }
 
     fn raw_item(

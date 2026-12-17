@@ -43,3 +43,29 @@ async fn a_gallery_in_the_download_list_is_downloaded() {
     downloaded(&host, DownloadState::Invalid);
     assert!(!list.downloaded(1));
 }
+
+#[tokio::test(start_paused = true)]
+async fn row_meta_caches_download_and_reading_progress_when_enabled() {
+    use super::tests::pumped;
+    use crate::testing::page;
+
+    let host = Host::new();
+    host.lists.display.lock().unwrap().show_progress = true;
+    *host.details.read.lock().unwrap() = 4;
+    downloaded(&host, DownloadState::Finished);
+    let first = host.lists.pages.expect();
+    let mut list = list(&host, &Destination::HomePage);
+    crate::testing::settle().await;
+    first.send(Ok(page(1..3, None, None))).unwrap();
+    pumped(&mut list).await;
+    assert!(list.downloaded_cached(1));
+    assert_eq!(list.read_progress_cached(1), Some(5));
+
+    host.lists.display.lock().unwrap().show_progress = false;
+    let reload = host.lists.pages.expect();
+    let mut list2 = super::tests::list(&host, &Destination::HomePage);
+    crate::testing::settle().await;
+    reload.send(Ok(page(1..2, None, None))).unwrap();
+    pumped(&mut list2).await;
+    assert_eq!(list2.read_progress_cached(1), None);
+}

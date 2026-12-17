@@ -1,73 +1,23 @@
 //! Download records over synthetic current copies.
 
-use ehviewer_database::schema::{Database, schema};
+use super::support::{
+    copy_with as eh_copy_with, current_ro as current, forged_eh_ro as forged, open_ro as open,
+};
 use ehviewer_storage::{
     downloads::{self, Dirname, Download, DownloadInfo, GroupCount},
-    inspection::{self, ReadOnlyCopy},
     library::Gallery,
     query::Error,
 };
-use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn database_path() -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-downloads-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory.join("copy.db")
-}
+use std::path::PathBuf;
 
 /// DDL of `version` plus caller rows, foreign keys not enforced.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .pragma_update(None, "synchronous", "OFF")
-        .unwrap();
-    connection
-        .pragma_update(None, "foreign_keys", "OFF")
-        .unwrap();
-    for statement in schema(Database::Eh, version).unwrap().ddl {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.execute_batch(rows).unwrap();
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
-    path
-}
-
-fn open(path: &Path) -> ReadOnlyCopy {
-    inspection::open(path, Database::Eh).unwrap()
-}
-
-fn current(rows: &str) -> ReadOnlyCopy {
-    open(&copy_with(25, rows))
-}
-
-/// Tables that are not the schema's own, under a valid current identity.
-fn forged(tables: &str) -> ReadOnlyCopy {
-    let path = database_path();
-    let connection = Connection::open(&path).unwrap();
-    connection.execute_batch(tables).unwrap();
-    for statement in schema(Database::Eh, 25).unwrap().setup_queries {
-        connection.execute_batch(statement).unwrap();
-    }
-    connection.pragma_update(None, "user_version", 25).unwrap();
-    drop(connection);
-    open(&path)
+    eh_copy_with(
+        ehviewer_database::schema::Database::Eh,
+        version,
+        rows,
+        false,
+    )
 }
 
 fn galleries(gids: &[i64]) -> String {

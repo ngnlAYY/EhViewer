@@ -164,3 +164,6 @@ impl HistoryScreen {
         self.write(|model| model.actions_mut().dismiss_notice());
     }
 }
+
+#[cfg(test)]
+mod tests;

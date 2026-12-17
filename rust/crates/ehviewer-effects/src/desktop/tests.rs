@@ -217,6 +217,8 @@ fn every_other_effect_is_unsupported() {
     assert!(!desktop.permission_granted(Permission::Notifications));
     assert_eq!(desktop.pictures_directory(), None);
     assert_eq!(desktop.app_language(), crate::language::AppLanguage::System);
+    assert_eq!(desktop.app_links_unverified(), None);
+    assert!(!desktop.may_install_packages());
     let uri = Uri::new("content://x");
     assert_eq!(desktop.publish_image(&uri), Err(Error::Unsupported));
     assert_eq!(desktop.delete_image(&uri), Err(Error::Unsupported));

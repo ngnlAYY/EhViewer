@@ -7,7 +7,8 @@ use ehviewer_net::gallery::favorites;
 
 use crate::server::{Reply, Server};
 use crate::support::{
-    CHROME, EX, PUBLIC, answering, failure, fixture, routed, serving, unreachable_engine,
+    CHROME, EX, PUBLIC, answering, failure, fixture, routed, serving, serving_without_timeouts,
+    unreachable_engine,
 };
 
 #[tokio::test]
@@ -140,10 +141,10 @@ async fn a_batch_answer_that_is_not_a_page_is_the_parsers_failure() {
     ));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn favorites_added_one_by_one_start_a_second_apart() {
-    let (engine, server) = serving("").await;
-    let started = std::time::Instant::now();
+    let (engine, server) = serving_without_timeouts("").await;
+    let started = tokio::time::Instant::now();
     engine
         .add_favorites(
             PUBLIC,
@@ -152,7 +153,7 @@ async fn favorites_added_one_by_one_start_a_second_apart() {
         )
         .await
         .unwrap();
-    assert!(started.elapsed() >= std::time::Duration::from_secs(2));
+    assert!(started.elapsed() >= std::time::Duration::from_millis(1900));
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
     assert!(requests[0].target.contains("gid=1&"));

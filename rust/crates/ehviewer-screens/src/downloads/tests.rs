@@ -717,3 +717,91 @@ async fn the_artist_groups_follow_the_artists_a_download_writes() {
         [("painter", 1)]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
+    let host = host();
+    *host.searches.history.lock().unwrap() = vec!["gallery 1".to_owned(), "old".to_owned()];
+    *host.details.read.lock().unwrap() = 3;
+    host.downloads
+        .configure(|options| options.show_progress = true);
+    let mut model = model(&host);
+    pumped(&mut model).await;
+
+    assert!(!model.display().grid);
+    assert_eq!(model.cards().len(), 4);
+    assert!(model.meta_view().cards.is_empty());
+    assert_eq!(
+        model.cards()[0].status,
+        Status::Finished {
+            pages: 10,
+            read: Some(4)
+        }
+    );
+
+    // Resume refreshes read progress and rebuilds cards.
+    *host.details.read.lock().unwrap() = 5;
+    model.on_resume();
+    assert_eq!(
+        model.cards()[0].status,
+        Status::Finished {
+            pages: 10,
+            read: Some(6)
+        }
+    );
+
+    // Search bar interactions including suggestions, label offer, and delete confirmation.
+    model.set_search_expanded(true);
+    pumped(&mut model).await;
+    model.search_text("g");
+    pumped(&mut model).await;
+    model.suggestion_tapped(0);
+    pumped(&mut model).await;
+    assert_eq!(model.view().search.text, "gallery 1");
+
+    model.search_text("label:a");
+    pumped(&mut model).await;
+    model.suggestion_tapped(0);
+    pumped(&mut model).await;
+    assert!(!model.view().search.bar.expanded);
+
+    model.set_search_expanded(true);
+    model.search_text("");
+    pumped(&mut model).await;
+    model.suggestion_delete_tapped(1);
+    assert!(matches!(
+        model.view().dialog,
+        Some(Dialog::DeleteSearch { .. })
+    ));
+    model.answer_search_delete(false);
+    assert_eq!(model.view().dialog, None);
+    model.suggestion_delete_tapped(1);
+    model.answer_search_delete(true);
+    pumped(&mut model).await;
+
+    // Progress event updates an existing card in place; removal reloads.
+    let mut progressed = item(2, DownloadState::Downloading, Some("a"));
+    progressed.total = 8;
+    progressed.finished = 5;
+    progressed.speed = 1024;
+    host.downloads.emit(&DownloadEvent::Progress(progressed));
+    pumped(&mut model).await;
+    assert_eq!(
+        model
+            .cards()
+            .iter()
+            .find(|c| c.gallery.gallery_id == 2)
+            .unwrap()
+            .status,
+        Status::Transferring {
+            finished: 5,
+            total: 8,
+            speed: "1.0 KiB/S".to_owned(),
+        }
+    );
+    host.downloads.edit(|items| items.retain(|i| i.gid() != 3));
+    host.downloads
+        .emit(&DownloadEvent::Removed(item(3, DownloadState::None, None)));
+    pumped(&mut model).await;
+    assert!(!ids(&model).contains(&3));
+}
