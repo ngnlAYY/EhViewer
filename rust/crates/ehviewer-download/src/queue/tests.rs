@@ -19,6 +19,27 @@ use crate::testing::{Fixture, add, fixture, summary};
 
 const GID: i64 = 7;
 
+struct NoopLogger;
+
+impl log::Log for NoopLogger {
+    fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        let _ = record.args().to_string();
+    }
+
+    fn flush(&self) {}
+}
+
+static NOOP_LOGGER: NoopLogger = NoopLogger;
+
+fn install_logger() {
+    let _ = log::set_logger(&NOOP_LOGGER);
+    log::set_max_level(log::LevelFilter::Trace);
+}
+
 fn build(fixture: &Fixture) -> (Arc<Manager>, Services) {
     let engine = Engine::new(
         HttpConfig::new("141.0.7390.122"),
@@ -44,6 +65,26 @@ fn build(fixture: &Fixture) -> (Arc<Manager>, Services) {
     )
     .unwrap();
     (manager, services)
+}
+
+fn waiting_plan(
+    changes: Vec<DownloadStateChange>,
+    start_gallery_id: Option<i64>,
+    cancel_gallery_id: Option<i64>,
+) -> DownloadQueuePlan {
+    DownloadQueuePlan {
+        snapshot: DownloadQueueSnapshot {
+            entries: vec![DownloadEntry {
+                gallery_id: GID,
+                state: DownloadState::Waiting,
+            }],
+            waiting: vec![GID],
+            current: None,
+        },
+        changes,
+        start_gallery_id,
+        cancel_gallery_id,
+    }
 }
 
 #[tokio::test]
@@ -189,8 +230,143 @@ async fn apply_rejects_unknown_gallery_ids_and_attach_ignores_stale_tokens() {
     manager.attach_task(999, noop, None);
 }
 
+#[test]
+fn take_progress_updates_an_existing_item() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = build(&fixture);
+    manager.take_progress(
+        GID,
+        &DownloadProgressSnapshot {
+            state: DownloadState::Waiting,
+            speed_bytes_per_second: 0,
+            remaining_milliseconds: 0,
+            finished: 0,
+            downloaded: 0,
+            total: 1,
+            page_counter: 0,
+        },
+    );
+    assert_eq!(fixture.library.state(GID), DownloadState::Waiting);
+}
+
+#[tokio::test]
+async fn apply_defers_a_failed_persist_and_returns_it_after_emitting_events() {
+    install_logger();
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = build(&fixture);
+    fixture.library.lists().get_mut(GID).unwrap().label = Some("missing-label".to_owned());
+    let mut events = fixture.library.subscribe();
+    let plan = DownloadQueuePlan {
+        snapshot: DownloadQueueSnapshot {
+            entries: vec![DownloadEntry {
+                gallery_id: GID,
+                state: DownloadState::Waiting,
+            }],
+            waiting: vec![GID],
+            current: None,
+        },
+        changes: vec![DownloadStateChange {
+            gallery_id: GID,
+            previous: DownloadState::None,
+            current: DownloadState::Waiting,
+        }],
+        start_gallery_id: None,
+        cancel_gallery_id: None,
+    };
+    assert!(matches!(
+        manager.apply(plan, None).await,
+        Err(Error::Storage(_))
+    ));
+    assert!(events.try_recv().is_ok());
+}
+
+#[tokio::test]
+async fn start_propagates_unreadable_settings() {
+    install_logger();
+    let fixture = fixture(&[]);
+    let item = add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = build(&fixture);
+    fixture.library.preferences_mut(|preferences| {
+        preferences.set(
+            ehviewer_domain::settings::catalog::SAVE_AS_CBZ
+                .key
+                .to_owned(),
+            ehviewer_preferences::preferences::Value::String("bad".to_owned()),
+        );
+    });
+    assert!(matches!(
+        manager.start_download(&item.summary(), None).await,
+        Err(Error::Setting(_))
+    ));
+    assert!(matches!(
+        manager
+            .apply(waiting_plan(Vec::new(), Some(GID), None), None)
+            .await,
+        Err(Error::Setting(_))
+    ));
+}
+
+#[tokio::test]
+async fn apply_maps_blocking_join_errors() {
+    install_logger();
+    let dead = fixture(&[]);
+    add(&dead.library, GID, "Title", 1);
+    let (manager, _services) = build(&dead);
+    let dead_rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let handle = dead_rt.handle().clone();
+    dead_rt.shutdown_background();
+    let guard = handle.enter();
+    let changes = vec![DownloadStateChange {
+        gallery_id: GID,
+        previous: DownloadState::None,
+        current: DownloadState::Waiting,
+    }];
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let mut fut = std::pin::pin!(manager.apply(waiting_plan(changes, Some(GID), None), None));
+    assert!(matches!(
+        std::future::Future::poll(fut.as_mut(), &mut cx),
+        std::task::Poll::Ready(Err(Error::Io(err))) if err.kind() == std::io::ErrorKind::Interrupted
+    ));
+    let mut start_fut =
+        std::pin::pin!(manager.apply(waiting_plan(Vec::new(), Some(GID), None), None));
+    assert!(matches!(
+        std::future::Future::poll(start_fut.as_mut(), &mut cx),
+        std::task::Poll::Ready(Err(Error::Io(err))) if err.kind() == std::io::ErrorKind::Interrupted
+    ));
+    drop(guard);
+}
+
+#[tokio::test]
+async fn apply_settles_when_queen_cannot_be_obtained() {
+    install_logger();
+    let held = fixture(&[]);
+    add(&held.library, GID, "Title", 1);
+    let (manager, _services) = build(&held);
+    let _reader = manager
+        .registry
+        .obtain(
+            Gallery {
+                summary: summary(GID, "Title"),
+                tag_groups: None,
+            },
+            Mode::Download,
+        )
+        .unwrap();
+    assert!(
+        manager
+            .apply(waiting_plan(Vec::new(), Some(GID), None), None)
+            .await
+            .is_ok()
+    );
+}
+
 #[tokio::test]
 async fn release_logs_unregistered_queen_and_corrupt_archive_cleanup_errors() {
+    install_logger();
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
     let (manager, services) = build(&fixture);

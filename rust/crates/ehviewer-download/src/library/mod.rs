@@ -148,6 +148,14 @@ impl Library {
         Settings::from_preferences(&self.preferences.read()?)
     }
 
+    #[cfg(test)]
+    pub(crate) fn preferences_mut(
+        &self,
+        edit: impl FnOnce(&mut ehviewer_preferences::preferences::Preferences),
+    ) {
+        self.preferences.change(edit).unwrap();
+    }
+
     /// A channel of the events from now on; it ends when the receiver is
     /// dropped.
     #[must_use]
