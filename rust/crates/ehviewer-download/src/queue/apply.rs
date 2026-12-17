@@ -128,7 +128,7 @@ impl Manager {
         Ok(gallery_id)
     }
 
-    fn take_progress(&self, gallery_id: i64, snapshot: &DownloadProgressSnapshot) {
+    pub(super) fn take_progress(&self, gallery_id: i64, snapshot: &DownloadProgressSnapshot) {
         if let Some(item) = self.library.lists().get_mut(gallery_id) {
             item.apply(snapshot);
         }
@@ -288,7 +288,12 @@ impl Manager {
         self.attach_task(token, task, None);
     }
 
-    fn attach_task(&self, token: u64, task: tokio::task::JoinHandle<()>, held: Option<Held>) {
+    pub(super) fn attach_task(
+        &self,
+        token: u64,
+        task: tokio::task::JoinHandle<()>,
+        held: Option<Held>,
+    ) {
         if let Some(current) = self
             .queue
             .locked()

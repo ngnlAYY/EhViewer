@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::sync::Arc;
 
+use ehviewer_domain::download::progress::DownloadProgressSnapshot;
 use ehviewer_domain::download::{
     DownloadEntry, DownloadQueueError, DownloadQueuePlan, DownloadQueueSnapshot, DownloadState,
     DownloadStateChange,
@@ -92,6 +93,34 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
         Err(Error::InvalidInput)
     ));
 
+    let finished_plan = DownloadQueuePlan {
+        snapshot: DownloadQueueSnapshot {
+            entries: vec![DownloadEntry {
+                gallery_id: GID,
+                state: DownloadState::Finished,
+            }],
+            waiting: Vec::new(),
+            current: None,
+        },
+        changes: Vec::new(),
+        start_gallery_id: None,
+        cancel_gallery_id: None,
+    };
+    manager.queue.lock().unwrap().current = None;
+    assert!(matches!(
+        manager.complete(&finished_plan, &completion).await,
+        Err(Error::Queue(DownloadQueueError::FinishNotCurrent {
+            gallery_id: GID,
+            current: None,
+        }))
+    ));
+}
+
+#[tokio::test]
+async fn apply_rejects_unknown_gallery_ids_and_attach_ignores_stale_tokens() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = build(&fixture);
     let empty_plan = DownloadQueuePlan {
         snapshot: DownloadQueueSnapshot {
             entries: Vec::new(),
@@ -143,6 +172,21 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
         manager.apply(start_plan, None).await,
         Err(Error::InvalidInput)
     ));
+
+    manager.take_progress(
+        999,
+        &DownloadProgressSnapshot {
+            state: DownloadState::Finished,
+            speed_bytes_per_second: -1,
+            remaining_milliseconds: -1,
+            finished: 1,
+            downloaded: 1,
+            total: 1,
+            page_counter: 0,
+        },
+    );
+    let noop = tokio::spawn(async {});
+    manager.attach_task(999, noop, None);
 }
 
 #[tokio::test]
@@ -189,11 +233,31 @@ async fn release_logs_unregistered_queen_and_corrupt_archive_cleanup_errors() {
         .path();
     std::fs::create_dir(gallery_dir.join(".ehviewer")).unwrap();
 
-    let registered = manager.registry.obtain(gallery, Mode::Download).unwrap();
+    let registered = manager
+        .registry
+        .obtain(gallery.clone(), Mode::Download)
+        .unwrap();
     manager
         .release(Held {
             queen: registered,
             save_as_cbz: true,
         })
         .await;
+
+    let stalled = manager.registry.obtain(gallery, Mode::Download).unwrap();
+    let dead_rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let handle = dead_rt.handle().clone();
+    dead_rt.shutdown_background();
+    let _guard = handle.enter();
+    let mut release_fut = std::pin::pin!(manager.release(Held {
+        queen: stalled,
+        save_as_cbz: false,
+    }));
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(matches!(
+        std::future::Future::poll(release_fut.as_mut(), &mut cx),
+        std::task::Poll::Ready(())
+    ));
 }
