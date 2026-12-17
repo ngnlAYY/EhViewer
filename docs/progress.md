@@ -2493,3 +2493,13 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the detail on the phone).
+- Roadmap: the next steps are written out in order in the roadmap's "Next": the
+  reader details, the reader zoom motion, the downloads grid tap, the licenses
+  (authors and the Kotlin and Android libraries), the splash screen, a third
+  parity audit, the tests and coverage catching up, CI, and the steps that wait
+  on the owner (device checks, cutover, iOS). Each names the files on both
+  sides and how it is shown to be done. Run twice in the main tree: every gate
+  and lane of the README "Checks" with the aarch64-linux-android target except
+  the coverage scripts, 3140 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (nothing to see).

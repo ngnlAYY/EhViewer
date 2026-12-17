@@ -70,10 +70,152 @@ archive were checked; the device checks still open are listed per step in
 
 ## Next
 
+The steps run in this order. Kotlin paths are under
+`shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/` unless they name
+`android/`; original paths are under
+`app/src/main/kotlin/com/hippo/ehviewer/` (or name their package) at `11c2e80c3` (`git show 11c2e80c3:<path>`). Each commit is one bounded
+feature: it runs every gate of the README "Checks" twice (the coverage scripts
+only from step 7 on), keeps or adds the small Rust or Robolectric test that
+shows its fix, and adds its entry to [progress](progress.md). A screenshot
+baseline changes only for an intended UI change, after the new image was looked
+at next to the original's.
+
+### 1. Reader details
+
+One commit.
+
+- Releasing the page slider leaves it detached from the pager and the bars
+  shown: the release `pointerInput` moves from the root `Box` of
+  `ui/reader/ReaderScreen.kt` to the `Box` around `PagerViewer` and
+  `WebtoonViewer`, so only a touch on the viewer calls `touchReleased()`
+  (`ehviewer-screens` `reader/navigate.rs` `touch_released`, `page_shown`).
+  Original: `ui/reader/ReaderScreen.kt:309-312`,
+  `ui/reader/SliderPagerDoubleSync.kt:29-34,61-80`.
+- The status bar icons follow the reader's background in every state:
+  `StatusBarIcons(background == Color.White)` runs in `ReaderScreen` before
+  the `when` over the body; `ReadingContent` keeps its override while the bars
+  show. Original: `ui/reader/ReaderScreen.kt:122-130`.
+- A locked archive shows the wavy spinner of `ReaderBody.Opening` behind the
+  password dialog instead of an empty page. Original:
+  `ui/reader/ReaderScreen.kt:132-157`.
+- The page indicator (`ui/reader/ReaderOverlays.kt`, stroke and fill layers)
+  and the brightness and color filter values (`ui/reader/ReaderSettings.kt`)
+  roll their digits with `ui/component/RollingNumber.kt`. Original:
+  `eu/kanade/tachiyomi/ui/reader/PageIndicatorText.kt:38-53`,
+  `ui/reader/ColorFilterSetting.kt:40-85`.
+- The page sheet slides down before its action runs: `act` in
+  `ui/reader/ReaderSheets.kt` awaits `state.hide()` first, or
+  `reader/actions.rs` keeps `Dialog::Page` until `dismiss_dialog`. Original:
+  `ui/reader/ReaderScreen.kt:263-283`,
+  `eu/kanade/tachiyomi/ui/reader/ReaderPageSheet.kt:48`.
+- The webtoon zooms about the touch point on both axes:
+  `translationY = zoom.offset.y` in the `graphicsLayer` of
+  `ui/reader/Viewers.kt`, clamped to the list's height. Original:
+  `ui/reader/WebtoonViewer.kt:56-83`.
+
+### 2. Reader zoom motion
+
+One commit. `ui/reader/ZoomState.kt` animates a double-tap zoom and the reset
+(`Animatable` scale and offset), flings a pan with a decay from the release
+velocity and zooms with a double tap followed by a drag. The specs (durations,
+easing, zoom steps, overzoom) are read from the sources jar of
+`me.saket.telephoto:zoomable:0.19.0`, the original's library. Original:
+`ui/reader/PagerViewer.kt:240-245`, `ui/reader/WebtoonViewer.kt:58-83`,
+`ui/reader/DoubleTapZoom.kt:11-31`. `ZoomStateTest` covers the motion with the
+test clock.
+
+### 3. Downloads grid tap
+
+One commit. A tap on a cover of the grid opens the reader with a history
+record whatever the selection: `DownloadsModel::tap_grid(gid)` calls
+`open_reader(gid, true)`, `ffi` exposes it and the grid of
+`ui/screen/DownloadsScreen.kt` calls it; `toggle_grid` clears the selection
+and the action menu. Original: `ui/screen/DownloadsScreen.kt:667-676`.
+
+### 4. Licenses
+
+One commit.
+
+- Each library row shows its authors as a `bodyMedium` line between the
+  title row and the license badges: `Library` in
+  `crates/ehviewer-screens/src/env/libraries.rs` gains `authors`,
+  `scripts/export_licenses.py` writes an authors column from
+  `cargo metadata` into `apps/ehviewer/licenses.tsv`, and
+  `ui/settings/LicensesScreen.kt` draws it.
+- The page also lists the Kotlin and Android libraries the APK ships, as the
+  original's AboutLibraries list of its Gradle dependencies did: a
+  `build-logic` task writes the runtime classpath of `android` (name,
+  version, license, web page, developers from each POM) to a committed
+  `apps/ehviewer/licenses-android.tsv` and checks it like
+  `export_licenses.py --check`; `libraries.rs` reads both lists. Original:
+  `ui/settings/LicenseScreen.kt:34-47`, the `aboutLibraries` block of
+  `app/build.gradle.kts`.
+
+### 5. Splash screen and startup
+
+One commit. The system splash stays on screen while the services start, as the
+original's: `androidx.core:core-splashscreen` (the original's 1.2.0),
+`installSplashScreen().setKeepOnScreenCondition` in
+`android/.../MainActivity.kt` fed by the shell's phase, and a
+`Theme.EhViewer.Splash` (parent `Theme.SplashScreen`, the launcher
+foreground as the animated icon, `postSplashScreenTheme` the current theme)
+on the activity in `AndroidManifest.xml`. `ui/EhNavHost.kt` composes the
+`Scaffold` only once the phase is ready; a failed start shows a full-screen
+`ErrorTip` with the failure text. Original: `ui/MainActivity.kt:211-223`,
+`res/values/styles.xml` `AppTheme.Splash`. `EhNavHostTest` follows the
+starting and failed phases.
+
+### 6. Third parity audit
+
+A workflow of at most eight agents compares every screen with the original
+once more: settings (hub, EH, privacy, advanced, download, about, filter, my
+tags, user config, licenses), sign-in and the `WebView` sign-in, history, the
+search bar with the filter, quick searches, image search and the avatar, the
+comments and the progress screen, the application root (drawer, snackbars,
+toasts, startup dialogs, the application lock), favorites and downloads, and,
+after steps 1 to 5, the lists, the detail and the reader. Each area agent
+reads both sides and lists differences in look, interaction and usage; a
+verification agent keeps only those it confirms in both sources and that
+[ui-parity.md](ui-parity.md) does not record as accepted. The confirmed list
+is saved under `build/` and fixed in one commit per area. The step ends with
+an audit that confirms nothing above low impact.
+
+### 7. Tests and coverage
+
+The tests catch up with the rewrite.
+
+- Run `scripts/check_coverage.py --run` and
+  `scripts/check_kotlin_coverage.py --run` and list every file below 95%.
+  The last full pass had 533 Rust sources and 43 Kotlin files at 95% or more;
+  the Kotlin UI has 111 files since.
+- Rust: tests per crate until every production source reaches 95% of its
+  lines and functions.
+- Kotlin: Robolectric tests over the fake sessions until every file reaches
+  95% of its lines; only the exemptions the script lists stay exempt.
+- Screenshots of the screens the original has baselines for and this
+  application lacks or has fewer of: `favorites` (20 in the original),
+  `history` (8), `common_operations` (7), `security` (3), the rest of
+  `gallery_list` (32 against 16) and `avatar` (9 against 6). Each is
+  compared with the original's baseline of the same name, pixel-identical
+  where the original-baseline tests can hold it and by eye otherwise, and
+  recorded in [ui-parity.md](ui-parity.md).
+- From then on the coverage scripts run with every commit and the line in
+  [testing](testing.md) about new screens landing before their tests goes.
+
+### 8. CI
+
+The owner pushes the branch (an outward action that needs the owner). CI then
+runs what the local checks leave out: Android Clippy and the APK for
+`x86_64-linux-android` and `armv7-linux-androideabi`, and the coverage
+gate. Failures there are fixed like any other gate's.
+
+### Waiting on the owner
+
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| iOS | The Kotlin/Native build on macOS and the iOS platform adapter for the services | none | An iOS build of the shared UI; offline adapter tests; device runs with fresh permission |
+| Device checks | The checks no host test reaches: the Storage Access Framework location, the daily check, the `WebView` sign-in and its cookies (they need credentials), the updater's install, and the device checks listed per step in [progress](progress.md) | none | A device run with fresh permission, only when the owner asks for one |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |
+| iOS | The Kotlin/Native build on macOS (the static libraries `UniffiBindingsPlugin` builds for `aarch64-apple-ios` and `aarch64-apple-ios-sim`, and the `ehviewer` cinterop), an Xcode host application, and the iOS platform adapter for the services: directories, TLS trust, the cookie store and the sign-in `WKWebView`, document pickers, background downloads, notifications, the daily check; the `iosMain` actuals that show nothing yet (`WebViewArea`) | none | An iOS build of the shared UI; offline adapter tests; device runs with fresh permission |
 
 ### N2 status
 
