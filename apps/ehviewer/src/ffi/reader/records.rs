@@ -49,6 +49,11 @@ pub enum PageState {
         width: u32,
         /// The height in pixels.
         height: u32,
+        /// How long each frame shows, in milliseconds: one frame for a still
+        /// image, the animation's frames otherwise.
+        frame_millis: Vec<u32>,
+        /// How many times the animation plays; `None` plays forever.
+        plays: Option<u32>,
     },
     /// The page failed.
     Failed {

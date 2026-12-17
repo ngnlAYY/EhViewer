@@ -3,8 +3,10 @@
 //! The pages' pixels come through [`Reader::page_image`]: the loader of
 //! `ehviewer-reader` fetches and decodes a page (the decoder shrinks it by a
 //! power of two to the display's target box), the snapshot says which pages
-//! are ready, and the viewer asks for the pixels of the pages it draws and
-//! gives them back with [`Reader::page_released`]. The images the viewer
+//! are ready and how long the frames of an animated one show, and the viewer
+//! asks for the pixels of the pages it draws, the other frames of an
+//! animation with [`Reader::page_frame`], and gives them back with
+//! [`Reader::page_released`]. The images the viewer
 //! holds are pinned, so the page cache cannot free them under the viewer.
 
 mod convert;
@@ -105,7 +107,20 @@ impl Reader {
     #[must_use]
     pub fn page_image(&self, index: u32) -> Option<DecodedImage> {
         let image = self.write(|model| model.page_image(widen(index)))??;
-        pixels(&image)
+        pixels(&image, 0)
+    }
+
+    /// The pixels of frame `frame` of page `index`'s animation, or `None`
+    /// once the page's image is no longer `image` (the identity its
+    /// [`PageState::Ready`] gave) or has no such frame. The image stays alive
+    /// until [`page_released`](Self::page_released).
+    #[must_use]
+    pub fn page_frame(&self, index: u32, image: u64, frame: u32) -> Option<DecodedImage> {
+        let shown = self.write(|model| model.page_image(widen(index)))??;
+        if shown.id() != image {
+            return None;
+        }
+        pixels(&shown, widen(frame))
     }
 
     /// The viewer no longer draws page `index`.

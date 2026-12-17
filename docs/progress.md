@@ -2420,3 +2420,18 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), the coverage scripts and new tests (deferred until the rewrite is
   complete), a device (the scrolling on the phone).
+- Animated pages: the reader plays an animated GIF or WebP page, each frame for
+  its own time and as many times as the file says, as the original's animated
+  drawables do. Before, it showed the first frame only. `PageState::Ready`
+  lists the frames' times (`frame_millis`) and `plays`;
+  `Reader::page_frame(index, image, frame)` gives a frame's pixels while the
+  page still has that image. The page keeps the frames it showed as bitmaps up
+  to 64 MiB and fetches a bigger animation's frames each time; a late frame
+  delays the ones after it. Tests:
+  `each_frame_of_an_animation_has_its_own_pixels` and
+  `anAnimatedPageFetchesItsNextFrame`. Run twice in the main tree: every gate
+  and lane of the README "Checks" with the aarch64-linux-android target except
+  the coverage scripts, 3138 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (the playback on the
+  phone).

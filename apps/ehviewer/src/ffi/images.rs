@@ -286,7 +286,7 @@ async fn decode(
         .map_err(|failed| ImageFailure::Failed {
             message: failed.to_string(),
         })?;
-    let Some(decoded) = loaded.image.as_deref().and_then(pixels) else {
+    let Some(decoded) = loaded.image.as_deref().and_then(|image| pixels(image, 0)) else {
         return Err(ImageFailure::Failed {
             message: "the image has no pixels".to_owned(),
         });
@@ -294,10 +294,10 @@ async fn decode(
     Ok(decoded)
 }
 
-/// The first frame of `image` with its colors multiplied by the alpha.
-pub(super) fn pixels(image: &Image) -> Option<DecodedImage> {
+/// Frame `frame` of `image` with its colors multiplied by the alpha.
+pub(super) fn pixels(image: &Image, frame: usize) -> Option<DecodedImage> {
     let content = image.content()?;
-    let mut rgba = content.frames.first()?.rgba.clone();
+    let mut rgba = content.frames.get(frame)?.rgba.clone();
     if content.alpha == Alpha::Straight {
         for pixel in rgba.chunks_exact_mut(4) {
             let alpha = u16::from(pixel[3]);

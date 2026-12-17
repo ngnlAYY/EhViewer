@@ -142,6 +142,20 @@ class ReaderScreenTest {
   }
 
   @Test
+  fun anAnimatedPageFetchesItsNextFrame() {
+    val pages =
+      listOf(
+        ReaderPage(0u, PageState.Ready(7u, 300u, 400u, listOf(100u, 100u), 1u)),
+        readyPage(1),
+        readyPage(2),
+      )
+    val session = show(FakeReaderSession(readerSnapshot(reading(pages, slider = 1))))
+    drawn(0)
+    session.has("frame 0 7 1")
+    assertTrue(session.calls.none { it.startsWith("frame 1 ") })
+  }
+
+  @Test
   fun aWaitingPageIsAnnouncedAndAFailedPageRetries() {
     val pages =
       listOf(

@@ -32,11 +32,22 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
         PageStatus::Loading { progress } => PageState::Loading {
             progress: *progress,
         },
-        PageStatus::Ready(image) => PageState::Ready {
-            image: image.id(),
-            width: image.width(),
-            height: image.height(),
-        },
+        PageStatus::Ready(image) => {
+            let content = image.content();
+            PageState::Ready {
+                image: image.id(),
+                width: image.width(),
+                height: image.height(),
+                frame_millis: content.as_ref().map_or_else(Vec::new, |content| {
+                    content
+                        .frames
+                        .iter()
+                        .map(|frame| u32::try_from(frame.duration.as_millis()).unwrap_or(u32::MAX))
+                        .collect()
+                }),
+                plays: content.and_then(|content| content.plays),
+            }
+        }
         PageStatus::Failed(error) => PageState::Failed {
             message: error.as_ref().map_or_else(
                 || catalog.text(Str::DecodeImageError).to_owned(),

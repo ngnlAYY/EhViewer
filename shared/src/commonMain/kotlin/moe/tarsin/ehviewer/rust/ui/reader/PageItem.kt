@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -50,8 +52,14 @@ private const val PLACEHOLDER_ASPECT = 1f / 1.4125f
 /** The tallest strip of a page that is uploaded as one bitmap, so no texture is too big. */
 const val TILE_ROWS = 4096
 
-/** A decoded page held as strips of at most [TILE_ROWS] rows, top to bottom. */
-class PageBitmap(val width: Int, val height: Int, private val tiles: List<ImageBitmap>) {
+/**
+ * A decoded page held as strips of at most [TILE_ROWS] rows, top to bottom; an animated page swaps
+ * in the strips of the frame on show.
+ */
+class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
+  /** The strips of the frame on show. */
+  internal var tiles by mutableStateOf(tiles)
+
   /** Draws the whole page into the size of [this] scope. */
   fun DrawScope.draw(filter: ColorFilter?) {
     val scaleY = size.height / height
@@ -75,10 +83,9 @@ class PageBitmap(val width: Int, val height: Int, private val tiles: List<ImageB
 }
 
 /** The pixels of this image cut into strips of at most [rows] rows. */
-fun DecodedImage.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap {
-  val w = width.toInt()
+fun DecodedImage.toTiles(rows: Int = TILE_ROWS): List<ImageBitmap> {
   val h = height.toInt()
-  val stride = w * 4
+  val stride = width.toInt() * 4
   val tiles = mutableListOf<ImageBitmap>()
   var top = 0
   while (top < h) {
@@ -90,8 +97,12 @@ fun DecodedImage.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap {
     tiles += part.toImageBitmap()
     top += count
   }
-  return PageBitmap(w, h, tiles)
+  return tiles
 }
+
+/** The pixels of this image as a page of strips of at most [rows] rows. */
+fun DecodedImage.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap =
+  PageBitmap(width.toInt(), height.toInt(), toTiles(rows))
 
 private val InvertMatrix =
   ColorMatrix(
@@ -131,8 +142,9 @@ fun pageColorFilter(settings: ReaderSettingsView): ColorFilter? {
 /**
  * Page [page]: a progress indicator while it loads, its message and a retry button when it failed,
  * and [ready] with its pixels once it is decoded. The pixels come from Rust when the page is ready,
- * are given back when the page leaves the composition or gets another image, and the page is
- * requested again when it falls back to waiting. [placeholder] sizes the stand-ins.
+ * an animated page plays its frames, the pixels are given back when the page leaves the composition
+ * or gets another image, and the page is requested again when it falls back to waiting.
+ * [placeholder] sizes the stand-ins.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -176,7 +188,13 @@ internal fun PageItem(
       val image = state.image
       val bitmap by
         produceState<PageBitmap?>(null, index, image) {
-          value = withContext(Dispatchers.Default) { session.pageImage(index)?.toPageBitmap() }
+          val shown = withContext(Dispatchers.Default) { session.pageImage(index)?.toPageBitmap() }
+          value = shown
+          if (shown != null && state.frameMillis.size > 1) {
+            shown.play(state.frameMillis, state.plays) { frame ->
+              withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+            }
+          }
         }
       DisposableEffect(index, image) { onDispose { session.pageReleased(index) } }
       bitmap?.let { ready(it) } ?: Spacer(modifier.then(placeholder))

@@ -36,6 +36,12 @@ interface ReaderSession {
   /** The decoded pixels of page [index], or null while it has none. */
   fun pageImage(index: Int): DecodedImage?
 
+  /**
+   * The pixels of frame [frame] of page [index]'s animation, or null once the page's image is no
+   * longer [image].
+   */
+  fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage?
+
   /** The viewer no longer draws page [index]. */
   fun pageReleased(index: Int)
 

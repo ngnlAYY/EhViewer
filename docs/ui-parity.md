@@ -379,6 +379,11 @@ Switching between the pager and the webtoon keeps the bars as they were: as in
 the original's `SliderPagerDoubleSync`, the page the new viewer lands on is not
 a page turn, so it neither hides the bars nor moves the slider.
 
+An animated GIF or WebP page plays as the original's animated drawables do:
+each frame for its own time, as many times as the file says and then resting
+on its last frame, or forever when the file loops. Not compared: the playback
+on a device.
+
 ## Downloads
 
 The original has no Roborazzi baseline of the downloads list: its `download/`

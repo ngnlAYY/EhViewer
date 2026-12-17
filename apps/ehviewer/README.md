@@ -238,12 +238,15 @@ or business rule lives here.
     an archive). `snapshot()` has the body (opening, the password prompt, the
     pages with their states and the reading position, or the failure), the open
     dialog or sheet (settings, page actions, password), the notice and the
-    stored settings; `texts()` has the screen's strings in the shell's locale.    The inputs are `page_visible`, `page_shown`, `slider_to`, `tap` and
+    stored settings; `texts()` has the screen's strings in the shell's locale.
+    The inputs are `page_visible`, `page_shown`, `slider_to`, `tap` and
     `double_tap` (tap zones and the zoom reading), `key`, `toggle_bars`,
     `retry`, `password_entered`, `set_flag`, `set_choice`, the settings and
     page-action calls, and `take_moves` for what the viewer is asked to do. A
     page's pixels come through `page_image(index)` (a `DecodedImage`, pinned
-    until `page_released(index)`).
+    until `page_released(index)`); a ready page lists how long its frames
+    show and how many times they play, and the other frames of an animated
+    page come through `page_frame(index, image, frame)`.
   - `Shell::sign_in(entry)` and `Shell::web_view_sign_in(entry)` return the
     handles of the sign-in screens. `SignInScreen::snapshot()` is a
     `SignInSnapshot` (`None` once the entry left the stack): the screen's texts

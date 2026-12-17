@@ -193,7 +193,7 @@ internal fun solidImage(color: UInt, width: Int = 300, height: Int = 400): Decod
 internal fun readyPage(index: Int, width: Int = 300, height: Int = 400) =
   ReaderPage(
     index.toUInt(),
-    PageState.Ready((index + 1).toULong(), width.toUInt(), height.toUInt()),
+    PageState.Ready((index + 1).toULong(), width.toUInt(), height.toUInt(), listOf(0u), 1u),
   )
 
 /** The default of the stored settings, with the black reader theme. */
@@ -361,6 +361,11 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
   override fun pageImage(index: Int): DecodedImage? {
     calls += "image $index"
     return images[index] ?: solidImage(PageColors[index % PageColors.size])
+  }
+
+  override fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage? {
+    calls += "frame $index $image $frame"
+    return solidImage(PageColors[(index + frame) % PageColors.size])
   }
 
   override fun pageReleased(index: Int) {
