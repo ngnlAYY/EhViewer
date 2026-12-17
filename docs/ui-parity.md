@@ -343,7 +343,8 @@ level, window and density:
 | `gallery_detail/compact_overflow` | Same menu rows and place; the text of the fourth row comes from the catalog ("Open in other app", the original's "Open with other app"), so the menu is narrower. |
 | `gallery_detail_body/compact_rate_dialog` | Same title, rating text, stars and buttons; the dialog keeps the Material side margins where the original's spans the window width, and the fixture rates GREAT where the original's says AMAZING. |
 | `gallery_comments/compact_comments` | Same bar, cards, styled runs, links, vote scores, last-edited line and reply button; card heights are within one pixel per card and the "Last edited" line is slightly larger here. A comment's image shows inside the text at the size the original's `CoilImageGetter` gives it (the source size fitted into the target size of its name, or 200 × 300 pixels), stretched over that box, and opens the link around it; the fixtures hold no image. |
-| `gallery_detail/expanded_detail`, `expanded_overflow`, `compact_add_tag`, `compact_clear_cache`, `compact_download_first`, `compact_link_error`, `compact_load_error`, `gallery_detail_body/*` other than the rate dialog, `gallery_comments/compact_*` other than the list | Not compared one by one; they share the components compared above. |
+| `gallery_detail/compact_download_first` | Same message and a single OK button at the same places. |
+| `gallery_detail/expanded_detail`, `expanded_overflow`, `compact_add_tag`, `compact_clear_cache`, `compact_link_error`, `compact_load_error`, `gallery_detail_body/*` other than the rate dialog, `gallery_comments/compact_*` other than the list | Not compared one by one; they share the components compared above. |
 
 The comment composer springs open from the bottom of the screen and shrinks back
 into it with rounded corners, following a back gesture in progress as the
@@ -353,6 +354,11 @@ offers those formats and plain text next to cut, copy, paste and select all, as
 the original's `addBBCodeTextContextMenuItems` did; the original's link entry
 changed nothing and is left out. An edited comment loads with its styles
 (`compact_editing` shows its underline).
+
+A preview that failed to load loads again on a long press. A tag opens its
+actions in a dialog of rows, and the newer versions show as a centered line in
+a clear card that opens a dialog of the versions, as the original's
+`GalleryDetailContent` does (`compact_newer_versions`).
 
 The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
 `GalleryDetailDialogsTest` and `GalleryCommentsScreenTest`.

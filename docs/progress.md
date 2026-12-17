@@ -2479,3 +2479,17 @@ One entry per commit, newest last.
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (the lists on the
   phone).
+- Detail parity (second audit): a preview that failed to load loads again on a
+  long press, as the original's `EhAsyncPreview`; a tag opens its actions in a
+  dialog of rows instead of a drop-down menu; the newer versions show as a
+  centered line in a clear card that opens a dialog of the versions; the
+  download-first notice has only its OK button. Before, a failed preview stayed
+  failed, the newer versions were a row of buttons and the notice also offered
+  Cancel. `SelectItemDialog` is the shared dialog of rows.
+  `compact_newer_versions` and `compact_download_first` were re-recorded and
+  looked at. The failed preview test now retries the preview. Run twice in the
+  main tree: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target except the coverage scripts, 3140 tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), the coverage scripts and new tests (deferred until the rewrite is
+  complete), a device (the detail on the phone).

@@ -30,9 +30,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -46,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -65,8 +66,11 @@ import moe.tarsin.ehviewer.rust.ui.component.DetailRating
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
 import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalGrid
+import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import moe.tarsin.ehviewer.rust.ui.image.PreviewImage
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailState
+import moe.tarsin.ehviewer.rust.ui.image.rememberPreview
 import uniffi.ehviewer.DetailContent
 import uniffi.ehviewer.DetailPage
 import uniffi.ehviewer.DetailState
@@ -130,6 +134,9 @@ fun previewTag(position: Int): String = "preview-$position"
 
 /** The test tag of the newer version at [index]. */
 fun newerVersionTag(index: Int): String = "detail-newer-$index"
+
+/** The test tag of the card that offers the newer versions. */
+const val DETAIL_NEWER_TAG = "detail-newer"
 
 /** The test tag of the failure of the previews. */
 const val PREVIEWS_FAILED_TAG = "previews-failed"
@@ -396,26 +403,30 @@ private fun NewerVersions(
   session: GalleryDetailSession,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    color = MaterialTheme.colorScheme.secondaryContainer,
-  ) {
-    Column(Modifier.padding(16.dp)) {
-      Text(page.newerText, style = MaterialTheme.typography.titleSmall)
-      page.newerVersions.forEachIndexed { index, version ->
-        Text(
-          version,
-          Modifier.fillMaxWidth()
-            .clickable { session.newerVersion(index) }
-            .padding(vertical = 8.dp)
-            .testTag(newerVersionTag(index)),
-          color = MaterialTheme.colorScheme.primary,
-        )
-      }
-    }
+  var choosing by remember { mutableStateOf(false) }
+  Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    OutlinedCard(
+      onClick = { choosing = true },
+      modifier = Modifier.fillMaxWidth().height(NewerCardHeight).testTag(DETAIL_NEWER_TAG),
+      border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Color.Transparent)),
+    ) {}
+    Text(page.newerText)
+  }
+  if (choosing) {
+    SelectItemDialog(
+      rows = page.newerVersions,
+      onDismissRequest = { choosing = false },
+      onPick = { index ->
+        choosing = false
+        session.newerVersion(index)
+      },
+      rowTag = ::newerVersionTag,
+    )
   }
 }
+
+/** The height of the card that offers the newer versions. */
+private val NewerCardHeight = 32.dp
 
 /** The favorite, similar, archive and torrent buttons with their labels. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -562,18 +573,15 @@ private fun TagItem(tag: DetailTag, session: GalleryDetailSession) {
 @Composable
 private fun TagMenu(tag: String, session: GalleryDetailSession, onDismiss: () -> Unit) {
   val rows = remember(tag) { session.tagMenu(tag) }
-  DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
-    for (row in rows) {
-      DropdownMenuItem(
-        text = { Text(row.label) },
-        onClick = {
-          onDismiss()
-          session.pickTagAction(tag, row.action)
-        },
-        modifier = Modifier.testTag(tagActionTag(row.action.name)),
-      )
-    }
-  }
+  SelectItemDialog(
+    rows = rows.map { it.label },
+    onDismissRequest = onDismiss,
+    onPick = { index ->
+      onDismiss()
+      session.pickTagAction(tag, rows[index].action)
+    },
+    rowTag = { tagActionTag(rows[it].action.name) },
+  )
 }
 
 @Composable
@@ -604,15 +612,21 @@ private fun LazyGridScope.previews(page: DetailPage, session: GalleryDetailSessi
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       val clip = cell.image?.clip
       val ratio = if (clip != null) clip.width.toFloat() / clip.height else DEFAULT_THUMB_RATIO
+      val key = cell.image
+      var attempt by remember(key?.url) { mutableIntStateOf(0) }
+      val loaded = key?.let { rememberPreview(it, attempt).value }
       Box(
         Modifier.fillMaxWidth()
           .aspectRatio(ratio)
           .clip(RoundedCornerShape(12.dp))
           .background(MaterialTheme.colorScheme.surfaceVariant)
-          .clickable { session.openPreview(cell.position) }
+          .combinedClickable(
+            onClick = { session.openPreview(cell.position) },
+            onLongClick = { if (loaded == ThumbnailState.Failed) attempt++ },
+          )
           .testTag(previewTag(cell.position))
       ) {
-        cell.image?.let { PreviewImage(it, Modifier.fillMaxSize()) }
+        if (key != null && loaded != null) PreviewImage(key, loaded, Modifier.fillMaxSize())
       }
       Text(
         (cell.position + 1).toString(),

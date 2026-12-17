@@ -97,7 +97,7 @@ internal fun GalleryDetailDialogs(
         onDismissRequest = session::dismissDialog,
         onConfirm = session::dismissDialog,
         confirmText = labels.confirm,
-        dismissText = labels.dismiss,
+        dismissText = null,
       ) {
         Text(dialog.message)
       }

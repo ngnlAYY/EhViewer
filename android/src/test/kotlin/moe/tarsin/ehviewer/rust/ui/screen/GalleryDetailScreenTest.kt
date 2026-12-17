@@ -30,6 +30,7 @@ import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.component.BACK_TAG
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.THUMBNAIL_FAILED_TAG
+import moe.tarsin.ehviewer.rust.ui.image.THUMBNAIL_IMAGE_TAG
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.show
 import org.junit.Rule
@@ -267,6 +268,14 @@ class GalleryDetailScreenTest {
     scrollTo(previewTag(0))
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(THUMBNAIL_FAILED_TAG, useUnmergedTree = true).assertExists()
+    images.failing = emptySet()
+    composeRule.onNodeWithTag(previewTag(0)).performTouchInput { longClick() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(THUMBNAIL_FAILED_TAG, useUnmergedTree = true).assertDoesNotExist()
+    assertEquals(
+      2,
+      composeRule.onAllNodesWithTag(THUMBNAIL_IMAGE_TAG, true).fetchSemanticsNodes().size,
+    )
   }
 
   @Test
@@ -279,6 +288,7 @@ class GalleryDetailScreenTest {
       )
     show(session)
     composeRule.onNodeWithText("Newer versions").assertIsDisplayed()
+    click(DETAIL_NEWER_TAG)
     click(newerVersionTag(1))
     assertEquals(listOf("newerVersion:1"), session.calls)
   }

@@ -26,9 +26,12 @@ import kotlinx.coroutines.CancellationException
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import uniffi.ehviewer.PreviewKey
 
-/** The state of the preview [key], as [rememberThumbnail] does for a thumbnail. */
+/**
+ * The state of the preview [key], as [rememberThumbnail] does for a thumbnail; a new [attempt]
+ * loads it again.
+ */
 @Composable
-fun rememberPreview(key: PreviewKey): State<ThumbnailState> {
+fun rememberPreview(key: PreviewKey, attempt: Int = 0): State<ThumbnailState> {
   val loader = LocalThumbnailLoader.current
   val cached = remember(key.url, loader) { loader.cachedPreview(key) }
   return produceState<ThumbnailState>(
@@ -36,8 +39,10 @@ fun rememberPreview(key: PreviewKey): State<ThumbnailState> {
       cached?.let { ThumbnailState.Loaded(it, fresh = false) } ?: ThumbnailState.Loading,
     key.url,
     loader,
+    attempt,
   ) {
-    if (cached != null) return@produceState
+    if (cached != null && attempt == 0) return@produceState
+    value = ThumbnailState.Loading
     value =
       try {
         ThumbnailState.Loaded(loader.loadPreview(key), fresh = true)
@@ -50,12 +55,11 @@ fun rememberPreview(key: PreviewKey): State<ThumbnailState> {
 }
 
 /**
- * The preview [key]: the part of the loaded image its clip names, scaled to fill the box, fading in
- * like a thumbnail does.
+ * The preview [key] in [state]: the part of the loaded image its clip names, scaled to fill the
+ * box, fading in like a thumbnail does, or the failure icon.
  */
 @Composable
-fun PreviewImage(key: PreviewKey, modifier: Modifier = Modifier) {
-  val state = rememberPreview(key).value
+fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Modifier) {
   Box(modifier, contentAlignment = Alignment.Center) {
     when (state) {
       ThumbnailState.Loading -> Unit
