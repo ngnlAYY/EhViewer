@@ -78,15 +78,16 @@ pub(super) fn snackbar(catalog: Catalog, shown: &Shown) -> SnackbarSnapshot {
     let (text, action) = match &snackbar.message {
         Message::NoNetwork => (catalog.text(Str::NoNetwork).to_owned(), None),
         Message::UpdateFailed(reason) => (
-            catalog
-                .format(
-                    Str::UpdateFailed,
-                    &[Arg::Text(&shown.failure.as_ref().map_or_else(
-                        || reason.clone(),
-                        |failure| failure.text(catalog),
-                    ))],
-                )
-                .unwrap_or_else(|_| catalog.text(Str::UpdateFailed).to_owned()),
+            match catalog.format(
+                Str::UpdateFailed,
+                &[Arg::Text(&shown.failure.as_ref().map_or_else(
+                    || reason.clone(),
+                    |failure| failure.text(catalog),
+                ))],
+            ) {
+                Ok(text) => text,
+                Err(_) => catalog.text(Str::UpdateFailed).to_owned(),
+            },
             None,
         ),
         Message::Tip(text) => (text.clone(), None),

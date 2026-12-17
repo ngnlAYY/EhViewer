@@ -145,7 +145,10 @@ impl StyledText {
     /// The text as `BBCode`, each style's spans merged first.
     #[must_use]
     pub fn to_bbcode(&self) -> String {
-        export_bbcode(&self.text, &self.spans()).unwrap_or_else(|_| self.text.clone())
+        match export_bbcode(&self.text, &self.spans()) {
+            Ok(bbcode) => bbcode,
+            Err(_) => self.text.clone(),
+        }
     }
 
     /// Removes the styles `flags` from the bytes `start..end`.

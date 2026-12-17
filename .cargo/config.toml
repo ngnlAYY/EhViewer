@@ -6,3 +6,6 @@
 # from this repository. ehviewer-storage refuses connections when it is still on.
 [env]
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3_PARENTHESIS"
+
+[alias]
+xtask = "run --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask --release --"

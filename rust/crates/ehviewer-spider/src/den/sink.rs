@@ -84,10 +84,7 @@ impl Sink {
         match self {
             Self::File { writer, .. } => writer.write_all(bytes),
             Self::Cache { data, .. } => {
-                let next = data.len().checked_add(bytes.len()).ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidData, "cached page size overflow")
-                })?;
-                if next > MAX_CACHE_ENTRY_BYTES {
+                if bytes.len() > MAX_CACHE_ENTRY_BYTES.saturating_sub(data.len()) {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
                         "cached page exceeds memory limit",
