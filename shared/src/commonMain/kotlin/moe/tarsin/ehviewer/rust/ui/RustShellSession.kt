@@ -863,6 +863,8 @@ private class RustReaderSession(
 
   override fun key(key: ReaderKey, down: Boolean): Boolean = handle.key(key, down)
 
+  override fun wheel(down: Boolean) = handle.wheel(down)
+
   override fun doubleTap(zoomFraction: Float?): ReaderDoubleTap = handle.doubleTap(zoomFraction)
 
   override fun toggleBars() = handle.toggleBars()

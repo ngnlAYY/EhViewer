@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -139,6 +140,16 @@ class ReaderScreenTest {
     session.has("image 0")
     composeRule.onNodeWithText("1 / 3").assertIsDisplayed()
     tag(READER_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun theMouseWheelTurnsThePager() {
+    val session = show(FakeReaderSession())
+    drawn(0)
+    tag(READER_TAG).performMouseInput { scroll(1f) }
+    session.has("wheel true")
+    tag(READER_TAG).performMouseInput { scroll(-1f) }
+    session.has("wheel false")
   }
 
   @Test

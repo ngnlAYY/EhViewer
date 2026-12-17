@@ -379,6 +379,10 @@ Switching between the pager and the webtoon keeps the bars as they were: as in
 the original's `SliderPagerDoubleSync`, the page the new viewer lands on is not
 a page turn, so it neither hides the bars nor moves the slider.
 
+The mouse wheel turns the pager's pages as the original's `GalleryPager`
+does: down to the next page, up to the previous one, with the page transition
+setting; the continuous modes scroll with it as lists do.
+
 An animated GIF or WebP page plays as the original's animated drawables do:
 each frame for its own time, as many times as the file says and then resting
 on its last frame, or forever when the file loops. Not compared: the playback

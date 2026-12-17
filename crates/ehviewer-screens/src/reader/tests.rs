@@ -324,6 +324,20 @@ async fn keys_turn_pages_and_the_volume_keys_need_their_setting() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_wheel_turns_the_pager_and_leaves_a_continuous_reader() {
+    let host = Host::new();
+    let (mut model, _loader) = reading(&host, 10, 4).await;
+    model.wheel(true);
+    assert_eq!(model.take_moves(), [Move::To(5)]);
+    model.wheel(false);
+    assert_eq!(model.take_moves(), [Move::To(3)]);
+    model.set(Setting::Choice(Choice::ReadingMode, 5));
+    model.take_moves();
+    model.wheel(true);
+    assert!(model.take_moves().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_double_tap_follows_its_setting() {
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 2, 0).await;

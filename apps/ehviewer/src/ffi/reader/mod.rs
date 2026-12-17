@@ -177,6 +177,12 @@ impl Reader {
             .unwrap_or(false)
     }
 
+    /// A turn of the mouse wheel over the pager, towards the last page when
+    /// `down`.
+    pub fn wheel(&self, down: bool) {
+        self.write(|model| model.wheel(down));
+    }
+
     /// What a double tap does given how far the shown page is zoomed.
     #[must_use]
     pub fn double_tap(&self, zoom_fraction: Option<f32>) -> ReaderDoubleTap {

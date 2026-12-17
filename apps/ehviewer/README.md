@@ -240,7 +240,8 @@ or business rule lives here.
     dialog or sheet (settings, page actions, password), the notice and the
     stored settings; `texts()` has the screen's strings in the shell's locale.
     The inputs are `page_visible`, `page_shown`, `slider_to`, `tap` and
-    `double_tap` (tap zones and the zoom reading), `key`, `toggle_bars`,
+    `double_tap` (tap zones and the zoom reading), `key`, `wheel` (the
+    pager's mouse wheel), `toggle_bars`,
     `retry`, `password_entered`, `set_flag`, `set_choice`, the settings and
     page-action calls, and `take_moves` for what the viewer is asked to do. A
     page's pixels come through `page_image(index)` (a `DecodedImage`, pinned

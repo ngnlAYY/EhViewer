@@ -28,6 +28,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -86,9 +89,9 @@ fun zoomStartAlignment(value: Int, rtl: Boolean, vertical: Boolean): Float =
   }
 
 /**
- * The pager: one page at a time, turned by a drag or by the viewer's moves. Each page zooms and
- * pans on its own, a tap goes to Rust with how far the page can still pan, a long tap opens the
- * page's actions when [longTap] is set, and a double tap zooms as Rust decides.
+ * The pager: one page at a time, turned by a drag, the mouse wheel or the viewer's moves. Each page
+ * zooms and pans on its own, a tap goes to Rust with how far the page can still pan, a long tap
+ * opens the page's actions when [longTap] is set, and a double tap zooms as Rust decides.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -109,10 +112,11 @@ internal fun PagerViewer(
   val content: @Composable (Int) -> Unit = { index ->
     PagerPage(session, pages[index], layout.rtl, vertical, settings, texts, zooms)
   }
+  val wheel = modifier.pointerInput(session) { turnOnWheel(session) }
   if (vertical) {
     VerticalPager(
       state = pagerState,
-      modifier = modifier,
+      modifier = wheel,
       beyondViewportPageCount = 1,
       key = { it },
       pageContent = { content(it) },
@@ -120,12 +124,27 @@ internal fun PagerViewer(
   } else {
     HorizontalPager(
       state = pagerState,
-      modifier = modifier,
+      modifier = wheel,
       beyondViewportPageCount = 1,
       reverseLayout = layout.reverseLayout,
       key = { it },
       pageContent = { content(it) },
     )
+  }
+}
+
+/** Sends each turn of the mouse wheel to Rust before the pager can scroll with it. */
+private suspend fun PointerInputScope.turnOnWheel(session: ReaderSession) {
+  awaitPointerEventScope {
+    while (true) {
+      val event = awaitPointerEvent(PointerEventPass.Initial)
+      if (event.type != PointerEventType.Scroll) continue
+      val delta = event.changes.fold(0f) { sum, change -> sum + change.scrollDelta.y }
+      if (delta != 0f) {
+        event.changes.forEach { it.consume() }
+        session.wheel(delta > 0f)
+      }
+    }
   }
 }
 

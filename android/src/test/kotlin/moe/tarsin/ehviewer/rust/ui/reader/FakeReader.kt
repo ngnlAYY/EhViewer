@@ -401,6 +401,10 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
     return keyAnswer
   }
 
+  override fun wheel(down: Boolean) {
+    calls += "wheel $down"
+  }
+
   override fun doubleTap(zoomFraction: Float?): ReaderDoubleTap {
     calls += "double-tap"
     fractions += zoomFraction

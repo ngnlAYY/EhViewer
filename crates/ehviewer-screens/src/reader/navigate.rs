@@ -1,4 +1,4 @@
-//! The current page, the slider, taps and keys.
+//! The current page, the slider, taps, keys and the mouse wheel.
 
 use ehviewer_domain::reader_navigation::{
     DoubleTap, Key, Side, Step, double_tap, key_step, page_target, pans, tap,
@@ -235,6 +235,19 @@ impl ReaderModel {
         self.step(step);
         self.changes.bump();
         true
+    }
+
+    /// A turn of the mouse wheel, towards the last page when `down`: a pager
+    /// turns one page, as a key does; a continuous reader scrolls by itself.
+    pub fn wheel(&mut self, down: bool) {
+        if self
+            .reading_ref()
+            .is_none_or(|open| open.mode.is_continuous())
+        {
+            return;
+        }
+        self.step(if down { Step::Next } else { Step::Previous });
+        self.changes.bump();
     }
 
     /// What a double tap does, given how far the shown page is zoomed (`None`

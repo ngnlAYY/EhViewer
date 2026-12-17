@@ -2435,3 +2435,16 @@ One entry per commit, newest last.
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (the playback on the
   phone).
+- Mouse wheel: the pager modes turn a page for each turn of the mouse wheel,
+  down to the next page and up to the previous one, as the original's
+  `GalleryPager`; the continuous modes keep scrolling with it. Before, the
+  wheel did nothing in the pager. `ReaderModel::wheel` steps like a key and
+  leaves a continuous reader alone; the pager sends the wheel to
+  `Reader::wheel` before it can scroll with it. Tests:
+  `the_wheel_turns_the_pager_and_leaves_a_continuous_reader` and
+  `theMouseWheelTurnsThePager`. Run twice in the main tree: every gate and lane
+  of the README "Checks" with the aarch64-linux-android target except the
+  coverage scripts, 3139 tests; arm64 APK built, not installed. Not run: CI
+  (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
+  tests (deferred until the rewrite is complete), a device (a mouse on the
+  phone).

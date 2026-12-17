@@ -65,6 +65,9 @@ interface ReaderSession {
   /** A key; true when the reader took it. */
   fun key(key: ReaderKey, down: Boolean): Boolean
 
+  /** A turn of the mouse wheel over the pager, towards the last page when [down]. */
+  fun wheel(down: Boolean)
+
   /** What a double tap does given how far the shown page is zoomed. */
   fun doubleTap(zoomFraction: Float?): ReaderDoubleTap
 
