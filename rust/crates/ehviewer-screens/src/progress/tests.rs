@@ -52,7 +52,7 @@ async fn a_failed_request_shows_its_text_and_a_tap_asks_again() {
     let answer = host.details.tokens.expect();
     let mut model = link(&host);
     answer.send(Err(Failure::new("offline"))).unwrap();
-    assert!(pumped(&mut model).await.is_empty());
+    assert_eq!(pumped(&mut model).await, [] as [_; 0]);
     assert_eq!(
         model.view().error,
         Some(Problem::Failed(Failure::new("offline")))

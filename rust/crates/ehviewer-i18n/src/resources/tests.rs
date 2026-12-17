@@ -228,10 +228,9 @@ fn entities_resolve_before_the_text_is_compiled() {
         "{author}"
     );
     assert!(author.ends_with("<br>Foolbar"));
-    assert!(
-        Catalog::new(Locale::Base)
-            .spans(Str::SettingsAboutAuthorSummary)
-            .is_empty()
+    assert_eq!(
+        Catalog::new(Locale::Base).spans(Str::SettingsAboutAuthorSummary),
+        []
     );
 }
 

@@ -29,7 +29,7 @@ async fn the_page_lists_the_hosts_libraries_and_opens_their_websites() {
 
     model.open(1);
     model.open(7);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     model.open(0);
     model.answered(0, Answer::Done);
     assert_eq!(

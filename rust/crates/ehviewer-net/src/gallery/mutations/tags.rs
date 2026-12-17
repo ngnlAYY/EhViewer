@@ -94,7 +94,7 @@ fn parse_tag(
     let raw = tag.inner_text(parser);
     let decoded = unescape(&raw)
         .map_err(|_| Error::Invalid("gallery tag contains an invalid entity".to_owned()))?;
-    let text = decoded.split('|').next().map(str::trim).unwrap_or_default();
+    let text = decoded.split('|').next().map_or_default(str::trim);
     if grammar == TagGrammar::Detail && text.is_empty() {
         return Err(Error::Invalid("gallery tag text is empty".to_owned()));
     }

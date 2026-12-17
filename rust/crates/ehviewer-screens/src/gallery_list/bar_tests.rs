@@ -50,7 +50,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_hides_the_buttons() 
             history(SuggestionKind::History, "dogs")
         ]
     );
-    assert!(host.searches.terms().is_empty());
+    assert_eq!(host.searches.terms(), Vec::<String>::new());
 
     list.set_search_bar_expanded(false);
     assert!(!list.view().fabs.hidden);
@@ -189,7 +189,7 @@ async fn an_empty_search_is_not_recorded() {
     host.lists.pages.expect();
     list.search_submitted("   ");
     settle().await;
-    assert!(host.searches.wrote().is_empty());
+    assert_eq!(host.searches.wrote(), [] as [_; 0]);
     assert_eq!(
         host.lists.queries().pop().unwrap(),
         query::search("", false, &host.lists.search_options_now())
@@ -213,7 +213,7 @@ async fn a_recorded_search_is_deleted_after_asking() {
     );
     list.answer_search_delete(false);
     assert_eq!(list.view().dialog, None);
-    assert!(host.searches.wrote().is_empty());
+    assert_eq!(host.searches.wrote(), [] as [_; 0]);
 
     list.suggestion_delete_tapped(0);
     list.answer_search_delete(true);
@@ -235,7 +235,7 @@ async fn taps_on_rows_that_are_not_there_change_nothing() {
     let mut list = home(&host).await;
     list.suggestion_tapped(4);
     list.suggestion_delete_tapped(4);
-    assert!(list.pump().is_empty());
+    assert_eq!(list.pump(), [] as [_; 0]);
     assert_eq!(list.view().dialog, None);
 }
 

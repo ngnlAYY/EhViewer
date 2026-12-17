@@ -372,7 +372,7 @@ fn the_quick_search_sheet_saves_names_reorders_and_deletes() {
     }
     search.quick_sheet_shown();
     let snapshot = shown(&rig, &search, |snapshot| snapshot.quick.empty_tip.is_some());
-    assert!(snapshot.quick.rows.is_empty());
+    assert_eq!(snapshot.quick.rows, [] as [_; 0]);
     assert!(snapshot.quick.add_enabled);
     search.quick_help();
     let Some(SearchDialog::QuickHelp { title, message }) = search.snapshot().unwrap().dialog else {
@@ -511,7 +511,7 @@ fn a_guest_is_asked_to_sign_in_and_signs_out_to_the_sign_in_screen() {
     else {
         panic!("no question");
     };
-    assert!(!message.is_empty());
+    assert_ne!(message, "");
     assert_eq!(confirm, "Sign in");
     search.sign_in_confirmed();
     until(&rig.shell, &rig.notices, |shell| {

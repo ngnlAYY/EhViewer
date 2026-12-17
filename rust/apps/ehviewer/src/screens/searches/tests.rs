@@ -39,7 +39,10 @@ fn snapshot(keyword: &str) -> QuickSearchSnapshot {
 fn recorded_searches_are_suggested_newest_first_and_deleted() {
     let (services, _root) = start();
     let searches = services.searches();
-    assert!(run(&services, searches.history(String::new(), 10)).is_empty());
+    assert_eq!(
+        run(&services, searches.history(String::new(), 10)),
+        Vec::<String>::new()
+    );
     for query in ["apple", "banana", "apricot"] {
         run(&services, searches.record(query.to_owned()));
         // Searches are ordered by the millisecond they were recorded in.
@@ -73,14 +76,17 @@ fn a_host_without_the_history_database_has_no_suggestions() {
     };
     run(&services, stores.record("apple".to_owned()));
     run(&services, stores.delete("apple".to_owned()));
-    assert!(run(&services, stores.history(String::new(), 10)).is_empty());
+    assert_eq!(
+        run(&services, stores.history(String::new(), 10)),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn quick_searches_are_added_removed_and_reordered() {
     let (services, _root) = start();
     let searches = services.searches();
-    assert!(run(&services, searches.quick_searches()).is_empty());
+    assert_eq!(run(&services, searches.quick_searches()), [] as [_; 0]);
 
     let first = run(
         &services,
@@ -160,7 +166,7 @@ fn the_save_progress_choice_is_a_setting_that_starts_on() {
 #[test]
 fn no_tags_are_suggested_before_the_dictionary_loads() {
     let (services, _root) = start();
-    assert!(services.searches().tags("cat").is_empty());
+    assert_eq!(services.searches().tags("cat"), [] as [_; 0]);
 }
 
 #[test]
@@ -238,7 +244,7 @@ fn a_loaded_dictionary_suggests_tags_with_their_hints() {
         effects: Arc::clone(&services.effects),
     };
     let found = stores.tags("aa");
-    assert!(!found.is_empty());
+    assert_ne!(found, [] as [_; 0]);
     assert!(found.iter().any(|tag| tag.tag.contains("aa")));
 }
 

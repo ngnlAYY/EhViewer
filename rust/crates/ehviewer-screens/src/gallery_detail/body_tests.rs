@@ -31,7 +31,7 @@ async fn read_opens_the_reader_where_reading_stopped_once_the_page_loaded() {
     let _answer = host.details.fetches.expect();
     let mut waiting = model(&host).listed(gallery(5));
     waiting.read();
-    assert!(waiting.pump().is_empty());
+    assert_eq!(waiting.pump(), [] as [_; 0]);
 
     let mut model = loaded(&host).await;
     *host.details.read.lock().unwrap() = 7;
@@ -87,7 +87,7 @@ async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
     let mut waiting = model(&host).listed(gallery(5));
     waiting.download();
     pumped(&mut waiting).await;
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
 
     let mut model = loaded(&host).await;
     model.download();
@@ -183,7 +183,7 @@ async fn private_and_disowned_galleries_list_nothing() {
     model.category();
     model.uploader();
     model.block_uploader();
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     assert_eq!(model.view().dialog, None);
 }
 

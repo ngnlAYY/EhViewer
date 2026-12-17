@@ -46,10 +46,10 @@ fn the_services_are_the_environment_of_the_screens() {
         &services.effects
     ));
     assert!(Env::web_pages(services.as_ref()).is_none());
-    assert!(!Env::libraries(services.as_ref()).libraries().is_empty());
+    assert_ne!(Env::libraries(services.as_ref()).libraries(), [] as [_; 0]);
     let filters = Env::filters(services.as_ref());
     let stored = Env::handle(services.as_ref()).block_on(filters.load());
-    assert!(stored.unwrap().is_empty());
+    assert_eq!(stored.unwrap(), [] as [_; 0]);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn one_navigator_starts_over_the_services() {
     let root = tempfile::tempdir().unwrap();
     let services = services(root.path());
     let (mut navigator, setup) = start_navigator(&services, config(2), None, Intent::Main).unwrap();
-    assert!(!setup.is_empty());
+    assert_ne!(setup, [] as [_; 0]);
     assert_eq!(navigator.shell().current(), Screen::Whatshot);
     navigator.navigate(Target::Settings, false);
     assert_eq!(navigator.view().stack.len(), 2);

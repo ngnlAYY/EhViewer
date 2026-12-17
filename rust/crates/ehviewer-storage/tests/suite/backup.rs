@@ -100,7 +100,7 @@ fn export_fails_before_copying_when_sqlite_refuses() {
         Err(ExportError::Store(Error::Unwritable))
     );
     other.execute_batch("ROLLBACK").unwrap();
-    assert!(sink.is_empty());
+    assert_eq!(sink, [] as [_; 0]);
     let messages =
         [ExportError::Copy, ExportError::Store(Error::Unwritable)].map(|error| error.to_string());
     assert_eq!(messages[1], Error::Unwritable.to_string());

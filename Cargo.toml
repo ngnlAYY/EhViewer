@@ -38,7 +38,6 @@ ehviewer-signin = { path = "rust/crates/ehviewer-signin" }
 ehviewer-spider = { path = "rust/crates/ehviewer-spider" }
 ehviewer-storage = { path = "rust/crates/ehviewer-storage" }
 ehviewer-thumbnail = { path = "rust/crates/ehviewer-thumbnail" }
-ehviewer-text-input = { path = "rust/crates/ehviewer-text-input" }
 ehviewer-updater = { path = "rust/crates/ehviewer-updater" }
 
 # The Kotlin bindings of the Compose UI; gobley-uniffi-bindgen 0.3.7 pins uniffi_bindgen =0.29.4.

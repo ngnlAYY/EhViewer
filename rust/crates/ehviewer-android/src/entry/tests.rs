@@ -163,7 +163,7 @@ fn the_launcher_and_unknown_intents_make_no_entry() {
 #[test]
 fn the_queue_keeps_the_newest_entries_in_order() {
     let entries = Entries::new();
-    assert!(entries.take().is_empty());
+    assert_eq!(entries.take(), [] as [_; 0]);
     for number in 0..=CAPACITY {
         entries.push(Entry::Shell(Intent::StartDownloadScene {
             clear_download_service: number % 2 == 0,
@@ -173,7 +173,7 @@ fn the_queue_keeps_the_newest_entries_in_order() {
     let taken = entries.take();
     assert_eq!(taken.len(), CAPACITY);
     assert_eq!(taken.last(), Some(&Entry::Shortcut(Shortcut::StopAll)));
-    assert!(entries.take().is_empty());
+    assert_eq!(entries.take(), [] as [_; 0]);
 }
 
 #[test]
@@ -363,6 +363,6 @@ fn the_shell_takes_its_intents_and_leaves_the_shortcuts() {
     entries.push(Entry::Shortcut(Shortcut::StopAll));
     entries.push(Entry::Shell(Intent::Other));
     assert_eq!(entries.take_shell(), [Intent::Main, Intent::Other]);
-    assert!(entries.take_shell().is_empty());
+    assert_eq!(entries.take_shell(), [] as [_; 0]);
     assert_eq!(entries.take(), [Entry::Shortcut(Shortcut::StopAll)]);
 }

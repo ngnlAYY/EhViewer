@@ -20,7 +20,7 @@ async fn the_filter_starts_with_every_category_and_no_options() {
         ),
         (-1, 0, 0, 0)
     );
-    assert!(filter.flags.is_empty());
+    assert_eq!(filter.flags, [] as [_; 0]);
     assert_eq!(list.view().filter, filter);
 }
 

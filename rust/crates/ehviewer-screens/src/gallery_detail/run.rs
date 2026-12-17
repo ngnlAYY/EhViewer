@@ -75,8 +75,7 @@ impl GalleryDetailModel {
             Effect::AskDocument => {
                 let title = self
                     .summary()
-                    .map(|gallery| gallery.title.clone())
-                    .unwrap_or_default();
+                    .map_or_default(|gallery| gallery.title.clone());
                 let tag = self.command(Platform::CreateDocument {
                     name: format!("{title}.cbz"),
                     mime: ARCHIVE_MIME.to_owned(),

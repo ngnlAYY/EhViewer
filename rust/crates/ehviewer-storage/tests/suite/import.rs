@@ -344,7 +344,10 @@ fn failures_keep_earlier_steps_and_delete_the_copy() {
         query::<String>(&live, "SELECT TITLE FROM GALLERIES WHERE GID = 5"),
         [["five"]]
     );
-    assert!(query::<i64>(&live, "SELECT GID FROM HISTORY").is_empty());
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID FROM HISTORY"),
+        Vec::<[i64; 1]>::new()
+    );
     assert_eq!(sidecars(&scratch), [false; 4]);
 }
 

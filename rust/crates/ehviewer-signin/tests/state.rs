@@ -40,17 +40,15 @@ fn complete(state: &mut LoginState, job: JobId, outcome: SignInOutcome) -> Vec<L
 fn seed_errors(username_error: bool, password_error: bool) -> LoginState {
     let mut state = LoginState::new();
     if password_error {
-        assert!(
-            state
-                .apply(LoginAction::Submit(fields(false, true)))
-                .is_empty()
+        assert_eq!(
+            state.apply(LoginAction::Submit(fields(false, true))),
+            [] as [_; 0]
         );
     }
     if username_error {
-        assert!(
-            state
-                .apply(LoginAction::Submit(fields(true, false)))
-                .is_empty()
+        assert_eq!(
+            state.apply(LoginAction::Submit(fields(true, false))),
+            [] as [_; 0]
         );
     }
     state
@@ -58,7 +56,7 @@ fn seed_errors(username_error: bool, password_error: bool) -> LoginState {
 
 fn assert_ignored(state: &mut LoginState, action: LoginAction) {
     let before = state.view();
-    assert!(state.apply(action).is_empty());
+    assert_eq!(state.apply(action), [] as [_; 0]);
     assert_eq!(state.view(), before);
 }
 
@@ -109,7 +107,7 @@ fn sign_in_screen_validation_matrix_preserves_branch_order() {
                             ]
                         ));
                     } else {
-                        assert!(effects.is_empty());
+                        assert_eq!(effects, [] as [_; 0]);
                     }
                 }
             }
@@ -120,10 +118,9 @@ fn sign_in_screen_validation_matrix_preserves_branch_order() {
 #[test]
 fn sign_in_screen_empty_username_leaves_sticky_password_error() {
     let mut state = seed_errors(false, true);
-    assert!(
-        state
-            .apply(LoginAction::Submit(fields(true, false)))
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::Submit(fields(true, false))),
+        [] as [_; 0]
     );
     assert!(state.view().show_username_error);
     assert!(state.view().show_password_error);
@@ -155,17 +152,15 @@ fn sign_in_screen_whitespace_counts_as_nonempty_without_trimming() {
 #[test]
 fn sign_in_screen_error_icon_hides_toggle_without_resetting_visibility() {
     let mut state = LoginState::new();
-    assert!(
-        state
-            .apply(LoginAction::TogglePasswordVisibility)
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::TogglePasswordVisibility),
+        [] as [_; 0]
     );
     assert!(!state.view().password_hidden);
     assert_eq!(state.view().password_icon, PasswordIcon::VisibilityOff);
-    assert!(
-        state
-            .apply(LoginAction::Submit(fields(false, true)))
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::Submit(fields(false, true))),
+        [] as [_; 0]
     );
     assert_eq!(state.view().password_icon, PasswordIcon::ErrorInfo);
     assert_ignored(&mut state, LoginAction::TogglePasswordVisibility);
@@ -174,10 +169,9 @@ fn sign_in_screen_error_icon_hides_toggle_without_resetting_visibility() {
     assert!(!state.view().password_hidden);
     assert_eq!(state.view().password_icon, PasswordIcon::VisibilityOff);
     // Busy does not disable visibility control.
-    assert!(
-        state
-            .apply(LoginAction::TogglePasswordVisibility)
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::TogglePasswordVisibility),
+        [] as [_; 0]
     );
     assert!(state.view().password_hidden);
     assert_eq!(state.view().password_icon, PasswordIcon::Visibility);
@@ -205,7 +199,10 @@ fn sign_in_screen_password_and_guest_busy_checks_precede_validation() {
 fn sign_in_screen_accepted_handoff_releases_job_but_keeps_spinner() {
     let mut state = LoginState::new();
     let job = submit(&mut state, fields(false, false));
-    assert!(complete(&mut state, job, SignInOutcome::Accepted).is_empty());
+    assert_eq!(
+        complete(&mut state, job, SignInOutcome::Accepted),
+        [] as [_; 0]
+    );
     assert!(!state.view().busy);
     assert!(state.view().progress_indicator_visible);
     // No invented navigation or fake session success effect; host owns screen removal.
@@ -222,7 +219,10 @@ fn sign_in_screen_accepted_handoff_releases_job_but_keeps_spinner() {
 fn sign_in_screen_cancellation_releases_job_but_keeps_spinner_and_allows_retry() {
     let mut state = LoginState::new();
     let job = submit(&mut state, fields(false, false));
-    assert!(complete(&mut state, job, SignInOutcome::Cancelled).is_empty());
+    assert_eq!(
+        complete(&mut state, job, SignInOutcome::Cancelled),
+        [] as [_; 0]
+    );
     assert!(!state.view().busy);
     assert!(state.view().progress_indicator_visible);
     let retry = submit(&mut state, fields(false, false));
@@ -281,10 +281,9 @@ fn sign_in_screen_failure_orders_focus_spinner_dialog_and_retains_busy() {
         },
     );
     assert_ignored(&mut state, LoginAction::GuestCompleted { job });
-    assert!(
-        state
-            .apply(LoginAction::FailureDialogCompleted { job })
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::FailureDialogCompleted { job }),
+        [] as [_; 0]
     );
     assert!(!state.view().busy);
     assert!(!state.view().progress_indicator_visible);
@@ -298,10 +297,9 @@ fn sign_in_screen_dialog_coroutine_cancellation_keeps_already_hidden_spinner() {
     let job = submit(&mut state, fields(false, false));
     let _ = complete(&mut state, job, SignInOutcome::Failed);
     // Dialog confirmation and cancellation both terminate its await, not another auth outcome.
-    assert!(
-        state
-            .apply(LoginAction::FailureDialogCompleted { job })
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::FailureDialogCompleted { job }),
+        [] as [_; 0]
     );
     assert!(!state.view().busy);
     assert!(!state.view().progress_indicator_visible);
@@ -328,7 +326,10 @@ fn sign_in_screen_guest_success_failure_and_cancellation_have_same_ui_terminatio
             },
         );
         assert_ignored(&mut state, LoginAction::FailureDialogCompleted { job });
-        assert!(state.apply(LoginAction::GuestCompleted { job }).is_empty());
+        assert_eq!(
+            state.apply(LoginAction::GuestCompleted { job }),
+            [] as [_; 0]
+        );
         assert_eq!(state.view(), before);
         assert_ignored(&mut state, LoginAction::GuestCompleted { job });
     }
@@ -341,10 +342,9 @@ fn sign_in_screen_guest_does_not_hide_spinner_left_by_cancelled_password_job() {
     let _ = complete(&mut state, password, SignInOutcome::Cancelled);
     let guest_job = guest(&mut state);
     assert!(state.view().progress_indicator_visible);
-    assert!(
-        state
-            .apply(LoginAction::GuestCompleted { job: guest_job })
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::GuestCompleted { job: guest_job }),
+        [] as [_; 0]
     );
     assert!(state.view().progress_indicator_visible);
     assert!(!state.view().busy);
@@ -490,10 +490,9 @@ fn parts_rebuild_every_phase_and_keep_counting() {
         Some((JobPhase::FailureDialog, job))
     );
     let mut copy_dialog = rebuilt(&copy_running);
-    assert!(
-        copy_dialog
-            .apply(LoginAction::FailureDialogCompleted { job })
-            .is_empty()
+    assert_eq!(
+        copy_dialog.apply(LoginAction::FailureDialogCompleted { job }),
+        [] as [_; 0]
     );
     assert_eq!(copy_dialog.parts().job, None);
     assert_eq!(copy_dialog.parts().last_job_id, 1);
@@ -501,10 +500,9 @@ fn parts_rebuild_every_phase_and_keep_counting() {
     let guest_job = guest(&mut copy);
     assert_eq!(copy.parts().job, Some((JobPhase::Guest, guest_job)));
     let mut copy_guest = rebuilt(&copy);
-    assert!(
-        copy_guest
-            .apply(LoginAction::GuestCompleted { job: guest_job })
-            .is_empty()
+    assert_eq!(
+        copy_guest.apply(LoginAction::GuestCompleted { job: guest_job }),
+        [] as [_; 0]
     );
     assert!(!copy_guest.view().busy);
     let next = submit(&mut copy_guest, fields(false, false));
@@ -535,10 +533,9 @@ fn parts_without_an_issued_job_are_rejected() {
 fn a_recreated_screen_keeps_its_flags_but_not_its_job() {
     let mut state = seed_errors(false, true);
     let job = submit(&mut state, fields(false, false));
-    assert!(
-        state
-            .apply(LoginAction::TogglePasswordVisibility)
-            .is_empty()
+    assert_eq!(
+        state.apply(LoginAction::TogglePasswordVisibility),
+        [] as [_; 0]
     );
     let mut restored = state.restored();
     let view = restored.view();
@@ -547,7 +544,10 @@ fn a_recreated_screen_keeps_its_flags_but_not_its_job() {
     assert!(!view.show_password_error);
     assert!(!view.password_hidden);
     assert_eq!(restored.parts().last_job_id, job.get());
-    assert!(complete(&mut restored, job, SignInOutcome::Obsolete).is_empty());
+    assert_eq!(
+        complete(&mut restored, job, SignInOutcome::Obsolete),
+        [] as [_; 0]
+    );
     assert!(restored.view().progress_indicator_visible);
     let next = submit(&mut restored, fields(false, false));
     assert_ne!(next, job);

@@ -171,7 +171,7 @@ impl Image {
     #[must_use]
     pub fn pin(self: &Arc<Self>) -> Option<Pin> {
         self.users
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |users| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |users| {
                 (users != 0).then_some(users + 1)
             })
             .ok()

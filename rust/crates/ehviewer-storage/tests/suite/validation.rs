@@ -107,7 +107,7 @@ fn invalid_schemas_are_refused_without_writing() {
         "database table HISTORY does not match com.ehviewer.core.database.model.HistoryInfo"
     );
     assert_eq!(identity(&path), None);
-    assert!(names(&path, "trigger").is_empty());
+    assert_eq!(names(&path, "trigger"), Vec::<String>::new());
     assert!(!names(&path, "table").contains(&"room_master_table".to_owned()));
 }
 

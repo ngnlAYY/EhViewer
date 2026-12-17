@@ -218,7 +218,7 @@ fn download_operations_keep_their_step_sequence() {
     downloads::remove_download_info(&mut writer, &info(1, 0, 0, None)).unwrap();
     downloads::remove_download_infos(&mut writer, &[info(2, 0, 0, None), info(3, 0, 0, None)])
         .unwrap();
-    assert!(rows(&writer).is_empty());
+    assert_eq!(rows(&writer), [] as [_; 0]);
     // Gallery 2 is still in history, so the gallery delete keeps it.
     let galleries: Vec<_> = library::galleries(&writer)
         .unwrap()

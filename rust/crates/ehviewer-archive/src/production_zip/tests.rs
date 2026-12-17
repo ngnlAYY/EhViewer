@@ -240,7 +240,7 @@ fn rejects_corrupted_crc_and_output_errors() {
 
 #[test]
 fn empty_directory_and_metadata_limits_fail_before_codec_allocation() {
-    assert!(members(&raw_stored_zip(&[])).is_empty());
+    assert_eq!(members(&raw_stored_zip(&[])), [] as [_; 0]);
     let mut bytes = raw_stored_zip(&[(b"page.png", PAGE)]);
     let footer = bytes.len() - 22;
     let offset = u32::from_le_bytes(bytes[footer + 16..footer + 20].try_into().unwrap());

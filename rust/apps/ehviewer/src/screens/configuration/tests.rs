@@ -238,7 +238,7 @@ fn the_identity_cookies_are_listed_and_the_restricted_hosts_cookie_clears() {
     let fixture = start();
     let config = fixture.config();
     assert!(!config.signed_in());
-    assert!(config.identity_cookies().is_empty());
+    assert_eq!(config.identity_cookies(), [] as [_; 0]);
     assert!(!config.has_igneous());
 
     let jar = fixture.services.engine.jar();
@@ -308,7 +308,7 @@ fn the_build_and_the_update_steps_use_the_updater() {
         build.repository,
         env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com/")
     );
-    assert!(!build.version_name.is_empty());
+    assert_ne!(build.version_name, "");
     fixture
         .services
         .settings

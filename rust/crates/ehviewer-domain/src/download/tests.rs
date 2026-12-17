@@ -201,7 +201,7 @@ fn stopping_unknown_task_is_noop_and_stop_all_never_advances() {
     assert_eq!(unchanged.snapshot, initial);
     let stopped = reduce(unchanged.snapshot, DownloadCommand::StopAll);
     assert_eq!(stopped.cancel_gallery_id, Some(1));
-    assert!(stopped.snapshot.waiting.is_empty());
+    assert_eq!(stopped.snapshot.waiting, Vec::<i64>::new());
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn restart_normalization_only_resets_volatile_states() {
     ])
     .expect("persisted entries should recover");
     assert_eq!(recovered.snapshot.current, None);
-    assert!(recovered.snapshot.waiting.is_empty());
+    assert_eq!(recovered.snapshot.waiting, Vec::<i64>::new());
     assert_eq!(
         recovered.snapshot.entries,
         vec![

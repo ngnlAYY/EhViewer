@@ -76,7 +76,7 @@ async fn the_torrent_list_shows_once_and_a_pick_opens_its_magnet_link() {
         )]
     );
     model.answered(opened[0].1, Answer::Done);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -312,7 +312,7 @@ async fn an_archive_nobody_opens_is_queued_with_the_download_manager() {
         }
     );
     model.answered(queued[0].1, Answer::Done);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     assert_eq!(model.view().notice, Some(Notice::ArchiveStarted));
 }
 
@@ -413,7 +413,7 @@ async fn an_archive_without_an_address_just_starts_and_a_failure_says_why() {
     let answer = host.transfers.requests.expect();
     model.archive_chosen(0);
     answer.send(Ok(None)).unwrap();
-    assert!(platform(&pumped(&mut model).await).is_empty());
+    assert_eq!(platform(&pumped(&mut model).await), [] as [_; 0]);
     assert_eq!(model.view().notice, Some(Notice::ArchiveStarted));
 
     model.dismiss_notice();

@@ -9,6 +9,7 @@ use tokio::sync::oneshot;
 
 use crate::runtime::{Error, Runtime};
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const COMPLETE: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.CookieCompletion",
     static fn complete(token: jlong),

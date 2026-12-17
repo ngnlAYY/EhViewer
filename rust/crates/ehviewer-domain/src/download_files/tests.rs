@@ -49,9 +49,9 @@ fn hash_grammar_is_first_substring_lowercase_and_not_host_or_end_anchored() {
 
 #[test]
 fn cleanup_preserves_slot_order_and_only_reported_matches() {
-    assert!(post_archive_pages(&[]).is_empty());
+    assert_eq!(post_archive_pages(&[]), Vec::<usize>::new());
     assert_eq!(post_archive_pages(&[false, true, false, true]), [1, 3]);
-    assert!(post_archive_pages(&[false; 3]).is_empty());
+    assert_eq!(post_archive_pages(&[false; 3]), Vec::<usize>::new());
     assert_eq!(
         post_archive_pages(&vec![true; 100_000]).last(),
         Some(&99_999)

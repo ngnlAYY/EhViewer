@@ -48,7 +48,7 @@ async fn begun() -> Rig {
     assert!(!model.view().shown);
     assert!(begin.send(Ok(handoff)).is_ok());
     settle().await;
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     Rig {
         host,
         model,
@@ -92,16 +92,16 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
 
     loading(&rig);
     lock(&page(&rig.host).cookies).signed_in = true;
-    assert!(rig.model.pump().is_empty());
+    assert_eq!(rig.model.pump(), [] as [_; 0]);
     assert_eq!(rig.model.view().loading, Loading::Loading { percent: 0 });
-    assert!(finished(&mut rig, true, false).await.is_empty());
+    assert_eq!(finished(&mut rig, true, false).await, [] as [_; 0]);
     loading(&rig);
-    assert!(finished(&mut rig, false, true).await.is_empty());
+    assert_eq!(finished(&mut rig, false, true).await, [] as [_; 0]);
     rig.complete(Ok(true));
     settle().await;
     assert_eq!(rig.model.pump(), [Command::SignedIn]);
     loading(&rig);
-    assert!(finished(&mut rig, true, true).await.is_empty());
+    assert_eq!(finished(&mut rig, true, true).await, [] as [_; 0]);
 
     assert_eq!(
         rig.host.account.calls(),
@@ -115,7 +115,7 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
 #[tokio::test(start_paused = true)]
 async fn a_superseded_sign_in_leaves_the_screen() {
     let mut rig = begun().await;
-    assert!(finished(&mut rig, true, true).await.is_empty());
+    assert_eq!(finished(&mut rig, true, true).await, [] as [_; 0]);
     rig.complete(Ok(false));
     settle().await;
 
@@ -229,7 +229,7 @@ async fn a_platform_without_a_webview_leaves_the_screen_at_once() {
     model.place(AREA);
     assert!(!model.back());
     assert!(!Model::handles_back(&model));
-    assert!(host.account.calls().is_empty());
+    assert_eq!(host.account.calls(), [] as [_; 0]);
     assert_eq!(model.saved(), Saved::Blank);
     assert!(format!("{model:?}").contains("WebViewSignInModel"));
     model.answered(0, crate::navigator::Answer::Done);

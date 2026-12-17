@@ -235,7 +235,7 @@ fn initialization_starts_the_checks_the_secure_screen_and_the_intents_in_order()
             Effect::QueryMeteredNetwork,
         ]
     );
-    assert!(run(&mut state, Action::Initialized).is_empty());
+    assert_eq!(run(&mut state, Action::Initialized), [] as [_; 0]);
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn only_the_newest_four_intents_wait_for_the_collector() {
             &mut state,
             Action::NewIntent(Intent::Send(Shared::Text(Some(keyword.to_owned())))),
         );
-        assert!(effects.is_empty());
+        assert_eq!(effects, [] as [_; 0]);
     }
     let effects = run(&mut state, Action::Initialized);
     let lists: Vec<_> = effects
@@ -302,7 +302,7 @@ fn the_drawer_selects_the_item_of_the_current_screen() {
         &mut state,
         Action::DestinationChanged(Screen::GalleryDetail),
     );
-    assert!(selected(&state).is_empty());
+    assert_eq!(selected(&state), [] as [_; 0]);
     assert_eq!(
         state.view().drawer_items.map(|entry| entry.item),
         DrawerItem::ALL
@@ -369,7 +369,7 @@ fn back_goes_to_the_drawer_then_the_side_sheet_then_the_screen_then_the_stack() 
         vec![Effect::LetSystemHandleBack]
     );
     assert_eq!(back(&mut state, false, true), vec![Effect::PopBackStack]);
-    assert!(back(&mut state, true, true).is_empty());
+    assert_eq!(back(&mut state, true, true), [] as [_; 0]);
     run(&mut state, Action::SideSheetSettled { open: true });
     assert_eq!(back(&mut state, true, true), vec![Effect::CloseSideSheet]);
     run(&mut state, Action::NavDrawerSettled { open: true });
@@ -438,20 +438,20 @@ fn tips_show_one_snackbar_that_replaces_the_previous_tip() {
         run(&mut state, tip("two")),
         vec![Effect::DismissSnackbar, Effect::ShowSnackbar(second)]
     );
-    assert!(
+    assert_eq!(
         run(
             &mut state,
             Action::SnackbarFinished(SnackbarResult::Dismissed)
-        )
-        .is_empty()
+        ),
+        [] as [_; 0]
     );
     assert_eq!(state.view().snackbar, None);
-    assert!(
+    assert_eq!(
         run(
             &mut state,
             Action::SnackbarFinished(SnackbarResult::Dismissed)
-        )
-        .is_empty()
+        ),
+        [] as [_; 0]
     );
 }
 
@@ -462,7 +462,7 @@ fn a_tip_before_the_content_composes_is_dropped_and_a_toast_always_shows() {
         message: "early".to_owned(),
         use_toast: false,
     };
-    assert!(run(&mut state, tip).is_empty());
+    assert_eq!(run(&mut state, tip), [] as [_; 0]);
     assert_eq!(
         run(
             &mut state,
@@ -490,8 +490,8 @@ fn snackbars_show_in_order_and_a_queued_tip_leaves_without_a_dismissal() {
         message: message.to_owned(),
         use_toast: false,
     };
-    assert!(run(&mut state, tip("a")).is_empty());
-    assert!(run(&mut state, tip("b")).is_empty());
+    assert_eq!(run(&mut state, tip("a")), [] as [_; 0]);
+    assert_eq!(run(&mut state, tip("b")), [] as [_; 0]);
     assert_eq!(
         run(
             &mut state,
@@ -544,27 +544,39 @@ fn the_metered_warning_is_a_plain_snackbar_before_api_29_and_silent_on_an_unmete
             Message::MeteredNetwork
         ))]
     );
-    assert!(
+    assert_eq!(
         run(
             &mut state,
             Action::SnackbarFinished(SnackbarResult::Dismissed)
-        )
-        .is_empty()
+        ),
+        [] as [_; 0]
     );
 
     let mut quiet = composed(Config {
         metered_warning: true,
         ..CONFIG
     });
-    assert!(run(&mut quiet, Action::MeteredNetworkRead(false)).is_empty());
-    assert!(run(&mut quiet, Action::MeteredNetworkRead(true)).is_empty());
+    assert_eq!(
+        run(&mut quiet, Action::MeteredNetworkRead(false)),
+        [] as [_; 0]
+    );
+    assert_eq!(
+        run(&mut quiet, Action::MeteredNetworkRead(true)),
+        [] as [_; 0]
+    );
 }
 
 #[test]
 fn switching_the_metered_warning_checks_the_network_and_removes_its_snackbar() {
     let mut state = composed(CONFIG);
-    assert!(run(&mut state, Action::MeteredNetworkRead(true)).is_empty());
-    assert!(run(&mut state, Action::MeteredWarningChanged(false)).is_empty());
+    assert_eq!(
+        run(&mut state, Action::MeteredNetworkRead(true)),
+        [] as [_; 0]
+    );
+    assert_eq!(
+        run(&mut state, Action::MeteredWarningChanged(false)),
+        [] as [_; 0]
+    );
     assert_eq!(
         run(&mut state, Action::MeteredWarningChanged(true)),
         vec![Effect::QueryMeteredNetwork]
@@ -577,7 +589,10 @@ fn switching_the_metered_warning_checks_the_network_and_removes_its_snackbar() {
     assert_eq!(state.view().snackbar, None);
 
     let mut early = created(CONFIG);
-    assert!(run(&mut early, Action::MeteredWarningChanged(true)).is_empty());
+    assert_eq!(
+        run(&mut early, Action::MeteredWarningChanged(true)),
+        [] as [_; 0]
+    );
     assert_eq!(
         run(&mut early, Action::Initialized).last(),
         Some(&Effect::QueryMeteredNetwork)
@@ -587,25 +602,25 @@ fn switching_the_metered_warning_checks_the_network_and_removes_its_snackbar() {
 #[test]
 fn a_resume_reads_the_clipboard_after_the_delay_and_a_pause_cancels_the_read() {
     let mut state = created(CONFIG);
-    assert!(run(&mut state, Action::Resumed).is_empty());
+    assert_eq!(run(&mut state, Action::Resumed), [] as [_; 0]);
     run(&mut state, Action::Initialized);
     let schedule = Effect::ScheduleClipboardRead {
         delay_ms: CLIPBOARD_READ_DELAY_MS,
     };
     assert_eq!(run(&mut state, Action::Resumed), vec![schedule.clone()]);
-    assert!(run(&mut state, Action::Resumed).is_empty());
+    assert_eq!(run(&mut state, Action::Resumed), [] as [_; 0]);
     assert_eq!(
         run(&mut state, Action::Paused),
         vec![Effect::CancelClipboardRead]
     );
-    assert!(run(&mut state, Action::Paused).is_empty());
+    assert_eq!(run(&mut state, Action::Paused), [] as [_; 0]);
     assert_eq!(run(&mut state, Action::Resumed), vec![schedule]);
 }
 
 #[test]
 fn an_unknown_or_unchanged_clipboard_text_stores_its_hash_and_offers_nothing() {
     let mut state = composed(CONFIG);
-    assert!(read(&mut state, Some("g/1/aaaaaaaaaa"), 0).is_empty());
+    assert_eq!(read(&mut state, Some("g/1/aaaaaaaaaa"), 0), [] as [_; 0]);
     run(&mut state, Action::Resumed);
     assert_eq!(
         read(&mut state, Some("hello"), 0),
@@ -664,7 +679,7 @@ fn a_gallery_url_on_the_clipboard_offers_it_and_the_action_opens_it() {
             Effect::StoreClipboardHash(hash)
         ]
     );
-    assert!(read(&mut state, Some("g/7/bbbbbbbbbb"), 1).is_empty());
+    assert_eq!(read(&mut state, Some("g/7/bbbbbbbbbb"), 1), [] as [_; 0]);
 }
 
 #[test]
@@ -719,7 +734,7 @@ fn pausing_while_an_offer_waits_behind_another_snackbar_removes_only_the_offer()
     run(&mut state, Action::DownloadLocationChecked { valid: true });
     run(&mut state, Action::Resumed);
     read(&mut state, Some("g/7/bbbbbbbbbb"), 1);
-    assert!(run(&mut state, Action::Paused).is_empty());
+    assert_eq!(run(&mut state, Action::Paused), [] as [_; 0]);
     assert_eq!(
         run(
             &mut state,
@@ -732,7 +747,7 @@ fn pausing_while_an_offer_waits_behind_another_snackbar_removes_only_the_offer()
 #[test]
 fn a_clipboard_read_that_nobody_waits_for_is_ignored() {
     let mut state = composed(CONFIG);
-    assert!(read(&mut state, Some("hello"), 0).is_empty());
+    assert_eq!(read(&mut state, Some("hello"), 0), [] as [_; 0]);
 }
 
 #[test]

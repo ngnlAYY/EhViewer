@@ -143,12 +143,14 @@ fn a_cancelled_download_removes_the_progress_notification() {
         notifier.handle(&Event::Cancelled(stopped.clone()), false),
         [Operation::Cancel(Slot::Downloading)]
     );
-    assert!(
-        notifier
-            .handle(&Event::Changed(stopped.clone()), false)
-            .is_empty()
+    assert_eq!(
+        notifier.handle(&Event::Changed(stopped.clone()), false),
+        [] as [_; 0]
     );
-    assert!(notifier.handle(&Event::Removed(stopped), false).is_empty());
+    assert_eq!(
+        notifier.handle(&Event::Removed(stopped), false),
+        [] as [_; 0]
+    );
 }
 
 #[test]

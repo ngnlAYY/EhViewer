@@ -102,7 +102,7 @@ async fn an_empty_default_directory_opens_the_picker_and_the_tree_becomes_the_lo
     model.tap(Id::DownloadLocation);
     assert_eq!(model.pump(), [platform(Request::PickDirectory, 0)]);
     model.answered(0, picked(Some("content://tree/1")));
-    assert!(settled(&mut model).await.is_empty());
+    assert_eq!(settled(&mut model).await, [] as [_; 0]);
     assert_eq!(
         host.configuration.calls(),
         [ConfigCall::UseTree(Uri::new("content://tree/1"))]
@@ -117,8 +117,8 @@ async fn a_dismissed_picker_or_a_tree_that_fails_changes_nothing_or_says_so() {
     model.tap(Id::DownloadLocation);
     model.pump();
     model.answered(0, picked(None));
-    assert!(settled(&mut model).await.is_empty());
-    assert!(host.configuration.calls().is_empty());
+    assert_eq!(settled(&mut model).await, [] as [_; 0]);
+    assert_eq!(host.configuration.calls(), [] as [_; 0]);
 
     host.configuration.fail("tree");
     model.tap(Id::DownloadLocation);
@@ -142,7 +142,7 @@ async fn a_default_directory_with_files_warns_and_offers_a_new_location() {
     assert_eq!(model.pump(), [platform(Request::PickDirectory, 0)]);
     model.choose_new_location();
     model.cancel_warning();
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

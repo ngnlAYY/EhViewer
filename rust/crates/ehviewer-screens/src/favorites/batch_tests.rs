@@ -16,7 +16,7 @@ async fn deleting_local_favorites_asks_runs_the_batch_and_reloads() {
     model.long_press(2);
     model.long_press(3);
     model.fab_tapped(FabAction::Delete);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     assert_eq!(
         model.view().dialog,
         Some(Dialog::ConfirmDelete { count: 2 })
@@ -52,7 +52,7 @@ async fn a_cancelled_delete_leaves_nothing_selected_and_runs_nothing() {
     model.fab_tapped(FabAction::Delete);
     model.cancel_dialog();
     assert_eq!(model.view().dialog, None);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     model.confirm_delete();
     assert_eq!(host.favorites.calls().len(), 1);
 }
@@ -126,7 +126,7 @@ async fn moving_local_favorites_uploads_them_to_the_picked_category() {
     assert!(model.view().dialog.is_some());
     let batch = host.favorites.batches.expect();
     model.move_to(3);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     assert_eq!(model.view().dialog, None);
     batch.send(Ok(())).unwrap();
     pumped(&mut model).await;
@@ -188,7 +188,7 @@ async fn moving_to_the_same_category_changes_nothing() {
     model.fab_tapped(FabAction::Move);
     model.move_to(2);
     pumped(&mut model).await;
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     assert_eq!(host.favorites.calls().len(), 2);
 }
 

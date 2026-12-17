@@ -166,9 +166,9 @@ fn negative_and_empty_positions_start_at_zero_and_extreme_empty_imports_succeed(
     for position in [i32::MIN, i32::MAX] {
         input.current_labels = vec![label("old", position)];
         input.labels.clear();
-        assert!(merged(&input).labels.is_empty());
+        assert_eq!(merged(&input).labels, [] as [_; 0]);
         input.labels.push(label("old", 0));
-        assert!(merged(&input).labels.is_empty());
+        assert_eq!(merged(&input).labels, [] as [_; 0]);
     }
     input.current_labels.clear();
     assert_eq!(merged(&input).labels[0].position, 0);

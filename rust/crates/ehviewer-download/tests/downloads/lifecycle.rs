@@ -44,7 +44,7 @@ async fn an_unusable_gallery_is_not_added() {
         .await
         .expect_err("refused");
     assert!(!rig.library.contains(-1));
-    assert!(rig.stored().is_empty());
+    assert_eq!(rig.stored(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn states_the_queue_does_not_hold_are_reset_by_the_next_command() {
 #[tokio::test]
 async fn the_list_follows_the_stored_sort_mode_from_startup() {
     let rig = Rig::with(&Site::new(1), &[("download_sort_mode", Value::Integer(0))]).await;
-    assert!(rig.manager.library().items().is_empty());
+    assert_eq!(rig.manager.library().items(), [] as [_; 0]);
     assert!(rig.manager.is_idle());
     assert_eq!(
         Pacing::default().speed_window,

@@ -118,7 +118,7 @@ fn the_page_and_its_previews_load_from_the_site() {
         .runtime
         .block_on(details.previews(info.gallery_id, info.token.clone(), 2))
         .unwrap();
-    assert!(!previews.previews.is_empty());
+    assert_ne!(previews.previews, [] as [_; 0]);
     assert!(
         rig.server
             .targets()
@@ -143,7 +143,7 @@ fn a_site_that_fails_gives_a_reason() {
     let failure = runtime
         .block_on(details.fetch(1, "x".to_owned()))
         .unwrap_err();
-    assert!(!failure.message().is_empty());
+    assert_ne!(failure.message(), "");
     assert!(
         runtime
             .block_on(details.previews(1, "x".to_owned(), 0))
@@ -203,7 +203,7 @@ fn a_vote_keeps_the_tags_the_site_answered() {
                 .vote_tags(page(), "female:glasses".to_owned(), 1),
         )
         .unwrap();
-    assert!(!voted.tag_groups.is_empty());
+    assert_ne!(voted.tag_groups, [] as [_; 0]);
 }
 
 #[test]

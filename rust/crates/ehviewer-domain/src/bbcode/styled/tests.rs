@@ -36,7 +36,7 @@ fn a_replaced_text_drops_the_styles_and_a_plain_one_takes_any_text() {
     let mut draft = bold("abc", 0, 3);
     draft.edit("xyz");
     assert_eq!(draft.text(), "xyz");
-    assert!(draft.spans().is_empty());
+    assert_eq!(draft.spans(), [] as [_; 0]);
 
     let mut plain = StyledText::default();
     plain.edit("typed [b]tags[/b]");

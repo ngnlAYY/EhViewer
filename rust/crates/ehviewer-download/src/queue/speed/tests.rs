@@ -30,7 +30,7 @@ async fn transfers_follow_the_pages_that_are_being_fetched() {
     speed.on_done(0);
     assert_eq!(speed.transfers().len(), 1);
     speed.finish();
-    assert!(speed.transfers().is_empty());
+    assert_eq!(speed.transfers(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

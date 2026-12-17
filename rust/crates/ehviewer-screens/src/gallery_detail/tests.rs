@@ -370,9 +370,9 @@ async fn a_link_to_a_page_offers_to_read_from_it() {
     model.read_from_answered(true);
     assert_eq!(model.view().dialog, None);
     assert_eq!(model.pump(), [open_reader(&gallery(5), 3)]);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     model.read_from_answered(true);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -382,7 +382,7 @@ async fn declining_the_offer_opens_nothing() {
     let mut model = model(&host).at_page(2).listed(gallery(5));
     assert_eq!(model.view().dialog, Some(Dialog::ReadFrom { page: 2 }));
     model.read_from_answered(false);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

@@ -155,7 +155,7 @@ fn a_loading_and_a_failed_page_say_what_they_are() {
     let PageState::Failed { message } = state(&PageStatus::Failed(None), BASE) else {
         panic!("a failed page is a failed state");
     };
-    assert!(!message.is_empty());
+    assert_ne!(message, "");
 }
 
 #[test]

@@ -279,7 +279,7 @@ async fn the_daily_check_posts_the_event_of_a_signed_in_account_once_a_day() {
     rig.run().await;
     let notices = rig.progress.take_notices();
     assert_eq!(notices, ["<strong>Event &amp; reward</strong>"]);
-    assert!(rig.progress.take_notices().is_empty());
+    assert_eq!(rig.progress.take_notices(), Vec::<String>::new());
     assert!(
         rig.server
             .targets()
@@ -301,7 +301,7 @@ async fn without_the_setting_or_the_sign_in_nothing_is_requested() {
 
     let mut guest = rig(&[("request_news", Value::Boolean(true))], false, true).await;
     guest.run().await;
-    assert!(guest.progress.take_notices().is_empty());
+    assert_eq!(guest.progress.take_notices(), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -317,7 +317,7 @@ async fn an_unreachable_site_fails_the_daily_check_without_a_notice() {
     )
     .await;
     rig.run().await;
-    assert!(rig.progress.take_notices().is_empty());
+    assert_eq!(rig.progress.take_notices(), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -332,5 +332,5 @@ async fn a_switch_of_another_type_is_a_logged_failure() {
     )
     .await;
     rig.run().await;
-    assert!(rig.progress.take_notices().is_empty());
+    assert_eq!(rig.progress.take_notices(), Vec::<String>::new());
 }

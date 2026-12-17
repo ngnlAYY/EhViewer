@@ -28,12 +28,12 @@ fn showing_and_hiding_wait_for_the_insets_to_report() {
         vec![BarsEffect::HideNavigationBar]
     );
     assert!(!bars.status_visible() && !bars.navigation_visible());
-    assert!(
+    assert_eq!(
         bars.apply(BarsAction::Observed {
             status: true,
             navigation: false
-        })
-        .is_empty()
+        }),
+        [] as [_; 0]
     );
     assert!(bars.status_visible() && !bars.navigation_visible() && !bars.system_bars_visible());
     bars.apply(BarsAction::Observed {

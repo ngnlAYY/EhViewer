@@ -32,7 +32,7 @@ fn ignores_empty_and_unrecognized_spans_preserving_separate_runs() {
         normalized(&[span(3, 3, 15), span(0, 10, 0), span(8, 9, 2), span(1, 2, 2)]).unwrap(),
         vec![span(1, 2, 2), span(8, 9, 2)]
     );
-    assert!(normalized(&[]).unwrap().is_empty());
+    assert_eq!(normalized(&[]).unwrap(), [] as [_; 0]);
 }
 #[test]
 fn rejects_out_of_bounds_reversed_ranges_and_unknown_flags() {

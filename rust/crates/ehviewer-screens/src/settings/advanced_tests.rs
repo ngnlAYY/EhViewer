@@ -56,7 +56,7 @@ async fn the_rows_follow_the_account_and_list_the_languages() {
     host.configuration.sign_in(false);
     assert!(ids(&model.view().rows).contains(&Id::BackupFavorites));
     model.tap(Id::Security);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -211,7 +211,7 @@ async fn a_closed_picker_runs_nothing() {
     model.answered(2, Answer::Failed(Error::Failed));
     settle().await;
     model.pump();
-    assert!(host.configuration.calls().is_empty());
+    assert_eq!(host.configuration.calls(), [] as [_; 0]);
     assert_eq!(model.view().notice, None);
 }
 
@@ -234,7 +234,7 @@ async fn the_open_by_default_page_falls_back_to_the_applications_details() {
     );
     model.answered(4, Answer::Failed(Error::NoHandler));
     model.answered(3, Answer::Done);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

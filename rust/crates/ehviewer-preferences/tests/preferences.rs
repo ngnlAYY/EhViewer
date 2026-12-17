@@ -134,7 +134,7 @@ fn errors_match_the_serializer_messages() {
         "Unable to parse preferences proto."
     );
     assert_eq!(Error::ValueNotSet.to_string(), "Value not set.");
-    assert!(!Error::LimitExceeded.to_string().is_empty());
+    assert_ne!(Error::LimitExceeded.to_string(), "");
     let error: &dyn std::error::Error = &Error::ValueNotSet;
     assert!(error.source().is_none());
 }

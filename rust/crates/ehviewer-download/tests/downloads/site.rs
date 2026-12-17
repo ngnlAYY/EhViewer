@@ -133,8 +133,7 @@ fn query(request: &Recorded, name: &str) -> usize {
     request
         .target
         .split_once('?')
-        .map(|(_, query)| query)
-        .unwrap_or_default()
+        .map_or_default(|(_, query)| query)
         .split('&')
         .filter_map(|pair| pair.split_once('='))
         .find(|(key, _)| *key == name)

@@ -270,7 +270,7 @@ mod tests {
             write_generated_cbz(&mut output, valid_entries(), 0),
             Err(CbzWriteError::InvalidExpectedImageCount)
         ));
-        assert!(output.is_empty());
+        assert_eq!(output, [] as [_; 0]);
 
         assert!(matches!(
             write_generated_cbz(Vec::new(), valid_entries(), MAX_GENERATED_CBZ_IMAGES + 1,),

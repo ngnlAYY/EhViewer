@@ -120,7 +120,7 @@ fn an_archive_opens_with_its_pages_and_the_slider_on_the_first() {
     assert_eq!(reading.mode, ReaderMode::RightToLeft);
     assert!(!reading.bars);
     assert!(reading.page_number && reading.seekbar);
-    assert!(!reading.regions.is_empty());
+    assert_ne!(reading.regions, [] as [_; 0]);
     assert!(reading.title.contains("comic"));
     assert!(reading.pages.iter().all(|page| matches!(
         page.state,
@@ -166,7 +166,7 @@ fn the_slider_asks_the_viewer_to_move_and_a_shown_page_moves_the_slider() {
     reader.slider_to(4);
     assert_eq!(rig.reading(&reader).slider, 4);
     assert_eq!(reader.take_moves(), [ReaderMove::To { index: 3 }]);
-    assert!(reader.take_moves().is_empty());
+    assert_eq!(reader.take_moves(), [] as [_; 0]);
     reader.touch_released();
     reader.page_shown(1);
     assert_eq!(rig.reading(&reader).slider, 2);
@@ -268,7 +268,7 @@ fn a_long_press_opens_the_page_sheet_and_its_actions_answer() {
     reader.retry(1, true);
     reader.share(1);
     let shown = rig.shown(&reader, |snapshot| snapshot.notice.is_some());
-    assert!(!shown.notice.unwrap().is_empty());
+    assert_ne!(shown.notice.unwrap(), "");
     reader.copy(1);
     reader.save(1);
     reader.save_to(1);
@@ -351,7 +351,7 @@ fn an_archive_that_is_missing_shows_why() {
     let ReaderBody::Failed { message } = snapshot.body else {
         unreachable!("the body was checked");
     };
-    assert!(!message.is_empty());
+    assert_ne!(message, "");
     assert!(Path::new(&path).file_name().is_some());
 }
 
@@ -363,7 +363,7 @@ fn a_handle_of_another_entry_has_nothing_to_show_or_do() {
     let other = Reader::open(&rig.shell, top + 100);
     assert!(other.snapshot().is_none());
     assert!(other.page_image(0).is_none());
-    assert!(other.take_moves().is_empty());
+    assert_eq!(other.take_moves(), [] as [_; 0]);
     assert!(!other.key(ReaderKey::Down, true));
     assert_eq!(other.double_tap(None), ReaderDoubleTap::Ignore);
     other.page_visible(0);

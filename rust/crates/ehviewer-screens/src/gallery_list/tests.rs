@@ -65,7 +65,7 @@ async fn the_home_list_loads_its_first_page() {
     settle().await;
     assert_eq!(host.lists.queries(), [query::blank(query::HOME)]);
     first.send(Ok(page(1..4, None, Some("3-1")))).unwrap();
-    assert!(pumped(&mut list).await.is_empty());
+    assert_eq!(pumped(&mut list).await, [] as [_; 0]);
 
     let view = list.view();
     assert_eq!(
@@ -294,7 +294,7 @@ async fn a_row_opens_its_gallery() {
     first.send(Ok(page(7..9, None, None))).unwrap();
     pumped(&mut list).await;
     list.open(5);
-    assert!(list.pump().is_empty());
+    assert_eq!(list.pump(), [] as [_; 0]);
     list.open(1);
     assert_eq!(
         list.pump(),

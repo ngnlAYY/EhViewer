@@ -105,7 +105,7 @@ fn plurals_select_by_the_locale_rule_and_fall_to_other() {
     assert_eq!(count(&japanese, Plural::PageCount, 1), "1 ページ");
     assert_eq!(count(&japanese, Plural::PageCount, 7), "7 ページ");
     assert_eq!(japanese.plural_text(Plural::Day, 1), "日");
-    assert!(japanese.plural_spans(Plural::Day, 1).is_empty());
+    assert_eq!(japanese.plural_spans(Plural::Day, 1), []);
 }
 
 #[test]

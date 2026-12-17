@@ -75,7 +75,7 @@ fn a_failed_sign_in_shows_the_dialog_with_the_hint_until_it_is_dismissed() {
     assert_eq!(dialog.title, "Sign in failed");
     assert_eq!(dialog.confirm, "Got it");
     let (message, hint) = dialog.message.split_once('\n').unwrap();
-    assert!(!message.is_empty());
+    assert_ne!(message, "");
     assert_eq!(
         hint,
         "If this issue continues, try \"Sign in via WebView\"."

@@ -446,7 +446,7 @@ async fn a_link_scrolls_to_a_comment_opens_the_reader_the_app_or_the_browser() {
     model.link_tapped("#c99");
     model.link_tapped("#cx");
     assert_eq!(model.take_scroll(), None);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 
     model.link_tapped("https://e-hentai.org/s/0123456789/5-3");
     assert_eq!(model.pump(), [open_reader(&gallery(5), 2)]);
@@ -471,7 +471,7 @@ async fn a_link_scrolls_to_a_comment_opens_the_reader_the_app_or_the_browser() {
 async fn a_screen_without_its_page_shows_nothing_and_fails_what_it_cannot_do() {
     let host = Host::new();
     let mut model = GalleryCommentsModel::new(&context(&host), 5, None);
-    assert!(model.view().comments.is_empty());
+    assert_eq!(model.view().comments, [] as [_; 0]);
     model.set_draft("hello");
     model.send();
     assert!(matches!(model.view().notice, Some(Notice::PostFailed(_))));

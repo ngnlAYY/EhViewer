@@ -51,7 +51,7 @@ fn the_error_follows_the_shells_locale() {
     let (_rig, screen) = opened(2_000_000, "invalid", &["zh-CN"]);
     let error = screen.snapshot().unwrap().error.unwrap();
     assert_ne!(error, "Something wrong happened");
-    assert!(!error.is_empty());
+    assert_ne!(error, "");
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn a_valid_link_fails_with_the_sites_error_when_the_site_is_unreachable() {
     let (rig, screen) = opened(2_000_000, "0123456789", &[]);
     rig.wait(|| screen.snapshot().unwrap().error.is_some());
     let error = screen.snapshot().unwrap().error.unwrap();
-    assert!(!error.trim().is_empty());
+    assert_ne!(error.trim(), "");
     screen.retry();
     rig.wait(|| screen.snapshot().unwrap().error.is_some());
 }

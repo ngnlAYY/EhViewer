@@ -34,7 +34,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_locks_the_drawer() {
     let bar = model.view().search_bar;
     assert!(bar.expanded);
     assert_eq!(bar.suggestions, [recorded("cats"), recorded("dogs")]);
-    assert!(host.searches.terms().is_empty());
+    assert_eq!(host.searches.terms(), Vec::<String>::new());
 
     model.set_search_bar_expanded(false);
     assert!(model.view().drawer_swipe);
@@ -93,7 +93,7 @@ async fn typing_in_a_collapsed_bar_loads_nothing() {
     let mut model = model(&host);
     model.search_text_changed("c");
     pumped(&mut model).await;
-    assert!(model.view().search_bar.suggestions.is_empty());
+    assert_eq!(model.view().search_bar.suggestions, [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -135,7 +135,7 @@ async fn deleting_a_recorded_search_asks_first() {
     );
     model.answer_search_delete(false);
     pumped(&mut model).await;
-    assert!(host.searches.wrote().is_empty());
+    assert_eq!(host.searches.wrote(), [] as [_; 0]);
 
     model.suggestion_delete_tapped(0);
     model.answer_search_delete(true);

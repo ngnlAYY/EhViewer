@@ -243,8 +243,7 @@ impl ReaderModel {
                 let path = if run.kind == Kind::SaveTo {
                     run.document
                         .as_ref()
-                        .map(|document| document.as_str().to_owned())
-                        .unwrap_or_default()
+                        .map_or_default(|document| document.as_str().to_owned())
                 } else {
                     picture_path(&name, platform.scoped_storage, &pictures)
                 };

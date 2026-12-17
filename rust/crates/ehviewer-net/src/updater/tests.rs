@@ -25,7 +25,7 @@ fn releases_keep_server_order_and_every_asset() {
         ]
     );
     let empty = parse_release(r#"{"tag_name":"v2","body":"","html_url":"","assets":[]}"#).unwrap();
-    assert!(empty.assets.is_empty());
+    assert_eq!(empty.assets, [] as [_; 0]);
 }
 
 #[test]
@@ -37,10 +37,9 @@ fn workflow_runs_keep_server_order_and_full_shas() {
     assert_eq!(runs[0].display_title, "first");
     assert_eq!(runs[0].artifacts_url, "first-url");
     assert_eq!(runs[1].head_sha, "other");
-    assert!(
-        parse_workflow_runs(r#"{"workflow_runs":[]}"#)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        parse_workflow_runs(r#"{"workflow_runs":[]}"#).unwrap(),
+        [] as [_; 0]
     );
 }
 
@@ -61,7 +60,10 @@ fn artifacts_keep_server_order_expired_assets_and_duplicates() {
         pairs,
         [("\u{e000}", "last"), ("😀", "first"), ("😀", "duplicate")]
     );
-    assert!(parse_artifacts(r#"{"artifacts":[]}"#).unwrap().is_empty());
+    assert_eq!(
+        parse_artifacts(r#"{"artifacts":[]}"#).unwrap(),
+        [] as [_; 0]
+    );
 }
 
 #[test]
@@ -79,7 +81,7 @@ fn repo_and_commits_keep_display_facts_unknown_fields_and_last_duplicate_wins() 
     .unwrap();
     assert_eq!(commits[0].commit.message, "title\nbody");
     assert_eq!(commits[0].commit.author.name, "author");
-    assert!(parse_comparison(r#"{"commits":[]}"#).unwrap().is_empty());
+    assert_eq!(parse_comparison(r#"{"commits":[]}"#).unwrap(), [] as [_; 0]);
 }
 
 #[test]

@@ -156,7 +156,7 @@ async fn the_favorite_button_waits_for_a_gallery() {
     model.favorite();
     model.favorite_picked(0, "");
     assert_eq!(dialog(&model), None);
-    assert!(changed(&host).is_empty());
+    assert_eq!(changed(&host), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

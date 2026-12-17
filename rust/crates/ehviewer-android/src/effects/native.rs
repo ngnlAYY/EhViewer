@@ -11,16 +11,19 @@ use jni::{Env, NativeMethod, jni_str, native_method};
 
 use crate::runtime::{Error, Runtime};
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const PICKED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.EffectResult",
     static fn picked(ticket: jlong, uri: java.lang.String),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const PERMISSION: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.EffectResult",
     static fn permission(ticket: jlong, granted: boolean),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const FINISHED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.AuthenticationResult",
     static fn finished(ticket: jlong, succeeded: boolean),

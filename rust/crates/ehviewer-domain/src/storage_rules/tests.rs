@@ -12,7 +12,7 @@ fn retention_is_stable_signed_and_never_subtracts_overflowing_timestamps() {
     ] {
         assert_eq!(plan(&modified, limit), expected);
     }
-    assert!(plan(&[], 0).is_empty());
+    assert_eq!(plan(&[], 0), Vec::<usize>::new());
 }
 
 #[test]

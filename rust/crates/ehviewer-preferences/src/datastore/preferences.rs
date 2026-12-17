@@ -246,7 +246,6 @@ impl Preferences {
     }
 
     /// Entries in insertion order.
-    #[must_use]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Value)> {
         self.entries
             .iter()

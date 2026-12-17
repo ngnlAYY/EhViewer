@@ -76,11 +76,9 @@ mod tests {
             r#"{"error":null,"tagpane":"<table></table>"}"#,
             r#"{"error":1,"tagpane":"<table></table>"}"#,
         ] {
-            assert!(
-                parse(input)
-                    .expect("empty response should parse")
-                    .groups
-                    .is_empty()
+            assert_eq!(
+                parse(input).expect("empty response should parse").groups,
+                [] as [_; 0]
             );
         }
 

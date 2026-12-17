@@ -37,7 +37,7 @@ async fn the_hub_lists_the_pages_and_opens_each() {
     }
     model.open(Id::Filter);
     model.answered(0, Answer::Done);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     assert_eq!(model.saved(), Saved::Blank);
 }
 

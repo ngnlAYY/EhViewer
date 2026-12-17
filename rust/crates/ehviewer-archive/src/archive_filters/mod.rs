@@ -207,7 +207,7 @@ impl Read for Layer<'_> {
             .ok_or_else(|| limit("archive layer length overflow"))?;
         let total_work = self
             .work
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 current.checked_add(count as u64)
             })
             .map(|previous| previous + count as u64)

@@ -64,7 +64,7 @@ fn inspection_never_modifies_or_creates_files() {
     assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);
     assert_eq!(fs::read(&path).unwrap(), before);
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
-    assert!(sidecars(&path).is_empty());
+    assert_eq!(sidecars(&path), Vec::<String>::new());
 
     let missing = scratch("missing").join("absent.db");
     assert_eq!(rejected(&missing, Database::Eh), Error::Open);
@@ -91,12 +91,12 @@ fn committed_wal_frames_are_read_without_checkpointing() {
     assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);
     assert_eq!(fs::read(&path).unwrap(), main);
     drop(writer);
-    assert!(sidecars(&path).is_empty());
+    assert_eq!(sidecars(&path), Vec::<String>::new());
     // A closed WAL copy without sidecars is still readable and stays untouched.
     let closed = fs::read(&path).unwrap();
     assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);
     assert_eq!(fs::read(&path).unwrap(), closed);
-    assert!(sidecars(&path).is_empty());
+    assert_eq!(sidecars(&path), Vec::<String>::new());
 }
 
 #[test]

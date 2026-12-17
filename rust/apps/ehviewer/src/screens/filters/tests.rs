@@ -25,7 +25,7 @@ fn the_filters_are_added_listed_flipped_and_deleted() {
         data: Arc::clone(&services.data),
     };
 
-    assert!(runtime.block_on(filters.load()).unwrap().is_empty());
+    assert_eq!(runtime.block_on(filters.load()).unwrap(), [] as [_; 0]);
     let modes = [
         Mode::Title,
         Mode::Uploader,

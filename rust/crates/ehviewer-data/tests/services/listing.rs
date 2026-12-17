@@ -207,7 +207,7 @@ async fn a_list_the_filters_empty_has_no_neighbours() {
         .add_filter(&filter(FilterMode::Title, "minimal", true))
         .unwrap();
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
-    assert!(page.items.is_empty());
+    assert_eq!(page.items, [] as [_; 0]);
     assert_eq!(page.previous, None);
     assert_eq!(page.next, None);
 }

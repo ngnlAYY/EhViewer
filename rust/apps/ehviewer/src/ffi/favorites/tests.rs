@@ -73,8 +73,8 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
         notices.recv_timeout(Duration::from_secs(10)).unwrap();
     };
     assert_eq!(first.items.len(), 3);
-    assert!(!screen.prefetch(0).is_empty());
-    assert!(screen.prefetch(999).is_empty());
+    assert_ne!(screen.prefetch(0), [] as [_; 0]);
+    assert_eq!(screen.prefetch(999), [] as [_; 0]);
     screen.item_shown(0);
     screen.retry();
     screen.pull();

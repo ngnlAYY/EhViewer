@@ -299,7 +299,7 @@ pub(super) fn pixels(image: &Image, frame: usize) -> Option<DecodedImage> {
     let content = image.content()?;
     let mut rgba = content.frames.get(frame)?.rgba.clone();
     if content.alpha == Alpha::Straight {
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]);
             if alpha != 255 {
                 for channel in &mut pixel[..3] {

@@ -57,7 +57,7 @@ async fn the_metadata_file_of_the_download_directory_replaces_the_preview_reques
         .write_all_bytes(&stored(9).to_cbor());
     let queen = rig.queen(gallery(3));
     assert_eq!(queen.await_ready().await.unwrap(), 9);
-    assert!(rig.server.paths().is_empty());
+    assert_eq!(rig.server.paths(), Vec::<String>::new());
 }
 
 trait WriteAll {
@@ -81,7 +81,7 @@ async fn the_text_form_of_the_metadata_file_is_read() {
     .unwrap();
     let queen = rig.queen(gallery(3));
     assert_eq!(queen.await_ready().await.unwrap(), 8);
-    assert!(rig.server.paths().is_empty());
+    assert_eq!(rig.server.paths(), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -92,7 +92,7 @@ async fn the_cached_metadata_is_used_when_the_directory_has_none() {
         .unwrap();
     let queen = rig.queen(gallery(3));
     assert_eq!(queen.await_ready().await.unwrap(), 6);
-    assert!(rig.server.paths().is_empty());
+    assert_eq!(rig.server.paths(), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -196,5 +196,5 @@ async fn a_storage_failure_while_looking_up_the_directory_is_reported() {
     let queen = Queen::new(services, rig.config.clone().fixed(), gallery(3));
     let error = queen.await_ready().await.unwrap_err();
     assert!(matches!(&error, Error::Storage(inner) if inner.to_string() == "no storage"));
-    assert!(rig.server.paths().is_empty());
+    assert_eq!(rig.server.paths(), Vec::<String>::new());
 }

@@ -105,7 +105,7 @@ fn a_cloud_page_lists_galleries_and_its_categories_are_remembered_on_request() {
         .runtime
         .block_on(favorites.cloud(query(-1, Some("word"))))
         .unwrap();
-    assert!(!page.page.items.is_empty());
+    assert_ne!(page.page.items, [] as [_; 0]);
     assert!(
         rig.server
             .targets()
@@ -134,7 +134,7 @@ fn an_unreachable_site_is_a_failure() {
     let loaded = services
         .handle()
         .block_on(services.favorites().cloud(query(2, None)));
-    assert!(!loaded.unwrap_err().message().is_empty());
+    assert_ne!(loaded.unwrap_err().message(), "");
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn local_favorites_page_search_and_shuffle() {
         .runtime
         .block_on(favorites.local(Some(word.to_owned()), 0))
         .unwrap();
-    assert!(!found.galleries.is_empty());
+    assert_ne!(found.galleries, [] as [_; 0]);
     let broken = rig
         .runtime
         .block_on(favorites.local(Some("\"".to_owned()), 0));

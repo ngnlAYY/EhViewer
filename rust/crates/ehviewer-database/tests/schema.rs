@@ -101,15 +101,15 @@ fn all_ddl_only_substitutes_table_name_and_keeps_order() {
                 assert!(entity.create_sql.contains("`${TABLE_NAME}`"));
                 expected.push(entity.create_sql.replace("${TABLE_NAME}", entity.table));
                 for field in entity.columns {
-                    assert!(!field.field_path.is_empty());
-                    assert!(!field.name.is_empty());
-                    assert!(!field.affinity.is_empty());
+                    assert_ne!(field.field_path, "");
+                    assert_ne!(field.name, "");
+                    assert_ne!(field.affinity, "");
                 }
             }
             for entity in value.entities {
                 for index in entity.indices {
-                    assert!(!index.name.is_empty());
-                    assert!(!index.columns.is_empty());
+                    assert_ne!(index.name, "");
+                    assert_ne!(index.columns, Vec::<&str>::new());
                     assert!(index.orders.is_empty() || index.orders.len() == index.columns.len());
                     expected.push(index.create_sql.replace("${TABLE_NAME}", entity.table));
                 }
@@ -119,7 +119,7 @@ fn all_ddl_only_substitutes_table_name_and_keeps_order() {
                     expected.push(trigger.replace("${TABLE_NAME}", entity.table));
                 }
                 for fk in entity.foreign_keys {
-                    assert!(!fk.table.is_empty());
+                    assert_ne!(fk.table, "");
                     assert_eq!(fk.columns.len(), fk.referenced_columns.len());
                 }
             }

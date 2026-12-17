@@ -41,7 +41,7 @@ fn history() -> SearchHistory {
 #[test]
 fn searches_are_recorded_newest_first_and_a_repeat_moves_up() {
     let history = history();
-    assert!(history.suggestions("", 10).unwrap().is_empty());
+    assert_eq!(history.suggestions("", 10).unwrap(), Vec::<String>::new());
     for query in ["apple", "banana", "apricot", "apple", ""] {
         history.record(query).unwrap();
     }
@@ -61,5 +61,5 @@ fn a_search_is_deleted_and_the_history_cleared() {
     history.delete("one").unwrap();
     assert_eq!(history.suggestions("", 10).unwrap(), ["two"]);
     history.clear().unwrap();
-    assert!(history.suggestions("", 10).unwrap().is_empty());
+    assert_eq!(history.suggestions("", 10).unwrap(), Vec::<String>::new());
 }

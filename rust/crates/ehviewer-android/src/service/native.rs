@@ -15,16 +15,19 @@ use super::intent::Request;
 use super::system::{System, application_class};
 use crate::runtime::{Error, Runtime};
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const CREATE: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.DownloadService",
     fn create(),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const COMMAND: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.DownloadService",
     fn command(action: java.lang.String),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const DESTROY: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.DownloadService",
     fn destroy(),

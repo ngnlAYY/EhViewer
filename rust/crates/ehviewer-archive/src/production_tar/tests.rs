@@ -362,8 +362,11 @@ fn rejects_checksum_truncation_lengths_and_bad_sparse_maps() {
 
 #[test]
 fn zero_holes_empty_archives_and_broken_output() {
-    assert!(scan(&mut Cursor::new(Vec::<u8>::new())).unwrap().is_empty());
-    assert!(scan(&mut Cursor::new(vec![0; 512])).unwrap().is_empty());
+    assert_eq!(
+        scan(&mut Cursor::new(Vec::<u8>::new())).unwrap(),
+        [] as [_; 0]
+    );
+    assert_eq!(scan(&mut Cursor::new(vec![0; 512])).unwrap(), [] as [_; 0]);
     let mut output = Vec::new();
     fill_zeros(&mut output, 100_000, &vec![0; BUFFER]).unwrap();
     assert_eq!(output.len(), 100_000);

@@ -29,8 +29,8 @@ async fn a_shared_host_is_a_host() {
     assert_eq!(again.favorites().recent_category(), -2);
     assert!(again.histories().options().show_pages);
     let _ = again.configuration();
-    assert!(again.filters().load().await.unwrap().is_empty());
-    assert!(again.libraries().libraries().is_empty());
+    assert_eq!(again.filters().load().await.unwrap(), [] as [_; 0]);
+    assert_eq!(again.libraries().libraries(), [] as [_; 0]);
 }
 
 #[test]

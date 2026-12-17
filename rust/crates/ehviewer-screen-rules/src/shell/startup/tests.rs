@@ -19,7 +19,10 @@ fn a_valid_download_location_goes_on_to_the_update_check() {
         run(&mut state, Action::DownloadLocationChecked { valid: true }),
         vec![Effect::CheckForUpdate]
     );
-    assert!(run(&mut state, Action::DownloadLocationChecked { valid: true }).is_empty());
+    assert_eq!(
+        run(&mut state, Action::DownloadLocationChecked { valid: true }),
+        [] as [_; 0]
+    );
 }
 
 #[test]
@@ -95,7 +98,10 @@ fn verified_or_unreported_app_links_go_on_to_the_update_check() {
             run(&mut state, Action::AppLinksRead(read)),
             vec![Effect::CheckForUpdate]
         );
-        assert!(run(&mut state, Action::AppLinksRead(Some(true))).is_empty());
+        assert_eq!(
+            run(&mut state, Action::AppLinksRead(Some(true))),
+            [] as [_; 0]
+        );
     }
 }
 
@@ -135,12 +141,12 @@ fn a_failed_app_link_settings_launch_opens_the_application_details() {
         ),
         vec![Effect::OpenApplicationDetails, Effect::CheckForUpdate]
     );
-    assert!(
+    assert_eq!(
         run(
             &mut state,
             Action::AppLinkSettingsOpened { succeeded: false }
-        )
-        .is_empty()
+        ),
+        [] as [_; 0]
     );
 }
 
@@ -173,10 +179,13 @@ fn cancelling_the_app_link_prompt_stores_a_checked_box_and_dismissing_it_stores_
 #[test]
 fn dialog_buttons_do_nothing_without_a_matching_dialog() {
     let mut state = composed(CONFIG);
-    assert!(run(&mut state, Action::DialogConfirmed).is_empty());
-    assert!(run(&mut state, Action::DialogCancelPressed).is_empty());
-    assert!(run(&mut state, Action::DialogDismissed).is_empty());
-    assert!(run(&mut state, Action::AppLinkBoxChecked(true)).is_empty());
+    assert_eq!(run(&mut state, Action::DialogConfirmed), [] as [_; 0]);
+    assert_eq!(run(&mut state, Action::DialogCancelPressed), [] as [_; 0]);
+    assert_eq!(run(&mut state, Action::DialogDismissed), [] as [_; 0]);
+    assert_eq!(
+        run(&mut state, Action::AppLinkBoxChecked(true)),
+        [] as [_; 0]
+    );
 }
 
 fn at_update() -> crate::shell::State {
@@ -188,8 +197,14 @@ fn at_update() -> crate::shell::State {
 #[test]
 fn no_newer_release_ends_the_checks_quietly() {
     let mut state = at_update();
-    assert!(run(&mut state, Action::UpdateChecked(Ok(false))).is_empty());
-    assert!(run(&mut state, Action::UpdateChecked(Ok(true))).is_empty());
+    assert_eq!(
+        run(&mut state, Action::UpdateChecked(Ok(false))),
+        [] as [_; 0]
+    );
+    assert_eq!(
+        run(&mut state, Action::UpdateChecked(Ok(true))),
+        [] as [_; 0]
+    );
 }
 
 #[test]
@@ -208,8 +223,14 @@ fn a_newer_release_is_offered_and_the_offer_may_fail() {
         run(&mut state, Action::UpdateChecked(Ok(true))),
         vec![Effect::OfferNewVersion]
     );
-    assert!(run(&mut state, Action::NewVersionOffered(Ok(()))).is_empty());
-    assert!(run(&mut state, Action::NewVersionOffered(Ok(()))).is_empty());
+    assert_eq!(
+        run(&mut state, Action::NewVersionOffered(Ok(()))),
+        [] as [_; 0]
+    );
+    assert_eq!(
+        run(&mut state, Action::NewVersionOffered(Ok(()))),
+        [] as [_; 0]
+    );
 
     let mut state = at_update();
     run(&mut state, Action::UpdateChecked(Ok(true)));
@@ -260,12 +281,15 @@ fn replacing_the_update_offer_ends_the_checks() {
             initial: "https://nowhere".to_owned()
         }]
     );
-    assert!(run(&mut state, Action::NewVersionOffered(Ok(()))).is_empty());
+    assert_eq!(
+        run(&mut state, Action::NewVersionOffered(Ok(()))),
+        [] as [_; 0]
+    );
     let result = run(
         &mut state,
         Action::SnackbarFinished(SnackbarResult::Dismissed),
     );
-    assert!(result.is_empty());
+    assert_eq!(result, [] as [_; 0]);
 }
 
 #[test]

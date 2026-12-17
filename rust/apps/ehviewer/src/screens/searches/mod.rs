@@ -128,8 +128,7 @@ impl Searches for Stores {
         let data = Arc::clone(&self.data);
         blocking(move || {
             logged("quick searches", data.quick_searches())
-                .map(|rows| rows.into_iter().filter_map(stored).collect())
-                .unwrap_or_default()
+                .map_or_default(|rows| rows.into_iter().filter_map(stored).collect())
         })
     }
 

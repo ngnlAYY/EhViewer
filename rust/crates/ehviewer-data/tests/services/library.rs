@@ -182,7 +182,7 @@ async fn a_keyword_narrows_the_local_favorites_by_title() {
         .data
         .local_favorites(Some("zzzzqqqq"), 0, 20)
         .unwrap();
-    assert!(none.galleries.is_empty());
+    assert_eq!(none.galleries, [] as [_; 0]);
     assert_eq!(none.next, None);
     assert!(harness.data.local_favorites(Some("\""), 0, 20).is_err());
 }

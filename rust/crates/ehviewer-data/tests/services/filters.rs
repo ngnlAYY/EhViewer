@@ -78,7 +78,7 @@ async fn a_deleted_filter_is_gone() {
         .unwrap()
         .unwrap();
     harness.data.delete_filter(&stored).unwrap();
-    assert!(harness.data.filters().unwrap().is_empty());
+    assert_eq!(harness.data.filters().unwrap(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -119,12 +119,9 @@ async fn a_score_at_or_below_the_threshold_drops_a_comment() {
         crate::support::site,
     )
     .await;
-    assert!(
-        harness
-            .data
-            .filter_comments(vec![comment()])
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        harness.data.filter_comments(vec![comment()]).unwrap(),
+        [] as [_; 0]
     );
     let above = Harness::with(
         &[("comment_threshold", Value::Integer(-8))],
@@ -164,12 +161,9 @@ async fn an_enabled_commenter_filter_drops_that_commenters_comments() {
         .add_filter(&filter(FilterMode::Commenter, "Alice & Bob"))
         .unwrap()
         .unwrap();
-    assert!(
-        harness
-            .data
-            .filter_comments(vec![comment()])
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        harness.data.filter_comments(vec![comment()]).unwrap(),
+        [] as [_; 0]
     );
     harness.data.toggle_filter(&stored).unwrap();
     assert_eq!(
@@ -238,7 +232,10 @@ async fn an_invalid_expression_is_an_error_only_when_it_is_evaluated() {
         harness.data.filter_comments(vec![comment()]),
         Err(Error::Pattern)
     ));
-    assert!(harness.data.filter_comments(Vec::new()).unwrap().is_empty());
+    assert_eq!(
+        harness.data.filter_comments(Vec::new()).unwrap(),
+        [] as [_; 0]
+    );
 
     let dropped = Harness::with(
         &[("comment_threshold", Value::Integer(0))],
@@ -249,11 +246,8 @@ async fn an_invalid_expression_is_an_error_only_when_it_is_evaluated() {
         .data
         .add_filter(&filter(FilterMode::Comment, "("))
         .unwrap();
-    assert!(
-        dropped
-            .data
-            .filter_comments(vec![comment()])
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        dropped.data.filter_comments(vec![comment()]).unwrap(),
+        [] as [_; 0]
     );
 }

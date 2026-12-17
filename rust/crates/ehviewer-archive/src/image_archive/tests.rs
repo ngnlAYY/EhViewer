@@ -67,7 +67,7 @@ fn assert_plain(fixture: &[u8], count: usize, expected: &[u8]) {
     let mut archive = ImageArchive::open(fixture_file(fixture), false).unwrap();
     assert!(!archive.needs_password());
     assert_eq!(archive.entry_count(), count);
-    assert!(!archive.entry(0).unwrap().name.is_empty());
+    assert_ne!(archive.entry(0).unwrap().name, "");
     assert!(!archive.has_unsafe_path());
     archive.verify(0).unwrap();
     assert_eq!(archive.entry(0).unwrap().extension, "png");

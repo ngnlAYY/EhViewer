@@ -172,7 +172,7 @@ fn the_phase_follows_the_start() {
     });
     let snapshot = shell.snapshot();
     assert_eq!(snapshot.phase, Phase::Starting);
-    assert!(snapshot.stack.is_empty());
+    assert_eq!(snapshot.stack, [] as [_; 0]);
     assert_eq!(snapshot.application.drawer.entries.len(), 8);
     assert!(!snapshot.application.back_enabled);
     release.send(()).unwrap();
@@ -203,7 +203,7 @@ fn inputs_before_the_start_do_nothing() {
     assert!(!shell.back());
     assert!(!shell.open_url("https://e-hentai.org/"));
     assert_eq!(shell.save_stack(), None);
-    assert!(shell.snapshot().stack.is_empty());
+    assert_eq!(shell.snapshot().stack, [] as [_; 0]);
 }
 
 #[test]

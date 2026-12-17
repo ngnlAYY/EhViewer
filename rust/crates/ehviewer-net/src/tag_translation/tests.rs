@@ -107,8 +107,8 @@ fn handles_case_utf16_lengths_unknown_namespaces_and_all_weights() {
     assert_eq!(rows.len(), names.len());
     assert_eq!(rows[0].tag, "Aa😀:");
     assert_eq!(index.suggest(&query("artist:aa", false, 50))[0].score, 4.0);
-    assert!(index.suggest(&query("absent:AA", false, 50)).is_empty());
-    assert!(index.suggest(&query("n:AA", false, 50)).is_empty());
+    assert_eq!(index.suggest(&query("absent:AA", false, 50)), [] as [_; 0]);
+    assert_eq!(index.suggest(&query("n:AA", false, 50)), [] as [_; 0]);
     assert_eq!(simple_fold('ß'), 'ß');
     assert!(starts_ignore_case("İST", "ist"));
     assert!(starts_ignore_case("Σ", "ς"));
@@ -123,11 +123,11 @@ fn namespaces_name_their_dictionary_prefix() {
 
 #[test]
 fn empty_and_malformed_inputs_are_fixed_body_free_failures() {
-    assert!(
+    assert_eq!(
         TagIndex::parse(b"{}".as_slice(), false)
             .unwrap()
-            .suggest(&query("x", true, 50))
-            .is_empty()
+            .suggest(&query("x", true, 50)),
+        [] as [_; 0]
     );
     for input in ["", "[]", "null", "{", "{\"f\":null}", "{\"f\":{\"x\":[]}}"] {
         assert_eq!(

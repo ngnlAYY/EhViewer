@@ -35,7 +35,7 @@ fn placeholders_list_the_arguments_by_position() {
         "ordinary indexes ignore explicit ones"
     );
     assert_eq!(placeholders("%1$s %1$s").expect("parses").len(), 1);
-    assert!(placeholders("plain").expect("parses").is_empty());
+    assert_eq!(placeholders("plain").expect("parses"), [] as [_; 0]);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn unsupported_templates_are_named() {
     ];
     for (template, expected) in cases {
         assert_eq!(placeholders(template), Err(expected), "{template}");
-        assert!(!expected.to_string().is_empty());
+        assert_ne!(expected.to_string(), "");
     }
 }
 
@@ -204,7 +204,7 @@ fn arguments_must_fit() {
             expected: ArgKind::Int,
         },
     ] {
-        assert!(!error.to_string().is_empty());
+        assert_ne!(error.to_string(), "");
     }
 }
 

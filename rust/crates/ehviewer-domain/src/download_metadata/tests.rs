@@ -168,9 +168,9 @@ fn incomplete_complete_absent_directory_and_noop_observations_are_stable() {
         observation(2, Some(comic(None)), None),
         observation(3, None, None),
     ];
-    assert!(plan_patches(&entries, &observations).unwrap().is_empty());
-    assert!(plan_reads(&[]).is_empty());
-    assert!(plan_patches(&[], &[]).unwrap().is_empty());
+    assert_eq!(plan_patches(&entries, &observations).unwrap(), [] as [_; 0]);
+    assert_eq!(plan_reads(&[]), [] as [_; 0]);
+    assert_eq!(plan_patches(&[], &[]).unwrap(), [] as [_; 0]);
 }
 #[test]
 fn mismatched_counts_indices_and_priorities_are_rejected() {
@@ -257,5 +257,5 @@ fn mixed_batch_reads_and_patches_only_changed_rows() {
         observation(2, None, None),
         observation(3, None, None),
     ];
-    assert!(plan_patches(&entries, &empty).unwrap().is_empty());
+    assert_eq!(plan_patches(&entries, &empty).unwrap(), [] as [_; 0]);
 }

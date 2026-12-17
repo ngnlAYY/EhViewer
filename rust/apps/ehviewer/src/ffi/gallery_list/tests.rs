@@ -117,10 +117,10 @@ fn the_home_list_shows_its_galleries_with_display_ready_texts() {
     assert!(!snapshot.layout.grid);
     assert_eq!(snapshot.layout.thumb_columns, 3);
     assert!(snapshot.layout.wide_columns);
-    assert!(!snapshot.items.is_empty());
+    assert_ne!(snapshot.items, [] as [_; 0]);
     let first = &snapshot.items[0];
     assert_eq!(first.gid, 123_456);
-    assert!(!first.title.is_empty());
+    assert_ne!(first.title, "");
     assert_eq!(first.badge.label, first.badge.label.to_uppercase());
     assert_eq!(first.thumbnail.gid, first.gid);
     assert_eq!(
@@ -141,7 +141,7 @@ fn a_list_the_site_refuses_shows_the_failure() {
     let snapshot = shown(&rig, &list, |snapshot| {
         matches!(snapshot.body, ListBody::Failed { .. })
     });
-    assert!(snapshot.items.is_empty());
+    assert_eq!(snapshot.items, [] as [_; 0]);
     assert_eq!(snapshot.footer, super::ListFooter::Nothing);
 }
 
@@ -154,10 +154,9 @@ fn a_handle_of_another_entry_has_no_snapshot() {
             .snapshot()
             .is_none()
     );
-    assert!(
-        GalleryList::open(&rig.shell, entry + 100)
-            .prefetch(0)
-            .is_empty()
+    assert_eq!(
+        GalleryList::open(&rig.shell, entry + 100).prefetch(0),
+        [] as [_; 0]
     );
 }
 
@@ -181,10 +180,10 @@ fn the_neighbours_of_a_shown_gallery_are_prefetched() {
     let (list, snapshot) = loaded(&rig);
     let keys = list.prefetch(0);
     assert_eq!(keys.len(), snapshot.items.len());
-    assert!(list.prefetch(u32::MAX).is_empty());
-    assert!(
-        list.prefetch(u32::try_from(snapshot.items.len()).unwrap())
-            .is_empty()
+    assert_eq!(list.prefetch(u32::MAX), [] as [_; 0]);
+    assert_eq!(
+        list.prefetch(u32::try_from(snapshot.items.len()).unwrap()),
+        [] as [_; 0]
     );
     list.item_shown(0);
 }
@@ -221,7 +220,7 @@ fn a_failed_action_shows_its_notice_until_it_is_dismissed() {
     list.long_press(0);
     list.pick_action(GalleryAction::Unfavorite);
     let shown = shown(&rig, &list, |snapshot| snapshot.actions.notice.is_some());
-    assert!(!shown.actions.notice.unwrap().is_empty());
+    assert_ne!(shown.actions.notice.unwrap(), "");
     list.dismiss_notice();
     assert_eq!(list.snapshot().unwrap().actions.notice, None);
 }

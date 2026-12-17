@@ -48,7 +48,7 @@ fn search_history_writes_and_the_search_bar_sequence() {
     suggestions::delete_query(&mut writer, "ALPHA").unwrap();
     assert_eq!(recent(&writer), ["beta"]);
     suggestions::clear_searches(&mut writer).unwrap();
-    assert!(recent(&writer).is_empty());
+    assert_eq!(recent(&writer), Vec::<String>::new());
     assert_eq!(
         format!("{:?}", search(1, "private", None)),
         "Search([redacted])"

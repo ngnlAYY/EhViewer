@@ -141,7 +141,7 @@ async fn a_failure_to_open_is_the_body() {
     assert!(matches!(model.view().body, Body::Failed(failure) if failure.message() == "no pages"));
     model.slider_to(2);
     model.page_shown(1);
-    assert!(model.take_moves().is_empty());
+    assert_eq!(model.take_moves(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -222,7 +222,7 @@ async fn the_slider_and_the_viewer_follow_each_other_until_the_touch_ends() {
     assert_eq!(body(&model).slider, 9);
     assert_eq!(loader.start_page(), 8);
     assert_eq!(model.take_moves(), [Move::To(8)]);
-    assert!(model.take_moves().is_empty());
+    assert_eq!(model.take_moves(), [] as [_; 0]);
     model.page_shown(5);
     assert_eq!(body(&model).slider, 9);
     model.slider_to(99);
@@ -258,7 +258,7 @@ async fn taps_turn_pages_pan_or_open_the_bars() {
     assert!(!body(&model).bars);
 
     model.set(Setting::Choice(Choice::PagerNav, 5));
-    assert!(body(&model).regions.is_empty());
+    assert_eq!(body(&model).regions, [] as [_; 0]);
     assert!(body(&model).overlay);
     model.tap(0.1, 0.5, None);
     assert!(body(&model).bars);
@@ -284,7 +284,7 @@ async fn taps_stop_at_the_ends_and_a_webtoon_scrolls() {
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 2, 1).await;
     model.tap(0.1, 0.5, None);
-    assert!(model.take_moves().is_empty());
+    assert_eq!(model.take_moves(), [] as [_; 0]);
 
     model.set(Setting::Choice(Choice::ReadingMode, 4));
     model.set(Setting::Choice(Choice::WebtoonNavInverted, 2));
@@ -334,7 +334,7 @@ async fn the_wheel_turns_the_pager_and_leaves_a_continuous_reader() {
     model.set(Setting::Choice(Choice::ReadingMode, 5));
     model.take_moves();
     model.wheel(true);
-    assert!(model.take_moves().is_empty());
+    assert_eq!(model.take_moves(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -469,14 +469,14 @@ async fn leaving_before_the_pages_arrive_still_closes_them() {
     model.close();
     model.close();
     assert!(pages.closed.load(std::sync::atomic::Ordering::SeqCst));
-    assert!(lock_pages(&host.readers.progress).is_empty());
+    assert_eq!(lock_pages(&host.readers.progress), [] as [_; 0]);
     drop(model);
 
     let waiting = host.readers.galleries.expect();
     let model = ReaderModel::new(&context(&host), &target(0), None);
     drop(model);
     drop(waiting);
-    assert!(lock_pages(&host.readers.progress).is_empty());
+    assert_eq!(lock_pages(&host.readers.progress), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -593,7 +593,7 @@ async fn an_archive_asks_for_its_password_until_it_is_right() {
     model.password_entered("later");
     drop(model);
     assert!(pages.closed.load(std::sync::atomic::Ordering::SeqCst));
-    assert!(lock_pages(&host.readers.progress).is_empty());
+    assert_eq!(lock_pages(&host.readers.progress), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -687,9 +687,9 @@ async fn inputs_before_the_pages_open_do_nothing() {
     model.page_pressed(0);
     model.password_entered("text");
     model.settings_page(SettingsPage::General);
-    assert!(model.take_moves().is_empty());
+    assert_eq!(model.take_moves(), [] as [_; 0]);
     assert_eq!(model.view().dialog, None);
-    assert!(host.effects.requests().is_empty());
+    assert_eq!(host.effects.requests(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

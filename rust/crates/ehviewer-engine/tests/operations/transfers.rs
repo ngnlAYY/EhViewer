@@ -23,7 +23,7 @@ async fn the_torrent_list_is_the_parsers_page() {
     let (engine, server) = serving(fixture("torrent_list.html")).await;
     let page = engine.torrent_list(PUBLIC, 42, "0123456789").await.unwrap();
     assert_eq!(page, torrent::parse(&fixture("torrent_list.html")).unwrap());
-    assert!(!page.torrents.is_empty());
+    assert_ne!(page.torrents, [] as [_; 0]);
     let request = &server.requests()[0];
     assert_eq!(request.target, "/gallerytorrents.php?gid=42&t=0123456789");
     assert_eq!(request.header("Referer"), Some(GALLERY));

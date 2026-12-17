@@ -115,7 +115,7 @@ fn label_suggestions_match_like_the_label_search() {
     assert_eq!(queue.search_labels("CTIO", 1), ["Action"]);
     assert_eq!(queue.search_labels("äp", 10), ["Äpfel"]);
     assert_eq!(queue.search_labels("a_c", 10), ["a_c", "abc"]);
-    assert!(queue.search_labels("zzz", 10).is_empty());
+    assert_eq!(queue.search_labels("zzz", 10), Vec::<String>::new());
 }
 
 #[test]
@@ -143,13 +143,16 @@ fn the_queue_runs_commands_and_reports_events() {
         queue.visible(FilterMode::Custom, Some("a"), None, ""),
         [gid]
     );
-    assert!(queue.visible(FilterMode::Custom, None, None, "").is_empty());
+    assert_eq!(
+        queue.visible(FilterMode::Custom, None, None, ""),
+        Vec::<i64>::new()
+    );
     assert!(queue.change_label(&[gid], Some("absent")).is_err());
     queue.reset_reading_progress().unwrap();
 
     let items = queue.items();
     rig.runtime.block_on(queue.delete_range(vec![gid])).unwrap();
-    assert!(queue.items().is_empty());
+    assert_eq!(queue.items(), [] as [_; 0]);
     rig.runtime.block_on(queue.delete_files(items)).unwrap();
 }
 

@@ -746,7 +746,7 @@ async fn an_in_flight_decode_finishing_after_close_does_not_leak_into_page_cache
     done.notified().await;
     tokio::task::yield_now().await;
     assert!(is_wait(&loader.pages()[0].status()));
-    assert!(dead_pages(&loader).is_empty());
+    assert_eq!(dead_pages(&loader), Vec::<usize>::new());
 }
 
 #[tokio::test]

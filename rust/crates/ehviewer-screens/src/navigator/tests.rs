@@ -409,7 +409,7 @@ async fn the_shell_drives_the_stack() {
     let rest = rig
         .navigator
         .dispatch(Action::ItemClicked(DrawerItem::Settings));
-    assert!(rest.is_empty());
+    assert_eq!(rest, [] as [_; 0]);
     assert_eq!(screens(&rig), [Screen::HomePage, Screen::Settings]);
     assert_eq!(rig.navigator.shell().current(), Screen::Settings);
 
@@ -536,7 +536,7 @@ async fn an_answer_reaches_only_the_screen_that_asked() {
     rig.sink.send(answered.clone());
     rig.navigator.pump();
     assert_eq!(lock(&bottom).answers, [(7, Answer::Event(answered))]);
-    assert!(lock(&top).answers.is_empty());
+    assert_eq!(lock(&top).answers, [] as [_; 0]);
 
     assert!(rig.navigator.pop());
     rig.sink.send(ehviewer_effects::event::Event::Picked {
@@ -544,7 +544,7 @@ async fn an_answer_reaches_only_the_screen_that_asked() {
         uri: None,
     });
     rig.navigator.pump();
-    assert!(lock(&top).answers.is_empty());
+    assert_eq!(lock(&top).answers, [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -583,7 +583,7 @@ async fn a_command_of_an_entry_that_left_in_the_same_round_is_dropped() {
         tag: 1,
     });
     rig.navigator.pump();
-    assert!(rig.recorder.requests().is_empty());
+    assert_eq!(rig.recorder.requests(), [] as [_; 0]);
     assert_eq!(screens(&rig).len(), 2);
 }
 
@@ -647,7 +647,7 @@ async fn the_blank_factory_builds_screens_without_state() {
         Intent::Main,
     )
     .unwrap();
-    assert!(!setup.is_empty());
+    assert_ne!(setup, [] as [_; 0]);
     navigator.navigate(Target::Settings, false);
     navigator.pump();
     let saved = navigator.save();
@@ -661,7 +661,7 @@ async fn the_blank_factory_builds_screens_without_state() {
 
     let mut blank = super::Blank;
     blank.answered(0, Answer::Done);
-    assert!(blank.pump().is_empty());
+    assert_eq!(blank.pump(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -852,7 +852,7 @@ async fn the_ended_downloads_notification_clears_its_count_as_it_opens_the_downl
     rig.navigator.deliver(Intent::StartDownloadScene {
         clear_download_service: false,
     });
-    assert!(rig.downloads.calls().is_empty());
+    assert_eq!(rig.downloads.calls(), [] as [_; 0]);
     rig.navigator.pop();
     rig.navigator.deliver(Intent::StartDownloadScene {
         clear_download_service: true,
@@ -906,7 +906,7 @@ async fn the_notification_permission_is_asked_once_and_its_answer_kept() {
         rig.navigator.root_view().notifications,
         Notifications::Granted
     );
-    assert!(rig.recorder.requests().is_empty());
+    assert_eq!(rig.recorder.requests(), [] as [_; 0]);
 
     *lock_flag(&rig.downloads) = true;
     let mut rig = rig_with(config(), None).unwrap_or_else(|_| unreachable!());

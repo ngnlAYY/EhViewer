@@ -43,7 +43,7 @@ fn the_warnings_other_button_resets_only_away_from_the_default() {
         plan(WarningCancelled { at_default: false }),
         vec![ReleasePermissions, UseDefaultDirectory]
     );
-    assert!(plan(WarningCancelled { at_default: true }).is_empty());
+    assert_eq!(plan(WarningCancelled { at_default: true }), [] as [_; 0]);
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn without_a_picker_only_an_older_platform_uses_the_app_directory() {
         plan(PermissionAnswered { granted: false }),
         vec![ShowCannotGetLocation]
     );
-    assert!(plan(AppDirectoryUsed { succeeded: true }).is_empty());
+    assert_eq!(plan(AppDirectoryUsed { succeeded: true }), [] as [_; 0]);
     assert_eq!(
         plan(AppDirectoryUsed { succeeded: false }),
         vec![ShowCannotGetLocation]
@@ -76,8 +76,8 @@ fn without_a_picker_only_an_older_platform_uses_the_app_directory() {
 #[test]
 fn a_picked_tree_becomes_the_location_or_says_it_is_unavailable() {
     assert_eq!(plan(TreePicked { picked: true }), vec![UseTree]);
-    assert!(plan(TreePicked { picked: false }).is_empty());
-    assert!(plan(TreeUsed { succeeded: true }).is_empty());
+    assert_eq!(plan(TreePicked { picked: false }), [] as [_; 0]);
+    assert_eq!(plan(TreeUsed { succeeded: true }), [] as [_; 0]);
     assert_eq!(
         plan(TreeUsed { succeeded: false }),
         vec![ShowCannotGetLocation]

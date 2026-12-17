@@ -46,9 +46,9 @@ fn answers_of_a_screen_that_left_or_nobody_asked_for_are_dropped() {
     router.forget(EntryId::new(10));
     sink.send(answered(1));
     sink.send(answered(9));
-    assert!(router.drain().is_empty());
+    assert_eq!(router.drain(), [] as [_; 0]);
     sink.send(answered(2));
     assert_eq!(router.drain().len(), 1);
     sink.send(answered(2));
-    assert!(router.drain().is_empty());
+    assert_eq!(router.drain(), [] as [_; 0]);
 }

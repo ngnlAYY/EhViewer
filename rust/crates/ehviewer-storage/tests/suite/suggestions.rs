@@ -34,7 +34,7 @@ fn recent_lists_distinct_queries_newest_first() {
         ["ΣΟΦΙΑ", "Äpfel", "äpfel kuchen"]
     );
     assert_eq!(suggestions::recent(&copy, -1).unwrap().len(), 7);
-    assert!(suggestions::recent(&copy, 0).unwrap().is_empty());
+    assert_eq!(suggestions::recent(&copy, 0).unwrap(), [] as [_; 0]);
     let duplicates =
         current("INSERT INTO suggestions (date, query) VALUES (1, 'x'), (2, 'x'), (3, 'y');");
     let mut distinct = texts(&suggestions::recent(&duplicates, 10).unwrap())
@@ -43,7 +43,7 @@ fn recent_lists_distinct_queries_newest_first() {
         .collect::<Vec<_>>();
     distinct.sort();
     assert_eq!(distinct, ["x", "y"]);
-    assert!(suggestions::recent(&current(""), 10).unwrap().is_empty());
+    assert_eq!(suggestions::recent(&current(""), 10).unwrap(), [] as [_; 0]);
 }
 
 #[test]
@@ -56,10 +56,9 @@ fn blank_prefixes_list_recent_queries() {
         );
     }
     // NEL is not whitespace: it stays a prefix and matches nothing.
-    assert!(
-        suggestions::suggestions(&copy, "\u{85}", 2)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        suggestions::suggestions(&copy, "\u{85}", 2).unwrap(),
+        [] as [_; 0]
     );
     assert_eq!(
         texts(&suggestions::suggestions(&copy, "ban", 2).unwrap()),
@@ -83,10 +82,9 @@ fn matching_uses_android_icu_like() {
         texts(&suggestions::matching(&copy, "APP", 10).unwrap()),
         ["apple"]
     );
-    assert!(
-        suggestions::matching(&copy, "STRASSE", 10)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        suggestions::matching(&copy, "STRASSE", 10).unwrap(),
+        [] as [_; 0]
     );
     // The prefix is not escaped: '%' and '_' stay wildcards.
     assert_eq!(
@@ -102,7 +100,7 @@ fn matching_uses_android_icu_like() {
         texts(&suggestions::matching(&copy, "", 2).unwrap()),
         ["ΣΟΦΙΑ", "Äpfel"]
     );
-    assert!(suggestions::matching(&copy, "ä", 0).unwrap().is_empty());
+    assert_eq!(suggestions::matching(&copy, "ä", 0).unwrap(), [] as [_; 0]);
 }
 
 #[test]
@@ -127,7 +125,7 @@ fn storage_classes_the_application_never_writes_fail_closed() {
     assert_eq!(suggestions::recent(&blob, 10), Err(Error::Corrupt));
     // ICU LIKE reads the BLOB as text, so the row is selected and then rejected.
     assert_eq!(suggestions::matching(&blob, "A", 10), Err(Error::Corrupt));
-    assert!(suggestions::matching(&blob, "b", 10).unwrap().is_empty());
+    assert_eq!(suggestions::matching(&blob, "b", 10).unwrap(), [] as [_; 0]);
     let invalid = current("INSERT INTO suggestions (date, query) VALUES (1, CAST(X'ff' AS TEXT));");
     assert_eq!(suggestions::recent(&invalid, 10), Err(Error::Corrupt));
 }

@@ -131,7 +131,7 @@ async fn the_notification_permission_is_asked_first_and_any_answer_goes_on() {
             tag: PERMISSION_TAG
         }]
     );
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
     assert!(!actions.answered(PERMISSION_TAG - 1, &Answer::Done));
     assert!(actions.answered(PERMISSION_TAG, &Answer::Done));
     assert!(!actions.answered(PERMISSION_TAG, &Answer::Done));

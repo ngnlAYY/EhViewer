@@ -463,7 +463,7 @@ mod tests {
         assert!(!page.detail.gallery_info.disowned);
         assert_eq!(page.detail.gallery_info.favorite_slot, -2);
         assert_eq!(page.detail.gallery_info.favorite_name, None);
-        assert!(page.detail.newer_versions.is_empty());
+        assert_eq!(page.detail.newer_versions, [] as [_; 0]);
     }
 
     #[test]

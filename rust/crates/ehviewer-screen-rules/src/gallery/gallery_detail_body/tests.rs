@@ -33,7 +33,7 @@ fn read_needs_the_page_or_a_download() {
     assert_eq!(update(&read(true, false)), vec![OpenReader]);
     assert_eq!(update(&read(false, true)), vec![OpenReader]);
     assert_eq!(update(&read(true, true)), vec![OpenReader]);
-    assert!(update(&read(false, false)).is_empty());
+    assert_eq!(update(&read(false, false)), [] as [_; 0]);
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn download_starts_or_removes_once_the_page_is_loaded() {
         update(&Action::DownloadTapped(Page::Loaded { downloaded: true })),
         vec![ConfirmRemoveDownload]
     );
-    assert!(update(&Action::DownloadTapped(Page::Pending)).is_empty());
+    assert_eq!(update(&Action::DownloadTapped(Page::Pending)), [] as [_; 0]);
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn the_uploader_chip_and_filter_need_a_named_uploader() {
 #[test]
 fn the_information_sheet_needs_the_page() {
     assert_eq!(update(&Action::InfoTapped { loaded: true }), vec![ShowInfo]);
-    assert!(update(&Action::InfoTapped { loaded: false }).is_empty());
+    assert_eq!(update(&Action::InfoTapped { loaded: false }), [] as [_; 0]);
 }
 
 #[test]

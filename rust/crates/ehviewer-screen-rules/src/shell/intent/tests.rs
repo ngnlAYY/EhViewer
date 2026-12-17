@@ -36,7 +36,7 @@ fn a_content_uri_opens_the_reader_on_top_with_its_text() {
 fn a_view_intent_without_data_and_other_intents_do_nothing() {
     let mut state = composed(CONFIG);
     for intent in [Intent::View(None), Intent::Main, Intent::Other] {
-        assert!(run(&mut state, Action::NewIntent(intent)).is_empty());
+        assert_eq!(run(&mut state, Action::NewIntent(intent)), [] as [_; 0]);
     }
 }
 
@@ -58,7 +58,7 @@ fn an_unparsable_url_asks_for_text_and_copies_the_answer_before_the_next_intent(
             initial: "https://nowhere".to_owned()
         }]
     );
-    assert!(run(&mut state, send_text(Some("cats"))).is_empty());
+    assert_eq!(run(&mut state, send_text(Some("cats"))), [] as [_; 0]);
     assert_eq!(
         run(&mut state, Action::UrlTextConfirmed("edited".to_owned())),
         vec![
@@ -66,7 +66,10 @@ fn an_unparsable_url_asks_for_text_and_copies_the_answer_before_the_next_intent(
             navigate(Destination::GalleryList("keyword:cats".to_owned())),
         ]
     );
-    assert!(run(&mut state, Action::UrlTextConfirmed("again".to_owned())).is_empty());
+    assert_eq!(
+        run(&mut state, Action::UrlTextConfirmed("again".to_owned())),
+        [] as [_; 0]
+    );
 }
 
 #[test]
@@ -74,8 +77,8 @@ fn dismissing_the_url_text_dialog_stops_intent_handling() {
     let mut state = composed(CONFIG);
     run(&mut state, view("https://nowhere"));
     run(&mut state, send_text(Some("cats")));
-    assert!(run(&mut state, Action::DialogDismissed).is_empty());
-    assert!(run(&mut state, send_text(Some("dogs"))).is_empty());
+    assert_eq!(run(&mut state, Action::DialogDismissed), [] as [_; 0]);
+    assert_eq!(run(&mut state, send_text(Some("dogs"))), [] as [_; 0]);
 }
 
 #[test]
@@ -91,7 +94,7 @@ fn a_shared_url_opens_and_a_shared_keyword_searches() {
             "keyword:cats".to_owned()
         ))]
     );
-    assert!(run(&mut state, send_text(None)).is_empty());
+    assert_eq!(run(&mut state, send_text(None)), [] as [_; 0]);
 }
 
 #[test]
@@ -108,7 +111,7 @@ fn a_shared_image_is_hashed_then_searched() {
             stream: "content://img".to_owned()
         }]
     );
-    assert!(run(&mut state, send_text(Some("cats"))).is_empty());
+    assert_eq!(run(&mut state, send_text(Some("cats"))), [] as [_; 0]);
     assert_eq!(
         run(&mut state, Action::ImageHashed("abc".to_owned())),
         vec![
@@ -116,14 +119,20 @@ fn a_shared_image_is_hashed_then_searched() {
             navigate(Destination::GalleryList("keyword:cats".to_owned())),
         ]
     );
-    assert!(run(&mut state, Action::ImageHashed("late".to_owned())).is_empty());
+    assert_eq!(
+        run(&mut state, Action::ImageHashed("late".to_owned())),
+        [] as [_; 0]
+    );
 }
 
 #[test]
 fn a_share_without_a_stream_or_of_another_type_does_nothing() {
     let mut state = composed(CONFIG);
     for shared in [Shared::Image(None), Shared::Other] {
-        assert!(run(&mut state, Action::NewIntent(Intent::Send(shared))).is_empty());
+        assert_eq!(
+            run(&mut state, Action::NewIntent(Intent::Send(shared))),
+            [] as [_; 0]
+        );
     }
 }
 
@@ -151,5 +160,5 @@ fn the_download_notification_opens_the_downloads_and_may_clear_the_service_first
 #[test]
 fn intents_wait_until_the_content_composes() {
     let mut state = created(CONFIG);
-    assert!(run(&mut state, send_text(Some("cats"))).is_empty());
+    assert_eq!(run(&mut state, send_text(Some("cats"))), [] as [_; 0]);
 }

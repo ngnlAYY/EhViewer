@@ -65,7 +65,7 @@ async fn a_tap_opens_the_dialog_on_a_spinner_and_the_loaded_limits_replace_it() 
     assert_eq!(button.view().answer, Answer::Loading);
     assert!(button.view().refreshing);
     load.send(Ok(usage(5_000))).unwrap();
-    assert!(pumped(&mut button).await.is_empty());
+    assert_eq!(pumped(&mut button).await, [] as [_; 0]);
     assert!(!button.view().refreshing);
 
     let Answer::Loaded(view) = button.view().answer else {
@@ -204,8 +204,8 @@ async fn a_reset_without_the_limits_dialog_does_nothing() {
     host.configuration.sign_in(false);
     let mut button = button(&host);
     button.reset_tapped();
-    assert!(pumped(&mut button).await.is_empty());
-    assert!(host.account.calls().is_empty());
+    assert_eq!(pumped(&mut button).await, [] as [_; 0]);
+    assert_eq!(host.account.calls(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -215,7 +215,7 @@ async fn a_guest_confirms_and_signs_out_to_the_sign_in_screen() {
 
     button.tapped();
     assert_eq!(button.view().dialog, Some(Dialog::SignIn));
-    assert!(host.configuration.calls().is_empty());
+    assert_eq!(host.configuration.calls(), [] as [_; 0]);
     button.sign_in_confirmed();
     assert_eq!(button.view().dialog, None);
     assert_eq!(
@@ -238,8 +238,8 @@ async fn a_dismissed_sign_in_question_signs_nobody_out() {
     button.tapped();
     button.dismiss_dialog();
     button.sign_in_confirmed();
-    assert!(pumped(&mut button).await.is_empty());
-    assert!(host.configuration.calls().is_empty());
+    assert_eq!(pumped(&mut button).await, [] as [_; 0]);
+    assert_eq!(host.configuration.calls(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -249,6 +249,6 @@ async fn a_failed_sign_out_shows_its_reason() {
     let mut button = button(&host);
     button.tapped();
     button.sign_in_confirmed();
-    assert!(pumped(&mut button).await.is_empty());
+    assert_eq!(pumped(&mut button).await, [] as [_; 0]);
     assert_eq!(button.view().notice, Some(Failure::new("sign_out")));
 }

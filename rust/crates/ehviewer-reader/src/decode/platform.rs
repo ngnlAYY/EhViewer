@@ -34,15 +34,12 @@ impl PlatformFormat {
             .and_then(|size| <[u8; 4]>::try_from(size).ok())
             .map_or(0, |size| u32::from_be_bytes(size) as usize);
         let end = declared.min(source.len());
-        let major = source.get(8..12)?;
+        let major: [u8; 4] = source.get(8..12)?.try_into().ok()?;
         let compatible = source.get(BRANDS_OFFSET..end).unwrap_or_default();
-        let brands: Vec<&[u8]> = std::iter::once(major)
-            .chain(compatible.chunks_exact(4))
-            .collect();
         let has = |wanted: &[&[u8; 4]]| {
-            brands
-                .iter()
-                .any(|brand| wanted.iter().any(|w| w.as_slice() == *brand))
+            std::iter::once(&major)
+                .chain(compatible.as_chunks::<4>().0.iter())
+                .any(|brand| wanted.iter().any(|w| **w == *brand))
         };
         if has(&AVIF_BRANDS) {
             Some(Self::Avif)

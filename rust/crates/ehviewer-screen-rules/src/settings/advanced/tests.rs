@@ -50,7 +50,7 @@ fn a_picked_document_runs_its_step_and_none_runs_nothing() {
         ExportPicked { picked: false },
         ImportPicked { picked: false },
     ] {
-        assert!(run(&mut state, action).is_empty());
+        assert_eq!(run(&mut state, action), [] as [_; 0]);
     }
     assert_eq!(state, State::new());
 }

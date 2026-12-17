@@ -105,7 +105,7 @@ fn galleries_map_entity_columns() {
     assert_eq!(library::gallery(&copy, 7).unwrap(), Some(full));
     assert_eq!(library::gallery(&copy, 3).unwrap(), Some(integral));
     assert_eq!(library::gallery(&copy, 4).unwrap(), None);
-    assert!(library::galleries(&current("")).unwrap().is_empty());
+    assert_eq!(library::galleries(&current("")).unwrap(), [] as [_; 0]);
 }
 
 #[test]
@@ -132,8 +132,8 @@ fn history_and_favorites_follow_the_joins() {
     assert!(library::is_local_favorite(&copy, 2).unwrap());
     assert!(!library::is_local_favorite(&copy, 3).unwrap());
     let empty = current("");
-    assert!(library::history(&empty).unwrap().is_empty());
-    assert!(library::local_favorites(&empty).unwrap().is_empty());
+    assert_eq!(library::history(&empty).unwrap(), [] as [_; 0]);
+    assert_eq!(library::local_favorites(&empty).unwrap(), [] as [_; 0]);
     assert_eq!(library::local_favorite_count(&empty).unwrap(), 0);
 }
 

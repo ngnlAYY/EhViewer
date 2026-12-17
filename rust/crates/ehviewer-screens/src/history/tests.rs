@@ -81,7 +81,7 @@ async fn a_failed_read_shows_its_text_and_a_retry_reads_again() {
     let mut model = model(&host);
     pumped(&mut model).await;
     assert_eq!(model.view().body, Body::Failed(Failure::new("disk")));
-    assert!(model.view().rows.is_empty());
+    assert_eq!(model.view().rows, [] as [_; 0]);
 
     model.retry();
     assert_eq!(model.view().body, Body::Loading);
@@ -370,7 +370,7 @@ async fn the_platform_answers_are_not_used() {
     let host = host([]);
     let mut model = model(&host);
     model.answered(1, crate::navigator::Answer::Done);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -415,7 +415,7 @@ async fn meta_view_display_and_cached_download_and_read_progress_work() {
     let mut model = model(&host);
     pumped(&mut model).await;
 
-    assert!(model.meta_view().rows.is_empty());
+    assert_eq!(model.meta_view().rows, [] as [_; 0]);
     assert_eq!(model.rows().len(), 2);
     assert!(!model.search_view().expanded);
     assert!(!model.display().grid);

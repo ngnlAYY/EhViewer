@@ -143,13 +143,13 @@ async fn similar_falls_back_to_the_artist_then_the_uploader() {
     let host = Host::new();
     let mut bare = titled(&host, "[Group]", Vec::new(), None).await;
     bare.similar();
-    assert!(bare.pump().is_empty());
+    assert_eq!(bare.pump(), [] as [_; 0]);
 
     let host = Host::new();
     let _answer = host.details.fetches.expect();
     let mut waiting = super::tests::model(&host);
     waiting.similar();
-    assert!(waiting.pump().is_empty());
+    assert_eq!(waiting.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -184,7 +184,7 @@ async fn a_preview_opens_the_reader_at_its_position() {
     let _answer = host.details.fetches.expect();
     let mut waiting = super::tests::model(&host);
     waiting.open_page(2);
-    assert!(waiting.pump().is_empty());
+    assert_eq!(waiting.pump(), [] as [_; 0]);
 
     let mut model = loaded(&host).await;
     model.open_page(3);

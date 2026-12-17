@@ -139,7 +139,7 @@ fn image_dimensions_beyond_32_bits_are_rejected() {
             Err(DimensionOverflow)
         );
     }
-    assert!(!DimensionOverflow.to_string().is_empty());
+    assert_ne!(DimensionOverflow.to_string(), "");
 }
 
 #[test]

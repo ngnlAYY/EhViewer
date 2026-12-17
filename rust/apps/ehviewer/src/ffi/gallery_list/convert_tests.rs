@@ -203,7 +203,7 @@ fn the_removal_question_names_the_gallery_and_the_files_box() {
     };
     assert_eq!(title, "Remove Download Item");
     assert_eq!(message, "Remove Title from download list ?");
-    assert!(!files_text.is_empty());
+    assert_ne!(files_text, "");
     assert!(files);
 }
 

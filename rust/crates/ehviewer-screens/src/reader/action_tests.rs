@@ -107,17 +107,15 @@ async fn a_chooser_that_cannot_start_says_no_app_can_take_the_image() {
 async fn a_page_that_cannot_be_copied_cannot_be_saved() {
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 3, 0).await;
-    assert!(
-        provide(&host, &mut model, |model| model.share(0), None)
-            .await
-            .is_empty()
+    assert_eq!(
+        provide(&host, &mut model, |model| model.share(0), None).await,
+        [] as [_; 0]
     );
     assert_eq!(notice(&model), Some(Notice::CannotSave));
     model.dismiss_notice();
-    assert!(
-        provide(&host, &mut model, |model| model.copy(0), None)
-            .await
-            .is_empty()
+    assert_eq!(
+        provide(&host, &mut model, |model| model.copy(0), None).await,
+        [] as [_; 0]
     );
     assert_eq!(notice(&model), Some(Notice::CannotSave));
     model.share(9);
@@ -149,7 +147,7 @@ async fn save_writes_the_page_through_the_media_store() {
     host.effects.set_document_file(Some(file.clone()));
     let (mut model, _loader) = reading(&host, 3, 0).await;
     model.save(1);
-    assert!(platform(&mut model).is_empty());
+    assert_eq!(platform(&mut model), [] as [_; 0]);
 
     assert_eq!(fs::read(&file).unwrap(), b"page 1");
     let inserted = host.effects.inserted();
@@ -172,7 +170,7 @@ async fn a_page_that_cannot_be_written_is_removed_and_says_so_before_saying_it_s
     let (mut model, _loader) = reading(&host, 3, 0).await;
     model.save(0);
     assert_eq!(host.effects.deleted().len(), 1);
-    assert!(host.effects.published().is_empty());
+    assert_eq!(host.effects.published(), [] as [_; 0]);
     assert_eq!(notice(&model), Some(Notice::CannotSave));
     model.dismiss_notice();
     assert!(matches!(notice(&model), Some(Notice::Saved { .. })));
@@ -218,7 +216,7 @@ async fn save_before_scoped_storage_asks_for_storage_access() {
     assert!(
         matches!(notice(&model), Some(Notice::Saved { path }) if path.ends_with("EhViewer/Title - 2.png"))
     );
-    assert!(host.effects.published().is_empty());
+    assert_eq!(host.effects.published(), [] as [_; 0]);
     model.dismiss_notice();
 
     model.save(1);

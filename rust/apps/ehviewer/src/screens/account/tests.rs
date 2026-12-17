@@ -112,7 +112,7 @@ fn rejected_credentials_are_the_sites_message_and_leave_the_account_signed_out()
     );
 
     let failure = failed.unwrap_err();
-    assert!(!failure.message().is_empty());
+    assert_ne!(failure.message(), "");
     assert!(!failure.message().contains("wrong"));
     assert_eq!(rig.stored("has_signed_in"), Some(Value::Boolean(false)));
     assert_eq!(rig.stored("need_sign_in"), Some(Value::Boolean(true)));

@@ -58,8 +58,8 @@ fn the_web_view_shows_once_the_attempt_began() {
 #[test]
 fn a_finished_page_acts_on_the_cookie_store_once() {
     let effects = |facts| watching().update(page(facts));
-    assert!(effects((false, true, true)).is_empty());
-    assert!(effects((true, false, false)).is_empty());
+    assert_eq!(effects((false, true, true)), [] as [_; 0]);
+    assert_eq!(effects((true, false, false)), [] as [_; 0]);
     assert_eq!(effects((true, true, false)), vec![DisableDesktopSite]);
     assert_eq!(effects((true, false, true)), vec![CompleteSignIn]);
     assert_eq!(
@@ -68,9 +68,9 @@ fn a_finished_page_acts_on_the_cookie_store_once() {
     );
     // While the completion runs, and after it ended, pages do nothing.
     let mut state = completing();
-    assert!(state.update(page((true, true, true))).is_empty());
+    assert_eq!(state.update(page((true, true, true))), [] as [_; 0]);
     state.update(SignInFinished(Committed));
-    assert!(state.update(page((true, true, true))).is_empty());
+    assert_eq!(state.update(page((true, true, true))), [] as [_; 0]);
     assert_eq!(state.view(), SHOWN);
 }
 
@@ -80,7 +80,7 @@ fn only_a_committed_sign_in_stays_on_the_screen() {
     assert_eq!(outcome(Committed), vec![DestroyWebView]);
     assert_eq!(outcome(Superseded), vec![DestroyWebView, PopBack]);
     assert_eq!(outcome(Failed), vec![DestroyWebView, PopBack]);
-    assert!(outcome(Cancelled).is_empty());
+    assert_eq!(outcome(Cancelled), [] as [_; 0]);
 }
 
 #[test]

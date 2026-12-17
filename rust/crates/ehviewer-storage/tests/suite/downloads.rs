@@ -84,7 +84,7 @@ fn downloads_follow_table_order_and_mapping() {
             download(2, 2, 300, None),
         ]
     );
-    assert!(downloads::downloads(&current("")).unwrap().is_empty());
+    assert_eq!(downloads::downloads(&current("")).unwrap(), [] as [_; 0]);
 }
 
 #[test]
@@ -116,7 +116,10 @@ fn join_list_loads_relations() {
             info(4, None, &[], download(4, 0, 50, Some("gone"))),
         ]
     );
-    assert!(downloads::download_infos(&current("")).unwrap().is_empty());
+    assert_eq!(
+        downloads::download_infos(&current("")).unwrap(),
+        [] as [_; 0]
+    );
 }
 
 #[test]
@@ -171,8 +174,8 @@ fn counts_follow_the_group_queries() {
         [count(None, 2), count(Some("amy"), 2), count(Some("zed"), 1)]
     );
     let empty = current("");
-    assert!(downloads::count_by_label(&empty).unwrap().is_empty());
-    assert!(downloads::count_by_artist(&empty).unwrap().is_empty());
+    assert_eq!(downloads::count_by_label(&empty).unwrap(), [] as [_; 0]);
+    assert_eq!(downloads::count_by_artist(&empty).unwrap(), [] as [_; 0]);
 }
 
 #[test]

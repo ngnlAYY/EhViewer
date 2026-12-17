@@ -113,8 +113,11 @@ fn restricted_and_normal_limits_have_their_own_summary() {
 fn a_notice_names_its_reason() {
     use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
 
-    assert!(!notice(english(), &Notice::ImageSearchNotQuickSearch).is_empty());
-    assert!(!notice(english(), &Notice::DuplicateQuickSearch("dup".to_owned())).is_empty());
+    assert_ne!(notice(english(), &Notice::ImageSearchNotQuickSearch), "");
+    assert_ne!(
+        notice(english(), &Notice::DuplicateQuickSearch("dup".to_owned())),
+        ""
+    );
     let bar = super::convert::bar_snapshot(
         english(),
         SearchBar {

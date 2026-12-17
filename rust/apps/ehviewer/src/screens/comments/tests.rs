@@ -58,7 +58,7 @@ fn every_comment_loads_from_the_site() {
                 .load_all(info.gallery_id, info.token),
         )
         .unwrap();
-    assert!(!comments.comments.is_empty());
+    assert_ne!(comments.comments, [] as [_; 0]);
     assert!(
         rig.server
             .targets()
@@ -80,7 +80,7 @@ fn a_posted_comment_returns_the_comments_the_site_shows() {
             Some(3),
         ))
         .unwrap();
-    assert!(!comments.comments.is_empty());
+    assert_ne!(comments.comments, [] as [_; 0]);
 }
 
 #[test]

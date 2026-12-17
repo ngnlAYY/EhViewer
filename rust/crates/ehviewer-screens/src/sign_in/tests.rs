@@ -126,7 +126,7 @@ async fn empty_fields_are_errors_that_stay_until_the_next_submission() {
     model.submit();
     assert!(!model.view().form.show_username_error);
     assert!(model.view().form.show_password_error);
-    assert!(host.account.calls().is_empty());
+    assert_eq!(host.account.calls(), [] as [_; 0]);
     assert!(!model.view().form.busy);
     assert_eq!(model.username(), "reader");
     assert_eq!(model.password(), "");
@@ -185,7 +185,7 @@ async fn the_links_only_open() {
             }
         ]
     );
-    assert!(host.account.calls().is_empty());
+    assert_eq!(host.account.calls(), [] as [_; 0]);
     assert!(!model.view().form.busy);
     model.answered(0, crate::navigator::Answer::Done);
 }
@@ -249,5 +249,5 @@ async fn guest_mode_lifts_the_gate_only_when_the_session_took_it() {
         .send(Err(crate::env::Failure::new("no")))
         .unwrap();
     model.enter_guest();
-    assert!(settled(&mut model).await.is_empty());
+    assert_eq!(settled(&mut model).await, [] as [_; 0]);
 }

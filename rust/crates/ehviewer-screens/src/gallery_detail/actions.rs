@@ -135,8 +135,7 @@ impl GalleryDetailModel {
                 self.dialog = Some(Dialog::ConfirmRemoveDownload {
                     title: self
                         .summary()
-                        .map(|gallery| gallery.title.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|gallery| gallery.title.clone()),
                     remove_files: self.details.remove_files(),
                 });
             }

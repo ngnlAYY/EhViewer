@@ -8,9 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ehviewer-data.workspace = true
 ehviewer-domain.workspace = true
-ehviewer-effects.workspace = true
 ehviewer-download.workspace = true
 ehviewer-net.workspace = true
 ehviewer-reader.workspace = true
@@ -23,6 +21,8 @@ tokio = { version = "1", default-features = false, features = ["rt", "sync", "ti
 url = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
+ehviewer-data.workspace = true
+ehviewer-effects.workspace = true
 ehviewer-http.workspace = true
 ehviewer-updater.workspace = true
 jni.workspace = true

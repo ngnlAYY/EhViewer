@@ -24,7 +24,7 @@ fn a_directory_creates_lists_reads_renames_and_deletes_files() {
     assert_eq!(directory.names().unwrap(), ["b.txt"]);
     directory.delete("b.txt").unwrap();
     directory.delete("b.txt").unwrap();
-    assert!(directory.names().unwrap().is_empty());
+    assert_eq!(directory.names().unwrap(), Vec::<String>::new());
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn listing_skips_subdirectories_and_missing_files_do_not_open() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::create_dir(temp.path().join("sub")).unwrap();
     let directory = HostDirectory::new(temp.path());
-    assert!(directory.names().unwrap().is_empty());
+    assert_eq!(directory.names().unwrap(), Vec::<String>::new());
     let error = directory.open("missing").err().unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }

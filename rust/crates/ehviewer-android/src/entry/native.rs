@@ -12,12 +12,14 @@ use super::{Entries, Entry};
 use crate::runtime::{Error, Runtime};
 use crate::service;
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const MAIN_RECEIVED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.MainActivity",
     fn received(intent: android.content.Intent) -> boolean,
     fn = main_received,
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const SHORTCUT_RECEIVED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.ShortcutsActivity",
     fn received(intent: android.content.Intent) -> boolean,

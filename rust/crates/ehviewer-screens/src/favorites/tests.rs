@@ -511,7 +511,7 @@ async fn the_shuffle_button_opens_a_random_local_favorite() {
     let host = host();
     let mut model = local(&host).await;
     model.fab_tapped(FabAction::Shuffle);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     *host.favorites.random.lock().unwrap() = Some(gallery(9));
     model.fab_tapped(FabAction::Shuffle);
     assert_eq!(model.pump(), [detail(9)]);
@@ -582,7 +582,7 @@ async fn the_opening_of_a_reader_records_the_visit() {
     assert_eq!(model.pump(), [open_reader(&gallery(3), page)]);
     assert_eq!(*host.details.history.lock().unwrap(), [3]);
     model.open_reader(99);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -612,7 +612,7 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     *host.details.read.lock().unwrap() = 2;
     let mut model = cloud(&host, 3).await;
 
-    assert!(model.meta_view().entries.is_empty());
+    assert_eq!(model.meta_view().entries, [] as [_; 0]);
     let _ = model.account();
     let _ = model.account_mut();
     let _ = model.actions_mut();

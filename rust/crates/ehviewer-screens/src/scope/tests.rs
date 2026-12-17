@@ -80,7 +80,7 @@ async fn finishing_aborts_the_work_and_hands_over_every_unread_result() {
     scope.spawn(&slot, async { 3 });
     tokio::task::yield_now().await;
     assert_eq!(scope.finish(), [2, 3]);
-    assert!(scope.finish().is_empty());
+    assert_eq!(scope.finish(), Vec::<u32>::new());
     assert_eq!(scope.try_next(), None);
 }
 

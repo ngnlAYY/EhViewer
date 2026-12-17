@@ -305,7 +305,7 @@ mod tests {
         )
         .expect("a header without a control should parse");
         assert!(!no_control.has_more);
-        assert!(no_control.comments.is_empty());
+        assert_eq!(no_control.comments, [] as [_; 0]);
 
         let unnamed_control = parse(
             "<!doctype html><html><body><div id='cdiv'><div id='chd'><a>More</a></div></div></body></html>",

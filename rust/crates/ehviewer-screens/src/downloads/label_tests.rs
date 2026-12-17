@@ -102,7 +102,7 @@ async fn the_grouping_menu_switches_between_labels_and_artists() {
     let host = host();
     let mut model = model(&host);
     model.grouping_picked(FilterMode::Artist);
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
     model.select_group(Some("a"));
     model.choose_grouping();
     assert_eq!(
@@ -297,10 +297,10 @@ async fn the_search_bar_suggests_labels_and_filters_by_keyword() {
     assert!(!model.view().selecting);
     model.search_text("plain");
     pumped(&mut model).await;
-    assert!(model.view().search.bar.suggestions.is_empty());
+    assert_eq!(model.view().search.bar.suggestions, [] as [_; 0]);
     model.search_text(LABEL_PREFIX);
     pumped(&mut model).await;
-    assert!(model.view().search.bar.suggestions.is_empty());
+    assert_eq!(model.view().search.bar.suggestions, [] as [_; 0]);
     model.search_text("label:CTIO");
     pumped(&mut model).await;
     let label = |name: &str| Suggestion {
@@ -345,5 +345,5 @@ async fn dialogs_of_another_kind_are_not_answered() {
     model.confirm_delete_label();
     model.confirm_label();
     model.label_text("x");
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
 }

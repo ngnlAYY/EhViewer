@@ -277,7 +277,7 @@ mod tests {
             "</div></div></body></html>",
         );
         let page = parse_list(html, false).expect("disabled choices should be ignored");
-        assert!(page.options.is_empty());
+        assert_eq!(page.options, [] as [_; 0]);
         assert_eq!(page.funds, None);
     }
 

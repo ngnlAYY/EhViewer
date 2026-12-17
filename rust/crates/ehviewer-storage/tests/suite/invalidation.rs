@@ -55,14 +55,14 @@ fn history_writes_notify_each_subscription_of_its_tables() {
     let pages = invalidation::subscribe(&mut writer, observed::HISTORY_PAGES).unwrap();
     let titles = invalidation::subscribe(&mut writer, observed::HISTORY_TITLE_PAGES).unwrap();
     let progress = invalidation::subscribe(&mut writer, observed::PROGRESS_PAGE).unwrap();
-    assert!(invalidation::take(&mut writer).is_empty());
+    assert_eq!(invalidation::take(&mut writer), [] as [_; 0]);
     library::put_history(&mut writer, &gallery(1, "a"), 10).unwrap();
     let history = [
         hit(pages, &["HISTORY", "GALLERIES"]),
         hit(titles, &["HISTORY", "GALLERIES", "GALLERIES_FTS"]),
     ];
     assert_eq!(invalidation::take(&mut writer), history);
-    assert!(invalidation::take(&mut writer).is_empty());
+    assert_eq!(invalidation::take(&mut writer), [] as [_; 0]);
     library::put_read_progress(&mut writer, &Progress { gid: 1, page: 3 }).unwrap();
     assert_eq!(
         invalidation::take(&mut writer),
@@ -84,7 +84,7 @@ fn unchanged_and_rolled_back_writes_notify_nobody() {
         library::upsert_local_favorite(&mut writer, &TimeRecord { gid: 9, time: 1 }),
         Err(Error::Constraint)
     );
-    assert!(invalidation::take(&mut writer).is_empty());
+    assert_eq!(invalidation::take(&mut writer), [] as [_; 0]);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn names_resolve_case_insensitively_and_unknown_tables_fail() {
         Err(SubscribeError::UnknownTable)
     );
     suggestions::record_search(&mut search, "", 1).unwrap();
-    assert!(invalidation::take(&mut search).is_empty());
+    assert_eq!(invalidation::take(&mut search), [] as [_; 0]);
     suggestions::record_search(&mut search, "query", 1).unwrap();
     assert_eq!(
         invalidation::take(&mut search),

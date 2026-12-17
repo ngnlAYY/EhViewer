@@ -112,7 +112,7 @@ async fn an_action_that_was_not_offered_is_ignored_and_dismissing_closes_the_men
     assert!(actions.view().sheet.is_some());
     actions.dismiss();
     assert_eq!(actions.view().sheet, None);
-    assert!(actions.pump().is_empty());
+    assert_eq!(actions.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -147,7 +147,7 @@ async fn a_removal_that_fails_says_so_and_a_notice_is_forgotten() {
     actions.pick(Choice::DeleteDownload);
     actions.confirm_remove(false);
     removed.send(Err(Failure::new("offline"))).unwrap();
-    assert!(pumped(&mut actions).await.is_empty());
+    assert_eq!(pumped(&mut actions).await, [] as [_; 0]);
     assert_eq!(
         actions.view().notice,
         Some(Notice::Failed(Failure::new("offline")))
@@ -239,7 +239,7 @@ async fn a_download_that_left_the_list_is_not_moved_and_a_failed_move_says_so() 
     actions.pick(Choice::Move);
     *host.details.download.lock().unwrap() = None;
     actions.pick_move_label(0);
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
 
     downloaded(&host, DownloadState::Finished);
     *host.downloads.failure.lock().unwrap() = Some(Failure::new("no label"));
@@ -275,8 +275,8 @@ async fn nothing_happens_for_a_gallery_that_was_never_opened() {
         actions: vec![Choice::Read],
     });
     actions.pick(Choice::Read);
-    assert!(pumped(&mut actions).await.is_empty());
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(pumped(&mut actions).await, [] as [_; 0]);
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
     assert!(host.details.history.lock().unwrap().is_empty());
     assert!(host.details.changed.lock().unwrap().is_empty());
     assert_eq!(actions.view().notice, None);

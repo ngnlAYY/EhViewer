@@ -14,7 +14,7 @@ async fn a_long_press_selects_and_a_tap_toggles_while_anything_is_selected() {
     let mut model = local(&host).await;
     model.tap(2);
     assert_eq!(model.pump(), [detail(2)]);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
 
     model.long_press(2);
     model.long_press(2);
@@ -22,11 +22,11 @@ async fn a_long_press_selects_and_a_tap_toggles_while_anything_is_selected() {
     assert_eq!(checked(&model), [2, 3]);
     model.tap(2);
     assert_eq!(checked(&model), [3]);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     model.long_press(99);
     assert_eq!(checked(&model), [3]);
     model.tap(3);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -50,7 +50,7 @@ async fn the_buttons_change_while_anything_is_selected() {
     model.fab_tapped(FabAction::SelectAll);
     assert_eq!(checked(&model), ids(&model));
     model.toggle_menu(true);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     assert!(model.view().fab.actions.contains(&FabAction::Shuffle));
     model.toggle_menu(false);
     assert!(!model.view().fab.expanded);
@@ -89,7 +89,7 @@ async fn the_selection_is_taken_and_downloads_as_the_action_sheet_does() {
     model.long_press(4);
     model.long_press(2);
     model.fab_tapped(FabAction::Download);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     assert_eq!(
         model.pump(),
         [Command::Platform {
@@ -97,7 +97,7 @@ async fn the_selection_is_taken_and_downloads_as_the_action_sheet_does() {
             tag: PERMISSION_TAG
         }]
     );
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
     model.answered(PERMISSION_TAG, Answer::Done);
     assert_eq!(
         model.view().actions.sheet,

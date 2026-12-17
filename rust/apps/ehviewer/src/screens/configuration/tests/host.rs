@@ -168,7 +168,7 @@ fn a_downloaded_update_is_installed_through_the_platform() {
     };
 
     assert!(fixture.runtime.block_on(config.install_update()).is_err());
-    assert!(fixture.recorder.requests().is_empty());
+    assert_eq!(fixture.recorder.requests(), [] as [_; 0]);
 
     fixture
         .runtime

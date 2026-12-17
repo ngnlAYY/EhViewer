@@ -132,7 +132,7 @@ pub fn reserve_dictionary(size: usize) -> std::io::Result<DictionaryReservation>
     if let Some(state) = &state {
         state
             .used
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 current
                     .checked_add(size)
                     .filter(|used| *used <= state.limit)
@@ -159,7 +159,7 @@ pub fn charge_allocation(size: usize) -> std::io::Result<()> {
         if let Some(state) = budget.borrow().as_ref() {
             state
                 .used
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                     current
                         .checked_add(size)
                         .filter(|used| *used <= state.limit)

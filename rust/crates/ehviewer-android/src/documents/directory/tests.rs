@@ -40,7 +40,7 @@ fn files_are_created_listed_read_renamed_and_deleted() {
     assert_eq!(directory.names().unwrap(), ["b.jpg"]);
     directory.delete("b.jpg").unwrap();
     directory.delete("b.jpg").unwrap();
-    assert!(directory.names().unwrap().is_empty());
+    assert_eq!(directory.names().unwrap(), Vec::<String>::new());
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn a_delete_the_provider_reports_as_failed_but_did_is_done() {
     directory.write_file("a", b"x").unwrap();
     store.delete_fails_after.store(true, Ordering::SeqCst);
     directory.delete("a").unwrap();
-    assert!(directory.names().unwrap().is_empty());
+    assert_eq!(directory.names().unwrap(), Vec::<String>::new());
 }
 
 #[test]

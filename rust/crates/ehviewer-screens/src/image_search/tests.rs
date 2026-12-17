@@ -77,7 +77,7 @@ async fn searching_without_an_image_asks_for_one() {
     assert_eq!(model.view().notice, Some(Notice::SelectImageFirst));
     model.dismiss_notice();
     assert_eq!(model.view().notice, None);
-    assert!(host.searches.hashed().is_empty());
+    assert_eq!(host.searches.hashed(), Vec::<String>::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -91,7 +91,7 @@ async fn the_search_opens_the_list_of_the_images_fingerprint() {
     assert!(model.view().searching);
     settle().await;
     assert_eq!(host.searches.hashed(), ["content://image/1"]);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
 
     hash.send(Ok("0123abcd".to_owned())).unwrap();
     settle().await;
@@ -117,7 +117,7 @@ async fn an_unreadable_image_shows_why() {
     let mut model = after_picker(&host, picked(Some("content://image/1")));
     model.search();
     settle().await;
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     assert_eq!(
         model.view().notice,
         Some(Notice::Unreadable(Failure::new("gone")))

@@ -131,7 +131,7 @@ async fn stopping_all_clears_the_queue_and_start_all_resumes_it() {
         .stop_range(&[OTHER])
         .await
         .expect("stop waiting");
-    assert!(rig.manager.waiting().is_empty());
+    assert_eq!(rig.manager.waiting(), Vec::<i64>::new());
     assert_eq!(rig.library.state(OTHER), DownloadState::None);
     rig.manager.start_all().await.expect("all");
     assert_eq!(rig.manager.waiting(), vec![OTHER]);
@@ -163,7 +163,7 @@ async fn deleting_removes_the_row_and_optionally_the_files() {
         .await
         .expect("delete range");
     assert!(rig.dir(OTHER).exists());
-    assert!(rig.stored().is_empty());
+    assert_eq!(rig.stored(), Vec::new());
     until(&mut events, |event| {
         matches!(event, Event::Removed(_)).then_some(())
     })

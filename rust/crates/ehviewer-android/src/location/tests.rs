@@ -75,7 +75,7 @@ fn a_chosen_tree_keeps_the_only_grant() {
     );
     assert_eq!(location.root(), ROOT);
     assert_eq!(grants.list(), ["new"]);
-    assert!(store.children(ROOT).unwrap().is_empty());
+    assert_eq!(store.children(ROOT).unwrap(), [] as [_; 0]);
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn a_directory_is_created_and_proved_writable() {
     assert_eq!(location, Location::Directory(path.clone()));
     assert_eq!(location.root(), path.to_string_lossy());
     assert!(path.is_dir());
-    assert!(FileStore.children(&location.root()).unwrap().is_empty());
+    assert_eq!(FileStore.children(&location.root()).unwrap(), [] as [_; 0]);
 }
 
 #[test]

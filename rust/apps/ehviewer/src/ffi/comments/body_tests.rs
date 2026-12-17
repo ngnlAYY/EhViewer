@@ -44,7 +44,7 @@ fn plain_text_breaks_and_entities_become_one_run() {
         runs("a &amp; b&lt;c&gt;&quot;&apos;&nbsp;&#65;&#x42;<br>d &bogus; &"),
         [text("a & b<c>\"' AB\nd &bogus; &")]
     );
-    assert!(runs("").is_empty());
+    assert_eq!(runs(""), [] as [_; 0]);
 }
 
 #[test]

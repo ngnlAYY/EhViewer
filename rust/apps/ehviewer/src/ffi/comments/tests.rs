@@ -60,7 +60,7 @@ fn the_cards_show_the_commenter_the_time_and_the_body() {
     assert_eq!(snapshot.more_text, "Click to load more comments");
     let card = &snapshot.comments[0];
     assert_eq!((card.id, card.user.as_str()), (123, "Alice & Bob"));
-    assert!(!card.time.is_empty());
+    assert_ne!(card.time, "");
     assert_eq!(card.body.len(), 2);
     assert!(!snapshot.commenting);
     assert_eq!(snapshot.draft, "");
@@ -78,7 +78,7 @@ fn a_tap_offers_the_actions_of_the_comment() {
     assert_eq!(rows[0].action, CommentAction::Copy);
     assert_eq!(rows[0].label, "Copy comment text");
     for row in &rows {
-        assert!(!row.label.is_empty());
+        assert_ne!(row.label, "");
     }
     screen.pick_action(CommentAction::Copy);
     assert_eq!(screen.snapshot().unwrap().dialog, None);
@@ -90,7 +90,7 @@ fn a_tap_offers_the_actions_of_the_comment() {
 #[test]
 fn the_composer_keeps_the_draft_and_sends_it() {
     let (rig, screen) = opened();
-    assert!(screen.set_draft("[b]hi[/b]").is_empty());
+    assert_eq!(screen.set_draft("[b]hi[/b]"), [] as [_; 0]);
     assert_eq!(screen.snapshot().unwrap().draft, "[b]hi[/b]");
     screen.reply();
     let snapshot = screen.snapshot().unwrap();
@@ -109,7 +109,7 @@ fn the_composer_keeps_the_draft_and_sends_it() {
 #[test]
 fn the_formats_style_the_draft_in_utf16_units() {
     let (_rig, screen) = opened();
-    assert!(screen.set_draft("😀 日本 word").is_empty());
+    assert_eq!(screen.set_draft("😀 日本 word"), [] as [_; 0]);
     let bold = DraftSpan {
         style: DraftStyle::Bold,
         start: 6,
@@ -266,7 +266,7 @@ fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
         DomainAction::VoteStatus,
     ] {
         let row = super::action_row(catalog, action);
-        assert!(!row.label.is_empty());
+        assert_ne!(row.label, "");
     }
     let uploader_card = super::cards(
         catalog,

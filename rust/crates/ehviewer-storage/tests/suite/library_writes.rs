@@ -177,10 +177,10 @@ fn history_operations_keep_referenced_galleries() {
     library::delete_history_by_key(&mut writer, 1).unwrap();
     library::insert_or_ignore_history(&mut writer, &[record(2, 50)]).unwrap();
     library::clear_history(&mut writer).unwrap();
-    assert!(library::history(&writer).unwrap().is_empty());
+    assert_eq!(library::history(&writer).unwrap(), [] as [_; 0]);
     // Gallery 3 and its cascading progress go; 1 had no history left, 2 stays a favorite.
     assert_eq!(gids(&writer), [1, 2]);
-    assert!(library::progress(&writer).unwrap().is_empty());
+    assert_eq!(library::progress(&writer).unwrap(), [] as [_; 0]);
     library::put_history(&mut writer, &gallery(4, "g"), 1).unwrap();
     library::delete_all_history(&mut writer).unwrap();
     assert_eq!(gids(&writer), [1, 2, 4]);
@@ -239,7 +239,7 @@ fn local_favorites_and_progress_operations() {
     assert_eq!(library::progress_page(&writer, 2), Ok(8));
     assert_eq!(library::progress_page(&writer, 3), Ok(4));
     library::clear_progress(&mut writer).unwrap();
-    assert!(library::progress(&writer).unwrap().is_empty());
+    assert_eq!(library::progress(&writer).unwrap(), [] as [_; 0]);
 }
 
 #[test]

@@ -625,7 +625,7 @@ mod tests {
         ];
 
         for error in errors {
-            assert!(!error.to_string().is_empty());
+            assert_ne!(error.to_string(), "");
             assert!(std::error::Error::source(&error).is_none());
         }
     }

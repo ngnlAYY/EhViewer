@@ -32,7 +32,7 @@ fn deleting_content_keeps_the_directory_and_removes_nested_entries() {
     delete_content(&directory).unwrap();
 
     assert!(directory.is_dir());
-    assert!(names(&directory).is_empty());
+    assert_eq!(names(&directory), Vec::<String>::new());
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn trimming_keeps_everything_up_to_the_limit_and_creates_a_missing_directory() {
     trim_directory(&directory, 10).unwrap();
     assert_eq!(names(&directory), ["one"]);
     trim_directory(&directory, 0).unwrap();
-    assert!(names(&directory).is_empty());
+    assert_eq!(names(&directory), Vec::<String>::new());
 }
 
 #[test]

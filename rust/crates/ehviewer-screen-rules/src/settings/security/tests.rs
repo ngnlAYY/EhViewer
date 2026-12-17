@@ -36,21 +36,20 @@ fn a_new_lock_follows_the_preference() {
 fn focus_starts_one_authentication_at_a_time_until_one_succeeds() {
     let mut state = State::new(true, T0);
     assert_eq!(state.update(WindowFocused), vec![LaunchAuthentication]);
-    assert!(state.update(WindowFocused).is_empty());
+    assert_eq!(state.update(WindowFocused), [] as [_; 0]);
     assert_eq!(
         state.update(AuthenticationFinished { succeeded: false }),
         vec![ReportError]
     );
     assert_eq!(state.view(), LOCKED);
     assert_eq!(state.update(WindowFocused), vec![LaunchAuthentication]);
-    assert!(
-        state
-            .update(AuthenticationFinished { succeeded: true })
-            .is_empty()
+    assert_eq!(
+        state.update(AuthenticationFinished { succeeded: true }),
+        [] as [_; 0]
     );
     assert_eq!(state.view(), UNLOCKED);
     // A focus report that arrives after the lock opened starts nothing.
-    assert!(state.update(WindowFocused).is_empty());
+    assert_eq!(state.update(WindowFocused), [] as [_; 0]);
     assert_eq!(state.view(), UNLOCKED);
 }
 
@@ -61,19 +60,17 @@ fn the_lock_closes_on_resume_only_after_longer_than_the_delay() {
         now: T0 + 10 * SECOND,
     });
     assert_eq!(state.view(), UNLOCKED);
-    assert!(
-        state
-            .update(resumed(true, 1, T0 + 10 * SECOND + MINUTE))
-            .is_empty()
+    assert_eq!(
+        state.update(resumed(true, 1, T0 + 10 * SECOND + MINUTE)),
+        [] as [_; 0]
     );
     assert_eq!(state.view(), UNLOCKED);
     state.update(Paused {
         now: T0 + 10 * SECOND + MINUTE,
     });
-    assert!(
-        state
-            .update(resumed(true, 1, T0 + 10 * SECOND + 2 * MINUTE + 1))
-            .is_empty()
+    assert_eq!(
+        state.update(resumed(true, 1, T0 + 10 * SECOND + 2 * MINUTE + 1)),
+        [] as [_; 0]
     );
     assert_eq!(state.view(), LOCKED);
 }

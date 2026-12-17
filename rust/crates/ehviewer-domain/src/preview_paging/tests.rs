@@ -141,5 +141,5 @@ fn a_zero_page_size_fails_only_for_an_uncached_position() {
         Err(ZeroPageSize)
     );
     assert_eq!(missing_pages(0, 0, 0, |_| false), Err(ZeroPageSize));
-    assert!(!ZeroPageSize.to_string().is_empty());
+    assert_ne!(ZeroPageSize.to_string(), "");
 }

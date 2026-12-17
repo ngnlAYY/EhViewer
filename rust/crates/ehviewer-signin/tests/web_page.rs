@@ -118,7 +118,7 @@ fn watching() -> Fixture {
     let mut fixture = fixture();
     assert_eq!(fixture.screen.launched(), [Request::BeginSignIn]);
     fixture.screen.place(AREA);
-    assert!(fixture.screen.attempt_begun().is_empty());
+    assert_eq!(fixture.screen.attempt_begun(), [] as [_; 0]);
     fixture
 }
 
@@ -175,7 +175,7 @@ fn the_web_view_shows_after_the_attempt_began_in_the_area_the_ui_gave() {
     assert_eq!(fixture.screen.launched(), [Request::BeginSignIn]);
     assert!(!fixture.screen.shown());
     assert!(fixture.log.borrow().is_empty());
-    assert!(fixture.screen.attempt_begun().is_empty());
+    assert_eq!(fixture.screen.attempt_begun(), [] as [_; 0]);
     assert!(fixture.screen.shown());
     assert_eq!(
         *fixture.log.borrow(),
@@ -201,12 +201,10 @@ fn an_area_that_arrives_after_the_attempt_shows_the_web_view_and_later_areas_mov
 fn pages_that_are_still_loading_report_without_reading_the_cookies() {
     let mut fixture = watching();
     fixture.cookies.signed_in.set(true);
-    assert!(fixture.screen.event(started()).is_empty());
-    assert!(
-        fixture
-            .screen
-            .event(Event::Progress { percent: 50 })
-            .is_empty()
+    assert_eq!(fixture.screen.event(started()), [] as [_; 0]);
+    assert_eq!(
+        fixture.screen.event(Event::Progress { percent: 50 }),
+        [] as [_; 0]
     );
     assert_eq!(fixture.cookies.reads.get(), 0);
 }
@@ -220,7 +218,7 @@ fn a_finished_page_with_the_identity_cookies_flushes_them_and_completes() {
     assert_eq!(fixture.log.borrow().last(), Some(&Call::Flush));
     // Pages that finish while the completion runs change nothing.
     fixture.screen.event(started());
-    assert!(fixture.screen.event(finished()).is_empty());
+    assert_eq!(fixture.screen.event(finished()), [] as [_; 0]);
 }
 
 #[test]
@@ -244,7 +242,7 @@ fn a_cloudflare_clearance_turns_the_desktop_site_off_and_keeps_waiting() {
 fn a_finished_page_without_cookies_keeps_the_page_open() {
     let mut fixture = watching();
     fixture.screen.event(started());
-    assert!(fixture.screen.event(finished()).is_empty());
+    assert_eq!(fixture.screen.event(finished()), [] as [_; 0]);
     assert!(fixture.screen.shown());
     assert!(fixture.screen.page().url().is_some());
 }
@@ -284,11 +282,9 @@ fn a_cancelled_completion_leaves_the_web_view_to_the_screen_that_leaves() {
     fixture.cookies.signed_in.set(true);
     fixture.screen.event(started());
     fixture.screen.event(finished());
-    assert!(
-        fixture
-            .screen
-            .sign_in_finished(Outcome::Cancelled)
-            .is_empty()
+    assert_eq!(
+        fixture.screen.sign_in_finished(Outcome::Cancelled),
+        [] as [_; 0]
     );
     assert!(fixture.screen.shown());
     fixture.screen.leave();
@@ -335,8 +331,8 @@ fn leaving_removes_a_showing_web_view_once() {
 #[test]
 fn events_before_the_pages_are_watched_only_update_the_page() {
     let mut fixture = fixture();
-    assert!(fixture.screen.event(started()).is_empty());
-    assert!(fixture.screen.event(finished()).is_empty());
+    assert_eq!(fixture.screen.event(started()), [] as [_; 0]);
+    assert_eq!(fixture.screen.event(finished()), [] as [_; 0]);
     assert!(!fixture.screen.page().is_loading());
     assert_eq!(fixture.cookies.reads.get(), 0);
 }

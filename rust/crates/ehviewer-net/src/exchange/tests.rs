@@ -38,7 +38,7 @@ fn fixed_pages_are_the_site_constants() {
         ] {
             let plan = exchange.plan(site);
             assert_eq!(shape(&plan), (Method::Get, url, referer, None, true, 1));
-            assert!(plan.form.is_empty());
+            assert_eq!(plan.form, [] as [_; 0]);
         }
     }
 }

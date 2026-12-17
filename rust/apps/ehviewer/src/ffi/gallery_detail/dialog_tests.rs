@@ -186,7 +186,7 @@ fn the_torrents_and_archives_are_rows() {
     }) else {
         panic!("no archives");
     };
-    assert!(funds.is_empty());
+    assert_eq!(funds, [] as [_; 0]);
 }
 
 #[test]

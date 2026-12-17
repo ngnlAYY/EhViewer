@@ -78,7 +78,7 @@ fn bad_escapes_and_apostrophes_are_errors() {
         CompileError::InvalidUnicodeEscape,
         CompileError::NestedGroup,
     ] {
-        assert!(!error.to_string().is_empty());
+        assert_ne!(error.to_string(), "");
     }
 }
 

@@ -15,7 +15,8 @@ use jni::{Env, native_method};
 #[allow(
     unsafe_code,
     dead_code,
-    reason = "native_method! exports the JNI symbol of NativeHost.install through an unsafe attribute"
+    deprecated,
+    reason = "native_method! exports the JNI symbol of NativeHost.install through an unsafe attribute and Atomic::fetch_update"
 )]
 const INSTALL: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.NativeHost",
@@ -26,7 +27,8 @@ const INSTALL: jni::NativeMethod<'static> = native_method! {
 #[allow(
     unsafe_code,
     dead_code,
-    reason = "native_method! exports the JNI symbol of NativeHost.release through an unsafe attribute"
+    deprecated,
+    reason = "native_method! exports the JNI symbol of NativeHost.release through an unsafe attribute and Atomic::fetch_update"
 )]
 const RELEASE: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.NativeHost",

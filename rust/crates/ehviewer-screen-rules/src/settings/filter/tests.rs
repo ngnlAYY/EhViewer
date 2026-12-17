@@ -121,7 +121,7 @@ fn a_new_screen_loads_the_store_once_launched() {
 #[test]
 fn the_list_groups_filters_by_mode_in_the_store_order() {
     let mut state = loading();
-    assert!(apply(&mut state, FiltersLoaded(sample())).is_empty());
+    assert_eq!(apply(&mut state, FiltersLoaded(sample())), [] as [_; 0]);
     let view = state.view();
     assert!(view.loaded && !view.show_tip);
     assert_eq!(view.groups, sample_groups());
@@ -137,8 +137,8 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
     assert_eq!(apply(&mut state, AddTapped), vec![OpenAddDialog]);
     assert_eq!(state.view().add_error, None);
     // The open dialog hides the button behind its scrim; another tap does nothing.
-    assert!(apply(&mut state, AddTapped).is_empty());
-    assert!(apply(&mut state, submit(Title, "  ")).is_empty());
+    assert_eq!(apply(&mut state, AddTapped), [] as [_; 0]);
+    assert_eq!(apply(&mut state, submit(Title, "  ")), [] as [_; 0]);
     assert_eq!(state.view().add_error, Some(AddError::Empty));
     assert_eq!(
         apply(&mut state, submit(Title, "sample title")),
@@ -147,9 +147,9 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
     assert_eq!(state.view().add_error, None);
     // A second submission while the first is stored changes nothing.
     let in_flight = state.clone();
-    assert!(apply(&mut state, submit(Tag, NEW_TEXT)).is_empty());
+    assert_eq!(apply(&mut state, submit(Tag, NEW_TEXT)), [] as [_; 0]);
     assert_eq!(state, in_flight);
-    assert!(apply(&mut state, remembered(None)).is_empty());
+    assert_eq!(apply(&mut state, remembered(None)), [] as [_; 0]);
     assert_eq!(state.view().add_error, Some(AddError::Exists));
     assert_eq!(
         apply(&mut state, submit(Tag, NEW_TEXT)),
@@ -171,17 +171,17 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
 #[test]
 fn a_failed_store_leaves_the_dialog_open_for_another_submission() {
     let mut state = adding_dialog();
-    assert!(apply(&mut state, AddFailed).is_empty());
+    assert_eq!(apply(&mut state, AddFailed), [] as [_; 0]);
     apply(&mut state, submit(Tag, NEW_TEXT));
-    assert!(apply(&mut state, AddFailed).is_empty());
+    assert_eq!(apply(&mut state, AddFailed), [] as [_; 0]);
     assert_eq!(state.view().add_error, None);
     assert_eq!(
         apply(&mut state, submit(Tag, NEW_TEXT)),
         vec![RememberFilter]
     );
     apply(&mut state, AddDismissed);
-    assert!(apply(&mut state, AddFailed).is_empty());
-    assert!(apply(&mut state, AddFailed).is_empty());
+    assert_eq!(apply(&mut state, AddFailed), [] as [_; 0]);
+    assert_eq!(apply(&mut state, AddFailed), [] as [_; 0]);
     assert_eq!(state.view(), listed().view());
 }
 
@@ -194,16 +194,16 @@ fn a_dismissed_dialog_keeps_its_add_in_flight() {
     apply(&mut state, submit(Tag, NEW_TEXT));
     apply(&mut state, AddDismissed);
     let gone = state.clone();
-    assert!(apply(&mut state, remembered(Some(NEW_ID))).is_empty());
+    assert_eq!(apply(&mut state, remembered(Some(NEW_ID))), [] as [_; 0]);
     assert_eq!(state.view().groups[2].filters.len(), 2);
     let mut refused = gone.clone();
-    assert!(apply(&mut refused, remembered(None)).is_empty());
+    assert_eq!(apply(&mut refused, remembered(None)), [] as [_; 0]);
     assert_eq!(refused.view().add_error, None);
     // A new dialog neither submits nor closes while the old add is in flight.
     let mut reopened = gone;
     apply(&mut reopened, AddTapped);
-    assert!(apply(&mut reopened, submit(Tag, NEW_TEXT)).is_empty());
-    assert!(apply(&mut reopened, remembered(Some(NEW_ID))).is_empty());
+    assert_eq!(apply(&mut reopened, submit(Tag, NEW_TEXT)), [] as [_; 0]);
+    assert_eq!(apply(&mut reopened, remembered(Some(NEW_ID))), [] as [_; 0]);
     assert_eq!(
         apply(&mut reopened, submit(Tag, "later")),
         vec![RememberFilter]
@@ -241,15 +241,15 @@ fn a_toggle_stores_the_flipped_filter() {
         vec![TriggerFilter]
     );
     assert_eq!(state, before);
-    assert!(
+    assert_eq!(
         apply(
             &mut state,
             FilterTriggered {
                 id: 3,
                 enable: true
             }
-        )
-        .is_empty()
+        ),
+        [] as [_; 0]
     );
     assert_eq!(
         state.view().groups[0].filters[1],

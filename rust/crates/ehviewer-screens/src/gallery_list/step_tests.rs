@@ -191,14 +191,14 @@ async fn a_search_on_a_toplist_opens_another_list_once_the_search_bar_closed() {
     let host = Host::new();
     let mut list = loaded(&host, &Destination::Toplist, 0..5, None).await;
     list.search_applied("cats");
-    assert!(pumped(&mut list).await.is_empty());
+    assert_eq!(pumped(&mut list).await, [] as [_; 0]);
     tokio::time::advance(
         super::SEARCH_BAR_CLOSE
             .checked_sub(Duration::from_millis(1))
             .unwrap(),
     )
     .await;
-    assert!(pumped(&mut list).await.is_empty());
+    assert_eq!(pumped(&mut list).await, [] as [_; 0]);
     tokio::time::advance(Duration::from_millis(1)).await;
     assert_eq!(
         pumped(&mut list).await,

@@ -34,27 +34,31 @@ impl Fake {
 }
 
 impl Responses for Fake {
-    async fn repository(&self) -> Result<String, Error> {
-        self.answer("repository", self.repository.as_ref())
+    fn repository(&self) -> impl std::future::Future<Output = Result<String, Error>> {
+        std::future::ready(self.answer("repository", self.repository.as_ref()))
     }
 
-    async fn workflow(&self, branch: &str) -> Result<String, Error> {
-        self.answer(&format!("workflow {branch}"), self.workflow.as_ref())
+    fn workflow(&self, branch: &str) -> impl std::future::Future<Output = Result<String, Error>> {
+        std::future::ready(self.answer(&format!("workflow {branch}"), self.workflow.as_ref()))
     }
 
-    async fn artifacts(&self, url: &str) -> Result<String, Error> {
-        self.answer(&format!("artifacts {url}"), self.artifacts.as_ref())
+    fn artifacts(&self, url: &str) -> impl std::future::Future<Output = Result<String, Error>> {
+        std::future::ready(self.answer(&format!("artifacts {url}"), self.artifacts.as_ref()))
     }
 
-    async fn comparison(&self, current: &str, latest: &str) -> Result<String, Error> {
-        self.answer(
+    fn comparison(
+        &self,
+        current: &str,
+        latest: &str,
+    ) -> impl std::future::Future<Output = Result<String, Error>> {
+        std::future::ready(self.answer(
             &format!("comparison {current}...{latest}"),
             self.comparison.as_ref(),
-        )
+        ))
     }
 
-    async fn release(&self) -> Result<String, Error> {
-        self.answer("release", self.release.as_ref())
+    fn release(&self) -> impl std::future::Future<Output = Result<String, Error>> {
+        std::future::ready(self.answer("release", self.release.as_ref()))
     }
 }
 
@@ -129,7 +133,7 @@ async fn a_check_before_the_interval_ends_asks_nothing() {
     let fake = Fake::default();
     let (result, settings, _directory) = check(&fake, false, 995 * DAY, 7, false).await;
     assert!(result.unwrap().is_none());
-    assert!(fake.calls().is_empty());
+    assert_eq!(fake.calls(), Vec::<String>::new());
     assert_eq!(settings.last_update_time().unwrap(), 995 * DAY);
 }
 
@@ -141,7 +145,7 @@ async fn an_interval_of_zero_never_checks_unless_forced() {
     };
     let (result, ..) = check(&fake, false, 0, 0, false).await;
     assert!(result.unwrap().is_none());
-    assert!(fake.calls().is_empty());
+    assert_eq!(fake.calls(), Vec::<String>::new());
     let (result, ..) = check(&fake, false, 0, 0, true).await;
     assert!(result.unwrap().is_some());
 }

@@ -113,7 +113,7 @@ fn local_al() -> State {
 #[test]
 fn a_text_loads_its_suggestions_in_order() {
     let mut state = State::new(true);
-    assert!(state.view().rows.is_empty());
+    assert_eq!(state.view().rows, [] as [_; 0]);
     assert_eq!(
         typed(&mut state, "one al"),
         vec![load("one al", Some("al"))]
@@ -151,12 +151,18 @@ fn a_load_for_an_older_text_is_dropped() {
     let mut state = State::new(true);
     typed(&mut state, "a");
     typed(&mut state, "al");
-    assert!(run(&mut state, loaded("a", Vec::new(), &["alpha"], &[])).is_empty());
-    assert!(state.view().rows.is_empty());
+    assert_eq!(
+        run(&mut state, loaded("a", Vec::new(), &["alpha"], &[])),
+        [] as [_; 0]
+    );
+    assert_eq!(state.view().rows, [] as [_; 0]);
     // Before any text, a load is out of its phase too.
     let mut early = State::new(true);
-    assert!(run(&mut early, loaded("", Vec::new(), &["alpha"], &[])).is_empty());
-    assert!(early.view().rows.is_empty());
+    assert_eq!(
+        run(&mut early, loaded("", Vec::new(), &["alpha"], &[])),
+        [] as [_; 0]
+    );
+    assert_eq!(early.view().rows, [] as [_; 0]);
 }
 
 #[test]

@@ -13,7 +13,10 @@ fn a_line_names_a_library_with_its_licenses_and_page() {
     let slash = library("beta\t2\t(MIT)/Unlicense\t").unwrap();
     assert_eq!(slash.licenses, ["MIT", "Unlicense"]);
     assert_eq!(slash.website, None);
-    assert!(library("gamma\t3\t\t").unwrap().licenses.is_empty());
+    assert_eq!(
+        library("gamma\t3\t\t").unwrap().licenses,
+        Vec::<String>::new()
+    );
 }
 
 #[test]

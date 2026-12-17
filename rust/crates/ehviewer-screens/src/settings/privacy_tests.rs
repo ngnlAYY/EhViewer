@@ -75,7 +75,7 @@ async fn clearing_the_history_asks_then_clears_then_says_so() {
     let mut model = model(&host);
     model.tap(Id::Security);
     model.confirm_clear();
-    assert!(host.configuration.calls().is_empty());
+    assert_eq!(host.configuration.calls(), [] as [_; 0]);
 
     model.tap(Id::ClearSearchHistory);
     assert_eq!(model.view().dialog, Some(Dialog::ConfirmClear));
@@ -86,7 +86,7 @@ async fn clearing_the_history_asks_then_clears_then_says_so() {
     assert_eq!(model.view().dialog, None);
     settle().await;
     model.answered(0, Answer::Done);
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     assert_eq!(host.configuration.calls(), [ConfigCall::ClearHistory]);
     assert_eq!(model.view().notice, Some(Notice::HistoryCleared));
 }

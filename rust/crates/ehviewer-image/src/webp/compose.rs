@@ -25,8 +25,15 @@ pub(super) fn composite(
         let target = ((row + frame.y as usize) * width as usize + frame.x as usize) * 4;
         let source = row * frame.width as usize * 4;
         for (src, dst) in raster[source..source + frame.width as usize * 4]
-            .chunks_exact(4)
-            .zip(canvas[target..target + frame.width as usize * 4].chunks_exact_mut(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(
+                canvas[target..target + frame.width as usize * 4]
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut(),
+            )
         {
             let a = u32::from(src[3]);
             for channel in 0..3 {

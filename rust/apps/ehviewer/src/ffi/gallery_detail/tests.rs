@@ -145,7 +145,7 @@ fn a_page_the_site_refuses_shows_the_failure_and_a_tap_asks_again() {
     let DetailBody::Failed { message } = snapshot.body else {
         unreachable!();
     };
-    assert!(!message.is_empty());
+    assert_ne!(message, "");
     assert_eq!(snapshot.title, "");
     let before = rig.server.targets().len();
     screen.retry();
@@ -298,7 +298,7 @@ fn a_previewed_comment_leaves_its_score_and_edit_time_to_the_comments() {
     let after = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 3);
     let comments = rig.shell.comments(after.stack[2].id).snapshot().unwrap();
     assert_eq!(comments.comments[0].score, "-7");
-    assert!(!comments.comments[0].edited.is_empty());
+    assert_ne!(comments.comments[0].edited, "");
 }
 
 #[test]
@@ -326,8 +326,8 @@ fn a_preview_opens_the_reader_and_the_tags_the_list() {
     screen.dismiss_sheet();
     screen.dismiss_sheet_notice();
     screen.rating_chosen(4.0);
-    assert!(!screen.prefetch(0).is_empty());
-    assert!(screen.prefetch(u32::MAX).is_empty());
+    assert_ne!(screen.prefetch(0), [] as [_; 0]);
+    assert_eq!(screen.prefetch(u32::MAX), [] as [_; 0]);
 }
 
 #[test]
@@ -335,8 +335,8 @@ fn a_handle_of_another_entry_has_no_snapshot() {
     let (rig, _) = rig(|| Reply::ok(DETAIL));
     let other = rig.shell.gallery_detail(9_999);
     assert!(other.snapshot().is_none());
-    assert!(other.prefetch(0).is_empty());
-    assert!(other.tag_menu("a:b").is_empty());
+    assert_eq!(other.prefetch(0), [] as [_; 0]);
+    assert_eq!(other.tag_menu("a:b"), [] as [_; 0]);
     other.pick_tag_action("a:b", TagAction::CopyTranslation);
     other.copy("text");
 }

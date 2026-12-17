@@ -338,7 +338,7 @@ impl<P: Offer> Bar<P> {
                 searches.delete(keyword).await;
             }
             let history = searches.history(text.clone(), limit).await;
-            let tags = term.map(|term| searches.tags(&term)).unwrap_or_default();
+            let tags = term.map_or_default(|term| searches.tags(&term));
             Loaded {
                 text,
                 offers,

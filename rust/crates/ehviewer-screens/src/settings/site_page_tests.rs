@@ -42,7 +42,7 @@ async fn each_page_shows_the_url_of_the_selected_site() {
             page(&host).surfaced(),
             [Surfaced::Show(AREA, url.to_owned())]
         );
-        assert!(model.pump().is_empty());
+        assert_eq!(model.pump(), [] as [_; 0]);
         assert_eq!(model.saved(), Saved::Blank);
         model.answered(0, Answer::Done);
     }
@@ -92,7 +92,7 @@ async fn the_tags_page_cannot_apply_and_leaves_without_flushing() {
     let mut model = model(&host, SitePage::MyTags);
     model.place(AREA);
     model.apply();
-    assert!(model.pump().is_empty());
+    assert_eq!(model.pump(), [] as [_; 0]);
     drop(model);
     assert_eq!(lock(&page(&host).cookies).flushes, 0);
     assert_eq!(page(&host).surfaced().last(), Some(&Surfaced::Remove));
@@ -127,7 +127,7 @@ async fn applying_before_the_page_shows_only_leaves() {
     model.apply();
     assert_eq!(model.pump(), [Command::Pop]);
     drop(model);
-    assert!(page(&host).surfaced().is_empty());
+    assert_eq!(page(&host).surfaced(), [] as [_; 0]);
     assert_eq!(lock(&page(&host).cookies).flushes, 1);
 }
 

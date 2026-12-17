@@ -140,7 +140,7 @@ async fn a_body_that_is_not_a_package_is_refused() {
         let (result, _) = fetch_to(&engine(), request(&server.url(url), &target)).await;
         assert!(matches!(result, Err(Error::Package(_))), "{url}");
     }
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(names(directory.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -156,7 +156,7 @@ async fn a_failing_status_and_an_empty_body_publish_nothing() {
     assert!(matches!(result, Err(Error::Status(404))));
     let (result, _) = fetch_to(&engine(), request(&server.url("/empty"), &target)).await;
     assert!(matches!(result, Err(Error::Empty)));
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(names(directory.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -179,7 +179,7 @@ async fn a_body_over_the_limit_is_refused() {
             Err(Error::Io(std::io::ErrorKind::InvalidInput))
         ));
     }
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(names(directory.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -190,7 +190,7 @@ async fn a_zip_whose_apk_exceeds_the_limit_is_refused() {
     let target = directory.path().join("update.apk");
     let (result, _) = fetch_to(&engine(), request(&server.url("/a.zip"), &target)).await;
     assert!(matches!(result, Err(Error::Package(_))));
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(names(directory.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -241,7 +241,7 @@ async fn a_transfer_below_the_minimum_speed_fails_and_leaves_nothing() {
     slow.min_speed = 1_000_000;
     let (result, _) = fetch_to(&engine(), slow).await;
     assert!(matches!(result, Err(Error::LowSpeed)));
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(names(directory.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -275,7 +275,7 @@ async fn dropping_the_future_cancels_and_removes_the_scratch_files() {
     )
     .await;
     assert!(first.is_err());
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(names(directory.path()), Vec::<String>::new());
 }
 
 #[tokio::test]

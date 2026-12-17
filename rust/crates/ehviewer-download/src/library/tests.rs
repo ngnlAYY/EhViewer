@@ -334,7 +334,7 @@ fn artists_are_stored_only_for_downloads_in_the_list() {
     let stored = downloads::download_infos(&library.database.lock().unwrap()).unwrap();
     assert_eq!(stored[0].artists, ["x", "y"]);
     library.artists_written(1, &[]);
-    assert!(library.item(1).unwrap().artists.is_empty());
+    assert_eq!(library.item(1).unwrap().artists, Vec::<String>::new());
 }
 
 #[test]
@@ -493,7 +493,7 @@ fn an_import_of_a_file_that_is_no_database_is_an_io_error() {
         .import_database(&mut &b"not a database"[..], &scratch, &platform())
         .unwrap_err();
     assert!(matches!(error, Error::Io(_)), "{error}");
-    assert!(target.library.items().is_empty());
+    assert_eq!(target.library.items(), Vec::new());
 }
 
 #[test]

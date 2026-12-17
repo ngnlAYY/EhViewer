@@ -82,7 +82,7 @@ fn services_start_in_empty_directories() {
     assert!(layout.image_cache.is_dir());
     assert!(layout.info_cache.is_dir());
     assert!(layout.temp.is_dir());
-    assert!(services.downloads.library().items().is_empty());
+    assert_eq!(services.downloads.library().items(), [] as [_; 0]);
     assert!(services.downloads.is_idle());
     assert_eq!(services.startup.read_cache_mib, 640);
     assert_eq!(services.loaders.config().prefetch_pages, 5);
@@ -409,7 +409,7 @@ fn the_tag_dictionary_is_refreshed_from_the_published_dataset() {
         services.tags.translation("f", "aa").as_deref(),
         Some("hint")
     );
-    assert!(services.take_event_notices().is_empty());
+    assert_eq!(services.take_event_notices(), Vec::<String>::new());
 }
 
 #[test]

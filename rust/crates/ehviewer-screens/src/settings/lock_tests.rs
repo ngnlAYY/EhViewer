@@ -43,7 +43,7 @@ async fn the_lock_starts_closed_when_the_setting_is_on_and_asks_when_focused() {
     assert_eq!(lock.pump(), [request(0)]);
     lock.answered(0, authenticated(true));
     assert!(!lock.locked());
-    assert!(lock.pump().is_empty());
+    assert_eq!(lock.pump(), [] as [_; 0]);
     assert_eq!(lock.saved(), Saved::Blank);
 }
 
@@ -58,7 +58,7 @@ async fn a_failed_authentication_sends_the_application_back_once_and_asks_again(
     assert!(lock.locked());
     assert_eq!(lock.pump(), [to_back(1)]);
     lock.answered(1, Answer::Done);
-    assert!(lock.pump().is_empty());
+    assert_eq!(lock.pump(), [] as [_; 0]);
     assert!(lock.locked());
 
     lock.window_focused("Unlock".to_owned());
@@ -80,7 +80,7 @@ async fn only_the_answer_to_the_prompt_opens_the_lock() {
     assert!(!lock.locked());
     lock.answered(0, authenticated(false));
     assert!(!lock.locked());
-    assert!(lock.pump().is_empty());
+    assert_eq!(lock.pump(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

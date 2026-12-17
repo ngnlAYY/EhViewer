@@ -138,7 +138,7 @@ fn setup_creates_the_temp_log_unless_the_connection_is_query_only() {
 #[test]
 fn triggers_follow_subscriptions_and_drop_at_the_next_sync() {
     let (path, mut writer) = open(Database::Eh);
-    assert!(triggers(&mut writer).is_empty());
+    assert_eq!(triggers(&mut writer), Vec::<String>::new());
     let first = subscribe(&mut writer, &["HISTORY", "GALLERIES_FTS"]).unwrap();
     let second = subscribe(&mut writer, &["history"]).unwrap();
     assert_eq!(triggers(&mut writer), named(&["galleries", "history"]));
@@ -150,10 +150,10 @@ fn triggers_follow_subscriptions_and_drop_at_the_next_sync() {
     unsubscribe(&mut writer, second);
     unsubscribe(&mut writer, second);
     writer.write(Database::Eh, |_| Ok(())).unwrap();
-    assert!(triggers(&mut writer).is_empty());
+    assert_eq!(triggers(&mut writer), Vec::<String>::new());
     // Stopping keeps the log rows.
     assert_eq!(logged(&mut writer), [(0, 0), (6, 0)]);
-    assert!(take(&mut writer).is_empty());
+    assert_eq!(take(&mut writer), Vec::new());
     cleanup(&path, writer);
 }
 
@@ -182,7 +182,7 @@ fn failed_trigger_syncs_subscribe_nothing_and_are_retried() {
     assert_eq!(triggers(&mut writer), named(&["filter"]));
     other.execute_batch("ROLLBACK").unwrap();
     writer.write(Database::Eh, |_| Ok(())).unwrap();
-    assert!(triggers(&mut writer).is_empty());
+    assert_eq!(triggers(&mut writer), Vec::<String>::new());
     drop(other);
     cleanup(&path, writer);
 }

@@ -134,7 +134,7 @@ async fn comments_of_a_loaded_detail_are_filtered_by_the_stored_filters() {
         })
         .unwrap();
     let load = harness.data.gallery_detail(DETAIL_URL).await.unwrap();
-    assert!(load.page.comments.comments.is_empty());
+    assert_eq!(load.page.comments.comments, [] as [_; 0]);
 }
 
 #[tokio::test]

@@ -124,7 +124,7 @@ async fn adding_asks_for_a_name_and_keeps_the_dialog_until_the_name_is_usable() 
             ..
         })
     ));
-    assert!(host.searches.wrote().is_empty());
+    assert_eq!(host.searches.wrote(), [] as [_; 0]);
 
     list.submit_quick_name(" fresh ", false);
     list.submit_quick_name("again", false);
@@ -175,7 +175,7 @@ async fn a_store_that_refuses_the_quick_search_keeps_the_dialog() {
             ..
         })
     ));
-    assert!(names(&list).is_empty());
+    assert_eq!(names(&list), Vec::<String>::new());
     list.cancel_dialog();
 }
 
@@ -225,7 +225,7 @@ async fn a_swiped_quick_search_is_deleted_after_asking_and_the_rest_move_up() {
     list.answer_quick_delete(false);
     assert_eq!(list.view().dialog, None);
     assert_eq!(names(&list), ["a", "b", "c"]);
-    assert!(host.searches.wrote().is_empty());
+    assert_eq!(host.searches.wrote(), [] as [_; 0]);
 
     list.quick_delete_swiped(1);
     list.answer_quick_delete(true);
@@ -306,7 +306,7 @@ async fn a_drag_stores_the_rows_it_moved() {
 
     list.quick_moved(1, 1);
     list.quick_moved(0, 9);
-    assert!(host.searches.wrote().is_empty());
+    assert_eq!(host.searches.wrote(), [] as [_; 0]);
     list.quick_moved(0, 2);
     settle().await;
     assert_eq!(names(&list), ["b", "c", "a"]);

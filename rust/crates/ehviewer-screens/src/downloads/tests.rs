@@ -186,8 +186,8 @@ async fn the_restoring_list_is_read_once_it_is_prepared() {
     host.downloads.prepare(false);
     let mut model = model(&host);
     assert_eq!(model.view().body, Body::Restoring);
-    assert!(model.view().cards.is_empty());
-    assert!(pumped(&mut model).await.is_empty());
+    assert_eq!(model.view().cards, [] as [_; 0]);
+    assert_eq!(pumped(&mut model).await, [] as [_; 0]);
     assert_eq!(model.view().body, Body::Restoring);
     host.downloads.prepare(true);
     pumped(&mut model).await;
@@ -251,7 +251,7 @@ async fn events_keep_the_cards_current() {
         host.downloads.emit(&event);
         pumped(&mut model).await;
     }
-    assert!(ids(&model).is_empty());
+    assert_eq!(ids(&model), Vec::<i64>::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -283,7 +283,7 @@ async fn a_tap_opens_the_reader_and_records_the_visit() {
             3
         )]
     );
-    assert!(pumped(&mut model).await.is_empty());
+    assert_eq!(pumped(&mut model).await, [] as [_; 0]);
     assert_eq!(*host.details.history.lock().unwrap(), [1]);
 }
 
@@ -321,11 +321,11 @@ async fn a_long_press_selects_and_taps_toggle_while_selecting() {
     assert_eq!(checked(&model), [2, 3]);
     model.tap(2);
     assert_eq!(checked(&model), [3]);
-    assert!(pumped(&mut model).await.is_empty());
+    assert_eq!(pumped(&mut model).await, [] as [_; 0]);
     model.select_all();
     assert_eq!(checked(&model), [1, 2, 3, 4]);
     model.toggle_menu(true);
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     assert!(model.view().fab.expanded);
     model.toggle_menu(false);
     assert!(!model.view().fab.expanded);
@@ -387,7 +387,7 @@ async fn the_selection_starts_and_stops_together() {
     model.long_press(1);
     model.tap(3);
     model.start_selected();
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     model.long_press(2);
     model.stop_selected();
     pumped(&mut model).await;
@@ -415,7 +415,7 @@ async fn removing_the_selection_asks_first_and_remembers_the_box() {
             remove_files: true
         })
     );
-    assert!(checked(&model).is_empty());
+    assert_eq!(checked(&model), Vec::<i64>::new());
     model.confirm_remove(false);
     pumped(&mut model).await;
     assert_eq!(host.downloads.calls(), [Call::Delete(vec![1, 2])]);
@@ -491,7 +491,7 @@ async fn a_move_that_fails_says_so_and_a_moved_download_leaves_its_group() {
     model.long_press(4);
     model.move_selected();
     model.move_to(1);
-    assert!(ids(&model).is_empty());
+    assert_eq!(ids(&model), Vec::<i64>::new());
     assert_eq!(model.view().body, Body::Empty);
 
     model.select_group(Some(""));
@@ -583,7 +583,7 @@ async fn the_reading_progress_is_reset_after_asking() {
     let host = host();
     let mut model = model(&host);
     model.confirm_reset();
-    assert!(host.downloads.calls().is_empty());
+    assert_eq!(host.downloads.calls(), [] as [_; 0]);
     model.reset_progress();
     assert_eq!(model.view().dialog, Some(Dialog::ResetProgress));
     model.confirm_reset();
@@ -612,7 +612,7 @@ async fn shuffle_opens_a_random_download_without_a_visit() {
     model.toggle_menu(false);
     let mut empty = self::model(&host);
     empty.shuffle();
-    assert!(pumped(&mut empty).await.is_empty());
+    assert_eq!(pumped(&mut empty).await, [] as [_; 0]);
 }
 
 /// The gallery of the reader the only command navigates to.
@@ -698,7 +698,7 @@ async fn the_artist_groups_follow_the_artists_a_download_writes() {
         .configure(|options| options.grouping = FilterMode::Artist);
     let mut model = model(&host);
     pumped(&mut model).await;
-    assert!(model.view().sheet.groups.is_empty());
+    assert_eq!(model.view().sheet.groups, [] as [_; 0]);
     assert_eq!(model.view().sheet.ungrouped, 4);
 
     let mut written = item(1, DownloadState::Finished, Some("a"));
@@ -730,7 +730,7 @@ async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
 
     assert!(!model.display().grid);
     assert_eq!(model.cards().len(), 4);
-    assert!(model.meta_view().cards.is_empty());
+    assert_eq!(model.meta_view().cards, [] as [_; 0]);
     assert_eq!(
         model.cards()[0].status,
         Status::Finished {

@@ -327,6 +327,7 @@ mod jobs {
 
     type Job = Box<dyn FnOnce() + Send>;
 
+    #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
     const RUN: NativeMethod<'static> = native_method! {
         java_type = "moe.tarsin.ehviewer.rust.MainThreadJob",
         static fn run(token: jlong),

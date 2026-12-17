@@ -27,7 +27,8 @@ use crate::services::{Error as ServicesError, Services, process};
 #[allow(
     unsafe_code,
     dead_code,
-    reason = "native_method! exports the JNI symbol of DailyCheckWorker.run through an unsafe attribute"
+    deprecated,
+    reason = "native_method! exports the JNI symbol of DailyCheckWorker.run through an unsafe attribute and Atomic::fetch_update"
 )]
 const RUN: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.DailyCheckWorker",

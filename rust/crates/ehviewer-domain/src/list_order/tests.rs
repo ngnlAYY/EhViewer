@@ -27,8 +27,11 @@ fn every_small_move_and_finish_matches_the_list_operations() {
             }
         }
     }
-    assert!(finish_drag(0, -1, i32::MIN).unwrap().indices.is_empty());
-    assert!(finish_drag(0, 55, 55).unwrap().indices.is_empty());
+    assert_eq!(
+        finish_drag(0, -1, i32::MIN).unwrap().indices,
+        Vec::<i32>::new()
+    );
+    assert_eq!(finish_drag(0, 55, 55).unwrap().indices, Vec::<i32>::new());
 }
 
 #[test]
@@ -50,11 +53,9 @@ fn suffix_preserves_sparse_duplicate_and_wrapped_positions() {
     let p = delete_positions(&[9, 9, -1, i32::MIN], 1).unwrap();
     assert_eq!(p.indices, vec![2, 3]);
     assert_eq!(p.positions, vec![-2, i32::MAX]);
-    assert!(
-        delete_positions(&[9, 9, -1, i32::MIN], 3)
-            .unwrap()
-            .indices
-            .is_empty()
+    assert_eq!(
+        delete_positions(&[9, 9, -1, i32::MIN], 3).unwrap().indices,
+        Vec::<i32>::new()
     );
     assert!(delete_positions(&[], 0).is_err());
     assert!(delete_positions(&[1], -1).is_err());

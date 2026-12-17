@@ -380,7 +380,7 @@ async fn a_page_that_fails_to_parse_is_recorded_with_its_body() {
     assert!(matches!(result, Err(Error::ParseFailure)), "{result:?}");
     let saved = recorder.0.lock().unwrap();
     assert_eq!(saved.len(), 1);
-    assert!(!saved[0].0.is_empty());
+    assert_ne!(saved[0].0, "");
     assert_eq!(saved[0].1, HTML.as_bytes());
 }
 

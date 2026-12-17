@@ -113,9 +113,8 @@ impl ReaderModel {
     }
 
     fn mode_of(&self, gallery: Option<&GalleryItemSummary>) -> reader_navigation::Mode {
-        let tags: Vec<&str> = gallery
-            .map(|gallery| gallery.tags.iter().map(String::as_str).collect())
-            .unwrap_or_default();
+        let tags: Vec<&str> =
+            gallery.map_or_default(|gallery| gallery.tags.iter().map(String::as_str).collect());
         reader_navigation::mode(self.settings.choice(Choice::ReadingMode), &tags)
     }
 

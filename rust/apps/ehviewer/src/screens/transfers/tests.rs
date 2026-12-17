@@ -84,7 +84,7 @@ fn the_archive_options_carry_the_funds() {
                 .archives(42, "0123456789".to_owned()),
         )
         .unwrap();
-    assert!(!page.options.is_empty());
+    assert_ne!(page.options, [] as [_; 0]);
     assert!(page.funds.is_some());
 }
 

@@ -25,7 +25,7 @@ const fn fetched(current: i32, maximum: i32, reset_cost: i32) -> Action {
 
 fn view(action: Action) -> View {
     let Plan { effects, view } = update(action);
-    assert!(effects.is_empty());
+    assert_eq!(effects, [] as [_; 0]);
     view.expect("a view")
 }
 

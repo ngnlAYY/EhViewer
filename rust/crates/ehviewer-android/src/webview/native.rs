@@ -13,26 +13,31 @@ use crate::runtime::{Error, Runtime};
 const CLIENT: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.WebPageClient");
 const PROGRESS: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.WebPageProgress");
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const STARTED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn started(token: jlong, url: java.lang.String),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const FINISHED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn finished(token: jlong, url: java.lang.String),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const HISTORY: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn history(token: jlong, can_go_back: boolean),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const FAILED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
     static fn failed(token: jlong, code: jint),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const PROGRESS_CHANGED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageProgress",
     static fn progress(token: jlong, percent: jint),

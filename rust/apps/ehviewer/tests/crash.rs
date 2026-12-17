@@ -16,8 +16,7 @@ fn turn() -> MutexGuard<'static, ()> {
 
 fn reports(directory: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut reports: Vec<_> = fs::read_dir(directory)
-        .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
-        .unwrap_or_default();
+        .map_or_default(|entries| entries.map(|entry| entry.unwrap().path()).collect());
     reports.sort();
     reports
 }

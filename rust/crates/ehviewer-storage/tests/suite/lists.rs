@@ -68,7 +68,7 @@ fn quick_searches_follow_table_order_and_int_mapping() {
     );
     drop(copy);
     assert_eq!(fs::read(&path).unwrap(), before);
-    assert!(lists::quick_searches(&current("")).unwrap().is_empty());
+    assert_eq!(lists::quick_searches(&current("")).unwrap(), Vec::new());
 }
 
 #[test]
@@ -125,8 +125,8 @@ fn offset_pages_bind_limit_then_offset() {
     };
     assert_eq!(names(1, 2), ["b", "c"]);
     assert_eq!(names(3, 5), ["d"]);
-    assert!(names(9, 2).is_empty());
-    assert!(names(0, 0).is_empty());
+    assert_eq!(names(9, 2), Vec::<String>::new());
+    assert_eq!(names(0, 0), Vec::<String>::new());
     // SQLite: a negative limit is unbounded, a negative offset starts at row one.
     assert_eq!(names(1, -1), ["b", "c", "d"]);
     assert_eq!(names(-2, 1), ["a"]);
@@ -213,10 +213,9 @@ fn download_label_search_uses_android_icu_like() {
         labels(lists::search_download_labels(&copy, "x_y", -1).unwrap()),
         ["x_y"]
     );
-    assert!(
-        lists::search_download_labels(&copy, "ar", 10)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        lists::search_download_labels(&copy, "ar", 10).unwrap(),
+        Vec::new()
     );
     assert_eq!(
         format!(
@@ -248,10 +247,9 @@ fn containing_search_wraps_the_keyword_in_wildcards() {
         labels(lists::search_download_labels_containing(&copy, "rm", -1).unwrap()),
         ["ärmel", "Arm"]
     );
-    assert!(
-        lists::search_download_labels_containing(&copy, "zz", 10)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        lists::search_download_labels_containing(&copy, "zz", 10).unwrap(),
+        Vec::new()
     );
 }
 
@@ -289,7 +287,7 @@ fn queries_run_only_on_the_current_eh_schema() {
     let connection = Connection::open(&relabelled).unwrap();
     connection.pragma_update(None, "user_version", 25).unwrap();
     drop(connection);
-    assert!(lists::filters(&open(&relabelled)).unwrap().is_empty());
+    assert_eq!(lists::filters(&open(&relabelled)).unwrap(), Vec::new());
 }
 
 #[test]

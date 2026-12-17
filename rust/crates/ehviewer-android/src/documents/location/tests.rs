@@ -44,7 +44,7 @@ fn removal_deletes_the_directory_and_ignores_a_missing_one() {
     location.remove("1-title").unwrap();
     assert!(location.directory("1-title", false).unwrap().is_none());
     location.remove("1-title").unwrap();
-    assert!(store.children(ROOT).unwrap().is_empty());
+    assert_eq!(store.children(ROOT).unwrap(), [] as [_; 0]);
 }
 
 #[test]

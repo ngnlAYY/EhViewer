@@ -28,14 +28,14 @@ fn the_select_button_opens_the_picker_and_keeps_what_it_returns() {
     let mut state = State::new();
     assert_eq!(state.update(Action::SelectImage), vec![Effect::PickImage]);
     assert_eq!(state, State::new());
-    assert!(state.update(picked(Some(IMAGE))).is_empty());
+    assert_eq!(state.update(picked(Some(IMAGE))), [] as [_; 0]);
     assert_eq!(state.view(), showing(Some(IMAGE)));
     assert_eq!(
         state.update(Action::Search),
         vec![Effect::SearchImage(IMAGE.to_owned())]
     );
     // Closing the picker without a choice clears the image.
-    assert!(state.update(picked(None)).is_empty());
+    assert_eq!(state.update(picked(None)), [] as [_; 0]);
     assert_eq!(state.view(), showing(None));
 }
 

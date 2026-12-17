@@ -172,7 +172,7 @@ fn a_slot_runs_once_per_interval_and_the_latest_operation_wins() {
     assert_eq!(pacer.due(Duration::ZERO), vec![foreground()]);
     pacer.submit(Operation::Cancel(Slot::Downloading));
     pacer.submit(foreground());
-    assert!(pacer.due(Duration::from_millis(400)).is_empty());
+    assert_eq!(pacer.due(Duration::from_millis(400)), [] as [_; 0]);
     assert_eq!(
         pacer.next_due(Duration::from_millis(400)),
         Some(Duration::from_millis(600))
@@ -193,7 +193,7 @@ fn slots_are_paced_independently_and_drain_ignores_the_interval() {
         pacer.drain(),
         vec![Operation::Cancel(Slot::Downloaded), fatal()]
     );
-    assert!(pacer.drain().is_empty());
+    assert_eq!(pacer.drain(), [] as [_; 0]);
     assert_eq!(slot(&fatal()), Slot::Fatal);
     assert_eq!(slot(&Operation::Cancel(Slot::Downloaded)), Slot::Downloaded);
 }
@@ -263,7 +263,7 @@ fn closing_posts_what_waits_except_the_foreground() {
     adapter.apply(&step(vec![fatal()], Keep::Release), SECOND);
     adapter.apply_keep(Keep::Release);
     adapter.flush(SECOND);
-    assert!(platform.calls().is_empty());
+    assert_eq!(platform.calls(), [] as [_; 0]);
 }
 
 #[test]
@@ -453,14 +453,17 @@ impl Downloads for Scripted {
         )
     }
 
-    async fn handle(&self, command: Command) -> Result<Keep, Error> {
+    fn handle(&self, command: Command) -> impl std::future::Future<Output = Result<Keep, Error>> {
         self.handled.lock().expect("handled").push(command.clone());
-        match command {
-            Command::StopAll => self.idle.store(true, Ordering::SeqCst),
-            Command::Clear => return Err(Error::InvalidInput),
-            _ => {}
-        }
-        Ok(self.keep())
+        let result = match command {
+            Command::StopAll => {
+                self.idle.store(true, Ordering::SeqCst);
+                Ok(self.keep())
+            }
+            Command::Clear => Err(Error::InvalidInput),
+            _ => Ok(self.keep()),
+        };
+        std::future::ready(result)
     }
 
     fn keep(&self) -> Keep {
@@ -520,7 +523,7 @@ async fn starting_queues_the_command_and_the_service_runs_it() {
         *fixture.downloads.handled.lock().expect("handled"),
         vec![Command::StartAll, Command::StartRange(vec![1, 2])]
     );
-    assert!(fixture.platform.calls().is_empty());
+    assert_eq!(fixture.platform.calls(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -544,7 +547,7 @@ async fn a_failed_command_is_logged_and_the_service_still_decides_to_stay() {
         *fixture.downloads.handled.lock().expect("handled"),
         vec![Command::Clear]
     );
-    assert!(fixture.platform.calls().is_empty());
+    assert_eq!(fixture.platform.calls(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -556,7 +559,7 @@ async fn a_clear_reaches_the_downloads_without_starting_the_service() {
         *fixture.downloads.handled.lock().expect("handled"),
         vec![Command::Clear]
     );
-    assert!(fixture.platform.calls().is_empty());
+    assert_eq!(fixture.platform.calls(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -595,7 +598,7 @@ async fn events_become_paced_notifications() {
     assert_eq!(fixture.platform.take(), vec![Call::Notify(Slot::Fatal)]);
     fixture.downloads.emit(Event::Fatal(Fatal::InsufficientGp));
     settle(Duration::from_millis(400)).await;
-    assert!(fixture.platform.calls().is_empty());
+    assert_eq!(fixture.platform.calls(), [] as [_; 0]);
     settle(Duration::from_millis(700)).await;
     assert_eq!(fixture.platform.take(), vec![Call::Notify(Slot::Fatal)]);
 }
@@ -612,7 +615,7 @@ async fn destroying_the_service_posts_the_last_notification_and_releases_the_loc
     fixture.controller.on_destroy();
     assert_eq!(fixture.platform.take(), vec![Call::Notify(Slot::Fatal)]);
     fixture.controller.on_destroy();
-    assert!(fixture.platform.calls().is_empty());
+    assert_eq!(fixture.platform.calls(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

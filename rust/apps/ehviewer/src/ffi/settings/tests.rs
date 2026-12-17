@@ -54,8 +54,7 @@ fn summary(snapshot: &SettingsSnapshot, id: RowId) -> String {
     row(snapshot, id)
         .summary
         .as_ref()
-        .map(|summary| summary.text.clone())
-        .unwrap_or_default()
+        .map_or_default(|summary| summary.text.clone())
 }
 
 /// Waits until the page's snapshot satisfies `done`.
@@ -260,7 +259,7 @@ fn the_download_page_formats_its_summaries_and_snaps_its_slider() {
             .text,
         summary(&snapshot, RowId::MediaScan)
     );
-    assert!(!summary(&snapshot, RowId::DownloadLocation).is_empty());
+    assert_ne!(summary(&snapshot, RowId::DownloadLocation), "");
 }
 
 #[test]
@@ -355,7 +354,7 @@ fn the_licenses_page_lists_the_libraries() {
     let fixture = open(&[], Destination::Licenses);
     let licenses = LicensesPage::open(&fixture.0, fixture.2);
     let snapshot = licenses.snapshot().unwrap();
-    assert!(!snapshot.libraries.is_empty());
+    assert_ne!(snapshot.libraries, [] as [_; 0]);
     assert!(
         snapshot
             .libraries
@@ -669,7 +668,10 @@ fn the_dialogs_and_messages_of_the_pages_are_texts() {
         dialogs::download_notice(catalog, &download::Notice::Failed(reason())),
         "because"
     );
-    assert!(!dialogs::download_notice(catalog, &download::Notice::CannotGetLocation).is_empty());
+    assert_ne!(
+        dialogs::download_notice(catalog, &download::Notice::CannotGetLocation),
+        ""
+    );
     let offer = Offer {
         version: "1.2".to_owned(),
         changelog: "all new".to_owned(),

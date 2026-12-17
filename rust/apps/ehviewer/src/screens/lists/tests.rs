@@ -74,7 +74,7 @@ fn a_list_loads_from_the_stored_site_as_a_guest() {
         .runtime
         .block_on(rig.services.lists().load(query(0)))
         .unwrap();
-    assert!(!page.items.is_empty());
+    assert_ne!(page.items, [] as [_; 0]);
     assert!(rig.server.targets().contains(&"/?f_cats=767".to_owned()));
 }
 
@@ -86,7 +86,7 @@ fn a_query_without_its_keyword_fails_with_a_reason() {
         let Err(LoadError::Failed(failure)) = rig.runtime.block_on(lists.load(query)) else {
             panic!("the query cannot be built");
         };
-        assert!(!failure.message().is_empty());
+        assert_ne!(failure.message(), "");
     }
 }
 

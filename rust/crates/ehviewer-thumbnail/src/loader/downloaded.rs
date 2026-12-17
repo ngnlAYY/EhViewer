@@ -79,8 +79,7 @@ impl Shared {
             &directory,
         ) && result
             .as_ref()
-            .ok()
-            .is_some_and(|loaded| loaded.disk_key.is_some())
+            .is_ok_and(|loaded| loaded.disk_key.is_some())
         {
             self.copy_cached(request, directory, &name, remote_bytes)
                 .await?;

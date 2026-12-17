@@ -63,13 +63,13 @@ async fn the_published_dictionary_is_stored_and_loaded() {
     let tags = database(root.path(), &server.origin());
     assert!(!tags.initialized());
     assert_eq!(tags.translation("f", "aa"), None);
-    assert!(
+    assert_eq!(
         tags.suggest(&Query {
             keyword: "aa".to_owned(),
             translate: true,
             limit: 5
-        })
-        .is_empty()
+        }),
+        [] as [_; 0]
     );
 
     tags.refresh(&engine(&server.origin())).await;
@@ -191,7 +191,7 @@ async fn a_dataset_that_is_not_a_dictionary_is_not_stored() {
     tags.refresh(&engine(&server.origin())).await;
 
     assert!(!tags.initialized());
-    assert!(files(root.path()).is_empty());
+    assert_eq!(files(root.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -204,7 +204,7 @@ async fn a_dataset_over_the_limit_is_refused_and_removed() {
     let outcome = tags.update(&engine(&server.origin())).await;
 
     assert!(matches!(outcome, Err(Error::TooLarge)));
-    assert!(files(root.path()).is_empty());
+    assert_eq!(files(root.path()), Vec::<String>::new());
 }
 
 #[tokio::test]

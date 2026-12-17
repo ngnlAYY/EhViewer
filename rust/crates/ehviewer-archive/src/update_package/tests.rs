@@ -101,7 +101,7 @@ fn extracts_the_apk_after_metadata_and_preserves_source_offset() {
         let mut source = Cursor::new(fixture(&entries));
         let mut output = Vec::new();
         assert!(extract_apk(&mut source, &mut output).is_err());
-        assert!(output.is_empty());
+        assert_eq!(output, [] as [_; 0]);
     }
 }
 

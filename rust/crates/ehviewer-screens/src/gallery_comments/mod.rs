@@ -122,10 +122,7 @@ impl GalleryCommentsModel {
         let details = context.env.details();
         let page = details.cached(gallery_id);
         Self {
-            list: page
-                .as_ref()
-                .map(|page| page.comments.clone())
-                .unwrap_or_default(),
+            list: page.as_ref().map_or_default(|page| page.comments.clone()),
             page,
             comments: context.env.comments(),
             details,

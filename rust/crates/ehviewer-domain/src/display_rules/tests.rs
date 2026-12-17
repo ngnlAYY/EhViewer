@@ -77,7 +77,7 @@ fn rating_buckets_round_the_doubled_rating_half_up() {
         assert_eq!(rating_bucket(rating), Ok(bucket), "{rating}");
     }
     assert_eq!(rating_bucket(f32::NAN), Err(NotANumber));
-    assert!(!NotANumber.to_string().is_empty());
+    assert_ne!(NotANumber.to_string(), "");
 }
 
 #[test]

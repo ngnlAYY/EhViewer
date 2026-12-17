@@ -124,7 +124,7 @@ fn an_interrupted_page_leaves_no_temporary_file() {
     sink.write(b"partial").unwrap();
     drop(sink);
     f.den.remove_intermediate(0);
-    assert!(directory.names().unwrap().is_empty());
+    assert_eq!(directory.names().unwrap(), Vec::<String>::new());
     // Nothing to remove the second time.
     f.den.remove_intermediate(0);
 }

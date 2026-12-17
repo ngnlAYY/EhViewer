@@ -420,9 +420,9 @@ fn unreadable_settings_hold_and_save_no_passwords() {
     let path = directory.path().join("settings.preferences_pb");
     std::fs::write(&path, b"not preferences").unwrap();
     let settings = SharedPreferences::new(path);
-    assert!(saved_passwords(&settings).is_empty());
+    assert_eq!(saved_passwords(&settings), Vec::<String>::new());
     save_password(&settings, "secret");
-    assert!(saved_passwords(&settings).is_empty());
+    assert_eq!(saved_passwords(&settings), Vec::<String>::new());
 }
 
 #[test]
@@ -430,7 +430,10 @@ fn an_accepted_password_is_saved_and_tried_first_on_the_next_open() {
     let rig = rig();
     let path = rig.archive("locked.cbz", Some("secret"));
     let readers = rig.readers();
-    assert!(saved_passwords(&rig.services.settings).is_empty());
+    assert_eq!(
+        saved_passwords(&rig.services.settings),
+        Vec::<String>::new()
+    );
     let Ok(Archive::Locked(prompt)) = rig.runtime.block_on(readers.open_archive(path.clone()))
     else {
         panic!("the archive asks for a password");
@@ -441,7 +444,10 @@ fn an_accepted_password_is_saved_and_tried_first_on_the_next_open() {
             .ok(),
         Some(false)
     );
-    assert!(saved_passwords(&rig.services.settings).is_empty());
+    assert_eq!(
+        saved_passwords(&rig.services.settings),
+        Vec::<String>::new()
+    );
     assert_eq!(
         rig.runtime
             .block_on(prompt.try_password("secret".to_owned()))
@@ -465,7 +471,10 @@ fn an_accepted_password_is_saved_and_tried_first_on_the_next_open() {
             preferences.set("archive_passwds".to_owned(), Value::Boolean(true));
         })
         .unwrap();
-    assert!(saved_passwords(&rig.services.settings).is_empty());
+    assert_eq!(
+        saved_passwords(&rig.services.settings),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

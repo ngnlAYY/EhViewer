@@ -40,7 +40,7 @@ fn documents_are_created_listed_renamed_and_deleted() {
     assert_eq!(kinds, [Kind::Directory]);
     store.delete(&renamed).unwrap();
     store.delete(&sub).unwrap();
-    assert!(store.children(root).unwrap().is_empty());
+    assert_eq!(store.children(root).unwrap(), [] as [_; 0]);
 }
 
 #[test]
