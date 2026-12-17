@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.build
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
@@ -18,7 +19,8 @@ import org.gradle.process.ExecOperations
 
 /**
  * Installs gobley-uniffi-bindgen at the exact [version] with `cargo install --locked`: the crate's
- * published lockfile fixes every dependency, so the generator is the same everywhere.
+ * published lockfile fixes every dependency, so the generator is the same everywhere. Reuses a
+ * matching cached or `~/.cargo/bin` binary when present.
  */
 @CacheableTask
 abstract class InstallUniffiBindgenTask
@@ -35,6 +37,27 @@ constructor(private val execOperations: ExecOperations) : DefaultTask() {
 
   @TaskAction
   fun install() {
+    val targetDir = installDirectory.get().asFile
+    val exeName =
+      if (System.getProperty("os.name").startsWith("Windows")) {
+        "gobley-uniffi-bindgen.exe"
+      } else {
+        "gobley-uniffi-bindgen"
+      }
+    val targetBin = targetDir.resolve("bin/$exeName")
+    val expectedVersion = version.get()
+    if (matchesVersion(targetBin, expectedVersion)) {
+      return
+    }
+    val cargoHome =
+      System.getenv("CARGO_HOME")?.let(::File) ?: File(System.getProperty("user.home"), ".cargo")
+    val globalBin = cargoHome.resolve("bin/$exeName")
+    if (matchesVersion(globalBin, expectedVersion)) {
+      targetBin.parentFile.mkdirs()
+      globalBin.copyTo(targetBin, overwrite = true)
+      targetBin.setExecutable(true)
+      return
+    }
     execOperations.exec {
       workingDir = workspace.get().asFile
       commandLine(
@@ -42,12 +65,23 @@ constructor(private val execOperations: ExecOperations) : DefaultTask() {
         "install",
         "--locked",
         "--root",
-        installDirectory.get().asFile.path,
+        targetDir.path,
         "gobley-uniffi-bindgen",
         "--version",
-        "=${version.get()}",
+        "=$expectedVersion",
       )
     }
+  }
+
+  private fun matchesVersion(binary: File, expectedVersion: String): Boolean {
+    if (!binary.isFile || !binary.canExecute()) return false
+    val stdout = ByteArrayOutputStream()
+    val result = execOperations.exec {
+      isIgnoreExitValue = true
+      commandLine(binary.path, "--version")
+      standardOutput = stdout
+    }
+    return result.exitValue == 0 && stdout.toString().trim().endsWith(expectedVersion)
   }
 }
 

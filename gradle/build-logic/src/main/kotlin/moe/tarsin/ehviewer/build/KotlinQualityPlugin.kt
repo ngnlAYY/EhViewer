@@ -39,5 +39,25 @@ class KotlinQualityPlugin : Plugin<Project> {
         "shared.generated.resources.*",
       )
     }
+
+    val rootDirectory = project.layout.projectDirectory
+    val koverReport = project.layout.buildDirectory.file("reports/kover/report.xml")
+    val sourceFiles =
+      project.fileTree(rootDirectory) {
+        include(
+          "client/shared/src/commonMain/kotlin/**/*.kt",
+          "client/shared/src/androidMain/kotlin/**/*.kt",
+          "client/android/src/main/kotlin/**/*.kt",
+          "client/android/src/main/java/**/*.java",
+        )
+      }
+    project.tasks.register("checkKotlinCoverage", CheckKotlinCoverageTask::class.java) {
+      description = "Checks Kotlin and Java line coverage against the 95% gate."
+      group = "verification"
+      dependsOn("koverXmlReport")
+      reportFile.set(koverReport)
+      this.sourceFiles.from(sourceFiles)
+      repositoryRoot.set(rootDirectory)
+    }
   }
 }

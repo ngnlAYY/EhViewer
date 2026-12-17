@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.build
 
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
@@ -18,13 +19,15 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 class UniffiBindingsPlugin : Plugin<Project> {
   override fun apply(project: Project) {
     val workspace = project.rootProject.layout.projectDirectory
+    val bindgenVersion = project.catalogVersion("gobley-uniffi-bindgen")
+    val cargoService = CargoBuildService.register(project)
     val install =
       project.tasks.register("installUniffiBindgen", InstallUniffiBindgenTask::class.java) {
         description = "Installs the pinned gobley-uniffi-bindgen with Cargo."
         group = "rust"
-        version.set(project.catalogVersion("gobley-uniffi-bindgen"))
+        version.set(bindgenVersion)
         this.workspace.set(workspace)
-        installDirectory.set(project.layout.buildDirectory.dir("uniffi-bindgen"))
+        installDirectory.set(workspace.dir(".gradle/uniffi-bindgen/$bindgenVersion"))
       }
     val hostLibrary =
       project.tasks.register("cargoBuildHostLibrary", CargoBuildTask::class.java) {
@@ -32,11 +35,14 @@ class UniffiBindingsPlugin : Plugin<Project> {
         group = "rust"
         packageName.set("ehviewer")
         profile.set("dev")
+        crateType.set("cdylib")
         libraryFileName.set(hostLibraryName())
         outputPath.set(hostLibraryName())
         sources.from(project.rustSources())
         this.workspace.set(workspace)
         outputDirectory.set(project.layout.buildDirectory.dir("rust/host"))
+        cargoBuildService.set(cargoService)
+        usesService(cargoService)
       }
     val generate =
       project.tasks.register("generateUniffiBindings", GenerateUniffiBindingsTask::class.java) {
@@ -58,7 +64,7 @@ class UniffiBindingsPlugin : Plugin<Project> {
       }
       kotlin.targets.withType(KotlinNativeTarget::class.java).configureEach {
         val triple = iosTriple(konanTarget.name) ?: return@configureEach
-        val staticLibrary = registerIosLibrary(project, workspace, name, triple)
+        val staticLibrary = registerIosLibrary(project, workspace, name, triple, cargoService)
         compilations.getByName("main").cinterops.create("ehviewer") {
           packageName("uniffi.ehviewer")
           includeDirs(generate.flatMap { it.outputDirectory.dir("nativeInterop/cinterop/headers") })
@@ -86,6 +92,7 @@ class UniffiBindingsPlugin : Plugin<Project> {
     workspace: org.gradle.api.file.Directory,
     targetName: String,
     triple: String,
+    cargoService: Provider<CargoBuildService>,
   ): TaskProvider<CargoBuildTask> =
     project.tasks.register(
       "cargoBuild${targetName.replaceFirstChar(Char::uppercase)}",
@@ -102,6 +109,8 @@ class UniffiBindingsPlugin : Plugin<Project> {
       sources.from(project.rustSources())
       this.workspace.set(workspace)
       outputDirectory.set(project.layout.buildDirectory.dir("rust/$targetName"))
+      cargoBuildService.set(cargoService)
+      usesService(cargoService)
       onlyIf { System.getProperty("os.name").startsWith("Mac") }
     }
 

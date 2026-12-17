@@ -1,6 +1,10 @@
 package moe.tarsin.ehviewer.build
 
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import java.io.File
+import org.gradle.api.Project
+import org.gradle.api.file.Directory
+import org.gradle.api.provider.Provider
 
 /**
  * An Android ABI and the Rust target that builds it. [clang] is the NDK compiler prefix, which
@@ -53,3 +57,13 @@ internal fun ndkEnvironment(ndk: File, abi: AndroidAbi, apiLevel: Int): Map<Stri
     "CARGO_TARGET_${key.uppercase()}_RUSTFLAGS" to "-C link-arg=-Wl,-z,max-page-size=16384",
   )
 }
+
+/** Resolves `ANDROID_NDK_HOME` relative to [workspaceDirectory], or falls back to AGP's NDK. */
+internal fun Project.ndkDirectory(
+  components: ApplicationAndroidComponentsExtension,
+  workspaceDirectory: org.gradle.api.file.Directory,
+): Provider<org.gradle.api.file.Directory> =
+  providers
+    .environmentVariable("ANDROID_NDK_HOME")
+    .map { workspaceDirectory.dir(it) }
+    .orElse(components.sdkComponents.ndkDirectory)

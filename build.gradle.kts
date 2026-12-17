@@ -8,8 +8,21 @@ plugins {
   alias(libs.plugins.kotlin.compose) apply false
   alias(libs.plugins.kotlin.atomicfu) apply false
   alias(libs.plugins.compose.multiplatform) apply false
+  id("ehviewer.android-app") apply false
   id("ehviewer.rust-jni-libs") apply false
   id("ehviewer.uniffi-bindings") apply false
   id("ehviewer.kotlin-quality")
   alias(libs.plugins.roborazzi) apply false
+}
+
+tasks.register("assembleDebug") {
+  description = "Assembles and verifies the Android debug APK."
+  group = "build"
+  dependsOn(":android:assembleDebug", ":android:verifyDebugApk")
+}
+
+tasks.register("assembleRelease") {
+  description = "Assembles the Android release APK."
+  group = "build"
+  dependsOn(":android:assembleRelease")
 }

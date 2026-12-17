@@ -68,6 +68,9 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
   /** The directory that receives the artifact. */
   @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
+  /** Serializes Cargo invocations so parallel Gradle tasks do not contend on target/.cargo-lock. */
+  @get:Internal abstract val cargoBuildService: Property<CargoBuildService>
+
   @TaskAction
   fun build() {
     val root = workspace.get().asFile
