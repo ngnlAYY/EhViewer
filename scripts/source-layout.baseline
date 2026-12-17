@@ -1,7 +1,0 @@
-# Shrink-only production line counts of files above the layout limit.
-# Split by responsibility and lower or delete the row; never raise it.
-# Format: <production lines>  <path relative to the repository root>
-617  crates/ehviewer-archive/src/production_tar/mod.rs
-512  crates/ehviewer-archive/src/reader/mod.rs
-531  crates/ehviewer-image/src/webp/mod.rs
-814  crates/ehviewer-signin/src/layout/mod.rs

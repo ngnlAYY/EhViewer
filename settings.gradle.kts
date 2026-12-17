@@ -1,5 +1,5 @@
 pluginManagement {
-  includeBuild("build-logic")
+  includeBuild("gradle/build-logic")
   repositories {
     google()
     mavenCentral()
@@ -12,7 +12,7 @@ dependencyResolutionManagement {
   repositories {
     // The rustls-platform-verifier component: a hash-pinned artifact in this repository.
     exclusiveContent {
-      forRepository { maven { url = uri(settingsDir.resolve("android/maven")) } }
+      forRepository { maven { url = uri(settingsDir.resolve("client/android/maven")) } }
       filter { includeGroup("org.rustls") }
     }
     google()
@@ -23,3 +23,7 @@ dependencyResolutionManagement {
 rootProject.name = "EhViewer"
 
 include(":shared", ":android")
+
+project(":shared").projectDir = file("client/shared")
+
+project(":android").projectDir = file("client/android")

@@ -51,13 +51,13 @@ jobs:
 
       - name: Source Layout Check
         run: |
-          python3 -B scripts/check_source_layout.py
-          python3 -B scripts/check_names.py
+          python3 -B tools/scripts/check_source_layout.py
+          python3 -B tools/scripts/check_names.py
 
       - name: Python Unit Tests
         run: |
-          python3 -B -m unittest discover -s scripts/tests -t .
-          python3 -B -m unittest discover -s parity/tests
+          python3 -B -m unittest discover -s tools/scripts/tests -t .
+          python3 -B -m unittest discover -s tools/parity/tests
 
       - name: Clippy Host
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
@@ -86,27 +86,27 @@ jobs:
         run: cargo doc --locked --workspace --all-features --no-deps
 
       - name: JVM UTF-8 Fixture
-        run: python3 -B parity/jvm-utf8/verify.py
+        run: python3 -B tools/parity/jvm-utf8/verify.py
 
       - name: Rust Workspace Unit Test
         run: cargo test --locked --workspace --all-features
 
       - name: Licenses List
-        run: python3 -B scripts/export_licenses.py --check
+        run: python3 -B tools/scripts/export_licenses.py --check
 
       - name: Parity Lanes
         run: |
-          python3 -B parity/tools/export_signin_baseline.py \
-            --output parity/fixtures/signin --check
-          bash parity/secure-text/check_host.sh --coverage
-          python3 -I parity/datastore-serializer/verify.py
-          python3 -I parity/ktor-cookies/verify.py
-          bash parity/database-schema/verify.sh
-          python3 -B parity/icu-like/verify.py
-          python3 -B parity/java-regex/verify.py
-          python3 -I parity/room-paging/verify.py
-          python3 -I parity/room-delegate/export.py --check
-          python3 -I parity/room-migrations/export.py --check
+          python3 -B tools/parity/tools/export_signin_baseline.py \
+            --output tools/parity/fixtures/signin --check
+          bash tools/parity/secure-text/check_host.sh --coverage
+          python3 -I tools/parity/datastore-serializer/verify.py
+          python3 -I tools/parity/ktor-cookies/verify.py
+          bash tools/parity/database-schema/verify.sh
+          python3 -B tools/parity/icu-like/verify.py
+          python3 -B tools/parity/java-regex/verify.py
+          python3 -I tools/parity/room-paging/verify.py
+          python3 -I tools/parity/room-delegate/export.py --check
+          python3 -I tools/parity/room-migrations/export.py --check
 
       - name: Install cargo-llvm-cov
         # taiki-e/install-action v2
@@ -118,7 +118,7 @@ jobs:
         run: rustup component add llvm-tools-preview
 
       - name: Owner Coverage
-        run: python3 -B scripts/check_coverage.py --run
+        run: python3 -B tools/scripts/check_coverage.py --run
 
   apk:
     runs-on: ubuntu-latest
@@ -158,7 +158,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Setup Gradle
-        # gradle/actions/setup-gradle v6; scripts/build_apk.py runs ./gradlew.
+        # gradle/actions/setup-gradle v6; tools/scripts/build_apk.py runs ./gradlew.
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
           cache-read-only: true
@@ -170,11 +170,11 @@ jobs:
         run: ./gradlew --no-daemon --max-workers=2 :android:testDebugUnitTest
 
       - name: Kotlin Coverage
-        run: python3 -B scripts/check_kotlin_coverage.py --run
+        run: python3 -B tools/scripts/check_kotlin_coverage.py --run
 
       - name: Build Debug APK
         run: |
-          python3 -B scripts/build_apk.py --abi arm64-v8a --abi x86_64 \
+          python3 -B tools/scripts/build_apk.py --abi arm64-v8a --abi x86_64 \
             --abi armeabi-v7a --jobs 2
 
       - name: Upload APK

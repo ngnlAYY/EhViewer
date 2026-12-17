@@ -1,18 +1,18 @@
 # Build products.
 /build/
 /target/
-/parity/*/build/
+/tools/parity/*/build/
 # Gradle state, module outputs and SDK-local configuration.
 /.gradle/
 /.kotlin/
-/android/build/
-/build-logic/.gradle/
-/build-logic/build/
-/shared/build/
+/client/android/build/
+/gradle/build-logic/.gradle/
+/gradle/build-logic/build/
+/client/shared/build/
 /local.properties
 # Host test scratch roots created under each crate manifest directory.
-/crates/*/fixtures/
-/crates/*/kernel-fixtures/
+/rust/crates/*/fixtures/
+/rust/crates/*/kernel-fixtures/
 # Python bytecode.
 __pycache__/
 # Editors and local agent tools.

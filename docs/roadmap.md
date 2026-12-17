@@ -5,7 +5,7 @@ Multiplatform UI ([ADR 0013](adr/0013-compose-multiplatform-ui.md)), Android
 first, then iOS. The UI follows the original EhViewer Android application
 closely in its look, interactions and usage, and looks good; the contract and
 the source inventory are in [ui-parity.md](ui-parity.md). The original is the read-only
-reference at commit `11c2e80c3` (`parity/tools/original.py`).
+reference at commit `11c2e80c3` (`tools/parity/tools/original.py`).
 
 ## Current workspace
 
@@ -24,7 +24,7 @@ One workspace ([architecture](architecture.md)) holds:
   (Room schemas, SQLite access, DataStore files).
 - Interface pieces: `ehviewer-signin` (sign-in reducer, layout and the
   `WebView` sign-in page's rules) and `ehviewer-text-input` (secure-text
-  policy). The theme, typography and shapes are Compose Material 3 in `shared/`;
+  policy). The theme, typography and shapes are Compose Material 3 in `client/shared/`;
   the Rust core holds only the settings the theme reads and the category badge
   colors, through `ehviewer::ffi`.
 - `ehviewer-screens`: the screen models, the stateful layer between the
@@ -43,7 +43,7 @@ One workspace ([architecture](architecture.md)) holds:
   `WorkManager` work with its notification, the platform image decoder, and the
   entry points (activity intents and app shortcuts), and the Android
   implementation of the platform effects.
-- `apps/ehviewer` composes them. At startup the application builds one set of
+- `rust/apps/ehviewer` composes them. At startup the application builds one set of
   services per process (the activity, the download service and the daily check
   worker share it), restores the session, refreshes the tag dictionary,
   prepares the download list, cleans its directories and schedules the daily
@@ -53,14 +53,14 @@ One workspace ([architecture](architecture.md)) holds:
   services started), the drawer, Back, URLs, intents, the saved stack and the
   locale as inputs, a change callback that names the entries that moved, and a
   handle for the screen of each entry.
-- `shared/` is the Kotlin Multiplatform library (the navigation host with its
-  drawer, every screen, the theme, the generated bindings) and `android/` the Android
+- `client/shared/` is the Kotlin Multiplatform library (the navigation host with its
+  drawer, every screen, the theme, the generated bindings) and `client/android/` the Android
   application: the manifest, resources, `MainActivity`, the download service,
   the daily check worker, the shortcuts activity and the `WebView` and effects
   result classes.
-  The Gradle tasks of `build-logic` build the Rust library with Cargo and
+  The Gradle tasks of `gradle/build-logic` build the Rust library with Cargo and
   generate the bindings; Gradle builds the debug APK for the requested ABIs and
-  `scripts/build_apk.py` checks it.
+  `tools/scripts/build_apk.py` checks it.
 
 Every adapter is tested on the host against fakes, temporary directories and
 loopback servers. The debug build runs on one phone, where every screen, the
@@ -71,8 +71,8 @@ archive were checked; the device checks still open are listed per step in
 ## Next
 
 The steps run in this order. Kotlin paths are under
-`shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/` unless they name
-`android/`; original paths are under
+`client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/` unless they name
+`client/android/`; original paths are under
 `app/src/main/kotlin/com/hippo/ehviewer/` (or name their package) at `11c2e80c3` (`git show 11c2e80c3:<path>`). Each commit is one bounded
 feature: it runs every gate of the README "Checks" twice (the coverage scripts
 only from step 7 on), keeps or adds the small Rust or Robolectric test that
@@ -138,15 +138,15 @@ One commit.
 
 - Each library row shows its authors as a `bodyMedium` line between the
   title row and the license badges: `Library` in
-  `crates/ehviewer-screens/src/env/libraries.rs` gains `authors`,
-  `scripts/export_licenses.py` writes an authors column from
-  `cargo metadata` into `apps/ehviewer/licenses.tsv`, and
+  `rust/crates/ehviewer-screens/src/env/libraries.rs` gains `authors`,
+  `tools/scripts/export_licenses.py` writes an authors column from
+  `cargo metadata` into `rust/apps/ehviewer/licenses.tsv`, and
   `ui/settings/LicensesScreen.kt` draws it.
 - The page also lists the Kotlin and Android libraries the APK ships, as the
   original's AboutLibraries list of its Gradle dependencies did: a
-  `build-logic` task writes the runtime classpath of `android` (name,
+  `gradle/build-logic` task writes the runtime classpath of `android` (name,
   version, license, web page, developers from each POM) to a committed
-  `apps/ehviewer/licenses-android.tsv` and checks it like
+  `rust/apps/ehviewer/licenses-android.tsv` and checks it like
   `export_licenses.py --check`; `libraries.rs` reads both lists. Original:
   `ui/settings/LicenseScreen.kt:34-47`, the `aboutLibraries` block of
   `app/build.gradle.kts`.
@@ -156,7 +156,7 @@ One commit.
 One commit. The system splash stays on screen while the services start, as the
 original's: `androidx.core:core-splashscreen` (the original's 1.2.0),
 `installSplashScreen().setKeepOnScreenCondition` in
-`android/.../MainActivity.kt` fed by the shell's phase, and a
+`client/android/.../MainActivity.kt` fed by the shell's phase, and a
 `Theme.EhViewer.Splash` (parent `Theme.SplashScreen`, the launcher
 foreground as the animated icon, `postSplashScreenTheme` the current theme)
 on the activity in `AndroidManifest.xml`. `ui/EhNavHost.kt` composes the
@@ -184,8 +184,8 @@ an audit that confirms nothing above low impact.
 
 The tests catch up with the rewrite.
 
-- Run `scripts/check_coverage.py --run` and
-  `scripts/check_kotlin_coverage.py --run` and list every file below 95%.
+- Run `tools/scripts/check_coverage.py --run` and
+  `tools/scripts/check_kotlin_coverage.py --run` and list every file below 95%.
   The last full pass had 533 Rust sources and 43 Kotlin files at 95% or more;
   the Kotlin UI has 111 files since.
 - Rust: tests per crate until every production source reaches 95% of its
@@ -251,7 +251,7 @@ screen in the navigator's factory.
 | History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done |
 | Gallery action sheet of a long press (gallery list and history): read, download with the notification permission and label choice, favorite with slot and note, remove and move the download | Done: read opens the reader at once on the gallery the row holds |
 | Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock, and their host services (log dump, database export and import, backup before an update, package install, download location changes) | Done: the package install continues on its own when the screen that allows installs closes |
-| Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`scripts/export_licenses.py`); the EH and about rows navigate to them | Done |
+| Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`tools/scripts/export_licenses.py`); the EH and about rows navigate to them | Done |
 | Application root: the sign-in gate and the navigation after a sign-in, the drawer's registrations, the notification permission request, the URL prompt, Back over the drawer, the screen and the stack, the drawer's header image and the screen titles from the catalog | Done: the shell's snackbars and toasts through the root host, the screens' tips, the startup checks (download location, app links, update with its install), the clipboard offer and the metered-network warning, with the settings they follow (`Effects::app_links_unverified`, `Configuration::download_location_valid`), the shared image's hash (`Effect::HashImage` through `Searches::image_hash`, then the image search's gallery list) |
 
 ### Compose screens status
@@ -262,13 +262,13 @@ screen in the navigator's factory.
 | WebView sign-in | Done: the window area for the activity's `WebView`, whose page events and cookies Rust's page rules decide; the iOS host shows nothing yet |
 | My tags and user config | Done: the bar with the back arrow, the title and the apply action over the window area for the activity's `WebView` (`SitePageScreen` of `ffi`), the apply tip as a snackbar; no original baselines exist for these pages |
 | Gallery list (home, subscriptions, What's hot, toplists, links): list and thumbnail modes, pull to refresh, paging, the page and date dialogs, the toplist sheet, the long-press action sheet with the favourite circle and the label, move and removal dialogs, the go-to-page dialog, system Back folding the action buttons with the predictive gesture, the thumbnail loader of `ui/image` | Done |
-| Settings: the hub, EH, privacy, advanced, download and about pages, the filter page and the licenses page (`shared/.../ui/settings`, with the preference widgets and the dialogs) | Done, pixel-identical to the original's settings baselines |
+| Settings: the hub, EH, privacy, advanced, download and about pages, the filter page and the licenses page (`client/shared/.../ui/settings`, with the preference widgets and the dialogs) | Done, pixel-identical to the original's settings baselines |
 | Downloads: the cards and the grid of covers with the running downloads' progress, selection with the action button's select all, start, stop, remove and move, the sort, state, grouping, removal, move and default label dialogs, the side sheet of labels (add, rename, swipe to delete, drag to reorder, the default label, the grouping) over `DownloadsScreen` of `ffi` and `ui/screen/Downloads*`; the original has no baseline of this screen | Done |
-| Favorites: the local favorites and the cloud categories in list and thumbnail modes, the category side sheet with the counts, the search bar with the avatar, paging, the date jump, the action buttons, the selection with its select-all, download, delete and move actions and the delete and move dialogs (`FavoritesScreen` of `ffi`, `shared/.../ui/screen/FavoritesScreen`) | Done |
+| Favorites: the local favorites and the cloud categories in list and thumbnail modes, the category side sheet with the counts, the search bar with the avatar, paging, the date jump, the action buttons, the selection with its select-all, download, delete and move actions and the delete and move dialogs (`FavoritesScreen` of `ffi`, `client/shared/.../ui/screen/FavoritesScreen`) | Done |
 | Search bar, search filter, quick searches, image search and the avatar with the image limits: `component/SearchBarScreen` (shared by the lists; its offset follows the list's scroll), the suggestions and history, the quick search side sheet, the filter chips, `ImageSearchScreen` and `AccountButton` | Done |
 | Gallery detail, comments and page-link progress: the detail with toolbar, info card, actions, rating, tags with votes, previews with paging, favorite slots, archives and torrents, the read-from offer; the comments with composer, votes and edit; the progress screen | Done; the progress baselines are pixel-identical to the original's, the others compared by eye ([ui-parity.md](ui-parity.md)) |
 | Reader (gallery and archive): pager and webtoon/continuous viewers with zoom, pan and tap zones, the bars and slider, the settings and page sheets, the password dialog, the system bar and window effects, pages as decoded pixels from `Reader::page_image` | Done |
-| Application root surfaces: the snackbar host over every screen with the floating buttons' padding, the download location, app links and new version dialogs, the toast, the assistant's page (`ProvideAssistContent`) and the lifecycle that drives the clipboard check (`shared/.../ui/RootSurfaces.kt`, `RootPlatform.kt`) | Done; the gallery detail provides its gallery's web page; the screens' notices and the read-from offer go through the root host (`LocalTip`, `LocalSnackbarOffer`) |
+| Application root surfaces: the snackbar host over every screen with the floating buttons' padding, the download location, app links and new version dialogs, the toast, the assistant's page (`ProvideAssistContent`) and the lifecycle that drives the clipboard check (`client/shared/.../ui/RootSurfaces.kt`, `RootPlatform.kt`) | Done; the gallery detail provides its gallery's web page; the screens' notices and the read-from offer go through the root host (`LocalTip`, `LocalSnackbarOffer`) |
 | History (`ui/screen/HistoryScreen` over `HistoryScreen` of `ffi`): the shared search bar with the clear all button, the visited galleries as the list's cards (with the reading progress in the page count), swipe to delete, the clearing question, the empty state, a tap opening the detail and a long press the gallery action sheet; the list margin follows the window's width | Done |
 
 ## Rules

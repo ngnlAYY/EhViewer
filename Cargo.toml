@@ -1,11 +1,11 @@
-# Full Rust application workspace. Assembly roots live under apps/, libraries
-# under crates/; layering and layout rules are in docs/architecture.md.
+# Full Rust application workspace. Assembly roots live under rust/apps/, libraries
+# under rust/crates/; layering and layout rules are in docs/architecture.md.
 [workspace]
 resolver = "3"
 # Every package lives in one of these directories; no second member list.
-members = ["apps/*", "crates/*"]
-# Patched upstream crates; vendor/README.md lists each patch.
-exclude = ["vendor/zip", "vendor/lzma-rust2", "vendor/image-webp"]
+members = ["rust/apps/*", "rust/crates/*"]
+# Patched upstream crates; rust/vendor/README.md lists each patch.
+exclude = ["rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/image-webp"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,28 +17,28 @@ publish = false
 
 [workspace.dependencies]
 # Workspace crates
-ehviewer-android = { path = "crates/ehviewer-android" }
-ehviewer-archive = { path = "crates/ehviewer-archive" }
-ehviewer-codec-limits = { path = "crates/ehviewer-codec-limits" }
-ehviewer-data = { path = "crates/ehviewer-data" }
-ehviewer-database = { path = "crates/ehviewer-database" }
-ehviewer-domain = { path = "crates/ehviewer-domain" }
-ehviewer-effects = { path = "crates/ehviewer-effects" }
-ehviewer-download = { path = "crates/ehviewer-download" }
-ehviewer-engine = { path = "crates/ehviewer-engine" }
-ehviewer-http = { path = "crates/ehviewer-http" }
-ehviewer-i18n = { path = "crates/ehviewer-i18n" }
-ehviewer-image = { path = "crates/ehviewer-image" }
-ehviewer-net = { path = "crates/ehviewer-net" }
-ehviewer-preferences = { path = "crates/ehviewer-preferences" }
-ehviewer-reader = { path = "crates/ehviewer-reader" }
-ehviewer-screens = { path = "crates/ehviewer-screens" }
-ehviewer-signin = { path = "crates/ehviewer-signin" }
-ehviewer-spider = { path = "crates/ehviewer-spider" }
-ehviewer-storage = { path = "crates/ehviewer-storage" }
-ehviewer-thumbnail = { path = "crates/ehviewer-thumbnail" }
-ehviewer-text-input = { path = "crates/ehviewer-text-input" }
-ehviewer-updater = { path = "crates/ehviewer-updater" }
+ehviewer-android = { path = "rust/crates/ehviewer-android" }
+ehviewer-archive = { path = "rust/crates/ehviewer-archive" }
+ehviewer-codec-limits = { path = "rust/crates/ehviewer-codec-limits" }
+ehviewer-data = { path = "rust/crates/ehviewer-data" }
+ehviewer-database = { path = "rust/crates/ehviewer-database" }
+ehviewer-domain = { path = "rust/crates/ehviewer-domain" }
+ehviewer-effects = { path = "rust/crates/ehviewer-effects" }
+ehviewer-download = { path = "rust/crates/ehviewer-download" }
+ehviewer-engine = { path = "rust/crates/ehviewer-engine" }
+ehviewer-http = { path = "rust/crates/ehviewer-http" }
+ehviewer-i18n = { path = "rust/crates/ehviewer-i18n" }
+ehviewer-image = { path = "rust/crates/ehviewer-image" }
+ehviewer-net = { path = "rust/crates/ehviewer-net" }
+ehviewer-preferences = { path = "rust/crates/ehviewer-preferences" }
+ehviewer-reader = { path = "rust/crates/ehviewer-reader" }
+ehviewer-screens = { path = "rust/crates/ehviewer-screens" }
+ehviewer-signin = { path = "rust/crates/ehviewer-signin" }
+ehviewer-spider = { path = "rust/crates/ehviewer-spider" }
+ehviewer-storage = { path = "rust/crates/ehviewer-storage" }
+ehviewer-thumbnail = { path = "rust/crates/ehviewer-thumbnail" }
+ehviewer-text-input = { path = "rust/crates/ehviewer-text-input" }
+ehviewer-updater = { path = "rust/crates/ehviewer-updater" }
 
 # The Kotlin bindings of the Compose UI; gobley-uniffi-bindgen 0.3.7 pins uniffi_bindgen =0.29.4.
 uniffi = { version = "=0.29.4", default-features = false }
@@ -64,19 +64,34 @@ unused_lifetimes = "deny"
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 
-# Bounded patches of upstream crates; vendor/README.md records each change.
+# Bounded patches of upstream crates; rust/vendor/README.md records each change.
 [patch.crates-io]
-image-webp = { path = "vendor/image-webp" }
-lzma-rust2 = { path = "vendor/lzma-rust2" }
-zip = { path = "vendor/zip" }
+image-webp = { path = "rust/vendor/image-webp" }
+lzma-rust2 = { path = "rust/vendor/lzma-rust2" }
+zip = { path = "rust/vendor/zip" }
 
 [profile.dev]
 debug = 1
 
-# The native library of the debug APK: the dev profile's checks and debug
-# information, optimized so pages decode at reading speed on a phone.
+[profile.dev.package."*"]
+debug = 0
+
+# The native library of the debug APK: the dev profile's checks and line-table
+# debug information, with external crates and codecs optimized so pages decode
+# at reading speed on a phone while workspace code compiles fast.
 [profile.android-debug]
 inherits = "dev"
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.android-debug.package."*"]
+opt-level = 2
+debug = 0
+
+[profile.android-debug.package.ehviewer-image]
+opt-level = 2
+
+[profile.android-debug.package.ehviewer-archive]
 opt-level = 2
 
 [profile.release]

@@ -12,8 +12,8 @@ UI is Compose Multiplatform over this core
 
 ## Decision
 
-- Project-owned behaviour is Rust. The Kotlin and Java code under `shared/`
-  and `android/` is the UI and thin platform glue; Android services,
+- Project-owned behaviour is Rust. The Kotlin and Java code under `client/shared/`
+  and `client/android/` is the UI and thin platform glue; Android services,
   framework classes, the SDK and NDK, and third-party libraries are platform
   dependencies.
 - Rules have one owner crate. In-process callers use typed Rust APIs: state
