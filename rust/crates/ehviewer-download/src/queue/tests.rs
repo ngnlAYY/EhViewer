@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ehviewer_domain::download::{
     DownloadEntry, DownloadQueueError, DownloadQueuePlan, DownloadQueueSnapshot, DownloadState,
+    DownloadStateChange,
 };
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar};
@@ -90,6 +91,58 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
         manager.complete(&plan, &completion).await,
         Err(Error::InvalidInput)
     ));
+
+    let empty_plan = DownloadQueuePlan {
+        snapshot: DownloadQueueSnapshot {
+            entries: Vec::new(),
+            waiting: Vec::new(),
+            current: None,
+        },
+        changes: Vec::new(),
+        start_gallery_id: None,
+        cancel_gallery_id: None,
+    };
+    let cancel_plan = DownloadQueuePlan {
+        cancel_gallery_id: Some(999),
+        ..empty_plan.clone()
+    };
+    assert!(manager.apply(cancel_plan, None).await.is_err());
+
+    let missing_completion = Completion {
+        gallery_id: 999,
+        finished: 0,
+        downloaded: 0,
+        total: 1,
+        failed: false,
+    };
+    assert!(matches!(
+        manager
+            .apply(empty_plan.clone(), Some(missing_completion))
+            .await,
+        Err(Error::InvalidInput)
+    ));
+
+    let change_plan = DownloadQueuePlan {
+        changes: vec![DownloadStateChange {
+            gallery_id: 999,
+            previous: DownloadState::None,
+            current: DownloadState::Waiting,
+        }],
+        ..empty_plan.clone()
+    };
+    assert!(matches!(
+        manager.apply(change_plan, None).await,
+        Err(Error::InvalidInput)
+    ));
+
+    let start_plan = DownloadQueuePlan {
+        start_gallery_id: Some(999),
+        ..empty_plan
+    };
+    assert!(matches!(
+        manager.apply(start_plan, None).await,
+        Err(Error::InvalidInput)
+    ));
 }
 
 #[tokio::test]
@@ -128,6 +181,13 @@ async fn release_logs_unregistered_queen_and_corrupt_archive_cleanup_errors() {
         .unwrap()
         .write_all(b"page")
         .unwrap();
+    let gallery_dir = std::fs::read_dir(fixture.downloads())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::create_dir(gallery_dir.join(".ehviewer")).unwrap();
 
     let registered = manager.registry.obtain(gallery, Mode::Download).unwrap();
     manager

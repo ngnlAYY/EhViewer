@@ -109,9 +109,7 @@ pub async fn fetch(
     }
     let mut body = Body::new(download, &request.timing, request.min_speed);
     let dir_owned = directory.to_owned();
-    let mut staged = tokio::task::spawn_blocking(move || scratch("update-download-", &dir_owned))
-        .await
-        .map_err(|_| Error::Io(std::io::ErrorKind::Interrupted))??;
+    let mut staged = blocking(move || scratch("update-download-", &dir_owned)).await?;
     let mut count = 0_u64;
     while let Some(chunk) = body.next().await? {
         let len = chunk.len();
@@ -120,12 +118,11 @@ pub async fn fetch(
             return Err(Error::TooLarge);
         }
         let mut handle = staged;
-        staged = tokio::task::spawn_blocking(move || -> Result<NamedTempFile, Error> {
+        staged = blocking(move || {
             handle.write_all(&chunk)?;
             Ok(handle)
         })
-        .await
-        .map_err(|_| Error::Io(std::io::ErrorKind::Interrupted))??;
+        .await?;
         progress(body.progress(len));
     }
     if count == 0 {
@@ -134,7 +131,7 @@ pub async fn fetch(
     let package = request.package.to_owned();
     let target = request.target.to_owned();
     let directory = directory.to_owned();
-    let finished = tokio::task::spawn_blocking(move || -> Result<(), Error> {
+    blocking(move || {
         staged.as_file().sync_all()?;
         let finished = complete(staged, &directory, zip, &package)?;
         match finished.persist(target) {
@@ -142,8 +139,13 @@ pub async fn fetch(
             Err(error) => Err(Error::Io(error.error.kind())),
         }
     })
-    .await;
-    match finished {
+    .await
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    match tokio::task::spawn_blocking(work).await {
         Ok(result) => result,
         Err(_) => Err(Error::Io(std::io::ErrorKind::Interrupted)),
     }
