@@ -151,15 +151,17 @@ impl Manager {
         let library = Arc::clone(&self.library);
         let summary = gallery.summary.clone();
         let archived = async {
-            let directory =
-                super::blocking(move || Downloads::directory(library.as_ref(), &summary, false))
-                    .await
-                    .map_err(|error| match error {
-                        crate::error::Error::Io(io_error) => archive::Error::Io(io_error),
-                        other => archive::Error::Io(std::io::Error::other(other)),
-                    })?
+            let directory = match super::blocking(move || {
+                Downloads::directory(library.as_ref(), &summary, false)
+            })
+            .await
+            {
+                Ok(dir) => dir
                     .map_err(archive::Error::Io)?
-                    .ok_or(archive::Error::Io(std::io::ErrorKind::NotFound.into()))?;
+                    .ok_or(archive::Error::Io(std::io::ErrorKind::NotFound.into()))?,
+                Err(crate::error::Error::Io(io_error)) => return Err(archive::Error::Io(io_error)),
+                Err(other) => return Err(archive::Error::Io(std::io::Error::other(other))),
+            };
             archive::archive(context, directory, &mut gallery, pages).await
         }
         .await;

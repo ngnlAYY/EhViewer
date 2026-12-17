@@ -5,7 +5,7 @@ resolver = "3"
 # Every package lives in one of these directories; no second member list.
 members = ["rust/apps/*", "rust/crates/*"]
 # Patched upstream crates; rust/vendor/README.md lists each patch.
-exclude = ["rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/image-webp"]
+exclude = ["rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/image-webp", "tools/xtask"]
 
 [workspace.package]
 version = "0.1.0"

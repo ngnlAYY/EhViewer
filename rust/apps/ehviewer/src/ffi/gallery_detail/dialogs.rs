@@ -140,10 +140,9 @@ pub(super) fn dialog(
     dialog: &Dialog,
 ) -> (Option<DetailDialog>, Option<ReadOffer>) {
     let asked = |dialog| (Some(dialog), None);
-    let confirm = |key: Str, argument: &str| {
-        catalog
-            .format(key, &[Arg::Text(argument)])
-            .unwrap_or_else(|_| argument.to_owned())
+    let confirm = |key: Str, argument: &str| match catalog.format(key, &[Arg::Text(argument)]) {
+        Ok(text) => text,
+        Err(_) => argument.to_owned(),
     };
     match dialog {
         Dialog::AddTags => asked(DetailDialog::AddTags {
