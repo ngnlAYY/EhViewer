@@ -2675,3 +2675,21 @@ One entry per commit, newest last.
   included (576 of 576 owners), 3235 Rust tests and 518 Kotlin tests; arm64
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), a device (leaving the reader on the phone with this build).
+- Reader pixel calls: the calls the viewer makes off the main thread run only
+  while the reader's handle is open. `HandleGate` counts the calls that run;
+  `RustReaderSession` sends `pagePixels` and `pageFrame` through it, so a
+  call that starts once the session closed answers null, and the `Reader`
+  handle closes when the session closes or after the calls that run then.
+  Before, a conversion that started on a worker thread at the moment the
+  reader left could call the handle after it closed and stop the application
+  (not seen on a device). Tests:
+  `aCallRunsWhileTheHandleIsOpenAndClosingReleasesTheHandleOnce`,
+  `aCallThatStartsOnceTheHandleClosedGivesItsFallbackAndDoesNotRun`,
+  `aHandleThatClosesWhileCallsRunIsReleasedAfterTheLastOfThem`,
+  `aCallThatFailsStillLetsTheHandleBeReleased`,
+  `callsFromOtherThreadsNeverRunOnAReleasedHandle`. Run in the main tree, the
+  unit tests twice: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, the coverage gates included (576 of 576
+  owners), 3235 Rust tests and 523 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device.

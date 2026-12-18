@@ -863,7 +863,10 @@ private class RustReaderSession(
   override val snapshots: Flow<ReaderSnapshot?>,
   private val leave: () -> Unit,
 ) : ReaderSession, AutoCloseable {
-  override fun close() = handle.close()
+  /** The calls the viewer makes off the main thread, which can start as the session closes. */
+  private val pixels = HandleGate(handle::close)
+
+  override fun close() = pixels.close()
 
   override fun read(): ReaderSnapshot? = handle.snapshot()
 
@@ -877,10 +880,10 @@ private class RustReaderSession(
   override fun pinImage(index: Int, image: ULong): Boolean = handle.pinImage(index.toUInt(), image)
 
   override fun pagePixels(index: Int, image: ULong): DecodedImage? =
-    handle.pagePixels(index.toUInt(), image)
+    pixels.call(null) { handle.pagePixels(index.toUInt(), image) }
 
   override fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage? =
-    handle.pageFrame(index.toUInt(), image, frame.toUInt())
+    pixels.call(null) { handle.pageFrame(index.toUInt(), image, frame.toUInt()) }
 
   override fun imageReleased(index: Int, image: ULong) = handle.imageReleased(index.toUInt(), image)
 

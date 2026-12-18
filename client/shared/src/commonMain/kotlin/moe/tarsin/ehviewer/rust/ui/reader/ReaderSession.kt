@@ -42,12 +42,15 @@ interface ReaderSession {
    */
   fun pinImage(index: Int, image: ULong): Boolean
 
-  /** The decoded pixels of page [index]'s image [image] while the viewer holds its pin. */
+  /**
+   * The decoded pixels of page [index]'s image [image] while the viewer holds its pin. The viewer
+   * calls this off the main thread; the answer is null once the session is closed.
+   */
   fun pagePixels(index: Int, image: ULong): DecodedImage?
 
   /**
    * The pixels of frame [frame] of page [index]'s animation, or null once the page's image is no
-   * longer [image].
+   * longer [image] or the session is closed. The viewer calls this off the main thread.
    */
   fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage?
 

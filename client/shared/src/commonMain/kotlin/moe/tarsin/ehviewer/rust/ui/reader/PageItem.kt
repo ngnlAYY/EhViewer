@@ -149,9 +149,9 @@ fun pageColorFilter(settings: ReaderSettingsView): ColorFilter? {
  * composition and again whenever it falls back to waiting, and it is released when it leaves. The
  * pixels come from Rust when the page is ready, an animated page plays its frames, and an image is
  * given back when the page gets another one, stops being ready or leaves. The page gives back as it
- * leaves the composition, while [session] is still open; its coroutines end later and ask [session]
- * for nothing then. [placeholder] sizes the stand-ins from the aspect ratio of the page's last
- * image, so the page keeps its place while it has none.
+ * leaves the composition, while [session] is still open; its coroutines end later, and a conversion
+ * that starts as [session] closes gets no pixels. [placeholder] sizes the stand-ins from the aspect
+ * ratio of the page's last image, so the page keeps its place while it has none.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
