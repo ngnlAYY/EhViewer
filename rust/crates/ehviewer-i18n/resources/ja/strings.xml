@@ -205,6 +205,7 @@
     <string name="download_state_wait">待機中</string>
     <string name="download_state_downloading">ダウンロード中</string>
     <string name="download_state_downloaded">ダウンロード済み</string>
+    <string name="download_update">更新</string>
     <string name="download_state_failed">ダウンロードエラー</string>
     <string name="download_state_failed_2">%d 件が未完成</string>
     <string name="download_state_finish">ダウンロード完了</string>

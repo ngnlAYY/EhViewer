@@ -155,6 +155,7 @@
     <string name="download_state_wait">In der Warteschlange</string>
     <string name="download_state_downloading">Download läuft</string>
     <string name="download_state_downloaded">Abgeschlossen</string>
+    <string name="download_update">Aktualisieren</string>
     <string name="download_state_failed">Gescheitert</string>
     <string name="download_state_failed_2">%d wurde noch nicht abgeschlossen</string>
     <string name="download_state_finish">Abgeschlossen</string>

@@ -31,6 +31,17 @@ fn a_file_of_the_same_name_is_not_a_directory() {
 }
 
 #[test]
+fn directories_lists_only_subdirectories() {
+    let (store, location) = location();
+    location.directory("b", true).unwrap();
+    location.directory("a", true).unwrap();
+    store.create_file(ROOT, "file", "text/plain").unwrap();
+    assert_eq!(location.directories().unwrap(), ["a", "b"]);
+    let missing = DocumentLocation::new(store, "missing");
+    assert_eq!(missing.directories().unwrap(), [] as [String; 0]);
+}
+
+#[test]
 fn a_directory_name_is_one_path_component() {
     let (_store, location) = location();
     assert!(location.directory("a/b", true).is_err());
@@ -53,6 +64,7 @@ fn a_revoked_store_fails_the_calls() {
     store
         .revoked
         .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(location.directories().is_err());
     assert!(location.directory("1-title", false).is_err());
     assert!(location.remove("1-title").is_err());
 }

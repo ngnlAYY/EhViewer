@@ -113,6 +113,7 @@
     <string name="download_state_none">Pauset</string>
     <string name="download_state_downloading">Laster ned</string>
     <string name="download_state_downloaded">Nedlastet</string>
+    <string name="download_update">Oppdater</string>
     <string name="download_state_finish">Ferdig</string>
     <string name="download_remove_dialog_check_text">Slett bildefiler</string>
     <string name="settings_eh_gallery_site">Galleriside</string>

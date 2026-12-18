@@ -318,6 +318,26 @@ pub(crate) fn open_reader(gallery: &GalleryItemSummary, page: i32) -> Command {
 }
 
 impl GalleryDetailModel {
+    /// Whether the loaded gallery's page count differs from what its
+    /// finished, failed or idle download stored.
+    #[must_use]
+    pub fn download_outdated(&self) -> bool {
+        let Shown::Detail(page) = &self.shown else {
+            return false;
+        };
+        let Some(download) = self.details.download(self.gallery_id) else {
+            return false;
+        };
+        if matches!(
+            download.state,
+            DownloadState::Invalid | DownloadState::Waiting | DownloadState::Downloading
+        ) {
+            return false;
+        }
+        let page_count = page.detail.gallery_info.page_count;
+        page_count > 0 && page_count != download.pages
+    }
+
     /// The columns of the preview grid, as the thumbnail columns setting
     /// says; at least one.
     #[must_use]

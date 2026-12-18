@@ -13,13 +13,14 @@ use std::fmt;
 use std::io::{self, Write};
 
 use ehviewer_archive::CbzValidationError;
+use ehviewer_archive::production_zip::{self, ProductionZipError, ZipMember, ZipScan};
 use ehviewer_archive::writer::CbzWriteError;
 use ehviewer_domain::comic_info::InvalidXml;
 use ehviewer_domain::comic_info_policy;
-use ehviewer_domain::download_files::post_archive_pages;
+use ehviewer_domain::download_files::{page_filename, post_archive_pages};
 use ehviewer_engine::Engine;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_spider::{Directory, Downloads, Gallery};
+use ehviewer_spider::{Directory, Downloads, Gallery, ReadSeek};
 
 pub use cbz::page_files;
 
@@ -45,6 +46,8 @@ pub enum Error {
     Validate(CbzValidationError),
     /// A file operation failed.
     Io(io::Error),
+    /// The archive could not be read.
+    Zip(ProductionZipError),
     /// The directory holds more files than a cleanup handles.
     TooManyFiles,
     /// The task that writes the archive did not complete.
@@ -59,6 +62,7 @@ impl fmt::Display for Error {
             Self::Xml(_) => f.write_str("the comic metadata cannot be encoded"),
             Self::Write(error) => write!(f, "{error}"),
             Self::Validate(error) => write!(f, "{error}"),
+            Self::Zip(error) => write!(f, "{error}"),
             Self::Io(error) => write!(f, "{error}"),
             Self::TooManyFiles => f.write_str("the download directory holds too many files"),
             Self::Interrupted => f.write_str("the archive task did not complete"),
@@ -103,6 +107,150 @@ pub fn find_archive(directory: &dyn Directory, gallery_id: i64) -> io::Result<Op
         }
     }
     Ok(None)
+}
+
+/// The number of page entries the gallery's archive holds, when it has one.
+///
+/// # Errors
+/// [`Error::Io`] for a failed lookup and [`Error::Zip`] for an archive that
+/// cannot be read as a generated CBZ.
+pub fn archived_pages(directory: &dyn Directory, gallery_id: i64) -> Result<Option<usize>, Error> {
+    let Some((_, pages)) = archive_pages(directory, gallery_id)? else {
+        return Ok(None);
+    };
+    Ok(Some(pages.len()))
+}
+
+/// Restores the pages of the gallery's archive with indices below `limit`
+/// into the download directory as page files, replacing existing files of the
+/// same pages. Returns the number of restored pages; `None` without an
+/// archive.
+///
+/// # Errors
+/// [`Error::Io`] and [`Error::Zip`] for an unreadable archive or a failed
+/// restore.
+pub fn restore_archived_pages(
+    directory: &dyn Directory,
+    gallery_id: i64,
+    limit: usize,
+) -> Result<Option<usize>, Error> {
+    let Some((mut source, pages)) = archive_pages(directory, gallery_id)? else {
+        return Ok(None);
+    };
+    let mut count = 0_usize;
+    for (index, extension, member) in &pages {
+        if *index >= limit {
+            continue;
+        }
+        let name = page_name(*index, extension);
+        let temporary = format!("{name}.tmp");
+        let written = (|| -> Result<(), Error> {
+            let mut output = directory.create(&temporary)?;
+            production_zip::extract(&mut source, None, member, &mut output).map_err(Error::Zip)?;
+            output.flush()?;
+            drop(output);
+            directory.rename(&temporary, &name)?;
+            Ok(())
+        })();
+        if let Err(error) = written {
+            let _ = directory.delete(&temporary);
+            return Err(error);
+        }
+        count += 1;
+    }
+    Ok(Some(count))
+}
+
+/// Deletes the stored page files whose page index is `pages` or higher,
+/// including their temporary files.
+///
+/// # Errors
+/// Any failure to list or delete the files.
+pub fn prune_pages(directory: &dyn Directory, pages: usize) -> io::Result<()> {
+    for name in directory.names()? {
+        if page_file_index(&name).is_some_and(|index| index >= pages) {
+            directory.delete(&name)?;
+        }
+    }
+    Ok(())
+}
+
+fn page_file_index(name: &str) -> Option<usize> {
+    let name = name.strip_suffix(".tmp").unwrap_or(name);
+    let (number, extension) = name.split_once('.')?;
+    if number.len() != 8
+        || !number.bytes().all(|byte| byte.is_ascii_digit())
+        || extension.is_empty()
+    {
+        return None;
+    }
+    number.parse::<usize>().ok()?.checked_sub(1)
+}
+
+fn page_name(index: usize, extension: &str) -> String {
+    let index = i32::try_from(index).expect("generated page indices fit i32");
+    page_filename(index, '0', extension).expect("ASCII digits are valid characters")
+}
+
+type ArchivePages = (Box<dyn ReadSeek>, Vec<(usize, String, ZipMember)>);
+
+fn archive_pages(
+    directory: &dyn Directory,
+    gallery_id: i64,
+) -> Result<Option<ArchivePages>, Error> {
+    let Some(name) = find_archive(directory, gallery_id)? else {
+        return Ok(None);
+    };
+    let mut source = directory.open_seekable(&name)?;
+    let scan = production_zip::scan(&mut source, None, false).map_err(Error::Zip)?;
+    let ZipScan::Complete(members) = scan else {
+        return Err(Error::Zip(ProductionZipError::Limit));
+    };
+    let pages = page_members(&members)?;
+    Ok(Some((source, pages)))
+}
+
+fn page_members(members: &[ZipMember]) -> Result<Vec<(usize, String, ZipMember)>, Error> {
+    let mut pages = Vec::new();
+    for member in members {
+        if !member.regular || member.encrypted {
+            continue;
+        }
+        let Some((number, extension)) = member.name.split_once('.') else {
+            continue;
+        };
+        if number.len() != 8 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+            continue;
+        }
+        let Ok(one_based) = number.parse::<usize>() else {
+            continue;
+        };
+        let Some(index) = one_based.checked_sub(1) else {
+            continue;
+        };
+        let extension = extension.to_ascii_lowercase();
+        if extension.is_empty()
+            || extension.len() > 16
+            || !extension
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            continue;
+        }
+        pages.push((index, extension, member.clone()));
+    }
+    pages.sort_by_key(|(index, _, _)| *index);
+    if pages
+        .iter()
+        .enumerate()
+        .any(|(expected, (index, _, _))| *index != expected)
+    {
+        return Err(Error::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "archive pages are not numbered in order",
+        )));
+    }
+    Ok(pages)
 }
 
 /// Archives the stored pages of `gallery` into `<gid>.cbz`. The archive is

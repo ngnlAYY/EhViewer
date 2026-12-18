@@ -32,7 +32,34 @@ impl Queen {
         .await
         .and_then(|res| res)
         .map_err(|error| Unprepared::Storage(error.kind(), error.to_string()))?;
+        let declared = gallery.summary.page_count;
         let loaded = match local {
+            Some(info) if declared > 0 && declared != info.pages => {
+                // The gallery's page count changed: refresh the preview page
+                // size and tokens, keeping the old token map so the pages
+                // that remain need no new token lookup.
+                match self.info_from_previews().await {
+                    Ok(fresh) => {
+                        let pages = if fresh.pages > 0 {
+                            fresh.pages
+                        } else {
+                            declared
+                        };
+                        let mut merged = fresh;
+                        let mut tokens = info.p_token_map;
+                        tokens.extend(merged.p_token_map);
+                        merged.p_token_map = tokens;
+                        merged.pages = pages;
+                        Ok(merged)
+                    }
+                    Err(failure) => {
+                        log::warn!("page tokens unavailable: {}", failure.message());
+                        let mut fallback = info;
+                        fallback.pages = declared;
+                        Ok(fallback)
+                    }
+                }
+            }
             Some(info) => Ok(info),
             None => self.info_from_previews().await,
         };

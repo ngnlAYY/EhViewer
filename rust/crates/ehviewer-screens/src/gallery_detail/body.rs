@@ -26,12 +26,13 @@ impl GalleryDetailModel {
         self.body_act(&action);
     }
 
-    /// The download button: starts the download, or asks to remove the one
-    /// the gallery has.
+    /// The download button: starts the download, updates one whose gallery
+    /// gained pages, or asks to remove the one the gallery has.
     pub fn download(&mut self) {
         let page = if matches!(self.shown, Shown::Detail(_)) {
             Page::Loaded {
                 downloaded: self.details.download(self.gallery_id).is_some(),
+                outdated: self.download_outdated(),
             }
         } else {
             Page::Pending

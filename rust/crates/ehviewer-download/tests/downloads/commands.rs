@@ -1,7 +1,7 @@
 //! Starting, stopping and deleting downloads.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ehviewer_domain::download::DownloadState;
@@ -10,7 +10,7 @@ use ehviewer_spider::Fatal;
 
 use crate::rig::{Rig, ended, gallery, story, until};
 use crate::server::Reply;
-use crate::site::{GID, OTHER, Site, page_markup};
+use crate::site::{GID, OTHER, Site, page_markup, preview_html};
 
 /// A site whose images of gallery `stalled` never arrive.
 fn stalled(pages: usize, stalled: i64) -> Site {
@@ -57,6 +57,137 @@ async fn a_download_runs_to_completion_and_is_recorded() {
     assert_eq!(rows[0].download.state, 3);
     assert!(rig.dir(GID).join("00000001.jpg").exists());
     assert!(rig.dir(GID).join("ComicInfo.xml").exists());
+}
+
+#[tokio::test]
+async fn updating_a_download_fetches_only_the_added_pages() {
+    let total = Arc::new(AtomicUsize::new(2));
+    let mut site = Site::new(2);
+    let per = site.per_preview;
+    let shown = Arc::clone(&total);
+    site.previews = Arc::new(move |page, _| {
+        Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page, GID))
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    let old = std::fs::read(rig.dir(GID).join("00000001.jpg")).expect("old page");
+    let images = |rig: &Rig| {
+        rig.server
+            .requests()
+            .into_iter()
+            .filter(|request| request.path().starts_with("/img/"))
+            .map(|request| request.path().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(images(&rig).len(), 2);
+
+    total.store(4, Ordering::SeqCst);
+    rig.manager
+        .start_download(&gallery(GID, 4), None)
+        .await
+        .expect("update");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    let item = rig.library.item(GID).expect("item");
+    assert_eq!(item.state, DownloadState::Finished);
+    assert_eq!(
+        (
+            item.gallery.pages,
+            item.finished,
+            item.downloaded,
+            item.total
+        ),
+        (4, 4, 4, 4)
+    );
+    assert_eq!(
+        std::fs::read(rig.dir(GID).join("00000001.jpg")).expect("old page"),
+        old
+    );
+    for index in [2, 3] {
+        assert_eq!(
+            std::fs::read(rig.dir(GID).join(format!("{:08}.jpg", index + 1))).expect("new page"),
+            crate::site::image_bytes(index)
+        );
+    }
+    let requested = images(&rig);
+    assert_eq!(requested.len(), 4);
+    assert_eq!(
+        requested
+            .iter()
+            .filter(|path| path.ends_with("/0.jpg") || path.ends_with("/1.jpg"))
+            .count(),
+        2
+    );
+    assert_eq!(rig.stored()[0].gallery.pages, 4);
+}
+
+#[tokio::test]
+async fn updating_a_download_after_pages_are_removed_drops_the_old_files() {
+    let total = Arc::new(AtomicUsize::new(4));
+    let mut site = Site::new(4);
+    let per = site.per_preview;
+    let shown = Arc::clone(&total);
+    site.previews = Arc::new(move |page, _| {
+        Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page, GID))
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 4), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    let images = rig
+        .server
+        .requests()
+        .into_iter()
+        .filter(|request| request.path().starts_with("/img/"))
+        .count();
+    assert_eq!(images, 4);
+    let old = std::fs::read(rig.dir(GID).join("00000001.jpg")).expect("old page");
+
+    total.store(2, Ordering::SeqCst);
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("update");
+    let item = ended(&mut events, GID).await;
+    assert_eq!(item.state, DownloadState::Finished);
+    assert_eq!(
+        (
+            item.gallery.pages,
+            item.finished,
+            item.downloaded,
+            item.total
+        ),
+        (2, 2, 2, 2)
+    );
+    rig.idle().await;
+    assert_eq!(
+        rig.server
+            .requests()
+            .into_iter()
+            .filter(|request| request.path().starts_with("/img/"))
+            .count(),
+        images
+    );
+    assert_eq!(
+        std::fs::read(rig.dir(GID).join("00000001.jpg")).expect("old page"),
+        old
+    );
+    assert!(rig.dir(GID).join("00000002.jpg").exists());
+    assert!(!rig.dir(GID).join("00000003.jpg").exists());
+    assert!(!rig.dir(GID).join("00000004.jpg").exists());
+    assert_eq!(rig.stored()[0].gallery.pages, 2);
+    let comic = std::fs::read_to_string(rig.dir(GID).join("ComicInfo.xml")).expect("comic");
+    assert!(comic.contains("<PageCount>2</PageCount>"), "{comic}");
 }
 
 #[tokio::test]

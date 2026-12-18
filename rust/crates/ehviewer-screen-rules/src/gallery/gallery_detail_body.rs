@@ -2,7 +2,8 @@
 //!
 //! Read opens the reader where reading stopped once the page is loaded or
 //! the gallery is downloaded. Download starts a download of the loaded
-//! gallery, or asks to remove the download it has. The category chip lists
+//! gallery, updates the download when the gallery gained pages, or asks to
+//! remove the download it has. The category chip lists
 //! the category, unless the gallery is private or its category none or
 //! unknown; the uploader chip lists the uploader's galleries, and its icon
 //! asks to filter the uploader out, then remembers the filter and says so,
@@ -32,6 +33,8 @@ pub enum Page {
     Loaded {
         /// Whether the gallery is downloaded.
         downloaded: bool,
+        /// Whether the downloaded gallery has fewer pages than the page.
+        outdated: bool,
     },
 }
 
@@ -144,8 +147,19 @@ pub fn update(action: &Action) -> Vec<Effect> {
     };
     match action {
         Action::ReadTapped { loaded, downloaded } if *loaded || *downloaded => vec![OpenReader],
-        Action::DownloadTapped(Page::Loaded { downloaded: true }) => vec![ConfirmRemoveDownload],
-        Action::DownloadTapped(Page::Loaded { downloaded: false }) => vec![StartDownload],
+        Action::DownloadTapped(
+            Page::Loaded {
+                downloaded: false, ..
+            }
+            | Page::Loaded {
+                downloaded: true,
+                outdated: true,
+            },
+        ) => vec![StartDownload],
+        Action::DownloadTapped(Page::Loaded {
+            downloaded: true,
+            outdated: false,
+        }) => vec![ConfirmRemoveDownload],
         Action::CategoryTapped { category } if listed_category(*category) => vec![ListCategory],
         Action::UploaderTapped { uploader } if named(uploader.as_deref()) => vec![ListUploader],
         Action::BlockUploaderTapped { uploader } if named(uploader.as_deref()) => {

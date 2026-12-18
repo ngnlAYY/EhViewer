@@ -10,7 +10,8 @@ use ehviewer_spider::{Directory, Gallery};
 use zip::ZipArchive;
 
 use super::{
-    Context, Error, archive, archive_name, export_as_cbz, find_archive, page_files, post_archive,
+    Context, Error, archive, archive_name, archived_pages, export_as_cbz, find_archive, page_files,
+    page_members, post_archive, prune_pages, restore_archived_pages,
 };
 use crate::testing::summary;
 
@@ -238,6 +239,133 @@ fn an_archived_directory_loses_its_pages_and_metadata_file_only() {
     );
 }
 
+#[tokio::test]
+async fn archived_pages_are_inspected_restored_and_corruption_is_refused() {
+    let rig = Rig::new();
+    assert_eq!(archived_pages(rig.directory.as_ref(), 42).unwrap(), None);
+    assert_eq!(
+        restore_archived_pages(rig.directory.as_ref(), 42, 2).unwrap(),
+        None
+    );
+    rig.pages(2);
+    let mut gallery = gallery(2);
+    archive(rig.context(), rig.directory.clone(), &mut gallery, 2)
+        .await
+        .unwrap();
+    assert_eq!(archived_pages(rig.directory.as_ref(), 42).unwrap(), Some(2));
+    rig.directory.delete("00000001.JPG").unwrap();
+    rig.directory.delete("00000002.JPG").unwrap();
+    assert_eq!(
+        restore_archived_pages(rig.directory.as_ref(), 42, 1).unwrap(),
+        Some(1)
+    );
+    assert!(rig.directory.exists("00000001.jpg").unwrap());
+    assert!(!rig.directory.exists("00000002.jpg").unwrap());
+    assert_eq!(
+        restore_archived_pages(rig.directory.as_ref(), 42, 2).unwrap(),
+        Some(2)
+    );
+    assert_eq!(rig.directory.read_file("00000001.jpg").unwrap(), b"page-0");
+    assert_eq!(rig.directory.read_file("00000002.jpg").unwrap(), b"page-1");
+
+    let mut bytes = std::fs::read(rig.temp.path().join("42.cbz")).unwrap();
+    let at = bytes
+        .windows(6)
+        .position(|window| window == b"page-0")
+        .unwrap();
+    bytes[at] ^= 1;
+    rig.directory.write_file("42.cbz", &bytes).unwrap();
+    assert_eq!(archived_pages(rig.directory.as_ref(), 42).unwrap(), Some(2));
+    assert!(matches!(
+        restore_archived_pages(rig.directory.as_ref(), 42, 2),
+        Err(Error::Zip(_))
+    ));
+    assert!(!rig.directory.exists("00000001.jpg.tmp").unwrap());
+
+    rig.directory.write_file("42.cbz", b"not a zip").unwrap();
+    assert!(matches!(
+        archived_pages(rig.directory.as_ref(), 42),
+        Err(Error::Zip(_))
+    ));
+    assert!(matches!(
+        restore_archived_pages(rig.directory.as_ref(), 42, 2),
+        Err(Error::Zip(_))
+    ));
+}
+
+#[test]
+fn page_members_keep_only_sorted_named_pages() {
+    use ehviewer_archive::production_zip::ZipMember;
+    let member = |name: &str, regular: bool, encrypted: bool| ZipMember {
+        index: 0,
+        name: name.to_owned(),
+        size: 1,
+        regular,
+        encrypted,
+    };
+    let members = [
+        member("00000002.jpg", true, false),
+        member("00000001.JPG", true, false),
+        member("dir/00000003.png", true, false),
+        member("00000000.jpg", true, false),
+        member("0000000.jpg", true, false),
+        member("0000000a.jpg", true, false),
+        member("00000003.", true, false),
+        member("00000003.this_extension_is_too_long", true, false),
+        member("00000003.j-g", true, false),
+        member("ComicInfo.xml", true, false),
+        member("00000003.jpg", false, false),
+        member("00000004.jpg", true, true),
+    ];
+    let pages = page_members(&members).unwrap();
+    assert_eq!(
+        pages
+            .iter()
+            .map(|(index, extension, _)| (*index, extension.as_str()))
+            .collect::<Vec<_>>(),
+        [(0, "jpg"), (1, "jpg")]
+    );
+    assert!(matches!(
+        page_members(&[member("00000002.jpg", true, false)]),
+        Err(Error::Io(_))
+    ));
+}
+
+#[test]
+fn pruning_removes_only_page_files_from_the_given_index_on() {
+    let rig = Rig::new();
+    for name in [
+        "00000001.jpg",
+        "00000002.png",
+        "00000003.jpg",
+        "00000004.jpg.tmp",
+        "0000000.jpg",
+        "0000000a.jpg",
+        "00000005.",
+        "00000006",
+        "notes.txt",
+        "ComicInfo.xml",
+    ] {
+        rig.directory.write_file(name, b"x").unwrap();
+    }
+    prune_pages(rig.directory.as_ref(), 2).unwrap();
+    let mut left = rig.directory.names().unwrap();
+    left.sort();
+    assert_eq!(
+        left,
+        [
+            "0000000.jpg",
+            "00000001.jpg",
+            "00000002.png",
+            "00000005.",
+            "00000006",
+            "0000000a.jpg",
+            "ComicInfo.xml",
+            "notes.txt"
+        ]
+    );
+}
+
 #[test]
 fn page_files_are_recognised_by_their_names() {
     for (name, expected) in [
@@ -387,6 +515,7 @@ fn every_archive_error_has_a_message() {
         Error::Xml(ehviewer_domain::comic_info::InvalidXml),
         Error::Write(ehviewer_archive::writer::CbzWriteError::InvalidExpectedImageCount),
         Error::Validate(ehviewer_archive::CbzValidationError::InvalidExpectedImageCount),
+        Error::Zip(ehviewer_archive::production_zip::ProductionZipError::Limit),
         Error::from(io::Error::other("disk")),
         Error::TooManyFiles,
         Error::Interrupted,

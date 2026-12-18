@@ -22,7 +22,14 @@ use super::records::{
 };
 use ehviewer_data::clock::Clock;
 
-fn download_text(catalog: Catalog, state: Option<DownloadState>) -> String {
+pub(super) fn download_text(
+    catalog: Catalog,
+    state: Option<DownloadState>,
+    outdated: bool,
+) -> String {
+    if outdated {
+        return text(catalog, Str::DownloadUpdate);
+    }
     text(
         catalog,
         match state {
@@ -203,7 +210,7 @@ fn content(
                 .format(Str::ReadFrom, &[Arg::Int(i64::from(content.read_page) + 1)])
                 .unwrap_or_default()
         },
-        download_text: download_text(catalog, content.download),
+        download_text: download_text(catalog, content.download, model.download_outdated()),
         info,
         preview_columns: model.preview_columns(),
         state: match &content.detail {

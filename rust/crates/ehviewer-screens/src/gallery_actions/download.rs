@@ -47,10 +47,10 @@ impl GalleryActions {
             .map(|gallery| self.details.download(gallery.gallery_id).is_some())
             .collect();
         let sorted = partition(&listed);
-        let existing: Vec<i64> = sorted
+        let existing: Vec<GalleryItemSummary> = sorted
             .existing
             .iter()
-            .map(|&position| galleries[position].gallery_id)
+            .map(|&position| galleries[position].clone())
             .collect();
         self.downloading = sorted
             .new
@@ -62,11 +62,13 @@ impl GalleryActions {
             added: !self.downloading.is_empty(),
         }) {
             if effect == Effect::ResumeExisting {
-                let work = self.downloads.start_range(existing.clone());
-                self.scope.spawn(
-                    &Slot::default(),
-                    async move { Message::Started(work.await) },
-                );
+                for gallery in &existing {
+                    let work = self.downloads.start(gallery.clone(), None);
+                    self.scope.spawn(
+                        &Slot::default(),
+                        async move { Message::Started(work.await) },
+                    );
+                }
             } else if effect == Effect::CheckLabel {
                 self.check_label();
             } else if effect == Effect::SayAdded {

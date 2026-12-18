@@ -275,6 +275,7 @@ fn finished(dirname: Option<&str>) -> Download {
     Download {
         state: DownloadState::Finished,
         dirname: dirname.map(str::to_owned),
+        pages: 10,
     }
 }
 
@@ -288,6 +289,7 @@ async fn export_needs_a_finished_download() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Downloading,
         dirname: Some("5-title".to_owned()),
+        pages: 10,
     });
     model.export();
     assert_eq!(model.view().dialog, Some(Dialog::DownloadFirst));

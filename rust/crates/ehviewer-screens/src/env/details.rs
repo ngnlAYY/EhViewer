@@ -45,6 +45,8 @@ pub struct Download {
     pub state: DownloadState,
     /// The name of its directory, once it is chosen.
     pub dirname: Option<String>,
+    /// The pages the download stored.
+    pub pages: i32,
 }
 
 /// A change of a gallery's favorite status.

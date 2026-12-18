@@ -21,6 +21,13 @@ pub trait Location: Send + Sync {
     /// Any failure to look the root up.
     fn root(&self) -> io::Result<Option<Arc<dyn Directory>>>;
 
+    /// The names of the directories directly under the root, in sorted order;
+    /// an empty list while the root is missing.
+    ///
+    /// # Errors
+    /// Any failure to list the root.
+    fn directories(&self) -> io::Result<Vec<String>>;
+
     /// The directory called `dirname`. With `create`, a missing directory is
     /// made; otherwise a missing one is `None`.
     ///
@@ -67,6 +74,26 @@ impl Location for HostLocation {
             .root
             .is_dir()
             .then(|| Arc::new(HostDirectory::new(self.root.clone())) as Arc<dyn Directory>))
+    }
+
+    fn directories(&self) -> io::Result<Vec<String>> {
+        let entries = match fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            if let Some(name) = entry.file_name().to_str() {
+                names.push(name.to_owned());
+            }
+        }
+        names.sort();
+        Ok(names)
     }
 
     fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {

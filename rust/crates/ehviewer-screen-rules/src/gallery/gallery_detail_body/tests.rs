@@ -37,13 +37,28 @@ fn read_needs_the_page_or_a_download() {
 }
 
 #[test]
-fn download_starts_or_removes_once_the_page_is_loaded() {
+fn download_starts_updates_or_removes_once_the_page_is_loaded() {
+    for outdated in [false, true] {
+        assert_eq!(
+            update(&Action::DownloadTapped(Page::Loaded {
+                downloaded: false,
+                outdated,
+            })),
+            vec![StartDownload]
+        );
+    }
     assert_eq!(
-        update(&Action::DownloadTapped(Page::Loaded { downloaded: false })),
+        update(&Action::DownloadTapped(Page::Loaded {
+            downloaded: true,
+            outdated: true,
+        })),
         vec![StartDownload]
     );
     assert_eq!(
-        update(&Action::DownloadTapped(Page::Loaded { downloaded: true })),
+        update(&Action::DownloadTapped(Page::Loaded {
+            downloaded: true,
+            outdated: false,
+        })),
         vec![ConfirmRemoveDownload]
     );
     assert_eq!(update(&Action::DownloadTapped(Page::Pending)), [] as [_; 0]);

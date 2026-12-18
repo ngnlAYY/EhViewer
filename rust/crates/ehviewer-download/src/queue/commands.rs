@@ -47,6 +47,8 @@ impl Manager {
                 let dirname = manager.library.dirname(&summary)?;
                 let item = Item::new(&summary, dirname, label, manager.library.now_millis());
                 manager.library.insert(item)?;
+            } else {
+                manager.library.update_pages(gid, summary.page_count)?;
             }
             Ok((gid, inserted))
         })

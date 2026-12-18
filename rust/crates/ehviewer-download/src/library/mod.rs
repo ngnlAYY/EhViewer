@@ -7,6 +7,7 @@
 //! (made safe for FAT) when it is first needed and the name is stored.
 //!
 //! - `backup`: exporting the database and importing a backup copy.
+//! - `import`: importing existing download directories under the location.
 //! - `labels`: adding, renaming, deleting, moving and assigning labels.
 //! - `ordering`: sorting, inserting and filtering the list.
 //! - `metadata`: filling missing pages, tags and artists from the files of the
@@ -14,6 +15,7 @@
 //! - `removal`: removing downloads and their files.
 
 mod backup;
+mod import;
 mod labels;
 mod metadata;
 mod ordering;
@@ -261,6 +263,28 @@ impl Library {
         };
         self.persist(&item)?;
         Ok(item)
+    }
+
+    /// Stores `pages` as the page count of download `gallery_id` when it is
+    /// usable and differs from the stored count, then reports the download
+    /// changed.
+    pub(crate) fn update_pages(&self, gallery_id: i64, pages: i32) -> Result<bool, Error> {
+        if pages <= 0 {
+            return Ok(false);
+        }
+        let Some(mut item) = self.lists().get(gallery_id).cloned() else {
+            return Ok(false);
+        };
+        if pages == item.gallery.pages {
+            return Ok(false);
+        }
+        item.gallery.pages = pages;
+        self.persist(&item)?;
+        if let Some(stored) = self.lists().get_mut(gallery_id) {
+            *stored = item.clone();
+        }
+        self.emit(&Event::Changed(item));
+        Ok(true)
     }
 
     /// Records a visit to the gallery of `item` in the history, now.

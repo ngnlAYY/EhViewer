@@ -76,6 +76,7 @@ fn apply_location(
     locations: &dyn Locations,
     settings: &SharedPreferences,
     moving: &Moving,
+    library: &ehviewer_download::Library,
     chosen: std::io::Result<Target>,
 ) -> Result<(), Failure> {
     let target = chosen.map_err(failure)?;
@@ -85,6 +86,9 @@ fn apply_location(
         .map(drop)
         .map_err(failure)?;
     moving.move_to(reached);
+    if let Err(error) = library.import_existing_downloads() {
+        log::warn!("Download import failed: {error}");
+    }
     Ok(())
 }
 
@@ -404,9 +408,10 @@ impl Configuration for Configured {
         let locations = Arc::clone(&self.locations);
         let settings = self.settings.clone();
         let moving = Arc::clone(&self.moving);
+        let library = Arc::clone(self.downloads.library());
         try_blocking(move || {
             let chosen = locations.choose_tree(tree.as_str());
-            apply_location(&*locations, &settings, &moving, chosen)
+            apply_location(&*locations, &settings, &moving, &library, chosen)
         })
     }
 
@@ -414,10 +419,11 @@ impl Configuration for Configured {
         let locations = Arc::clone(&self.locations);
         let settings = self.settings.clone();
         let moving = Arc::clone(&self.moving);
+        let library = Arc::clone(self.downloads.library());
         let default_downloads = self.default_downloads.clone();
         try_blocking(move || {
             let chosen = locations.choose_directory(&default_downloads);
-            apply_location(&*locations, &settings, &moving, chosen)
+            apply_location(&*locations, &settings, &moving, &library, chosen)
         })
     }
 
@@ -436,7 +442,12 @@ impl Configuration for Configured {
             .locations
             .reach(&Target::Directory(self.default_downloads.clone()))
         {
-            Ok(location) => self.moving.move_to(location),
+            Ok(location) => {
+                self.moving.move_to(location);
+                if let Err(error) = self.downloads.library().import_existing_downloads() {
+                    log::warn!("Download import failed: {error}");
+                }
+            }
             Err(error) => log::error!("reaching the default download location: {error}"),
         }
     }

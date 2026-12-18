@@ -411,6 +411,7 @@ async fn meta_view_display_and_cached_download_and_read_progress_work() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Finished,
         dirname: None,
+        pages: 10,
     });
     let mut model = model(&host);
     pumped(&mut model).await;

@@ -48,6 +48,21 @@ impl<S: DocumentStore + 'static> Location for DocumentLocation<S> {
         }))
     }
 
+    fn directories(&self) -> io::Result<Vec<String>> {
+        if !self.store.is_directory(&self.root) {
+            return Ok(Vec::new());
+        }
+        let mut names: Vec<String> = self
+            .store
+            .children(&self.root)?
+            .into_iter()
+            .filter(|entry| entry.kind == Kind::Directory)
+            .map(|entry| entry.name)
+            .collect();
+        names.sort();
+        Ok(names)
+    }
+
     fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
         let id = match self.find(dirname)? {
             Some(id) => id,

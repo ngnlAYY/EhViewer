@@ -140,10 +140,11 @@ async fn the_listed_downloads_of_the_selection_resume() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Finished,
         dirname: None,
+        pages: 10,
     });
     let mut model = local(&host).await;
     model.long_press(3);
     model.fab_tapped(FabAction::Download);
-    assert_eq!(host.downloads.calls(), [DownloadCall::StartRange(vec![3])]);
+    assert_eq!(host.downloads.calls(), [DownloadCall::Start(3, None)]);
     assert_eq!(model.view().actions.notice, Some(ActionsNotice::Added));
 }

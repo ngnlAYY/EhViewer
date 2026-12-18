@@ -122,6 +122,9 @@ impl Manager {
                 failed,
             } => {
                 speed.finish();
+                if !failed {
+                    self.prune(queen, total).await;
+                }
                 let failed = failed || (save_as_cbz && !self.archive(queen, total).await);
                 let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
                 let _ = self
@@ -138,6 +141,28 @@ impl Manager {
             Spider::PageReady { .. } => {}
         }
         false
+    }
+
+    /// Deletes page files the finished gallery no longer has; failures are
+    /// logged.
+    async fn prune(&self, queen: &Arc<Queen>, pages: usize) {
+        let summary = queen.gallery().summary;
+        let library = Arc::clone(&self.library);
+        let pruned = super::blocking(move || -> std::io::Result<()> {
+            let directory = Downloads::directory(library.as_ref(), &summary, false)?;
+            match directory {
+                Some(directory) => archive::prune_pages(directory.as_ref(), pages),
+                None => Ok(()),
+            }
+        })
+        .await;
+        match pruned {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) | Err(crate::error::Error::Io(error)) => {
+                log::warn!("obsolete pages not removed: {error}");
+            }
+            Err(error) => log::warn!("obsolete pages not removed: {error}"),
+        }
     }
 
     /// Archives the finished gallery; false when that failed.

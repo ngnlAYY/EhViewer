@@ -55,7 +55,7 @@ async fn the_metadata_file_of_the_download_directory_replaces_the_preview_reques
         .create(".ehviewer")
         .unwrap()
         .write_all_bytes(&stored(9).to_cbor());
-    let queen = rig.queen(gallery(3));
+    let queen = rig.queen(gallery(9));
     assert_eq!(queen.await_ready().await.unwrap(), 9);
     assert_eq!(rig.server.paths(), Vec::<String>::new());
 }
@@ -79,7 +79,7 @@ async fn the_text_form_of_the_metadata_file_is_read() {
         format!("v2\n0\n{GID}\n{TOKEN}\nread\n1\n4\n8\n0 {}\n", ptoken(0)),
     )
     .unwrap();
-    let queen = rig.queen(gallery(3));
+    let queen = rig.queen(gallery(8));
     assert_eq!(queen.await_ready().await.unwrap(), 8);
     assert_eq!(rig.server.paths(), Vec::<String>::new());
 }
@@ -90,7 +90,7 @@ async fn the_cached_metadata_is_used_when_the_directory_has_none() {
     rig.info_cache
         .write(&GID.to_string(), "", &stored(6).to_cbor())
         .unwrap();
-    let queen = rig.queen(gallery(3));
+    let queen = rig.queen(gallery(6));
     assert_eq!(queen.await_ready().await.unwrap(), 6);
     assert_eq!(rig.server.paths(), Vec::<String>::new());
 }
@@ -141,7 +141,7 @@ async fn more_pages_than_the_reader_supports_are_refused() {
     rig.info_cache
         .write(&GID.to_string(), "", &stored(100_001).to_cbor())
         .unwrap();
-    let queen = rig.queen(gallery(3));
+    let queen = rig.queen(gallery(100_001));
     assert!(matches!(queen.await_ready().await, Err(Error::NoPages)));
 }
 

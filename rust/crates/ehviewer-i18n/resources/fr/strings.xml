@@ -194,6 +194,7 @@
     <string name="download_state_wait">En attente</string>
     <string name="download_state_downloading">Téléchargement en cours</string>
     <string name="download_state_downloaded">Téléchargement completé</string>
+    <string name="download_update">Mettre à jour</string>
     <string name="download_state_failed">Échec</string>
     <string name="download_state_failed_2">%d non complet</string>
     <string name="download_state_finish">Complet</string>

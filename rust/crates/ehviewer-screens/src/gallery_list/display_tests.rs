@@ -21,6 +21,7 @@ fn downloaded(host: &Host, state: DownloadState) {
     *host.details.download.lock().unwrap() = Some(Download {
         state,
         dirname: None,
+        pages: 10,
     });
 }
 

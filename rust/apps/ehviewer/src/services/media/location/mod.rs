@@ -177,6 +177,10 @@ impl Location for Moving {
         self.now().root()
     }
 
+    fn directories(&self) -> io::Result<Vec<String>> {
+        self.now().directories()
+    }
+
     fn directory(
         &self,
         dirname: &str,

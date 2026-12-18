@@ -1,4 +1,9 @@
+use std::collections::BTreeMap;
+
+use ehviewer_archive::writer::{CbzEntry, write_generated_cbz};
+use ehviewer_domain::comic_info::{GalleryInfo, encode_xml, from_gallery};
 use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_spider::Downloads;
 use ehviewer_storage::downloads;
@@ -57,6 +62,178 @@ fn the_list_answers_for_its_downloads() {
     assert_eq!(library.state(8), DownloadState::Invalid);
     assert!(library.reset_all_reading_progress().is_ok());
     assert_eq!(library.settings().unwrap().threads, 3);
+}
+
+#[test]
+fn update_pages_stores_a_usable_count_that_differs() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    assert!(!library.update_pages(9, 5).unwrap());
+    let _item = add(library, 1, "One", 1);
+    let mut events = library.subscribe();
+    assert!(!library.update_pages(1, 3).unwrap());
+    assert!(!library.update_pages(1, 0).unwrap());
+    assert!(library.update_pages(1, 5).unwrap());
+    assert_eq!(library.item(1).unwrap().gallery.pages, 5);
+    assert!(library.update_pages(1, 2).unwrap());
+    assert_eq!(library.item(1).unwrap().gallery.pages, 2);
+    assert!(!library.update_pages(1, 2).unwrap());
+    let changes: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    assert!(
+        changes
+            .iter()
+            .any(|event| matches!(event, Event::Changed(item) if item.gallery.pages == 5))
+    );
+    assert!(
+        changes
+            .iter()
+            .any(|event| matches!(event, Event::Changed(item) if item.gallery.pages == 2))
+    );
+    let stored = downloads::download_infos(&library.database.lock().unwrap()).unwrap();
+    assert_eq!(stored[0].gallery.pages, 2);
+}
+
+#[test]
+fn existing_download_directories_are_imported_once() {
+    let mut fixture = fixture(&[]);
+    let directory = fixture.downloads().join("42-Old_ title");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("00000001.jpg"), b"0").unwrap();
+    std::fs::write(directory.join("00000002.png"), b"1").unwrap();
+    let spider = SpiderInfo {
+        gid: 42,
+        token: "abcdef1234".to_owned(),
+        pages: 2,
+        p_token_map: BTreeMap::default(),
+        preview_per_page: -1,
+    };
+    std::fs::write(directory.join(".ehviewer"), spider.to_cbor()).unwrap();
+    let comic = from_gallery(GalleryInfo {
+        title: Some("Old title".to_owned()),
+        title_jpn: Some("旧".to_owned()),
+        web: "https://e-hentai.org/g/42/abcdef1234/".to_owned(),
+        rating: 4.5,
+        pages: 2,
+        simple_language: Some("english".to_owned()),
+        simple_tags: Some(vec![
+            "artist:someone".to_owned(),
+            "female:glasses".to_owned(),
+        ]),
+        tag_groups: None,
+    });
+    std::fs::write(directory.join("ComicInfo.xml"), encode_xml(&comic).unwrap()).unwrap();
+    let unrelated = fixture.downloads().join("notes");
+    std::fs::create_dir_all(&unrelated).unwrap();
+    std::fs::write(unrelated.join("readme.txt"), b"x").unwrap();
+    let library = &fixture.library;
+    let mut events = library.subscribe();
+    assert_eq!(library.import_existing_downloads().unwrap(), 1);
+    let item = library.item(42).expect("imported");
+    assert_eq!(item.gallery.gid, 42);
+    assert_eq!(item.gallery.token, "abcdef1234");
+    assert_eq!(item.gallery.title.as_deref(), Some("Old title"));
+    assert_eq!(item.gallery.title_jpn.as_deref(), Some("旧"));
+    assert_eq!(item.gallery.pages, 2);
+    assert_eq!(item.gallery.rating, 4.5);
+    assert_eq!(item.gallery.simple_language.as_deref(), Some("english"));
+    assert_eq!(item.artists, ["someone"]);
+    assert_eq!(item.state, DownloadState::Finished);
+    assert_eq!(item.dirname.as_deref(), Some("42-Old_ title"));
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::Changed(changed)) if changed.gid() == 42
+    ));
+    let stored = downloads::download_infos(&library.database.lock().unwrap()).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].dirname.as_deref(), Some("42-Old_ title"));
+    assert_eq!(stored[0].artists, ["someone"]);
+    assert_eq!(stored[0].download.state, 3);
+    assert_eq!(
+        downloads::dirname(&library.database.lock().unwrap(), 42)
+            .unwrap()
+            .unwrap()
+            .dirname,
+        "42-Old_ title"
+    );
+    assert_eq!(library.import_existing_downloads().unwrap(), 0);
+    let copy = fixture.downloads().join("42-copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(copy.join(".ehviewer"), spider.to_cbor()).unwrap();
+    assert_eq!(library.import_existing_downloads().unwrap(), 0);
+    fixture.reopen();
+    assert_eq!(fixture.library.item(42).unwrap().gallery.pages, 2);
+    assert_eq!(fixture.library.import_existing_downloads().unwrap(), 0);
+}
+
+#[test]
+fn existing_downloads_use_web_identity_and_download_metadata() {
+    let fixture = fixture(&[]);
+    let renamed = fixture.downloads().join("renamed");
+    std::fs::create_dir_all(&renamed).unwrap();
+    std::fs::write(renamed.join("00000001.jpg"), b"0").unwrap();
+    let comic = from_gallery(GalleryInfo {
+        title: Some("Web title".to_owned()),
+        title_jpn: None,
+        web: "https://e-hentai.org/g/77/fedcba9876/".to_owned(),
+        rating: 3.0,
+        pages: 2,
+        simple_language: Some("english".to_owned()),
+        simple_tags: None,
+        tag_groups: None,
+    });
+    std::fs::write(renamed.join("ComicInfo.xml"), encode_xml(&comic).unwrap()).unwrap();
+    let metadata_only = fixture.downloads().join("88-Old directory");
+    std::fs::create_dir_all(&metadata_only).unwrap();
+    std::fs::write(metadata_only.join("00000001.webp"), b"page").unwrap();
+    let spider = SpiderInfo {
+        gid: 88,
+        token: "0123456789".to_owned(),
+        pages: 1,
+        p_token_map: BTreeMap::default(),
+        preview_per_page: -1,
+    };
+    std::fs::write(metadata_only.join(".ehviewer"), spider.to_cbor()).unwrap();
+    let library = &fixture.library;
+    assert_eq!(library.import_existing_downloads().unwrap(), 2);
+    let partial = library.item(77).expect("web import");
+    assert_eq!(partial.gallery.gid, 77);
+    assert_eq!(partial.gallery.token, "fedcba9876");
+    assert_eq!(partial.gallery.title.as_deref(), Some("Web title"));
+    assert_eq!(partial.gallery.pages, 2);
+    assert_eq!(partial.state, DownloadState::None);
+    assert_eq!(partial.dirname.as_deref(), Some("renamed"));
+    let local = library.item(88).expect("metadata import");
+    assert_eq!(local.gallery.gid, 88);
+    assert_eq!(local.gallery.token, "0123456789");
+    assert_eq!(local.gallery.title.as_deref(), Some("Old directory"));
+    assert_eq!(local.gallery.pages, 1);
+    assert_eq!(local.gallery.simple_tags, None);
+    assert_eq!(local.state, DownloadState::Finished);
+}
+
+#[test]
+fn an_archive_only_directory_imports_from_its_name_and_archive() {
+    let fixture = fixture(&[]);
+    let directory = fixture.downloads().join("99-Archive only");
+    std::fs::create_dir_all(&directory).unwrap();
+    let entries = vec![
+        CbzEntry::new("00000001.jpg", std::io::Cursor::new(b"page".to_vec())),
+        CbzEntry::new(
+            "ComicInfo.xml",
+            std::io::Cursor::new(b"<ComicInfo><PageCount>1</PageCount></ComicInfo>".to_vec()),
+        ),
+    ];
+    let (bytes, _) = write_generated_cbz(Vec::new(), entries, 1).unwrap();
+    std::fs::write(directory.join("99.cbz"), bytes).unwrap();
+    let library = &fixture.library;
+    assert_eq!(library.import_existing_downloads().unwrap(), 1);
+    let item = library.item(99).expect("archive import");
+    assert_eq!(item.gallery.gid, 99);
+    assert_eq!(item.gallery.token, "");
+    assert_eq!(item.gallery.title.as_deref(), Some("Archive only"));
+    assert_eq!(item.gallery.pages, 1);
+    assert_eq!(item.state, DownloadState::Finished);
+    assert_eq!(item.dirname.as_deref(), Some("99-Archive only"));
 }
 
 #[test]

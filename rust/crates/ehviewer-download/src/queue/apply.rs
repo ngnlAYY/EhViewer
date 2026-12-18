@@ -12,10 +12,26 @@ use ehviewer_spider::{Downloads, Gallery, Mode};
 
 use super::commands::Completion;
 use super::{Current, Held, Manager, blocking};
-use crate::archive::{self, find_archive};
+use crate::archive;
 use crate::error::Error;
 use crate::event::Event;
 use crate::locks::Locked;
+
+/// What an existing archive means for a download that starts.
+enum ArchiveStart {
+    /// The archive holds every page; finish without a request.
+    Archived,
+    /// The archive lacks new pages; they were restored and the download runs
+    /// to add the missing pages and archive them.
+    Update,
+    /// The archive could not be read or restored; fail the download.
+    Failed,
+    /// No archive exists; the download archives on completion when `save_as_cbz`.
+    Download {
+        /// Whether to archive when the download finishes.
+        save_as_cbz: bool,
+    },
+}
 
 impl Manager {
     /// Applies `plan` while the caller holds the gate.
@@ -223,31 +239,57 @@ impl Manager {
             };
             let library = Arc::clone(&self.library);
             let probe_item = item.clone();
-            let (archived, save_as_cbz) = blocking(move || -> Result<(bool, bool), Error> {
-                let archived = library
-                    .directory_of(&probe_item)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|directory| {
-                        find_archive(directory.as_ref(), gallery_id)
-                            .is_ok_and(|found| found.is_some())
-                    });
-                let save_as_cbz = if archived {
-                    false
-                } else {
-                    library.settings()?.save_as_cbz
+            let state = blocking(move || -> Result<ArchiveStart, Error> {
+                let directory = library.directory_of(&probe_item).ok().flatten();
+                let archived = match directory.as_deref() {
+                    Some(directory) => match archive::archived_pages(directory, gallery_id) {
+                        Ok(Some(pages)) => Some((directory, pages)),
+                        Ok(None) => None,
+                        Err(error) => {
+                            log::warn!("archive not read: {error}");
+                            return Ok(ArchiveStart::Failed);
+                        }
+                    },
+                    None => None,
                 };
-                Ok((archived, save_as_cbz))
+                if let Some((directory, stored)) = archived {
+                    let wanted = usize::try_from(probe_item.gallery.pages).unwrap_or_default();
+                    if stored == wanted {
+                        return Ok(ArchiveStart::Archived);
+                    }
+                    return match archive::restore_archived_pages(directory, gallery_id, wanted) {
+                        Ok(_) => Ok(ArchiveStart::Update),
+                        Err(error) => {
+                            log::warn!("archived pages not restored: {error}");
+                            Ok(ArchiveStart::Failed)
+                        }
+                    };
+                }
+                Ok(ArchiveStart::Download {
+                    save_as_cbz: library.settings()?.save_as_cbz,
+                })
             })
             .await??;
-            if archived {
-                self.library.emit(&Event::Changed(item.clone()));
-                let pages = item.gallery.pages;
-                self.settle(token, move |manager| async move {
-                    let _ = manager.finish(token, pages, pages, pages, false).await;
-                });
-                return Ok(());
-            }
+            let save_as_cbz = match state {
+                ArchiveStart::Archived => {
+                    self.library.emit(&Event::Changed(item.clone()));
+                    let pages = item.gallery.pages;
+                    self.settle(token, move |manager| async move {
+                        let _ = manager.finish(token, pages, pages, pages, false).await;
+                    });
+                    return Ok(());
+                }
+                ArchiveStart::Failed => {
+                    self.library.emit(&Event::Changed(item.clone()));
+                    let total = item.gallery.pages.max(0);
+                    self.settle(token, move |manager| async move {
+                        let _ = manager.finish(token, 0, 0, total, true).await;
+                    });
+                    return Ok(());
+                }
+                ArchiveStart::Update => true,
+                ArchiveStart::Download { save_as_cbz } => save_as_cbz,
+            };
             let gallery = Gallery {
                 summary: item.summary(),
                 tag_groups: None,

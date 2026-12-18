@@ -109,6 +109,9 @@ impl Job {
     /// grouping, marks the list ready, and reads the metadata of the
     /// downloads from their files.
     fn prepare_downloads(&self) {
+        if let Err(error) = self.library.import_existing_downloads() {
+            log::error!("Download import failed: {error}");
+        }
         if let Err(error) = self.group_by_label() {
             log::error!("Download grouping failed: {error}");
         }

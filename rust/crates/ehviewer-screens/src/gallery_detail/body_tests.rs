@@ -47,6 +47,7 @@ async fn a_downloaded_gallery_reads_before_its_page_loads() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Finished,
         dirname: None,
+        pages: 10,
     });
     let mut model = model(&host).listed(gallery(5));
     assert_eq!(content(&model).download, Some(DownloadState::Finished));
@@ -68,6 +69,7 @@ async fn an_event_of_the_download_manager_redraws_the_download_button() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Finished,
         dirname: None,
+        pages: 10,
     });
     host.downloads.emit(&DownloadEvent::Finished(download_item(
         5,
@@ -123,12 +125,72 @@ async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Waiting,
         dirname: None,
+        pages: 10,
     });
     model.download();
     assert!(matches!(
         model.view().dialog,
         Some(Dialog::ConfirmRemoveDownload { .. })
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_downloaded_gallery_with_new_pages_updates_the_download() {
+    let host = Host::new();
+    let mut screen = loaded(&host).await;
+    assert!(!screen.download_outdated());
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: Some("5-title".to_owned()),
+        pages: 6,
+    });
+    assert!(screen.download_outdated());
+    screen.download();
+    pumped(&mut screen).await;
+    assert_eq!(screen.view().dialog, None);
+    assert_eq!(host.downloads.calls(), [DownloadCall::Start(5, None)]);
+    assert_eq!(screen.view().actions.notice, Some(ActionsNotice::Added));
+
+    for state in [
+        DownloadState::Invalid,
+        DownloadState::Waiting,
+        DownloadState::Downloading,
+    ] {
+        *host.details.download.lock().unwrap() = Some(Download {
+            state,
+            dirname: None,
+            pages: 6,
+        });
+        assert!(!screen.download_outdated(), "{state:?}");
+    }
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+        pages: 6,
+    });
+    *host.details.download.lock().unwrap() = None;
+    assert!(!screen.download_outdated());
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+        pages: 12,
+    });
+    assert!(screen.download_outdated());
+    *host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+        pages: 10,
+    });
+    assert!(!screen.download_outdated());
+    let pending_host = Host::new();
+    let _answer = pending_host.details.fetches.expect();
+    let pending = super::tests::model(&pending_host);
+    *pending_host.details.download.lock().unwrap() = Some(Download {
+        state: DownloadState::Finished,
+        dirname: None,
+        pages: 1,
+    });
+    assert!(!pending.download_outdated());
 }
 
 #[tokio::test(start_paused = true)]

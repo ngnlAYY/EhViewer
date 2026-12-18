@@ -186,6 +186,7 @@
     <string name="download_state_wait">กำลังรอ</string>
     <string name="download_state_downloading">กำลังดาวน์โหลด</string>
     <string name="download_state_downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="download_update">อัปเดต</string>
     <string name="download_state_failed">ล้มเหลว</string>
     <string name="download_state_failed_2">%d ที่ไม่เสร็จ</string>
     <string name="download_state_finish">เสร็จ</string>

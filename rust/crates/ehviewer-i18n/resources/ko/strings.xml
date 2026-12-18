@@ -172,6 +172,7 @@
     <string name="download_state_wait">대기 중</string>
     <string name="download_state_downloading">다운로드 중</string>
     <string name="download_state_downloaded">다운로드함</string>
+    <string name="download_update">업데이트</string>
     <string name="download_state_failed">실패함</string>
     <string name="download_state_failed_2">%d 남아 있음</string>
     <string name="download_state_finish">완료</string>

@@ -111,7 +111,7 @@ async fn a_listed_download_resumes() {
     let mut actions = actions(&host);
     actions.open(gallery(1));
     actions.pick(Choice::Download);
-    assert_eq!(host.downloads.calls(), [Call::StartRange(vec![1])]);
+    assert_eq!(host.downloads.calls(), [Call::Start(1, None)]);
     assert_eq!(actions.view().notice, Some(Notice::Added));
     pumped(&mut actions).await;
     assert_eq!(actions.view().notice, Some(Notice::Added));

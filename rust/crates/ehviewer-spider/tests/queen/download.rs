@@ -1,6 +1,7 @@
 //! Download mode: the directory, the metadata file, `ComicInfo.xml` and resuming.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ehviewer_domain::comic_info::{ComicInfoTag, ComicInfoTagGroup, ComicInfoTagPower};
 use ehviewer_domain::spider_info::SpiderInfo;
@@ -9,7 +10,7 @@ use ehviewer_spider::{Gallery, Mode};
 
 use crate::rig::{Rig, finished, gallery, ready};
 use crate::server::Reply;
-use crate::site::{GID, Site, image_bytes, ptoken};
+use crate::site::{GID, Site, image_bytes, preview_html, ptoken};
 
 fn detailed() -> Gallery {
     let mut gallery = gallery(3);
@@ -176,6 +177,83 @@ fn detailed_with(pages: i32) -> Gallery {
     let mut gallery = detailed();
     gallery.summary.page_count = pages;
     gallery
+}
+
+#[tokio::test]
+async fn a_gallery_that_gained_pages_downloads_only_the_new_ones() {
+    let total = Arc::new(AtomicUsize::new(3));
+    let mut site = Site::new(3);
+    let per = site.per_preview;
+    let shown = Arc::clone(&total);
+    site.previews =
+        Arc::new(move |page, _| Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page)));
+    let rig = Rig::new(&site).await;
+    let first = rig.registry();
+    let queen = first.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    assert_eq!(finished(&mut events).await, (3, 3, false));
+    first.release(&queen, Mode::Download, false).await.unwrap();
+    let old: Vec<Vec<u8>> = (0..3)
+        .map(|index| std::fs::read(rig.directory().join(format!("{:08}.jpg", index + 1))).unwrap())
+        .collect();
+    assert_eq!(rig.server.under("/img/").len(), 3);
+
+    total.store(5, Ordering::SeqCst);
+    let second = rig.registry();
+    let queen = second.obtain(gallery(5), Mode::Download).unwrap();
+    assert_eq!(queen.await_ready().await.unwrap(), 5);
+    let mut events = queen.subscribe();
+    assert_eq!(finished(&mut events).await, (5, 5, false));
+    second.release(&queen, Mode::Download, false).await.unwrap();
+    assert_eq!(rig.server.under("/img/").len(), 5);
+    for (index, bytes) in old.iter().enumerate() {
+        let name = format!("{:08}.jpg", index + 1);
+        assert_eq!(
+            std::fs::read(rig.directory().join(&name)).unwrap(),
+            *bytes,
+            "{name}"
+        );
+    }
+    for index in 3..5 {
+        let name = format!("{:08}.jpg", index + 1);
+        assert_eq!(
+            std::fs::read(rig.directory().join(&name)).unwrap(),
+            image_bytes(index)
+        );
+    }
+    let info =
+        SpiderInfo::from_cbor(&std::fs::read(rig.directory().join(".ehviewer")).unwrap()).unwrap();
+    assert_eq!((info.pages, info.preview_per_page), (5, 4));
+}
+
+#[tokio::test]
+async fn a_gained_gallery_keeps_its_old_pages_when_the_previews_fail() {
+    let total = Arc::new(AtomicUsize::new(2));
+    let mut site = Site::new(2);
+    let per = site.per_preview;
+    let shown = Arc::clone(&total);
+    site.previews = Arc::new(move |page, _| {
+        let total = shown.load(Ordering::SeqCst);
+        if total == 4 {
+            Reply::status(503, "")
+        } else {
+            Reply::ok(preview_html(total, per, page))
+        }
+    });
+    let rig = Rig::new(&site).await;
+    let first = rig.registry();
+    let queen = first.obtain(gallery(2), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    assert_eq!(finished(&mut events).await, (2, 2, false));
+    first.release(&queen, Mode::Download, false).await.unwrap();
+
+    total.store(4, Ordering::SeqCst);
+    let second = rig.registry();
+    let queen = second.obtain(gallery(4), Mode::Download).unwrap();
+    assert_eq!(queen.await_ready().await.unwrap(), 4);
+    second.release(&queen, Mode::Download, false).await.unwrap();
 }
 
 #[tokio::test]

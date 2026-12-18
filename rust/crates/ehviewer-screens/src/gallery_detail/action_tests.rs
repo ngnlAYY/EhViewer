@@ -166,6 +166,7 @@ async fn removing_a_download_asks_remembers_the_box_and_says_a_failure() {
     *host.details.download.lock().unwrap() = Some(Download {
         state: DownloadState::Finished,
         dirname: Some("dir".to_owned()),
+        pages: 10,
     });
     *host.details.remove_files.lock().unwrap() = true;
     model.download();

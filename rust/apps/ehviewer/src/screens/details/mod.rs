@@ -253,6 +253,7 @@ impl Details for Pages {
         self.library().item(gallery_id).map(|item| Download {
             state: item.state,
             dirname: item.dirname,
+            pages: item.gallery.pages,
         })
     }
 

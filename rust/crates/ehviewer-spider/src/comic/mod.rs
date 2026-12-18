@@ -41,12 +41,16 @@ pub(crate) async fn write(
     };
     if step.fetch_mode == FetchMode::Propagate {
         let mut summary = gallery.locked().summary.clone();
+        let pages = summary.page_count;
         engine
             .fill_gallery_list(site, std::slice::from_mut(&mut summary), None, |_| {
                 String::new()
             })
             .await
             .map_err(Failure::Engine)?;
+        if pages > 0 {
+            summary.page_count = pages;
+        }
         gallery.locked().summary = summary;
     }
     let (comic, gid) = {

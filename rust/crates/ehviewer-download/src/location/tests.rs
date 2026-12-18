@@ -16,6 +16,18 @@ fn a_directory_is_looked_up_made_and_removed_by_name() {
 }
 
 #[test]
+fn directories_lists_only_subdirectories_sorted_and_missing_root_is_empty() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("root");
+    let location = HostLocation::new(&root);
+    assert_eq!(location.directories().unwrap(), [] as [String; 0]);
+    std::fs::create_dir_all(root.join("b")).unwrap();
+    std::fs::create_dir_all(root.join("a")).unwrap();
+    std::fs::write(root.join("file"), b"x").unwrap();
+    assert_eq!(location.directories().unwrap(), ["a", "b"]);
+}
+
+#[test]
 fn a_name_with_several_components_is_refused() {
     let temp = tempfile::tempdir().unwrap();
     let location = HostLocation::new(temp.path());
