@@ -552,16 +552,18 @@ private fun Tags(page: DetailPage, session: GalleryDetailSession, modifier: Modi
   }
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     for (group in page.tags) {
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TagChip(
           group.namespace_,
           MaterialTheme.colorScheme.primaryContainer,
           MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        for (tag in group.tags) TagItem(tag, session)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          for (tag in group.tags) TagItem(tag, session)
+        }
       }
     }
   }

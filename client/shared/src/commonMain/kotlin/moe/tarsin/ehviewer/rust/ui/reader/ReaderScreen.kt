@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui.reader
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -144,6 +146,7 @@ fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReadingContent(
   session: ReaderSession,
@@ -157,7 +160,11 @@ private fun ReadingContent(
   val webtoon = reading.mode == ReaderMode.WEBTOON || reading.mode == ReaderMode.CONTINUOUS_VERTICAL
   val start = (reading.slider.toInt() - 1).coerceIn(0, max(0, count - 1))
   val pagerState = rememberPagerState(start) { count }
-  val listState = rememberLazyListState(start)
+  val listState =
+    rememberLazyListState(
+      LazyLayoutCacheWindow(SCROLL_FRACTION, SCROLL_FRACTION),
+      start,
+    )
   val webZoom = remember { ZoomState(WEBTOON_MAX_ZOOM) }
   val zooms = remember { ZoomCache() }
   val currentReading = rememberUpdatedState(reading)

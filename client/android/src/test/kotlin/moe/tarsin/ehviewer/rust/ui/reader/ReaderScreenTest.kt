@@ -412,6 +412,18 @@ class ReaderScreenTest {
   }
 
   @Test
+  fun theWebtoonCacheWindowDecodesBelowTheViewport() {
+    val pages = List(20) { readyPage(it) }
+    val session =
+      FakeReaderSession(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
+    for (index in pages.indices) {
+      session.images[index] = solidImage(0xFF336699u + index.toUInt(), 300, 100)
+    }
+    show(session)
+    session.has("image 6")
+  }
+
+  @Test
   fun theVerticalPagerTurnsWithAVerticalDrag() {
     val session = show(FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.VERTICAL))))
     session.has("image 0")
