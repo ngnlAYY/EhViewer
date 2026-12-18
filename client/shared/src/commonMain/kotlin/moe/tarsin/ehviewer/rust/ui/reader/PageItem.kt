@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
@@ -169,42 +171,65 @@ internal fun PageItem(
   }
   DisposableEffect(index) { onDispose { session.pageReleased(index) } }
   val standIn = modifier.then(placeholder(page.aspect()))
+  val cache = LocalPageBitmapCache.current
   when (state) {
     is PageState.Wait,
     is PageState.Loading -> {
-      Box(standIn, contentAlignment = Alignment.Center) {
-        AnimatedContent(
-          targetState = state is PageState.Loading,
-          transitionSpec = { fadeIn() togetherWith fadeOut() },
-          label = "progressState",
-        ) { determinate ->
-          if (determinate) {
-            val progress by
-              animateFloatAsState(
-                targetValue = (state as? PageState.Loading)?.progress ?: 0f,
-                animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
-                label = "progress",
-              )
-            CircularWavyProgressIndicator(progress = { progress })
-          } else {
-            CircularWavyProgressIndicator()
+      val cached = cache.latest(index)
+      if (cached != null) {
+        ready(cached)
+      } else {
+        Box(standIn, contentAlignment = Alignment.Center) {
+          AnimatedContent(
+            targetState = state is PageState.Loading,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "progressState",
+          ) { determinate ->
+            if (determinate) {
+              val progress by
+                animateFloatAsState(
+                  targetValue = (state as? PageState.Loading)?.progress ?: 0f,
+                  animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
+                  label = "progress",
+                )
+              CircularWavyProgressIndicator(progress = { progress })
+            } else {
+              CircularWavyProgressIndicator()
+            }
           }
         }
       }
     }
     is PageState.Ready -> {
       val image = state.image
+      val cached = remember(index, image) { cache.get(index, image) }
+      val standInBitmap = remember(index, image) { cached ?: cache.latest(index) }
       val bitmap by
-        produceState<PageBitmap?>(null, index, image) {
-          val shown = withContext(Dispatchers.Default) { session.pageImage(index)?.toPageBitmap() }
-          value = shown
-          if (shown != null && state.frameMillis.size > 1) {
-            shown.play(state.frameMillis, state.plays) { frame ->
-              withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+        produceState<PageBitmap?>(standInBitmap, index, image) {
+          if (!session.pinImage(index, image)) return@produceState
+          try {
+            val shown =
+              if (cached != null) {
+                cached
+              } else {
+                withContext(Dispatchers.Default) {
+                    session.pagePixels(index, image)?.toPageBitmap()
+                  }
+                  ?.also {
+                    cache.put(index, image, it)
+                    value = it
+                  }
+              }
+            if (shown != null && state.frameMillis.size > 1) {
+              shown.play(state.frameMillis, state.plays) { frame ->
+                withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+              }
             }
+            awaitCancellation()
+          } finally {
+            session.imageReleased(index, image)
           }
         }
-      DisposableEffect(index, image) { onDispose { session.imageReleased(index, image) } }
       bitmap?.let { ready(it) } ?: Spacer(standIn)
     }
     is PageState.Failed -> {

@@ -2599,3 +2599,24 @@ One entry per commit, newest last.
   575 owners), 3226 Rust tests and 513 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device (scrolling the reader while its pages download).
+- Reader preload decoding: the preload window decodes pages ahead again, while
+  `PageCache` anchors eviction at the page the reader shows
+  (`PageLoader::set_start_page`) instead of drifting toward far prefetched
+  pages, and a gallery preload
+  notification only decodes pages within the configured window. Kotlin keeps
+  converted page bitmaps in `PageBitmapCache` keyed by page and image identity,
+  and the Rust reader splits pinning from pixel hand-over (`pin_image`,
+  `page_pixels`, `pinned_image`) so redisplay reuses decoded and converted
+  pages without copying pixels again; waiting pages show their last converted
+  bitmap while a request runs. Tests:
+  `prefetched_entries_far_from_the_anchor_are_evicted_before_the_near_ones`,
+  `a_gallery_page_is_fetched_decoded_and_preloaded_around`,
+  `an_archive_page_is_decoded_ahead_when_it_is_preloaded`,
+  `anImageThatComesBackUsesTheConvertedPageCache`,
+  `pinning_and_pixels_require_the_ready_image_identity`; reader, FFI, spider,
+  Android reader and screenshot tests passed. Not run: full suite, coverage,
+  CI, device.
+- Drawer animation: `ModalDrawerSheet` now receives its `DrawerState`, matching
+  the original `MainActivity.kt`, so the sheet's horizontal scale compensation
+  keeps its left edge anchored during the expressive open/close bounce instead
+  of protruding. Drawer screenshot baselines and `RootSurfacesTest` pass.

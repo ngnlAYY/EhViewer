@@ -362,7 +362,12 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
     calls += "visible $index"
   }
 
-  override fun pageImage(index: Int): DecodedImage? {
+  override fun pinImage(index: Int, image: ULong): Boolean {
+    calls += "pin $index $image"
+    return true
+  }
+
+  override fun pagePixels(index: Int, image: ULong): DecodedImage? {
     calls += "image $index"
     return images[index] ?: solidImage(PageColors[index % PageColors.size])
   }

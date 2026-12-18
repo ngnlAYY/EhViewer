@@ -132,7 +132,7 @@ fn an_archive_opens_with_its_pages_and_the_slider_on_the_first() {
 fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
     let rig = rig();
     let reader = opened(&rig, 3);
-    assert!(reader.page_image(1).is_none());
+    reader.page_shown(1);
     reader.page_visible(1);
     let pixels = loop {
         if let Some(pixels) = reader.page_image(1) {
@@ -158,7 +158,10 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         height: pixels.height,
     });
     assert_eq!(reading.pages[1].size, size);
-    assert_eq!(reading.pages[2].size, None);
+    assert!(!reader.pin_image(1, image + 1));
+    assert!(reader.page_pixels(1, image).is_some());
+    assert!(reader.page_pixels(1, image + 1).is_none());
+    assert!(reader.pin_image(1, image));
     assert!(reader.page_image(99).is_none());
     reader.image_released(1, image);
     reader.image_released(99, image);

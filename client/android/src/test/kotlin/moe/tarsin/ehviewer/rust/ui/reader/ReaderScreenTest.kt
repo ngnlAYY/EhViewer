@@ -206,6 +206,38 @@ class ReaderScreenTest {
   }
 
   @Test
+  fun anImageThatComesBackUsesTheConvertedPageCache() {
+    val session = show(FakeReaderSession())
+    drawn(0)
+    assertEquals(1, session.calls.count { it == "image 0" })
+
+    session.update { reading ->
+      reading.copy(
+        pages = reading.pages.map { if (it.index == 0u) it.copy(state = PageState.Wait) else it }
+      )
+    }
+    session.has("image-released 0 1")
+
+    session.update { reading ->
+      reading.copy(
+        pages =
+          reading.pages.map {
+            if (it.index == 0u) {
+              it.copy(state = PageState.Ready(1u, listOf(0u), 1u))
+            } else {
+              it
+            }
+          }
+      )
+    }
+    drawn(0)
+    composeRule.waitForIdle()
+
+    assertEquals(1, session.calls.count { it == "image 0" })
+    assertEquals(2, session.calls.count { it == "pin 0 1" })
+  }
+
+  @Test
   fun aNewImageOfAPageGivesTheOldOneBackAndKeepsThePage() {
     val session = show(FakeReaderSession())
     drawn(0)

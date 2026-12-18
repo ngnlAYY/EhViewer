@@ -55,10 +55,9 @@ pub trait PageSource: Send + Sync + 'static {
     /// page again, `original` asks for the original image.
     fn fetch(&self, loader: &PageLoader, index: usize, force: bool, original: bool);
 
-    /// Makes the bytes of the pages of `pages` available in the background
-    /// and gives up the pages outside `alive`. A preloaded page is decoded
-    /// when it is requested.
-    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>);
+    /// Makes the bytes of the pages of `pages` available and starts decoding
+    /// them, and gives up the pages outside `alive`.
+    fn prefetch(&self, loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>);
 
     /// Writes the bytes of page `index` to `out`; false when the page is not
     /// available or the copy fails.
@@ -132,6 +131,8 @@ pub(crate) struct Inner {
     title: String,
     pages: Vec<Page>,
     start_page: AtomicUsize,
+    anchor: AtomicUsize,
+    anchored: AtomicBool,
     gallery_id: Option<i64>,
     prefetch_pages: u32,
     policy: MemoryPolicy,
@@ -185,6 +186,8 @@ impl PageLoader {
             handle: Handle::current(),
             pages: (0..count).map(Page::new).collect(),
             start_page: AtomicUsize::new(config.start_page.min(count - 1)),
+            anchor: AtomicUsize::new(config.start_page.min(count - 1)),
+            anchored: AtomicBool::new(false),
             gallery_id: config.gallery_id,
             prefetch_pages: config.prefetch_pages,
             policy: config.memory,
@@ -221,6 +224,25 @@ impl PageLoader {
         &self.inner.pages
     }
 
+    /// Starts decoding a page whose bytes were stored by the preload window;
+    /// pages outside the window wait to be requested.
+    pub(crate) fn notify_preloaded(&self, index: usize) {
+        if index >= self.size() {
+            return;
+        }
+        let anchor = self
+            .inner
+            .anchor
+            .load(Ordering::SeqCst)
+            .min(self.size() - 1);
+        let count = usize::try_from(self.inner.prefetch_pages).unwrap_or(usize::MAX);
+        let distance = anchor.abs_diff(index);
+        if distance == 0 || distance > count {
+            return;
+        }
+        self.notify_source_ready(index);
+    }
+
     /// The title image file names derive from.
     #[must_use]
     pub fn title(&self) -> &str {
@@ -236,9 +258,10 @@ impl PageLoader {
     /// Records the page the reader is on, clamped into the pages; it is the
     /// progress [`PageLoader::close`] reports.
     pub fn set_start_page(&self, index: usize) {
-        self.inner
-            .start_page
-            .store(index.min(self.size() - 1), Ordering::SeqCst);
+        let index = index.min(self.size() - 1);
+        self.inner.start_page.store(index, Ordering::SeqCst);
+        self.inner.anchor.store(index, Ordering::SeqCst);
+        self.inner.anchored.store(true, Ordering::SeqCst);
     }
 
     /// The sanitized file name of page `index`: the title, the page number

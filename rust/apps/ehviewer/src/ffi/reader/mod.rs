@@ -98,6 +98,23 @@ impl Reader {
         self.write(|model| model.page_visible(widen(index)));
     }
 
+    /// Pins page `index`'s image `image` for the viewer without copying its
+    /// pixels. The image stays alive until [`image_released`](Self::image_released)
+    /// or [`page_released`](Self::page_released).
+    #[must_use]
+    pub fn pin_image(&self, index: u32, image: u64) -> bool {
+        self.write(|model| model.pin_image(widen(index), image))
+            .unwrap_or(false)
+    }
+
+    /// The decoded pixels of page `index`'s image `image` while the viewer
+    /// holds its pin, or `None` otherwise.
+    #[must_use]
+    pub fn page_pixels(&self, index: u32, image: u64) -> Option<DecodedImage> {
+        let shown = self.write(|model| model.pinned_image(widen(index), image))??;
+        pixels(&shown, 0)
+    }
+
     /// The decoded pixels of page `index`, or `None` while the page has
     /// none. The page's image stays alive until
     /// [`image_released`](Self::image_released) or

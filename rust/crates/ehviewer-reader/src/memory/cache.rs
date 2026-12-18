@@ -1,10 +1,10 @@
 //! The decoded-image cache: bounded by bytes, it keeps the pages nearest the
-//! page that enters.
+//! page the reader requested last.
 //!
-//! A reader moves among neighbouring pages. When a new entry does not fit, the
-//! entry whose page is farthest from the new one leaves, and of two equally
-//! far the one cached longer. Every removal is returned to the caller, which
-//! releases the image.
+//! A reader moves among neighbouring pages, and preloads decode around it.
+//! When a new entry does not fit, the entry whose page is farthest from the
+//! anchor leaves, and of two equally far the one cached longer. Every removal
+//! is returned to the caller, which releases the image.
 
 use std::sync::Arc;
 
@@ -57,21 +57,34 @@ impl PageCache {
     }
 
     /// Stores `image` of `size` bytes for `index` and returns what left the
-    /// cache for it: the entries farthest from `index`. An entry larger than
-    /// the capacity is stored with the capacity as its size, so it displaces
-    /// every other entry and stays.
+    /// cache for it: the entries farthest from `index`, for tests.
+    #[cfg(test)]
     pub(crate) fn put(&mut self, index: usize, image: Arc<Image>, size: usize) -> Vec<Removal> {
+        self.put_near(index, index, image, size)
+    }
+
+    /// Stores `image` of `size` bytes for `index`, evicting the entries
+    /// farthest from `anchor` when the cache is over capacity. The image
+    /// previously stored for `index` is reported as replaced even when the
+    /// new entry does not fit beside `anchor`.
+    pub(crate) fn put_near(
+        &mut self,
+        anchor: usize,
+        index: usize,
+        image: Arc<Image>,
+        size: usize,
+    ) -> Vec<Removal> {
         let mut removals = Vec::new();
         if let Some(position) = self.position(index) {
             let old = self.entries.remove(position);
             self.total -= old.size;
             removals.push(Removal::Replaced { image: old.image });
         }
-        while self.total + size > self.capacity && !self.entries.is_empty() {
-            removals.push(self.evict(index));
-        }
         self.total += size;
         self.entries.push(Entry { index, image, size });
+        while self.total > self.capacity && !self.entries.is_empty() {
+            removals.push(self.evict(anchor));
+        }
         removals
     }
 
@@ -184,6 +197,17 @@ mod tests {
         cache.put(1, image(), 10);
         assert_eq!(gone(&cache.put(3, image(), 10)), [5]);
         assert_eq!(gone(&cache.put(2, image(), 10)), [1]);
+    }
+
+    #[test]
+    fn prefetched_entries_far_from_the_anchor_are_evicted_before_the_near_ones() {
+        let mut cache = PageCache::new(20);
+        cache.put_near(0, 0, image(), 10);
+        cache.put_near(0, 1, image(), 10);
+        assert_eq!(gone(&cache.put_near(0, 5, image(), 10)), [5]);
+        assert!(cache.get(0).is_some());
+        assert!(cache.get(1).is_some());
+        assert!(cache.get(5).is_none());
     }
 
     #[test]

@@ -157,14 +157,18 @@ async fn a_zip_is_sorted_naturally_and_its_images_decode() {
 }
 
 #[tokio::test]
-async fn an_archive_page_is_decoded_when_it_is_requested_not_when_it_is_preloaded() {
+async fn an_archive_page_is_decoded_ahead_when_it_is_preloaded() {
+    use crate::loader::until;
+
     let archive = opened(open(&zip(&pages(), None), "book.zip", None, &[]));
     let loader = &archive.loader;
     assert_eq!(size_of(loader, 0).await, (32, 48));
+    let ready = until(loader, 1, |status| matches!(status, PageStatus::Ready(_))).await;
+    let PageStatus::Ready(image) = ready else {
+        unreachable!("the page is ready")
+    };
+    assert_eq!((image.width(), image.height()), (40, 30));
     assert_eq!(size_of(loader, 2).await, (6, 4));
-    // Page 1 was in the preload window of page 0 and waits to be requested.
-    assert!(matches!(loader.pages()[1].status(), PageStatus::Wait));
-    assert_eq!(loader.pages()[1].size(), None);
 }
 
 #[tokio::test]

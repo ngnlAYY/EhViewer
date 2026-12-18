@@ -36,8 +36,14 @@ interface ReaderSession {
    */
   fun pageVisible(index: Int)
 
-  /** The decoded pixels of page [index], or null while it has none. */
-  fun pageImage(index: Int): DecodedImage?
+  /**
+   * Pins the pixels of page [index]'s image [image] while the viewer draws or converts it; false
+   * when the page no longer shows that image.
+   */
+  fun pinImage(index: Int, image: ULong): Boolean
+
+  /** The decoded pixels of page [index]'s image [image] while the viewer holds its pin. */
+  fun pagePixels(index: Int, image: ULong): DecodedImage?
 
   /**
    * The pixels of frame [frame] of page [index]'s animation, or null once the page's image is no

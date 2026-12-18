@@ -19,6 +19,9 @@ composeCompiler {
 }
 
 kotlin {
+  compilerOptions {
+    freeCompilerArgs.add("-Xexpect-actual-classes")
+  }
   androidLibrary {
     namespace = "moe.tarsin.ehviewer.rust.shared"
     compileSdk = 37

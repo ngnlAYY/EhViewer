@@ -53,30 +53,61 @@ impl ReaderModel {
         self.request(index);
     }
 
-    /// The decoded image of page `index` for the viewer to draw, or `None`
-    /// while the page has none. The image stays pinned, so the page cache
-    /// cannot free its pixels, until [`image_released`](Self::image_released)
+    /// Pins page `index`'s image `image` for the viewer, or `None` while the
+    /// page does not show that image. The image stays pinned, so the page
+    /// cache cannot free its pixels, until [`image_released`](Self::image_released)
     /// or [`page_released`](Self::page_released).
-    pub fn page_image(&mut self, index: usize) -> Option<Arc<Image>> {
-        let open = self.reading_mut()?;
-        let PageStatus::Ready(image) = open.loader.pages().get(index)?.status() else {
-            return None;
+    pub fn pin_image(&mut self, index: usize, image_id: u64) -> bool {
+        let Some(open) = self.reading_mut() else {
+            return false;
+        };
+        let image = match open.loader.pages().get(index).map(|page| page.status()) {
+            Some(PageStatus::Ready(image)) if image.id() == image_id => image,
+            _ => return false,
         };
         if open
             .pins
             .get(&index)
             .is_some_and(|pin| Arc::ptr_eq(pin.image(), &image))
         {
-            return Some(image);
+            return true;
         }
         let Some(pin) = image.pin() else {
             open.loader.reset_released(index, &image);
-            return None;
+            return false;
         };
         if let Some(old) = open.pins.insert(index, pin) {
             open.loader.release_pin(index, old);
         }
-        Some(image)
+        true
+    }
+
+    /// Page `index`'s image `image` while the viewer holds its pin, or `None`
+    /// once the page shows another image or the pin is gone.
+    pub fn pinned_image(&self, index: usize, image: u64) -> Option<Arc<Image>> {
+        let open = self.reading_ref()?;
+        let PageStatus::Ready(shown) = open.loader.pages().get(index)?.status() else {
+            return None;
+        };
+        if shown.id() != image {
+            return None;
+        }
+        let pin = open.pins.get(&index)?;
+        Arc::ptr_eq(pin.image(), &shown).then_some(shown)
+    }
+
+    /// The decoded image of page `index` for the viewer to draw, or `None`
+    /// while the page has none. The image stays pinned as
+    /// [`pin_image`](Self::pin_image) says.
+    pub fn page_image(&mut self, index: usize) -> Option<Arc<Image>> {
+        let image = {
+            let open = self.reading_ref()?;
+            let PageStatus::Ready(image) = open.loader.pages().get(index)?.status() else {
+                return None;
+            };
+            image
+        };
+        self.pin_image(index, image.id()).then_some(image)
     }
 
     /// The viewer stopped drawing image `image` of page `index`, which stays

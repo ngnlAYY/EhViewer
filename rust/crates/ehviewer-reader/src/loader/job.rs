@@ -47,12 +47,13 @@ impl Inner {
         }
         if replace_cache {
             let size = self.policy.entry_size(image.allocation_size());
+            let anchor = self.anchor.load(Ordering::SeqCst).min(self.pages.len() - 1);
             let removals = {
                 let mut cache = self.cache.locked();
                 if self.closed.load(Ordering::SeqCst) {
                     return;
                 }
-                cache.put(index, Arc::clone(image), size)
+                cache.put_near(anchor, index, Arc::clone(image), size)
             };
             self.release(removals);
         }

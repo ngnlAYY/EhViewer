@@ -134,7 +134,20 @@ constructor(private val execOperations: ExecOperations) : DefaultTask() {
         library.get().asFile.path,
       )
     }
-    syncDirectory(staging, outputDirectory.get().asFile)
+    val output = outputDirectory.get().asFile
+    syncDirectory(staging, output)
+    output
+      .walkTopDown()
+      .filter { it.isFile && it.extension == "kt" }
+      .forEach { file ->
+        val source = file.readText()
+        val suppressed =
+          source.replaceFirst(
+            "@file:Suppress(\"RemoveRedundantBackticks\")",
+            "@file:Suppress(\"RemoveRedundantBackticks\", \"UNUSED_EXPRESSION\")",
+          )
+        if (suppressed != source) file.writeText(suppressed)
+      }
   }
 
   private fun syncDirectory(sourceDir: File, targetDir: File) {

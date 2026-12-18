@@ -187,6 +187,7 @@ fun EhNavHost(
       ModalNavigationDrawer(
         drawerContent = {
           ModalDrawerSheet(
+            drawerState = drawerState,
             modifier =
               Modifier.widthIn(max = (windowWidth - 56.dp).coerceAtLeast(0.dp)).onSizeChanged {
                 sheetWidth = it.width.toFloat()

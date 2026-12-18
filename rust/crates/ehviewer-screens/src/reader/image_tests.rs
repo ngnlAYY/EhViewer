@@ -30,6 +30,30 @@ async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released()
 }
 
 #[tokio::test(start_paused = true)]
+async fn pinning_and_pixels_require_the_ready_image_identity() {
+    let host = Host::new();
+    let (mut model, loader) = reading(&host, 3, 0).await;
+    loader.notify_source_ready(1);
+    decoded(&loader, 1).await;
+    let image = match loader.pages()[1].status() {
+        PageStatus::Ready(image) => image,
+        _ => panic!("the page is decoded"),
+    };
+    let id = image.id();
+
+    assert!(!model.pin_image(1, id + 1));
+    assert!(model.pinned_image(1, id).is_none());
+    assert_eq!(image.users(), 1);
+
+    assert!(model.pin_image(1, id));
+    assert!(model.pinned_image(1, id).is_some());
+    assert_eq!(image.users(), 2);
+    model.page_released(1);
+    assert_eq!(image.users(), 1);
+    assert!(model.pinned_image(1, id).is_none());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_new_image_of_a_page_replaces_the_pinned_one() {
     let host = Host::new();
     let (mut model, loader) = reading(&host, 3, 0).await;
