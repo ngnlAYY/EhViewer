@@ -272,6 +272,43 @@ async fn download_progress_sets_the_loading_state() {
 }
 
 #[tokio::test]
+async fn a_loading_page_publishes_its_progress_in_steps() {
+    let fake = Fake::new(1);
+    let loader = loader(&fake);
+    let page = &loader.pages()[0];
+    let mut receiver = page.subscribe();
+    let progress = |status: &PageStatus| match status {
+        PageStatus::Loading { progress } => *progress,
+        other => panic!("the page is loading: {other:?}"),
+    };
+    // The first fraction starts the loading state.
+    loader.notify_percent(0, 0.0);
+    assert!(receiver.has_changed().unwrap());
+    assert!(progress(&receiver.borrow_and_update()).abs() < f32::EPSILON);
+    // Chunks within a step change nothing.
+    for fraction in [0.01, 0.02, 0.04] {
+        loader.notify_percent(0, fraction);
+    }
+    assert!(!receiver.has_changed().unwrap());
+    assert!(progress(&page.status()).abs() < f32::EPSILON);
+    // A step is published.
+    loader.notify_percent(0, 0.06);
+    assert!(receiver.has_changed().unwrap());
+    assert!((progress(&receiver.borrow_and_update()) - 0.06).abs() < f32::EPSILON);
+    // The end is published once, however near the last step.
+    loader.notify_percent(0, 0.99);
+    receiver.borrow_and_update();
+    loader.notify_percent(0, 1.0);
+    assert!(receiver.has_changed().unwrap());
+    assert!((progress(&receiver.borrow_and_update()) - 1.0).abs() < f32::EPSILON);
+    loader.notify_percent(0, 1.0);
+    assert!(!receiver.has_changed().unwrap());
+    // A download that starts again is published.
+    loader.notify_percent(0, 0.0);
+    assert!(receiver.has_changed().unwrap());
+}
+
+#[tokio::test]
 async fn failures_carry_the_message_the_reader_shows() {
     let fake = Fake::new(4);
     let decoder = Arc::new(Scripted::new(10, vec![Answer::Corrupt]));

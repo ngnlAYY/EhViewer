@@ -9,6 +9,11 @@ use tokio::sync::watch;
 use crate::locks::Locked;
 use crate::picture::{Image, Size};
 
+/// The least a loading page's download progress moves before it is published
+/// again, so a download told chunk by chunk changes the status a bounded
+/// number of times.
+const PROGRESS_STEP: f32 = 0.05;
+
 /// What a page is doing.
 #[derive(Clone, Debug)]
 pub enum PageStatus {
@@ -100,10 +105,18 @@ impl Page {
     }
 
     /// Sets the download progress, starting the loading state when the page
-    /// was in another state.
+    /// was in another state. A loading page takes the new fraction once it is
+    /// a step from the one it shows or the download is complete.
     pub(crate) fn progress(&self, fraction: f32) {
-        self.status.send_modify(|status| {
+        self.status.send_if_modified(|status| {
+            if let PageStatus::Loading { progress } = status
+                && (fraction - *progress).abs() < PROGRESS_STEP
+                && (fraction < 1.0 || *progress >= 1.0)
+            {
+                return false;
+            }
             *status = PageStatus::Loading { progress: fraction };
+            true
         });
     }
 

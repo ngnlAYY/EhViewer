@@ -2586,3 +2586,16 @@ One entry per commit, newest last.
   575 owners), 3225 Rust tests and 513 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device (scrolling back in the reader on the phone).
+- Reader progress: a loading page publishes its download progress in steps.
+  `Page::progress` changes the status when the page starts loading, when the
+  fraction is a twentieth from the one the page shows and when the download
+  is complete. Before, every chunk of a download changed the status of its
+  page, and each change of a page that entered the viewer rebuilt the reader's
+  snapshot of all pages, which the UI reads on the main thread, so a page that
+  downloaded while the reader scrolled kept the main thread busy chunk by
+  chunk. Test: `a_loading_page_publishes_its_progress_in_steps`. Run in the
+  main tree, the unit tests twice: every gate and lane of the README "Checks"
+  with the aarch64-linux-android target, the coverage gates included (575 of
+  575 owners), 3226 Rust tests and 513 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device (scrolling the reader while its pages download).
