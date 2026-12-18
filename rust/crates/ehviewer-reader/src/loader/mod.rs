@@ -54,9 +54,9 @@ pub trait PageSource: Send + Sync + 'static {
     /// page again, `original` asks for the original image.
     fn fetch(&self, loader: &PageLoader, index: usize, force: bool, original: bool);
 
-    /// Makes the pages of `pages` available in the background and gives up
-    /// the pages outside `alive`.
-    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>);
+    /// Makes the pages of `pages` available and decoded in the background
+    /// and gives up the pages outside `alive`.
+    fn prefetch(&self, loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>);
 
     /// Writes the bytes of page `index` to `out`; false when the page is not
     /// available or the copy fails.

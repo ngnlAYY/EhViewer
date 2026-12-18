@@ -21,6 +21,7 @@ fn download(stored_key: Option<&str>) -> Download {
         gid: 7,
         dirname: Some("7-Title".to_owned()),
         stored_key: stored_key.map(str::to_owned),
+        first_page: false,
     }
 }
 
@@ -166,6 +167,24 @@ async fn an_unreadable_location_loads_remotely() {
 }
 
 #[tokio::test]
+async fn a_local_cover_reads_the_first_page_without_a_thumbnail_file() {
+    let rig = Rig::new(serving()).await;
+    let directory = rig.download_directory("7-Title");
+    std::fs::write(directory.join("00000001.jpg"), fixture("sample.jpg")).unwrap();
+    let download = Download {
+        gid: 7,
+        dirname: Some("7-Title".to_owned()),
+        stored_key: Some("local-7.jpg".to_owned()),
+        first_page: true,
+    };
+    let request = Request::gallery("local-7.jpg", false, Some(download));
+    let loaded = rig.thumbnails.load(&request).await.unwrap();
+    assert_eq!(loaded.origin, Origin::Disk);
+    assert!(loaded.image.is_some());
+    assert_eq!(rig.server.hits("/local-7.jpg"), 0);
+}
+
+#[tokio::test]
 async fn a_blank_directory_name_uses_no_downloaded_thumbnail() {
     let rig = Rig::new(serving()).await;
     for dirname in [None, Some("  ".to_owned())] {
@@ -173,6 +192,7 @@ async fn a_blank_directory_name_uses_no_downloaded_thumbnail() {
             gid: 7,
             dirname,
             stored_key: None,
+            first_page: false,
         };
         rig.thumbnails.clear_memory();
         rig.thumbnails.load(&request(download)).await.unwrap();

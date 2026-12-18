@@ -41,6 +41,24 @@ pub const fn needs_key_update(same_key: bool) -> bool {
     !same_key
 }
 
+/// The prefix of a thumbnail key whose cover is read from the download
+/// directory instead of the site.
+pub const LOCAL_COVER_PREFIX: &str = "local-";
+
+/// The thumbnail key of an imported download whose cover is local and has
+/// `extension`.
+#[must_use]
+pub fn local_cover_key(gid: i64, extension: &str) -> String {
+    format!("{LOCAL_COVER_PREFIX}{gid}.{extension}")
+}
+
+/// Whether `key` names a local cover rather than a thumbnail stored by the
+/// site.
+#[must_use]
+pub fn is_local_cover_key(key: &str) -> bool {
+    key.starts_with(LOCAL_COVER_PREFIX)
+}
+
 /// The thumbnail file extension of `key`: the text after the last `.`.
 ///
 /// The case is preserved. A key without a dot, or with an empty or blank

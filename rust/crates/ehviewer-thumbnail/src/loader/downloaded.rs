@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::download_files::page_filename;
 use ehviewer_domain::thumbnail_flow::{
     Action, after_cache_write, after_local, after_remote, first_action, needs_key_update,
     uses_downloaded_thumbnail,
@@ -56,13 +57,28 @@ impl Shared {
             Some(directory) => file_exists(directory, &name).await,
             None => false,
         };
-        if let (Action::LocalDecode, Some(directory)) = (first_action(local_exists), &directory) {
+        let fallback = if !local_exists && download.first_page {
+            match &directory {
+                Some(directory) => first_page(directory).await.map(|name| (name, false)),
+                None => None,
+            }
+        } else {
+            None
+        };
+        let local = if local_exists {
+            Some((name.clone(), true))
+        } else {
+            fallback
+        };
+        if let (Action::LocalDecode, Some(directory), Some((file, thumbnail))) =
+            (first_action(local.is_some()), &directory, local)
+        {
             let source = Source::File {
                 directory: Arc::clone(directory),
-                name: name.clone(),
+                name: file,
             };
             let result = self.produce(request, source).await;
-            let step = after_local(result.is_ok(), different_old_path);
+            let step = after_local(result.is_ok(), thumbnail && different_old_path);
             if step.delete_old {
                 self.delete_old(directory).await?;
             }
@@ -125,6 +141,25 @@ impl Shared {
         .await?
         .map_err(Error::Storage)
     }
+}
+
+/// The first stored page file in `directory`, when it has one.
+async fn first_page(directory: &Arc<dyn Directory>) -> Option<String> {
+    let directory = Arc::clone(directory);
+    blocking(move || {
+        let prefix = page_filename(0, '0', "").ok()?;
+        let mut names = directory.names().ok()?;
+        names.sort();
+        names.into_iter().find(|name| {
+            name.starts_with(&prefix)
+                && !std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"))
+        })
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 async fn file_exists(directory: &Arc<dyn Directory>, name: &str) -> bool {

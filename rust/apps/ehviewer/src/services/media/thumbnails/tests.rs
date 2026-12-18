@@ -81,9 +81,27 @@ fn a_cover_of_a_downloaded_gallery_carries_its_download() {
             gid: 7,
             dirname: Some("7-Title".to_owned()),
             stored_key: Some("old/key.png".to_owned()),
+            first_page: false,
         })
     );
     assert!(request.url.starts_with("https://s.exhentai.org/"));
+}
+
+#[test]
+fn a_local_cover_key_marks_the_first_page_fallback() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path(), &closed_origin());
+    adopt(&services, Some("local-7.jpg"));
+    let request = services.images.cover("local-7.jpg", 7, false);
+    assert_eq!(
+        request.download,
+        Some(Download {
+            gid: 7,
+            dirname: Some("7-Title".to_owned()),
+            stored_key: Some("local-7.jpg".to_owned()),
+            first_page: true,
+        })
+    );
 }
 
 #[test]

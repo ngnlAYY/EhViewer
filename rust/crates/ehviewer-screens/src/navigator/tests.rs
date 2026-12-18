@@ -705,6 +705,36 @@ async fn signing_in_replaces_the_gated_stack_with_the_start_destination() {
 }
 
 #[tokio::test]
+async fn signing_in_on_a_pushed_webview_returns_to_the_screen_below() {
+    let mut rig = rig();
+    rig.navigator.navigate(Target::SignIn, false);
+    rig.navigator.navigate(Target::WebViewSignIn, false);
+    assert_eq!(
+        screens(&rig),
+        [Screen::HomePage, Screen::SignIn, Screen::WebViewSignIn]
+    );
+
+    lock(&rig.probes.control(2)).outbox.push(Command::SignedIn);
+    rig.navigator.pump();
+
+    assert_eq!(screens(&rig), [Screen::HomePage]);
+    assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
+}
+
+#[tokio::test]
+async fn signing_in_on_a_pushed_sign_in_screen_returns_to_the_screen_below() {
+    let mut rig = rig();
+    rig.navigator.navigate(Target::SignIn, false);
+    assert_eq!(screens(&rig), [Screen::HomePage, Screen::SignIn]);
+
+    lock(&rig.probes.control(1)).outbox.push(Command::SignedIn);
+    rig.navigator.pump();
+
+    assert_eq!(screens(&rig), [Screen::HomePage]);
+    assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
+}
+
+#[tokio::test]
 async fn a_launch_page_outside_the_drawer_keeps_the_gate_closed() {
     let gated = Config {
         need_sign_in: true,
@@ -735,6 +765,25 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
     assert!(rig.navigator.root_view().drawer.gestures);
     assert!(rig.navigator.pop_to(Screen::Settings));
     assert!(!rig.navigator.root_view().drawer.gestures);
+}
+
+#[tokio::test]
+async fn the_drawer_gestures_are_disabled_while_reading() {
+    let mut rig = rig();
+    assert!(rig.navigator.root_view().drawer.gestures);
+    rig.navigator.navigate(
+        Target::Reader {
+            gid: 1,
+            token: "0123456789".to_owned(),
+            page: 0,
+        },
+        false,
+    );
+    rig.navigator.pump();
+    assert!(!rig.navigator.root_view().drawer.gestures);
+    assert!(rig.navigator.pop());
+    rig.navigator.pump();
+    assert!(rig.navigator.root_view().drawer.gestures);
 }
 
 #[tokio::test]

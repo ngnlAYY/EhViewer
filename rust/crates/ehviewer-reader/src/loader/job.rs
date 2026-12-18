@@ -11,6 +11,7 @@ use super::{Inner, Job, PageLoader};
 use crate::decode;
 use crate::locks::Locked;
 use crate::memory::{Removal, retry_after_trim};
+use crate::page::PageStatus;
 use crate::picture::{Image, Pin};
 
 /// Why a page could not be loaded from its bytes.
@@ -148,6 +149,9 @@ impl PageLoader {
     /// unless one is running for the page.
     pub fn notify_source_ready(&self, index: usize) {
         if index >= self.size() {
+            return;
+        }
+        if matches!(self.inner.pages[index].status(), PageStatus::Ready(_)) {
             return;
         }
         let mut jobs = self.inner.jobs.locked();

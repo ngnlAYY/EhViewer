@@ -44,6 +44,13 @@ fn all_phase_combinations_preserve_write_and_cleanup_conditions() {
 }
 
 #[test]
+fn local_cover_keys_are_recognized_by_their_prefix() {
+    assert_eq!(local_cover_key(42, "webp"), "local-42.webp");
+    assert!(is_local_cover_key("local-42.webp"));
+    assert!(!is_local_cover_key("ab/cd/key.jpg"));
+}
+
+#[test]
 fn last_suffix_preserves_case_spaces_and_unicode_whitespace() {
     for (key, suffix) in [
         ("", None),

@@ -101,6 +101,9 @@ pub struct Download {
     pub dirname: Option<String>,
     /// The thumbnail key stored with the download.
     pub stored_key: Option<String>,
+    /// Whether the first stored page serves the cover when no thumbnail file
+    /// exists.
+    pub first_page: bool,
 }
 
 /// One image to load.

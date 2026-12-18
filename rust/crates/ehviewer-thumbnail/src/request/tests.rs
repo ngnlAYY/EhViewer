@@ -32,6 +32,7 @@ fn a_cover_carries_the_download_of_its_gallery() {
         gid: 7,
         dirname: Some("7-Title".to_owned()),
         stored_key: None,
+        first_page: false,
     };
     let request = Request::gallery("k.jpg", false, Some(download.clone()));
     assert_eq!(request.download, Some(download));

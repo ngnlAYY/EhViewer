@@ -137,9 +137,11 @@ impl PageLoader {
                     let clamp =
                         |bound: i32| usize::try_from(i64::from(bound).clamp(0, last)).unwrap_or(0);
                     let pages: Vec<usize> = pages.iter().map(|page| *page as usize).collect();
-                    inner
-                        .source
-                        .prefetch(&pages, &(clamp(*bounds_start)..=clamp(*bounds_end)));
+                    inner.source.prefetch(
+                        self,
+                        &pages,
+                        &(clamp(*bounds_start)..=clamp(*bounds_end)),
+                    );
                 }
             }
         }

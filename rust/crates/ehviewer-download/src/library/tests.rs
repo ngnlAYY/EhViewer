@@ -122,6 +122,7 @@ fn existing_download_directories_are_imported_once() {
         tag_groups: None,
     });
     std::fs::write(directory.join("ComicInfo.xml"), encode_xml(&comic).unwrap()).unwrap();
+    std::fs::write(directory.join("thumb.webp"), b"thumb").unwrap();
     let unrelated = fixture.downloads().join("notes");
     std::fs::create_dir_all(&unrelated).unwrap();
     std::fs::write(unrelated.join("readme.txt"), b"x").unwrap();
@@ -136,6 +137,7 @@ fn existing_download_directories_are_imported_once() {
     assert_eq!(item.gallery.pages, 2);
     assert_eq!(item.gallery.rating, 4.5);
     assert_eq!(item.gallery.simple_language.as_deref(), Some("english"));
+    assert_eq!(item.gallery.thumb_key.as_deref(), Some("local-42.webp"));
     assert_eq!(item.artists, ["someone"]);
     assert_eq!(item.state, DownloadState::Finished);
     assert_eq!(item.dirname.as_deref(), Some("42-Old_ title"));
@@ -163,6 +165,25 @@ fn existing_download_directories_are_imported_once() {
     fixture.reopen();
     assert_eq!(fixture.library.item(42).unwrap().gallery.pages, 2);
     assert_eq!(fixture.library.import_existing_downloads().unwrap(), 0);
+}
+
+#[test]
+fn existing_downloads_without_thumbnail_keys_recover_local_covers() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    let item = add(library, 43, "Old title", 1);
+    let directory = fixture
+        .downloads()
+        .join(item.dirname.as_deref().expect("dirname"));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("00000001.jpg"), b"page").unwrap();
+
+    assert_eq!(library.import_existing_downloads().unwrap(), 0);
+
+    assert_eq!(
+        library.item(43).unwrap().gallery.thumb_key.as_deref(),
+        Some("local-43.jpg")
+    );
 }
 
 #[test]
@@ -200,6 +221,7 @@ fn existing_downloads_use_web_identity_and_download_metadata() {
     assert_eq!(partial.gallery.token, "fedcba9876");
     assert_eq!(partial.gallery.title.as_deref(), Some("Web title"));
     assert_eq!(partial.gallery.pages, 2);
+    assert_eq!(partial.gallery.thumb_key.as_deref(), Some("local-77.jpg"));
     assert_eq!(partial.state, DownloadState::None);
     assert_eq!(partial.dirname.as_deref(), Some("renamed"));
     let local = library.item(88).expect("metadata import");
@@ -207,6 +229,7 @@ fn existing_downloads_use_web_identity_and_download_metadata() {
     assert_eq!(local.gallery.token, "0123456789");
     assert_eq!(local.gallery.title.as_deref(), Some("Old directory"));
     assert_eq!(local.gallery.pages, 1);
+    assert_eq!(local.gallery.thumb_key.as_deref(), Some("local-88.webp"));
     assert_eq!(local.gallery.simple_tags, None);
     assert_eq!(local.state, DownloadState::Finished);
 }
@@ -232,6 +255,7 @@ fn an_archive_only_directory_imports_from_its_name_and_archive() {
     assert_eq!(item.gallery.token, "");
     assert_eq!(item.gallery.title.as_deref(), Some("Archive only"));
     assert_eq!(item.gallery.pages, 1);
+    assert_eq!(item.gallery.thumb_key.as_deref(), Some("local-99.jpg"));
     assert_eq!(item.state, DownloadState::Finished);
     assert_eq!(item.dirname.as_deref(), Some("99-Archive only"));
 }

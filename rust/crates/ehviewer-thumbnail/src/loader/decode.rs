@@ -6,6 +6,9 @@ use ehviewer_reader::picture::{Content, Format};
 use super::{Config, PixelFormat};
 use crate::request::Request;
 
+/// The longest side a cover decoded from a first page keeps.
+const FIRST_PAGE_COVER_EDGE: u32 = 512;
+
 /// The options the reader's decoder gets for `request`: the original size,
 /// no frame delay rewriting, and the residency and border switches of the
 /// request. An image whose request allows hardware is hardware-resident
@@ -17,7 +20,15 @@ pub(super) fn options(config: &Config, request: &Request) -> DecodeOptions {
         request.hardware_threshold,
         request.crop_border,
     );
-    options.target_edge = u32::MAX;
+    options.target_edge = if request
+        .download
+        .as_ref()
+        .is_some_and(|download| download.first_page)
+    {
+        FIRST_PAGE_COVER_EDGE
+    } else {
+        u32::MAX
+    };
     options.gif_delay_workaround = false;
     if request.allow_hardware {
         options.hardware_threshold = u32::MAX;

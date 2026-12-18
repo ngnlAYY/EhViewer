@@ -3,6 +3,7 @@
 use std::io;
 use std::sync::Arc;
 
+use ehviewer_domain::thumbnail_flow::is_local_cover_key;
 use ehviewer_download::Library;
 use ehviewer_engine::Engine;
 use ehviewer_reader::decode::PlatformDecoder;
@@ -75,6 +76,7 @@ impl Images {
             gid,
             dirname: item.dirname,
             stored_key: item.gallery.thumb_key,
+            first_page: is_local_cover_key(key),
         });
         Request::gallery(key, ex_hentai, download)
     }

@@ -12,7 +12,9 @@ use std::collections::HashSet;
 use ehviewer_domain::comic_info::{ComicInfo, decode_xml};
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::download_files::page_filename;
 use ehviewer_domain::spider_info::SpiderInfo;
+use ehviewer_domain::thumbnail_flow::local_cover_key;
 use ehviewer_net::gallery::listing::list::gallery_key;
 use ehviewer_spider::Directory;
 use ehviewer_storage::downloads::{self, Artist, Dirname};
@@ -36,6 +38,7 @@ impl Library {
     /// [`Error::Io`] when the download root or a directory cannot be listed,
     /// and the database error when a row cannot be stored.
     pub fn import_existing_downloads(&self) -> Result<usize, Error> {
+        self.recover_local_covers()?;
         let names = self.location.directories()?;
         let known: HashSet<String> = self
             .lists()
@@ -84,6 +87,35 @@ impl Library {
         Ok(imported)
     }
 
+    fn recover_local_covers(&self) -> Result<(), Error> {
+        for item in self.items() {
+            if item
+                .gallery
+                .thumb_key
+                .as_deref()
+                .is_some_and(|key| !key.is_empty())
+            {
+                continue;
+            }
+            let Some(dirname) = item.dirname.as_deref() else {
+                continue;
+            };
+            let Some(directory) = self.location.directory(dirname, false)? else {
+                continue;
+            };
+            let extension = cover_extension(directory.as_ref()).or_else(|| {
+                archive::write_archive_cover(directory.as_ref(), item.gid())
+                    .ok()
+                    .flatten()
+            });
+            let Some(extension) = extension else {
+                continue;
+            };
+            self.set_thumbnail_key(item.gid(), &local_cover_key(item.gid(), &extension))?;
+        }
+        Ok(())
+    }
+
     fn imported_item(&self, dirname: &str, directory: &dyn Directory) -> Option<Item> {
         let spider = directory
             .read_file(SPIDER_INFO_FILE)
@@ -104,7 +136,12 @@ impl Library {
         if !has_metadata && !finished {
             return None;
         }
-        let (summary, tags, artists) = summary_from(dirname, gid, token, pages, comic.as_ref());
+        let cover = cover_extension(directory)
+            .or_else(|| archive::write_archive_cover(directory, gid).ok().flatten());
+        let thumbnail_key =
+            cover.map_or_else(String::new, |extension| local_cover_key(gid, &extension));
+        let (summary, tags, artists) =
+            summary_from(dirname, gid, token, pages, thumbnail_key, comic.as_ref());
         let mut item = Item::new(&summary, dirname.to_owned(), None, self.now_millis());
         item.gallery.simple_tags = tags;
         item.artists = artists;
@@ -177,6 +214,7 @@ fn summary_from(
     gid: i64,
     token: String,
     pages: i32,
+    thumbnail_key: String,
     comic: Option<&ComicInfo>,
 ) -> (GalleryItemSummary, Option<Vec<String>>, Vec<String>) {
     let title = comic
@@ -201,7 +239,7 @@ fn summary_from(
         title,
         token,
         title_japanese,
-        thumbnail_key: String::new(),
+        thumbnail_key,
         category: 0,
         posted: String::new(),
         uploader: None,
@@ -218,6 +256,38 @@ fn summary_from(
         favorite_note: None,
     };
     (summary, tags, artists)
+}
+
+fn cover_extension(directory: &dyn Directory) -> Option<String> {
+    let mut names = directory.names().ok()?;
+    names.sort();
+    names
+        .iter()
+        .find_map(|name| {
+            let extension = name.strip_prefix("thumb.")?;
+            valid_cover_extension(extension).then(|| extension.to_owned())
+        })
+        .or_else(|| {
+            let prefix = page_filename(0, '0', "").ok()?;
+            names.iter().find_map(|name| {
+                if std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"))
+                {
+                    return None;
+                }
+                let extension = name.strip_prefix(&prefix)?;
+                valid_cover_extension(extension).then(|| extension.to_owned())
+            })
+        })
+}
+
+fn valid_cover_extension(extension: &str) -> bool {
+    !extension.is_empty()
+        && extension.len() <= 16
+        && extension
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 fn gid_from_dirname(dirname: &str) -> Option<i64> {

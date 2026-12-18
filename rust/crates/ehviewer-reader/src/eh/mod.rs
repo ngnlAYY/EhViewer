@@ -153,7 +153,7 @@ impl PageSource for EhPageLoader {
         }
     }
 
-    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>) {
+    fn prefetch(&self, _loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>) {
         if let Err(error) = self.queen.preload(pages, alive) {
             log::debug!("preload skipped: {error}");
         }
@@ -184,7 +184,9 @@ impl PageSource for EhPageLoader {
                         )]
                         loader.notify_percent(index, received as f32 / length as f32);
                     }
-                    Event::PageReady { index } => loader.notify_source_ready(index),
+                    Event::PageReady { index } | Event::PageSuccess { index, .. } => {
+                        loader.notify_source_ready(index);
+                    }
                     Event::PageFailure { index, error, .. } => {
                         loader.notify_failed(index, error);
                     }

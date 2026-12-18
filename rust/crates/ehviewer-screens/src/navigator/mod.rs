@@ -340,11 +340,12 @@ impl Navigator {
     /// registration of the others; `true` when one changed.
     fn sync_drawer(&mut self) -> bool {
         let mut moved = false;
+        let reading = self.top_screen() == Some(Screen::Reader);
         for entry in &mut self.stack {
             if !drawer_screen(entry.destination.screen()) {
                 continue;
             }
-            let wanted = entry.model.drawer_wanted();
+            let wanted = !reading && entry.model.drawer_wanted();
             if wanted != entry.drawer {
                 entry.drawer = wanted;
                 let key = handle_key(entry.id);
@@ -429,10 +430,17 @@ impl Navigator {
         }
     }
 
-    /// The session signed in: the gate lifts and the stack becomes the start
-    /// destination.
+    /// The session signed in: the gate lifts, any sign-in screens leave the
+    /// stack, and an empty stack becomes the start destination. A duplicate
+    /// signal away from a sign-in screen does nothing.
     fn signed_in(&mut self) {
-        if self.root.gate() == SignInGate::Open {
+        let sign_in = |screen: Screen| matches!(screen, Screen::SignIn | Screen::WebViewSignIn);
+        if self.root.gate() == SignInGate::Open
+            && !self
+                .stack
+                .iter()
+                .any(|entry| sign_in(entry.destination.screen()))
+        {
             return;
         }
         if let Err(error) = self.shell.signed_in() {
@@ -440,9 +448,17 @@ impl Navigator {
             return;
         }
         self.root.signed_in();
-        let start = self.shell.start_destination();
-        self.truncate(0);
-        self.push(start, None);
+        while self
+            .stack
+            .last()
+            .is_some_and(|entry| sign_in(entry.destination.screen()))
+        {
+            self.truncate(self.stack.len() - 1);
+        }
+        if self.stack.is_empty() {
+            let start = self.shell.start_destination();
+            self.push(start, None);
+        }
         self.arrived();
     }
 

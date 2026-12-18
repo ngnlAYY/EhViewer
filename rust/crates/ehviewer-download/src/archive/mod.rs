@@ -121,6 +121,42 @@ pub fn archived_pages(directory: &dyn Directory, gallery_id: i64) -> Result<Opti
     Ok(Some(pages.len()))
 }
 
+/// Writes the first page of the gallery's archive as `thumb.<ext>` in
+/// `directory` and returns the extension, when the archive has a first page.
+///
+/// # Errors
+/// [`Error::Io`] and [`Error::Zip`] for an unreadable archive or a failed
+/// extraction.
+pub fn write_archive_cover(
+    directory: &dyn Directory,
+    gallery_id: i64,
+) -> Result<Option<String>, Error> {
+    let Some((mut source, pages)) = archive_pages(directory, gallery_id)? else {
+        return Ok(None);
+    };
+    let Some((index, extension, member)) = pages.first() else {
+        return Ok(None);
+    };
+    if *index != 0 {
+        return Ok(None);
+    }
+    let name = format!("thumb.{extension}");
+    let temporary = format!("{name}.tmp");
+    let written = (|| -> Result<(), Error> {
+        let mut output = directory.create(&temporary)?;
+        production_zip::extract(&mut source, None, member, &mut output).map_err(Error::Zip)?;
+        output.flush()?;
+        drop(output);
+        directory.rename(&temporary, &name)?;
+        Ok(())
+    })();
+    if let Err(error) = written {
+        let _ = directory.delete(&temporary);
+        return Err(error);
+    }
+    Ok(Some(extension.clone()))
+}
+
 /// Restores the pages of the gallery's archive with indices below `limit`
 /// into the download directory as page files, replacing existing files of the
 /// same pages. Returns the number of restored pages; `None` without an

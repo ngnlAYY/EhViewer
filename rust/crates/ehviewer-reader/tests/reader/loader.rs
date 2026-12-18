@@ -99,7 +99,7 @@ impl PageSource for Source {
         }
     }
 
-    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>) {
+    fn prefetch(&self, _loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>) {
         self.0
             .log
             .lock()
