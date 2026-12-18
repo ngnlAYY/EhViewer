@@ -14,7 +14,7 @@ private data class PageBitmapKey(val index: Int, val image: ULong)
  * its image. A page that leaves the composition keeps its converted strips here, so scrolling back
  * draws them without another FFI copy and tile upload; a new image of the page has another key.
  */
-internal class PageBitmapCache(private val maxBytes: Long = PAGE_BITMAP_CACHE_BYTES) {
+class PageBitmapCache(private val maxBytes: Long = PAGE_BITMAP_CACHE_BYTES) {
   private val lock = SynchronizedObject()
   private val entries = LinkedHashMap<PageBitmapKey, PageBitmap>()
   private var totalBytes = 0L
@@ -32,7 +32,9 @@ internal class PageBitmapCache(private val maxBytes: Long = PAGE_BITMAP_CACHE_BY
   fun latest(index: Int): PageBitmap? =
     synchronized(lock) { entries.entries.lastOrNull { it.key.index == index }?.value }
 
-  /** Keeps [bitmap] for page [index]'s image [image]; a bitmap larger than the cache is not kept. */
+  /**
+   * Keeps [bitmap] for page [index]'s image [image]; a bitmap larger than the cache is not kept.
+   */
   fun put(index: Int, image: ULong, bitmap: PageBitmap) {
     val bytes = bytes(bitmap)
     synchronized(lock) {

@@ -54,7 +54,9 @@ interface ReaderSession {
   /** The viewer stopped drawing image [image] of page [index], which stays in the viewer. */
   fun imageReleased(index: Int, image: ULong)
 
-  /** Page [index] left the viewer: its image is given back and a decode running for it stops. */
+  /**
+   * Page [index] left the viewer: its image is given back and the loader stops holding the page.
+   */
   fun pageReleased(index: Int)
 
   /** The viewer shows page [index], from zero. */

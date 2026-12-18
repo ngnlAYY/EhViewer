@@ -1,6 +1,7 @@
-//! The page loader over a scripted source: states, the preload window,
-//! cancel rules, the memory policy, retries and closing.
+//! The page loader over a scripted source: states, the preload window, held
+//! pages, the memory policy, retries and closing.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -28,7 +29,8 @@ struct Log {
 pub struct Fake {
     pages: usize,
     title: String,
-    auto_ready: bool,
+    /// The pages whose bytes are stored; a fetch stores its page.
+    stored: Mutex<BTreeSet<usize>>,
     log: Mutex<Log>,
     broken: Mutex<Vec<usize>>,
     fail_fetch: AtomicBool,
@@ -42,7 +44,7 @@ impl Fake {
         Arc::new(Self {
             pages,
             title: "A/B: C?".to_owned(),
-            auto_ready: true,
+            stored: Mutex::new(BTreeSet::new()),
             log: Mutex::new(Log::default()),
             broken: Mutex::new(Vec::new()),
             fail_fetch: AtomicBool::new(false),
@@ -52,8 +54,26 @@ impl Fake {
         })
     }
 
+    /// A source whose pages are all stored.
+    pub fn stored(pages: usize) -> Arc<Self> {
+        let fake = Self::new(pages);
+        fake.stored.lock().unwrap().extend(0..pages);
+        fake
+    }
+
+    /// Stores page `index` and tells the loader.
+    pub fn store(&self, loader: &PageLoader, index: usize) {
+        self.stored.lock().unwrap().insert(index);
+        loader.notify_source_ready(index);
+    }
+
     fn fetched(&self) -> Vec<(usize, bool, bool)> {
         self.log.lock().unwrap().fetched.clone()
+    }
+
+    /// How many fetches the loader asked for.
+    pub fn fetched_count(&self) -> usize {
+        self.fetched().len()
     }
 }
 
@@ -72,11 +92,16 @@ impl PageSource for Source {
         index.is_multiple_of(2).then(|| "PNG".to_owned())
     }
 
+    fn stored(&self, index: usize) -> bool {
+        self.0.stored.lock().unwrap().contains(&index)
+    }
+
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
         if let Some(entered) = self.0.entered.lock().unwrap().take() {
             let _ = entered.send(());
         }
-        if let Some(gate) = self.0.gate.lock().unwrap().take() {
+        let gate = self.0.gate.lock().unwrap().take();
+        if let Some(gate) = gate {
             gate.recv().unwrap();
         }
         if self.0.broken.lock().unwrap().contains(&index) {
@@ -94,8 +119,8 @@ impl PageSource for Source {
             .push((index, force, original));
         if self.0.fail_fetch.load(Ordering::SeqCst) {
             loader.notify_failed(index, Some(PageError::plain("fetch failed".to_owned())));
-        } else if self.0.auto_ready {
-            loader.notify_source_ready(index);
+        } else {
+            self.0.store(loader, index);
         }
     }
 
@@ -125,10 +150,15 @@ fn policy(cache_size: usize) -> MemoryPolicy {
     }
 }
 
-pub fn loader_with(fake: &Arc<Fake>, decoder: Arc<dyn Decoder>, cache_size: usize) -> PageLoader {
-    let mut config = Config::new(policy(cache_size), decoder);
+/// A loader that preloads two pages.
+fn loader_at(fake: &Arc<Fake>, decoder: Arc<dyn Decoder>, memory: MemoryPolicy) -> PageLoader {
+    let mut config = Config::new(memory, decoder);
     config.prefetch_pages = 2;
     PageLoader::new(Source(Arc::clone(fake)), config).unwrap()
+}
+
+pub fn loader_with(fake: &Arc<Fake>, decoder: Arc<dyn Decoder>, cache_size: usize) -> PageLoader {
+    loader_at(fake, decoder, policy(cache_size))
 }
 
 fn loader(fake: &Arc<Fake>) -> PageLoader {
@@ -149,6 +179,17 @@ pub async fn until(
     .expect("the page reaches the expected status")
     .expect("the loader is alive");
     status.clone()
+}
+
+/// Waits for what no page status tells.
+async fn eventually(done: impl Fn() -> bool) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("the condition holds in time");
 }
 
 pub fn is_ready(status: &PageStatus) -> bool {
@@ -218,7 +259,7 @@ async fn the_window_does_not_preload_pages_that_are_loading_or_ready() {
     until(&loader, 0, is_ready).await;
     loader.notify_percent(1, 0.5);
     loader.request(0).unwrap();
-    loader.notify_source_ready(2);
+    fake.store(&loader, 2);
     until(&loader, 2, is_ready).await;
     loader.request(0).unwrap();
     let log = fake.log.lock().unwrap();
@@ -367,16 +408,55 @@ async fn retry_fetches_again_with_force_and_the_original_flag() {
 }
 
 #[tokio::test]
-async fn restart_resets_every_page_and_releases_the_cache() {
+async fn a_retry_drops_the_image_of_a_decode_that_runs() {
+    let fake = Fake::new(2);
+    let decoder = Arc::new(Scripted::new(10, vec![Answer::Pixels(70)]));
+    let loader = loader_with(&fake, decoder.clone(), 1000);
+    let (entered, release) = gated(&fake);
+    loader.request(0).unwrap();
+    entered.await.unwrap();
+    loader.retry_page(0, false).unwrap();
+    release.send(()).unwrap();
+    let image = ready_image(&until(&loader, 0, is_ready).await);
+    assert_eq!(image.allocation_size(), 10, "the second decode is shown");
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn restart_releases_the_cache_and_decodes_the_held_pages_again() {
     let fake = Fake::new(4);
-    let loader = loader(&fake);
+    let decoder = Arc::new(Scripted::new(10, Vec::new()));
+    let loader = loader_with(&fake, decoder.clone(), 1000);
     loader.request(0).unwrap();
     let image = ready_image(&until(&loader, 0, is_ready).await);
     loader.notify_failed(3, None);
     loader.restart();
-    assert!(loader.pages().iter().all(|page| is_wait(&page.status())));
     assert_eq!(image.users(), 0);
     assert!(image.content().is_none());
+    assert!(is_wait(&loader.pages()[3].status()));
+    until(
+        &loader,
+        0,
+        |status| matches!(status, PageStatus::Ready(shown) if !Arc::ptr_eq(shown, &image)),
+    )
+    .await;
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(fake.fetched(), [(0, false, false)]);
+}
+
+#[tokio::test]
+async fn a_restart_drops_the_image_of_a_decode_that_runs() {
+    let fake = Fake::new(2);
+    let decoder = Arc::new(Scripted::new(10, vec![Answer::Pixels(70)]));
+    let loader = loader_with(&fake, decoder.clone(), 1000);
+    let (entered, release) = gated(&fake);
+    loader.request(0).unwrap();
+    entered.await.unwrap();
+    loader.restart();
+    release.send(()).unwrap();
+    let image = ready_image(&until(&loader, 0, is_ready).await);
+    assert_eq!(image.allocation_size(), 10, "the second decode is shown");
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -392,20 +472,25 @@ async fn a_page_keeps_the_size_of_its_last_image_while_it_waits() {
     };
     assert_eq!(image.size(), size);
     assert_eq!(loader.pages()[0].size(), Some(size));
+    let (entered, release) = gated(&fake);
     loader.restart();
+    entered.await.unwrap();
     assert!(is_wait(&loader.pages()[0].status()));
     assert_eq!(loader.pages()[0].size(), Some(size));
     assert_eq!(loader.pages()[1].size(), None);
+    release.send(()).unwrap();
+    until(&loader, 0, is_ready).await;
 }
 
 #[tokio::test]
-async fn a_request_for_a_page_a_viewer_holds_keeps_its_image() {
+async fn a_request_uses_the_image_a_viewer_still_draws_after_the_cache_gave_it_up() {
     let fake = Fake::new(4);
     let decoder = Arc::new(Scripted::new(10, Vec::new()));
     let loader = loader_with(&fake, decoder.clone(), 20);
     loader.request(0).unwrap();
     let image = ready_image(&until(&loader, 0, is_ready).await);
     let pin = image.pin().expect("the cache holds the image");
+    loader.cancel_request(0);
     for index in 1..=2 {
         loader.request(index).unwrap();
         until(&loader, index, is_ready).await;
@@ -419,8 +504,17 @@ async fn a_request_for_a_page_a_viewer_holds_keeps_its_image() {
     ));
     assert_eq!(decoder.calls.load(Ordering::SeqCst), 3);
     assert_eq!(fake.fetched().len(), 3);
+    // The page is held again, so it is decoded once its last user is gone.
     loader.release_pin(0, pin);
-    assert!(is_wait(&loader.pages()[0].status()));
+    until(
+        &loader,
+        0,
+        |status| matches!(status, PageStatus::Ready(shown) if !Arc::ptr_eq(shown, &image)),
+    )
+    .await;
+    assert!(image.content().is_none());
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 4);
+    assert_eq!(fake.fetched().len(), 3);
 }
 
 #[derive(Debug, Default)]
@@ -474,18 +568,18 @@ fn gated(fake: &Arc<Fake>) -> (tokio::sync::oneshot::Receiver<()>, Sender<()>) {
 }
 
 #[tokio::test]
-async fn cancelling_a_running_request_fails_the_page_without_a_message() {
+async fn a_cancelled_request_lets_its_decode_finish() {
     let fake = Fake::new(3);
     let loader = loader(&fake);
     let (entered, release) = gated(&fake);
     loader.request(0).unwrap();
     entered.await.unwrap();
     loader.cancel_request(0);
-    assert_eq!(failure(&loader.pages()[0].status()), None);
+    assert!(is_wait(&loader.pages()[0].status()));
     // The decode that already started finishes and publishes the page.
     release.send(()).unwrap();
     until(&loader, 0, is_ready).await;
-    // A finished job is left alone, and so is a page without a job.
+    // A page nobody holds is left alone.
     loader.cancel_request(0);
     loader.cancel_request(1);
     assert!(is_ready(&loader.pages()[0].status()));
@@ -493,21 +587,49 @@ async fn cancelling_a_running_request_fails_the_page_without_a_message() {
 }
 
 #[tokio::test]
-async fn a_second_source_ready_while_a_job_runs_starts_no_second_job() {
+async fn a_second_source_ready_while_a_decode_runs_starts_no_second_decode() {
     let fake = Fake::new(2);
     let decoder = Arc::new(Scripted::new(10, Vec::new()));
     let loader = loader_with(&fake, decoder.clone(), 1000);
     let (entered, release) = gated(&fake);
-    loader.notify_source_ready(0);
+    loader.request(0).unwrap();
     entered.await.unwrap();
-    loader.notify_source_ready(0);
+    fake.store(&loader, 0);
     release.send(()).unwrap();
     until(&loader, 0, is_ready).await;
     assert_eq!(decoder.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
-async fn the_cache_evicts_the_oldest_page_and_the_page_waits_again() {
+async fn a_page_stored_again_while_it_is_cached_is_decoded_again() {
+    let fake = Fake::new(2);
+    let loader = loader(&fake);
+    loader.request(0).unwrap();
+    let first = ready_image(&until(&loader, 0, is_ready).await);
+    loader.notify_percent(0, 0.5);
+    fake.store(&loader, 0);
+    let second = ready_image(&until(&loader, 0, is_ready).await);
+    assert!(!Arc::ptr_eq(&first, &second));
+    assert_eq!(first.users(), 0, "the replaced image was released");
+}
+
+#[tokio::test]
+async fn a_failed_page_waits_again_once_its_bytes_are_stored() {
+    let fake = Fake::new(3);
+    let loader = loader(&fake);
+    fake.fail_fetch.store(true, Ordering::SeqCst);
+    loader.request(1).unwrap();
+    assert_eq!(
+        failure(&loader.pages()[1].status()).as_deref(),
+        Some("fetch failed")
+    );
+    fake.store(&loader, 1);
+    until(&loader, 1, is_ready).await;
+    assert_eq!(fake.fetched(), [(1, false, false)]);
+}
+
+#[tokio::test]
+async fn the_cache_gives_up_the_page_needed_last_and_the_page_waits_again() {
     let fake = Fake::new(6);
     let decoder = Arc::new(Scripted::new(40, Vec::new()));
     let loader = loader_with(&fake, decoder, 100);
@@ -515,6 +637,7 @@ async fn the_cache_evicts_the_oldest_page_and_the_page_waits_again() {
     for index in 0..3 {
         loader.request(index).unwrap();
         images.push(ready_image(&until(&loader, index, is_ready).await));
+        loader.cancel_request(index);
     }
     until(&loader, 0, is_wait).await;
     assert_eq!(images[0].users(), 0);
@@ -524,40 +647,69 @@ async fn the_cache_evicts_the_oldest_page_and_the_page_waits_again() {
 }
 
 #[tokio::test]
-async fn a_page_the_reader_holds_stays_ready_when_the_cache_evicts_it() {
+async fn a_held_page_stays_cached_beyond_the_capacity_until_its_request_is_cancelled() {
     let fake = Fake::new(6);
     let decoder = Arc::new(Scripted::new(40, Vec::new()));
     let loader = loader_with(&fake, decoder, 100);
-    loader.request(0).unwrap();
-    let held = ready_image(&until(&loader, 0, is_ready).await);
-    let pin = held.pin().unwrap();
-    for index in 1..3 {
+    let mut images = Vec::new();
+    for index in 0..3 {
         loader.request(index).unwrap();
-        until(&loader, index, is_ready).await;
+        images.push(ready_image(&until(&loader, index, is_ready).await));
     }
-    assert!(is_ready(&loader.pages()[0].status()));
-    assert_eq!(held.users(), 1);
-    assert!(held.content().is_some());
-    drop(pin);
-    assert!(held.content().is_none());
+    for (index, image) in images.iter().enumerate() {
+        assert!(is_ready(&loader.pages()[index].status()));
+        assert_eq!(image.users(), 1, "the cache holds page {index}");
+    }
+    loader.cancel_request(0);
+    assert!(is_wait(&loader.pages()[0].status()));
+    assert!(images[0].content().is_none());
+    assert!(is_ready(&loader.pages()[1].status()));
+    assert!(is_ready(&loader.pages()[2].status()));
 }
 
 #[tokio::test]
-async fn releasing_the_last_user_of_an_evicted_page_makes_it_wait_again() {
+async fn a_page_a_viewer_draws_stays_ready_when_the_cache_gives_it_up() {
     let fake = Fake::new(6);
     let decoder = Arc::new(Scripted::new(40, Vec::new()));
     let loader = loader_with(&fake, decoder, 100);
     loader.request(0).unwrap();
-    let held = ready_image(&until(&loader, 0, is_ready).await);
-    let pin = held.pin().unwrap();
+    let drawn = ready_image(&until(&loader, 0, is_ready).await);
+    let pin = drawn.pin().unwrap();
+    loader.cancel_request(0);
     for index in 1..3 {
         loader.request(index).unwrap();
         until(&loader, index, is_ready).await;
     }
     assert!(is_ready(&loader.pages()[0].status()));
+    assert_eq!(drawn.users(), 1);
+    assert!(drawn.content().is_some());
     loader.release_pin(0, pin);
     assert!(is_wait(&loader.pages()[0].status()));
-    assert!(held.content().is_none());
+    assert!(drawn.content().is_none());
+}
+
+#[tokio::test]
+async fn a_decode_the_cache_has_no_room_for_only_leaves_the_size_of_the_page() {
+    let fake = Fake::new(3);
+    let decoder = Arc::new(Scripted::new(10, Vec::new()));
+    let loader = loader_with(&fake, decoder.clone(), 10);
+    let (entered, release) = gated(&fake);
+    loader.request(0).unwrap();
+    entered.await.unwrap();
+    // The reader moves on while page 0 decodes: page 1 takes the cache.
+    loader.cancel_request(0);
+    loader.request(1).unwrap();
+    until(&loader, 1, is_ready).await;
+    assert_eq!(loader.pages()[0].size(), None);
+    release.send(()).unwrap();
+    eventually(|| loader.pages()[0].size().is_some()).await;
+    assert!(is_wait(&loader.pages()[0].status()));
+    // The page is in the window behind the held one, but its image would
+    // not fit beside it.
+    loader.set_start_page(1);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(is_wait(&loader.pages()[0].status()));
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -590,6 +742,7 @@ async fn one_oversized_page_displaces_the_others_and_stays() {
     for index in 0..3 {
         loader.request(index).unwrap();
         until(&loader, index, is_ready).await;
+        loader.cancel_request(index);
     }
     until(&loader, 0, is_wait).await;
     until(&loader, 1, is_wait).await;
@@ -600,25 +753,39 @@ async fn one_oversized_page_displaces_the_others_and_stays() {
 
 #[tokio::test]
 async fn a_memory_failure_trims_idle_pages_and_decodes_again() {
-    let fake = Fake::new(6);
+    let fake = Fake::new(8);
     let decoder = Arc::new(Scripted::new(
         10,
-        vec![Answer::Pixels(10), Answer::Pixels(10), Answer::Memory],
+        vec![
+            Answer::Pixels(10),
+            Answer::Pixels(10),
+            Answer::Pixels(10),
+            Answer::Memory,
+        ],
     ));
     let loader = loader_with(&fake, decoder.clone(), 1000);
+    // Page 0 is drawn, page 1 is idle and page 5 is held.
     loader.request(0).unwrap();
-    let held = ready_image(&until(&loader, 0, is_ready).await);
-    let _pin = held.pin().unwrap();
+    let drawn = ready_image(&until(&loader, 0, is_ready).await);
+    let _pin = drawn.pin().unwrap();
+    loader.cancel_request(0);
     loader.request(1).unwrap();
     let idle = ready_image(&until(&loader, 1, is_ready).await);
-    loader.request(2).unwrap();
-    until(&loader, 2, is_ready).await;
-    assert_eq!(decoder.calls.load(Ordering::SeqCst), 4);
+    loader.cancel_request(1);
+    loader.request(5).unwrap();
+    until(&loader, 5, is_ready).await;
+    loader.request(6).unwrap();
+    until(&loader, 6, is_ready).await;
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 5);
     until(&loader, 1, is_wait).await;
     assert!(idle.content().is_none());
     assert!(
         is_ready(&loader.pages()[0].status()),
-        "the pinned page is kept"
+        "the drawn page is kept"
+    );
+    assert!(
+        is_ready(&loader.pages()[5].status()),
+        "the held page is kept"
     );
 }
 
@@ -667,12 +834,80 @@ async fn decodes_run_at_most_as_wide_as_the_policy_allows() {
     });
     let loader = loader_with(&fake, counting.clone(), 1000);
     for index in 0..4 {
-        loader.notify_source_ready(index);
+        loader.request(index).unwrap();
     }
     for index in 0..4 {
         until(&loader, index, is_ready).await;
     }
     assert_eq!(counting.peak.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn the_pages_around_the_shown_one_are_decoded_before_a_viewer_asks() {
+    let fake = Fake::stored(10);
+    let decoder = Arc::new(Scripted::new(10, Vec::new()));
+    let loader = loader_with(&fake, decoder.clone(), 1000);
+    // Two pages ahead and one behind.
+    loader.set_start_page(4);
+    for index in [4, 5, 6, 3] {
+        until(&loader, index, is_ready).await;
+    }
+    assert!(is_wait(&loader.pages()[7].status()));
+    assert!(is_wait(&loader.pages()[2].status()));
+    // Going back turns the window around.
+    loader.set_start_page(3);
+    for index in [2, 1] {
+        until(&loader, index, is_ready).await;
+    }
+    assert!(is_wait(&loader.pages()[0].status()));
+    assert!(is_wait(&loader.pages()[7].status()));
+    // The window ends with the pages.
+    loader.set_start_page(9);
+    for index in [9, 8] {
+        until(&loader, index, is_ready).await;
+    }
+    loader.set_start_page(0);
+    until(&loader, 0, is_ready).await;
+    assert!(is_wait(&loader.pages()[7].status()));
+    assert_eq!(fake.fetched(), []);
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 9);
+}
+
+/// A decoder that records the pages it decodes.
+#[derive(Debug, Default)]
+struct Order(Mutex<Vec<u8>>);
+
+impl Decoder for Order {
+    fn decode(&self, source: Vec<u8>) -> Result<Content, DecodeError> {
+        self.0.lock().unwrap().push(source[0]);
+        Ok(content(10))
+    }
+}
+
+#[tokio::test]
+async fn held_pages_are_decoded_nearest_the_shown_page_first_and_the_window_after_them() {
+    let fake = Fake::stored(12);
+    let order = Arc::new(Order::default());
+    let memory = MemoryPolicy {
+        cache_size: 1000,
+        decode_concurrency: 1,
+        decode_attempts: 1,
+    };
+    let loader = loader_at(&fake, order.clone(), memory);
+    // The one decoder is busy with the shown page while the viewers ask.
+    let (entered, release) = gated(&fake);
+    loader.set_start_page(6);
+    entered.await.unwrap();
+    for index in [2, 9, 5, 7] {
+        loader.request(index).unwrap();
+    }
+    release.send(()).unwrap();
+    for index in [8, 4] {
+        until(&loader, index, is_ready).await;
+    }
+    // Of two held pages as near, the one ahead is first; the window of two
+    // pages past the held ones and one behind comes last.
+    assert_eq!(*order.0.lock().unwrap(), [6, 7, 5, 9, 2, 8, 4]);
 }
 
 #[tokio::test]
@@ -756,7 +991,7 @@ fn dead_pages(loader: &PageLoader) -> Vec<usize> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_ready_page_always_has_its_pixels_while_the_reader_pages_back_and_forth() {
     let fake = Fake::new(24);
-    // Three pages fit in the cache while five are preloaded by two decoders.
+    // Three pages fit in the cache, which two decoders fill.
     let loader = loader_with(&fake, Arc::new(Scripted::new(40, Vec::new())), 130);
     let mut pins = std::collections::HashMap::new();
     for round in 0..40 {
@@ -773,11 +1008,15 @@ async fn a_ready_page_always_has_its_pixels_while_the_reader_pages_back_and_fort
                     if let Some(pin) = pins.remove(&gone) {
                         loader.release_pin(gone, pin);
                     }
+                    loader.cancel_request(gone);
                 }
             }
         }
         for (index, pin) in pins.drain() {
             loader.release_pin(index, pin);
+        }
+        for index in 0..24 {
+            loader.cancel_request(index);
         }
         while let Some(index) = dead_pages(&loader).into_iter().next() {
             let mut receiver = loader.pages()[index].subscribe();
@@ -837,6 +1076,7 @@ async fn releasing_last_pin_or_reset_released_returns_evicted_page_to_waiting() 
     loader.request(0).unwrap();
     let image0 = ready_image(&until(&loader, 0, is_ready).await);
     let pin0 = image0.pin().expect("pinned");
+    loader.cancel_request(0);
 
     // Evict page 0 from cache while pin0 still holds it alive, then release_pin resets page 0.
     loader.request(1).unwrap();

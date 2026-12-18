@@ -1,10 +1,9 @@
-//! The decoded-image cache: bounded by bytes, it keeps the pages nearest the
-//! page the reader requested last.
+//! The decoded-image cache: the images of pages, bounded by bytes.
 //!
-//! A reader moves among neighbouring pages, and preloads decode around it.
-//! When a new entry does not fit, the entry whose page is farthest from the
-//! anchor leaves, and of two equally far the one cached longer. Every removal
-//! is returned to the caller, which releases the image.
+//! The cache stores the images and counts their bytes; the loader ranks the
+//! pages by how soon the reader needs them and has the cache give up the entry
+//! needed last while it holds more than its capacity. Every removal is
+//! returned to the caller, which releases the image.
 
 use std::sync::Arc;
 
@@ -33,7 +32,7 @@ struct Entry {
     size: usize,
 }
 
-/// Cached images by page, at most `capacity` bytes by their entry size.
+/// Cached images by page, counted by their entry size.
 pub(crate) struct PageCache {
     /// Oldest first.
     entries: Vec<Entry>,
@@ -50,42 +49,75 @@ impl PageCache {
         }
     }
 
+    /// The bytes the cache is meant to hold.
+    pub(crate) fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Whether the entries take more than the capacity.
+    pub(crate) fn is_over(&self) -> bool {
+        self.total > self.capacity
+    }
+
     /// The image of `index`.
     pub(crate) fn get(&self, index: usize) -> Option<Arc<Image>> {
         let position = self.position(index)?;
         Some(Arc::clone(&self.entries[position].image))
     }
 
-    /// Stores `image` of `size` bytes for `index` and returns what left the
-    /// cache for it: the entries farthest from `index`, for tests.
-    #[cfg(test)]
-    pub(crate) fn put(&mut self, index: usize, image: Arc<Image>, size: usize) -> Vec<Removal> {
-        self.put_near(index, index, image, size)
+    /// Whether `index` has an image.
+    pub(crate) fn contains(&self, index: usize) -> bool {
+        self.position(index).is_some()
     }
 
-    /// Stores `image` of `size` bytes for `index`, evicting the entries
-    /// farthest from `anchor` when the cache is over capacity. The image
-    /// previously stored for `index` is reported as replaced even when the
-    /// new entry does not fit beside `anchor`.
-    pub(crate) fn put_near(
+    /// The bytes of the entries whose page `counted` accepts.
+    pub(crate) fn bytes_of(&self, counted: impl Fn(usize) -> bool) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| counted(entry.index))
+            .map(|entry| entry.size)
+            .sum()
+    }
+
+    /// The mean size of an entry; zero while the cache is empty.
+    pub(crate) fn mean_size(&self) -> usize {
+        self.total.checked_div(self.entries.len()).unwrap_or(0)
+    }
+
+    /// Stores `image` of `size` bytes for `index` and returns the image it
+    /// replaces. The cache may be over its capacity afterwards.
+    pub(crate) fn insert(
         &mut self,
-        anchor: usize,
         index: usize,
         image: Arc<Image>,
         size: usize,
-    ) -> Vec<Removal> {
-        let mut removals = Vec::new();
-        if let Some(position) = self.position(index) {
+    ) -> Option<Removal> {
+        let replaced = self.position(index).map(|position| {
             let old = self.entries.remove(position);
             self.total -= old.size;
-            removals.push(Removal::Replaced { image: old.image });
-        }
+            Removal::Replaced { image: old.image }
+        });
         self.total += size;
         self.entries.push(Entry { index, image, size });
-        while self.total > self.capacity && !self.entries.is_empty() {
-            removals.push(self.evict(anchor));
+        replaced
+    }
+
+    /// Removes the entry `rank` ranks highest, the one cached longer of two
+    /// ranked alike; an entry without a rank stays. `None` when no entry has
+    /// a rank.
+    pub(crate) fn evict_last<K: Ord>(
+        &mut self,
+        rank: impl Fn(usize) -> Option<K>,
+    ) -> Option<Removal> {
+        let mut last: Option<(usize, K)> = None;
+        for (position, entry) in self.entries.iter().enumerate() {
+            if let Some(key) = rank(entry.index)
+                && last.as_ref().is_none_or(|(_, highest)| key > *highest)
+            {
+                last = Some((position, key));
+            }
         }
-        removals
+        last.map(|(position, _)| self.take(position))
     }
 
     /// Removes the entry of `index`.
@@ -96,12 +128,13 @@ impl PageCache {
             .collect()
     }
 
-    /// Removes every entry whose image `condition` accepts.
-    pub(crate) fn remove_if(&mut self, condition: impl Fn(&Image) -> bool) -> Vec<Removal> {
+    /// Removes every entry whose page and image `condition` accepts.
+    pub(crate) fn remove_if(&mut self, condition: impl Fn(usize, &Image) -> bool) -> Vec<Removal> {
         let mut removals = Vec::new();
         let mut position = 0;
         while position < self.entries.len() {
-            if condition(&self.entries[position].image) {
+            let entry = &self.entries[position];
+            if condition(entry.index, &entry.image) {
                 removals.push(self.take(position));
             } else {
                 position += 1;
@@ -134,18 +167,6 @@ impl PageCache {
             image: entry.image,
         }
     }
-
-    /// Removes the entry farthest from page `index`, the oldest of those
-    /// equally far. The cache is not empty.
-    fn evict(&mut self, index: usize) -> Removal {
-        let mut farthest = 0;
-        for (position, entry) in self.entries.iter().enumerate() {
-            if entry.index.abs_diff(index) > self.entries[farthest].index.abs_diff(index) {
-                farthest = position;
-            }
-        }
-        self.take(farthest)
-    }
 }
 
 #[cfg(test)]
@@ -164,7 +185,7 @@ mod tests {
         })
     }
 
-    fn gone(removals: &[Removal]) -> Vec<usize> {
+    fn pages(removals: &[Removal]) -> Vec<usize> {
         removals
             .iter()
             .filter_map(|removal| match removal {
@@ -175,56 +196,46 @@ mod tests {
     }
 
     #[test]
-    fn the_entry_farthest_from_the_new_page_is_evicted_first() {
-        let mut cache = PageCache::new(30);
-        for index in 0..3 {
-            assert!(cache.put(index, image(), 10).is_empty());
+    fn the_cache_counts_its_entries_and_says_when_they_are_too_many() {
+        let mut cache = PageCache::new(25);
+        assert_eq!((cache.capacity(), cache.mean_size()), (25, 0));
+        assert!(cache.insert(0, image(), 10).is_none());
+        assert!(cache.insert(1, image(), 14).is_none());
+        assert!(!cache.is_over());
+        assert_eq!(cache.mean_size(), 12);
+        assert_eq!(cache.bytes_of(|index| index == 1), 14);
+        assert!(cache.insert(2, image(), 10).is_none());
+        assert!(cache.is_over());
+        assert!(cache.contains(2) && !cache.contains(3));
+        assert!(cache.get(0).is_some() && cache.get(3).is_none());
+    }
+
+    #[test]
+    fn the_entry_ranked_highest_leaves_and_an_entry_without_a_rank_stays() {
+        let mut cache = PageCache::new(100);
+        for index in 0..4 {
+            cache.insert(index, image(), 10);
         }
-        assert_eq!(gone(&cache.put(3, image(), 10)), [0]);
-        assert!(cache.get(0).is_none());
-        // Going back, the page ahead is the farthest.
-        assert_eq!(gone(&cache.put(0, image(), 10)), [3]);
-        assert!(cache.get(1).is_some());
-        // A jump leaves the old neighbourhood from its far side.
-        assert_eq!(gone(&cache.put(20, image(), 10)), [0]);
-        assert_eq!(gone(&cache.put(21, image(), 10)), [1]);
-    }
-
-    #[test]
-    fn of_two_equally_far_entries_the_one_cached_longer_is_evicted() {
-        let mut cache = PageCache::new(20);
-        cache.put(5, image(), 10);
-        cache.put(1, image(), 10);
-        assert_eq!(gone(&cache.put(3, image(), 10)), [5]);
-        assert_eq!(gone(&cache.put(2, image(), 10)), [1]);
-    }
-
-    #[test]
-    fn prefetched_entries_far_from_the_anchor_are_evicted_before_the_near_ones() {
-        let mut cache = PageCache::new(20);
-        cache.put_near(0, 0, image(), 10);
-        cache.put_near(0, 1, image(), 10);
-        assert_eq!(gone(&cache.put_near(0, 5, image(), 10)), [5]);
-        assert!(cache.get(0).is_some());
-        assert!(cache.get(1).is_some());
-        assert!(cache.get(5).is_none());
-    }
-
-    #[test]
-    fn an_oversized_entry_displaces_the_others_and_stays() {
-        let mut cache = PageCache::new(20);
-        cache.put(0, image(), 10);
-        cache.put(1, image(), 10);
-        assert_eq!(gone(&cache.put(2, image(), 20)), [0, 1]);
-        assert!(cache.get(2).is_some());
+        // Page 3 has no rank; page 1 ranks highest.
+        let rank = |index: usize| [Some(1), Some(5), Some(2), None][index];
+        let mut left = Vec::new();
+        left.extend(cache.evict_last(rank));
+        // Of two entries ranked alike, the one cached longer leaves.
+        let alike = |index: usize| (index != 3).then_some(0);
+        left.extend(cache.evict_last(alike));
+        left.extend(cache.evict_last(alike));
+        assert!(cache.evict_last(alike).is_none());
+        assert_eq!(pages(&left), [1, 0, 2]);
+        assert!(cache.contains(3));
     }
 
     #[test]
     fn replacing_a_page_reports_the_old_image_as_replaced() {
         let mut cache = PageCache::new(20);
-        cache.put(0, image(), 10);
-        let removals = cache.put(0, image(), 10);
-        assert!(matches!(removals.as_slice(), [Removal::Replaced { .. }]));
+        cache.insert(0, image(), 10);
+        let replaced = cache.insert(0, image(), 4);
+        assert!(matches!(replaced, Some(Removal::Replaced { .. })));
+        assert_eq!(cache.bytes_of(|_| true), 4);
     }
 
     #[test]
@@ -232,12 +243,15 @@ mod tests {
         let mut cache = PageCache::new(100);
         let pinned = image();
         let _pin = pinned.pin();
-        cache.put(0, Arc::clone(&pinned), 10);
-        cache.put(1, image(), 10);
-        cache.put(2, image(), 10);
-        assert_eq!(gone(&cache.remove(2)), [2]);
+        cache.insert(0, Arc::clone(&pinned), 10);
+        cache.insert(1, image(), 10);
+        cache.insert(2, image(), 10);
+        cache.insert(3, image(), 10);
+        assert_eq!(pages(&cache.remove(2)), [2]);
         assert!(cache.remove(2).is_empty());
-        assert_eq!(gone(&cache.remove_if(|image| image.users() == 1)), [1]);
-        assert_eq!(gone(&cache.clear()), [0]);
+        let idle = cache.remove_if(|index, image| index != 3 && image.users() == 1);
+        assert_eq!(pages(&idle), [1]);
+        assert_eq!(pages(&cache.clear()), [0, 3]);
+        assert_eq!(cache.bytes_of(|_| true), 0);
     }
 }

@@ -1,6 +1,7 @@
 //! The reader's side of the host over memory: a loader over scripted pages and
 //! the answers a test releases one by one.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,12 +23,22 @@ use crate::reader::{ReaderSettings, Setting};
 /// What the pages of a test loader were asked.
 #[derive(Debug, Default)]
 pub(crate) struct Pages {
+    /// The pages whose bytes are stored.
+    pub stored: Mutex<BTreeSet<usize>>,
     /// The pages fetched, with the force and original flags.
     pub fetched: Mutex<Vec<(usize, bool, bool)>>,
     /// Whether the loader was closed.
     pub closed: AtomicBool,
     /// The border-cropping switches the decoder was given.
     pub cropped: Mutex<Vec<bool>>,
+}
+
+impl Pages {
+    /// Stores the bytes of page `index` and tells `loader`.
+    pub fn store(&self, loader: &PageLoader, index: usize) {
+        lock(&self.stored).insert(index);
+        loader.notify_source_ready(index);
+    }
 }
 
 struct Source {
@@ -48,11 +59,18 @@ impl PageSource for Source {
         Some("PNG".to_owned())
     }
 
+    fn stored(&self, index: usize) -> bool {
+        lock(&self.pages.stored).contains(&index)
+    }
+
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
         Ok(vec![u8::try_from(index).unwrap_or(0)])
     }
 
     fn fetch(&self, _loader: &PageLoader, index: usize, force: bool, original: bool) {
+        if force {
+            lock(&self.pages.stored).remove(&index);
+        }
         lock(&self.pages.fetched).push((index, force, original));
     }
 
@@ -90,7 +108,7 @@ impl Decoder for Pixel {
     }
 }
 
-/// A loader over `count` pages that are fetched only when the test says so.
+/// A loader over `count` pages that are stored only when the test says so.
 pub(crate) fn loader(
     count: usize,
     gallery_id: Option<i64>,

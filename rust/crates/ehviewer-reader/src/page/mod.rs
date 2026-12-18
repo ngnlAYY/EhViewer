@@ -1,5 +1,6 @@
 //! Pages and their states.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::reader::ReaderPageState;
@@ -27,8 +28,7 @@ pub enum PageStatus {
     /// The page is decoded.
     Ready(Arc<Image>),
     /// The page failed; the error is what the reader shows, localized by its
-    /// catalog key when it has one. A page whose request was cancelled fails
-    /// without an error.
+    /// catalog key when it has one.
     Failed(Option<PageError>),
 }
 
@@ -51,6 +51,7 @@ pub struct Page {
     index: usize,
     status: watch::Sender<PageStatus>,
     size: Mutex<Option<Size>>,
+    bytes: AtomicUsize,
 }
 
 impl Page {
@@ -59,6 +60,7 @@ impl Page {
             index,
             status: watch::Sender::new(PageStatus::Wait),
             size: Mutex::new(None),
+            bytes: AtomicUsize::new(0),
         }
     }
 
@@ -92,6 +94,17 @@ impl Page {
         self.status.send_replace(PageStatus::Wait);
     }
 
+    /// Sends a failed page back to waiting.
+    pub(crate) fn reset_if_failed(&self) {
+        self.status.send_if_modified(|status| {
+            let failed = matches!(status, PageStatus::Failed(_));
+            if failed {
+                *status = PageStatus::Wait;
+            }
+            failed
+        });
+    }
+
     /// Sends the page back to waiting when it shows `image`, and reports
     /// whether it did; a page that shows another image or none is left alone.
     pub(crate) fn reset_if_showing(&self, image: &Arc<Image>) -> bool {
@@ -120,8 +133,24 @@ impl Page {
         });
     }
 
-    pub(crate) fn ready(&self, image: Arc<Image>) {
+    /// The bytes the page's image took when it was last decoded; zero before
+    /// the first decode.
+    pub(crate) fn bytes(&self) -> usize {
+        self.bytes.load(Ordering::Relaxed)
+    }
+
+    /// Records the size and the bytes of `image`, which the page does not
+    /// show.
+    pub(crate) fn measured(&self, image: &Image) {
         *self.size.locked() = Some(image.size());
+        self.bytes.store(
+            usize::try_from(image.allocation_size()).unwrap_or(usize::MAX),
+            Ordering::Relaxed,
+        );
+    }
+
+    pub(crate) fn ready(&self, image: Arc<Image>) {
+        self.measured(&image);
         self.status.send_replace(PageStatus::Ready(image));
     }
 

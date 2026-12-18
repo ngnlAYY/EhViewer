@@ -213,6 +213,10 @@ impl PageSource for ArchivePageLoader {
             .map(|extension| (*extension).to_owned())
     }
 
+    fn stored(&self, _index: usize) -> bool {
+        true
+    }
+
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
         self.reader
             .locked()
@@ -224,11 +228,7 @@ impl PageSource for ArchivePageLoader {
         loader.notify_source_ready(index);
     }
 
-    fn prefetch(&self, loader: &PageLoader, pages: &[usize], _alive: &RangeInclusive<usize>) {
-        for &index in pages {
-            loader.notify_source_ready(index);
-        }
-    }
+    fn prefetch(&self, _loader: &PageLoader, _pages: &[usize], _alive: &RangeInclusive<usize>) {}
 
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
         self.reader.locked().extract_to(index, out).is_ok()

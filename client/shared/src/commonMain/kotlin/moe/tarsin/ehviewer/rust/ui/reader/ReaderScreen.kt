@@ -250,7 +250,15 @@ private fun ReadingContent(
               Modifier.fillMaxSize(),
             )
           } else {
-            PagerViewer(session, reading, settings, texts, pagerState, zooms, Modifier.fillMaxSize())
+            PagerViewer(
+              session,
+              reading,
+              settings,
+              texts,
+              pagerState,
+              zooms,
+              Modifier.fillMaxSize(),
+            )
           }
           NavigationOverlay(reading.overlay, reading.regions, texts, Modifier.fillMaxSize())
         }

@@ -2620,3 +2620,43 @@ One entry per commit, newest last.
   the original `MainActivity.kt`, so the sheet's horizontal scale compensation
   keeps its left edge anchored during the expressive open/close bounce instead
   of protruding. Drawer screenshot baselines and `RootSurfacesTest` pass.
+- Reader decode desk: the loader keeps the image of every page a viewer holds
+  and decodes the stored pages around the shown one before a viewer asks.
+  `loader::desk` holds a page from its request until `cancel_request`: a
+  held page is decoded before any other, the one nearest the shown page first,
+  and its image stays cached whatever the capacity. With no held page waiting,
+  the desk decodes the window, `prefetch_pages` pages ahead of the held ones
+  in the direction of reading and half as many behind, soonest needed first:
+  a page of it is decoded once its bytes are stored (`PageSource::stored`:
+  every archive page, a gallery page the spider finished) and the cache has
+  room for its image beside the images needed sooner. `PageCache` gives up
+  the image needed last, a page behind the reader counting twice its distance.
+  A retry or a restart drops the image of a decode that runs; a cancelled
+  request lets its decode finish. Before, a page was decoded ahead only when
+  its source announced it, a gallery page once as its download ended and an
+  archive page as it was prefetched, so a page whose bytes were already
+  stored and whose image the cache had given up was decoded only when the
+  viewer composed it; the cache counted the distance alike in both directions
+  and could give up a requested page before its viewer pinned it, decodes ran
+  in the order they were asked for, and a decode ahead whose image did not
+  fit was dropped at once. A fast scroll over downloaded pages therefore
+  showed the loading indicator on pages the reader had already passed. `PageBitmapCache` is public and has its own tests; the formatter
+  rewrapped four Kotlin reader files. Tests:
+  `scrolling_back_and_forth_over_stored_pages_waits_for_nothing`,
+  `scrolling_decodes_each_page_once_and_going_back_within_the_cache_waits_for_nothing`,
+  `a_page_is_decoded_ahead_only_when_the_cache_has_room_beside_the_pages_needed_sooner`,
+  `the_pages_around_the_shown_one_are_decoded_before_a_viewer_asks`,
+  `held_pages_are_decoded_nearest_the_shown_page_first_and_the_window_after_them`,
+  `a_held_page_stays_cached_beyond_the_capacity_until_its_request_is_cancelled`,
+  `the_cache_gives_up_the_page_needed_last_and_the_page_waits_again`,
+  `a_cancelled_request_lets_its_decode_finish`,
+  `a_retry_drops_the_image_of_a_decode_that_runs`,
+  `a_restart_drops_the_image_of_a_decode_that_runs`,
+  `a_stored_gallery_page_is_decoded_again_without_a_request_or_a_download`,
+  `an_archive_page_ahead_of_the_reader_is_decoded_before_it_is_requested`,
+  `theBitmapUsedLongestAgoLeavesWhenTheCacheIsFull`. Run in the main tree,
+  the unit tests twice: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, the coverage gates included (576 of 576
+  owners), 3235 Rust tests and 517 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device (a fast scroll through the reader on the phone).

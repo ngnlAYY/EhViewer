@@ -157,7 +157,7 @@ async fn a_zip_is_sorted_naturally_and_its_images_decode() {
 }
 
 #[tokio::test]
-async fn an_archive_page_is_decoded_ahead_when_it_is_preloaded() {
+async fn an_archive_page_ahead_of_the_reader_is_decoded_before_it_is_requested() {
     use crate::loader::until;
 
     let archive = opened(open(&zip(&pages(), None), "book.zip", None, &[]));

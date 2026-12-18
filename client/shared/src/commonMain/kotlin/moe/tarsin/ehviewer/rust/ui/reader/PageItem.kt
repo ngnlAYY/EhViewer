@@ -222,7 +222,9 @@ internal fun PageItem(
               }
             if (shown != null && state.frameMillis.size > 1) {
               shown.play(state.frameMillis, state.plays) { frame ->
-                withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+                withContext(Dispatchers.Default) {
+                  session.pageFrame(index, image, frame)?.toTiles()
+                }
               }
             }
             awaitCancellation()

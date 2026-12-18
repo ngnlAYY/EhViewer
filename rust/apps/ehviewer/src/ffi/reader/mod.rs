@@ -144,8 +144,8 @@ impl Reader {
         self.write(|model| model.image_released(widen(index), image));
     }
 
-    /// Page `index` left the viewer: its image is given back and a decode
-    /// still running for it is cancelled.
+    /// Page `index` left the viewer: its image is given back and the loader
+    /// stops holding the page.
     pub fn page_released(&self, index: u32) {
         self.write(|model| model.page_released(widen(index)));
     }

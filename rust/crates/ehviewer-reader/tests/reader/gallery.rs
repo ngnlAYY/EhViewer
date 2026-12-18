@@ -244,6 +244,38 @@ async fn a_gallery_page_is_fetched_decoded_and_preloaded_around() {
 }
 
 #[tokio::test]
+async fn a_stored_gallery_page_is_decoded_again_without_a_request_or_a_download() {
+    let rig = rig(site(20, |_| Reply::ok(bytes("page.png"))), 3).await;
+    let loader = open(&rig, 20, 2).await;
+    loader.request(0).unwrap();
+    let mut images = Vec::new();
+    for index in 0..3 {
+        match until(&loader, index, is_ready).await {
+            PageStatus::Ready(image) => images.push(image),
+            other => panic!("{other:?}"),
+        }
+    }
+    // The images go and the files stay: the pages around the reader are
+    // decoded from them.
+    loader.cancel_request(0);
+    loader.restart();
+    for (index, old) in images.iter().enumerate() {
+        until(
+            &loader,
+            index,
+            |status| matches!(status, PageStatus::Ready(image) if !Arc::ptr_eq(image, old)),
+        )
+        .await;
+    }
+    let paths = (rig.server_paths)();
+    for index in 0..3 {
+        let image = format!("/img/{index}.jpg");
+        assert_eq!(paths.iter().filter(|path| **path == image).count(), 1);
+    }
+    loader.close();
+}
+
+#[tokio::test]
 async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails() {
     let image = bytes("page.png");
     let half = image.len() / 2;

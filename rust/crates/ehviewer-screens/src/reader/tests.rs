@@ -191,7 +191,7 @@ async fn page_states_reach_the_view_and_wake_the_renderer() {
         PageStatus::Loading { progress } if (progress - 0.5).abs() < f32::EPSILON
     ));
 
-    loader.notify_source_ready(0);
+    pages.store(&loader, 0);
     decoded(&loader, 0).await;
     assert!(matches!(body(&model).pages[0].status, PageStatus::Ready(_)));
 

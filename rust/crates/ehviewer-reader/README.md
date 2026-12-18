@@ -6,12 +6,16 @@ API serves a gallery fetched by the spider and an archive on disk.
 ## Modules
 
 - `loader`: `PageLoader`, the page list, request, retry, force reload and
-  original-image requests, the preload window and cancellation, built on the
-  schedule planner of `ehviewer-domain`.
+  original-image requests and the preload window, built on the schedule
+  planner of `ehviewer-domain`, and the order of the decodes: the pages a
+  viewer holds first, then the stored pages ahead of the reader and half as
+  many behind.
 - `page`: `Page` and `PageStatus` (wait, loading with progress, ready,
   failed with a `PageError`), observable through a watch channel.
-- `memory`: `MemoryPolicy` and the size-weighted cache of decoded images;
-  decoding that runs out of memory frees idle entries and tries again.
+- `memory`: `MemoryPolicy` and the size-weighted cache of decoded images,
+  which keeps the pages a viewer holds and the pages the reader needs
+  soonest; decoding that runs out of memory frees idle entries and tries
+  again.
 - `picture`: `Image`, the decoded value with its user count, and `Content`
   (RGBA frames, durations, play count, format, alpha, residency).
 - `decode`: `Decoder`, `StandardDecoder` and `DecodeOptions`; dimension and

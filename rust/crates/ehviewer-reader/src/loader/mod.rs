@@ -1,35 +1,38 @@
 //! The page loader: page states, the preload window, the decoded-image cache
-//! and the decode jobs, over a [`PageSource`] that supplies the page bytes.
+//! and the decodes, over a [`PageSource`] that supplies the page bytes.
 //!
 //! Every page has a [`Page`] whose status moves through
-//! [`PageStatus`](crate::page::PageStatus). A request resets the page, asks the source to fetch it
-//! and plans the preload window with
-//! [`plan_reader_schedule`](ehviewer_domain::reader::plan_reader_schedule). When the source
-//! reports the bytes ready, a decode job decodes them (at most
-//! [`MemoryPolicy::decode_concurrency`] at a time, one per page) and puts the
-//! image in the cache, which keeps [`MemoryPolicy::cache_size`] bytes of
-//! decoded pages, those nearest the page decoded last, and releases evicted
-//! images.
+//! [`PageStatus`](crate::page::PageStatus). A request holds the page for its
+//! viewer until the request is cancelled, asks the source to fetch it and
+//! plans the preload window with
+//! [`plan_reader_schedule`](ehviewer_domain::reader::plan_reader_schedule).
+//! A page whose bytes are stored is decoded when the reader needs it: a held
+//! page first, the one nearest the shown page before the others, then the
+//! pages ahead of the held ones in the direction of reading and half as many
+//! behind, while the cache has room for them. At most
+//! [`MemoryPolicy::decode_concurrency`] decodes run at a time, one per page.
+//! The cache keeps the images of the held pages and
+//! [`MemoryPolicy::cache_size`] bytes of decoded pages, those the reader
+//! needs soonest, and releases the others.
 
+mod desk;
 mod job;
 mod schedule;
 
-use std::collections::HashMap;
 use std::io;
 use std::ops::RangeInclusive;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use desk::Desk;
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 pub use ehviewer_domain::reader::ReaderScheduleError;
 use thiserror::Error;
 use tokio::runtime::Handle;
-use tokio::sync::Semaphore;
-use tokio::task::JoinHandle;
 
 use crate::decode::Decoder;
 use crate::locks::Locked;
-use crate::memory::{MemoryPolicy, PageCache};
+use crate::memory::MemoryPolicy;
 use crate::page::Page;
 
 /// Where a loader gets its pages from.
@@ -43,20 +46,25 @@ pub trait PageSource: Send + Sync + 'static {
     /// The extension of a page whose bytes are available.
     fn extension(&self, index: usize) -> Option<String>;
 
-    /// The bytes of a page that was reported ready.
+    /// Whether the bytes of page `index` are stored, so the page can be
+    /// decoded.
+    fn stored(&self, index: usize) -> bool;
+
+    /// The bytes of a stored page.
     ///
     /// # Errors
     /// The failure to read the page.
     fn open(&self, index: usize) -> io::Result<Vec<u8>>;
 
-    /// Starts making page `index` available; the source calls
-    /// [`PageLoader::notify_source_ready`] when it is, and
-    /// [`PageLoader::notify_failed`] when it cannot be. `force` fetches the
+    /// Starts storing the bytes of page `index`; the source calls
+    /// [`PageLoader::notify_source_ready`] when they are stored, and
+    /// [`PageLoader::notify_failed`] when they cannot be. `force` fetches the
     /// page again, `original` asks for the original image.
     fn fetch(&self, loader: &PageLoader, index: usize, force: bool, original: bool);
 
-    /// Makes the bytes of the pages of `pages` available and starts decoding
-    /// them, and gives up the pages outside `alive`.
+    /// Starts storing the bytes of the pages of `pages`, calling
+    /// [`PageLoader::notify_source_ready`] for each one stored, and gives up
+    /// the pages outside `alive`.
     fn prefetch(&self, loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>);
 
     /// Writes the bytes of page `index` to `out`; false when the page is not
@@ -77,7 +85,8 @@ pub struct Config {
     pub gallery_id: Option<i64>,
     /// The page the reader opens on; clamped into the pages.
     pub start_page: usize,
-    /// How many pages ahead of the current one the loader preloads.
+    /// How many pages ahead of the current one the loader preloads and
+    /// decodes.
     pub prefetch_pages: u32,
     /// The cache and decoder limits.
     pub memory: MemoryPolicy,
@@ -119,31 +128,20 @@ pub struct ReadProgress {
     pub page: usize,
 }
 
-/// A running decode job of one page.
-struct Job {
-    id: u64,
-    handle: JoinHandle<()>,
-}
-
 pub(crate) struct Inner {
     source: Box<dyn PageSource>,
     handle: Handle,
     title: String,
     pages: Vec<Page>,
     start_page: AtomicUsize,
-    anchor: AtomicUsize,
     anchored: AtomicBool,
     gallery_id: Option<i64>,
     prefetch_pages: u32,
     policy: MemoryPolicy,
     decoder: Arc<dyn Decoder>,
-    cache: Mutex<PageCache>,
+    desk: Mutex<Desk>,
     schedule: Mutex<()>,
     previous: AtomicI64,
-    jobs: Mutex<HashMap<usize, Job>>,
-    next_job: AtomicU64,
-    index_locks: Mutex<HashMap<usize, Arc<tokio::sync::Mutex<()>>>>,
-    permits: Arc<Semaphore>,
     closed: AtomicBool,
 }
 
@@ -168,7 +166,7 @@ impl WeakPageLoader {
 
 impl PageLoader {
     /// A loader over `source`. Must be called inside a Tokio runtime, whose
-    /// workers run the decode jobs.
+    /// blocking threads run the decodes.
     ///
     /// # Errors
     /// [`enum@Error`] for a source without pages or with too many.
@@ -180,25 +178,22 @@ impl PageLoader {
         if count > MAX_READER_PAGE_COUNT {
             return Err(Error::TooManyPages(count));
         }
+        let start_page = config.start_page.min(count - 1);
+        let window = usize::try_from(config.prefetch_pages).unwrap_or(usize::MAX);
         let inner = Arc::new(Inner {
             title: source.title(),
             source: Box::new(source),
             handle: Handle::current(),
             pages: (0..count).map(Page::new).collect(),
-            start_page: AtomicUsize::new(config.start_page.min(count - 1)),
-            anchor: AtomicUsize::new(config.start_page.min(count - 1)),
+            start_page: AtomicUsize::new(start_page),
             anchored: AtomicBool::new(false),
             gallery_id: config.gallery_id,
             prefetch_pages: config.prefetch_pages,
             policy: config.memory,
             decoder: config.decoder,
-            cache: Mutex::new(PageCache::new(config.memory.cache_size)),
+            desk: Mutex::new(Desk::new(config.memory.cache_size, start_page, window)),
             schedule: Mutex::new(()),
             previous: AtomicI64::new(-1),
-            jobs: Mutex::new(HashMap::new()),
-            next_job: AtomicU64::new(0),
-            index_locks: Mutex::new(HashMap::new()),
-            permits: Arc::new(Semaphore::new(config.memory.decode_concurrency)),
             closed: AtomicBool::new(false),
         });
         let loader = Self { inner };
@@ -224,25 +219,6 @@ impl PageLoader {
         &self.inner.pages
     }
 
-    /// Starts decoding a page whose bytes were stored by the preload window;
-    /// pages outside the window wait to be requested.
-    pub(crate) fn notify_preloaded(&self, index: usize) {
-        if index >= self.size() {
-            return;
-        }
-        let anchor = self
-            .inner
-            .anchor
-            .load(Ordering::SeqCst)
-            .min(self.size() - 1);
-        let count = usize::try_from(self.inner.prefetch_pages).unwrap_or(usize::MAX);
-        let distance = anchor.abs_diff(index);
-        if distance == 0 || distance > count {
-            return;
-        }
-        self.notify_source_ready(index);
-    }
-
     /// The title image file names derive from.
     #[must_use]
     pub fn title(&self) -> &str {
@@ -255,13 +231,16 @@ impl PageLoader {
         self.inner.start_page.load(Ordering::SeqCst)
     }
 
-    /// Records the page the reader is on, clamped into the pages; it is the
-    /// progress [`PageLoader::close`] reports.
+    /// Records the page the reader shows, clamped into the pages: it is the
+    /// progress [`PageLoader::close`] reports and the page the decodes and the
+    /// cache follow, the move to it being the direction of reading. Until the
+    /// first call the page requested last is the shown one.
     pub fn set_start_page(&self, index: usize) {
         let index = index.min(self.size() - 1);
         self.inner.start_page.store(index, Ordering::SeqCst);
-        self.inner.anchor.store(index, Ordering::SeqCst);
         self.inner.anchored.store(true, Ordering::SeqCst);
+        self.inner.desk.locked().show(index);
+        self.inner.dispatch();
     }
 
     /// The sanitized file name of page `index`: the title, the page number
@@ -280,9 +259,10 @@ impl PageLoader {
         index < self.size() && self.inner.source.save(index, out)
     }
 
-    /// Stops the loader: cancels the decode jobs, releases every cached image
-    /// and closes the source. Returns the reading progress to store, for a
-    /// gallery loader, the first time it is called.
+    /// Stops the loader: no decode starts, the image of a decode that runs is
+    /// dropped, every cached image is released and the source closes. Returns
+    /// the reading progress to store, for a gallery loader, the first time it
+    /// is called.
     #[allow(
         clippy::must_use_candidate,
         reason = "closing is the effect; storing the progress is optional"
@@ -291,11 +271,11 @@ impl PageLoader {
         if self.inner.closed.swap(true, Ordering::SeqCst) {
             return None;
         }
-        for (_, job) in self.inner.jobs.locked().drain() {
-            job.handle.abort();
+        {
+            let mut desk = self.inner.desk.locked();
+            let removals = desk.forget_all();
+            self.inner.release(removals);
         }
-        let removals = self.inner.cache.locked().clear();
-        self.inner.release(removals);
         self.inner.source.close();
         self.inner.gallery_id.map(|gallery_id| ReadProgress {
             gallery_id,

@@ -6,7 +6,7 @@ use ehviewer_domain::reader_navigation::{
 
 use std::sync::Arc;
 
-use ehviewer_reader::page::PageStatus;
+use ehviewer_reader::page::{Page, PageStatus};
 use ehviewer_reader::picture::Image;
 
 use super::{Flag, Move, ReaderModel, Scroll};
@@ -24,10 +24,7 @@ impl ReaderModel {
         let status = if open.watched.contains(&index) {
             None
         } else {
-            open.loader
-                .pages()
-                .get(index)
-                .map(ehviewer_reader::page::Page::subscribe)
+            open.loader.pages().get(index).map(Page::subscribe)
         };
         if let Err(error) = open.loader.request(index) {
             log::warn!("page {index} cannot be requested: {error}");
@@ -48,7 +45,8 @@ impl ReaderModel {
     }
 
     /// Page `index` entered the viewer, or lost its image while there: the
-    /// loader is asked for it and the pages it preloads around it.
+    /// loader is asked for it and the pages it preloads around it, and holds
+    /// the page for the viewer until [`page_released`](Self::page_released).
     pub fn page_visible(&mut self, index: usize) {
         self.request(index);
     }
@@ -61,7 +59,7 @@ impl ReaderModel {
         let Some(open) = self.reading_mut() else {
             return false;
         };
-        let image = match open.loader.pages().get(index).map(|page| page.status()) {
+        let image = match open.loader.pages().get(index).map(Page::status) {
             Some(PageStatus::Ready(image)) if image.id() == image_id => image,
             _ => return false,
         };
@@ -84,6 +82,7 @@ impl ReaderModel {
 
     /// Page `index`'s image `image` while the viewer holds its pin, or `None`
     /// once the page shows another image or the pin is gone.
+    #[must_use]
     pub fn pinned_image(&self, index: usize, image: u64) -> Option<Arc<Image>> {
         let open = self.reading_ref()?;
         let PageStatus::Ready(shown) = open.loader.pages().get(index)?.status() else {
@@ -127,8 +126,8 @@ impl ReaderModel {
         }
     }
 
-    /// Page `index` left the viewer: its image is released and a decode still
-    /// running for it is cancelled.
+    /// Page `index` left the viewer: its image is released and the loader
+    /// stops holding the page.
     pub fn page_released(&mut self, index: usize) {
         let Some(open) = self.reading_mut() else {
             return;

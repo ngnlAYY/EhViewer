@@ -3,15 +3,15 @@
 //!
 //! The loader holds a read reference of the gallery's queen from the
 //! [`Registry`] until it closes. The queen's events drive the pages: download
-//! progress sets the loading state, a requested page starts its decode once it
-//! is stored, a preloaded page starts its decode once it is stored within the
-//! preload window and a failed page fails.
+//! progress sets the loading state, a stored page is decoded when the reader
+//! needs it and a failed page fails.
 
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_spider::event::PageState;
 use ehviewer_spider::{Event, Gallery, Mode, PageError, Queen, Registry};
 use thiserror::Error;
 use tokio::runtime::Handle;
@@ -144,6 +144,10 @@ impl PageSource for EhPageLoader {
         self.queen.extension(index)
     }
 
+    fn stored(&self, index: usize) -> bool {
+        self.queen.page_state(index) == PageState::Finished
+    }
+
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
         self.queen.page_image(index).map(|image| image.data)
     }
@@ -185,8 +189,9 @@ impl PageSource for EhPageLoader {
                         )]
                         loader.notify_percent(index, received as f32 / length as f32);
                     }
-                    Event::PageReady { index } => loader.notify_source_ready(index),
-                    Event::PageSuccess { index, .. } => loader.notify_preloaded(index),
+                    Event::PageReady { index } | Event::PageSuccess { index, .. } => {
+                        loader.notify_source_ready(index);
+                    }
                     Event::PageFailure { index, error, .. } => {
                         loader.notify_failed(index, error);
                     }

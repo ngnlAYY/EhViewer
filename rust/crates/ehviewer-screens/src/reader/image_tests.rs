@@ -3,16 +3,16 @@ use std::sync::Arc;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_reader::picture::Size;
 
-use super::tests::{body, lock_pages, reading, reading_pages};
+use super::tests::{body, lock_pages, reading_pages};
 use crate::testing::{Host, decoded};
 
 #[tokio::test(start_paused = true)]
 async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 4, 0).await;
+    let (mut model, loader, pages) = reading_pages(&host, 4, 0).await;
     assert!(model.page_image(2).is_none());
     model.page_visible(2);
-    loader.notify_source_ready(2);
+    pages.store(&loader, 2);
     decoded(&loader, 2).await;
 
     let image = model.page_image(2).expect("the page is decoded");
@@ -32,12 +32,11 @@ async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released()
 #[tokio::test(start_paused = true)]
 async fn pinning_and_pixels_require_the_ready_image_identity() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 3, 0).await;
-    loader.notify_source_ready(1);
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
+    pages.store(&loader, 1);
     decoded(&loader, 1).await;
-    let image = match loader.pages()[1].status() {
-        PageStatus::Ready(image) => image,
-        _ => panic!("the page is decoded"),
+    let PageStatus::Ready(image) = loader.pages()[1].status() else {
+        panic!("the page is decoded")
     };
     let id = image.id();
 
@@ -56,12 +55,12 @@ async fn pinning_and_pixels_require_the_ready_image_identity() {
 #[tokio::test(start_paused = true)]
 async fn a_new_image_of_a_page_replaces_the_pinned_one() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 3, 0).await;
-    loader.notify_source_ready(1);
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
+    pages.store(&loader, 1);
     decoded(&loader, 1).await;
     let first = model.page_image(1).expect("decoded");
     model.retry(1, false);
-    loader.notify_source_ready(1);
+    pages.store(&loader, 1);
     decoded(&loader, 1).await;
     let second = model.page_image(1).expect("decoded again");
     assert_ne!(first.id(), second.id());
@@ -72,10 +71,11 @@ async fn a_new_image_of_a_page_replaces_the_pinned_one() {
 #[tokio::test(start_paused = true)]
 async fn releasing_the_last_user_of_an_evicted_image_lets_the_page_wait_again() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 3, 0).await;
-    loader.notify_source_ready(0);
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
+    pages.store(&loader, 0);
     decoded(&loader, 0).await;
     let image = model.page_image(0).expect("decoded");
+    pages.stored.lock().unwrap().clear();
     loader.restart();
     assert!(matches!(body(&model).pages[0].status, PageStatus::Wait));
     assert_eq!(image.users(), 1);
@@ -96,16 +96,16 @@ async fn showing_a_page_moves_the_slider_and_requests_nothing() {
 #[tokio::test(start_paused = true)]
 async fn an_image_released_in_the_viewer_keeps_the_decode_of_the_next_one() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 3, 0).await;
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
     model.page_visible(1);
-    loader.notify_source_ready(1);
+    pages.store(&loader, 1);
     decoded(&loader, 1).await;
     let first = model.page_image(1).expect("decoded");
     model.image_released(1, first.id() + 1);
     assert_eq!(first.users(), 2, "another image's release leaves the pin");
 
     model.retry(1, false);
-    loader.notify_source_ready(1);
+    pages.store(&loader, 1);
     model.image_released(1, first.id());
     assert_eq!(first.users(), 0);
     decoded(&loader, 1).await;
@@ -115,22 +115,20 @@ async fn an_image_released_in_the_viewer_keeps_the_decode_of_the_next_one() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_page_that_leaves_the_viewer_cancels_its_decode_and_is_requested_when_it_returns() {
+async fn a_page_that_left_the_viewer_is_decoded_when_it_returns() {
     let host = Host::new();
-    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
-    model.page_visible(2);
-    loader.notify_source_ready(2);
-    model.page_released(2);
-    assert!(matches!(
-        body(&model).pages[2].status,
-        PageStatus::Failed(None)
-    ));
-    model.page_visible(2);
-    assert!(matches!(body(&model).pages[2].status, PageStatus::Wait));
+    let (mut model, loader, pages) = reading_pages(&host, 4, 0).await;
+    model.page_visible(3);
+    model.page_released(3);
+    // Nobody holds the page and the reader is not near it.
+    pages.store(&loader, 3);
+    assert!(matches!(body(&model).pages[3].status, PageStatus::Wait));
+    model.page_visible(3);
+    decoded(&loader, 3).await;
     assert_eq!(
         lock_pages(&pages.fetched)
             .iter()
-            .filter(|(index, ..)| *index == 2)
+            .filter(|(index, ..)| *index == 3)
             .count(),
         2
     );
@@ -139,16 +137,17 @@ async fn a_page_that_leaves_the_viewer_cancels_its_decode_and_is_requested_when_
 #[tokio::test(start_paused = true)]
 async fn a_page_keeps_its_size_while_its_image_is_away() {
     let host = Host::new();
-    let (mut model, loader) = reading(&host, 3, 0).await;
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
     assert_eq!(body(&model).pages[1].size, None);
     model.page_visible(1);
-    loader.notify_source_ready(1);
+    pages.store(&loader, 1);
     decoded(&loader, 1).await;
     let size = Some(Size {
         width: 1,
         height: 1,
     });
     assert_eq!(body(&model).pages[1].size, size);
+    pages.stored.lock().unwrap().clear();
     loader.restart();
     assert!(matches!(body(&model).pages[1].status, PageStatus::Wait));
     assert_eq!(body(&model).pages[1].size, size);
