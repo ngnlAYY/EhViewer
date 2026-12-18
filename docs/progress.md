@@ -2550,3 +2550,21 @@ One entry per commit, newest last.
   owners), 3223 Rust tests and 513 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device (scrolling the reader on the phone).
+- Reader pixels: a decoded frame holds its colors multiplied by the alpha.
+  `still::finish` multiplies the pixels of a still image once, after the
+  shrink and the border crop, the frames of an animated GIF are multiplied as
+  they are decoded, and `Content` states no alpha convention (`Alpha` is what
+  a decoder's pixels come in); `pixels` hands a frame over as it is. Before,
+  a still image and a GIF kept straight colors, and every hand-over to the
+  viewer (each page that entered it, each frame of a playing GIF) walked all
+  the pixels to multiply them. On Android `toImageBitmap` calls
+  `Bitmap.prepareToDraw`, so the upload of a strip to the GPU starts when the
+  strip is built instead of in the first frame that draws it. Tests:
+  `straight_colors_are_multiplied_by_their_alpha_and_rounded`,
+  `straight_platform_pixels_are_multiplied_by_their_alpha`; the decode
+  fixtures expect multiplied colors. Run in the main tree, the unit tests
+  twice: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, the coverage gates included (575 of 575
+  owners), 3224 Rust tests and 513 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device (the first frame of a page on the phone).

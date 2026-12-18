@@ -13,7 +13,7 @@ use ehviewer_reader::decode::{Decoder, Error as DecodeError};
 use ehviewer_reader::loader::{Config, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Residency};
+use ehviewer_reader::picture::{Content, Format, Frame, Residency};
 
 use super::{Queue, lock};
 use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};
@@ -80,7 +80,6 @@ impl Decoder for Pixel {
             width: 1,
             height: 1,
             format: Format::Png,
-            alpha: Alpha::Straight,
             residency: Residency::Software,
             frames: vec![Frame {
                 rgba: vec![0; 4],

@@ -149,14 +149,13 @@ impl PageCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::picture::{Alpha, Content, Format, Residency};
+    use crate::picture::{Content, Format, Residency};
 
     fn image() -> Arc<Image> {
         Image::new(Content {
             width: 1,
             height: 1,
             format: Format::Png,
-            alpha: Alpha::Straight,
             residency: Residency::Software,
             frames: Vec::new(),
             plays: None,

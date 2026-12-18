@@ -1,5 +1,5 @@
 use ehviewer_reader::decode::Device;
-use ehviewer_reader::picture::{Alpha, Frame, Residency};
+use ehviewer_reader::picture::{Frame, Residency};
 
 use super::*;
 use crate::memory::MemoryBudget;
@@ -20,7 +20,6 @@ fn content(format: Format, frames: usize) -> Content {
         width: 10,
         height: 5,
         format,
-        alpha: Alpha::Straight,
         residency: Residency::Software,
         frames: (0..frames)
             .map(|_| Frame {

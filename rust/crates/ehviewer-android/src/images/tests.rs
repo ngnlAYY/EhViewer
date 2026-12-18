@@ -118,7 +118,6 @@ fn the_reader_decodes_a_heic_page_through_it() {
         (content.format, content.width, content.height),
         (Format::Heic, 1, 2)
     );
-    assert_eq!(content.alpha, Alpha::Premultiplied);
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
     assert!(matches!(
         decoder.decode(avif),

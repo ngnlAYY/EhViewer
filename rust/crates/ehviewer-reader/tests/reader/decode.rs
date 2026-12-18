@@ -18,18 +18,17 @@ fn pixel(content: &ehviewer_reader::picture::Content, x: usize, y: usize) -> [u8
 }
 
 #[test]
-fn a_png_decodes_to_straight_rgba_pixels() {
+fn a_png_decodes_to_rgba_pixels_multiplied_by_their_alpha() {
     let content = decode(bytes("page.png"), &options()).unwrap();
     assert_eq!((content.width, content.height), (32, 48));
     assert_eq!(content.format, Format::Png);
-    assert_eq!(content.alpha, Alpha::Straight);
     assert_eq!(content.plays, Some(1));
     assert!(!content.is_animated());
     assert_eq!(content.allocation_size(), 32 * 48 * 4);
     assert_eq!(pixel(&content, 0, 0), [200, 30, 30, 255]);
     assert_eq!(pixel(&content, 20, 0), [30, 200, 30, 255]);
     assert_eq!(pixel(&content, 0, 30), [30, 30, 200, 255]);
-    assert_eq!(pixel(&content, 31, 47), [220, 220, 40, 128]);
+    assert_eq!(pixel(&content, 31, 47), [110, 110, 20, 128]);
     assert_eq!(content.frames[0].duration, Duration::ZERO);
 }
 
@@ -46,17 +45,15 @@ fn a_jpeg_bmp_and_static_webp_decode_through_the_same_path() {
     assert_eq!(pixel(&bmp, 1, 2), [40, 120, 90, 255]);
     let webp = decode(bytes("static.webp"), &options()).unwrap();
     assert_eq!((webp.format, webp.width, webp.height), (Format::WebP, 8, 6));
-    assert_eq!(webp.alpha, Alpha::Straight);
-    assert_eq!(pixel(&webp, 0, 0), [0, 0, 200, 100]);
+    assert_eq!(pixel(&webp, 0, 0), [0, 0, 78, 100]);
     assert_eq!(pixel(&webp, 3, 2), [90, 80, 200, 255]);
 }
 
 #[test]
-fn an_animated_webp_keeps_its_premultiplied_frames_and_durations() {
+fn an_animated_webp_keeps_its_frames_and_durations() {
     let content = decode(bytes("animated.webp"), &options()).unwrap();
     assert_eq!((content.width, content.height), (6, 4));
     assert_eq!(content.format, Format::WebP);
-    assert_eq!(content.alpha, Alpha::Premultiplied);
     assert_eq!(content.residency, Residency::Software);
     assert_eq!(content.plays, Some(3));
     let durations: Vec<u64> = content
@@ -145,7 +142,7 @@ fn a_large_still_is_shrunk_by_a_power_of_two() {
     let content = decode(bytes("page.png"), &small).unwrap();
     assert_eq!((content.width, content.height), (16, 24));
     assert_eq!(pixel(&content, 0, 0), [200, 30, 30, 255]);
-    assert_eq!(pixel(&content, 15, 23), [220, 220, 40, 223]);
+    assert_eq!(pixel(&content, 15, 23), [192, 192, 35, 223]);
 }
 
 #[test]
@@ -298,7 +295,6 @@ fn a_wbmp_decodes_to_opaque_black_and_white_pixels() {
     let content = decode(wbmp(&[3], &[2], &[0b1010_0000, 0b0100_0000]), &options()).unwrap();
     assert_eq!((content.width, content.height), (3, 2));
     assert_eq!(content.format, Format::Wbmp);
-    assert_eq!(content.alpha, Alpha::Straight);
     assert_eq!(content.residency, Residency::Hardware);
     assert_eq!(pixel(&content, 0, 0), [255, 255, 255, 255]);
     assert_eq!(pixel(&content, 1, 0), [0, 0, 0, 255]);
@@ -360,10 +356,7 @@ fn the_platform_decoder_reads_the_formats_the_rust_decoder_cannot() {
     let heic = b"\0\0\0\x18ftypheic\0\0\0\0heicmif1".to_vec();
     let content = decoder.decode(heic.clone()).unwrap();
     assert_eq!((content.width, content.height), (2, 1));
-    assert_eq!(
-        (content.format, content.alpha),
-        (Format::Heic, Alpha::Premultiplied)
-    );
+    assert_eq!(content.format, Format::Heic);
     assert_eq!(content.frames[0].rgba, [10, 20, 30, 128, 1, 2, 3, 255]);
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
     assert!(matches!(

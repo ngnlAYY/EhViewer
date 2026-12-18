@@ -11,5 +11,7 @@ internal actual fun DecodedImage.toImageBitmap(topRow: Int, rowCount: Int): Imag
   val stride = w * 4
   val bitmap = Bitmap.createBitmap(w, rowCount, Bitmap.Config.ARGB_8888)
   bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba, topRow * stride, rowCount * stride))
+  // The upload to the GPU starts now instead of during the first frame that draws the bitmap.
+  bitmap.prepareToDraw()
   return bitmap.asImageBitmap()
 }

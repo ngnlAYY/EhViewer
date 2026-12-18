@@ -1,6 +1,6 @@
 //! What the loader decodes and how it decides residency and storage.
 
-use ehviewer_reader::picture::{Alpha, Format, Residency};
+use ehviewer_reader::picture::{Format, Residency};
 use ehviewer_thumbnail::loader::PixelFormat;
 use ehviewer_thumbnail::request::Request;
 
@@ -35,7 +35,6 @@ async fn an_animated_webp_keeps_its_frames_in_software() {
     let content = loaded.image.unwrap().content().unwrap();
     assert!(content.is_animated());
     assert_eq!(content.format, Format::WebP);
-    assert_eq!(content.alpha, Alpha::Premultiplied);
     assert_eq!(content.residency, Residency::Software);
     assert_eq!(loaded.pixels, PixelFormat::Rgba8888);
 }

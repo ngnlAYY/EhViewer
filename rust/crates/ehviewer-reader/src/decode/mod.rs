@@ -10,7 +10,8 @@
 //! its uniform border is cropped when asked, and
 //! [`Residency`] states whether a renderer may
 //! keep it in a GPU texture. Animations keep their native size and stay in
-//! CPU memory.
+//! CPU memory. The colors of every decoded frame are multiplied by its alpha,
+//! so a renderer uploads the pixels as they are.
 
 mod animation;
 mod error;
@@ -215,15 +216,19 @@ pub fn decode_with(
                 Ok([frame]) => {
                     still::finish(format, Alpha::Straight, frame.rgba, width, height, options)
                 }
-                Err(frames) => Ok(Content {
-                    width,
-                    height,
-                    format,
-                    alpha: Alpha::Straight,
-                    residency: Residency::Software,
-                    frames,
-                    plays,
-                }),
+                Err(mut frames) => {
+                    for frame in &mut frames {
+                        sampling::premultiply(&mut frame.rgba);
+                    }
+                    Ok(Content {
+                        width,
+                        height,
+                        format,
+                        residency: Residency::Software,
+                        frames,
+                        plays,
+                    })
+                }
             }
         }
         _ => {

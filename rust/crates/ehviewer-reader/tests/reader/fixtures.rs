@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ehviewer_reader::decode::{DecodeOptions, Decoder, Error};
-use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Residency};
+use ehviewer_reader::picture::{Content, Format, Frame, Residency};
 
 /// The bytes of a fixture file.
 pub fn bytes(name: &str) -> Vec<u8> {
@@ -33,7 +33,6 @@ pub fn content(bytes: usize) -> Content {
         width: 1,
         height: 1,
         format: Format::Png,
-        alpha: Alpha::Straight,
         residency: Residency::Software,
         frames: vec![Frame {
             rgba: vec![0; bytes],

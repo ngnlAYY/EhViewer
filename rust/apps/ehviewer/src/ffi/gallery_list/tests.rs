@@ -10,7 +10,7 @@ use crate::ffi::launch;
 use crate::services::testing::{Reply, Server, routes};
 use crate::services::{Desktop, Services};
 use ehviewer_http::Route;
-use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Image, Residency};
+use ehviewer_reader::picture::{Content, Format, Frame, Image, Residency};
 
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
@@ -454,12 +454,11 @@ fn a_shell_without_services_cannot_load_images() {
     assert_eq!(images.memory_budget(), 0);
 }
 
-fn picture(alpha: ehviewer_reader::picture::Alpha, frames: Vec<Vec<u8>>) -> Arc<Image> {
+fn picture(frames: Vec<Vec<u8>>) -> Arc<Image> {
     Image::new(Content {
         width: 1,
         height: 1,
         format: Format::Png,
-        alpha,
         residency: Residency::Hardware,
         frames: frames
             .into_iter()
@@ -473,26 +472,15 @@ fn picture(alpha: ehviewer_reader::picture::Alpha, frames: Vec<Vec<u8>>) -> Arc<
 }
 
 #[test]
-fn straight_pixels_are_multiplied_by_their_alpha_and_opaque_ones_are_kept() {
-    let straight = picture(Alpha::Straight, vec![vec![200, 100, 50, 128, 9, 8, 7, 255]]);
-    let decoded = super::super::images::pixels(&straight, 0).unwrap();
-    assert_eq!(decoded.rgba, [100, 50, 25, 128, 9, 8, 7, 255]);
-    let premultiplied = picture(Alpha::Premultiplied, vec![vec![200, 100, 50, 128]]);
-    let decoded = super::super::images::pixels(&premultiplied, 0).unwrap();
-    assert_eq!(decoded.rgba, [200, 100, 50, 128]);
-}
-
-#[test]
 fn an_image_without_frames_has_no_pixels() {
-    assert!(super::super::images::pixels(&picture(Alpha::Straight, Vec::new()), 0).is_none());
+    assert!(super::super::images::pixels(&picture(Vec::new()), 0).is_none());
 }
 
 #[test]
 fn each_frame_of_an_animation_has_its_own_pixels() {
-    let animation = picture(
-        Alpha::Premultiplied,
-        vec![vec![1, 2, 3, 255], vec![4, 5, 6, 255]],
-    );
+    let animation = picture(vec![vec![1, 2, 3, 128], vec![4, 5, 6, 255]]);
+    let first = super::super::images::pixels(&animation, 0).unwrap();
+    assert_eq!(first.rgba, [1, 2, 3, 128]);
     let second = super::super::images::pixels(&animation, 1).unwrap();
     assert_eq!(second.rgba, [4, 5, 6, 255]);
     assert!(super::super::images::pixels(&animation, 2).is_none());

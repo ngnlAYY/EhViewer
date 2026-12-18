@@ -8,7 +8,7 @@ use image::AnimationDecoder as _;
 use image::codecs::gif::GifDecoder;
 
 use super::Error;
-use crate::picture::{Alpha, Content, Format, Frame, Residency};
+use crate::picture::{Content, Format, Frame, Residency};
 
 /// Whether `source` is a WebP file whose extended header sets the animation
 /// flag.
@@ -71,8 +71,8 @@ fn gif_plays(source: &[u8]) -> Option<u32> {
     }
 }
 
-/// An animated WebP with premultiplied frames and their durations, within
-/// `limit` bytes of pixels.
+/// An animated WebP with its frames and their durations, within `limit` bytes
+/// of pixels.
 pub(super) fn webp(source: Vec<u8>, limit: usize) -> Result<Content, Error> {
     let prepared = WebpAnimation::prepare(source)?;
     let info = prepared.info();
@@ -101,7 +101,6 @@ pub(super) fn webp(source: Vec<u8>, limit: usize) -> Result<Content, Error> {
         width: info.width,
         height: info.height,
         format: Format::WebP,
-        alpha: Alpha::Premultiplied,
         residency: Residency::Software,
         frames,
         plays: (info.loop_count != 0).then_some(info.loop_count),

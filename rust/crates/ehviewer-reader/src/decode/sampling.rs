@@ -30,6 +30,20 @@ pub(super) fn allocate(width: u32, height: u32) -> Result<Vec<u8>, Error> {
     Ok(buffer)
 }
 
+/// Multiplies the colors of the straight `rgba` pixels by their alpha,
+/// rounding to the nearest value. Opaque pixels keep their bytes.
+pub(super) fn premultiply(rgba: &mut [u8]) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(pixel[3]);
+        if alpha != 255 {
+            for channel in &mut pixel[..3] {
+                *channel =
+                    u8::try_from((u16::from(*channel) * alpha + 127) / 255).unwrap_or(u8::MAX);
+            }
+        }
+    }
+}
+
 /// Shrinks an RGBA image by `sample` in each direction, averaging each block.
 /// Straight colors are weighted by their alpha; premultiplied colors already
 /// are.
@@ -92,6 +106,13 @@ mod tests {
         assert_eq!(sample_size(1000, 1000, 100), 8);
         assert_eq!(sample_size(2000, 450, 100), 4);
         assert_eq!(sample_size(64, 64, 0), 64);
+    }
+
+    #[test]
+    fn straight_colors_are_multiplied_by_their_alpha_and_rounded() {
+        let mut rgba = [200, 100, 50, 128, 9, 8, 7, 255, 255, 255, 255, 0];
+        premultiply(&mut rgba);
+        assert_eq!(rgba, [100, 50, 25, 128, 9, 8, 7, 255, 0, 0, 0, 0]);
     }
 
     #[test]

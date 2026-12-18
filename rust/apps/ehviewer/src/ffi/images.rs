@@ -10,7 +10,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
-use ehviewer_reader::picture::{Alpha, Image};
+use ehviewer_reader::picture::Image;
 use ehviewer_thumbnail::request::CachePolicy;
 use tokio::task::JoinHandle;
 
@@ -294,21 +294,10 @@ async fn decode(
     Ok(decoded)
 }
 
-/// Frame `frame` of `image` with its colors multiplied by the alpha.
+/// The pixels of frame `frame` of `image`.
 pub(super) fn pixels(image: &Image, frame: usize) -> Option<DecodedImage> {
     let content = image.content()?;
-    let mut rgba = content.frames.get(frame)?.rgba.clone();
-    if content.alpha == Alpha::Straight {
-        for pixel in rgba.as_chunks_mut::<4>().0 {
-            let alpha = u16::from(pixel[3]);
-            if alpha != 255 {
-                for channel in &mut pixel[..3] {
-                    *channel =
-                        u8::try_from((u16::from(*channel) * alpha + 127) / 255).unwrap_or(u8::MAX);
-                }
-            }
-        }
-    }
+    let rgba = content.frames.get(frame)?.rgba.clone();
     Some(DecodedImage {
         width: content.width,
         height: content.height,

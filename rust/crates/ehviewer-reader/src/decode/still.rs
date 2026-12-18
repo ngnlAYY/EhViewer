@@ -9,7 +9,7 @@ use ehviewer_image::crop_policy::plan_crop;
 use ehviewer_image::pixel::{ImageConsumer, Rgba8888};
 use image::{DynamicImage, ImageBuffer, ImageDecoder as _, ImageFormat, ImageReader, Limits};
 
-use super::sampling::{allocate, downscale, sample_size};
+use super::sampling::{allocate, downscale, premultiply, sample_size};
 use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION};
 use crate::picture::{Alpha, Content, Format, Frame, Residency};
 
@@ -49,8 +49,9 @@ pub(super) fn decode_rgba(source: &[u8], codec: ImageFormat) -> Result<(Vec<u8>,
     Ok((rgba.into_raw(), width, height))
 }
 
-/// Turns decoded pixels into the image shown: shrinks it to the screen's
-/// need, crops a uniform border when asked, and states where it should live.
+/// Turns decoded pixels of the `alpha` convention into the image shown:
+/// shrinks it to the screen's need, crops a uniform border when asked,
+/// multiplies straight colors by the alpha, and states where it should live.
 pub(super) fn finish(
     format: Format,
     alpha: Alpha,
@@ -70,6 +71,9 @@ pub(super) fn finish(
         (rgba, width, height) = crop(&rgba, width, height, rect)?;
         cropped = true;
     }
+    if alpha == Alpha::Straight {
+        premultiply(&mut rgba);
+    }
     let supported = if cropped {
         options.hardware_crop_supported
     } else {
@@ -84,7 +88,6 @@ pub(super) fn finish(
         width,
         height,
         format,
-        alpha,
         residency,
         frames: vec![Frame {
             rgba,

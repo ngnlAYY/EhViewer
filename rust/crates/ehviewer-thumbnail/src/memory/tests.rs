@@ -1,4 +1,4 @@
-use ehviewer_reader::picture::{Alpha, Content, Format};
+use ehviewer_reader::picture::{Content, Format};
 
 use super::*;
 
@@ -7,7 +7,6 @@ fn entry(size: u64) -> Arc<Entry> {
         width: 1,
         height: 1,
         format: Format::Png,
-        alpha: Alpha::Straight,
         residency: Residency::Software,
         frames: Vec::new(),
         plays: None,

@@ -261,12 +261,24 @@ mod tests {
     fn the_platform_pixels_become_content() {
         let content = run(Some(&Fake(Ok(image(2, 3, 24))))).unwrap();
         assert_eq!(
-            (content.width, content.height, content.format, content.alpha),
-            (2, 3, Format::Avif, Alpha::Premultiplied)
+            (content.width, content.height, content.format),
+            (2, 3, Format::Avif)
         );
         assert_eq!(content.residency, Residency::Hardware);
         assert_eq!(content.frames[0].rgba, vec![7; 24]);
         assert_eq!(Format::from(PlatformFormat::Heic), Format::Heic);
+    }
+
+    #[test]
+    fn straight_platform_pixels_are_multiplied_by_their_alpha() {
+        let straight = PlatformImage {
+            width: 1,
+            height: 1,
+            rgba: vec![200, 100, 50, 128],
+            alpha: Alpha::Straight,
+        };
+        let content = run(Some(&Fake(Ok(straight)))).unwrap();
+        assert_eq!(content.frames[0].rgba, [100, 50, 25, 128]);
     }
 
     #[test]

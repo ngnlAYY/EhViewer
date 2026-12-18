@@ -34,7 +34,8 @@ pub enum Format {
     Avif,
 }
 
-/// How the color channels relate to the alpha channel.
+/// How the color channels of pixels a decoder reads relate to the alpha
+/// channel.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Alpha {
     /// Color channels are independent of alpha.
@@ -55,7 +56,7 @@ pub enum Residency {
 }
 
 /// One frame of pixels, four bytes (red, green, blue, alpha) per pixel in
-/// row-major order.
+/// row-major order, the colors multiplied by the alpha.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Frame {
     /// The pixels of the whole image.
@@ -73,8 +74,6 @@ pub struct Content {
     pub height: u32,
     /// The format the image came from.
     pub format: Format,
-    /// The alpha convention of the frames.
-    pub alpha: Alpha,
     /// Where the pixels should live.
     pub residency: Residency,
     /// One frame for a still image, the animation's frames otherwise.

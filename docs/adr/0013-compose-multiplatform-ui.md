@@ -169,8 +169,8 @@ toolkit.
   cancels it. The shared `ThumbnailLoader` (`ui/image`) keeps the decoded
   images in an LRU memory cache whose size is the budget Rust reports (a quarter
   of the heap, 15% on a low-RAM device, the original's sizing), turns the
-  pixels into an `ImageBitmap` per platform (`PixelImage`) and passes the
-  platform's trim levels on. `ThumbnailImage` shows nothing while it loads,
+  pixels into an `ImageBitmap` per platform (`PixelImage`; on Android its
+  upload to the GPU starts at once) and passes the platform's trim levels on. `ThumbnailImage` shows nothing while it loads,
   fades the image in over 300 ms unless the cache had it, shows the failure
   icon when the load failed, and cancels the request when its item leaves the
   composition. The reader reuses the loader. The alternative, a file path in
