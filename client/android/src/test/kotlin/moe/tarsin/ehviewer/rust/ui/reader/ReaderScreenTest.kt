@@ -1,6 +1,10 @@
 package moe.tarsin.ehviewer.rust.ui.reader
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -253,6 +257,26 @@ class ReaderScreenTest {
     until { session.calls.count { it == "image 0" } == 2 }
     assertTrue("released 0" !in session.calls)
     assertEquals(1, session.calls.count { it == "visible 0" })
+  }
+
+  @Test
+  fun aReaderThatLeavesGivesItsImagesBackBeforeItsSessionClosesAndAsksNothingAfter() {
+    val session = FakeReaderSession()
+    var open by mutableStateOf(true)
+    composeRule.show {
+      if (open) {
+        DisposableEffect(session) { onDispose { session.calls += "closed" } }
+        ReaderScreen(session, labels)
+      }
+    }
+    drawn(0)
+    composeRule.runOnIdle { open = false }
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(50)
+    composeRule.waitForIdle()
+    assertTrue("image-released 0 1" in session.calls)
+    assertTrue("released 0" in session.calls)
+    assertEquals("closed", session.calls.last())
   }
 
   @Test

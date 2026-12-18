@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
@@ -149,8 +148,10 @@ fun pageColorFilter(settings: ReaderSettingsView): ColorFilter? {
  * and [ready] with its pixels once it is decoded. The page is requested when it enters the
  * composition and again whenever it falls back to waiting, and it is released when it leaves. The
  * pixels come from Rust when the page is ready, an animated page plays its frames, and an image is
- * given back when the page gets another one or stops being ready. [placeholder] sizes the stand-ins
- * from the aspect ratio of the page's last image, so the page keeps its place while it has none.
+ * given back when the page gets another one, stops being ready or leaves. The page gives back as it
+ * leaves the composition, while [session] is still open; its coroutines end later and ask [session]
+ * for nothing then. [placeholder] sizes the stand-ins from the aspect ratio of the page's last
+ * image, so the page keeps its place while it has none.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -207,31 +208,23 @@ internal fun PageItem(
       val bitmap by
         produceState<PageBitmap?>(standInBitmap, index, image) {
           if (!session.pinImage(index, image)) return@produceState
-          try {
-            val shown =
-              if (cached != null) {
-                cached
-              } else {
-                withContext(Dispatchers.Default) {
-                    session.pagePixels(index, image)?.toPageBitmap()
-                  }
-                  ?.also {
-                    cache.put(index, image, it)
-                    value = it
-                  }
-              }
-            if (shown != null && state.frameMillis.size > 1) {
-              shown.play(state.frameMillis, state.plays) { frame ->
-                withContext(Dispatchers.Default) {
-                  session.pageFrame(index, image, frame)?.toTiles()
+          val shown =
+            if (cached != null) {
+              cached
+            } else {
+              withContext(Dispatchers.Default) { session.pagePixels(index, image)?.toPageBitmap() }
+                ?.also {
+                  cache.put(index, image, it)
+                  value = it
                 }
-              }
             }
-            awaitCancellation()
-          } finally {
-            session.imageReleased(index, image)
+          if (shown != null && state.frameMillis.size > 1) {
+            shown.play(state.frameMillis, state.plays) { frame ->
+              withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+            }
           }
         }
+      DisposableEffect(index, image) { onDispose { session.imageReleased(index, image) } }
       bitmap?.let { ready(it) } ?: Spacer(standIn)
     }
     is PageState.Failed -> {

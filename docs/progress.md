@@ -2660,3 +2660,18 @@ One entry per commit, newest last.
   owners), 3235 Rust tests and 517 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device (a fast scroll through the reader on the phone).
+- Reader exit: a page gives its image back as it leaves the composition.
+  `PageItem` calls `imageReleased` from a `DisposableEffect`, which runs while
+  the reader's session is still open; the coroutine that pins the image and
+  converts its pixels asks the session for nothing once the page left. Before,
+  the release ran in the `finally` of that coroutine, which the dispatcher
+  resumes after the composition disposed the screen and closed the `Reader`
+  handle, so leaving the reader with a decoded page called a destroyed handle
+  and stopped the application (`IllegalStateException`: object has already
+  been destroyed; read from the test phone's log). Test:
+  `aReaderThatLeavesGivesItsImagesBackBeforeItsSessionClosesAndAsksNothingAfter`.
+  Run in the main tree, the unit tests twice: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target, the coverage gates
+  included (576 of 576 owners), 3235 Rust tests and 518 Kotlin tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), a device (leaving the reader on the phone with this build).
