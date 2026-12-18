@@ -68,6 +68,17 @@ fn rig() -> Rig {
     }
 }
 
+fn queen(rig: &Rig) -> Arc<Queen> {
+    Queen::new(
+        rig.services.clone(),
+        Config::new(GallerySite::Public).fixed(),
+        Gallery {
+            summary: summary(GID, "Title"),
+            tag_groups: None,
+        },
+    )
+}
+
 fn speed_report() -> Progress {
     Progress::Speed {
         bytes_per_second: 1500,
@@ -125,14 +136,7 @@ async fn a_page_report_counts_the_pages_of_the_run() {
 #[tokio::test]
 async fn a_page_that_is_ready_changes_nothing() {
     let mut rig = rig();
-    let queen = Queen::new(
-        rig.services.clone(),
-        Config::new(GallerySite::Public).fixed(),
-        Gallery {
-            summary: summary(GID, "Title"),
-            tag_groups: None,
-        },
-    );
+    let queen = queen(&rig);
     let mut speed = Speed::new(std::time::Duration::from_secs(1));
     let over = rig
         .manager
@@ -146,4 +150,51 @@ async fn a_page_that_is_ready_changes_nothing() {
         .await;
     assert!(!over);
     assert!(rig.events.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_gallery_without_a_usable_directory_prunes_nothing_and_is_not_archived() {
+    let rig = rig();
+    let queen = queen(&rig);
+    rig.manager.prune(&queen, 3).await;
+    assert!(!rig.manager.archive(&queen, 3).await);
+    rig.fixture
+        .library
+        .lists()
+        .get_mut(GID)
+        .expect("the download is listed")
+        .dirname = Some("two/components".to_owned());
+    rig.manager.prune(&queen, 3).await;
+    assert!(!rig.manager.archive(&queen, 3).await);
+    let directories = std::fs::read_dir(rig.fixture.downloads()).unwrap();
+    assert_eq!(directories.count(), 0);
+}
+
+#[test]
+fn a_runtime_that_shut_down_prunes_nothing_and_archives_nothing() {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    let runtime = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    };
+    let setup = runtime();
+    let (rig, queen) = setup.block_on(async {
+        let rig = rig();
+        let queen = queen(&rig);
+        (rig, queen)
+    });
+    let dead = runtime();
+    let handle = dead.handle().clone();
+    dead.shutdown_background();
+    let _guard = handle.enter();
+    let mut context = Context::from_waker(Waker::noop());
+    let pruned = pin!(rig.manager.prune(&queen, 3)).poll(&mut context);
+    assert_eq!(pruned, Poll::Ready(()));
+    let archived = pin!(rig.manager.archive(&queen, 3)).poll(&mut context);
+    assert_eq!(archived, Poll::Ready(false));
 }

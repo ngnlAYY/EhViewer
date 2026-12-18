@@ -2503,3 +2503,18 @@ One entry per commit, newest last.
   the coverage scripts, 3140 tests; arm64 APK built, not installed. Not run: CI
   (the x86_64 and armeabi-v7a Clippy and APKs), the coverage scripts and new
   tests (deferred until the rewrite is complete), a device (nothing to see).
+- Checks: four gates that failed at `bd3478454` pass again. The favorites
+  backup of the settings host moves to `screens/configuration/favorites.rs`
+  (its `mod.rs` had 506 lines against the limit of 500), and
+  `GalleryDetailScreenTest.kt` has the ktfmt format. `RegisterHostActivity`
+  makes the first pixel copy of a test process on the test's thread:
+  Robolectric's bitmaps look up their buffer classes on that first copy with a
+  JNI environment that is only valid there, and `PageAnimationTest` aborted
+  the test process (`JniConstants: Class not found`) four runs out of five
+  when a worker made it; with the copy made first it passed eight runs out of
+  eight. The coverage of `ehviewer-download` reaches the gate:
+  `library/import.rs` (94.35% of the lines) and `queue/worker.rs` (94.54%)
+  gain `a_listed_download_without_a_cover_keeps_an_empty_thumbnail_key`,
+  `a_gallery_without_a_usable_directory_prunes_nothing_and_is_not_archived`
+  and `a_runtime_that_shut_down_prunes_nothing_and_archives_nothing`. The
+  gates ran on the tree of the next entry.

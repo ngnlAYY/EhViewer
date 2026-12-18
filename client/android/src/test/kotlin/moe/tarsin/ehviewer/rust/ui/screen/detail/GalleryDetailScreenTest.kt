@@ -153,7 +153,13 @@ class GalleryDetailScreenTest {
   fun wrappedTagsStayInTheColumnRightOfTheGroupName() {
     val tags =
       listOf(
-        DetailTag("artist:tag_first", "First long tag name", weak = false, solid = false, vote = null),
+        DetailTag(
+          "artist:tag_first",
+          "First long tag name",
+          weak = false,
+          solid = false,
+          vote = null,
+        ),
         DetailTag(
           "artist:tag_second",
           "Second long tag name",
@@ -165,7 +171,8 @@ class GalleryDetailScreenTest {
     val page = loadedPage().copy(tags = listOf(DetailTagGroup("artist", tags)))
     show(session(detail(DetailBody.Content(content(DetailState.Loaded(page))))))
     scrollTo(detailTagTag("artist:tag_second"))
-    val first = composeRule.onNodeWithTag(detailTagTag("artist:tag_first")).fetchSemanticsNode().boundsInRoot
+    val first =
+      composeRule.onNodeWithTag(detailTagTag("artist:tag_first")).fetchSemanticsNode().boundsInRoot
     val second =
       composeRule.onNodeWithTag(detailTagTag("artist:tag_second")).fetchSemanticsNode().boundsInRoot
     assertTrue(second.top > first.bottom, "$first $second")

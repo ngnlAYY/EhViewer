@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.rust.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.graphics.Bitmap
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.nio.ByteBuffer
 import java.time.Duration
 import kotlinx.coroutines.launch
 import org.junit.rules.TestWatcher
@@ -55,13 +57,17 @@ private val DRAIN: Duration = Duration.ofMillis(100)
 /**
  * The compose rule launches [ComponentActivity], which the application manifest lacks: the package
  * manager of the test application learns it first, and the main looper runs on after the rule
- * closed the activity, so work the activity dispatched is not dropped.
+ * closed the activity, so work the activity dispatched is not dropped. Robolectric's bitmaps look
+ * up their buffer classes on the first pixel copy of the process, which is safe only on the test's
+ * own thread, so the rule makes that copy before a screen copies pixels on a worker thread.
  */
 internal class RegisterHostActivity : TestWatcher() {
   override fun starting(description: Description) {
     val application = ApplicationProvider.getApplicationContext<Application>()
     shadowOf(application.packageManager)
       .addActivityIfNotPresent(ComponentName(application, ComponentActivity::class.java))
+    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+      .copyPixelsFromBuffer(ByteBuffer.wrap(ByteArray(4)))
   }
 
   override fun finished(description: Description) {

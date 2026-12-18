@@ -3,14 +3,12 @@
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::{Clock, format_file_time, format_posted};
 use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
-use ehviewer_domain::catalog_state::Navigation;
-use ehviewer_domain::contracts::GalleryFavoritesPage;
 use ehviewer_domain::settings::catalog::{self, Default as Fallback, Setting};
 use ehviewer_download::{Location, Manager};
 use ehviewer_effects::port::{Effects, Error as EffectError};
@@ -21,9 +19,7 @@ use ehviewer_net::cookie::store::{CLEAR_IGNEOUS, site_cookies};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_screens::env::{
-    Backup, Build, Cleared, Configuration, Failure, FavoritesPage, Offer, Work,
-};
+use ehviewer_screens::env::{Backup, Build, Cleared, Configuration, Failure, Offer, Work};
 use ehviewer_updater::{Release, Updater};
 use tokio::sync::watch;
 use url::Url;
@@ -33,10 +29,11 @@ use crate::services::crash::Info;
 use crate::services::{Layout, Locations, Moving, SystemLog, TagDatabase, Target};
 use ehviewer_storage::writer::Platform;
 
-use super::blocking::{offload, try_blocking};
+use super::blocking::try_blocking;
 use super::failure::failure;
 
 mod database;
+mod favorites;
 mod logs;
 
 const E_HENTAI: &str = "https://e-hentai.org";
@@ -292,10 +289,7 @@ impl Configuration for Configured {
     }
 
     fn favorites_backup(&self) -> Box<dyn Backup> {
-        Box::new(Favorites {
-            data: Arc::clone(&self.data),
-            loaded: Arc::default(),
-        })
+        Box::new(favorites::Favorites::new(Arc::clone(&self.data)))
     }
 
     fn build(&self) -> Build {
@@ -455,52 +449,3 @@ impl Configuration for Configured {
 
 #[cfg(test)]
 mod tests;
-
-/// One backup of the cloud favorites.
-struct Favorites {
-    data: Arc<Data>,
-    loaded: Arc<Mutex<Option<GalleryFavoritesPage>>>,
-}
-
-impl Backup for Favorites {
-    fn load(&self, next: bool) -> Work<Result<FavoritesPage, Failure>> {
-        let (data, loaded) = (Arc::clone(&self.data), Arc::clone(&self.loaded));
-        Box::pin(async move {
-            let cursor = if next {
-                loaded
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .as_ref()
-                    .and_then(|page| page.page.next.clone())
-            } else {
-                None
-            };
-            let navigation = Navigation {
-                next: cursor,
-                ..Navigation::default()
-            };
-            let url = data.favorites_url(-1, None, &navigation).map_err(failure)?;
-            let page = data.cloud_favorites(&url).await.map_err(failure)?;
-            let summary = FavoritesPage {
-                count: i32::try_from(page.page.items.len()).unwrap_or(i32::MAX),
-                counts: page.counts.clone(),
-                has_next: page.page.next.is_some(),
-            };
-            *loaded.lock().unwrap_or_else(PoisonError::into_inner) = Some(page);
-            Ok(summary)
-        })
-    }
-
-    fn store(&self) -> Work<Result<(), Failure>> {
-        let (data, loaded) = (Arc::clone(&self.data), Arc::clone(&self.loaded));
-        Box::pin(async move {
-            let galleries = loaded
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .as_ref()
-                .map(|page| page.page.items.clone())
-                .ok_or_else(|| Failure::new("no page was loaded"))?;
-            offload(move || data.add_local_favorites(&galleries).map_err(failure)).await
-        })
-    }
-}

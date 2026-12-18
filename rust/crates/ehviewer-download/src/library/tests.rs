@@ -187,6 +187,30 @@ fn existing_downloads_without_thumbnail_keys_recover_local_covers() {
 }
 
 #[test]
+fn a_listed_download_without_a_cover_keeps_an_empty_thumbnail_key() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    let directory = |item: &Item| {
+        fixture
+            .downloads()
+            .join(item.dirname.as_deref().expect("dirname"))
+    };
+    add(library, 44, "No directory", 1);
+    let empty = add(library, 45, "Empty directory", 2);
+    std::fs::create_dir_all(directory(&empty)).unwrap();
+    let unfinished = add(library, 46, "Unfinished page", 3);
+    std::fs::create_dir_all(directory(&unfinished)).unwrap();
+    std::fs::write(directory(&unfinished).join("00000001.tmp"), b"part").unwrap();
+
+    assert_eq!(library.import_existing_downloads().unwrap(), 0);
+
+    for gid in [44, 45, 46] {
+        let key = library.item(gid).unwrap().gallery.thumb_key;
+        assert!(key.is_none_or(|key| key.is_empty()), "download {gid}");
+    }
+}
+
+#[test]
 fn existing_downloads_use_web_identity_and_download_metadata() {
     let fixture = fixture(&[]);
     let renamed = fixture.downloads().join("renamed");
