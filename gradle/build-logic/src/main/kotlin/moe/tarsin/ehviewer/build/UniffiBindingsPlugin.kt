@@ -55,6 +55,11 @@ class UniffiBindingsPlugin : Plugin<Project> {
         crateName.set("ehviewer")
         outputDirectory.set(project.layout.buildDirectory.dir("generated/uniffi"))
       }
+    // The Android KMP library derives sibling baselineProfiles directories from every Kotlin source
+    // directory, including the generated UniFFI bindings under this task's output directory.
+    project.tasks
+      .matching { it.name.startsWith("prepare") && it.name.endsWith("ArtProfile") }
+      .configureEach { dependsOn(generate) }
     project.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
       val kotlin = project.extensions.getByType(KotlinMultiplatformExtension::class.java)
       kotlin.sourceSets.configureEach {
