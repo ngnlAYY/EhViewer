@@ -22,7 +22,7 @@ tasks.register("assembleDebug") {
 }
 
 tasks.register("assembleRelease") {
-  description = "Assembles the Android release APK."
+  description = "Assembles the signed Android release APK."
   group = "build"
   dependsOn(":android:assembleRelease")
 }

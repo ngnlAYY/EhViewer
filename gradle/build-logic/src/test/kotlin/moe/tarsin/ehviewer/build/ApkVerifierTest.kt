@@ -717,6 +717,8 @@ class ApkVerifierTest {
     val appPlugin = Files.readString(buildLogicDir.resolve("AndroidAppPlugin.kt"))
     assertTrue("recordFrameworkOrigins" in appPlugin)
     assertTrue("verifyDebugApk" in appPlugin)
+    assertTrue("configureReleaseSigning" in appPlugin)
+    assertTrue("ReleaseSigning" in appPlugin)
     assertTrue("targetSdk = ${ApkContract.TARGET_SDK}" in android)
     assertTrue("applicationId = \"${ApkContract.APPLICATION_ID}\"" in android)
     val uniffiToml = Files.readString(repoRoot.resolve("rust/apps/ehviewer/uniffi.toml"))

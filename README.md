@@ -129,6 +129,30 @@ key; the APK verifies v1/v2.
 Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust`
 cannot upgrade the original application.
 
+## Android release APK
+
+```sh
+EHVIEWER_RELEASE=1 ./gradlew :android:assembleRelease   # arm64-v8a
+EHVIEWER_RELEASE=1 ./gradlew :android:assembleRelease -PnativeAbis=arm64-v8a,x86_64,armeabi-v7a
+```
+
+`:android:assembleRelease` builds the optimized `release` variant (Rust profile
+`release`, thin LTO, stripped debug info), signs it automatically with the
+release signing config, and writes
+`client/android/build/outputs/apk/release/android-release.apk`.
+
+Release signing reads credentials from the environment first, then Gradle
+properties, then `local.properties`: `EHVIEWER_RELEASE_STORE_FILE`,
+`EHVIEWER_RELEASE_STORE_PASSWORD`, `EHVIEWER_RELEASE_KEY_ALIAS`,
+`EHVIEWER_RELEASE_KEY_PASSWORD` and optional `EHVIEWER_RELEASE_STORE_TYPE`
+(or `ehviewer.release.storeFile`, `ehviewer.release.storePassword`,
+`ehviewer.release.keyAlias`, `ehviewer.release.keyPassword`,
+`ehviewer.release.storeType`). Relative store paths resolve from the repository
+root. When no credentials are configured, the build creates and reuses a local
+source-only keystore at `.gradle/signing/release.keystore` (PKCS12, RSA 4096,
+alias `ehviewer`) via the `:android:ensureReleaseKeystore` task. Production
+identity and cutover remain separate steps.
+
 ## Device runs
 
 Min SDK 23 and target SDK 37 are build settings, not device evidence. Debug

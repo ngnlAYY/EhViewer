@@ -61,7 +61,7 @@ android {
     debug {
       isDebuggable = true
     }
-    // Production identity, signing and cutover are not implemented by this target.
+    // Signing is configured by ehviewer.android-app; production identity and cutover remain manual.
     release {
       isMinifyEnabled = false
     }
