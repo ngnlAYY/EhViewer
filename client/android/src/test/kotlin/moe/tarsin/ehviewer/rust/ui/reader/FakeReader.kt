@@ -7,6 +7,7 @@ import uniffi.ehviewer.ChoiceLabel
 import uniffi.ehviewer.DecodedImage
 import uniffi.ehviewer.NavRegion
 import uniffi.ehviewer.NavZone
+import uniffi.ehviewer.PageSize
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.PagerLayout
 import uniffi.ehviewer.ReaderBody
@@ -193,7 +194,8 @@ internal fun solidImage(color: UInt, width: Int = 300, height: Int = 400): Decod
 internal fun readyPage(index: Int, width: Int = 300, height: Int = 400) =
   ReaderPage(
     index.toUInt(),
-    PageState.Ready((index + 1).toULong(), width.toUInt(), height.toUInt(), listOf(0u), 1u),
+    PageState.Ready((index + 1).toULong(), listOf(0u), 1u),
+    PageSize(width.toUInt(), height.toUInt()),
   )
 
 /** The default of the stored settings, with the black reader theme. */
@@ -371,6 +373,10 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
     val limit = frameNullAfter
     if (limit != null && frameCalls > limit) return null
     return solidImage(PageColors[(index + frame) % PageColors.size])
+  }
+
+  override fun imageReleased(index: Int, image: ULong) {
+    calls += "image-released $index $image"
   }
 
   override fun pageReleased(index: Int) {

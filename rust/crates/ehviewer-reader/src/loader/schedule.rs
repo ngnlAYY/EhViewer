@@ -7,7 +7,7 @@ use ehviewer_domain::reader::{
 
 use super::{Inner, PageLoader};
 use crate::locks::Locked;
-use crate::page::Page;
+use crate::page::{Page, PageStatus};
 use crate::picture::{Image, Pin};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -31,7 +31,8 @@ fn page_number(index: usize) -> u32 {
 
 impl PageLoader {
     /// Shows page `index` and preloads its neighbours in the direction of
-    /// reading: a cached image is used, anything else is fetched.
+    /// reading: a cached image, or the image a viewer still holds of the page,
+    /// is used; anything else is fetched.
     ///
     /// # Errors
     /// [`ReaderScheduleError`] when `index` is outside the pages.
@@ -43,6 +44,11 @@ impl PageLoader {
             .locked()
             .get(index)
             .and_then(|image| image.pin());
+        // An image the cache evicted lives on while a viewer holds it.
+        let cached = cached.or_else(|| match self.inner.pages.get(index)?.status() {
+            PageStatus::Ready(image) => image.pin(),
+            _ => None,
+        });
         let plan = plan_reader_schedule(
             &self.inner.snapshot(),
             ReaderScheduleCommand::Request {
@@ -137,11 +143,9 @@ impl PageLoader {
                     let clamp =
                         |bound: i32| usize::try_from(i64::from(bound).clamp(0, last)).unwrap_or(0);
                     let pages: Vec<usize> = pages.iter().map(|page| *page as usize).collect();
-                    inner.source.prefetch(
-                        self,
-                        &pages,
-                        &(clamp(*bounds_start)..=clamp(*bounds_end)),
-                    );
+                    inner
+                        .source
+                        .prefetch(&pages, &(clamp(*bounds_start)..=clamp(*bounds_end)));
                 }
             }
         }

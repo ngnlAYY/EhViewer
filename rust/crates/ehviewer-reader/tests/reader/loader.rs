@@ -13,7 +13,7 @@ use ehviewer_reader::decode::{Decoder, Error as DecodeError};
 use ehviewer_reader::loader::{Config, Error, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::Content;
+use ehviewer_reader::picture::{Content, Size};
 use ehviewer_spider::PageError;
 
 use crate::fixtures::{Answer, Scripted, content};
@@ -25,7 +25,7 @@ struct Log {
     prefetched: Vec<(Vec<usize>, RangeInclusive<usize>)>,
 }
 
-struct Fake {
+pub struct Fake {
     pages: usize,
     title: String,
     auto_ready: bool,
@@ -38,7 +38,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn new(pages: usize) -> Arc<Self> {
+    pub fn new(pages: usize) -> Arc<Self> {
         Arc::new(Self {
             pages,
             title: "A/B: C?".to_owned(),
@@ -99,7 +99,7 @@ impl PageSource for Source {
         }
     }
 
-    fn prefetch(&self, _loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>) {
+    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>) {
         self.0
             .log
             .lock()
@@ -125,7 +125,7 @@ fn policy(cache_size: usize) -> MemoryPolicy {
     }
 }
 
-fn loader_with(fake: &Arc<Fake>, decoder: Arc<dyn Decoder>, cache_size: usize) -> PageLoader {
+pub fn loader_with(fake: &Arc<Fake>, decoder: Arc<dyn Decoder>, cache_size: usize) -> PageLoader {
     let mut config = Config::new(policy(cache_size), decoder);
     config.prefetch_pages = 2;
     PageLoader::new(Source(Arc::clone(fake)), config).unwrap()
@@ -135,7 +135,7 @@ fn loader(fake: &Arc<Fake>) -> PageLoader {
     loader_with(fake, Arc::new(Scripted::new(10, Vec::new())), 1000)
 }
 
-async fn until(
+pub async fn until(
     loader: &PageLoader,
     index: usize,
     done: impl Fn(&PageStatus) -> bool,
@@ -151,7 +151,7 @@ async fn until(
     status.clone()
 }
 
-fn is_ready(status: &PageStatus) -> bool {
+pub fn is_ready(status: &PageStatus) -> bool {
     matches!(status, PageStatus::Ready(_))
 }
 
@@ -170,7 +170,7 @@ fn failure(status: &PageStatus) -> Option<String> {
     }
 }
 
-fn ready_image(status: &PageStatus) -> Arc<ehviewer_reader::picture::Image> {
+pub fn ready_image(status: &PageStatus) -> Arc<ehviewer_reader::picture::Image> {
     match status {
         PageStatus::Ready(image) => Arc::clone(image),
         other => panic!("not ready: {other:?}"),
@@ -340,6 +340,50 @@ async fn restart_resets_every_page_and_releases_the_cache() {
     assert!(loader.pages().iter().all(|page| is_wait(&page.status())));
     assert_eq!(image.users(), 0);
     assert!(image.content().is_none());
+}
+
+#[tokio::test]
+async fn a_page_keeps_the_size_of_its_last_image_while_it_waits() {
+    let fake = Fake::new(3);
+    let loader = loader(&fake);
+    assert_eq!(loader.pages()[0].size(), None);
+    loader.request(0).unwrap();
+    let image = ready_image(&until(&loader, 0, is_ready).await);
+    let size = Size {
+        width: 1,
+        height: 1,
+    };
+    assert_eq!(image.size(), size);
+    assert_eq!(loader.pages()[0].size(), Some(size));
+    loader.restart();
+    assert!(is_wait(&loader.pages()[0].status()));
+    assert_eq!(loader.pages()[0].size(), Some(size));
+    assert_eq!(loader.pages()[1].size(), None);
+}
+
+#[tokio::test]
+async fn a_request_for_a_page_a_viewer_holds_keeps_its_image() {
+    let fake = Fake::new(4);
+    let decoder = Arc::new(Scripted::new(10, Vec::new()));
+    let loader = loader_with(&fake, decoder.clone(), 20);
+    loader.request(0).unwrap();
+    let image = ready_image(&until(&loader, 0, is_ready).await);
+    let pin = image.pin().expect("the cache holds the image");
+    for index in 1..=2 {
+        loader.request(index).unwrap();
+        until(&loader, index, is_ready).await;
+    }
+    // The cache holds two pages: page 0 left it and lives on through its pin.
+    assert_eq!(image.users(), 1);
+    loader.request(0).unwrap();
+    assert!(matches!(
+        loader.pages()[0].status(),
+        PageStatus::Ready(shown) if Arc::ptr_eq(&shown, &image)
+    ));
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(fake.fetched().len(), 3);
+    loader.release_pin(0, pin);
+    assert!(is_wait(&loader.pages()[0].status()));
 }
 
 #[derive(Debug, Default)]

@@ -3,8 +3,8 @@
 //!
 //! The loader holds a read reference of the gallery's queen from the
 //! [`Registry`] until it closes. The queen's events drive the pages: download
-//! progress sets the loading state, a stored page starts its decode and a
-//! failed page fails.
+//! progress sets the loading state, a requested page starts its decode once it
+//! is stored and a failed page fails. A preloaded page is stored and waits.
 
 use std::io;
 use std::ops::RangeInclusive;
@@ -153,7 +153,7 @@ impl PageSource for EhPageLoader {
         }
     }
 
-    fn prefetch(&self, _loader: &PageLoader, pages: &[usize], alive: &RangeInclusive<usize>) {
+    fn prefetch(&self, pages: &[usize], alive: &RangeInclusive<usize>) {
         if let Err(error) = self.queen.preload(pages, alive) {
             log::debug!("preload skipped: {error}");
         }
@@ -184,9 +184,7 @@ impl PageSource for EhPageLoader {
                         )]
                         loader.notify_percent(index, received as f32 / length as f32);
                     }
-                    Event::PageReady { index } | Event::PageSuccess { index, .. } => {
-                        loader.notify_source_ready(index);
-                    }
+                    Event::PageReady { index } => loader.notify_source_ready(index),
                     Event::PageFailure { index, error, .. } => {
                         loader.notify_failed(index, error);
                     }

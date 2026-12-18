@@ -8,7 +8,7 @@ use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use super::{
-    NavZone, PageState, PagerLayout, Reader, ReaderBody, ReaderChoice, ReaderDialog,
+    NavZone, PageSize, PageState, PagerLayout, Reader, ReaderBody, ReaderChoice, ReaderDialog,
     ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove, ReaderSettingsPage,
     ReaderSnapshot, ReadingSnapshot,
 };
@@ -150,13 +150,21 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         (pixels.width * pixels.height * 4) as usize
     );
     let reading = rig.reading(&reader);
-    assert!(matches!(
-        reading.pages[1].state,
-        PageState::Ready { width, height, .. } if (width, height) == (pixels.width, pixels.height)
-    ));
+    let PageState::Ready { image, .. } = reading.pages[1].state else {
+        panic!("the page is ready: {:?}", reading.pages[1].state);
+    };
+    let size = Some(PageSize {
+        width: pixels.width,
+        height: pixels.height,
+    });
+    assert_eq!(reading.pages[1].size, size);
+    assert_eq!(reading.pages[2].size, None);
     assert!(reader.page_image(99).is_none());
+    reader.image_released(1, image);
+    reader.image_released(99, image);
     reader.page_released(1);
     reader.page_released(99);
+    assert_eq!(rig.reading(&reader).pages[1].size, size);
 }
 
 #[test]

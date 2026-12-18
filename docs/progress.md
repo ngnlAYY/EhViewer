@@ -2518,3 +2518,35 @@ One entry per commit, newest last.
   `a_gallery_without_a_usable_directory_prunes_nothing_and_is_not_archived`
   and `a_runtime_that_shut_down_prunes_nothing_and_archives_nothing`. The
   gates ran on the tree of the next entry.
+- Reader scrolling: a page loads from when it enters the viewer until it
+  leaves, as the original's `PagerItem`. `PageItem` requests a page as it
+  enters the composition whatever its state and again when it falls back to
+  waiting; `Reader::page_released` (the page left: its image is given back and
+  its decode cancelled) is apart from `Reader::image_released` (the page stays
+  and stopped drawing one image); `ReaderModel::page_shown` moves the slider
+  and the reading progress and requests nothing. A preloaded page keeps its
+  bytes and is decoded when it is requested (`PageSource::prefetch` has no
+  loader; the gallery loader decodes on `Event::PageReady` alone),
+  `PageLoader::request` keeps the image a viewer still holds after the cache
+  evicted it, and a page keeps the size of its last image (`Page::size`,
+  `ReaderPage.size`), so its stand-in has the page's aspect ratio. Before,
+  preloaded pages were decoded ahead and `page_shown` requested the shown
+  page: reading on evicted the pages ahead and kept the ones behind, the
+  request of the shown page after the one composed ahead turned the preload
+  window backwards, a page that entered while it was loading or failed was
+  not requested, a new image of a page cancelled its own decode, and a page
+  without pixels took the default aspect ratio, so the column jumped when
+  scrolling back. Tests: `tests/reader/scroll.rs`,
+  `an_archive_page_is_decoded_when_it_is_requested_not_when_it_is_preloaded`,
+  `a_request_for_a_page_a_viewer_holds_keeps_its_image`,
+  `a_page_keeps_the_size_of_its_last_image_while_it_waits`, four tests of
+  `reader/image_tests.rs` and four of `ReaderScreenTest`. The coverage run
+  of `bd3478454` stopped at
+  `page_frame_taps_and_wheel_drive_the_reader_surface` (`Timeout`): the
+  desktop services plan a cache of one image, and the decode ahead of page 1
+  evicted page 0 before the test saw it ready. Run in the main tree, the unit
+  tests twice: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, the coverage gates included (575 of 575
+  owners), 3223 Rust tests and 513 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device (scrolling the reader on the phone).

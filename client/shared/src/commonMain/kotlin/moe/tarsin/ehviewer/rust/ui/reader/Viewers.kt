@@ -200,7 +200,7 @@ private fun PagerPage(
       },
     contentAlignment = Alignment.Center,
   ) {
-    PageItem(session, page, texts, placeholder = Modifier.fillMaxSize()) { bitmap ->
+    PageItem(session, page, texts, placeholder = { Modifier.fillMaxSize() }) { bitmap ->
       val viewport = zoom.viewport
       if (viewport != Size.Zero) {
         val source = Size(bitmap.width.toFloat(), bitmap.height.toFloat())

@@ -879,6 +879,8 @@ private class RustReaderSession(
   override fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage? =
     handle.pageFrame(index.toUInt(), image, frame.toUInt())
 
+  override fun imageReleased(index: Int, image: ULong) = handle.imageReleased(index.toUInt(), image)
+
   override fun pageReleased(index: Int) = handle.pageReleased(index.toUInt())
 
   override fun pageShown(index: Int) = handle.pageShown(index.toUInt())

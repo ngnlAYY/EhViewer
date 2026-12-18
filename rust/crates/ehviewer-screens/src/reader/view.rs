@@ -2,6 +2,7 @@
 
 use ehviewer_domain::reader_navigation::{Mode, Region, Side};
 use ehviewer_reader::page::PageStatus;
+use ehviewer_reader::picture::Size;
 
 use super::ReaderSettings;
 use crate::env::Failure;
@@ -13,6 +14,9 @@ pub struct PageView {
     pub index: usize,
     /// The page's state, with its decoded image once it has one.
     pub status: PageStatus,
+    /// The size of the page's image as last decoded, which stays known while
+    /// the image is away.
+    pub size: Option<Size>,
 }
 
 /// How the color overlay blends with the page.

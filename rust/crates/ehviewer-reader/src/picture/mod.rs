@@ -100,6 +100,15 @@ impl Content {
     }
 }
 
+/// The size of an image in pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Size {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+}
+
 /// The identity the next image takes.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -145,6 +154,15 @@ impl Image {
     #[must_use]
     pub fn height(&self) -> u32 {
         self.height
+    }
+
+    /// Width and height in pixels.
+    #[must_use]
+    pub fn size(&self) -> Size {
+        Size {
+            width: self.width,
+            height: self.height,
+        }
     }
 
     /// The bytes the decoded frames occupied, which is the measure the page

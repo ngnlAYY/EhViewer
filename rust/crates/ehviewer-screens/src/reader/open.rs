@@ -70,7 +70,7 @@ impl ReaderModel {
     }
 
     /// The pages are open: reads the settings, applies the window's effects
-    /// and shows the first pages.
+    /// and shows the first page, which loads while the viewer builds.
     fn begin(&mut self, loader: PageLoader, gallery: Option<GalleryItemSummary>) {
         if let Some(page) = self.restored {
             loader.set_start_page(page);
@@ -110,6 +110,7 @@ impl ReaderModel {
             }
         }
         self.page_shown(start);
+        self.request(start);
     }
 
     fn mode_of(&self, gallery: Option<&GalleryItemSummary>) -> reader_navigation::Mode {
@@ -230,14 +231,12 @@ impl ReaderModel {
     }
 
     /// The decoder crops (or stops cropping) the borders of the pages from
-    /// now on and every page decodes again.
+    /// now on: every page goes back to waiting and the viewer asks again for
+    /// the ones it holds.
     fn crop_borders(&mut self, crop: bool) {
-        let Some(open) = self.reading_ref() else {
-            return;
-        };
-        open.loader.set_crop_border(crop);
-        let shown = open.shown;
-        self.page_shown(shown);
+        if let Some(open) = self.reading_ref() {
+            open.loader.set_crop_border(crop);
+        }
     }
 
     /// The settings sheet opens on its first page.

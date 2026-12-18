@@ -56,7 +56,7 @@ impl PageSource for Source {
         lock(&self.pages.fetched).push((index, force, original));
     }
 
-    fn prefetch(&self, _loader: &PageLoader, _pages: &[usize], _alive: &RangeInclusive<usize>) {}
+    fn prefetch(&self, _pages: &[usize], _alive: &RangeInclusive<usize>) {}
 
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
         out.write_all(format!("page {index}").as_bytes()).is_ok()

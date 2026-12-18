@@ -8,9 +8,11 @@
 //!   with the steps of `ehviewer_screen_rules::reader`, and dismissing the
 //!   dialog leaves the screen. The first pages show the navigation overlay as
 //!   those steps say.
-//! - **Pages.** [`View::body`] holds every page with its state and decoded
-//!   image. The viewer reports the page it shows ([`page_shown`](ReaderModel::page_shown)),
-//!   which requests it, and so the preload window around it, from the loader.
+//! - **Pages.** [`View::body`] holds every page with its state, its decoded
+//!   image and the size it was last decoded at. A page that enters the viewer
+//!   ([`page_visible`](ReaderModel::page_visible)) is requested, and so the
+//!   preload window around it, from the loader; a page that leaves it
+//!   ([`page_released`](ReaderModel::page_released)) gives its image back.
 //! - **Slider.** [`slider_to`](ReaderModel::slider_to) moves the slider and asks
 //!   the viewer to show the page ([`take_moves`](ReaderModel::take_moves)); the
 //!   viewer's reports leave the slider alone until
@@ -243,6 +245,7 @@ impl ReaderModel {
                     .map(|page| PageView {
                         index: page.index(),
                         status: page.status(),
+                        size: page.size(),
                     })
                     .collect()
             } else {

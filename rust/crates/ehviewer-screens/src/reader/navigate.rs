@@ -14,7 +14,7 @@ use super::{Flag, Move, ReaderModel, Scroll};
 impl ReaderModel {
     /// Requests page `index` from the loader, with the pages it preloads, and
     /// follows its state.
-    fn request(&mut self, index: usize) {
+    pub(super) fn request(&mut self, index: usize) {
         let changes = self.changes.clone();
         let Some(open) = self.reading_mut() else {
             return;
@@ -47,15 +47,16 @@ impl ReaderModel {
         }
     }
 
-    /// A page of the viewer appeared (or needs its image again): the loader
-    /// is asked for it and the pages it preloads around it.
+    /// Page `index` entered the viewer, or lost its image while there: the
+    /// loader is asked for it and the pages it preloads around it.
     pub fn page_visible(&mut self, index: usize) {
         self.request(index);
     }
 
     /// The decoded image of page `index` for the viewer to draw, or `None`
     /// while the page has none. The image stays pinned, so the page cache
-    /// cannot free its pixels, until [`page_released`](Self::page_released).
+    /// cannot free its pixels, until [`image_released`](Self::image_released)
+    /// or [`page_released`](Self::page_released).
     pub fn page_image(&mut self, index: usize) -> Option<Arc<Image>> {
         let open = self.reading_mut()?;
         let PageStatus::Ready(image) = open.loader.pages().get(index)?.status() else {
@@ -78,8 +79,25 @@ impl ReaderModel {
         Some(image)
     }
 
-    /// The viewer no longer draws page `index`: its image is released and a
-    /// decode still running for it is cancelled.
+    /// The viewer stopped drawing image `image` of page `index`, which stays
+    /// in the viewer: the image is released. A page that holds another image
+    /// keeps it.
+    pub fn image_released(&mut self, index: usize, image: u64) {
+        let Some(open) = self.reading_mut() else {
+            return;
+        };
+        if open
+            .pins
+            .get(&index)
+            .is_some_and(|pin| pin.image().id() == image)
+            && let Some(pin) = open.pins.remove(&index)
+        {
+            open.loader.release_pin(index, pin);
+        }
+    }
+
+    /// Page `index` left the viewer: its image is released and a decode still
+    /// running for it is cancelled.
     pub fn page_released(&mut self, index: usize) {
         let Some(open) = self.reading_mut() else {
             return;
@@ -90,9 +108,10 @@ impl ReaderModel {
         open.loader.cancel_request(index);
     }
 
-    /// The viewer shows page `index`. The page is requested; while the slider
-    /// follows the viewer it moves to the page, the loader records it as the
-    /// page to continue from and the bars hide.
+    /// The viewer shows page `index`: while the slider follows the viewer it
+    /// moves to the page, the loader records it as the page to continue from
+    /// and the bars hide. The pages load as they enter the viewer
+    /// ([`page_visible`](Self::page_visible)).
     pub fn page_shown(&mut self, index: usize) {
         let Some(open) = self.reading_mut() else {
             return;
@@ -108,7 +127,6 @@ impl ReaderModel {
                 self.set_bars(false);
             }
         }
-        self.request(index);
         self.changes.bump();
     }
 

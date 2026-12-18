@@ -218,9 +218,15 @@ async fn a_gallery_page_is_fetched_decoded_and_preloaded_around() {
     assert_eq!(loader.title(), "Title");
     loader.request(0).unwrap();
     assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));
-    // A preloaded page is downloaded and decoded before it is requested.
+    // A preloaded page is stored and waits, fully downloaded, until it is requested.
     for index in [1, 2] {
-        assert_eq!(size(&until(&loader, index, is_ready).await), (32, 48));
+        until(
+            &loader,
+            index,
+            |status| matches!(status, PageStatus::Loading { progress } if (*progress - 1.0).abs() < f32::EPSILON),
+        )
+        .await;
+        assert_eq!(loader.pages()[index].size(), None);
     }
     assert!(matches!(loader.pages()[3].status(), PageStatus::Wait));
     loader.request(1).unwrap();

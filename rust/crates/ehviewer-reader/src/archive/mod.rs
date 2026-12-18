@@ -224,11 +224,7 @@ impl PageSource for ArchivePageLoader {
         loader.notify_source_ready(index);
     }
 
-    fn prefetch(&self, loader: &PageLoader, pages: &[usize], _alive: &RangeInclusive<usize>) {
-        for &index in pages {
-            loader.notify_source_ready(index);
-        }
-    }
+    fn prefetch(&self, _pages: &[usize], _alive: &RangeInclusive<usize>) {}
 
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
         self.reader.locked().extract_to(index, out).is_ok()

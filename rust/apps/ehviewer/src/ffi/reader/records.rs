@@ -45,10 +45,6 @@ pub enum PageState {
     Ready {
         /// Names the decoded image: a new image of the page has a new identity.
         image: u64,
-        /// The width in pixels.
-        width: u32,
-        /// The height in pixels.
-        height: u32,
         /// How long each frame shows, in milliseconds: one frame for a still
         /// image, the animation's frames otherwise.
         frame_millis: Vec<u32>,
@@ -62,6 +58,15 @@ pub enum PageState {
     },
 }
 
+/// The size of a page's image in pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct PageSize {
+    /// The width in pixels.
+    pub width: u32,
+    /// The height in pixels.
+    pub height: u32,
+}
+
 /// One page of the gallery or archive.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ReaderPage {
@@ -69,6 +74,9 @@ pub struct ReaderPage {
     pub index: u32,
     /// Its state.
     pub state: PageState,
+    /// The size of its image as last decoded, which stays known while the
+    /// image is away; `None` before the first decode.
+    pub size: Option<PageSize>,
 }
 
 /// A tap zone of the layout.

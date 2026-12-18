@@ -24,7 +24,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -38,6 +40,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
 import moe.tarsin.ehviewer.rust.ui.image.toImageBitmap
 import uniffi.ehviewer.DecodedImage
@@ -46,8 +50,12 @@ import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
-/** The aspect ratio of a page that has no image yet: width over height. */
+/** The aspect ratio of a page that never had an image: width over height. */
 private const val PLACEHOLDER_ASPECT = 1f / 1.4125f
+
+/** The width over the height of the last image of this page, or of a page that never had one. */
+private fun ReaderPage.aspect(): Float =
+  size?.let { it.width.toFloat() / it.height.toFloat() } ?: PLACEHOLDER_ASPECT
 
 /** The tallest strip of a page that is uploaded as one bitmap, so no texture is too big. */
 const val TILE_ROWS = 4096
@@ -136,10 +144,11 @@ fun pageColorFilter(settings: ReaderSettingsView): ColorFilter? {
 
 /**
  * Page [page]: a progress indicator while it loads, its message and a retry button when it failed,
- * and [ready] with its pixels once it is decoded. The pixels come from Rust when the page is ready,
- * an animated page plays its frames, the pixels are given back when the page leaves the composition
- * or gets another image, and the page is requested again when it falls back to waiting.
- * [placeholder] sizes the stand-ins.
+ * and [ready] with its pixels once it is decoded. The page is requested when it enters the
+ * composition and again whenever it falls back to waiting, and it is released when it leaves. The
+ * pixels come from Rust when the page is ready, an animated page plays its frames, and an image is
+ * given back when the page gets another one or stops being ready. [placeholder] sizes the stand-ins
+ * from the aspect ratio of the page's last image, so the page keeps its place while it has none.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -148,18 +157,22 @@ internal fun PageItem(
   page: ReaderPage,
   texts: ReaderTexts,
   modifier: Modifier = Modifier,
-  placeholder: Modifier = Modifier.fillMaxWidth().aspectRatio(PLACEHOLDER_ASPECT),
+  placeholder: (aspect: Float) -> Modifier = { Modifier.fillMaxWidth().aspectRatio(it) },
   ready: @Composable (PageBitmap) -> Unit,
 ) {
   val index = page.index.toInt()
   val state = page.state
-  LaunchedEffect(index, state is PageState.Wait) {
-    if (state is PageState.Wait) session.pageVisible(index)
+  val waiting = rememberUpdatedState(state is PageState.Wait)
+  LaunchedEffect(index) {
+    session.pageVisible(index)
+    snapshotFlow { waiting.value }.drop(1).filter { it }.collect { session.pageVisible(index) }
   }
+  DisposableEffect(index) { onDispose { session.pageReleased(index) } }
+  val standIn = modifier.then(placeholder(page.aspect()))
   when (state) {
     is PageState.Wait,
     is PageState.Loading -> {
-      Box(modifier.then(placeholder), contentAlignment = Alignment.Center) {
+      Box(standIn, contentAlignment = Alignment.Center) {
         AnimatedContent(
           targetState = state is PageState.Loading,
           transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -191,11 +204,11 @@ internal fun PageItem(
             }
           }
         }
-      DisposableEffect(index, image) { onDispose { session.pageReleased(index) } }
-      bitmap?.let { ready(it) } ?: Spacer(modifier.then(placeholder))
+      DisposableEffect(index, image) { onDispose { session.imageReleased(index, image) } }
+      bitmap?.let { ready(it) } ?: Spacer(standIn)
     }
     is PageState.Failed -> {
-      Box(modifier.then(placeholder)) {
+      Box(standIn) {
         Column(
           Modifier.align(Alignment.Center),
           horizontalAlignment = Alignment.CenterHorizontally,

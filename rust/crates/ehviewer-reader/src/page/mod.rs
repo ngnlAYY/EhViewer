@@ -1,12 +1,13 @@
 //! Pages and their states.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::reader::ReaderPageState;
 use ehviewer_spider::PageError;
 use tokio::sync::watch;
 
-use crate::picture::Image;
+use crate::locks::Locked;
+use crate::picture::{Image, Size};
 
 /// What a page is doing.
 #[derive(Clone, Debug)]
@@ -44,6 +45,7 @@ impl PageStatus {
 pub struct Page {
     index: usize,
     status: watch::Sender<PageStatus>,
+    size: Mutex<Option<Size>>,
 }
 
 impl Page {
@@ -51,6 +53,7 @@ impl Page {
         Self {
             index,
             status: watch::Sender::new(PageStatus::Wait),
+            size: Mutex::new(None),
         }
     }
 
@@ -64,6 +67,14 @@ impl Page {
     #[must_use]
     pub fn status(&self) -> PageStatus {
         self.status.borrow().clone()
+    }
+
+    /// The size of the page's image as it was last decoded, or `None` before
+    /// the first decode. It outlives the image, so a viewer lays the page out
+    /// at its real size while the pixels are away.
+    #[must_use]
+    pub fn size(&self) -> Option<Size> {
+        *self.size.locked()
     }
 
     /// A receiver that observes every later status.
@@ -97,6 +108,7 @@ impl Page {
     }
 
     pub(crate) fn ready(&self, image: Arc<Image>) {
+        *self.size.locked() = Some(image.size());
         self.status.send_replace(PageStatus::Ready(image));
     }
 

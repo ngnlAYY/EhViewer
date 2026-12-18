@@ -6,8 +6,10 @@
 //! are ready and how long the frames of an animated one show, and the viewer
 //! asks for the pixels of the pages it draws, the other frames of an
 //! animation with [`Reader::page_frame`], and gives them back with
-//! [`Reader::page_released`]. The images the viewer
-//! holds are pinned, so the page cache cannot free them under the viewer.
+//! [`Reader::image_released`] or, when the page leaves the viewer, with
+//! [`Reader::page_released`]. The images the viewer holds are pinned, so the
+//! page cache cannot free them under the viewer. A page keeps the size of its
+//! last image, so the viewer lays it out the same while the pixels are away.
 
 mod convert;
 mod records;
@@ -23,7 +25,7 @@ use super::images::{DecodedImage, pixels};
 use super::shell::Shell;
 
 pub use records::{
-    NavRegion, NavZone, OverlayBlend, OverlayColor, PageState, PagerLayout, ReaderBody,
+    NavRegion, NavZone, OverlayBlend, OverlayColor, PageSize, PageState, PagerLayout, ReaderBody,
     ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove,
     ReaderPage, ReaderSettingsPage, ReaderSettingsView, ReadingSnapshot,
 };
@@ -90,14 +92,15 @@ impl Reader {
         }
     }
 
-    /// Page `index` appeared in the viewer: the loader fetches it and the
-    /// pages around it.
+    /// Page `index` entered the viewer, or lost its image while there: the
+    /// loader fetches it and the pages around it.
     pub fn page_visible(&self, index: u32) {
         self.write(|model| model.page_visible(widen(index)));
     }
 
     /// The decoded pixels of page `index`, or `None` while the page has
     /// none. The page's image stays alive until
+    /// [`image_released`](Self::image_released) or
     /// [`page_released`](Self::page_released).
     #[must_use]
     pub fn page_image(&self, index: u32) -> Option<DecodedImage> {
@@ -108,7 +111,7 @@ impl Reader {
     /// The pixels of frame `frame` of page `index`'s animation, or `None`
     /// once the page's image is no longer `image` (the identity its
     /// [`PageState::Ready`] gave) or has no such frame. The image stays alive
-    /// until [`page_released`](Self::page_released).
+    /// as [`page_image`](Self::page_image) says.
     #[must_use]
     pub fn page_frame(&self, index: u32, image: u64, frame: u32) -> Option<DecodedImage> {
         let shown = self.write(|model| model.page_image(widen(index)))??;
@@ -118,7 +121,14 @@ impl Reader {
         pixels(&shown, widen(frame))
     }
 
-    /// The viewer no longer draws page `index`.
+    /// The viewer stopped drawing image `image` of page `index`, which stays
+    /// in the viewer.
+    pub fn image_released(&self, index: u32, image: u64) {
+        self.write(|model| model.image_released(widen(index), image));
+    }
+
+    /// Page `index` left the viewer: its image is given back and a decode
+    /// still running for it is cancelled.
     pub fn page_released(&self, index: u32) {
         self.write(|model| model.page_released(widen(index)));
     }

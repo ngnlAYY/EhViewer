@@ -125,14 +125,15 @@ class ReaderScreenshotTest {
 
   @Test
   fun aLoadingPageShowsItsProgressAndAFailedOneItsRetry() {
-    val pages = listOf(ReaderPage(0u, PageState.Loading(0.4f)), ReaderPage(1u, PageState.Wait))
+    val pages =
+      listOf(ReaderPage(0u, PageState.Loading(0.4f), null), ReaderPage(1u, PageState.Wait, null))
     show(readerSnapshot(reading(pages)), drawn = emptyList())
     composeRule.capture("reader", "page_loading", settle = false)
   }
 
   @Test
   fun aFailedPageOffersARetry() {
-    val pages = listOf(ReaderPage(0u, PageState.Failed("The image couldn't be loaded")))
+    val pages = listOf(ReaderPage(0u, PageState.Failed("The image couldn't be loaded"), null))
     show(readerSnapshot(reading(pages)), drawn = emptyList())
     composeRule.capture("reader", "page_failed")
   }

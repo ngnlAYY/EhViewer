@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.PageSize
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.ReaderPage
 
@@ -34,7 +35,7 @@ class PageAnimationTest {
   fun boundedAnimationCachesFramesAndStopsAfterRequestedLoops() {
     val pages =
       listOf(
-        ReaderPage(0u, PageState.Ready(7u, 40u, 60u, listOf(40u, 40u), 2u)),
+        ReaderPage(0u, PageState.Ready(7u, listOf(40u, 40u), 2u), PageSize(40u, 60u)),
         readyPage(1),
       )
     val session = FakeReaderSession(readerSnapshot(reading(pages, slider = 1)))
@@ -54,7 +55,7 @@ class PageAnimationTest {
   fun animationStopsCleanlyWhenFrameFetchReturnsNull() {
     val pages =
       listOf(
-        ReaderPage(0u, PageState.Ready(9u, 40u, 60u, listOf(40u, 40u, 40u), null)),
+        ReaderPage(0u, PageState.Ready(9u, listOf(40u, 40u, 40u), null), PageSize(40u, 60u)),
         readyPage(1),
       )
     val session = FakeReaderSession(readerSnapshot(reading(pages, slider = 1)))

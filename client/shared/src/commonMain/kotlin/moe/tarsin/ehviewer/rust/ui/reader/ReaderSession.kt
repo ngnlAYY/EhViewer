@@ -14,8 +14,8 @@ import uniffi.ehviewer.ReaderTexts
 
 /**
  * What the reader screen reads of the handle of its entry and the inputs it sends. The snapshot and
- * the texts are Rust's; the pages' pixels are handed over per page and given back when the viewer
- * stops drawing them.
+ * the texts are Rust's; a page loads from when it enters the viewer until it leaves, and its pixels
+ * are handed over per image and given back when the viewer stops drawing them.
  */
 interface ReaderSession {
   /** The screen now, then after every change of the entry; null once the entry left the stack. */
@@ -30,7 +30,10 @@ interface ReaderSession {
   /** How the pager lays out its pages given the platform's layout direction. */
   fun pagerLayout(rtl: Boolean, systemRtl: Boolean, vertical: Boolean): PagerLayout
 
-  /** Page [index] appeared in the viewer: it and the pages around it load. */
+  /**
+   * Page [index] entered the viewer, or lost its image while there: it and the pages around it
+   * load.
+   */
   fun pageVisible(index: Int)
 
   /** The decoded pixels of page [index], or null while it has none. */
@@ -42,7 +45,10 @@ interface ReaderSession {
    */
   fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage?
 
-  /** The viewer no longer draws page [index]. */
+  /** The viewer stopped drawing image [image] of page [index], which stays in the viewer. */
+  fun imageReleased(index: Int, image: ULong)
+
+  /** Page [index] left the viewer: its image is given back and a decode running for it stops. */
   fun pageReleased(index: Int)
 
   /** The viewer shows page [index], from zero. */

@@ -17,7 +17,7 @@ use crate::navigator::{Command, Context, EntryId, Model as _, Saved, Target};
 use crate::testing::{Host, PASSWORD, Pages, decoded, gallery, loader, locked, opened, settle};
 use crate::view::Changes;
 
-fn lock_pages<T: Clone>(items: &std::sync::Mutex<Vec<T>>) -> Vec<T> {
+pub(super) fn lock_pages<T: Clone>(items: &std::sync::Mutex<Vec<T>>) -> Vec<T> {
     items.lock().unwrap().clone()
 }
 
@@ -48,7 +48,7 @@ pub(super) async fn reading(
 }
 
 /// [`reading`] with what the pages were asked.
-async fn reading_pages(
+pub(super) async fn reading_pages(
     host: &Arc<Host>,
     count: usize,
     start: usize,

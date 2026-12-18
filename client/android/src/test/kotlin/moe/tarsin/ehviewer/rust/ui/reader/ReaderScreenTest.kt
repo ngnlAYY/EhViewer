@@ -41,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.PageSize
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderDialog
@@ -157,7 +158,7 @@ class ReaderScreenTest {
   fun anAnimatedPageFetchesItsNextFrame() {
     val pages =
       listOf(
-        ReaderPage(0u, PageState.Ready(7u, 300u, 400u, listOf(100u, 100u), 1u)),
+        ReaderPage(0u, PageState.Ready(7u, listOf(100u, 100u), 1u), PageSize(300u, 400u)),
         readyPage(1),
         readyPage(2),
       )
@@ -168,21 +169,65 @@ class ReaderScreenTest {
   }
 
   @Test
-  fun aWaitingPageIsAnnouncedAndAFailedPageRetries() {
+  fun aPageIsRequestedAsItEntersTheViewerWhateverItsStateAndAFailedPageRetries() {
     val pages =
       listOf(
-        ReaderPage(0u, PageState.Wait),
-        ReaderPage(1u, PageState.Loading(0.4f)),
-        ReaderPage(2u, PageState.Failed("The image couldn't be loaded")),
+        ReaderPage(0u, PageState.Wait, null),
+        ReaderPage(1u, PageState.Loading(0.4f), null),
+        ReaderPage(2u, PageState.Failed("The image couldn't be loaded"), null),
       )
     val session = show(FakeReaderSession(readerSnapshot(reading(pages, slider = 1))))
     session.has("visible 0")
+    session.has("visible 1")
+    assertTrue("visible 2" !in session.calls)
     session.moves += ReaderMove.To(2u)
     session.update { it.copy(overlay = true) }
     session.has("shown 2")
+    session.has("visible 2")
+    session.has("released 0")
     composeRule.onNodeWithText("The image couldn't be loaded").assertIsDisplayed()
     composeRule.onNodeWithText("Retry").performClick()
     session.has("retry 2 false")
+  }
+
+  @Test
+  fun aPageThatFallsBackToWaitingGivesItsImageBackAndIsRequestedAgain() {
+    val session = show(FakeReaderSession())
+    drawn(0)
+    assertEquals(1, session.calls.count { it == "visible 0" })
+    session.update { reading ->
+      reading.copy(
+        pages = reading.pages.map { if (it.index == 0u) it.copy(state = PageState.Wait) else it }
+      )
+    }
+    session.has("image-released 0 1")
+    until { session.calls.count { it == "visible 0" } == 2 }
+    assertTrue("released 0" !in session.calls)
+  }
+
+  @Test
+  fun aNewImageOfAPageGivesTheOldOneBackAndKeepsThePage() {
+    val session = show(FakeReaderSession())
+    drawn(0)
+    session.update { reading ->
+      reading.copy(
+        pages =
+          reading.pages.map {
+            if (it.index == 0u) it.copy(state = PageState.Ready(9u, listOf(0u), 1u)) else it
+          }
+      )
+    }
+    session.has("image-released 0 1")
+    until { session.calls.count { it == "image 0" } == 2 }
+    assertTrue("released 0" !in session.calls)
+    assertEquals(1, session.calls.count { it == "visible 0" })
+  }
+
+  @Test
+  fun theWebtoonLaysOutAPageWithoutItsImageAtTheSizeOfItsLastOne() {
+    val pages = List(20) { ReaderPage(it.toUInt(), PageState.Wait, PageSize(300u, 100u)) }
+    val session = show(FakeReaderSession(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON))))
+    session.has("visible 6")
   }
 
   @Test
@@ -414,8 +459,7 @@ class ReaderScreenTest {
   @Test
   fun theWebtoonCacheWindowDecodesBelowTheViewport() {
     val pages = List(20) { readyPage(it) }
-    val session =
-      FakeReaderSession(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
+    val session = FakeReaderSession(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
     for (index in pages.indices) {
       session.images[index] = solidImage(0xFF336699u + index.toUInt(), 300, 100)
     }

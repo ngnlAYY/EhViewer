@@ -9,8 +9,8 @@ use ehviewer_spider::PageError;
 
 use super::ReaderSnapshot;
 use super::records::{
-    NavRegion, OverlayColor, PageState, ReaderBody, ReaderDialog, ReaderPage, ReaderSettingsView,
-    ReadingSnapshot,
+    NavRegion, OverlayColor, PageSize, PageState, ReaderBody, ReaderDialog, ReaderPage,
+    ReaderSettingsView, ReadingSnapshot,
 };
 
 fn narrow(value: usize) -> u32 {
@@ -36,8 +36,6 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
             let content = image.content();
             PageState::Ready {
                 image: image.id(),
-                width: image.width(),
-                height: image.height(),
                 frame_millis: content.as_ref().map_or_else(Vec::new, |content| {
                     content
                         .frames
@@ -66,6 +64,10 @@ fn reading(reading: &Reading, pages: &[Page], catalog: Catalog) -> ReadingSnapsh
             .map(|page| ReaderPage {
                 index: narrow(page.index()),
                 state: state(&page.status(), catalog),
+                size: page.size().map(|size| PageSize {
+                    width: size.width,
+                    height: size.height,
+                }),
             })
             .collect(),
         slider: narrow(reading.slider),
