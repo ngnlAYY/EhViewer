@@ -2568,3 +2568,21 @@ One entry per commit, newest last.
   owners), 3224 Rust tests and 513 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device (the first frame of a page on the phone).
+- Reader cache: the decoded-image cache keeps the pages nearest the page that
+  enters it. When a new image does not fit, `PageCache` evicts the entry whose
+  page is farthest from the new one, the one cached longer of two equally far.
+  Before, the cache was a SIEVE cache: reading back past its first page
+  cleared the marks of the pages the reader came through and then evicted the
+  page just decoded, so the pages next to the reader were decoded again when
+  the reading turned forward (33 decodes against 29 over the scroll of the
+  new test). The viewer already decodes ahead as far as it composes ahead (one
+  page beyond a pager's viewport, three quarters of a screen around the
+  webtoon's), so the loader adds no decode of its own. Tests:
+  `going_back_past_the_cache_keeps_the_pages_around_the_reader`,
+  `the_entry_farthest_from_the_new_page_is_evicted_first`,
+  `of_two_equally_far_entries_the_one_cached_longer_is_evicted`. Run in the
+  main tree, the unit tests twice: every gate and lane of the README "Checks"
+  with the aarch64-linux-android target, the coverage gates included (575 of
+  575 owners), 3225 Rust tests and 513 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device (scrolling back in the reader on the phone).

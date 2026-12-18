@@ -79,3 +79,38 @@ async fn scrolling_decodes_each_page_once_and_going_back_within_the_cache_decode
     );
     assert_eq!(viewer.waited, 22, "a cached page is ready as it enters");
 }
+
+#[tokio::test]
+async fn going_back_past_the_cache_keeps_the_pages_around_the_reader() {
+    const PAGE_BYTES: usize = 10;
+    let fake = Fake::new(40);
+    let decoder = Arc::new(Scripted::new(PAGE_BYTES, Vec::new()));
+    // The cache holds thirteen pages.
+    let loader = loader_with(&fake, decoder.clone(), 13 * PAGE_BYTES);
+    let mut viewer = Viewer {
+        loader: &loader,
+        held: BTreeMap::new(),
+        waited: 0,
+    };
+    for current in 0..=20_usize {
+        viewer.hold(current.saturating_sub(1)..=current + 1).await;
+    }
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 22);
+
+    // Pages 9 to 21 are cached; pages 8 down to 2 are decoded again.
+    for current in (3..20_usize).rev() {
+        viewer.hold(current - 1..=current + 1).await;
+    }
+    assert_eq!(decoder.calls.load(Ordering::SeqCst), 29);
+
+    // Pages 2 to 14 are cached now, the ones the reader is among.
+    for current in 4..=13_usize {
+        viewer.hold(current - 1..=current + 1).await;
+    }
+    assert_eq!(
+        decoder.calls.load(Ordering::SeqCst),
+        29,
+        "the pages around the reader are still cached"
+    );
+    assert_eq!(viewer.waited, 29, "a cached page is ready as it enters");
+}

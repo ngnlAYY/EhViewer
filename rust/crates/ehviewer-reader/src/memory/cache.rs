@@ -1,10 +1,10 @@
-//! The decoded-image cache: a SIEVE cache bounded by bytes.
+//! The decoded-image cache: bounded by bytes, it keeps the pages nearest the
+//! page that enters.
 //!
-//! A hit marks its entry visited. A new entry goes to the head; when the
-//! cache is over its bound, a hand walks from the oldest entry toward the head,
-//! clearing visited marks and wrapping around, and evicts the first entry it
-//! finds unvisited. The next walk resumes where the hand stopped. Every
-//! removal is returned to the caller, which releases the image.
+//! A reader moves among neighbouring pages. When a new entry does not fit, the
+//! entry whose page is farthest from the new one leaves, and of two equally
+//! far the one cached longer. Every removal is returned to the caller, which
+//! releases the image.
 
 use std::sync::Arc;
 
@@ -31,14 +31,12 @@ struct Entry {
     index: usize,
     image: Arc<Image>,
     size: usize,
-    visited: bool,
 }
 
 /// Cached images by page, at most `capacity` bytes by their entry size.
 pub(crate) struct PageCache {
     /// Oldest first.
     entries: Vec<Entry>,
-    hand: usize,
     total: usize,
     capacity: usize,
 }
@@ -47,22 +45,21 @@ impl PageCache {
     pub(crate) fn new(capacity: usize) -> Self {
         Self {
             entries: Vec::new(),
-            hand: 0,
             total: 0,
             capacity,
         }
     }
 
-    /// The image of `index`, marking it visited.
-    pub(crate) fn get(&mut self, index: usize) -> Option<Arc<Image>> {
-        let entry = self.entries.iter_mut().find(|entry| entry.index == index)?;
-        entry.visited = true;
-        Some(Arc::clone(&entry.image))
+    /// The image of `index`.
+    pub(crate) fn get(&self, index: usize) -> Option<Arc<Image>> {
+        let position = self.position(index)?;
+        Some(Arc::clone(&self.entries[position].image))
     }
 
     /// Stores `image` of `size` bytes for `index` and returns what left the
-    /// cache for it. An entry larger than the capacity is stored with the
-    /// capacity as its size, so it displaces every other entry and stays.
+    /// cache for it: the entries farthest from `index`. An entry larger than
+    /// the capacity is stored with the capacity as its size, so it displaces
+    /// every other entry and stays.
     pub(crate) fn put(&mut self, index: usize, image: Arc<Image>, size: usize) -> Vec<Removal> {
         let mut removals = Vec::new();
         if let Some(position) = self.position(index) {
@@ -71,15 +68,10 @@ impl PageCache {
             removals.push(Removal::Replaced { image: old.image });
         }
         while self.total + size > self.capacity && !self.entries.is_empty() {
-            removals.push(self.evict());
+            removals.push(self.evict(index));
         }
         self.total += size;
-        self.entries.push(Entry {
-            index,
-            image,
-            size,
-            visited: false,
-        });
+        self.entries.push(Entry { index, image, size });
         removals
     }
 
@@ -108,7 +100,6 @@ impl PageCache {
     /// Removes every entry.
     pub(crate) fn clear(&mut self) -> Vec<Removal> {
         self.total = 0;
-        self.hand = 0;
         self.entries
             .drain(..)
             .map(|entry| Removal::Gone {
@@ -131,18 +122,16 @@ impl PageCache {
         }
     }
 
-    fn evict(&mut self) -> Removal {
-        let mut candidate = if self.hand < self.entries.len() {
-            self.hand
-        } else {
-            0
-        };
-        while self.entries[candidate].visited {
-            self.entries[candidate].visited = false;
-            candidate = (candidate + 1) % self.entries.len();
+    /// Removes the entry farthest from page `index`, the oldest of those
+    /// equally far. The cache is not empty.
+    fn evict(&mut self, index: usize) -> Removal {
+        let mut farthest = 0;
+        for (position, entry) in self.entries.iter().enumerate() {
+            if entry.index.abs_diff(index) > self.entries[farthest].index.abs_diff(index) {
+                farthest = position;
+            }
         }
-        self.hand = candidate;
-        self.take(candidate)
+        self.take(farthest)
     }
 }
 
@@ -173,29 +162,28 @@ mod tests {
     }
 
     #[test]
-    fn the_oldest_unvisited_entry_is_evicted_first() {
+    fn the_entry_farthest_from_the_new_page_is_evicted_first() {
         let mut cache = PageCache::new(30);
         for index in 0..3 {
             assert!(cache.put(index, image(), 10).is_empty());
         }
         assert_eq!(gone(&cache.put(3, image(), 10)), [0]);
         assert!(cache.get(0).is_none());
+        // Going back, the page ahead is the farthest.
+        assert_eq!(gone(&cache.put(0, image(), 10)), [3]);
         assert!(cache.get(1).is_some());
+        // A jump leaves the old neighbourhood from its far side.
+        assert_eq!(gone(&cache.put(20, image(), 10)), [0]);
+        assert_eq!(gone(&cache.put(21, image(), 10)), [1]);
     }
 
     #[test]
-    fn a_visited_entry_survives_one_walk_of_the_hand() {
-        let mut cache = PageCache::new(30);
-        for index in 0..3 {
-            cache.put(index, image(), 10);
-        }
-        cache.get(0);
-        assert_eq!(gone(&cache.put(3, image(), 10)), [1]);
-        assert_eq!(gone(&cache.put(4, image(), 10)), [2]);
-        // The hand keeps walking toward the newest entries; page 0 lost its mark.
-        assert_eq!(gone(&cache.put(5, image(), 10)), [3]);
-        assert_eq!(gone(&cache.put(6, image(), 10)), [4]);
-        assert!(cache.get(0).is_some());
+    fn of_two_equally_far_entries_the_one_cached_longer_is_evicted() {
+        let mut cache = PageCache::new(20);
+        cache.put(5, image(), 10);
+        cache.put(1, image(), 10);
+        assert_eq!(gone(&cache.put(3, image(), 10)), [5]);
+        assert_eq!(gone(&cache.put(2, image(), 10)), [1]);
     }
 
     #[test]

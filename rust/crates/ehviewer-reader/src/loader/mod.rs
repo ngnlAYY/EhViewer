@@ -8,7 +8,8 @@
 //! reports the bytes ready, a decode job decodes them (at most
 //! [`MemoryPolicy::decode_concurrency`] at a time, one per page) and puts the
 //! image in the cache, which keeps [`MemoryPolicy::cache_size`] bytes of
-//! decoded pages and releases evicted images.
+//! decoded pages, those nearest the page decoded last, and releases evicted
+//! images.
 
 mod job;
 mod schedule;
