@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.TextFieldState
@@ -39,7 +40,8 @@ private val SearchBarMaxWidth = 720.dp
  * The frame of a screen's search bar. Collapsed it shows [title], or [hint] while [expanded] or
  * when there is no title; [offsetY] moves the collapsed bar, which a list's scroll drives; the
  * leading button, which [menuModifier] shapes, opens the drawer ([onMenu]) or collapses the bar,
- * and [trailing] ends the input field. [results] is the expanded content.
+ * and [trailing] ends the input field. [results] is the expanded content. The bar stays below the
+ * status bar's room while the status bar is hidden ([stableStatusBars]).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -99,6 +101,7 @@ fun EhSearchBar(
       },
       expanded = expanded,
       onExpandedChange = onExpandedChange,
+      windowInsets = SearchBarDefaults.windowInsets.union(stableStatusBars()),
       content = results,
     )
   }

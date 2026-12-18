@@ -10,13 +10,18 @@ import androidx.compose.ui.test.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.core.app.ApplicationProvider
+import kotlin.math.max
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -319,6 +324,28 @@ class EhNavHostTest {
         .boundsInRoot
     assertEquals(0f, header.top)
     assert(header.bottom <= first.top)
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun aDrawerFlungOpenRestsWhereItOpensOnceRustShowsItOpen() {
+    val session = FakeSession(snapshot())
+    host(session)
+    rule.mainClock.autoAdvance = false
+    rule.onRoot().performTouchInput {
+      swipeRight(startX = width * 0.2f, endX = width * 0.9f, durationMillis = 60)
+    }
+    var furthest = Float.NEGATIVE_INFINITY
+    repeat(60) {
+      rule.mainClock.advanceTimeByFrame()
+      // Rust shows the drawer the way the host last said it settled.
+      session.settled.lastOrNull()?.let { session.snapshot.value = snapshot(open = it) }
+      rule.onAllNodesWithTag(DRAWER_HEADER_TAG).fetchSemanticsNodes().forEach {
+        furthest = max(furthest, it.boundsInRoot.left)
+      }
+    }
+    assertEquals(listOf(true), session.settled)
+    assertEquals(0f, furthest)
   }
 
   @Test

@@ -2693,3 +2693,23 @@ One entry per commit, newest last.
   owners), 3235 Rust tests and 523 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device.
+- Drawer swipe and lists after the reader: the navigation drawer stops where
+  it opens after a fast swipe, and a list under a search bar keeps its place
+  while the status bar returns. `EhNavHost` animates the drawer to where the
+  snapshot shows it unless the drawer rests there already (`restsAt`). Before,
+  the snapshot that follows a settled swipe ran `DrawerState.open()` again,
+  which starts with the speed the swipe's decay ended with, so the open drawer
+  shot past its place and came back (recorded on the test phone: 64 px in a
+  1440 px wide window). `SearchBarScreen` and `EhSearchBar` take the status
+  bar's room from `stableStatusBars`, on Android
+  `statusBarsIgnoringVisibility`. Before, the room followed the bar's
+  visibility: the list that returns from the fullscreen reader was laid out
+  without the status bar and again once the bar showed, and its rows, which
+  animate their placement, slid down by the bar's height (recorded on the test
+  phone). Tests: `aDrawerFlungOpenRestsWhereItOpensOnceRustShowsItOpen`,
+  `theBarAndTheListStayInPlaceWhileAHiddenStatusBarReturns`. Run in the main tree, the
+  unit tests twice: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, the coverage gates included (576 of 576
+  owners), 3235 Rust tests and 525 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
+  device with this build (the recordings show the build before the change).

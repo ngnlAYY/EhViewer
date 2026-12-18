@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -127,7 +128,8 @@ private const val MAX_BLUR = 10
 /**
  * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
  * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
- * progress. Each destination shows its own screen; the host draws the top bar of the screens that
+ * progress, and animates the drawer to where the snapshot shows it unless the drawer rests there
+ * already. Each destination shows its own screen; the host draws the top bar of the screens that
  * draw none.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +156,11 @@ fun EhNavHost(
   val drawerState = rememberDrawerState(if (drawer.open) DrawerValue.Open else DrawerValue.Closed)
   val scope = rememberCoroutineScope()
   val open by rememberUpdatedState(drawer.open)
-  LaunchedEffect(drawer.open) { if (drawer.open) drawerState.open() else drawerState.close() }
+  var sheetWidth by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(drawer.open) {
+    if (drawerState.restsAt(drawer.open, sheetWidth)) return@LaunchedEffect
+    if (drawer.open) drawerState.open() else drawerState.close()
+  }
   LaunchedEffect(drawerState) {
     snapshotFlow { drawerState.currentValue == DrawerValue.Open }
       .collect { settled -> if (settled != open) session.drawerSettled(settled) }
@@ -162,7 +168,6 @@ fun EhNavHost(
   val backProgress = backProgress(application.backEnabled) { session.back() }
   val density = LocalDensity.current
   val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-  var sheetWidth by remember { mutableFloatStateOf(0f) }
   val tip = remember(session) { { message: String -> session.tip(message) } }
   val snackbarOffer =
     remember(snackbars) {
@@ -442,6 +447,14 @@ private fun Destination.showsGalleryList(): Boolean =
     is Destination.GalleryList -> true
     else -> false
   }
+
+/**
+ * Whether the drawer, [width] pixels wide, rests where [open] says, as it does once a swipe settled
+ * it there. An animation to that end would start with the speed the swipe ended with and carry the
+ * drawer past it.
+ */
+private fun DrawerState.restsAt(open: Boolean, width: Float): Boolean =
+  !isAnimationRunning && offset() == if (open) 0f else -width
 
 /** How much of the drawer shows, from 0 closed to 1 open. */
 private fun drawerFraction(offset: Float?, width: Float): Float =

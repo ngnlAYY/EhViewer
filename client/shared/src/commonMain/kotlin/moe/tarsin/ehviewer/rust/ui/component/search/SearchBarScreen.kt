@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldState
@@ -132,7 +131,8 @@ class SearchBarOffset {
  * padding the bar's frame takes; the bar floats over it with the status bar's scrim, follows the
  * content's scroll through [offset] and expands to the suggestions of the field [state] with
  * [filter] above them. [trailing] ends the collapsed bar; the expanded bar ends with a clear button
- * or, while the field is empty, the image search button.
+ * or, while the field is empty, the image search button. The frame and the scrim keep the status
+ * bar's room while the bar is hidden ([stableStatusBars]).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -155,7 +155,7 @@ fun SearchBarScreen(
   filter: @Composable (() -> Unit)? = null,
   content: @Composable (PaddingValues) -> Unit,
 ) {
-  val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val statusTop = stableStatusBars().asPaddingValues().calculateTopPadding()
   val top = statusTop + SearchBarSpace
   val density = LocalDensity.current
   offset.limit = with(density) { top.toPx() }
