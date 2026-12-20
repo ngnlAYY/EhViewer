@@ -40,8 +40,10 @@ pub enum PageState {
         /// The download's progress, from zero to one.
         progress: f32,
     },
-    /// The page is decoded; [`Reader::page_image`](super::Reader::page_image) gives
-    /// its pixels.
+    /// The page is decoded: the platform's [`PageRenderer`](super::PageRenderer)
+    /// has the pixels of a still page it took, and
+    /// [`Reader::page_pixels`](super::Reader::page_pixels) gives those of any
+    /// other.
     Ready {
         /// Names the decoded image: a new image of the page has a new identity.
         image: u64,

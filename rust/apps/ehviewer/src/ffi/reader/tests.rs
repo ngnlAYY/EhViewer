@@ -151,11 +151,15 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
     reader.page_shown(1);
     reader.page_visible(1);
     let pixels = loop {
-        if let Some(pixels) = reader.page_image(1) {
+        let state = rig.reading(&reader).pages.swap_remove(1).state;
+        if let PageState::Ready { image, .. } = &state
+            && reader.pin_image(1, *image)
+            && let Some(pixels) = reader.page_pixels(1, *image)
+        {
             break pixels;
         }
         // Like the viewer, ask again for a page the cache evicted before it was pinned.
-        if rig.reading(&reader).pages[1].state == PageState::Wait {
+        if state == PageState::Wait {
             reader.page_visible(1);
         }
         rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
@@ -179,7 +183,8 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
     assert!(reader.page_pixels(1, image).is_some());
     assert!(reader.page_pixels(1, image + 1).is_none());
     assert!(reader.pin_image(1, image));
-    assert!(reader.page_image(99).is_none());
+    assert!(!reader.pin_image(99, image));
+    assert!(reader.page_pixels(99, image).is_none());
     reader.image_released(1, image);
     reader.image_released(99, image);
     reader.page_released(1);
@@ -448,7 +453,8 @@ fn a_handle_of_another_entry_has_nothing_to_show_or_do() {
     let top = rig.shell.snapshot().stack.last().unwrap().id;
     let other = Reader::open(&rig.shell, top + 100);
     assert!(other.snapshot().is_none());
-    assert!(other.page_image(0).is_none());
+    assert!(!other.pin_image(0, 1));
+    assert!(other.page_pixels(0, 1).is_none());
     assert_eq!(other.take_moves(), [] as [_; 0]);
     assert!(!other.key(ReaderKey::Down, true));
     assert_eq!(other.double_tap(None), ReaderDoubleTap::Ignore);

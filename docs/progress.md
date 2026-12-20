@@ -2858,3 +2858,20 @@ One entry per commit, newest last.
   APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
   APKs), a device (the decode times on ARM, where `zune-jpeg` takes its NEON
   path, are not measured).
+- Reader pixel hand-over in the surface and the documents: `Reader::page_image`
+  is gone. The viewer pins an image with `Reader::pin_image` and takes its
+  pixels with `Reader::page_pixels`; nothing called the method that did both.
+  The module documentation of the reader's surface, the documentation of
+  `PageState::Ready`, the "Reader pages" paragraph of ADR 0013 and the reader
+  row of the roadmap say how the pixels reach the viewer: a still page through
+  the platform's `PageRenderer`, any other page through `pin_image` and
+  `page_pixels`. Before, they named `page_image` as the hand-over, said a
+  page that leaves the viewer has its decode cancelled, and said a page is
+  never held larger than the screen can show. Tests:
+  `a_visible_page_loads_and_its_pixels_are_handed_over_until_released` and
+  `a_handle_of_another_entry_has_nothing_to_show_or_do` take the pixels as the
+  viewer does. Run in the main tree, the unit tests twice: every gate and lane
+  of the README "Checks" with the aarch64-linux-android target, the coverage
+  gates included (578 of 578 owners), 3256 Rust tests and 532 Kotlin tests;
+  arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
+  Clippy and APKs), a device.

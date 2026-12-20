@@ -179,28 +179,33 @@ toolkit.
   stored page or an archive, and would put the core's decoding limits out of
   its hands; thumbnails are small, so the one copy of their pixels across the
   boundary is cheap and nothing crosses per frame.
-- **Reader pages.** A page reaches Compose as decoded pixels through the same
-  image surface as a thumbnail. The loader of `ehviewer-reader` fetches the
-  page (a gallery's site page, a downloaded file or an archive entry) and
-  decodes it with `ehviewer-image`, shrinking it by a power of two to the
-  display's target box, so a page is never held larger than the screen can show.
-  `Reader::page_image(index)` hands out the premultiplied pixels of a ready
-  page and pins its image in the page cache; `Reader::image_released` gives
-  the pin back when the viewer stops drawing that image and
-  `Reader::page_released(index)` when the page leaves the viewer, which also
-  cancels its decode, so the cache cannot free an image under the viewer and a
-  page nobody draws goes back to waiting. The snapshot says which pages are
-  ready, loading or failed and the size of each page's last image, which sizes
-  the page's stand-in while its pixels are away. The viewer calls
+- **Reader pages.** The loader of `ehviewer-reader` fetches the page (a
+  gallery's site page, a downloaded file or an archive entry) and decodes it,
+  shrinking it by the largest power of two that keeps both sides at or above
+  the display's target box. The pixels of a still page go to the UI's
+  `PageRenderer` on the decoder's thread as the decode ends: the UI copies
+  them once into the bitmaps it draws, hardware bitmaps where the decoder says
+  so, and Rust keeps none and tells the renderer when the image is neither
+  cached nor shown. A tall page (a webtoon strip) becomes strips of at most
+  4096 rows, so no texture exceeds the GPU's limit. The viewer draws such a
+  page in the frame it finds it ready. The pixels of any other page, an
+  animation or one the platform does not take, stay in Rust:
+  `Reader::pin_image` pins the page's image in the page cache,
+  `Reader::page_pixels` and `Reader::page_frame` hand out its premultiplied
+  pixels, `Reader::image_released` gives the pin back when the viewer stops
+  drawing that image and `Reader::page_released(index)` when the page leaves
+  the viewer, which also ends the page's request, so the cache cannot free an
+  image under the viewer and a page nobody draws goes back to waiting. The
+  snapshot says which pages are ready, loading or failed and the size each
+  page takes while its pixels are away: that of its last image, or of the
+  nearest decoded page for a page never decoded. The viewer calls
   `page_visible` for a page that enters it and again when the page falls back
-  to waiting; the loader decodes that page and preloads the bytes of its
-  neighbours in the direction of reading. A tall page (a
-  webtoon strip) is uploaded as strips of at most 4096 rows, so no texture
-  exceeds the GPU's limit, and zoom and pan are a transform of the viewer. The
-  copy of the pixels across the boundary happens once per page, never per frame.
-  A path to the decoded file would not reach an archive entry or a page not yet
-  on disk, and would leave the decoding limits and the page budget with the
-  platform.
+  to waiting; the loader decodes that page, decodes the pages around the shown
+  one before the viewer asks, and preloads the bytes of its neighbours in the
+  direction of reading. Zoom and pan are a transform of the viewer. The pixels
+  cross the boundary once per page, never per frame. A path to the decoded
+  file would not reach an archive entry or a page not yet on disk, and would
+  leave the decoding limits and the page budget with the platform.
 - **Gates.** Gradle builds and verifies the debug APK (`./gradlew assembleDebug`):
   `:android:verifyDebugApk` checks identity, SDK levels, permissions, exported components,
   native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the

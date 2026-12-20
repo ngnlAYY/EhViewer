@@ -5,14 +5,14 @@
 //! snapshot says which pages are ready and how long the frames of an animated
 //! one show. The pixels of a still page go to the platform's
 //! [`PageRenderer`] as the decode ends, and the viewer draws what the
-//! platform keeps. The pixels of any other page come through
-//! [`Reader::page_image`]: the viewer asks for the pixels of the pages it
-//! draws, the other frames of an animation with [`Reader::page_frame`], and
-//! gives them back with [`Reader::image_released`] or, when the page leaves
-//! the viewer, with [`Reader::page_released`]. The images the viewer holds
-//! are pinned, so the page cache cannot free them under the viewer. A page
-//! keeps the size of its last image, so the viewer lays it out the same while
-//! the pixels are away.
+//! platform keeps. The pixels of any other page stay in Rust: the viewer
+//! pins the image of a page it draws with [`Reader::pin_image`], takes its
+//! pixels with [`Reader::page_pixels`] and the other frames of an animation
+//! with [`Reader::page_frame`], and gives the image back with
+//! [`Reader::image_released`] or, when the page leaves the viewer, with
+//! [`Reader::page_released`]. The images the viewer holds are pinned, so the
+//! page cache cannot free them under the viewer. A page keeps the size of its
+//! last image, so the viewer lays it out the same while the pixels are away.
 
 mod convert;
 mod records;
@@ -121,20 +121,10 @@ impl Reader {
         pixels(&shown, 0)
     }
 
-    /// The decoded pixels of page `index`, or `None` while the page has
-    /// none. The page's image stays alive until
-    /// [`image_released`](Self::image_released) or
-    /// [`page_released`](Self::page_released).
-    #[must_use]
-    pub fn page_image(&self, index: u32) -> Option<DecodedImage> {
-        let image = self.write(|model| model.page_image(widen(index)))??;
-        pixels(&image, 0)
-    }
-
     /// The pixels of frame `frame` of page `index`'s animation, or `None`
     /// once the page's image is no longer `image` (the identity its
     /// [`PageState::Ready`] gave) or has no such frame. The image stays alive
-    /// as [`page_image`](Self::page_image) says.
+    /// as [`pin_image`](Self::pin_image) says.
     #[must_use]
     pub fn page_frame(&self, index: u32, image: u64, frame: u32) -> Option<DecodedImage> {
         let shown = self.write(|model| model.page_image(widen(index)))??;
