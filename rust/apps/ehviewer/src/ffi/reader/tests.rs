@@ -1,16 +1,16 @@
 use std::io::Write as _;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use super::{
-    NavZone, PageSize, PageState, PagerLayout, Reader, ReaderBody, ReaderChoice, ReaderDialog,
-    ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove, ReaderSettingsPage,
-    ReaderSnapshot, ReadingSnapshot,
+    NavZone, PageRenderer, PageSize, PageState, PagerLayout, Platform, Reader, ReaderBody,
+    ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove,
+    ReaderSettingsPage, ReaderSnapshot, ReadingSnapshot,
 };
 use crate::ffi::launch;
 use crate::ffi::tests::{FACTS, Notice, signed_in, started, until};
@@ -28,11 +28,17 @@ struct Rig {
 }
 
 fn rig() -> Rig {
+    rig_over(|_| ())
+}
+
+/// A rig whose services `setup` prepares before the shell starts.
+fn rig_over(setup: impl FnOnce(&Services)) -> Rig {
     let root = tempfile::tempdir().unwrap();
     let services =
         Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
     services.wait_for_background();
     signed_in(&services);
+    setup(&services);
     let services = Arc::new(services);
     let (shell, notices) = started(&[], move || launch::begin(&services, FACTS, None));
     Rig {
@@ -178,6 +184,62 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
     reader.page_released(1);
     reader.page_released(99);
     assert_eq!(rig.reading(&reader).pages[1].size, size);
+}
+
+/// The images a platform that takes every page holds, with their sizes.
+#[derive(Clone, Default)]
+struct Held(Arc<Mutex<Vec<(u64, u32, u32)>>>);
+
+impl PageRenderer for Held {
+    fn upload(&self, image: u64, width: u32, height: u32, address: u64, _: bool) -> bool {
+        assert_ne!(address, 0);
+        self.0.lock().unwrap().push((image, width, height));
+        true
+    }
+
+    fn discard(&self, image: u64) {
+        self.0.lock().unwrap().retain(|(held, ..)| *held != image);
+    }
+}
+
+#[test]
+fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them() {
+    let held = Held::default();
+    let platform = held.clone();
+    let rig = rig_over(move |services| {
+        services
+            .loaders
+            .render_with(Arc::new(Platform::new(Box::new(platform))));
+    });
+    let reader = opened(&rig, 2);
+    reader.page_visible(0);
+    let (image, size) = loop {
+        let page = rig.reading(&reader).pages.swap_remove(0);
+        if let PageState::Ready {
+            image,
+            frame_millis,
+            plays,
+        } = page.state
+        {
+            assert_eq!((frame_millis, plays), (vec![0], Some(1)));
+            break (image, page.size.expect("a decoded page has its size"));
+        }
+        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    };
+    assert!(
+        held.0
+            .lock()
+            .unwrap()
+            .contains(&(image, size.width, size.height))
+    );
+    // The platform has the pixels, so Rust hands none over.
+    assert!(reader.pin_image(0, image));
+    assert!(reader.page_pixels(0, image).is_none());
+    assert!(reader.page_frame(0, image, 0).is_none());
+
+    // The reader leaves: every image is discarded.
+    rig.shell.back();
+    assert!(held.0.lock().unwrap().is_empty());
 }
 
 #[test]

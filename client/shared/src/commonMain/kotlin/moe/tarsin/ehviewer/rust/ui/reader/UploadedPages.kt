@@ -1,0 +1,41 @@
+package moe.tarsin.ehviewer.rust.ui.reader
+
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import moe.tarsin.ehviewer.rust.ui.image.uploadedTiles
+import uniffi.ehviewer.PageRenderer
+
+/**
+ * The still pages whose pixels the platform keeps, by the identity of their image. Rust's decoder
+ * hands a page over as its decode ends, on the decoder's thread: [upload] copies the pixels once
+ * into the strips the viewer draws, so a page is drawn in the frame it enters the viewer. Rust says
+ * when an image is neither cached nor shown ([discard]); a viewer that still draws the page keeps
+ * its strips alive until it lets go of them. A page [upload] does not take stays with Rust, and the
+ * viewer asks for its pixels.
+ */
+class UploadedPages(private val rows: Int = TILE_ROWS) : PageRenderer {
+  private val lock = SynchronizedObject()
+  private val pages = HashMap<ULong, PageBitmap>()
+
+  override fun upload(
+    image: ULong,
+    width: UInt,
+    height: UInt,
+    address: ULong,
+    hardware: Boolean,
+  ): Boolean {
+    val w = width.toInt()
+    val h = height.toInt()
+    val tiles = runCatching { uploadedTiles(address, w, h, hardware, rows) }.getOrNull()
+    if (tiles == null) return false
+    synchronized(lock) { pages[image] = PageBitmap(w, h, tiles) }
+    return true
+  }
+
+  override fun discard(image: ULong) {
+    synchronized(lock) { pages.remove(image) }
+  }
+
+  /** The page of image [image] while the platform keeps it. */
+  operator fun get(image: ULong): PageBitmap? = synchronized(lock) { pages[image] }
+}

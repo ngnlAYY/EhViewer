@@ -3,8 +3,11 @@
 //! An [`Image`] owns decoded [`Content`] and counts its users: the page cache
 //! holds the first count, and a reader that shows the image takes a [`Pin`]
 //! so the pixels outlive an eviction. The pixels are dropped when the last
-//! count is released.
+//! count is released. A [`Renderer`] can keep the pixels of a still image in
+//! its own memory instead: the image then holds none, and tells the renderer
+//! when its last count is released.
 
+use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -108,6 +111,27 @@ pub struct Size {
     pub height: u32,
 }
 
+/// What draws the images and can keep the pixels of a still one in its own
+/// memory, such as a bitmap of the platform or a texture, so that it draws
+/// them without another copy.
+pub trait Renderer: fmt::Debug + Send + Sync {
+    /// Takes the pixels of the still image `id`; false when the renderer
+    /// keeps none of them, and the image keeps its own.
+    fn upload(&self, id: u64, content: &Content) -> bool;
+
+    /// Image `id`, whose pixels the renderer took, lost its last user: the
+    /// renderer frees them.
+    fn discard(&self, id: u64);
+}
+
+/// Where the pixels of an image are: decoded in the image, or with the
+/// renderer that took them.
+#[derive(Debug)]
+enum Pixels {
+    Decoded(Arc<Content>),
+    Uploaded(Arc<dyn Renderer>),
+}
+
 /// The identity the next image takes.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -116,23 +140,45 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 pub struct Image {
     id: u64,
     users: AtomicUsize,
-    content: Mutex<Option<Arc<Content>>>,
+    pixels: Mutex<Option<Pixels>>,
     width: u32,
     height: u32,
     allocation_size: u64,
+    durations: Vec<Duration>,
+    plays: Option<u32>,
 }
 
 impl Image {
     /// An image with one user, its owner.
     #[must_use]
     pub fn new(content: Content) -> Arc<Self> {
+        Self::with(content, |_, content| Pixels::Decoded(Arc::new(content)))
+    }
+
+    /// An image with one user, its owner, whose pixels `renderer` keeps
+    /// when the image is still and the renderer takes them.
+    #[must_use]
+    pub fn uploaded(content: Content, renderer: &Arc<dyn Renderer>) -> Arc<Self> {
+        Self::with(content, |id, content| {
+            if !content.is_animated() && renderer.upload(id, &content) {
+                Pixels::Uploaded(Arc::clone(renderer))
+            } else {
+                Pixels::Decoded(Arc::new(content))
+            }
+        })
+    }
+
+    fn with(content: Content, place: impl FnOnce(u64, Content) -> Pixels) -> Arc<Self> {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         Arc::new(Self {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            id,
             users: AtomicUsize::new(1),
             width: content.width,
             height: content.height,
             allocation_size: content.allocation_size(),
-            content: Mutex::new(Some(Arc::new(content))),
+            durations: content.frames.iter().map(|frame| frame.duration).collect(),
+            plays: content.plays,
+            pixels: Mutex::new(Some(place(id, content))),
         })
     }
 
@@ -171,10 +217,32 @@ impl Image {
         self.allocation_size
     }
 
-    /// The pixels, or `None` once the last user released the image.
+    /// How long each frame shows: one zero for a still image.
+    #[must_use]
+    pub fn durations(&self) -> &[Duration] {
+        &self.durations
+    }
+
+    /// How many times the animation plays; `None` plays forever.
+    #[must_use]
+    pub fn plays(&self) -> Option<u32> {
+        self.plays
+    }
+
+    /// The pixels, or `None` while a renderer keeps them and once the last
+    /// user released the image.
     #[must_use]
     pub fn content(&self) -> Option<Arc<Content>> {
-        self.content.locked().clone()
+        match &*self.pixels.locked() {
+            Some(Pixels::Decoded(content)) => Some(Arc::clone(content)),
+            Some(Pixels::Uploaded(_)) | None => None,
+        }
+    }
+
+    /// Whether a renderer keeps the pixels.
+    #[must_use]
+    pub fn is_uploaded(&self) -> bool {
+        matches!(&*self.pixels.locked(), Some(Pixels::Uploaded(_)))
     }
 
     /// The number of users.
@@ -203,9 +271,24 @@ impl Image {
     pub(crate) fn unpin(&self) -> bool {
         let last = self.users.fetch_sub(1, Ordering::SeqCst) == 1;
         if last {
-            *self.content.locked() = None;
+            self.free();
         }
         last
+    }
+
+    /// Drops the pixels; a renderer that keeps them is told, with the image
+    /// unlocked.
+    fn free(&self) {
+        let freed = self.pixels.locked().take();
+        if let Some(Pixels::Uploaded(renderer)) = freed {
+            renderer.discard(self.id);
+        }
+    }
+}
+
+impl Drop for Image {
+    fn drop(&mut self) {
+        self.free();
     }
 }
 

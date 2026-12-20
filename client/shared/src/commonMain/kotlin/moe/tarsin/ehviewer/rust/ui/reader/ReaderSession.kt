@@ -14,8 +14,9 @@ import uniffi.ehviewer.ReaderTexts
 
 /**
  * What the reader screen reads of the handle of its entry and the inputs it sends. The snapshot and
- * the texts are Rust's; a page loads from when it enters the viewer until it leaves, and its pixels
- * are handed over per image and given back when the viewer stops drawing them.
+ * the texts are Rust's; a page loads from when it enters the viewer until it leaves. A still page
+ * the platform keeps is drawn from [uploadedPage]; the pixels of any other page are handed over per
+ * image and given back when the viewer stops drawing them.
  */
 interface ReaderSession {
   /** The screen now, then after every change of the entry; null once the entry left the stack. */
@@ -35,6 +36,12 @@ interface ReaderSession {
    * load.
    */
   fun pageVisible(index: Int)
+
+  /**
+   * The page of image [image] when the platform keeps its pixels: the viewer draws it as it is.
+   * Null for an image whose pixels Rust keeps, which [pinImage] and [pagePixels] hand over.
+   */
+  fun uploadedPage(image: ULong): PageBitmap?
 
   /**
    * Pins the pixels of page [index]'s image [image] while the viewer draws or converts it; false

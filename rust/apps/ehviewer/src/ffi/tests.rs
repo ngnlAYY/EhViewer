@@ -10,8 +10,8 @@ use ehviewer_screens::sign_in::SignInModel;
 
 use super::launch::{self, Started};
 use super::{
-    Destination, DrawerDestination, ListQuery, Notifications, Phase, PlatformFacts, SavedEntry,
-    SavedStack, Shell, ShellIntent, ShellListener, ShellSnapshot,
+    Destination, DrawerDestination, ListQuery, Notifications, PageRenderer, Phase, PlatformFacts,
+    SavedEntry, SavedStack, Shell, ShellIntent, ShellListener, ShellSnapshot,
 };
 use crate::screens::Facts;
 use crate::services::testing::{closed_origin, routes};
@@ -34,6 +34,17 @@ impl ShellListener for Notices {
     fn entry_changed(&self, entry: u64) {
         self.0.send(Notice::Entry(entry)).unwrap();
     }
+}
+
+/// A platform that keeps no page.
+struct NoPages;
+
+impl PageRenderer for NoPages {
+    fn upload(&self, _: u64, _: u32, _: u32, _: u64, _: bool) -> bool {
+        false
+    }
+
+    fn discard(&self, _: u64) {}
 }
 
 /// A benchmark build: the startup checks, which reach the release server,
@@ -218,6 +229,7 @@ fn a_host_without_a_platform_fails_to_start() {
         },
         None,
         Box::new(Notices(sender)),
+        Box::new(NoPages),
     );
     notices.recv_timeout(Duration::from_secs(10)).unwrap();
     assert!(matches!(shell.snapshot().phase, Phase::Failed { .. }));
@@ -463,7 +475,13 @@ fn the_start_takes_the_stack_the_platform_saved() {
     };
     // Off Android the services do not start; the restored value reaches the
     // launcher all the same.
-    let shell = Shell::start(Vec::new(), facts, Some(saved), Box::new(Notices(sender)));
+    let shell = Shell::start(
+        Vec::new(),
+        facts,
+        Some(saved),
+        Box::new(Notices(sender)),
+        Box::new(NoPages),
+    );
     notices.recv_timeout(Duration::from_secs(10)).unwrap();
     assert!(matches!(shell.snapshot().phase, Phase::Failed { .. }));
 }

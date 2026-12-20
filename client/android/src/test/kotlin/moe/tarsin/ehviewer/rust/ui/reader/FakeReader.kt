@@ -330,6 +330,9 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
   val calls: MutableList<String> = CopyOnWriteArrayList()
   val moves = ArrayDeque<ReaderMove>()
   val images = mutableMapOf<Int, DecodedImage>()
+
+  /** The pages the platform keeps, by the identity of their image. */
+  val uploaded = mutableMapOf<ULong, PageBitmap>()
   var keyAnswer = false
   var doubleTapAnswer = ReaderDoubleTap.IGNORE
   var taps = mutableListOf<List<Float?>>()
@@ -361,6 +364,8 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
   override fun pageVisible(index: Int) {
     calls += "visible $index"
   }
+
+  override fun uploadedPage(image: ULong): PageBitmap? = uploaded[image]
 
   override fun pinImage(index: Int, image: ULong): Boolean {
     calls += "pin $index $image"

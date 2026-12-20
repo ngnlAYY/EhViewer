@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use ehviewer_reader::picture::Renderer;
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
 use tokio::runtime::Handle;
@@ -41,9 +42,16 @@ fn services() -> Result<Arc<Services>, String> {
     Err("the application's platform services exist on Android only".to_owned())
 }
 
-/// Starts the services and the navigator over them.
-pub(super) fn start(facts: Facts, restored: Option<SavedStack>) -> Result<Started, String> {
-    begin(&services()?, facts, restored)
+/// Starts the services and the navigator over them; the pixels of the
+/// reader's still pages go to `renderer`.
+pub(super) fn start(
+    facts: Facts,
+    restored: Option<SavedStack>,
+    renderer: Arc<dyn Renderer>,
+) -> Result<Started, String> {
+    let services = services()?;
+    services.loaders.render_with(renderer);
+    begin(&services, facts, restored)
 }
 
 /// Starts the navigator over `services`: it takes the platform's answers, so

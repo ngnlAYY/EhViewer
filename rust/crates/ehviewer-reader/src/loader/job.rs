@@ -82,8 +82,17 @@ impl Inner {
     }
 
     /// Reads and decodes one page, trimming the cached images nobody holds
-    /// or draws between attempts that ran out of memory.
-    fn decode(&self, index: usize) -> Result<Content, LoadError> {
+    /// or draws between attempts that ran out of memory. The loader's
+    /// renderer keeps the pixels of a still page when it takes them.
+    fn decode(&self, index: usize) -> Result<Arc<Image>, LoadError> {
+        let content = self.read(index)?;
+        Ok(match &self.renderer {
+            Some(renderer) => Image::uploaded(content, renderer),
+            None => Image::new(content),
+        })
+    }
+
+    fn read(&self, index: usize) -> Result<Content, LoadError> {
         retry_after_trim(
             self.policy.decode_attempts,
             LoadError::is_out_of_memory,
@@ -103,14 +112,13 @@ impl Inner {
     /// next decode. The page shows an image the cache keeps; an image the
     /// cache has no room for only leaves its size, and the image of a page
     /// asked for again since the decode started is dropped.
-    fn finish(self: &Arc<Self>, index: usize, outcome: Result<Content, LoadError>) {
+    fn finish(self: &Arc<Self>, index: usize, outcome: Result<Arc<Image>, LoadError>) {
         {
             let mut desk = self.desk.locked();
             if desk.finish(index) && !self.closed.load(Ordering::SeqCst) {
                 let page = &self.pages[index];
                 match outcome {
-                    Ok(content) => {
-                        let image = Image::new(content);
+                    Ok(image) => {
                         let size = self.policy.entry_size(image.allocation_size());
                         let (kept, removals) = desk.store(index, Arc::clone(&image), size);
                         self.release(removals);

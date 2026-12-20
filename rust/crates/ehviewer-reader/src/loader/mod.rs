@@ -13,7 +13,9 @@
 //! [`MemoryPolicy::decode_concurrency`] decodes run at a time, one per page.
 //! The cache keeps the images of the held pages and
 //! [`MemoryPolicy::cache_size`] bytes of decoded pages, those the reader
-//! needs soonest, and releases the others.
+//! needs soonest, and releases the others. The pixels of a still page go to
+//! the [`Renderer`] of [`Config::renderer`] as its decode ends, on the
+//! decoder's thread, so a viewer draws the page without copying it.
 
 mod desk;
 mod job;
@@ -35,6 +37,7 @@ use crate::decode::Decoder;
 use crate::locks::Locked;
 use crate::memory::MemoryPolicy;
 use crate::page::Page;
+use crate::picture::Renderer;
 
 /// Where a loader gets its pages from.
 pub trait PageSource: Send + Sync + 'static {
@@ -93,10 +96,14 @@ pub struct Config {
     pub memory: MemoryPolicy,
     /// The decoder of page bytes.
     pub decoder: Arc<dyn Decoder>,
+    /// What keeps the pixels of the still pages it takes; without one every
+    /// image keeps its own.
+    pub renderer: Option<Arc<dyn Renderer>>,
 }
 
 impl Config {
-    /// A configuration starting on the first page, preloading five pages.
+    /// A configuration starting on the first page, preloading five pages,
+    /// without a renderer.
     #[must_use]
     pub fn new(memory: MemoryPolicy, decoder: Arc<dyn Decoder>) -> Self {
         Self {
@@ -105,6 +112,7 @@ impl Config {
             prefetch_pages: 5,
             memory,
             decoder,
+            renderer: None,
         }
     }
 }
@@ -141,6 +149,7 @@ pub(crate) struct Inner {
     prefetch_pages: u32,
     policy: MemoryPolicy,
     decoder: Arc<dyn Decoder>,
+    renderer: Option<Arc<dyn Renderer>>,
     desk: Mutex<Desk>,
     schedule: Mutex<()>,
     previous: AtomicI64,
@@ -197,6 +206,7 @@ impl PageLoader {
             prefetch_pages: config.prefetch_pages,
             policy: config.memory,
             decoder: config.decoder,
+            renderer: config.renderer,
             desk: Mutex::new(Desk::new(config.memory.cache_size, start_page, window)),
             schedule: Mutex::new(()),
             previous: AtomicI64::new(-1),

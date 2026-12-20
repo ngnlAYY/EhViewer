@@ -15,7 +15,9 @@ import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInSession
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
+import moe.tarsin.ehviewer.rust.ui.reader.PageBitmap
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
+import moe.tarsin.ehviewer.rust.ui.reader.UploadedPages
 import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
 import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
 import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
@@ -99,6 +101,7 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   private val state: MutableStateFlow<ShellSnapshot>
   private val appearance: Appearance
   private val themeState: MutableStateFlow<ThemeSnapshot>
+  private val uploads = UploadedPages()
   private val thumbnailDelegate = lazy { ThumbnailLoader(RustImageSource(shell.images())) }
 
   init {
@@ -122,7 +125,7 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
     synchronized(lock) {
       appearance = Appearance.open(themeListener)
       themeState = MutableStateFlow(appearance.snapshot())
-      shell = Shell.start(locales, facts, restored, listener)
+      shell = Shell.start(locales, facts, restored, listener, uploads)
       state = MutableStateFlow(shell.snapshot())
     }
   }
@@ -447,7 +450,7 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun reader(entry: ULong): ReaderSession =
     Reader.open(shell, entry).let { handle ->
-      RustReaderSession(handle, follow(entry, handle::snapshot)) { shell.back() }
+      RustReaderSession(handle, follow(entry, handle::snapshot), uploads) { shell.back() }
     }
 
   override fun downloads(entry: ULong): DownloadsSurface =
@@ -861,6 +864,7 @@ private class RustImageSearchSurface(
 private class RustReaderSession(
   private val handle: Reader,
   override val snapshots: Flow<ReaderSnapshot?>,
+  private val uploads: UploadedPages,
   private val leave: () -> Unit,
 ) : ReaderSession, AutoCloseable {
   /** The calls the viewer makes off the main thread, which can start as the session closes. */
@@ -876,6 +880,8 @@ private class RustReaderSession(
     handle.pagerLayout(rtl, systemRtl, vertical)
 
   override fun pageVisible(index: Int) = handle.pageVisible(index.toUInt())
+
+  override fun uploadedPage(image: ULong): PageBitmap? = uploads[image]
 
   override fun pinImage(index: Int, image: ULong): Boolean = handle.pinImage(index.toUInt(), image)
 

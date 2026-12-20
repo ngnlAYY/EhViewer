@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -168,7 +167,6 @@ private fun ReadingContent(
     )
   val webZoom = remember { ZoomState(WEBTOON_MAX_ZOOM) }
   val zooms = remember { ZoomCache() }
-  val pageBitmaps = remember(session) { PageBitmapCache() }
   val currentReading = rememberUpdatedState(reading)
   val currentSettings = rememberUpdatedState(settings)
   val currentWebtoon = rememberUpdatedState(webtoon)
@@ -237,31 +235,21 @@ private fun ReadingContent(
         } else {
           WindowInsets.systemBars
         }
-      CompositionLocalProvider(LocalPageBitmapCache provides pageBitmaps) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
-          if (webtoon) {
-            WebtoonViewer(
-              session,
-              reading,
-              settings,
-              texts,
-              listState,
-              webZoom,
-              Modifier.fillMaxSize(),
-            )
-          } else {
-            PagerViewer(
-              session,
-              reading,
-              settings,
-              texts,
-              pagerState,
-              zooms,
-              Modifier.fillMaxSize(),
-            )
-          }
-          NavigationOverlay(reading.overlay, reading.regions, texts, Modifier.fillMaxSize())
+      Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
+        if (webtoon) {
+          WebtoonViewer(
+            session,
+            reading,
+            settings,
+            texts,
+            listState,
+            webZoom,
+            Modifier.fillMaxSize(),
+          )
+        } else {
+          PagerViewer(session, reading, settings, texts, pagerState, zooms, Modifier.fillMaxSize())
         }
+        NavigationOverlay(reading.overlay, reading.regions, texts, Modifier.fillMaxSize())
       }
     }
     ReaderContentOverlay(reading.dimming, reading.color)

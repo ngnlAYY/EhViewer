@@ -10,7 +10,7 @@ use ehviewer_reader::archive::{ArchiveFile, Opening};
 use ehviewer_reader::decode::{
     Device, Error as DecodeError, PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest,
 };
-use ehviewer_reader::picture::Alpha;
+use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Renderer, Residency};
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Registry, Services};
 
@@ -108,6 +108,50 @@ fn the_configuration_carries_the_reader_settings() {
     assert_eq!(config.start_page, 0);
     assert_eq!(config.gallery_id, None);
     assert_eq!(config.memory.cache_size, 64 << 20);
+}
+
+/// A renderer that takes nothing.
+#[derive(Debug)]
+struct Blank;
+
+impl Renderer for Blank {
+    fn upload(&self, _id: u64, _content: &Content) -> bool {
+        false
+    }
+
+    fn discard(&self, _id: u64) {}
+}
+
+#[test]
+fn the_renderer_set_last_reaches_the_next_loaders_of_every_clone() {
+    let directory = tempfile::tempdir().unwrap();
+    let loaders = loaders(directory.path());
+    let clone = loaders.clone();
+    assert!(clone.config().renderer.is_none());
+    let renderer: Arc<dyn Renderer> = Arc::new(Blank);
+    loaders.render_with(Arc::clone(&renderer));
+    let set = clone
+        .config()
+        .renderer
+        .expect("the clone shares the renderer");
+    assert!(Arc::ptr_eq(&set, &renderer));
+    assert!(!set.upload(1, &content()));
+    set.discard(1);
+}
+
+/// One transparent pixel.
+fn content() -> Content {
+    Content {
+        width: 1,
+        height: 1,
+        format: Format::Png,
+        residency: Residency::Software,
+        frames: vec![Frame {
+            rgba: vec![0; 4],
+            duration: Duration::ZERO,
+        }],
+        plays: Some(1),
+    }
 }
 
 #[test]

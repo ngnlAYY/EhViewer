@@ -210,7 +210,7 @@ class ReaderScreenTest {
   }
 
   @Test
-  fun anImageThatComesBackUsesTheConvertedPageCache() {
+  fun anImageThatComesBackIsDrawnFromTheBitmapThePageKept() {
     val session = show(FakeReaderSession())
     drawn(0)
     assertEquals(1, session.calls.count { it == "image 0" })
@@ -239,6 +239,35 @@ class ReaderScreenTest {
 
     assertEquals(1, session.calls.count { it == "image 0" })
     assertEquals(2, session.calls.count { it == "pin 0 1" })
+  }
+
+  @Test
+  fun aPageThePlatformKeepsIsDrawnWithoutAskingRustForItsPixels() {
+    val session = FakeReaderSession()
+    session.uploaded[1uL] = solidImage(PageColors[0]).toPageBitmap()
+    session.uploaded[9uL] = solidImage(PageColors[1]).toPageBitmap()
+    show(session)
+    drawn(0)
+    // The page keeps drawing what it has while it waits, and takes the platform's new image.
+    session.update { reading ->
+      reading.copy(
+        pages = reading.pages.map { if (it.index == 0u) it.copy(state = PageState.Wait) else it }
+      )
+    }
+    until { session.calls.count { it == "visible 0" } == 2 }
+    tag(pageTag(0)).assertExists()
+    session.update { reading ->
+      reading.copy(
+        pages =
+          reading.pages.map {
+            if (it.index == 0u) it.copy(state = PageState.Ready(9u, listOf(0u), 1u)) else it
+          }
+      )
+    }
+    composeRule.waitForIdle()
+    tag(pageTag(0)).assertExists()
+    assertTrue(session.calls.none { it.startsWith("pin 0") || it == "image 0" })
+    assertTrue(session.calls.none { it.startsWith("image-released 0") })
   }
 
   @Test

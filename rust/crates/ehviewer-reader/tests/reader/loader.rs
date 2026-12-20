@@ -14,7 +14,7 @@ use ehviewer_reader::decode::{Decoder, Error as DecodeError};
 use ehviewer_reader::loader::{Config, Error, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::{Content, Size};
+use ehviewer_reader::picture::{Content, Renderer, Size};
 use ehviewer_spider::PageError;
 
 use crate::fixtures::{Answer, Scripted, content};
@@ -306,6 +306,58 @@ async fn the_loader_counts_each_change_of_a_page_once() {
     loader.retry_page(9, false).unwrap();
     assert!(is_wait(&loader.pages()[9].status()));
     assert_eq!(*changes.borrow(), 8);
+}
+
+/// A renderer that takes every still page and knows which it keeps.
+#[derive(Debug, Default)]
+struct Kept(Mutex<BTreeSet<u64>>);
+
+impl Kept {
+    fn images(&self) -> BTreeSet<u64> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl Renderer for Kept {
+    fn upload(&self, id: u64, _content: &Content) -> bool {
+        self.0.lock().unwrap().insert(id)
+    }
+
+    fn discard(&self, id: u64) {
+        assert!(self.0.lock().unwrap().remove(&id), "discarded once");
+    }
+}
+
+#[tokio::test]
+async fn the_renderer_keeps_the_pixels_of_a_page_until_its_image_is_released() {
+    let fake = Fake::stored(4);
+    let kept = Arc::new(Kept::default());
+    let mut config = Config::new(policy(1000), Arc::new(Scripted::new(10, Vec::new())));
+    config.prefetch_pages = 1;
+    config.renderer = Some(kept.clone());
+    let loader = PageLoader::new(Source(Arc::clone(&fake)), config).unwrap();
+    loader.request(0).unwrap();
+    let first = ready_image(&until(&loader, 0, is_ready).await);
+    let second = ready_image(&until(&loader, 1, is_ready).await);
+    assert!(first.is_uploaded() && first.content().is_none());
+    assert_eq!(first.allocation_size(), 10);
+    assert_eq!(kept.images(), BTreeSet::from([first.id(), second.id()]));
+
+    // A page decoded again has a new image, and the old one is discarded.
+    loader.retry_page(0, false).unwrap();
+    let again = ready_image(
+        &until(
+            &loader,
+            0,
+            |status| matches!(status, PageStatus::Ready(image) if image.id() != first.id()),
+        )
+        .await,
+    );
+    assert_eq!(kept.images(), BTreeSet::from([second.id(), again.id()]));
+
+    loader.close();
+    assert!(kept.images().is_empty());
+    assert!(!again.is_uploaded());
 }
 
 #[tokio::test]

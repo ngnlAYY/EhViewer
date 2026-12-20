@@ -1,7 +1,7 @@
 //! The reader's page loaders, built over the services.
 
 use std::fs::File;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_preferences::preferences::Preferences;
@@ -13,12 +13,14 @@ use ehviewer_reader::decode::{DecodeOptions, Device, PlatformDecoder, StandardDe
 use ehviewer_reader::eh::{EhPageLoader, OpenError, suitable_title};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
+use ehviewer_reader::picture::Renderer;
 use ehviewer_spider::{Gallery, Registry};
 
 use crate::services::startup::Startup;
 
 /// Builds the page loaders of a gallery and of an archive with the reader's
-/// settings as they are stored when each loader is opened.
+/// settings as they are stored when each loader is opened. Clones share the
+/// renderer [`Loaders::render_with`] sets.
 #[derive(Clone)]
 pub struct Loaders {
     registry: Arc<Registry>,
@@ -26,6 +28,7 @@ pub struct Loaders {
     device: Device,
     memory: MemoryPolicy,
     platform: Option<Arc<dyn PlatformDecoder>>,
+    renderer: Arc<Mutex<Option<Arc<dyn Renderer>>>>,
 }
 
 impl Loaders {
@@ -49,7 +52,14 @@ impl Loaders {
             device,
             memory: MemoryPolicy::plan(memory.0, memory.1),
             platform,
+            renderer: Arc::default(),
         }
+    }
+
+    /// Gives the pixels of the still pages to `renderer`, in the loaders
+    /// opened from now on.
+    pub fn render_with(&self, renderer: Arc<dyn Renderer>) {
+        *self.renderer.lock().unwrap_or_else(PoisonError::into_inner) = Some(renderer);
     }
 
     /// The device the loaders decode for.
@@ -85,10 +95,13 @@ impl Loaders {
         let mut config = Config::new(self.memory, Arc::new(decoder));
         config.prefetch_pages = startup.preload_pages;
         config
+            .renderer
+            .clone_from(&self.renderer.lock().unwrap_or_else(PoisonError::into_inner));
+        config
     }
 
-    /// The loader configuration: the preload window, the image cache and the
-    /// decoder.
+    /// The loader configuration: the preload window, the image cache, the
+    /// decoder and the renderer.
     #[must_use]
     pub fn config(&self) -> Config {
         self.configured(&self.startup())

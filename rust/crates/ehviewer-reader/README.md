@@ -16,8 +16,11 @@ API serves a gallery fetched by the spider and an archive on disk.
   which keeps the pages a viewer holds and the pages the reader needs
   soonest; decoding that runs out of memory frees idle entries and tries
   again.
-- `picture`: `Image`, the decoded value with its user count, and `Content`
-  (RGBA frames, durations, play count, format, alpha, residency).
+- `picture`: `Image`, the decoded value with its user count, `Content`
+  (RGBA frames, durations, play count, format, alpha, residency) and
+  `Renderer`, which can keep the pixels of a still image in its own memory:
+  the loader offers it each still page as the decode ends, and the image
+  tells it when its last user is gone.
 - `decode`: `Decoder`, `StandardDecoder` and `DecodeOptions`; dimension and
   byte limits, power-of-two down-sampling, border crop, and the hardware or
   software residency decision as data. PNG, JPEG, GIF, WebP, BMP, ICO and

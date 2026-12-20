@@ -1,18 +1,22 @@
 //! The surface of the reader screen: a gallery's or an archive's pages.
 //!
-//! The pages' pixels come through [`Reader::page_image`]: the loader of
-//! `ehviewer-reader` fetches and decodes a page (the decoder shrinks it by a
-//! power of two to the display's target box), the snapshot says which pages
-//! are ready and how long the frames of an animated one show, and the viewer
-//! asks for the pixels of the pages it draws, the other frames of an
-//! animation with [`Reader::page_frame`], and gives them back with
-//! [`Reader::image_released`] or, when the page leaves the viewer, with
-//! [`Reader::page_released`]. The images the viewer holds are pinned, so the
-//! page cache cannot free them under the viewer. A page keeps the size of its
-//! last image, so the viewer lays it out the same while the pixels are away.
+//! The loader of `ehviewer-reader` fetches and decodes a page (the decoder
+//! shrinks it by a power of two to the display's target box), and the
+//! snapshot says which pages are ready and how long the frames of an animated
+//! one show. The pixels of a still page go to the platform's
+//! [`PageRenderer`] as the decode ends, and the viewer draws what the
+//! platform keeps. The pixels of any other page come through
+//! [`Reader::page_image`]: the viewer asks for the pixels of the pages it
+//! draws, the other frames of an animation with [`Reader::page_frame`], and
+//! gives them back with [`Reader::image_released`] or, when the page leaves
+//! the viewer, with [`Reader::page_released`]. The images the viewer holds
+//! are pinned, so the page cache cannot free them under the viewer. A page
+//! keeps the size of its last image, so the viewer lays it out the same while
+//! the pixels are away.
 
 mod convert;
 mod records;
+mod renderer;
 mod texts;
 
 use std::sync::Arc;
@@ -29,6 +33,8 @@ pub use records::{
     ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove,
     ReaderPage, ReaderSettingsPage, ReaderSettingsView, ReadingSnapshot,
 };
+pub use renderer::PageRenderer;
+pub(crate) use renderer::Platform;
 pub use texts::{ChoiceLabel, ReaderOptions, ReaderTexts};
 
 /// What the reader screen shows.

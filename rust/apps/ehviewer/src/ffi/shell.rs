@@ -18,6 +18,7 @@ use super::inner::Inner;
 use super::intent::ShellIntent;
 use super::launch::{self, Started};
 use super::progress::ProgressScreen;
+use super::reader::{PageRenderer, Platform};
 use super::sign_in::SignInScreen;
 use super::site_page::SitePageScreen;
 use super::startup;
@@ -179,7 +180,8 @@ impl Shell {
     /// their own and returns at once. `locales` are the device's language
     /// tags, most preferred first; `facts` are what the platform reports;
     /// `restored` is the stack the platform's saved state kept; `listener`
-    /// is told after every change, the end of the start included.
+    /// is told after every change, the end of the start included; `renderer`
+    /// keeps the pixels of the reader's still pages.
     #[uniffi::constructor]
     #[must_use]
     pub fn start(
@@ -187,6 +189,7 @@ impl Shell {
         facts: PlatformFacts,
         restored: Option<SavedStack>,
         listener: Box<dyn ShellListener>,
+        renderer: Box<dyn PageRenderer>,
     ) -> Arc<Self> {
         let facts = Facts {
             has_network: facts.has_network,
@@ -194,7 +197,10 @@ impl Shell {
             benchmark: facts.benchmark,
         };
         let stack = restored.map(self::restored);
-        Self::with_launcher(locales, listener, move || launch::start(facts, stack))
+        let renderer = Arc::new(Platform::new(renderer));
+        Self::with_launcher(locales, listener, move || {
+            launch::start(facts, stack, renderer)
+        })
     }
 
     /// The handle of the sign-in screen of entry `entry`.

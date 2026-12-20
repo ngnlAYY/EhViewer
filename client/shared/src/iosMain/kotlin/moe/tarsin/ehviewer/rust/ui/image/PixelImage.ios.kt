@@ -8,6 +8,14 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 import uniffi.ehviewer.DecodedImage
 
+internal actual fun uploadedTiles(
+  address: ULong,
+  width: Int,
+  height: Int,
+  hardware: Boolean,
+  rows: Int,
+): List<ImageBitmap>? = null
+
 internal actual fun DecodedImage.toImageBitmap(topRow: Int, rowCount: Int): ImageBitmap {
   val w = width.toInt()
   val info = ImageInfo(w, rowCount, ColorType.RGBA_8888, ColorAlphaType.PREMUL)

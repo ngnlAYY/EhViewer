@@ -2741,3 +2741,42 @@ One entry per commit, newest last.
   owners), 3238 Rust tests and 525 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
   (the priority of the decode threads and the speed of the debug build).
+- Reader pages kept by the platform: the pixels of a still page go to the
+  platform as its decode ends, and the viewer draws the page in the
+  composition that finds it ready. `ehviewer-reader` has `Renderer`
+  (`upload`, `discard`); `Image::uploaded` offers it a still image and holds no
+  pixels when the renderer takes them, and the image tells the renderer when
+  its last user is gone. The loader uploads on the decoder's thread, before
+  the page is ready (`Config::renderer`, set through `Loaders::render_with`).
+  `Shell::start` takes the UI's `PageRenderer`: Rust passes the address of the
+  decoded pixels, and `UploadedPages` copies them once into strips of at most
+  4096 rows, hardware bitmaps where the decoder's residency says so and the
+  copy succeeds, and keeps them by the image's identity until Rust discards
+  the image. `PageItem` draws the page `ReaderSession.uploadedPage` gives and,
+  while a page has no image, the bitmap it drew last. An animation, and a page
+  the platform does not take (iOS takes none), keep the path that pins the
+  image and copies its pixels. `PageBitmapCache` is gone. Before, every ready
+  page was pinned on the main thread, copied in Rust, copied again into a byte
+  array of the Java heap and a third time into a bitmap, which was uploaded to
+  the GPU as it was first drawn, all after the page had entered the
+  composition, so a page showed its stand-in for the frames in between; the
+  pixels lived in Rust and in the bitmap, and 32 MiB of bitmaps in a second
+  cache. Tests:
+  `a_renderer_keeps_the_pixels_of_a_still_image_until_its_last_user_leaves`,
+  `an_uploaded_image_dropped_with_its_user_is_discarded`,
+  `an_image_the_renderer_does_not_take_keeps_its_pixels`,
+  `the_renderer_keeps_the_pixels_of_a_page_until_its_image_is_released`,
+  `a_still_image_goes_to_the_platform_with_its_size_and_is_discarded_once`,
+  `pixels_that_do_not_match_their_size_stay_in_rust`,
+  `the_renderer_set_last_reaches_the_next_loaders_of_every_clone`,
+  `the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them`,
+  `aPageIsCopiedIntoStripsThatOutliveThePixelsAndIsKeptUntilItIsDiscarded`,
+  `aPageForTheGraphicsMemoryIsKeptAtItsSize`,
+  `aPageWhoseStripsCannotBeMadeStaysWithRust`,
+  `aPageThePlatformKeepsIsDrawnWithoutAskingRustForItsPixels`. Run in the main
+  tree, the unit tests twice: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target, the coverage gates included (577 of 577
+  owners), 3246 Rust tests and 526 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
+  (the hand-over of the address through JNA and the hardware bitmaps exist only
+  there; the host tests copy from native memory into software bitmaps).

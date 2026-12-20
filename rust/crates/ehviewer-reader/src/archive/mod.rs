@@ -92,7 +92,7 @@ pub struct PasswordPrompt {
     reader: ImageArchive,
     name: String,
     gallery: Option<ArchiveGallery>,
-    config: Config,
+    config: Box<Config>,
 }
 
 impl PasswordPrompt {
@@ -113,7 +113,7 @@ impl PasswordPrompt {
         if self.reader.needs_password() {
             return Err(ImageArchiveError::PasswordRequired.into());
         }
-        build(self.reader, &self.name, self.gallery, self.config)
+        build(self.reader, &self.name, self.gallery, *self.config)
     }
 }
 
@@ -151,7 +151,7 @@ impl ArchivePageLoader {
             reader,
             name: archive.name,
             gallery: archive.gallery,
-            config,
+            config: Box::new(config),
         }))
     }
 }

@@ -228,7 +228,11 @@ the summary of its latest visit or of its download, at the stored page: through 
 is one, else through the spider; an archive opens from a path or a content
 address, with the passwords saved under `archive_passwds` tried first, and a
 password the archive accepts is saved there. The border-cropping switch
-reaches the decoder of the running loader. A reader that closes stores its page
+reaches the decoder of the running loader. The pixels of a still page go to
+the `PageRenderer` the UI gave `Shell::start`, on the decoder's thread as the
+decode ends: the UI copies them once into the bitmaps it draws (hardware
+bitmaps where the decoder says so), Rust keeps none, and the viewer draws the
+page in the frame it finds it ready. A reader that closes stores its page
 through `Data::put_read_page` on a background task. The Android adapter hands
 the shared copy of a page to other applications as a content address of the
 application's file provider.

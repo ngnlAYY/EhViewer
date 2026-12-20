@@ -126,4 +126,6 @@ dependencies {
   testImplementation(libs.compose.material.icons.extended)
   testImplementation(platform(libs.compose.bom))
   testImplementation(libs.compose.ui.test.junit4)
+  // The host's JNA library, for the tests that hand native memory to the page renderer.
+  testImplementation(libs.jna)
 }

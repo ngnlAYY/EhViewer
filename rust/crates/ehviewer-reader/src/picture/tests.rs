@@ -1,5 +1,27 @@
 use super::*;
 
+/// A renderer that takes the images it is set to and records what it is
+/// told.
+#[derive(Debug, Default)]
+struct Recorder {
+    refuses: bool,
+    uploaded: Mutex<Vec<(u64, u32, u32)>>,
+    discarded: Mutex<Vec<u64>>,
+}
+
+impl Renderer for Recorder {
+    fn upload(&self, id: u64, content: &Content) -> bool {
+        self.uploaded
+            .locked()
+            .push((id, content.width, content.height));
+        !self.refuses
+    }
+
+    fn discard(&self, id: u64) {
+        self.discarded.locked().push(id);
+    }
+}
+
 fn content(bytes: usize, frames: usize) -> Content {
     Content {
         width: 1,
@@ -63,4 +85,56 @@ fn a_released_image_cannot_be_pinned() {
     let image = Image::new(content(4, 1));
     assert!(image.unpin());
     assert!(image.pin().is_none());
+}
+
+#[test]
+fn a_renderer_keeps_the_pixels_of_a_still_image_until_its_last_user_leaves() {
+    let recorder = Arc::new(Recorder::default());
+    let renderer: Arc<dyn Renderer> = recorder.clone();
+    let image = Image::uploaded(content(4, 1), &renderer);
+    assert_eq!(*recorder.uploaded.locked(), [(image.id(), 1, 1)]);
+    assert!(image.is_uploaded());
+    assert!(image.content().is_none(), "the renderer has the pixels");
+    assert_eq!(image.allocation_size(), 4);
+    assert_eq!(image.durations(), [Duration::ZERO]);
+    assert_eq!(image.plays(), Some(1));
+    let pin = image.pin().expect("an uploaded image can be pinned");
+    assert!(!image.unpin());
+    assert!(recorder.discarded.locked().is_empty());
+    assert!(pin.release());
+    assert_eq!(*recorder.discarded.locked(), [image.id()]);
+    assert!(!image.is_uploaded());
+    drop(image);
+    assert_eq!(recorder.discarded.locked().len(), 1, "discarded once");
+}
+
+#[test]
+fn an_uploaded_image_dropped_with_its_user_is_discarded() {
+    let recorder = Arc::new(Recorder::default());
+    let renderer: Arc<dyn Renderer> = recorder.clone();
+    let id = Image::uploaded(content(4, 1), &renderer).id();
+    assert_eq!(*recorder.discarded.locked(), [id]);
+}
+
+#[test]
+fn an_image_the_renderer_does_not_take_keeps_its_pixels() {
+    let recorder = Arc::new(Recorder {
+        refuses: true,
+        ..Recorder::default()
+    });
+    let renderer: Arc<dyn Renderer> = recorder.clone();
+    let refused = Image::uploaded(content(4, 1), &renderer);
+    assert_eq!(recorder.uploaded.locked().len(), 1);
+    assert!(!refused.is_uploaded());
+    assert!(refused.content().is_some());
+
+    // An animation is not offered.
+    let taking = Arc::new(Recorder::default());
+    let renderer: Arc<dyn Renderer> = taking.clone();
+    let animated = Image::uploaded(content(4, 2), &renderer);
+    assert!(taking.uploaded.locked().is_empty());
+    assert!(animated.content().is_some());
+    assert_eq!(animated.durations().len(), 2);
+    assert!(animated.unpin());
+    assert!(taking.discarded.locked().is_empty() && recorder.discarded.locked().is_empty());
 }

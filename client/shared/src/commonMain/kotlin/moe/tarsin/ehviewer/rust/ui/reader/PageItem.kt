@@ -143,15 +143,65 @@ fun pageColorFilter(settings: ReaderSettingsView): ColorFilter? {
   else null
 }
 
+/** The bitmap a page drew last and the image it is of. */
+private class DrawnPage {
+  var image: ULong? = null
+  var bitmap: PageBitmap? = null
+
+  /** The bitmap of [image] when the page drew that image last. */
+  fun of(image: ULong): PageBitmap? = bitmap.takeIf { this.image == image }
+
+  fun keep(image: ULong, bitmap: PageBitmap) {
+    this.image = image
+    this.bitmap = bitmap
+  }
+}
+
+/**
+ * The bitmap of page [index]'s image whose pixels Rust keeps, or the one the page drew [last] until
+ * they are converted. The image is pinned while the page draws it and given back when the page gets
+ * another one, stops being ready or leaves; an animated page plays its frames. A bitmap the page
+ * already has of this image is drawn again without another conversion. The page gives back as it
+ * leaves the composition, while [session] is still open; its coroutines end later, and a conversion
+ * that starts as [session] closes gets no pixels.
+ */
+@Composable
+private fun copiedPage(
+  session: ReaderSession,
+  index: Int,
+  state: PageState.Ready,
+  last: DrawnPage,
+): PageBitmap? {
+  val image = state.image
+  val drawn = remember(index, image) { last.of(image) }
+  val bitmap by
+    produceState(drawn ?: last.bitmap, index, image) {
+      if (!session.pinImage(index, image)) return@produceState
+      val shown =
+        drawn
+          ?: withContext(Dispatchers.Default) { session.pagePixels(index, image)?.toPageBitmap() }
+            ?.also {
+              last.keep(image, it)
+              value = it
+            }
+      if (shown != null && state.frameMillis.size > 1) {
+        shown.play(state.frameMillis, state.plays) { frame ->
+          withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+        }
+      }
+    }
+  DisposableEffect(index, image) { onDispose { session.imageReleased(index, image) } }
+  return bitmap
+}
+
 /**
  * Page [page]: a progress indicator while it loads, its message and a retry button when it failed,
  * and [ready] with its pixels once it is decoded. The page is requested when it enters the
- * composition and again whenever it falls back to waiting, and it is released when it leaves. The
- * pixels come from Rust when the page is ready, an animated page plays its frames, and an image is
- * given back when the page gets another one, stops being ready or leaves. The page gives back as it
- * leaves the composition, while [session] is still open; its coroutines end later, and a conversion
- * that starts as [session] closes gets no pixels. [placeholder] sizes the stand-ins from the aspect
- * ratio of the page's last image, so the page keeps its place while it has none.
+ * composition and again whenever it falls back to waiting, and it is released when it leaves. A
+ * still page the platform keeps is drawn in the composition that finds it ready; the pixels of any
+ * other page come from Rust. While the page has no image it draws the one it drew last, and
+ * [placeholder] sizes the stand-ins of a page that drew none from the aspect ratio of the page's
+ * last image, so the page keeps its place.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -172,13 +222,13 @@ internal fun PageItem(
   }
   DisposableEffect(index) { onDispose { session.pageReleased(index) } }
   val standIn = modifier.then(placeholder(page.aspect()))
-  val cache = LocalPageBitmapCache.current
+  val last = remember(index) { DrawnPage() }
   when (state) {
     is PageState.Wait,
     is PageState.Loading -> {
-      val cached = cache.latest(index)
-      if (cached != null) {
-        ready(cached)
+      val kept = last.bitmap
+      if (kept != null) {
+        ready(kept)
       } else {
         Box(standIn, contentAlignment = Alignment.Center) {
           AnimatedContent(
@@ -203,28 +253,8 @@ internal fun PageItem(
     }
     is PageState.Ready -> {
       val image = state.image
-      val cached = remember(index, image) { cache.get(index, image) }
-      val standInBitmap = remember(index, image) { cached ?: cache.latest(index) }
-      val bitmap by
-        produceState<PageBitmap?>(standInBitmap, index, image) {
-          if (!session.pinImage(index, image)) return@produceState
-          val shown =
-            if (cached != null) {
-              cached
-            } else {
-              withContext(Dispatchers.Default) { session.pagePixels(index, image)?.toPageBitmap() }
-                ?.also {
-                  cache.put(index, image, it)
-                  value = it
-                }
-            }
-          if (shown != null && state.frameMillis.size > 1) {
-            shown.play(state.frameMillis, state.plays) { frame ->
-              withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
-            }
-          }
-        }
-      DisposableEffect(index, image) { onDispose { session.imageReleased(index, image) } }
+      val uploaded = remember(image) { session.uploadedPage(image) }?.also { last.keep(image, it) }
+      val bitmap = uploaded ?: copiedPage(session, index, state, last)
       bitmap?.let { ready(it) } ?: Spacer(standIn)
     }
     is PageState.Failed -> {
