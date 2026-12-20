@@ -29,6 +29,7 @@ use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 pub use ehviewer_domain::reader::ReaderScheduleError;
 use thiserror::Error;
 use tokio::runtime::Handle;
+use tokio::sync::watch;
 
 use crate::decode::Decoder;
 use crate::locks::Locked;
@@ -133,6 +134,7 @@ pub(crate) struct Inner {
     handle: Handle,
     title: String,
     pages: Vec<Page>,
+    changes: Arc<watch::Sender<u64>>,
     start_page: AtomicUsize,
     anchored: AtomicBool,
     gallery_id: Option<i64>,
@@ -180,11 +182,15 @@ impl PageLoader {
         }
         let start_page = config.start_page.min(count - 1);
         let window = usize::try_from(config.prefetch_pages).unwrap_or(usize::MAX);
+        let changes = Arc::new(watch::Sender::new(0));
         let inner = Arc::new(Inner {
             title: source.title(),
             source: Box::new(source),
             handle: Handle::current(),
-            pages: (0..count).map(Page::new).collect(),
+            pages: (0..count)
+                .map(|index| Page::new(index, Arc::clone(&changes)))
+                .collect(),
+            changes,
             start_page: AtomicUsize::new(start_page),
             anchored: AtomicBool::new(false),
             gallery_id: config.gallery_id,
@@ -217,6 +223,14 @@ impl PageLoader {
     #[must_use]
     pub fn pages(&self) -> &[Page] {
         &self.inner.pages
+    }
+
+    /// A receiver that wakes after the status or the size of any page
+    /// changed, whether a viewer asked for the page or the loader decoded it
+    /// ahead.
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<u64> {
+        self.inner.changes.subscribe()
     }
 
     /// The title image file names derive from.

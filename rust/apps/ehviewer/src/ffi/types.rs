@@ -175,9 +175,6 @@ pub enum Phase {
 /// Everything the shell shows at one moment.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ShellSnapshot {
-    /// The revision of the navigator when the snapshot was read; it moves
-    /// with every change of the root and of the entries.
-    pub revision: u64,
     /// The language tag of the catalog the labels come from.
     pub locale: String,
     /// The state of the services.

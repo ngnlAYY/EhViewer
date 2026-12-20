@@ -219,11 +219,14 @@ impl Services {
         let startup = Startup::from_preferences(&preferences)?;
         crash::set_enabled(startup.save_crash_log);
 
-        let runtime = Builder::new_multi_thread()
+        let mut runtime = Builder::new_multi_thread();
+        runtime
             .worker_threads(2)
             .thread_name("ehviewer-background")
-            .enable_all()
-            .build()?;
+            .enable_all();
+        #[cfg(target_os = "android")]
+        runtime.on_thread_start(android::thread_started);
+        let runtime = runtime.build()?;
 
         let mut config = Config::new(environment.chrome_version.clone());
         config.desktop_site = startup.desktop_site;

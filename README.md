@@ -102,8 +102,9 @@ APK. The CI workflow runs Android Clippy and the APK for the three ABIs.
 `:android:assembleDebug` runs the `cargoBuild<Variant><Abi>` tasks (backed by
 the shared `CargoBuildService`) to build `libehviewer.so` for each requested ABI
 with the Cargo profile `android-debug` (dev checks, `opt-level` 1 with
-`opt-level` 2 for external dependencies and codec crates; release builds use
-`release`) and the NDK (`ANDROID_NDK_HOME`, or the `ndkVersion` below the SDK).
+`opt-level` 2 for external dependencies, the codec crates and the reader;
+release builds use `release`) and the NDK (`ANDROID_NDK_HOME`, or the
+`ndkVersion` below the SDK).
 `generateUniffiBindings` writes the Kotlin bindings, and `client/android/` adds
 the manifest, resources, `MainActivity`, the JNI callback classes (cookie
 removal, image decoding, `WebView` page events, activity results, the biometric

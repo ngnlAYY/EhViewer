@@ -2713,3 +2713,31 @@ One entry per commit, newest last.
   owners), 3235 Rust tests and 525 Kotlin tests; arm64 APK built, not
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a
   device with this build (the recordings show the build before the change).
+- Reader page changes and decode threads: a page the loader decodes ahead of
+  the viewer changes the reader screen when it gets its size and its image.
+  `PageLoader::subscribe` counts every change of a page's status or size, and
+  the reader's model follows the count while it reads. Before, the model
+  followed only the pages the viewer had asked for: a page decoded ahead kept
+  its waiting state on the screen until the viewer asked for it, and asking for
+  a ready page published its image again (seen in a test: the screen's revision
+  stayed at 4 after the decode ahead and moved once `page_visible` ran).
+  `ShellSnapshot` has no revision, so a change of one entry leaves the shell's
+  snapshot equal and the application's root is not composed again. Before, the
+  revision moved with every change of every entry, and the UI never read it.
+  On Android the threads of the services' runtime start with the default
+  priority of an application thread (`ehviewer_android::threads`). Before, a
+  thread kept the priority of the thread that created it, the UI thread's for a
+  thread the UI thread started (not measured on a device). The `android-debug`
+  Cargo profile builds `ehviewer-reader` at `opt-level` 2. The test
+  `a_page_is_decoded_ahead_only_when_the_cache_has_room_beside_the_pages_needed_sooner`
+  stores its pages as the viewer asks for them. Before, the loader could decode
+  the page ahead before the viewer held its three, and the test counted five
+  decodes in about one run of six. Tests:
+  `the_loader_counts_each_change_of_a_page_once`,
+  `a_page_decoded_ahead_changes_the_screen_and_asking_for_it_changes_nothing`,
+  `a_change_of_the_pages_leaves_the_shell_snapshot_as_it_was`. Run in the main
+  tree, the unit tests twice: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target, the coverage gates included (576 of 576
+  owners), 3238 Rust tests and 525 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
+  (the priority of the decode threads and the speed of the debug build).

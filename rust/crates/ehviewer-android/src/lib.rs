@@ -30,6 +30,8 @@
 //! - `install` is the platform calls of the package install, Android only.
 //! - `service` is the foreground service of the downloads: its rules run on
 //!   every target, its platform calls on Android.
+//! - `threads` gives a native thread the priority of an ordinary application
+//!   thread, Android only.
 
 #[cfg(target_os = "android")]
 pub mod cookies;
@@ -52,6 +54,8 @@ pub mod runtime;
 #[cfg(target_os = "android")]
 pub mod saf;
 pub mod service;
+#[cfg(target_os = "android")]
+pub mod threads;
 #[cfg(target_os = "android")]
 pub mod trust;
 pub mod webview;

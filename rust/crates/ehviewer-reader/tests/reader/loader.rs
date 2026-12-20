@@ -283,6 +283,32 @@ async fn a_ready_page_is_served_from_the_cache_without_fetching_again() {
 }
 
 #[tokio::test]
+async fn the_loader_counts_each_change_of_a_page_once() {
+    let fake = Fake::stored(10);
+    let loader = loader(&fake);
+    let mut changes = loader.subscribe();
+    // Pages the loader decodes ahead count as those a viewer asks for: each
+    // gets its size, then its image, and the count follows the image.
+    loader.set_start_page(4);
+    for index in [4, 5, 6, 3] {
+        until(&loader, index, is_ready).await;
+    }
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        changes.wait_for(|count| *count >= 8),
+    )
+    .await
+    .expect("the changes are counted")
+    .expect("the loader is alive");
+    assert_eq!(*changes.borrow(), 8);
+    // A page that shows its image keeps it, and a waiting page waits on.
+    loader.request(4).unwrap();
+    loader.retry_page(9, false).unwrap();
+    assert!(is_wait(&loader.pages()[9].status()));
+    assert_eq!(*changes.borrow(), 8);
+}
+
+#[tokio::test]
 async fn download_progress_sets_the_loading_state() {
     let fake = Fake::new(3);
     let loader = loader(&fake);

@@ -253,7 +253,6 @@ internal fun snapshot(
   locked: Boolean = false,
 ) =
   ShellSnapshot(
-    revision = 0uL,
     locale = "zh-CN",
     phase = phase,
     stack = stack.mapIndexed { index, d -> StackEntry(index.toULong(), d, titleOf(d), index == 0) },

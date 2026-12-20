@@ -1,6 +1,6 @@
 //! Opening the pages, the archive's password, the settings and the window.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::reader_navigation;
@@ -87,9 +87,9 @@ impl ReaderModel {
             shown: start,
             bars: false,
             overlay: false,
-            watched: HashSet::new(),
             pins: HashMap::new(),
         }));
+        self.follow_pages();
         self.apply_window();
         self.apply_bars();
         let effects = update(Action::Opened {
@@ -111,6 +111,26 @@ impl ReaderModel {
         }
         self.page_shown(start);
         self.request(start);
+    }
+
+    /// Counts every change of a page's status or size as a change of the
+    /// screen, for the pages the viewer asked for and those the loader
+    /// decodes ahead alike.
+    fn follow_pages(&mut self) {
+        let Some(open) = self.reading_ref() else {
+            return;
+        };
+        let mut pages = open.loader.subscribe();
+        let changes = self.changes.clone();
+        let handle = self.handle.clone();
+        self.watchers.spawn_on(
+            async move {
+                while pages.changed().await.is_ok() {
+                    changes.bump();
+                }
+            },
+            &handle,
+        );
     }
 
     fn mode_of(&self, gallery: Option<&GalleryItemSummary>) -> reader_navigation::Mode {

@@ -3,8 +3,11 @@ use std::sync::Arc;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_reader::picture::Size;
 
-use super::tests::{body, lock_pages, reading_pages};
-use crate::testing::{Host, decoded};
+use super::ReaderModel;
+use super::tests::{body, lock_pages, reading_pages, target};
+use crate::navigator::{Context, EntryId, Model as _};
+use crate::testing::{Host, decoded, gallery, loader, opened, settle};
+use crate::view::Changes;
 
 #[tokio::test(start_paused = true)]
 async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released() {
@@ -27,6 +30,39 @@ async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released()
     assert_eq!(image.users(), 1);
     model.page_released(2);
     assert!(matches!(body(&model).pages[2].status, PageStatus::Ready(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_decoded_ahead_changes_the_screen_and_asking_for_it_changes_nothing() {
+    let host = Host::new();
+    let (loader, pages) = loader(4, Some(5), 0);
+    let answer = host.readers.galleries.expect();
+    let changes = Changes::new();
+    let context = Context {
+        id: EntryId::new(1),
+        env: host.clone(),
+        changes: changes.clone(),
+    };
+    let mut model = ReaderModel::new(&context, &target(-1), None);
+    assert!(answer.send(opened(loader.clone(), gallery(5))).is_ok());
+    settle().await;
+    model.pump();
+    pages.store(&loader, 0);
+    decoded(&loader, 0).await;
+    settle().await;
+    let shown = changes.revision();
+
+    // The loader decodes the page after the shown one before the viewer asks.
+    pages.store(&loader, 1);
+    decoded(&loader, 1).await;
+    settle().await;
+    let ahead = changes.revision();
+    assert!(ahead > shown);
+    assert!(matches!(body(&model).pages[1].status, PageStatus::Ready(_)));
+
+    model.page_visible(1);
+    settle().await;
+    assert_eq!(changes.revision(), ahead);
 }
 
 #[tokio::test(start_paused = true)]

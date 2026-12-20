@@ -12,35 +12,13 @@ use ehviewer_reader::picture::Image;
 use super::{Flag, Move, ReaderModel, Scroll};
 
 impl ReaderModel {
-    /// Requests page `index` from the loader, with the pages it preloads, and
-    /// follows its state.
+    /// Requests page `index` from the loader, with the pages it preloads.
     pub(super) fn request(&mut self, index: usize) {
-        let changes = self.changes.clone();
-        let Some(open) = self.reading_mut() else {
+        let Some(open) = self.reading_ref() else {
             return;
-        };
-        // The subscription starts before the request, so a state the request
-        // reaches at once still counts as a change.
-        let status = if open.watched.contains(&index) {
-            None
-        } else {
-            open.loader.pages().get(index).map(Page::subscribe)
         };
         if let Err(error) = open.loader.request(index) {
             log::warn!("page {index} cannot be requested: {error}");
-            return;
-        }
-        if let Some(mut status) = status {
-            open.watched.insert(index);
-            let handle = self.handle.clone();
-            self.watchers.spawn_on(
-                async move {
-                    while status.changed().await.is_ok() {
-                        changes.bump();
-                    }
-                },
-                &handle,
-            );
         }
     }
 

@@ -185,7 +185,6 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override val snapshot: MutableStateFlow<ShellSnapshot> =
     MutableStateFlow(
       ShellSnapshot(
-        revision = 1uL,
         locale = "en-US",
         phase = Phase.Ready,
         stack = listOf(StackEntry(ENTRY, destination, "", root = false)),

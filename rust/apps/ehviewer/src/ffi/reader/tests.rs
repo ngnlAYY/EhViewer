@@ -129,6 +129,16 @@ fn an_archive_opens_with_its_pages_and_the_slider_on_the_first() {
 }
 
 #[test]
+fn a_change_of_the_pages_leaves_the_shell_snapshot_as_it_was() {
+    let rig = rig();
+    let reader = opened(&rig, 3);
+    let shell = rig.shell.snapshot();
+    reader.page_shown(1);
+    assert_eq!(rig.reading(&reader).slider, 2);
+    assert_eq!(rig.shell.snapshot(), shell);
+}
+
+#[test]
 fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
     let rig = rig();
     let reader = opened(&rig, 3);

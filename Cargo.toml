@@ -77,8 +77,8 @@ debug = 1
 debug = 0
 
 # The native library of the debug APK: the dev profile's checks and line-table
-# debug information, with external crates and codecs optimized so pages decode
-# at reading speed on a phone while workspace code compiles fast.
+# debug information, with external crates, the codecs and the reader optimized
+# so pages decode at reading speed on a phone while workspace code compiles fast.
 [profile.android-debug]
 inherits = "dev"
 opt-level = 1
@@ -89,6 +89,9 @@ opt-level = 2
 debug = 0
 
 [profile.android-debug.package.ehviewer-image]
+opt-level = 2
+
+[profile.android-debug.package.ehviewer-reader]
 opt-level = 2
 
 [profile.android-debug.package.ehviewer-archive]

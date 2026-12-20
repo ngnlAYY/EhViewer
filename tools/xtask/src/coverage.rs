@@ -162,6 +162,10 @@ pub const EXEMPT: &[(&str, &str)] = &[
         "notification manager, power manager and Service calls, device only",
     ),
     (
+        "rust/crates/ehviewer-android/src/threads/mod.rs",
+        "android.os.Process calls, device only",
+    ),
+    (
         "rust/crates/ehviewer-android/src/webview/calls.rs",
         "android.webkit.WebView and FrameLayout calls on the main thread, device only",
     ),

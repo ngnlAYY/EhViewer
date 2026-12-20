@@ -96,6 +96,16 @@ impl DailyScheduler for DailyJob {
     }
 }
 
+/// What each thread of the services' runtime does first: it takes the
+/// priority of an ordinary application thread in place of the one it
+/// started with.
+pub(super) fn thread_started() {
+    let reset = runtime::installed().map(ehviewer_android::threads::reset_priority);
+    if let Some(Err(error)) = reset {
+        log::debug!("thread priority: {}", error.cause());
+    }
+}
+
 /// The platform of the Android application.
 pub struct Android {
     runtime: &'static Runtime,

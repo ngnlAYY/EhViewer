@@ -259,7 +259,6 @@ fn the_drawer_opens_the_destination_and_back_unwinds() {
     assert!(!snapshot.stack[1].root);
     assert!(snapshot.stack[1].id > snapshot.stack[0].id);
     assert!(snapshot.application.back_enabled);
-    assert!(snapshot.revision > first.revision);
 
     shell.drawer_settled(true);
     assert!(shell.back());

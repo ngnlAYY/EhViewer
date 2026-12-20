@@ -146,13 +146,17 @@ async fn scrolling_back_and_forth_over_stored_pages_waits_for_nothing() {
 
 #[tokio::test]
 async fn a_page_is_decoded_ahead_only_when_the_cache_has_room_beside_the_pages_needed_sooner() {
-    let fake = Fake::stored(10);
+    // A page is stored once the viewer asks for it, so none is decoded
+    // before the viewer holds its three.
+    let fake = Fake::new(10);
     let decoder = Arc::new(Scripted::new(PAGE_BYTES, Vec::new()));
     // The cache holds three pages, as many as the viewer.
     let loader = loader_with(&fake, decoder.clone(), 3 * PAGE_BYTES);
     let mut viewer = Viewer::new(&loader);
     loader.set_start_page(1);
     viewer.hold(0..=2).await;
+    fake.store(&loader, 3);
+    fake.store(&loader, 4);
     assert!(is_wait(&loader.pages()[3].status()));
 
     // Page 0 leaves the viewer: its image is behind the reader, so it makes

@@ -13,6 +13,8 @@
 //!   ([`page_visible`](ReaderModel::page_visible)) is requested, and so the
 //!   preload window around it, from the loader; a page that leaves it
 //!   ([`page_released`](ReaderModel::page_released)) gives its image back.
+//!   The screen changes with the status and the size of every page, those
+//!   the loader decodes ahead of the viewer included.
 //! - **Slider.** [`slider_to`](ReaderModel::slider_to) moves the slider and asks
 //!   the viewer to show the page ([`take_moves`](ReaderModel::take_moves)); the
 //!   viewer's reports leave the slider alone until
@@ -38,7 +40,7 @@ mod open;
 mod settings;
 mod view;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -97,7 +99,6 @@ struct Open {
     shown: usize,
     bars: bool,
     overlay: bool,
-    watched: HashSet<usize>,
     pins: HashMap<usize, Pin>,
 }
 

@@ -52,16 +52,33 @@ pub struct Page {
     status: watch::Sender<PageStatus>,
     size: Mutex<Option<Size>>,
     bytes: AtomicUsize,
+    changes: Arc<watch::Sender<u64>>,
 }
 
 impl Page {
-    pub(crate) fn new(index: usize) -> Self {
+    /// Page `index`, which counts each change of its status or size in
+    /// `changes`.
+    pub(crate) fn new(index: usize, changes: Arc<watch::Sender<u64>>) -> Self {
         Self {
             index,
             status: watch::Sender::new(PageStatus::Wait),
             size: Mutex::new(None),
             bytes: AtomicUsize::new(0),
+            changes,
         }
+    }
+
+    /// Changes the status as `change` says and counts the change it reports.
+    fn publish(&self, change: impl FnOnce(&mut PageStatus) -> bool) -> bool {
+        let changed = self.status.send_if_modified(change);
+        if changed {
+            self.count();
+        }
+        changed
+    }
+
+    fn count(&self) {
+        self.changes.send_modify(|changes| *changes += 1);
     }
 
     /// The zero-based position of the page.
@@ -91,12 +108,16 @@ impl Page {
     }
 
     pub(crate) fn reset(&self) {
-        self.status.send_replace(PageStatus::Wait);
+        self.publish(|status| {
+            let waited = matches!(status, PageStatus::Wait);
+            *status = PageStatus::Wait;
+            !waited
+        });
     }
 
     /// Sends a failed page back to waiting.
     pub(crate) fn reset_if_failed(&self) {
-        self.status.send_if_modified(|status| {
+        self.publish(|status| {
             let failed = matches!(status, PageStatus::Failed(_));
             if failed {
                 *status = PageStatus::Wait;
@@ -108,7 +129,7 @@ impl Page {
     /// Sends the page back to waiting when it shows `image`, and reports
     /// whether it did; a page that shows another image or none is left alone.
     pub(crate) fn reset_if_showing(&self, image: &Arc<Image>) -> bool {
-        self.status.send_if_modified(|status| {
+        self.publish(|status| {
             let showing = matches!(status, PageStatus::Ready(shown) if Arc::ptr_eq(shown, image));
             if showing {
                 *status = PageStatus::Wait;
@@ -121,7 +142,7 @@ impl Page {
     /// was in another state. A loading page takes the new fraction once it is
     /// a step from the one it shows or the download is complete.
     pub(crate) fn progress(&self, fraction: f32) {
-        self.status.send_if_modified(|status| {
+        self.publish(|status| {
             if let PageStatus::Loading { progress } = status
                 && (fraction - *progress).abs() < PROGRESS_STEP
                 && (fraction < 1.0 || *progress >= 1.0)
@@ -142,19 +163,33 @@ impl Page {
     /// Records the size and the bytes of `image`, which the page does not
     /// show.
     pub(crate) fn measured(&self, image: &Image) {
-        *self.size.locked() = Some(image.size());
+        let size = Some(image.size());
+        let resized = std::mem::replace(&mut *self.size.locked(), size) != size;
         self.bytes.store(
             usize::try_from(image.allocation_size()).unwrap_or(usize::MAX),
             Ordering::Relaxed,
         );
+        if resized {
+            self.count();
+        }
     }
 
+    /// Shows `image`; a page that already shows it stays as it is.
     pub(crate) fn ready(&self, image: Arc<Image>) {
         self.measured(&image);
-        self.status.send_replace(PageStatus::Ready(image));
+        self.publish(|status| {
+            let shown = matches!(status, PageStatus::Ready(shown) if Arc::ptr_eq(shown, &image));
+            if !shown {
+                *status = PageStatus::Ready(image);
+            }
+            !shown
+        });
     }
 
     pub(crate) fn failed(&self, error: Option<PageError>) {
-        self.status.send_replace(PageStatus::Failed(error));
+        self.publish(|status| {
+            *status = PageStatus::Failed(error);
+            true
+        });
     }
 }

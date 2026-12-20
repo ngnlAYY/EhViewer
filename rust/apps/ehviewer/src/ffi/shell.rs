@@ -248,7 +248,6 @@ impl Shell {
         let catalog = Catalog::new(locale);
         let (stack, application) = snapshot_of(state.navigator.as_ref(), catalog);
         ShellSnapshot {
-            revision: state.navigator.as_ref().map_or(0, Navigator::revision),
             locale: locale.tag().to_owned(),
             phase: state.phase.clone(),
             stack,
