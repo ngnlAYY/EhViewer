@@ -9,7 +9,7 @@ use ehviewer_domain::gallery_rules::{
     CATEGORY_PRIVATE, CATEGORY_UNKNOWN, CATEGORY_WESTERN, category_color,
 };
 use ehviewer_domain::settings::catalog;
-use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 
 /// The dark mode setting.
@@ -137,9 +137,14 @@ impl Appearance {
     /// The stored values; a missing file, an unreadable one or a value of
     /// another type reads as the setting's default.
     fn read(&self) -> ThemeSnapshot {
-        let Some(preferences) = (self.settings)().and_then(|file| file.read().ok()) else {
+        let Some(file) = (self.settings)() else {
             return ThemeSnapshot::default();
         };
+        file.with(Self::snapshot_of).unwrap_or_default()
+    }
+
+    /// The appearance `preferences` hold.
+    fn snapshot_of(preferences: &Preferences) -> ThemeSnapshot {
         let flag = |setting: catalog::Setting, default: bool| match preferences.get(setting.key) {
             Some(Value::Boolean(value)) => *value,
             _ => default,

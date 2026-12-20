@@ -20,6 +20,14 @@ fn a_success_is_read_back_as_an_image() {
 }
 
 #[test]
+fn an_entry_is_contained_once_written() {
+    let (_directory, disk) = disk();
+    assert!(!disk.contains("key"));
+    disk.write("key", 404, b"").unwrap();
+    assert!(disk.contains("key"));
+}
+
+#[test]
 fn a_cached_failure_is_read_back_as_its_status() {
     let (_directory, disk) = disk();
     disk.write("key", 404, b"").unwrap();

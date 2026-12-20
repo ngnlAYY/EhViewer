@@ -31,12 +31,12 @@ fn page(page: HistoryPage) -> Page {
 impl Visits {
     fn flag(&self, key: &str, default: bool) -> bool {
         self.settings
-            .read()
-            .ok()
-            .and_then(|preferences| match preferences.get(key) {
+            .with(|preferences| match preferences.get(key) {
                 Some(Value::Boolean(value)) => Some(*value),
                 _ => None,
             })
+            .ok()
+            .flatten()
             .unwrap_or(default)
     }
 }

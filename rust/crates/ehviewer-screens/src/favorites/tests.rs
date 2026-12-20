@@ -343,6 +343,9 @@ async fn picking_a_category_loads_it_remembers_it_and_closes_the_sheet() {
     let host = host();
     let mut model = local(&host).await;
     model.set_fab_hidden(true);
+    let drawn = model.changes.revision();
+    model.set_fab_hidden(true);
+    assert_eq!(model.changes.revision(), drawn);
     model.set_search_text("old");
     assert!(model.view().fab.hidden);
     assert_eq!(model.view().search.text, "old");

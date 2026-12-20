@@ -201,6 +201,12 @@ impl Request {
     pub fn disk_cache_key(&self) -> &str {
         self.disk_key.as_deref().unwrap_or(&self.url)
     }
+
+    /// The key of the disk cache, or `None` when the policy does not read it.
+    #[must_use]
+    pub fn disk_read_key(&self) -> Option<&str> {
+        self.disk_policy.read.then(|| self.disk_cache_key())
+    }
 }
 
 #[cfg(test)]

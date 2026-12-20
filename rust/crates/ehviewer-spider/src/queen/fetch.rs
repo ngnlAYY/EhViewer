@@ -433,6 +433,7 @@ impl Queen {
             .and_then(|res| res)
             .map_err(Failure::Storage)?
             .ok_or(Failure::NotSaved)?;
+        sink.reserve(body.content_length());
         let expected = expected_image_hash(&final_url);
         let mut hasher = expected.as_ref().map(|_| Sha1::new());
         while let Some(chunk) = body.next(cancel).await? {

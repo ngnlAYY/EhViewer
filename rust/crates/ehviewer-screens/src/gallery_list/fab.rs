@@ -22,13 +22,17 @@ impl GalleryListModel {
 
     /// Hides or shows the action buttons, as the search bar and scrolling do.
     pub fn set_fab_hidden(&mut self, hidden: bool) {
-        self.fab_hidden = hidden;
-        self.changes.bump();
+        if self.fab_hidden != hidden {
+            self.fab_hidden = hidden;
+            self.changes.bump();
+        }
     }
 
     /// Opens or closes the action buttons' menu.
     pub fn set_fab_expanded(&mut self, expanded: bool) {
-        self.fab_expanded = expanded;
-        self.changes.bump();
+        if self.fab_expanded != expanded {
+            self.fab_expanded = expanded;
+            self.changes.bump();
+        }
     }
 }

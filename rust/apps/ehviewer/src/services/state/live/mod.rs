@@ -72,9 +72,9 @@ pub fn site(settings: Arc<Settings>) -> Result<SiteSource, Error> {
 pub fn desktop_site(settings: SharedPreferences) -> Arc<dyn Fn() -> bool + Send + Sync> {
     Arc::new(move || {
         settings
-            .read()
+            .with(|preferences| boolean(preferences, DESKTOP_SITE, true).ok())
             .ok()
-            .and_then(|preferences| boolean(&preferences, DESKTOP_SITE, true).ok())
+            .flatten()
             .unwrap_or(true)
     })
 }

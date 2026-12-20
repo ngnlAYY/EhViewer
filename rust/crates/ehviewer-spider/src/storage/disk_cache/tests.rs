@@ -203,3 +203,108 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
     assert!(!cache.contains("a"));
     assert_eq!(cache.read("a").unwrap(), None);
 }
+
+fn entry_name(key: &str, tag: &str) -> String {
+    format!(
+        "{}.{}",
+        crate::hex::encode(key.as_bytes()),
+        crate::hex::encode(tag.as_bytes())
+    )
+}
+
+#[test]
+fn a_read_only_session_keeps_the_recency_queue_bounded_and_the_order_intact() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 10).unwrap();
+    cache.write("a", "x", b"1234").unwrap();
+    cache.write("b", "x", b"1234").unwrap();
+    for _ in 0..500 {
+        cache.read("a").unwrap();
+    }
+    assert!(cache.state.lock().unwrap().order.len() <= 4 * 2 + 64 + 1);
+    cache.write("c", "x", b"1234").unwrap();
+    assert!(cache.contains("a"));
+    assert!(!cache.contains("b"));
+    assert!(cache.contains("c"));
+}
+
+#[test]
+fn a_write_that_cannot_be_renamed_forgets_the_old_entry_and_leaves_no_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("k", "old", b"one").unwrap();
+    let blocker = temp.path().join(entry_name("k", "new"));
+    std::fs::create_dir(&blocker).unwrap();
+    assert!(cache.write("k", "new", b"two").is_err());
+    assert!(!cache.contains("k"));
+    let names: Vec<_> = std::fs::read_dir(temp.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(names, [blocker]);
+}
+
+#[test]
+fn replacing_an_entry_whose_file_vanished_records_the_new_one() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("k", "old", b"one").unwrap();
+    std::fs::remove_file(temp.path().join(entry_name("k", "old"))).unwrap();
+    cache.write("k", "new", b"two").unwrap();
+    assert_eq!(cache.read("k").unwrap().unwrap().data, b"two");
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn an_entry_file_that_cannot_be_read_is_an_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("k", "x", b"one").unwrap();
+    let path = temp.path().join(entry_name("k", "x"));
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(cache.read("k").is_err());
+    assert!(!cache.contains("k"));
+}
+
+#[test]
+fn concurrent_writes_of_one_key_leave_one_consistent_entry() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = std::sync::Arc::new(DiskCache::new(temp.path(), 1024).unwrap());
+    let writers: Vec<_> = (0..8)
+        .map(|number| {
+            let cache = std::sync::Arc::clone(&cache);
+            std::thread::spawn(move || {
+                for round in 0..20 {
+                    let tag = format!("t{number}");
+                    cache
+                        .write("k", &tag, format!("d{number}-{round}").as_bytes())
+                        .unwrap();
+                    cache.read("k").unwrap();
+                }
+            })
+        })
+        .collect();
+    for writer in writers {
+        writer.join().unwrap();
+    }
+    let blob = cache.read("k").unwrap().unwrap();
+    let number = blob.tag.strip_prefix('t').unwrap();
+    assert!(
+        String::from_utf8(blob.data)
+            .unwrap()
+            .starts_with(&format!("d{number}-"))
+    );
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn two_caches_over_one_directory_write_through_different_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let one = DiskCache::new(temp.path(), 1024).unwrap();
+    let other = DiskCache::new(temp.path(), 1024).unwrap();
+    assert_ne!(one.scratch_path(), other.scratch_path());
+    one.write("k", "x", b"one").unwrap();
+    other.write("k", "x", b"other").unwrap();
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}

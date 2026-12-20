@@ -226,6 +226,24 @@ async fn events_keep_the_cards_current() {
     );
     assert_eq!(ids(&model), [1, 2, 3, 4]);
 
+    let mut next = progress.clone();
+    next.finished = 2;
+    host.downloads.emit(&DownloadEvent::Changed(next.clone()));
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().cards[1].status,
+        Status::Transferring {
+            finished: 2,
+            total: 4,
+            speed: "2.0 KiB/S".to_owned()
+        }
+    );
+    let drawn = model.changes.revision();
+    host.downloads.emit(&DownloadEvent::Changed(next));
+    pumped(&mut model).await;
+    pumped(&mut model).await;
+    assert_eq!(model.changes.revision(), drawn);
+
     host.downloads.edit(|items| {
         items.remove(0);
         items[0].state = DownloadState::Finished;
@@ -252,6 +270,35 @@ async fn events_keep_the_cards_current() {
         pumped(&mut model).await;
     }
     assert_eq!(ids(&model), Vec::<i64>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_event_of_a_download_the_filter_hides_draws_nothing() {
+    let host = host();
+    let mut model = model(&host);
+    model.choose_state();
+    model.state_picked(5);
+    assert_eq!(ids(&model), [4]);
+    let drawn = model.changes.revision();
+    let mut hidden = item(2, DownloadState::Downloading, Some("a"));
+    hidden.total = 4;
+    host.downloads.emit(&DownloadEvent::Changed(hidden.clone()));
+    host.downloads.emit(&DownloadEvent::Progress(hidden));
+    pumped(&mut model).await;
+    pumped(&mut model).await;
+    assert_eq!(model.changes.revision(), drawn);
+    assert_eq!(ids(&model), [4]);
+
+    host.downloads
+        .edit(|items| items[3].state = DownloadState::None);
+    host.downloads.emit(&DownloadEvent::Changed(item(
+        4,
+        DownloadState::None,
+        Some("b"),
+    )));
+    pumped(&mut model).await;
+    assert!(model.changes.revision() > drawn);
+    assert_eq!(ids(&model), [] as [i64; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -337,6 +384,9 @@ async fn the_action_button_hides_unless_something_is_selected() {
     let mut model = model(&host);
     model.set_fab_hidden(true);
     assert!(model.view().fab.hidden);
+    let drawn = model.changes.revision();
+    model.set_fab_hidden(true);
+    assert_eq!(model.changes.revision(), drawn);
     model.long_press(1);
     assert!(!model.view().fab.hidden);
     model.toggle_menu(false);

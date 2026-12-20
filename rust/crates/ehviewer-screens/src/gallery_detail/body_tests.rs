@@ -82,6 +82,52 @@ async fn an_event_of_the_download_manager_redraws_the_download_button() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn only_a_change_of_the_gallerys_own_download_redraws_the_screen() {
+    let host = Host::new();
+    let answer = host.details.fetches.expect();
+    let context = context(&host);
+    let mut model = super::GalleryDetailModel::new(&context, 5, "token5", None);
+    answer.send(Ok(fetched())).unwrap();
+    pumped(&mut model).await;
+    let revision = || context.changes.revision();
+    let running = download_item(5, DownloadState::Downloading, None);
+
+    let before = revision();
+    host.downloads
+        .emit(&DownloadEvent::Started(running.clone()));
+    pumped(&mut model).await;
+    assert!(revision() > before);
+
+    let before = revision();
+    let mut counted = running.clone();
+    counted.finished = 3;
+    for event in [
+        DownloadEvent::Progress(counted.clone()),
+        DownloadEvent::Changed(counted),
+        DownloadEvent::Changed(download_item(6, DownloadState::Finished, None)),
+        DownloadEvent::Removed(download_item(6, DownloadState::Finished, None)),
+        DownloadEvent::Fatal(ehviewer_spider::Fatal::IpBanned("banned".to_owned())),
+    ] {
+        host.downloads.emit(&event);
+        pumped(&mut model).await;
+    }
+    assert_eq!(revision(), before);
+
+    host.downloads.emit(&DownloadEvent::Cancelled(download_item(
+        5,
+        DownloadState::None,
+        None,
+    )));
+    pumped(&mut model).await;
+    assert!(revision() > before);
+
+    let before = revision();
+    host.downloads.emit(&DownloadEvent::Removed(running));
+    pumped(&mut model).await;
+    assert!(revision() > before);
+}
+
+#[tokio::test(start_paused = true)]
 async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
     let host = Host::new();
     host.downloads.set_labels(&["a"]);

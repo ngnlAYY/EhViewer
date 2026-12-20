@@ -477,6 +477,35 @@ fn an_image_without_frames_has_no_pixels() {
 }
 
 #[test]
+fn the_pixels_of_an_image_nobody_else_holds_are_taken_whole() {
+    let still = picture(vec![vec![1, 2, 3, 128]]);
+    let taken = super::super::images::owned_pixels(still, 0).unwrap();
+    assert_eq!((taken.width, taken.height), (1, 1));
+    assert_eq!(taken.rgba, [1, 2, 3, 128]);
+}
+
+#[test]
+fn the_pixels_of_an_image_another_holder_keeps_are_copied() {
+    let animation = picture(vec![vec![1, 2, 3, 128], vec![4, 5, 6, 255]]);
+    let held = Arc::clone(&animation);
+    let taken = super::super::images::owned_pixels(animation, 1).unwrap();
+    assert_eq!(taken.rgba, [4, 5, 6, 255]);
+    assert_eq!(
+        super::super::images::pixels(&held, 0).unwrap().rgba,
+        [1, 2, 3, 128]
+    );
+}
+
+#[test]
+fn a_frame_an_image_does_not_have_is_taken_as_no_pixels() {
+    let still = picture(vec![vec![1, 2, 3, 128]]);
+    let held = Arc::clone(&still);
+    assert!(super::super::images::owned_pixels(still, 1).is_none());
+    assert!(super::super::images::owned_pixels(picture(Vec::new()), 0).is_none());
+    assert!(super::super::images::owned_pixels(held, 1).is_none());
+}
+
+#[test]
 fn each_frame_of_an_animation_has_its_own_pixels() {
     let animation = picture(vec![vec![1, 2, 3, 128], vec![4, 5, 6, 255]]);
     let first = super::super::images::pixels(&animation, 0).unwrap();

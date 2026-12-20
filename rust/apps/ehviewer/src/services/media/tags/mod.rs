@@ -135,10 +135,11 @@ impl TagDatabase {
 
     /// Loads the stored dictionary and replaces it when the published
     /// checksum differs: a stored dictionary newer than a day is used as it
-    /// is; otherwise the checksum is fetched and, when it differs from the
-    /// stored one, the dataset is downloaded into a staging file, parsed,
-    /// and moved into place together with its checksum. One refresh runs at a
-    /// time. A failure is logged and leaves the loaded dictionary as it was.
+    /// is; otherwise the checksum is fetched. When it is the stored one, the
+    /// stored dictionary counts as new for another day; when it differs, the
+    /// dataset is downloaded into a staging file, parsed, and moved into place
+    /// together with its checksum. One refresh runs at a time. A failure is
+    /// logged and leaves the loaded dictionary as it was.
     pub async fn refresh(&self, engine: &Engine) {
         let _running = self.update.lock().await;
         match self.update(engine).await {
@@ -183,6 +184,7 @@ impl TagDatabase {
         }
         let published = self.fetch_text(engine, &self.source.checksum_url).await?;
         if current.as_deref() == Some(published.as_str()) {
+            blocking(move || touch(&data)).await??;
             return Ok(());
         }
         let staging_data = staging(&data);
@@ -320,6 +322,14 @@ fn staging(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(STAGING_SUFFIX);
     name.into()
+}
+
+/// Sets the modification time of the file at `path` to now.
+fn touch(path: &Path) -> io::Result<()> {
+    File::options()
+        .write(true)
+        .open(path)?
+        .set_modified(SystemTime::now())
 }
 
 /// Whether a file modified at `modified` is less than a day old.

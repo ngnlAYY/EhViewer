@@ -55,7 +55,11 @@ toolkit.
   screen's Kotlin side takes its handle as an interface (`SignInSession`,
   `WebViewSignInSession`: the snapshot read and followed per change notice, the
   inputs), which `ShellSession` returns by entry id, so the tests drive the
-  screen with a fake. A platform `WebView` is created and attached by its Rust
+  screen with a fake. Kotlin reads a screen's first snapshot where it collects
+  them and every later one on the default dispatcher, behind a `HandleGate`
+  that closes the handle after the reads that still run: the notices that come
+  during a read end in one read, and a snapshot read before a notice the main
+  thread has seen is left out for the next. A platform `WebView` is created and attached by its Rust
   adapter; the screen only gives it the window area it fills (`expect/actual`
   `WebViewArea`: the Android actual reports the area in pixels, the iOS actual
   shows nothing yet). Kotlin keeps the one session of the process (the
@@ -166,7 +170,9 @@ toolkit.
   gallery's own file, the codecs and their limits are the core's);
   `Shell::images()` answers a request by the thumbnail's key through a listener
   with width, height and premultiplied RGBA, and the request has a ticket that
-  cancels it. The shared `ThumbnailLoader` (`ui/image`) keeps the decoded
+  cancels it. Kotlin makes the request on the default dispatcher and takes the
+  answer there, so neither the main thread nor a thread of Rust's runtime turns
+  pixels into an image. The shared `ThumbnailLoader` (`ui/image`) keeps the decoded
   images in an LRU memory cache whose size is the budget Rust reports (a quarter
   of the heap, 15% on a low-RAM device, the original's sizing), turns the
   pixels into an `ImageBitmap` per platform (`PixelImage`; on Android its

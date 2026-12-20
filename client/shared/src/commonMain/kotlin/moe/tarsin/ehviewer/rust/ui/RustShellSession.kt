@@ -5,15 +5,17 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import moe.tarsin.ehviewer.rust.ui.image.ImageLoadException
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
@@ -173,8 +175,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun signIn(entry: ULong): SignInSession =
     object : SignInSession, AutoCloseable {
       private val screen = shell.signIn(entry)
+      private val gate = HandleGate(screen::close)
 
-      override val snapshots = follow(entry, screen::snapshot)
+      override val snapshots = follow(entry, gate, screen::snapshot)
 
       override fun read() = screen.snapshot()
 
@@ -194,40 +197,43 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
       override fun dismissFailure() = screen.dismissFailure()
 
-      override fun close() = screen.close()
+      override fun close() = gate.close()
     }
 
   override fun webViewSignIn(entry: ULong): WebViewSignInSession =
     object : WebViewSignInSession, AutoCloseable {
       private val screen = shell.webViewSignIn(entry)
+      private val gate = HandleGate(screen::close)
 
-      override val snapshots = follow(entry, screen::snapshot)
+      override val snapshots = follow(entry, gate, screen::snapshot)
 
       override fun read() = screen.snapshot()
 
       override fun place(area: PageArea) = screen.place(area)
 
-      override fun close() = screen.close()
+      override fun close() = gate.close()
     }
 
   override fun progress(entry: ULong): ProgressSession =
     object : ProgressSession, AutoCloseable {
       private val screen = shell.progress(entry)
+      private val gate = HandleGate(screen::close)
 
-      override val snapshots = follow(entry, screen::snapshot)
+      override val snapshots = follow(entry, gate, screen::snapshot)
 
       override fun read() = screen.snapshot()
 
       override fun retry() = screen.retry()
 
-      override fun close() = screen.close()
+      override fun close() = gate.close()
     }
 
   override fun galleryDetail(entry: ULong): GalleryDetailSession =
     object : GalleryDetailSession, AutoCloseable {
       private val screen = shell.galleryDetail(entry)
+      private val gate = HandleGate(screen::close)
 
-      override val snapshots = follow(entry, screen::snapshot)
+      override val snapshots = follow(entry, gate, screen::snapshot)
 
       override fun current() = screen.snapshot()
 
@@ -319,14 +325,15 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
       override fun copyLink(url: String) = screen.copyLink(url)
 
-      override fun close() = screen.close()
+      override fun close() = gate.close()
     }
 
   override fun comments(entry: ULong): CommentsSession =
     object : CommentsSession, AutoCloseable {
       private val screen = shell.comments(entry)
+      private val gate = HandleGate(screen::close)
 
-      override val snapshots = follow(entry, screen::snapshot)
+      override val snapshots = follow(entry, gate, screen::snapshot)
 
       override fun current() = screen.snapshot()
 
@@ -361,14 +368,15 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
       override fun linkTapped(url: String) = screen.linkTapped(url)
 
-      override fun close() = screen.close()
+      override fun close() = gate.close()
     }
 
   override fun sitePage(entry: ULong): SitePageSession =
     object : SitePageSession, AutoCloseable {
       private val screen = shell.sitePage(entry)
+      private val gate = HandleGate(screen::close)
 
-      override val snapshots = follow(entry, screen::snapshot)
+      override val snapshots = follow(entry, gate, screen::snapshot)
 
       override fun read() = screen.snapshot()
 
@@ -382,14 +390,21 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
         shell.back()
       }
 
-      override fun close() = screen.close()
+      override fun close() = gate.close()
     }
 
-  private fun entryFlow(entry: ULong): Flow<ULong> = flow {
+  /**
+   * What [collect] emits from the count of the change notices of [entry]; the count is kept while
+   * the flow is collected.
+   */
+  private fun <T> ticks(
+    entry: ULong,
+    collect: suspend FlowCollector<T>.(StateFlow<Long>) -> Unit,
+  ): Flow<T> = flow {
     val tick =
       synchronized(lock) { entryTicks.getOrPut(entry) { EntryTick() }.also { it.collectors++ } }
     try {
-      tick.flow.collect { emit(entry) }
+      collect(tick.flow)
     } finally {
       synchronized(lock) {
         tick.collectors--
@@ -400,8 +415,15 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
     }
   }
 
-  /** The values [read] gives now and after each change notice of [entry]. */
-  private fun <T> follow(entry: ULong, read: () -> T): Flow<T> = entryFlow(entry).map { read() }
+  private fun entryFlow(entry: ULong): Flow<ULong> =
+    ticks(entry) { notices -> notices.collect { emit(entry) } }
+
+  /**
+   * The values [read] gives now and after each change notice of [entry] while [gate] is open; the
+   * values after the first are read off the main thread.
+   */
+  private fun <T> follow(entry: ULong, gate: HandleGate, read: () -> T): Flow<T> =
+    ticks(entry) { notices -> emitAll(gate.follow(notices, Dispatchers.Default, read)) }
 
   override fun saveStack(): SavedStack? = shell.saveStack()
 
@@ -420,12 +442,16 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun galleryList(entry: ULong): GalleryListSurface =
     GalleryList.open(shell, entry).let { handle ->
-      RustGalleryListSurface(handle, follow(entry, handle::snapshot))
+      HandleGate(handle::close).let { gate ->
+        RustGalleryListSurface(handle, gate, follow(entry, gate, handle::snapshot))
+      }
     }
 
   override fun favorites(entry: ULong): FavoritesSurface =
     FavoritesScreen.open(shell, entry).let { handle ->
-      RustFavoritesSurface(handle, follow(entry, handle::snapshot))
+      HandleGate(handle::close).let { gate ->
+        RustFavoritesSurface(handle, gate, follow(entry, gate, handle::snapshot))
+      }
     }
 
   override fun entryChanges(entry: ULong): Flow<ULong> = entryFlow(entry)
@@ -439,17 +465,23 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun listSearch(entry: ULong): ListSearchSurface =
     ListSearch.open(shell, entry).let { handle ->
-      RustListSearchSurface(handle, follow(entry, handle::snapshot))
+      HandleGate(handle::close).let { gate ->
+        RustListSearchSurface(handle, gate, follow(entry, gate, handle::snapshot))
+      }
     }
 
   override fun history(entry: ULong): HistorySurface =
     HistoryScreen.open(shell, entry).let { handle ->
-      RustHistorySurface(handle, follow(entry, handle::snapshot))
+      HandleGate(handle::close).let { gate ->
+        RustHistorySurface(handle, gate, follow(entry, gate, handle::snapshot))
+      }
     }
 
   override fun imageSearch(entry: ULong): ImageSearchSurface =
     ImageSearchScreen.open(shell, entry).let { handle ->
-      RustImageSearchSurface(handle, follow(entry, handle::snapshot))
+      HandleGate(handle::close).let { gate ->
+        RustImageSearchSurface(handle, gate, follow(entry, gate, handle::snapshot))
+      }
     }
 
   override fun reader(entry: ULong): ReaderSession =
@@ -459,7 +491,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun downloads(entry: ULong): DownloadsSurface =
     DownloadsScreen.open(shell, entry).let { handle ->
-      RustDownloadsSurface(handle, follow(entry, handle::snapshot))
+      HandleGate(handle::close).let { gate ->
+        RustDownloadsSurface(handle, gate, follow(entry, gate, handle::snapshot))
+      }
     }
 
   /** Replaces the device's language tags, most preferred first. */
@@ -475,7 +509,11 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   fun askNotifications() = shell.askNotifications()
 }
 
-/** The thumbnails Rust loads, one request per call that Rust answers with decoded pixels. */
+/**
+ * The thumbnails Rust loads, one request per call that Rust answers with decoded pixels. A request
+ * starts and answers on the default dispatcher: the caller's thread makes no call into Rust, and
+ * the thread of Rust's runtime that brings the pixels hands them over without working on them.
+ */
 private class RustImageSource(private val loader: ImageLoader) : ImageSource {
   override suspend fun load(key: ThumbnailKey): DecodedImage = decoded { listener ->
     loader.request(key, listener)
@@ -486,24 +524,26 @@ private class RustImageSource(private val loader: ImageLoader) : ImageSource {
   }
 
   private suspend fun decoded(start: (ImageListener) -> ImageTicket): DecodedImage =
-    suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
-      val ticket =
-        start(
-          object : ImageListener {
-            override fun loaded(image: DecodedImage) = continuation.resume(image)
+    withContext(Dispatchers.Default) {
+      suspendCancellableCoroutine { continuation: CancellableContinuation<DecodedImage> ->
+        val ticket =
+          start(
+            object : ImageListener {
+              override fun loaded(image: DecodedImage) = continuation.resume(image)
 
-            override fun failed(failure: ImageFailure) =
-              continuation.resumeWithException(
-                ImageLoadException(
-                  when (failure) {
-                    ImageFailure.Unavailable -> "unavailable"
-                    is ImageFailure.Failed -> failure.message
-                  }
+              override fun failed(failure: ImageFailure) =
+                continuation.resumeWithException(
+                  ImageLoadException(
+                    when (failure) {
+                      ImageFailure.Unavailable -> "unavailable"
+                      is ImageFailure.Failed -> failure.message
+                    }
+                  )
                 )
-              )
-          }
-        )
-      continuation.invokeOnCancellation { ticket.cancel() }
+            }
+          )
+        continuation.invokeOnCancellation { ticket.cancel() }
+      }
     }
 
   override suspend fun loadPicture(address: String): DecodedImage = decoded { listener ->
@@ -523,9 +563,10 @@ private class RustImageSource(private val loader: ImageLoader) : ImageSource {
 /** The gallery list of one entry: Rust's handle, read again on each notice of the entry. */
 private class RustGalleryListSurface(
   private val handle: GalleryList,
+  private val gate: HandleGate,
   override val snapshot: Flow<GalleryListSnapshot?>,
 ) : GalleryListSurface, AutoCloseable {
-  override fun close() = handle.close()
+  override fun close() = gate.close()
 
   override fun prefetch(index: Int): List<ThumbnailKey> = handle.prefetch(index.toUInt())
 
@@ -575,9 +616,10 @@ private class RustGalleryListSurface(
 /** The favorites screen of one entry: Rust's handle, read again on each notice of the entry. */
 private class RustFavoritesSurface(
   private val handle: FavoritesScreen,
+  private val gate: HandleGate,
   override val snapshot: Flow<FavoritesSnapshot?>,
 ) : FavoritesSurface, AutoCloseable {
-  override fun close() = handle.close()
+  override fun close() = gate.close()
 
   override fun prefetch(index: Int): List<ThumbnailKey> = handle.prefetch(index.toUInt())
 
@@ -644,9 +686,10 @@ private class RustFavoritesSurface(
 /** The history entry: Rust's handle, read again on each notice of the entry. */
 private class RustHistorySurface(
   private val handle: HistoryScreen,
+  private val gate: HandleGate,
   override val snapshot: Flow<HistorySnapshot?>,
 ) : HistorySurface, AutoCloseable {
-  override fun close() = handle.close()
+  override fun close() = gate.close()
 
   override fun itemShown(index: Int) = handle.itemShown(index.toUInt())
 
@@ -698,9 +741,10 @@ private class RustHistorySurface(
 /** The search of one gallery list entry: Rust's handle, read again on each notice of the entry. */
 private class RustListSearchSurface(
   private val handle: ListSearch,
+  private val gate: HandleGate,
   override val snapshot: Flow<ListSearchSnapshot?>,
 ) : ListSearchSurface, AutoCloseable {
-  override fun close() = handle.close()
+  override fun close() = gate.close()
 
   override fun setExpanded(expanded: Boolean) = handle.setExpanded(expanded)
 
@@ -765,9 +809,10 @@ private class RustListSearchSurface(
 /** The downloads screen of one entry: Rust's handle, read again on each notice of the entry. */
 private class RustDownloadsSurface(
   private val handle: DownloadsScreen,
+  private val gate: HandleGate,
   override val snapshot: Flow<DownloadsSnapshot?>,
 ) : DownloadsSurface, AutoCloseable {
-  override fun close() = handle.close()
+  override fun close() = gate.close()
 
   override fun tap(gid: Long) = handle.tap(gid)
 
@@ -853,9 +898,10 @@ private class RustDownloadsSurface(
 /** The image search of one entry: Rust's handle, read again on each notice of the entry. */
 private class RustImageSearchSurface(
   private val handle: ImageSearchScreen,
+  private val gate: HandleGate,
   override val snapshot: Flow<ImageSearchSnapshot?>,
 ) : ImageSearchSurface, AutoCloseable {
-  override fun close() = handle.close()
+  override fun close() = gate.close()
 
   override fun selectImage() = handle.selectImage()
 

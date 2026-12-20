@@ -131,6 +131,28 @@ impl Rig {
         }
     }
 
+    /// A loader over the rig's server and download directories whose disk cache
+    /// is `cache`.
+    pub fn loader_over(&self, cache: Arc<dyn BlobCache>) -> Thumbnails {
+        let mut http = HttpConfig::new("141.0.7390.122");
+        http.routes = HOSTS
+            .iter()
+            .map(|host| Route {
+                host: (*host).to_owned(),
+                origin: self.server.origin(),
+            })
+            .collect();
+        Thumbnails::new(
+            Config::new(device(34), MemoryBudget { bytes: 8 << 20 }),
+            Services {
+                engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
+                cache,
+                galleries: Arc::clone(&self.fake) as Arc<dyn Galleries>,
+                platform: None,
+            },
+        )
+    }
+
     /// The folder of a download directory, created.
     pub fn download_directory(&self, name: &str) -> PathBuf {
         let path = self.fake.root.join(name);

@@ -30,7 +30,14 @@ type (`ehviewer-reader`).
 
 - Requests with the same memory key load one at a time; later ones find the
   image in the memory cache and report `Origin::Memory`. Requests without a
-  memory key load at once. Dropping the future of a load cancels it.
+  memory key that read the disk cache get their bytes one at a time per disk
+  key: the ones that come during a fetch (a cover that is warmed and shown,
+  the previews of one sprite) find its answer in the disk cache, report
+  `Origin::Disk` and decode at the same time. When the fetch leaves no entry,
+  the requests that waited fetch at the same time. Dropping the future of a
+  load cancels it.
+- A request that only warms the disk cache ends without reading the entry the
+  disk cache already holds.
 - The memory cache is read first, then the disk cache, then the network. A
   cached image whose residency is hardware does not serve a request that
   disallows hardware.

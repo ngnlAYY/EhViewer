@@ -41,6 +41,11 @@ impl Disk {
         Self { cache }
     }
 
+    /// Whether the cache holds an entry of `key`.
+    pub(crate) fn contains(&self, key: &str) -> bool {
+        self.cache.contains(&name(key))
+    }
+
     /// The entry of `key`; an entry whose tag is not a status is no entry.
     pub(crate) fn read(&self, key: &str) -> io::Result<Option<Stored>> {
         let Some(blob) = self.cache.read(&name(key))? else {

@@ -51,18 +51,40 @@ impl Shared {
         ))
     }
 
-    /// Loads `request` from `source`.
+    /// Loads `request` from `source`. A request that only warms the disk cache
+    /// ends at once when the disk cache holds its entry.
     pub(super) async fn produce(&self, request: &Request, source: Source) -> Result<Loaded, Error> {
-        self.produce_with_bytes(request, source)
+        if request.decode == Decode::Discard
+            && matches!(source, Source::Remote)
+            && let Some(key) = request.disk_read_key()
+        {
+            let (disk, probe) = (self.disk.clone(), key.to_owned());
+            if blocking(move || disk.contains(&probe)).await? {
+                return Ok(warmed(request, Origin::Disk, Some(key.to_owned())));
+            }
+        }
+        self.load_from(request, source, false)
             .await
             .map(|(loaded, _)| loaded)
     }
 
-    /// Loads `request` from `source`, also returning the fetched/read bytes when available.
+    /// Loads `request` from `source`, also returning the fetched or read bytes
+    /// when they were stored in the disk cache.
     pub(super) async fn produce_with_bytes(
         &self,
         request: &Request,
         source: Source,
+    ) -> Result<(Loaded, Option<Arc<Vec<u8>>>), Error> {
+        self.load_from(request, source, true).await
+    }
+
+    /// The steps of a load; `keep_bytes` keeps the encoded bytes alive beyond
+    /// the decode for the caller.
+    async fn load_from(
+        &self,
+        request: &Request,
+        source: Source,
+        keep_bytes: bool,
     ) -> Result<(Loaded, Option<Arc<Vec<u8>>>), Error> {
         let key = request.memory_cache_key();
         if let Some(key) = key
@@ -85,21 +107,12 @@ impl Shared {
             }
         };
         if request.decode == Decode::Discard {
-            let retained = bytes.disk_key.is_some().then(|| Arc::clone(&bytes.data));
-            return Ok((
-                Loaded {
-                    image: None,
-                    pixels: PixelFormat::Rgba8888,
-                    origin: bytes.origin,
-                    memory_key: None,
-                    disk_key: bytes.disk_key,
-                    clip: request.clip,
-                    crossfade_millis: None,
-                },
-                retained,
-            ));
+            let retained =
+                (keep_bytes && bytes.disk_key.is_some()).then(|| Arc::clone(&bytes.data));
+            return Ok((warmed(request, bytes.origin, bytes.disk_key), retained));
         }
-        let retained = (is_remote && bytes.disk_key.is_some()).then(|| Arc::clone(&bytes.data));
+        let retained =
+            (keep_bytes && is_remote && bytes.disk_key.is_some()).then(|| Arc::clone(&bytes.data));
         let entry = self.decode(request, bytes.data, bytes.disk_key).await?;
         let stored = match key {
             Some(key) if request.memory_policy.write => {
@@ -113,8 +126,18 @@ impl Shared {
 
     /// The bytes of the request's URL: the disk cache when it reads, else the
     /// network, whose cacheable answers the disk cache stores when it writes.
+    ///
+    /// A request without a memory key that reads the disk cache has the turn of
+    /// its disk key from the read to the write, so the requests of one entry
+    /// that come during a fetch find its answer in the disk cache. A request
+    /// that waited for its turn and finds no entry gives the turn back before
+    /// it fetches: the requests behind it fetch at the same time.
     async fn remote(&self, request: &Request) -> Result<Bytes, Error> {
         let key = request.disk_cache_key().to_owned();
+        let turn = match (request.memory_cache_key(), request.disk_read_key()) {
+            (None, Some(key)) => Some(self.flights.enter(key).await),
+            _ => None,
+        };
         if request.disk_policy.read {
             let (disk, read) = (self.disk.clone(), key.clone());
             match blocking(move || disk.read(&read))
@@ -132,6 +155,7 @@ impl Shared {
                 None => {}
             }
         }
+        let _turn = turn.filter(|turn| !turn.waited());
         let fetched = fetch::get(
             &self.engine,
             &request.url,
@@ -202,6 +226,19 @@ impl Shared {
         blocking(move || directory.delete(OLD_NAME))
             .await?
             .map_err(Error::Storage)
+    }
+}
+
+/// The result of a request that only warms the disk cache.
+fn warmed(request: &Request, origin: Origin, disk_key: Option<String>) -> Loaded {
+    Loaded {
+        image: None,
+        pixels: PixelFormat::Rgba8888,
+        origin,
+        memory_key: None,
+        disk_key,
+        clip: request.clip,
+        crossfade_millis: None,
     }
 }
 

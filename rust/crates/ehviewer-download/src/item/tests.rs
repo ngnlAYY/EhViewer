@@ -68,6 +68,32 @@ fn an_item_round_trips_through_its_row() {
 }
 
 #[test]
+fn counters_and_the_directory_leave_the_place_in_the_list_and_other_facts_move_it() {
+    let item = item();
+    let mut counted = item.clone();
+    counted.dirname = None;
+    counted.speed = 7;
+    counted.remaining = 8;
+    counted.finished = 1;
+    counted.downloaded = 2;
+    counted.total = 3;
+    counted.legacy = 4;
+    assert!(item.listed_like(&counted));
+    let moved: [fn(&mut Item); 5] = [
+        |item| item.state = DownloadState::Finished,
+        |item| item.time = 1,
+        |item| item.label = None,
+        |item| item.artists = vec!["a".to_owned()],
+        |item| item.gallery.pages = 77,
+    ];
+    for change in moved {
+        let mut other = item.clone();
+        change(&mut other);
+        assert!(!item.listed_like(&other));
+    }
+}
+
+#[test]
 fn the_title_follows_the_preferred_language() {
     let mut item = item();
     assert_eq!(item.title(true), "Title");

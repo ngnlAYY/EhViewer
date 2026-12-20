@@ -2899,3 +2899,55 @@ One entry per commit, newest last.
   the coverage gates included (578 of 578 owners), 3254 Rust tests and 540
   Kotlin tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
   armeabi-v7a Clippy and APKs), a device.
+- Less work per change. The downloads screen keeps a download's card current
+  in place: an event of a download whose state, time, label, artists and
+  gallery are as before (`DownloadItem::listed_like`) replaces that item and
+  its card, and the revision moves only when a card changed; before, every
+  progress event read the whole list, its read pages and every card again and
+  moved the revision. The lookups of `reload`, `refresh_reads` and
+  `rebuild_cards` are sets. The detail screen keeps the state and the page
+  count of its gallery's download as the manager's events last told them and
+  is drawn again only when they change, and not when its previews are warmed;
+  before, every event of any download drew every open detail screen again. The
+  floating buttons of the gallery list and the favorites move the revision
+  only when their value changes. Kotlin reads a screen's first snapshot where
+  it collects them and every later one on the default dispatcher
+  (`HandleGate.follow`): the notices that come during a read end in one read,
+  a snapshot read before a notice the main thread has seen is left out, and
+  the gate closes the handle after the reads that run; before, the six list
+  surfaces and the six screen sessions read every snapshot on the main thread.
+  `RustImageSource` makes a request and takes its answer on the default
+  dispatcher, so the pixels become an image there and not on a thread of Rust's
+  runtime. Thumbnails: the pixels of a decoded image nobody else holds move to
+  Kotlin without a copy (`owned_pixels`), the encoded bytes are not cloned for
+  the decode of a request that keeps none, `request_picture` leaves Rust's
+  memory cache alone (Kotlin caches the image), a request that only warms the
+  disk cache ends without reading an entry the cache holds, the requests of one
+  disk key without a memory key share one fetch (`remote` has the turn of the
+  key until it has the bytes, and gives it back before a fetch when it waited
+  and found no entry), and the body buffers of a thumbnail and of a cached
+  page are reserved from the announced length. `DiskCache` reads and writes
+  file contents outside the lock of its index, each write through a scratch
+  file numbered per process, moves a file that leaves the cache aside under the
+  lock and deletes it after, and bounds its recency queue. A page file is
+  written in blocks of 256 KiB, one blocking task per block where each chunk
+  took one; `Den::find_file` looks a page up by range and `page_files` by a
+  map. The settings getters borrow the preferences (`SharedPreferences::with`)
+  where each cloned the whole map, and a tag dictionary whose checksum is
+  unchanged counts as new for another day, where every start fetched the
+  checksum again. Tests:
+  `counters_and_the_directory_leave_the_place_in_the_list_and_other_facts_move_it`,
+  `an_event_of_a_download_the_filter_hides_draws_nothing`,
+  `only_a_change_of_the_gallerys_own_download_redraws_the_screen`,
+  `the_action_buttons_redraw_only_when_they_change`, the three `follow` tests
+  of `HandleGateTest`, `tests/loader/warming.rs`, the `owned_pixels` tests,
+  `concurrent_writes_of_one_key_leave_one_consistent_entry`,
+  `two_caches_over_one_directory_write_through_different_files`,
+  `a_file_sink_writes_whole_blocks_and_the_rest_at_the_end`,
+  `a_page_is_looked_up_by_its_name_prefix_among_final_and_temporary_files` and
+  `an_unchanged_checksum_keeps_the_dictionary_fresh_for_a_day`. Run in the main
+  tree, the unit tests twice: every gate and lane of the README "Checks" with
+  the aarch64-linux-android target, the coverage gates included (579 of 579
+  owners), 3281 Rust tests and 543 Kotlin tests; arm64 APK built, not installed. Not run: CI (the
+  x86_64 and armeabi-v7a Clippy and APKs), a device (no time on the phone is
+  measured).

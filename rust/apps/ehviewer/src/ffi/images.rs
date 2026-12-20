@@ -10,7 +10,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
-use ehviewer_reader::picture::Image;
+use ehviewer_reader::picture::{Content, Image};
 use ehviewer_thumbnail::request::CachePolicy;
 use tokio::task::JoinHandle;
 
@@ -193,11 +193,9 @@ impl ImageLoader {
         listener: Box<dyn ImageListener>,
     ) -> Arc<ImageTicket> {
         self.spawn(listener, move |services| async move {
-            decode(
-                &services,
-                &ehviewer_thumbnail::request::Request::url(address),
-            )
-            .await
+            let mut request = ehviewer_thumbnail::request::Request::url(address);
+            request.memory_policy = CachePolicy::DISABLED;
+            decode(&services, &request).await
         })
     }
 
@@ -287,7 +285,7 @@ async fn decode(
         .map_err(|failed| ImageFailure::Failed {
             message: failed.to_string(),
         })?;
-    let Some(decoded) = loaded.image.as_deref().and_then(|image| pixels(image, 0)) else {
+    let Some(decoded) = loaded.image.and_then(|image| owned_pixels(image, 0)) else {
         return Err(ImageFailure::Failed {
             message: "the image has no pixels".to_owned(),
         });
@@ -295,13 +293,35 @@ async fn decode(
     Ok(decoded)
 }
 
-/// The pixels of frame `frame` of `image`.
+/// The pixels of frame `frame` of `image`, copied.
 pub(super) fn pixels(image: &Image, frame: usize) -> Option<DecodedImage> {
     let content = image.content()?;
-    let rgba = content.frames.get(frame)?.rgba.clone();
+    copied(&content, frame)
+}
+
+/// The pixels of frame `frame` of `image`, moved out of the image when nothing
+/// else holds it and copied otherwise.
+pub(super) fn owned_pixels(image: Arc<Image>, frame: usize) -> Option<DecodedImage> {
+    let content = image.content()?;
+    drop(image);
+    match Arc::try_unwrap(content) {
+        Ok(content) => {
+            let (width, height) = (content.width, content.height);
+            let rgba = content.frames.into_iter().nth(frame)?.rgba;
+            Some(DecodedImage {
+                width,
+                height,
+                rgba,
+            })
+        }
+        Err(shared) => copied(&shared, frame),
+    }
+}
+
+fn copied(content: &Content, frame: usize) -> Option<DecodedImage> {
     Some(DecodedImage {
         width: content.width,
         height: content.height,
-        rgba,
+        rgba: content.frames.get(frame)?.rgba.clone(),
     })
 }

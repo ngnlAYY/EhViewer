@@ -45,6 +45,14 @@ impl Drop for Registration {
 pub(crate) struct Place {
     _turn: OwnedMutexGuard<()>,
     _registration: Registration,
+    waited: bool,
+}
+
+impl Place {
+    /// Whether another load of the key had the turn when this one entered.
+    pub(crate) fn waited(&self) -> bool {
+        self.waited
+    }
 }
 
 impl Flights {
@@ -63,9 +71,14 @@ impl Flights {
             flights: Arc::clone(self),
             key: key.to_owned(),
         };
+        let (turn, waited) = match Arc::clone(&turn).try_lock_owned() {
+            Ok(turn) => (turn, false),
+            Err(_) => (turn.lock_owned().await, true),
+        };
         Place {
-            _turn: turn.lock_owned().await,
+            _turn: turn,
             _registration: registration,
+            waited,
         }
     }
 

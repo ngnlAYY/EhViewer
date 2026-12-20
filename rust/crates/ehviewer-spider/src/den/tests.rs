@@ -371,10 +371,14 @@ async fn sink_file_errors_and_cancelled_blocking_fail() {
         temp: "broken.tmp".to_owned(),
         name: "broken.png".to_owned(),
         writer: Box::new(FailingWriter),
+        pending: Vec::new(),
     };
     assert!(
         broken_chunk
-            .write_chunk(bytes::Bytes::from_static(b"x"))
+            .write_chunk(bytes::Bytes::from(vec![
+                0_u8;
+                super::sink::FILE_BLOCK_BYTES
+            ]))
             .await
             .is_err()
     );
@@ -383,6 +387,7 @@ async fn sink_file_errors_and_cancelled_blocking_fail() {
         temp: "broken2.tmp".to_owned(),
         name: "broken2.png".to_owned(),
         writer: Box::new(FailingWriter),
+        pending: Vec::new(),
     };
     assert!(broken_finish.finish().is_err());
 
@@ -398,11 +403,84 @@ async fn sink_file_errors_and_cancelled_blocking_fail() {
         temp: "cancel.tmp".to_owned(),
         name: "cancel.png".to_owned(),
         writer: Box::new(FailingWriter),
+        pending: Vec::new(),
     };
-    let mut pinned = std::pin::pin!(cancelled_sink.write_chunk(bytes::Bytes::from_static(b"x")));
+    let mut pinned = std::pin::pin!(cancelled_sink.write_chunk(bytes::Bytes::from(vec![
+        0_u8;
+        super::sink::FILE_BLOCK_BYTES
+    ])));
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(matches!(
         std::future::Future::poll(pinned.as_mut(), &mut cx),
         std::task::Poll::Ready(Err(_))
     ));
+}
+
+#[tokio::test]
+async fn a_file_sink_writes_whole_blocks_and_the_rest_at_the_end() {
+    let f = fixture();
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    let temp = f.root.join("5-Title/00000001.jpg.tmp");
+    let mut sink = f.den.open_sink(0, "jpg").unwrap().unwrap();
+    let mut expected = Vec::new();
+    for round in 0..2_u8 {
+        let chunk = vec![round; 100 * 1024];
+        expected.extend_from_slice(&chunk);
+        sink = sink.write_chunk(bytes::Bytes::from(chunk)).await.unwrap();
+        assert_eq!(std::fs::metadata(&temp).unwrap().len(), 0);
+    }
+    let chunk = vec![2_u8; 100 * 1024];
+    expected.extend_from_slice(&chunk);
+    sink = sink.write_chunk(bytes::Bytes::from(chunk)).await.unwrap();
+    assert_eq!(std::fs::metadata(&temp).unwrap().len(), 300 * 1024);
+    sink = sink
+        .write_chunk(bytes::Bytes::from_static(b"tail"))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::metadata(&temp).unwrap().len(), 300 * 1024);
+    expected.extend_from_slice(b"tail");
+    f.den.finish(sink).unwrap();
+    assert_eq!(f.den.page_image(0).unwrap().data, expected);
+}
+
+#[test]
+fn a_cache_sink_reserves_the_announced_length_up_to_the_largest_entry() {
+    let f = fixture();
+    let capacity = |expected: Option<u64>| {
+        let mut sink = f.den.open_sink(0, "jpg").unwrap().unwrap();
+        sink.reserve(expected);
+        match sink {
+            super::sink::Sink::Cache { data, .. } => data.capacity(),
+            super::sink::Sink::File { .. } => unreachable!("a read den without directory caches"),
+        }
+    };
+    assert_eq!(capacity(None), 0);
+    assert!(capacity(Some(1000)) >= 1000);
+    assert_eq!(capacity(Some(u64::MAX)), 128 * 1024 * 1024);
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    let mut file_sink = f.den.open_sink(0, "jpg").unwrap().unwrap();
+    file_sink.reserve(Some(1000));
+}
+
+#[test]
+fn a_page_is_looked_up_by_its_name_prefix_among_final_and_temporary_files() {
+    let f = fixture();
+    std::fs::create_dir(f.root.join("5-Title")).unwrap();
+    for name in [
+        "00000001.jpg",
+        "00000001.jpg.tmp",
+        "00000002.png.tmp",
+        "00000010.jpg",
+        "0000000.jpg",
+    ] {
+        std::fs::write(f.root.join("5-Title").join(name), b"x").unwrap();
+    }
+    f.den.find_directory(&gallery()).unwrap();
+    let find = |index, temp| f.den.find_file(index, temp).unwrap();
+    assert_eq!(find(0, false).as_deref(), Some("00000001.jpg"));
+    assert_eq!(find(0, true).as_deref(), Some("00000001.jpg.tmp"));
+    assert_eq!(find(1, false), None);
+    assert_eq!(find(1, true).as_deref(), Some("00000002.png.tmp"));
+    assert_eq!(find(9, false).as_deref(), Some("00000010.jpg"));
+    assert_eq!(find(2, true), None);
 }

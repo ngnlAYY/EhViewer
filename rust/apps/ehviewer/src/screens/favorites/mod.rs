@@ -48,14 +48,14 @@ impl Favorites for Shelf {
 
     fn recent_category(&self) -> i32 {
         self.settings
-            .read()
-            .ok()
-            .and_then(
+            .with(
                 |preferences| match preferences.get(RECENT_FAVORITE_CATEGORY) {
                     Some(Value::Integer(category)) => Some(*category),
                     _ => None,
                 },
             )
+            .ok()
+            .flatten()
             .unwrap_or(LOCAL_CATEGORY)
     }
 

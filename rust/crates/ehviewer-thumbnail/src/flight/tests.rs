@@ -4,16 +4,15 @@ use super::*;
 async fn a_second_load_of_a_key_waits_for_the_first() {
     let flights = Arc::new(Flights::default());
     let first = flights.enter("a").await;
+    assert!(!first.waited());
     let waiting = {
         let flights = Arc::clone(&flights);
-        tokio::spawn(async move {
-            let _place = flights.enter("a").await;
-        })
+        tokio::spawn(async move { flights.enter("a").await.waited() })
     };
     tokio::task::yield_now().await;
     assert!(!waiting.is_finished());
     drop(first);
-    waiting.await.unwrap();
+    assert!(waiting.await.unwrap());
     assert_eq!(flights.keys(), 0);
 }
 

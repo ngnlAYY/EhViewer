@@ -1,5 +1,6 @@
 //! Writing and checking the CBZ of a download directory.
 
+use std::collections::HashMap;
 use std::io::{Read, Write};
 
 use ehviewer_archive::validate_generated_cbz;
@@ -26,13 +27,17 @@ fn page_name(index: usize, extension: &str) -> String {
 /// to list the directory.
 pub fn page_files(directory: &dyn Directory, pages: usize) -> Result<Vec<String>, Error> {
     let names = directory.names()?;
+    let mut by_head: HashMap<&str, &String> = HashMap::new();
+    for name in names.iter().filter(|name| !name.ends_with(TEMP_SUFFIX)) {
+        if let Some(dot) = name.find('.') {
+            by_head.entry(&name[..=dot]).or_insert(name);
+        }
+    }
     (0..pages)
         .map(|index| {
-            let head = page_name(index, "");
-            names
-                .iter()
-                .find(|name| name.starts_with(&head) && !name.ends_with(TEMP_SUFFIX))
-                .cloned()
+            by_head
+                .get(page_name(index, "").as_str())
+                .map(|name| (*name).clone())
                 .ok_or(Error::PageMissing(index))
         })
         .collect()

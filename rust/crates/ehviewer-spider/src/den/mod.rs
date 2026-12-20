@@ -5,6 +5,7 @@ mod sink;
 
 use std::collections::BTreeSet;
 use std::io;
+use std::ops::Bound;
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -103,8 +104,9 @@ impl Den {
         let head = page_name(index, "");
         let mut state = self.state.locked();
         Ok(names(&mut state)?
-            .iter()
-            .find(|name| name.starts_with(&head) && name.ends_with(TEMP_SUFFIX) == temp)
+            .range::<str, _>((Bound::Included(head.as_str()), Bound::Unbounded))
+            .take_while(|name| name.starts_with(&head))
+            .find(|name| name.ends_with(TEMP_SUFFIX) == temp)
             .cloned())
     }
 

@@ -133,3 +133,18 @@ fn a_value_of_another_shape_is_refused() {
         })
     );
 }
+
+#[test]
+fn an_unreadable_file_is_a_preferences_error() {
+    let path = file("unreadable");
+    std::fs::write(&path, [0xff, 0xff, 0xff]).unwrap();
+    let remembered = Remembered::new(PreferencesFile::new(&path));
+    assert!(matches!(
+        remembered.search_category(),
+        Err(Error::Preferences(_))
+    ));
+    assert!(matches!(
+        remembered.set_search_category(1),
+        Err(Error::Preferences(_))
+    ));
+}

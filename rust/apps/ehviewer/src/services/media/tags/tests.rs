@@ -127,6 +127,25 @@ async fn an_old_dictionary_is_kept_while_the_checksum_is_unchanged() {
 }
 
 #[tokio::test]
+async fn an_unchanged_checksum_keeps_the_dictionary_fresh_for_a_day() {
+    let root = tempfile::tempdir().unwrap();
+    let server = serve("one", DATASET).await;
+    database(root.path(), &server.origin())
+        .refresh(&engine(&server.origin()))
+        .await;
+    age(&stored_data(root.path()), 3 * 86_400);
+    let restarted = database(root.path(), &server.origin());
+    restarted.refresh(&engine(&server.origin())).await;
+    let requests = server.targets().len();
+
+    let again = database(root.path(), &closed_origin());
+    again.refresh(&engine(&closed_origin())).await;
+
+    assert_eq!(again.translation("f", "aa").as_deref(), Some("hint"));
+    assert_eq!(server.targets().len(), requests);
+}
+
+#[tokio::test]
 async fn a_changed_checksum_replaces_the_dictionary() {
     let root = tempfile::tempdir().unwrap();
     let first = serve("one", DATASET).await;

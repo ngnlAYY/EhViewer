@@ -45,8 +45,11 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   `ehviewer_domain::reader::fetch`.
 - A transfer fails when no response head arrives within `Timing::connect` or the
   rolling speed falls below the configured level.
-- Pages go to the download directory (through a `.tmp` file) when the gallery
-  has one, else to the read cache while the queen is in read mode. A read mode
+- Pages go to the download directory (through a `.tmp` file, written in
+  blocks of 256 KiB) when the gallery has one, else to the read cache while the
+  queen is in read mode. The caches read and write the contents of their files
+  outside the lock of their index, each write through a scratch file of its
+  own. A read mode
   queen that receives a download reference copies cached pages into the
   directory instead of fetching them again.
 - A failed page reports a `PageError`: its text in the base locale and, for

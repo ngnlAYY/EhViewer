@@ -103,6 +103,10 @@ enum Message {
     ArchiveMetadata(Result<(), Failure>),
 }
 
+/// The state and the page count of the gallery's download; `None` without a
+/// download.
+type Drawn = Option<(ehviewer_domain::download::DownloadState, i32)>;
+
 /// What the screen shows of the gallery.
 enum Shown {
     Nothing,
@@ -164,6 +168,8 @@ pub struct GalleryDetailModel {
     transfer: Transfer,
     actions: GalleryActions,
     changes: Changes,
+    /// The gallery's download as the manager's events last told it.
+    download: Drawn,
 }
 
 impl GalleryDetailModel {
@@ -178,6 +184,9 @@ impl GalleryDetailModel {
         scope.spawn(&slots.favorites, feed_next(feed));
         let events = context.env.downloads().events();
         scope.spawn(&slots.download_events, download_next(events));
+        let download = details
+            .download(gallery_id)
+            .map(|download| (download.state, download.pages));
         let mut model = Self {
             url: details.url(gallery_id, token),
             details,
@@ -211,6 +220,7 @@ impl GalleryDetailModel {
             transfer: Transfer::new(context.env.transfers()),
             actions: GalleryActions::new(context),
             changes: context.changes.clone(),
+            download,
         };
         model.settle();
         model
@@ -453,8 +463,9 @@ impl Model for GalleryDetailModel {
 
     fn pump(&mut self) -> Vec<Command> {
         while let Some(message) = self.scope.try_next() {
-            self.deliver(message);
-            self.changes.bump();
+            if self.deliver(message) {
+                self.changes.bump();
+            }
         }
         let mut commands = std::mem::take(&mut self.commands);
         commands.extend(self.actions.pump());

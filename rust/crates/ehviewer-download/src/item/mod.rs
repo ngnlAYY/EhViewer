@@ -167,6 +167,18 @@ impl Item {
         }
     }
 
+    /// Whether `other` takes this download's place in every order and every
+    /// filter of the list: the two differ at most in the directory, the speed,
+    /// the remaining time and the page counters.
+    #[must_use]
+    pub fn listed_like(&self, other: &Self) -> bool {
+        self.state == other.state
+            && self.time == other.time
+            && self.label == other.label
+            && self.artists == other.artists
+            && self.gallery == other.gallery
+    }
+
     /// The runtime counters and state.
     pub(crate) fn progress(&self) -> DownloadProgressSnapshot {
         DownloadProgressSnapshot {

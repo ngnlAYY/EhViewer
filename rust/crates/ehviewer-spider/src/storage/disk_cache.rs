@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use ehviewer_domain::settings::read_cache_size_mib;
@@ -18,6 +19,10 @@ const INFO_CACHE_BYTES: u64 = 20 * MIB;
 /// The configured read-cache size in mebibytes when none is set.
 pub const DEFAULT_READ_CACHE_MIB: i32 = 640;
 const TEMP_EXTENSION: &str = "tmp";
+
+/// The number of the process's next scratch file. Every cache draws from it,
+/// so two caches over one directory never write through the same file.
+static SCRATCH_NAMES: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
 struct EntryMeta {
@@ -92,7 +97,19 @@ impl CacheIndex {
         if let Some(meta) = self.entries.get_mut(key) {
             self.next_seq += 1;
             meta.seq = self.next_seq;
-            self.order.push_back((key.to_owned(), self.next_seq));
+            let seq = self.next_seq;
+            self.enqueue(key.to_owned(), seq);
+        }
+    }
+
+    /// Appends a recency mark and drops the superseded marks once they
+    /// outnumber the entries several times over.
+    fn enqueue(&mut self, key: String, seq: u64) {
+        self.order.push_back((key, seq));
+        if self.order.len() > self.entries.len().saturating_mul(4).saturating_add(64) {
+            let entries = &self.entries;
+            self.order
+                .retain(|(key, seq)| entries.get(key).is_some_and(|meta| meta.seq == *seq));
         }
     }
 
@@ -103,9 +120,8 @@ impl CacheIndex {
         self.next_seq += 1;
         let seq = self.next_seq;
         self.total_bytes = self.total_bytes.saturating_add(size);
-        self.order.push_back((key.clone(), seq));
         self.entries.insert(
-            key,
+            key.clone(),
             EntryMeta {
                 file_name,
                 tag,
@@ -113,6 +129,7 @@ impl CacheIndex {
                 seq,
             },
         );
+        self.enqueue(key, seq);
     }
 
     fn remove_key(&mut self, key: &str) -> Option<EntryMeta> {
@@ -135,8 +152,11 @@ impl CacheIndex {
 /// A least-recently-used blob cache in one directory.
 ///
 /// An entry is the file `<hex key>.<hex tag>`; a write goes through a
-/// `.tmp` file, and when the entries exceed the limit the least recently used
-/// are deleted until they fit.
+/// uniquely named `.tmp` file, and when the entries exceed the limit the least
+/// recently used are deleted until they fit. The index lock covers only index
+/// updates and renames; file contents are read and written outside it, and
+/// files that leave the cache are renamed to a `.tmp` name under the lock and
+/// deleted after it.
 #[derive(Debug)]
 pub struct DiskCache {
     directory: PathBuf,
@@ -160,6 +180,25 @@ impl DiskCache {
         })
     }
 
+    /// A path in the directory that no other write or removal uses.
+    fn scratch_path(&self) -> PathBuf {
+        let number = SCRATCH_NAMES.fetch_add(1, Ordering::Relaxed);
+        self.directory.join(format!("{number}.{TEMP_EXTENSION}"))
+    }
+
+    /// Moves the entry file `file_name` out of the entry namespace and returns
+    /// where it went, or deletes it at once when it cannot be moved.
+    fn retire(&self, file_name: &str) -> Option<PathBuf> {
+        let from = self.directory.join(file_name);
+        let to = self.scratch_path();
+        if fs::rename(&from, &to).is_ok() {
+            Some(to)
+        } else {
+            let _ = fs::remove_file(from);
+            None
+        }
+    }
+
     /// The cache of pages that are being read, limited to the configured
     /// read-cache size in mebibytes, clamped to the supported range.
     ///
@@ -181,54 +220,77 @@ impl DiskCache {
 
 impl BlobCache for DiskCache {
     fn contains(&self, key: &str) -> bool {
-        let index = self.state.locked();
-        let Some(meta) = index.entries.get(key) else {
-            return false;
-        };
-        self.directory.join(&meta.file_name).is_file()
+        let file_name = self
+            .state
+            .locked()
+            .entries
+            .get(key)
+            .map(|meta| meta.file_name.clone());
+        file_name.is_some_and(|file_name| self.directory.join(file_name).is_file())
     }
 
     fn read(&self, key: &str) -> io::Result<Option<Blob>> {
-        let mut index = self.state.locked();
-        let Some((file_name, tag)) = index
+        let found = self
+            .state
+            .locked()
             .entries
             .get(key)
-            .map(|meta| (meta.file_name.clone(), meta.tag.clone()))
-        else {
+            .map(|meta| (meta.file_name.clone(), meta.tag.clone()));
+        let Some((file_name, tag)) = found else {
             fs::metadata(&self.directory)?;
             return Ok(None);
         };
-        let path = self.directory.join(&file_name);
-        let data = match fs::read(&path) {
-            Ok(data) => data,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                index.remove_key(key);
-                fs::metadata(&self.directory)?;
-                return Ok(None);
+        match fs::read(self.directory.join(&file_name)) {
+            Ok(data) => {
+                self.state.locked().touch(key);
+                Ok(Some(Blob { tag, data }))
             }
-            Err(error) => return Err(error),
-        };
-        index.touch(key);
-        Ok(Some(Blob { tag, data }))
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let mut index = self.state.locked();
+                if index
+                    .entries
+                    .get(key)
+                    .is_some_and(|meta| meta.file_name == file_name)
+                {
+                    index.remove_key(key);
+                }
+                drop(index);
+                fs::metadata(&self.directory)?;
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     fn write(&self, key: &str, tag: &str, data: &[u8]) -> io::Result<()> {
-        let mut index = self.state.locked();
-        let base = hex(key);
-        let temp = self.directory.join(format!("{base}.{TEMP_EXTENSION}"));
-        let file_name = format!("{base}.{}", hex(tag));
-        fs::write(&temp, data)?;
-        if let Some(old) = index.remove_key(key)
-            && old.file_name != file_name
-        {
-            let _ = fs::remove_file(self.directory.join(old.file_name));
+        let file_name = format!("{}.{}", hex(key), hex(tag));
+        let temp = self.scratch_path();
+        if let Err(error) = fs::write(&temp, data) {
+            let _ = fs::remove_file(&temp);
+            return Err(error);
         }
-        fs::rename(&temp, self.directory.join(&file_name))?;
-        index.record(key.to_owned(), file_name, tag.to_owned(), data.len() as u64);
-        while let Some(evicted) = index.pop_evictable(self.max_bytes) {
-            let _ = fs::remove_file(self.directory.join(evicted.file_name));
+        let mut retired = Vec::new();
+        let renamed = {
+            let mut index = self.state.locked();
+            if let Some(old) = index.remove_key(key)
+                && old.file_name != file_name
+            {
+                retired.extend(self.retire(&old.file_name));
+            }
+            let renamed = fs::rename(&temp, self.directory.join(&file_name));
+            if renamed.is_ok() {
+                index.record(key.to_owned(), file_name, tag.to_owned(), data.len() as u64);
+                while let Some(evicted) = index.pop_evictable(self.max_bytes) {
+                    retired.extend(self.retire(&evicted.file_name));
+                }
+            }
+            renamed
+        };
+        if renamed.is_err() {
+            let _ = fs::remove_file(&temp);
         }
-        Ok(())
+        remove_files(&retired);
+        renamed
     }
 
     fn remove(&self, key: &str) -> bool {
@@ -237,6 +299,13 @@ impl BlobCache for DiskCache {
             return false;
         };
         fs::remove_file(self.directory.join(old.file_name)).is_ok()
+    }
+}
+
+/// Deletes the files at `paths`, ignoring the ones already gone.
+fn remove_files(paths: &[PathBuf]) {
+    for path in paths {
+        let _ = fs::remove_file(path);
     }
 }
 

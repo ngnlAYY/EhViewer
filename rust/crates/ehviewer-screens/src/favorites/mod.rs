@@ -267,8 +267,10 @@ impl FavoritesModel {
 
     /// Hides or shows the action buttons, as scrolling does.
     pub fn set_fab_hidden(&mut self, hidden: bool) {
-        self.fab_hidden = hidden;
-        self.changes.bump();
+        if self.fab_hidden != hidden {
+            self.fab_hidden = hidden;
+            self.changes.bump();
+        }
     }
 
     /// Forgets the message shown.

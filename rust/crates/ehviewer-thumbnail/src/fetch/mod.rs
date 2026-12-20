@@ -38,6 +38,7 @@ pub(crate) async fn get(
     let exchange = async {
         let mut download = engine.transport().stream(&plan, None).await?;
         let mut body = Vec::new();
+        let _ = body.try_reserve_exact(reserved(download.content_length(), limit));
         while let Some(chunk) = download.chunk().await? {
             if body.len() + chunk.len() > limit {
                 return Err(Error::TooLarge { limit });
@@ -56,3 +57,13 @@ pub(crate) async fn get(
         None => exchange.await,
     }
 }
+
+/// The bytes to reserve for a body of the announced length, at most `limit`.
+fn reserved(announced: Option<u64>, limit: usize) -> usize {
+    announced.map_or(0, |length| {
+        usize::try_from(length).map_or(limit, |length| length.min(limit))
+    })
+}
+
+#[cfg(test)]
+mod tests;

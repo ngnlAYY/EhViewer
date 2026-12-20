@@ -147,7 +147,7 @@ impl Library {
     /// # Errors
     /// The error of reading the settings file or of a stored value.
     pub fn settings(&self) -> Result<Settings, Error> {
-        Settings::from_preferences(&self.preferences.read()?)
+        self.preferences.with(Settings::from_preferences)?
     }
 
     #[cfg(test)]

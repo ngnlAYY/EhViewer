@@ -253,7 +253,10 @@ the `Comments` port, which `Services` implements over `Data` and the engine.
 The downloads screen reaches the download list, its labels, the queue commands
 and the manager's events through the `Downloads` port, which `Services`
 implements over the download `Manager` and its `Library`; the list is prepared
-once `Services::initialized` says so. The screen reads the grid, sort,
+once `Services::initialized` says so. An event of a download whose place in
+the list stays the same (its state, time, label, artists and gallery are as
+before) changes that card in place, and the screen is drawn again only when a
+card changed; any other event reads the list again. The screen reads the grid, sort,
 grouping, reading-progress, Japanese-title, recent-label and default-label
 settings from the settings file when it shows them.
 

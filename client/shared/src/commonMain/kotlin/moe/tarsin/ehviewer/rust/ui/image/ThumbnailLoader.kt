@@ -25,7 +25,8 @@ private const val TRIM_RUNNING_LOW = 10
 /**
  * The thumbnail loader every list and the reader share: a memory cache of the images shown, sized
  * as the Rust core's budget (a quarter of the heap, 15% on a low-RAM device), over the
- * [ImageSource]. Concurrent requests for the same cache key coalesce onto one in-flight decode.
+ * [ImageSource]. Concurrent requests for the same cache key coalesce onto one in-flight decode,
+ * which turns the pixels into an image and caches it on the thread the source answers on.
  */
 class ThumbnailLoader(private val source: ImageSource) {
   private class InFlight(var waiters: Int) {

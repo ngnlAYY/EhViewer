@@ -192,10 +192,10 @@ impl Settings {
         default: T,
         pick: impl FnOnce(&Value) -> Option<T>,
     ) -> Result<T, Error> {
-        match self.file.read()?.get(key) {
+        self.file.with(|preferences| match preferences.get(key) {
             None => Ok(default),
             Some(value) => pick(value).ok_or_else(|| Error::SettingType(key.to_owned())),
-        }
+        })?
     }
 
     fn integer(&self, key: &str, default: i32) -> Result<i32, Error> {

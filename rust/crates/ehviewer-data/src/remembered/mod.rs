@@ -74,7 +74,7 @@ impl Remembered {
     }
 
     fn decode<T: for<'a> Deserialize<'a>>(&self, key: &str) -> Result<Option<T>, Error> {
-        match self.file.read()?.get(key) {
+        self.file.with(|preferences| match preferences.get(key) {
             None => Ok(None),
             Some(Value::Bytes(bytes)) => {
                 let mut slice = bytes.as_slice();
@@ -85,7 +85,7 @@ impl Remembered {
                     .ok_or_else(|| Error::SettingType(key.to_owned()))
             }
             Some(_) => Err(Error::SettingType(key.to_owned())),
-        }
+        })?
     }
 
     fn encode<T: Serialize>(&self, key: &str, value: &T) -> Result<(), Error> {

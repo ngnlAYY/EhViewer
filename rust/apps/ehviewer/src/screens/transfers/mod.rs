@@ -52,12 +52,12 @@ fn comic_groups(groups: Vec<GalleryTagGroup>) -> Vec<ComicInfoTagGroup> {
 impl Offers {
     fn read_boolean(&self, key: &str) -> Option<bool> {
         self.settings
-            .read()
-            .ok()
-            .and_then(|preferences| match preferences.get(key) {
+            .with(|preferences| match preferences.get(key) {
                 Some(Value::Boolean(shown)) => Some(*shown),
                 _ => None,
             })
+            .ok()
+            .flatten()
     }
 
     fn site(&self) -> GallerySite {

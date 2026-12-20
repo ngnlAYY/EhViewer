@@ -66,6 +66,17 @@ fn a_plain_url_request_has_no_explicit_keys() {
 }
 
 #[test]
+fn only_a_request_that_reads_the_disk_cache_has_a_disk_read_key() {
+    let mut request = Request::gallery("k.jpg", false, None);
+    assert_eq!(request.disk_read_key(), Some("k.jpg"));
+    request.disk_policy = CachePolicy {
+        read: false,
+        write: true,
+    };
+    assert_eq!(request.disk_read_key(), None);
+}
+
+#[test]
 fn a_comment_image_does_not_crossfade() {
     assert_eq!(
         Request::comment_image("https://e.org/i.gif").crossfade_millis,

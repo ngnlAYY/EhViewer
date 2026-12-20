@@ -11,8 +11,10 @@
 //!
 //! - **List.** While the host's download list is not prepared the body is
 //!   `Body::Restoring`; the list is read once it is. The manager's events
-//!   keep the cards current: progress changes a card in place, any other event
-//!   (the written artists of a download included) reads the list again.
+//!   keep the cards current: a download whose place in the list stays the same
+//!   changes its card in place, any other event (the written artists of a
+//!   download included) reads the list again. Only an event that changes what
+//!   the screen shows moves the revision.
 //! - **Selection.** A long press selects, a tap selects or deselects while
 //!   anything is selected and otherwise opens the reader. The action button
 //!   offers the selection's actions (select all, start, stop, remove, move)
@@ -39,10 +41,11 @@
 mod actions;
 mod bar;
 mod cards;
+mod deliver;
 mod labels;
 mod view;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
@@ -64,6 +67,7 @@ use crate::scope::{Scope, Slot};
 use crate::search_bar::{Bar, Loaded};
 use crate::view::Changes;
 use bar::Label;
+use deliver::feed_next;
 
 /// The prefix that makes the search field ask for a label.
 pub const LABEL_PREFIX: &str = "label:";
@@ -295,8 +299,10 @@ impl DownloadsModel {
 
     /// The renderer hides or shows the action button as the list scrolls.
     pub fn set_fab_hidden(&mut self, hidden: bool) {
-        self.fab.hidden = hidden;
-        self.changes.bump();
+        if self.fab.hidden != hidden {
+            self.fab.hidden = hidden;
+            self.changes.bump();
+        }
     }
 
     /// Closes the dialog.
@@ -345,7 +351,8 @@ impl DownloadsModel {
             self.filter.state.map(state_code),
             &self.filter.keyword,
         );
-        self.selected.retain(|gid| self.shown.contains(gid));
+        let shown: HashSet<i64> = self.shown.iter().copied().collect();
+        self.selected.retain(|gid| shown.contains(gid));
         self.refresh_reads();
         self.rebuild_cards();
     }
@@ -353,12 +360,11 @@ impl DownloadsModel {
     fn refresh_reads(&mut self) {
         self.reads.clear();
         if self.downloads.options().show_progress {
+            let shown: HashSet<i64> = self.shown.iter().copied().collect();
             let gids: Vec<i64> = self
                 .items
                 .iter()
-                .filter(|item| {
-                    item.state == DownloadState::Finished && self.shown.contains(&item.gid())
-                })
+                .filter(|item| item.state == DownloadState::Finished && shown.contains(&item.gid()))
                 .map(DownloadItem::gid)
                 .collect();
             if !gids.is_empty() {
@@ -372,6 +378,7 @@ impl DownloadsModel {
         let ex_hentai = self.lists.ex_hentai();
         let by_gid: HashMap<i64, &DownloadItem> =
             self.items.iter().map(|item| (item.gid(), item)).collect();
+        let selected: HashSet<i64> = self.selected.iter().copied().collect();
         self.cards = self
             .shown
             .iter()
@@ -381,64 +388,11 @@ impl DownloadsModel {
                     item,
                     options.japanese_title,
                     ex_hentai,
-                    self.selected.contains(&item.gid()),
+                    selected.contains(&item.gid()),
                     &self.reads,
                 )
             })
             .collect();
-    }
-
-    fn deliver(&mut self, message: Message) {
-        match message {
-            Message::Ready => self.reload(),
-            Message::Event(feed, event) => {
-                let Some(event) = event else { return };
-                self.event(*event);
-                self.scope.spawn(&self.slots.events, feed_next(feed));
-            }
-            Message::Done(result) => {
-                if let Err(failure) = result {
-                    self.notice = Some(Notice::Failed(failure));
-                }
-            }
-            Message::Suggestions(loaded) => self.suggestions_loaded(loaded),
-            Message::Written => {}
-        }
-    }
-
-    fn event(&mut self, event: DownloadEvent) {
-        match event {
-            DownloadEvent::Fatal(fatal) => {
-                self.notice = Some(Notice::Fatal(Failure::of(fatal.key(), fatal.to_string())));
-            }
-            DownloadEvent::Progress(item) => {
-                let gid = item.gid();
-                if let Some(shown) = self.items.iter_mut().find(|shown| shown.gid() == gid) {
-                    *shown = item;
-                    let options = self.downloads.options();
-                    let ex_hentai = self.lists.ex_hentai();
-                    let checked = self.selected.contains(&gid);
-                    if let Some(card) = self
-                        .cards
-                        .iter_mut()
-                        .find(|card| card.gallery.gallery_id == gid)
-                    {
-                        *card = cards::card(
-                            shown,
-                            options.japanese_title,
-                            ex_hentai,
-                            checked,
-                            &self.reads,
-                        );
-                    }
-                }
-            }
-            DownloadEvent::Started(_)
-            | DownloadEvent::Finished(_)
-            | DownloadEvent::Cancelled(_)
-            | DownloadEvent::Changed(_)
-            | DownloadEvent::Removed(_) => self.reload(),
-        }
     }
 
     /// Runs `work`; a failure becomes the notice.
@@ -448,12 +402,6 @@ impl DownloadsModel {
     }
 }
 
-/// Waits for the next event; the feed goes on with the message.
-async fn feed_next(mut feed: Box<dyn DownloadFeed>) -> Message {
-    let event = feed.next().await.map(Box::new);
-    Message::Event(feed, event)
-}
-
 impl Model for DownloadsModel {
     fn saved(&self) -> Saved {
         Saved::Downloads(self.filter.clone())
@@ -461,8 +409,9 @@ impl Model for DownloadsModel {
 
     fn pump(&mut self) -> Vec<Command> {
         while let Some(message) = self.scope.try_next() {
-            self.deliver(message);
-            self.changes.bump();
+            if self.deliver(message) {
+                self.changes.bump();
+            }
         }
         std::mem::take(&mut self.commands)
     }

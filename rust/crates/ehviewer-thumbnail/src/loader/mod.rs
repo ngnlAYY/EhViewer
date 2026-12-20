@@ -5,7 +5,8 @@
 //! at once). A request with a download directory then reads or writes the
 //! thumbnail file there. Every route ends in the same steps: the memory cache,
 //! then the bytes (the disk cache, then the network), then decoding, then the
-//! memory cache again.
+//! memory cache again. A request without a memory key that reads the disk
+//! cache takes its turn at its disk key while it gets the bytes.
 //!
 //! - `produce`: those steps.
 //! - `downloaded`: the download directory route.
@@ -173,8 +174,11 @@ impl Thumbnails {
     /// Loads the image of `request`.
     ///
     /// Requests with the same memory key run one after another, so the later
-    /// ones find the image in the memory cache. Dropping the future cancels the
-    /// request and lets the next one of its key run.
+    /// ones find the image in the memory cache. Requests without a memory key
+    /// that read the disk cache get their bytes one after another per disk
+    /// key, so the later ones find the bytes in the disk cache, and decode at
+    /// the same time. Dropping the future cancels the request and lets the
+    /// next one of its key run.
     ///
     /// # Errors
     /// [`Failed`] with the reason, and the image to show in place of the

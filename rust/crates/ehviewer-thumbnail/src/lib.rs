@@ -7,6 +7,9 @@
 //! - one load per memory key at a time: requests for the same key wait for the
 //!   running one and read its result from the memory cache; dropping the
 //!   future cancels the request and hands its turn on;
+//! - one fetch per disk key at a time for the requests without a memory key:
+//!   the requests of one entry wait for the running fetch and read its answer
+//!   from the disk cache;
 //! - a downloaded gallery's thumbnail is read from its download directory, and
 //!   a fetched one is written there;
 //! - the memory cache holds decoded images by size, with a weak tier for
