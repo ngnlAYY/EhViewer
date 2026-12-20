@@ -18,7 +18,8 @@
 //! - **Slider.** [`slider_to`](ReaderModel::slider_to) moves the slider and asks
 //!   the viewer to show the page ([`take_moves`](ReaderModel::take_moves)); the
 //!   viewer's reports leave the slider alone until
-//!   [`touch_released`](ReaderModel::touch_released).
+//!   [`touch_released`](ReaderModel::touch_released). The view counts the moves
+//!   asked for, so each one changes it.
 //! - **Taps and keys.** [`tap`](ReaderModel::tap) and [`key`](ReaderModel::key)
 //!   follow `ehviewer_domain::reader_navigation`: a step turns the page or
 //!   scrolls a continuous reader, a tap in no zone toggles the bars.
@@ -131,6 +132,7 @@ pub struct ReaderModel {
     run: Option<Run>,
     waiting: Option<(Tag, Waiting)>,
     moves: Vec<Move>,
+    moved: u64,
     commands: Vec<Command>,
     next_tag: Tag,
     changes: Changes,
@@ -184,6 +186,7 @@ impl ReaderModel {
             run: None,
             waiting: None,
             moves: Vec::new(),
+            moved: 0,
             commands: Vec::new(),
             next_tag: 0,
             changes: context.changes.clone(),
@@ -253,6 +256,7 @@ impl ReaderModel {
                 Vec::new()
             },
             slider: open.slider,
+            moves: self.moved,
             reversed: open.mode.is_right_to_left(),
             bars: open.bars,
             overlay: open.overlay,

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
@@ -57,6 +58,9 @@ private const val PLACEHOLDER_ASPECT = 1f / 1.4125f
 /** The width over the height of the last image of this page, or of a page that never had one. */
 private fun ReaderPage.aspect(): Float =
   size?.let { it.width.toFloat() / it.height.toFloat() } ?: PLACEHOLDER_ASPECT
+
+/** How long a page waits for its image before it shows a spinner, in milliseconds. */
+const val SPINNER_DELAY_MILLIS = 150L
 
 /** The tallest strip of a page that is uploaded as one bitmap, so no texture is too big. */
 const val TILE_ROWS = 4096
@@ -195,13 +199,13 @@ private fun copiedPage(
 }
 
 /**
- * Page [page]: a progress indicator while it loads, its message and a retry button when it failed,
- * and [ready] with its pixels once it is decoded. The page is requested when it enters the
- * composition and again whenever it falls back to waiting, and it is released when it leaves. A
- * still page the platform keeps is drawn in the composition that finds it ready; the pixels of any
- * other page come from Rust. While the page has no image it draws the one it drew last, and
- * [placeholder] sizes the stand-ins of a page that drew none from the aspect ratio of the page's
- * last image, so the page keeps its place.
+ * Page [page]: its progress while it downloads, a spinner once it has waited [SPINNER_DELAY_MILLIS]
+ * for its image, its message and a retry button when it failed, and [ready] with its pixels once it
+ * is decoded. The page is requested when it enters the composition and again whenever it falls back
+ * to waiting, and it is released when it leaves. A still page the platform keeps is drawn in the
+ * composition that finds it ready; the pixels of any other page come from Rust. While the page has
+ * no image it draws the one it drew last, and [placeholder] sizes the stand-ins of a page that drew
+ * none from the aspect ratio of the page's last image, so the page keeps its place.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -230,22 +234,29 @@ internal fun PageItem(
       if (kept != null) {
         ready(kept)
       } else {
+        var overdue by remember(index) { mutableStateOf(false) }
+        LaunchedEffect(index) {
+          delay(SPINNER_DELAY_MILLIS)
+          overdue = true
+        }
         Box(standIn, contentAlignment = Alignment.Center) {
-          AnimatedContent(
-            targetState = state is PageState.Loading,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "progressState",
-          ) { determinate ->
-            if (determinate) {
-              val progress by
-                animateFloatAsState(
-                  targetValue = (state as? PageState.Loading)?.progress ?: 0f,
-                  animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
-                  label = "progress",
-                )
-              CircularWavyProgressIndicator(progress = { progress })
-            } else {
-              CircularWavyProgressIndicator()
+          if (overdue || state is PageState.Loading) {
+            AnimatedContent(
+              targetState = state is PageState.Loading,
+              transitionSpec = { fadeIn() togetherWith fadeOut() },
+              label = "progressState",
+            ) { determinate ->
+              if (determinate) {
+                val progress by
+                  animateFloatAsState(
+                    targetValue = (state as? PageState.Loading)?.progress ?: 0f,
+                    animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
+                    label = "progress",
+                  )
+                CircularWavyProgressIndicator(progress = { progress })
+              } else {
+                CircularWavyProgressIndicator()
+              }
             }
           }
         }

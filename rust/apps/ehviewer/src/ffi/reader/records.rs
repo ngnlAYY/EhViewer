@@ -172,6 +172,10 @@ pub struct ReadingSnapshot {
     pub pages: Vec<ReaderPage>,
     /// The slider's value, from one.
     pub slider: u32,
+    /// How many moves the viewer was asked for since the reader opened: the
+    /// viewer calls [`Reader::take_moves`](super::Reader::take_moves) when it
+    /// changes.
+    pub moves: u64,
     /// Whether the slider runs from right to left.
     pub reversed: bool,
     /// Whether the app bars show.

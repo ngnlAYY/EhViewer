@@ -2780,3 +2780,37 @@ One entry per commit, newest last.
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
   (the hand-over of the address through JNA and the hardware bitmaps exist only
   there; the host tests copy from native memory into software bitmaps).
+
+- Reader screen per page: a page that changes composes its own item, the
+  screen is read off the main thread, and every move asked of the viewer
+  reaches it. `Reading::moves` (`ReadingSnapshot.moves`) counts the moves
+  the model asks for, and the viewer calls `takeMoves` when the count
+  changes. `RustReaderSession` reads the snapshot on `Dispatchers.Default`
+  behind its `HandleGate` and conflates: notices that come while one screen
+  is read or shown end in one read, and a notice that comes as the session
+  closes is read no more. `ReaderView` keeps the screen without the pages and
+  `ReaderPages` a state for each page; the viewers read `pages[index]` inside
+  the item, and the bars take the page count. A page that waits shows its
+  spinner once it has waited `SPINNER_DELAY_MILLIS` (150 ms); a page that
+  downloads shows its progress at once. Before, each change notice made the
+  main thread take the reader's lock and lift every page of the gallery, the
+  whole reading content (viewer, bars, slider, overlays) was composed again
+  for a change of one page, a move from a tap, a key or the wheel changed
+  nothing in the snapshot, so the viewer took it only with the next change of
+  something else, and a page decoded within a few frames flashed a spinner
+  first. Tests: `every_move_asked_of_the_viewer_changes_the_view`,
+  `theScreenLeavesThePagesOfAnOpenReaderToTheirStates`,
+  `aPageThatChangesIsTheOnlyStateThatChanges`,
+  `anotherNumberOfPagesReplacesThePages`,
+  `aScreenWithoutAnOpenReaderIsShownAsItIs`,
+  `aPageThatWaitsShowsItsSpinnerOnlyOnceItHasWaitedAWhile`,
+  `aPageThatDownloadsShowsItsProgressAtOnce`; the tests of the viewer's moves
+  (`theViewersMovesAreCarriedOut`, `withoutTransitionsThePagerJumps`,
+  `theWebtoonModeShowsThePagesInAColumn`, `theSecondPageOfThePager`) ask
+  for a move that changes the count alone. Run in the main tree, the unit
+  tests twice: every gate and lane of the README "Checks" with the
+  aarch64-linux-android target, the coverage gates included (577 of 577
+  owners), 3247 Rust tests and 532 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
+  (`RustReaderSession` runs only over the native library, so the read off the
+  main thread is not exercised by the host tests).

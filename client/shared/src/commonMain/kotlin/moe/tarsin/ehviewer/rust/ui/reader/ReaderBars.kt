@@ -115,9 +115,9 @@ private fun orientationIcon(value: Int): ImageVector =
   }
 
 /**
- * The reader's bars: the top bar with the title and back, and at the bottom the slider and the bar
- * of the reading mode, the orientation, the border cropping and the settings. They slide in from
- * their edges and sit on a translucent container.
+ * The reader's bars: the top bar with the title and back, and at the bottom the slider over the
+ * [count] pages and the bar of the reading mode, the orientation, the border cropping and the
+ * settings. They slide in from their edges and sit on a translucent container.
  */
 @OptIn(
   ExperimentalMaterial3Api::class,
@@ -128,6 +128,7 @@ private fun orientationIcon(value: Int): ImageVector =
 internal fun BoxScope.ReaderAppBars(
   session: ReaderSession,
   reading: ReadingSnapshot,
+  count: Int,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   onBack: () -> Unit,
@@ -159,8 +160,8 @@ internal fun BoxScope.ReaderAppBars(
     exit = slideOutVertically(targetOffsetY = { it }, animationSpec = spec),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (reading.seekbar && reading.pages.size > 1) {
-        PageSlider(session, reading, container)
+      if (reading.seekbar && count > 1) {
+        PageSlider(session, reading, count, container)
       }
       BottomReaderBar(session, settings, texts, container)
     }
@@ -168,12 +169,16 @@ internal fun BoxScope.ReaderAppBars(
 }
 
 /**
- * The pill of the current page, the slider and the page count; it runs backwards when
- * [ReadingSnapshot.reversed].
+ * The pill of the current page, the slider and the count of the [total] pages; it runs backwards
+ * when [ReadingSnapshot.reversed].
  */
 @Composable
-private fun PageSlider(session: ReaderSession, reading: ReadingSnapshot, container: Color) {
-  val total = reading.pages.size
+private fun PageSlider(
+  session: ReaderSession,
+  reading: ReadingSnapshot,
+  total: Int,
+  container: Color,
+) {
   val direction = if (reading.reversed) LayoutDirection.Rtl else LayoutDirection.Ltr
   CompositionLocalProvider(LocalLayoutDirection provides direction) {
     Row(

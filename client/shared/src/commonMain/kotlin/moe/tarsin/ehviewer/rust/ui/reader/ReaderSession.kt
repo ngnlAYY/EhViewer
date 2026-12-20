@@ -19,7 +19,10 @@ import uniffi.ehviewer.ReaderTexts
  * image and given back when the viewer stops drawing them.
  */
 interface ReaderSession {
-  /** The screen now, then after every change of the entry; null once the entry left the stack. */
+  /**
+   * The screen now, then after the changes of the entry, where changes that come close together end
+   * in one screen; null once the entry left the stack.
+   */
   val snapshots: Flow<ReaderSnapshot?>
 
   /** The screen now. */
@@ -78,7 +81,10 @@ interface ReaderSession {
   /** A touch ended. */
   fun touchReleased()
 
-  /** What the viewer is asked to do since the last call. */
+  /**
+   * What the viewer is asked to do since the last call. The screen counts the moves, so the viewer
+   * calls this when the count changes.
+   */
   fun takeMoves(): List<ReaderMove>
 
   /**

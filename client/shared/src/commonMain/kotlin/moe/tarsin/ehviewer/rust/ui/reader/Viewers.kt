@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
@@ -48,7 +47,6 @@ import uniffi.ehviewer.ReaderMode
 import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
-import uniffi.ehviewer.ReadingSnapshot
 
 /** The most a page of a pager zooms, as a factor of the size it fits at. */
 internal const val PAGER_MAX_ZOOM = 5f
@@ -90,26 +88,27 @@ fun zoomStartAlignment(value: Int, rtl: Boolean, vertical: Boolean): Float =
   }
 
 /**
- * The pager: one page at a time, turned by a drag, the mouse wheel or the viewer's moves. Each page
- * zooms and pans on its own, a tap goes to Rust with how far the page can still pan, a long tap
- * opens the page's actions when [longTap] is set, and a double tap zooms as Rust decides.
+ * The pager of [pages]: one page at a time, turned by a drag, the mouse wheel or the viewer's
+ * moves. Each page zooms and pans on its own, a tap goes to Rust with how far the page can still
+ * pan, a long tap opens the page's actions when the settings ask for it, and a double tap zooms as
+ * Rust decides.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PagerViewer(
   session: ReaderSession,
-  reading: ReadingSnapshot,
+  mode: ReaderMode,
+  pages: ReaderPages,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   pagerState: PagerState,
   zooms: PageZooms,
   modifier: Modifier = Modifier,
 ) {
-  val rtl = reading.mode == ReaderMode.RIGHT_TO_LEFT
-  val vertical = reading.mode == ReaderMode.VERTICAL
+  val rtl = mode == ReaderMode.RIGHT_TO_LEFT
+  val vertical = mode == ReaderMode.VERTICAL
   val systemRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val layout = remember(rtl, vertical, systemRtl) { session.pagerLayout(rtl, systemRtl, vertical) }
-  val pages = reading.pages
   val content: @Composable (Int) -> Unit = { index ->
     PagerPage(session, pages[index], layout.rtl, vertical, settings, texts, zooms)
   }
@@ -250,13 +249,14 @@ fun pageTag(index: Int): String = "reader-page-$index"
 private const val LANDSCAPE_ZOOM_DELAY = 500L
 
 /**
- * The continuous column of pages: each page fills the width (less the side padding), the whole
+ * The continuous column of [pages]: each page fills the width (less the side padding), the whole
  * column zooms and pans sideways, and a drag along the column scrolls it.
  */
 @Composable
 internal fun WebtoonViewer(
   session: ReaderSession,
-  reading: ReadingSnapshot,
+  mode: ReaderMode,
+  pages: ReaderPages,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   listState: LazyListState,
@@ -265,10 +265,9 @@ internal fun WebtoonViewer(
 ) {
   val density = LocalDensity.current
   val filter = remember(settings.grayScale, settings.invertedColors) { pageColorFilter(settings) }
-  val gaps = reading.mode == ReaderMode.CONTINUOUS_VERTICAL
+  val gaps = mode == ReaderMode.CONTINUOUS_VERTICAL
   val width = zoom.viewport.width
   val padding = with(density) { (width * settings.webtoonSidePadding / 100f).toDp() }
-  val current = rememberUpdatedState(reading)
   val longTap = rememberUpdatedState(settings.longTapAction)
   val edgePan =
     remember(zoom) {
@@ -322,7 +321,7 @@ internal fun WebtoonViewer(
                 listState.layoutInfo.visibleItemsInfo.find {
                   it.offset <= y && it.offset + it.size > y
                 }
-              if (hit != null) session.pagePressed(current.value.pages[hit.index].index.toInt())
+              if (hit != null) session.pagePressed(hit.index)
             }
           },
         )
@@ -340,12 +339,12 @@ internal fun WebtoonViewer(
       contentPadding = PaddingValues(horizontal = padding),
       verticalArrangement = Arrangement.spacedBy(if (gaps) PAGE_GAP else 0.dp),
     ) {
-      items(reading.pages, key = { it.index.toInt() }, contentType = { "page" }) { page ->
-        PageItem(session, page, texts) { bitmap ->
+      items(pages.size, key = { it }, contentType = { "page" }) { index ->
+        PageItem(session, pages[index], texts) { bitmap ->
           Canvas(
             Modifier.fillMaxWidth()
               .aspectRatio(bitmap.width.toFloat() / bitmap.height)
-              .testTag(pageTag(page.index.toInt()))
+              .testTag(pageTag(index))
           ) {
             with(bitmap) { draw(filter) }
           }

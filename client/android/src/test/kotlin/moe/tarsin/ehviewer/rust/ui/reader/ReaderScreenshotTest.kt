@@ -147,8 +147,7 @@ class ReaderScreenshotTest {
   @Test
   fun theSecondPageOfThePager() {
     val session = show(readerSnapshot(reading(slider = 1)))
-    session.moves += ReaderMove.To(1u)
-    session.update { it.copy(seekbar = false) }
+    session.move(ReaderMove.To(1u))
     composeRule.waitUntil(LOAD_TIMEOUT) {
       composeRule.mainClock.advanceTimeBy(50)
       "shown 1" in session.calls &&

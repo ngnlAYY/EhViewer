@@ -246,8 +246,10 @@ fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them
 fn the_slider_asks_the_viewer_to_move_and_a_shown_page_moves_the_slider() {
     let rig = rig();
     let reader = opened(&rig, 5);
+    assert_eq!(rig.reading(&reader).moves, 0);
     reader.slider_to(4);
-    assert_eq!(rig.reading(&reader).slider, 4);
+    let reading = rig.reading(&reader);
+    assert_eq!((reading.slider, reading.moves), (4, 1));
     assert_eq!(reader.take_moves(), [ReaderMove::To { index: 3 }]);
     assert_eq!(reader.take_moves(), [] as [_; 0]);
     reader.touch_released();

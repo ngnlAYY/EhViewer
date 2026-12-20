@@ -236,6 +236,26 @@ async fn the_slider_and_the_viewer_follow_each_other_until_the_touch_ends() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn every_move_asked_of_the_viewer_changes_the_view() {
+    let host = Host::new();
+    let (mut model, _loader) = reading(&host, 10, 4).await;
+    assert_eq!(body(&model).moves, 0);
+    // The same tap twice asks for the same page and leaves the rest of the
+    // view as it is: the count tells the viewer to take each move.
+    model.tap(0.1, 0.5, None);
+    assert_eq!(body(&model).moves, 1);
+    assert_eq!(model.take_moves(), [Move::To(5)]);
+    assert_eq!(body(&model).moves, 1, "taking the moves asks for none");
+    model.tap(0.1, 0.5, None);
+    model.tap(0.1, 0.5, Some(3.0));
+    model.slider_to(2);
+    assert_eq!(body(&model).moves, 4);
+    // A tap that opens the bars asks for no move, nor does a key at an end.
+    model.tap(0.5, 0.5, None);
+    assert_eq!(body(&model).moves, 4);
+}
+
+#[tokio::test(start_paused = true)]
 async fn taps_turn_pages_pan_or_open_the_bars() {
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 10, 4).await;

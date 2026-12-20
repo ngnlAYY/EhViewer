@@ -75,6 +75,10 @@ pub struct Reading {
     pub pages: Vec<PageView>,
     /// The slider's value, from one.
     pub slider: usize,
+    /// How many moves the viewer was asked for since the reader opened. It
+    /// grows with each one, so a move changes the view even when nothing
+    /// else does, and the viewer takes its moves when the number changes.
+    pub moves: u64,
     /// Whether the slider runs from right to left.
     pub reversed: bool,
     /// Whether the app bars show.

@@ -148,8 +148,14 @@ impl ReaderModel {
         open.slider = value.clamp(1, open.loader.size());
         let index = open.slider - 1;
         open.loader.set_start_page(index);
-        self.moves.push(Move::To(index));
+        self.direct(Move::To(index));
         self.changes.bump();
+    }
+
+    /// Asks the viewer for `movement`.
+    fn direct(&mut self, movement: Move) {
+        self.moves.push(movement);
+        self.moved += 1;
     }
 
     /// A touch ended: the slider follows the viewer again and the navigation
@@ -197,7 +203,9 @@ impl ReaderModel {
                 .and_then(|target| usize::try_from(target).ok())
                 .map(Move::To)
         };
-        self.moves.extend(movement);
+        if let Some(movement) = movement {
+            self.direct(movement);
+        }
     }
 
     /// The side a tap at (`x`, `y`), as fractions of the viewer, pans the shown
@@ -240,7 +248,7 @@ impl ReaderModel {
             (Some(_), Some(side))
                 if self.settings.flag(Flag::NavigateToPan) && pans(pan_remaining) =>
             {
-                self.moves.push(Move::Pan(side));
+                self.direct(Move::Pan(side));
             }
             (Some(step), _) => self.step(step),
         }

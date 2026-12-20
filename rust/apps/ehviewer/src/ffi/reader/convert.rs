@@ -66,6 +66,7 @@ fn reading(reading: &Reading, pages: &[Page], catalog: Catalog) -> ReadingSnapsh
             })
             .collect(),
         slider: narrow(reading.slider),
+        moves: reading.moves,
         reversed: reading.reversed,
         bars: reading.bars,
         overlay: reading.overlay,

@@ -3,12 +3,16 @@ package moe.tarsin.ehviewer.rust.ui
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.suspendCancellableCoroutine
 import moe.tarsin.ehviewer.rust.ui.image.ImageLoadException
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
@@ -450,7 +454,7 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun reader(entry: ULong): ReaderSession =
     Reader.open(shell, entry).let { handle ->
-      RustReaderSession(handle, follow(entry, handle::snapshot), uploads) { shell.back() }
+      RustReaderSession(handle, entryFlow(entry), uploads) { shell.back() }
     }
 
   override fun downloads(entry: ULong): DownloadsSurface =
@@ -860,15 +864,36 @@ private class RustImageSearchSurface(
   override fun dismissNotice() = handle.dismissNotice()
 }
 
-/** The reader of one entry: Rust's handle, read again on each notice of the entry. */
+/**
+ * The reader of one entry: Rust's handle, read again off the main thread on each of the [notices]
+ * of the entry.
+ */
 private class RustReaderSession(
   private val handle: Reader,
-  override val snapshots: Flow<ReaderSnapshot?>,
+  notices: Flow<ULong>,
   private val uploads: UploadedPages,
   private val leave: () -> Unit,
 ) : ReaderSession, AutoCloseable {
-  /** The calls the viewer makes off the main thread, which can start as the session closes. */
+  /** The calls made off the main thread, which can start as the session closes. */
   private val pixels = HandleGate(handle::close)
+
+  /**
+   * The screen after each notice. The notices that come while one screen is read or shown end in
+   * one read, and a notice that comes as the session closes is read no more.
+   */
+  override val snapshots: Flow<ReaderSnapshot?> =
+    notices
+      .transform {
+        var open = false
+        val snapshot =
+          pixels.call(null) {
+            open = true
+            handle.snapshot()
+          }
+        if (open) emit(snapshot)
+      }
+      .conflate()
+      .flowOn(Dispatchers.Default)
 
   override fun close() = pixels.close()
 

@@ -263,6 +263,7 @@ internal fun reading(
     seekbar = seekbar,
     dimming = null,
     color = null,
+    moves = 0uL,
   )
 
 /** The screen with [body]. */
@@ -328,7 +329,7 @@ internal fun ReaderSettingsView.with(choice: ReaderChoice, value: Int) =
 internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : ReaderSession {
   val state = MutableStateFlow(initial)
   val calls: MutableList<String> = CopyOnWriteArrayList()
-  val moves = ArrayDeque<ReaderMove>()
+  private val moves = ArrayDeque<ReaderMove>()
   val images = mutableMapOf<Int, DecodedImage>()
 
   /** The pages the platform keeps, by the identity of their image. */
@@ -349,6 +350,12 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
 
   override fun pagerLayout(rtl: Boolean, systemRtl: Boolean, vertical: Boolean) =
     PagerLayout(rtl = !vertical && rtl, reverseLayout = !vertical && rtl != systemRtl)
+
+  /** Asks the viewer for [move], as Rust does: the screen changes in its count of moves only. */
+  fun move(move: ReaderMove) {
+    moves += move
+    update { it.copy(moves = it.moves + 1uL) }
+  }
 
   /** Applies [change] to the open reader of the screen. */
   fun update(change: (ReadingSnapshot) -> ReadingSnapshot) {
@@ -401,7 +408,7 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
   override fun sliderTo(value: Int) {
     calls += "slider $value"
     moves += ReaderMove.To((value - 1).toUInt())
-    update { it.copy(slider = value.toUInt()) }
+    update { it.copy(slider = value.toUInt(), moves = it.moves + 1uL) }
   }
 
   override fun touchReleased() {

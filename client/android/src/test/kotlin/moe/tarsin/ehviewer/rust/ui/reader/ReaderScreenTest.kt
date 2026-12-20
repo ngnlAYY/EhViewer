@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
@@ -184,8 +186,7 @@ class ReaderScreenTest {
     session.has("visible 0")
     session.has("visible 1")
     assertTrue("visible 2" !in session.calls)
-    session.moves += ReaderMove.To(2u)
-    session.update { it.copy(overlay = true) }
+    session.move(ReaderMove.To(2u))
     session.has("shown 2")
     session.has("visible 2")
     session.has("released 0")
@@ -464,13 +465,11 @@ class ReaderScreenTest {
   fun theViewersMovesAreCarriedOut() {
     val session = show(FakeReaderSession())
     session.has("image 0")
-    session.moves += ReaderMove.To(2u)
-    session.update { it.copy(overlay = true) }
+    session.move(ReaderMove.To(2u))
     session.has("shown 2")
-    session.moves += ReaderMove.Pan(right = true)
-    session.moves += ReaderMove.Pan(right = false)
-    session.moves += ReaderMove.To(99u)
-    session.update { it.copy(overlay = false) }
+    session.move(ReaderMove.Pan(right = true))
+    session.move(ReaderMove.Pan(right = false))
+    session.move(ReaderMove.To(99u))
     composeRule.waitForIdle()
   }
 
@@ -481,8 +480,7 @@ class ReaderScreenTest {
         FakeReaderSession(readerSnapshot(settings = settingsView().copy(pageTransitions = false)))
       )
     session.has("image 0")
-    session.moves += ReaderMove.To(1u)
-    session.update { it.copy(overlay = true) }
+    session.move(ReaderMove.To(1u))
     session.has("shown 1")
   }
 
@@ -530,8 +528,7 @@ class ReaderScreenTest {
   fun theWebtoonModeShowsThePagesInAColumn() {
     val session = show(FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.WEBTOON))))
     session.has("image 0")
-    session.moves += ReaderMove.Scroll(down = true)
-    session.update { it.copy(overlay = true) }
+    session.move(ReaderMove.Scroll(down = true))
     composeRule.waitForIdle()
     tag(READER_TAG).performTouchInput { click(Offset(width * 0.5f, height * 0.2f)) }
     until { session.taps.isNotEmpty() }
@@ -838,6 +835,32 @@ class ReaderScreenTest {
     tag(settingTag("red")).performTouchInput { up() }
     composeRule.waitForIdle()
     assertTrue(session.calls.any { it.startsWith("choice COLOR_FILTER_VALUE") })
+  }
+
+  /** How many progress indicators the screen shows. */
+  private fun indicators(): Int =
+    composeRule
+      .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+      .fetchSemanticsNodes()
+      .size
+
+  @Test
+  fun aPageThatWaitsShowsItsSpinnerOnlyOnceItHasWaitedAWhile() {
+    composeRule.mainClock.autoAdvance = false
+    show(FakeReaderSession(readerSnapshot(reading(listOf(ReaderPage(0u, PageState.Wait, null))))))
+    composeRule.mainClock.advanceTimeBy(SPINNER_DELAY_MILLIS / 2)
+    assertEquals(0, indicators())
+    composeRule.mainClock.advanceTimeBy(SPINNER_DELAY_MILLIS)
+    assertEquals(1, indicators())
+  }
+
+  @Test
+  fun aPageThatDownloadsShowsItsProgressAtOnce() {
+    composeRule.mainClock.autoAdvance = false
+    val page = ReaderPage(0u, PageState.Loading(0.4f), null)
+    show(FakeReaderSession(readerSnapshot(reading(listOf(page)))))
+    composeRule.mainClock.advanceTimeBy(SPINNER_DELAY_MILLIS / 2)
+    assertEquals(1, indicators())
   }
 
   private companion object {
