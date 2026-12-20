@@ -6,14 +6,16 @@ use std::sync::Arc;
 use ehviewer_download::Location;
 use ehviewer_spider::storage::Directory;
 
-use super::{DocumentDirectory, DocumentStore, Kind, check_name};
+use super::subdirectories::Subdirectories;
+use super::{DocumentDirectory, DocumentStore, check_name};
 
 /// The download directories under a root directory document.
 ///
-/// A directory is the child directory of the root with that name.
+/// A directory is the child directory of the root with that name. The
+/// directories a listing of the root saw are remembered, so looking one up
+/// lists the root only when the name is new or its directory has gone.
 pub struct DocumentLocation<S> {
-    store: Arc<S>,
-    root: String,
+    directories: Subdirectories<S>,
 }
 
 impl<S: DocumentStore> DocumentLocation<S> {
@@ -21,44 +23,45 @@ impl<S: DocumentStore> DocumentLocation<S> {
     #[must_use]
     pub fn new(store: Arc<S>, root: impl Into<String>) -> Self {
         Self {
-            store,
-            root: root.into(),
+            directories: Subdirectories::new(store, root.into()),
         }
     }
 
     /// The identifier of the child directory called `dirname`.
     fn find(&self, dirname: &str) -> io::Result<Option<String>> {
         check_name(dirname)?;
-        Ok(self
-            .store
-            .children(&self.root)?
-            .into_iter()
-            .find(|entry| entry.kind == Kind::Directory && entry.name == dirname)
-            .map(|entry| entry.id))
+        self.directories.find(dirname)
+    }
+
+    fn is_root_there(&self) -> bool {
+        self.directories
+            .store()
+            .is_directory(self.directories.root())
+    }
+
+    fn opened(&self, id: String) -> Arc<dyn Directory>
+    where
+        S: 'static,
+    {
+        Arc::new(DocumentDirectory::new(
+            Arc::clone(self.directories.store()),
+            id,
+        ))
     }
 }
 
 impl<S: DocumentStore + 'static> Location for DocumentLocation<S> {
     fn root(&self) -> io::Result<Option<Arc<dyn Directory>>> {
-        Ok(self.store.is_directory(&self.root).then(|| {
-            Arc::new(DocumentDirectory::new(
-                Arc::clone(&self.store),
-                self.root.clone(),
-            )) as Arc<dyn Directory>
-        }))
+        Ok(self
+            .is_root_there()
+            .then(|| self.opened(self.directories.root().to_owned())))
     }
 
     fn directories(&self) -> io::Result<Vec<String>> {
-        if !self.store.is_directory(&self.root) {
+        if !self.is_root_there() {
             return Ok(Vec::new());
         }
-        let mut names: Vec<String> = self
-            .store
-            .children(&self.root)?
-            .into_iter()
-            .filter(|entry| entry.kind == Kind::Directory)
-            .map(|entry| entry.name)
-            .collect();
+        let mut names = self.directories.list()?;
         names.sort();
         Ok(names)
     }
@@ -66,18 +69,15 @@ impl<S: DocumentStore + 'static> Location for DocumentLocation<S> {
     fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
         let id = match self.find(dirname)? {
             Some(id) => id,
-            None if create => self.store.create_directory(&self.root, dirname)?,
+            None if create => self.directories.create(dirname)?,
             None => return Ok(None),
         };
-        Ok(Some(Arc::new(DocumentDirectory::new(
-            Arc::clone(&self.store),
-            id,
-        ))))
+        Ok(Some(self.opened(id)))
     }
 
     fn remove(&self, dirname: &str) -> io::Result<()> {
         match self.find(dirname)? {
-            Some(id) => self.store.delete(&id),
+            Some(id) => self.directories.store().delete(&id),
             None => Ok(()),
         }
     }

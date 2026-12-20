@@ -167,3 +167,46 @@ fn a_revoked_root_is_an_error() {
     let error = downloads.directory(&gallery(1, "t"), true).err().unwrap();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
 }
+
+#[test]
+fn a_gallery_whose_directory_was_deleted_gets_a_new_one() {
+    let (store, _, downloads) = rig();
+    let first = downloads
+        .directory(&gallery(1, "t"), true)
+        .unwrap()
+        .unwrap();
+    first.write_file("a", b"x").unwrap();
+    store.delete(&store.find(ROOT, "1-t").unwrap()).unwrap();
+    assert!(
+        downloads
+            .directory(&gallery(1, "t"), false)
+            .unwrap()
+            .is_none()
+    );
+    let second = downloads
+        .directory(&gallery(1, "t"), true)
+        .unwrap()
+        .unwrap();
+    second.write_file("b", b"y").unwrap();
+    assert!(!second.exists("a").unwrap());
+    let id = store.find(ROOT, "1-t").unwrap();
+    assert!(store.find(&id, "b").is_some());
+}
+
+#[test]
+fn the_directories_of_several_galleries_are_found_with_one_listing() {
+    let (store, _, downloads) = rig();
+    for gid in 1..=3 {
+        store.create_directory(ROOT, &format!("{gid}-t")).unwrap();
+    }
+    let listed = store.listings.load(Ordering::SeqCst);
+    for gid in 1..=3 {
+        assert!(
+            downloads
+                .directory(&gallery(gid, "t"), false)
+                .unwrap()
+                .is_some()
+        );
+    }
+    assert_eq!(store.listings.load(Ordering::SeqCst), listed + 1);
+}

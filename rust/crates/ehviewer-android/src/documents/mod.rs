@@ -11,6 +11,7 @@ mod downloads;
 mod files;
 mod location;
 mod mime;
+mod subdirectories;
 
 #[cfg(test)]
 pub(crate) mod memory;

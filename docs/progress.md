@@ -2951,3 +2951,24 @@ One entry per commit, newest last.
   owners), 3281 Rust tests and 543 Kotlin tests; arm64 APK built, not installed. Not run: CI (the
   x86_64 and armeabi-v7a Clippy and APKs), a device (no time on the phone is
   measured).
+- The download directories of a document tree are found without listing the
+  root each time. `Subdirectories` remembers the directories a listing of the
+  root saw by name: a name found there is used once the store says its
+  document is still a directory, which is one query, and a name that is new or
+  whose directory has gone lists once more. `DocumentLocation` and
+  `DocumentDownloads` look their directories up through it; before, every
+  lookup of a download directory (each cover of a downloaded gallery, each
+  download the start prepares, each gallery the spider opens) listed every
+  child of the root. `DocumentDownloads` uses the directory it opened for a
+  gallery again only while its document exists; before, a gallery whose
+  directory was deleted kept answering with the deleted document until the
+  process ended. Tests:
+  `a_directory_a_listing_saw_is_found_without_listing_again`,
+  `a_remembered_directory_that_has_gone_is_looked_up_again`,
+  `a_gallery_whose_directory_was_deleted_gets_a_new_one` and
+  `the_directories_of_several_galleries_are_found_with_one_listing`. Run in the
+  main tree, the unit tests twice: every gate and lane of the README "Checks"
+  with the aarch64-linux-android target, the coverage gates included (580 of
+  580 owners), 3285 Rust tests and 543 Kotlin tests; arm64 APK built, not
+  installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
+  (no listing of a document tree on the phone is measured).

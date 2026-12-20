@@ -95,3 +95,33 @@ fn a_root_that_is_not_a_directory_is_none() {
             .is_none()
     );
 }
+
+#[test]
+fn a_directory_a_listing_saw_is_found_without_listing_again() {
+    let (store, location) = location();
+    location.directory("1-title", true).unwrap();
+    location.directory("2-title", true).unwrap();
+    assert_eq!(location.directories().unwrap(), ["1-title", "2-title"]);
+    let listings = || store.listings.load(std::sync::atomic::Ordering::SeqCst);
+    let listed = listings();
+    assert!(location.directory("1-title", false).unwrap().is_some());
+    assert!(location.directory("2-title", false).unwrap().is_some());
+    assert_eq!(listings(), listed);
+    assert!(location.directory("3-title", false).unwrap().is_none());
+    assert_eq!(listings(), listed + 1);
+}
+
+#[test]
+fn a_remembered_directory_that_has_gone_is_looked_up_again() {
+    let (store, location) = location();
+    let first = location.directory("1-title", true).unwrap().unwrap();
+    first.write_file("a.jpg", b"page").unwrap();
+    assert!(location.directory("1-title", false).unwrap().is_some());
+    store.remove(&store.find(ROOT, "1-title").unwrap());
+    assert!(location.directory("1-title", false).unwrap().is_none());
+    let again = location.directory("1-title", true).unwrap().unwrap();
+    again.write_file("b.jpg", b"page").unwrap();
+    let found = location.directory("1-title", false).unwrap().unwrap();
+    assert!(found.exists("b.jpg").unwrap());
+    assert!(!found.exists("a.jpg").unwrap());
+}

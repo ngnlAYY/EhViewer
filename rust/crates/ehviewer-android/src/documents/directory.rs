@@ -36,6 +36,11 @@ impl<S: DocumentStore> DocumentDirectory<S> {
         }
     }
 
+    /// Whether the directory document is still there.
+    pub(crate) fn is_there(&self) -> bool {
+        self.store.is_directory(&self.id)
+    }
+
     /// Lists the directory and remembers its entries.
     fn refresh(&self) -> io::Result<Vec<Entry>> {
         let children = self.store.children(&self.id)?;

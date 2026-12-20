@@ -8,7 +8,8 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::file_rules;
 use ehviewer_spider::storage::{Directory, Downloads};
 
-use super::{DocumentDirectory, DocumentStore, Kind, locked};
+use super::subdirectories::Subdirectories;
+use super::{DocumentDirectory, DocumentStore, locked};
 
 /// The records a download keeps in the database.
 pub trait DownloadRecords: Send + Sync {
@@ -36,10 +37,12 @@ pub trait DownloadRecords: Send + Sync {
 /// A gallery's directory is named by the stored directory name, else
 /// `<gid>-<title>` with the title made safe for FAT. The name is stored
 /// through [`DownloadRecords`] once its directory exists, so a gallery finds
-/// the same directory after a restart whatever its title says then.
+/// the same directory after a restart whatever its title says then. The
+/// directory opened for a gallery is used again while its document exists, and
+/// the directories a listing of the root saw are remembered, so opening one
+/// lists the root only when the name is new or its directory has gone.
 pub struct DocumentDownloads<S, R> {
-    store: Arc<S>,
-    root: String,
+    directories: Subdirectories<S>,
     records: Arc<R>,
     open: Mutex<HashMap<i64, Arc<DocumentDirectory<S>>>>,
 }
@@ -49,11 +52,20 @@ impl<S: DocumentStore, R: DownloadRecords> DocumentDownloads<S, R> {
     #[must_use]
     pub fn new(store: Arc<S>, root: impl Into<String>, records: Arc<R>) -> Self {
         Self {
-            store,
-            root: root.into(),
+            directories: Subdirectories::new(store, root.into()),
             records,
             open: Mutex::default(),
         }
+    }
+
+    /// The directory opened for the gallery `gid`, unless its document has gone.
+    fn opened(&self, gid: i64) -> Option<Arc<DocumentDirectory<S>>> {
+        let directory = locked(&self.open).get(&gid).cloned()?;
+        if directory.is_there() {
+            return Some(directory);
+        }
+        locked(&self.open).remove(&gid);
+        None
     }
 
     fn open_directory(
@@ -62,8 +74,8 @@ impl<S: DocumentStore, R: DownloadRecords> DocumentDownloads<S, R> {
         create: bool,
     ) -> io::Result<Option<Arc<DocumentDirectory<S>>>> {
         let gid = gallery.gallery_id;
-        if let Some(directory) = locked(&self.open).get(&gid) {
-            return Ok(Some(Arc::clone(directory)));
+        if let Some(directory) = self.opened(gid) {
+            return Ok(Some(directory));
         }
         let stored = self.records.dirname(gid)?;
         let dirname = match &stored {
@@ -71,20 +83,18 @@ impl<S: DocumentStore, R: DownloadRecords> DocumentDownloads<S, R> {
             None => file_rules::sanitize(&format!("{gid}-{}", gallery.title))
                 .expect("a name that starts with the gallery id is not empty"),
         };
-        let existing = self
-            .store
-            .children(&self.root)?
-            .into_iter()
-            .find(|entry| entry.kind == Kind::Directory && entry.name == dirname);
-        let id = match existing {
-            Some(entry) => entry.id,
-            None if create => self.store.create_directory(&self.root, &dirname)?,
+        let id = match self.directories.find(&dirname)? {
+            Some(id) => id,
+            None if create => self.directories.create(&dirname)?,
             None => return Ok(None),
         };
         if stored.is_none() {
             self.records.put_dirname(gid, &dirname)?;
         }
-        let directory = Arc::new(DocumentDirectory::new(Arc::clone(&self.store), id));
+        let directory = Arc::new(DocumentDirectory::new(
+            Arc::clone(self.directories.store()),
+            id,
+        ));
         locked(&self.open).insert(gid, Arc::clone(&directory));
         Ok(Some(directory))
     }
