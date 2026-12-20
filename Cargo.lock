@@ -802,6 +802,8 @@ dependencies = [
  "thiserror",
  "tokio",
  "zip",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

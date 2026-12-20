@@ -5,12 +5,13 @@ use ehviewer_effects::request::Request;
 use ehviewer_effects::window::{Brightness, Orientation};
 use ehviewer_reader::loader::{PageLoader, ReadProgress};
 use ehviewer_reader::page::PageStatus;
+use ehviewer_reader::picture::Size;
 use ehviewer_screen_rules::shell::system_bars::BarsEffect;
 use ehviewer_spider::PageError;
 
 use super::{
     Blend, Body, Choice, ColorOverlay, Dialog, Flag, Move, PasswordError, ReaderModel, Reading,
-    Scroll, Setting, SettingsPage,
+    Scroll, Setting, SettingsPage, stand_in_sizes,
 };
 use crate::env::Failure;
 use crate::navigator::{Command, Context, EntryId, Model as _, Saved, Target};
@@ -233,6 +234,25 @@ async fn the_slider_and_the_viewer_follow_each_other_until_the_touch_ends() {
     assert_eq!(body(&model).slider, 7);
     model.page_shown(40);
     assert_eq!(body(&model).slider, 7);
+}
+
+#[test]
+fn a_page_never_decoded_takes_the_size_of_the_nearest_decoded_page_the_earlier_of_two() {
+    let size = |width| Some(Size { width, height: 10 });
+    assert_eq!(stand_in_sizes(&[]), []);
+    assert_eq!(stand_in_sizes(&[None, None]), [None, None]);
+    assert_eq!(
+        stand_in_sizes(&[None, size(1), None, None, None, size(2), None]),
+        [
+            size(1),
+            size(1),
+            size(1),
+            size(1),
+            size(2),
+            size(2),
+            size(2)
+        ]
+    );
 }
 
 #[tokio::test(start_paused = true)]

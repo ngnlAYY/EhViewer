@@ -5,8 +5,9 @@
 //! viewer holds is needed now: its decode starts before any other, the page
 //! nearest the shown one first, and its image stays cached while it is held,
 //! whatever the cache's capacity. Any other page is needed as late as it is
-//! far from the pages held around the shown one, a page behind the direction
-//! of reading [`BEHIND_WEIGHT`] times as late. The window, the pages ahead of
+//! far from the pages held around the shown one. A page behind the direction
+//! of reading counts as [`BEHIND_WEIGHT`] times as far, among the held pages
+//! too: the reader is moving away from it. The window, the pages ahead of
 //! the held ones and half as many behind, is decoded before a viewer asks,
 //! soonest needed first: a page of it is decoded once its bytes are stored
 //! and the cache has room for its image beside the images needed sooner. An
@@ -21,8 +22,8 @@ use crate::memory::{MemoryPolicy, PageCache, Removal};
 use crate::page::{Page, PageStatus};
 use crate::picture::Image;
 
-/// How many times later a page behind the direction of reading is needed
-/// than a page as far ahead.
+/// How many times as far a page behind the direction of reading counts as a
+/// page ahead.
 const BEHIND_WEIGHT: usize = 2;
 
 /// How soon the reader needs a page no viewer holds; less is sooner, and of
@@ -229,8 +230,8 @@ impl Desk {
     }
 
     /// The page to decode next and the bytes its image is expected to take,
-    /// while a decoder is free: the held page nearest the shown one, then
-    /// the window.
+    /// while a decoder is free: the held page nearest the shown one, of two
+    /// as near the one ahead, then the window.
     pub(super) fn next(
         &self,
         pages: &[Page],
@@ -255,10 +256,10 @@ impl Desk {
             .copied()
             .filter(|index| waits(*index))
             .min_by_key(|index| {
-                (
-                    index.abs_diff(self.shown),
-                    (*index > self.shown) != self.forward,
-                )
+                let behind = (*index > self.shown) != self.forward;
+                let distance = index.abs_diff(self.shown);
+                let weight = if behind { BEHIND_WEIGHT } else { 1 };
+                (distance.saturating_mul(weight), behind)
             });
         if let Some(index) = held {
             return Some((index, self.estimate(&pages[index], policy)));

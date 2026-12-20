@@ -15,6 +15,7 @@
 
 mod animation;
 mod error;
+mod jpeg;
 mod platform;
 mod sampling;
 mod still;
@@ -194,7 +195,7 @@ pub fn decode_with(
     let Some((codec, format)) = still::detect(&source) else {
         if let Some(header) = wbmp::header(&source) {
             let (rgba, width, height) = wbmp::decode_rgba(&source, header)?;
-            return still::finish(Format::Wbmp, Alpha::Straight, rgba, width, height, options);
+            return still::finish(Format::Wbmp, Alpha::Opaque, rgba, width, height, options);
         }
         return match PlatformFormat::detect(&source) {
             Some(format) => platform::decode(format, &source, platform, options),
@@ -232,8 +233,8 @@ pub fn decode_with(
             }
         }
         _ => {
-            let (rgba, width, height) = still::decode_rgba(&source, codec)?;
-            still::finish(format, Alpha::Straight, rgba, width, height, options)
+            let (rgba, width, height, alpha) = still::decode_rgba(&source, codec)?;
+            still::finish(format, alpha, rgba, width, height, options)
         }
     }
 }

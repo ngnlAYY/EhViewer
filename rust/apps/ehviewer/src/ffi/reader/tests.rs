@@ -174,6 +174,7 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         height: pixels.height,
     });
     assert_eq!(reading.pages[1].size, size);
+    assert_eq!(reading.pages[2].size, size, "a page never decoded");
     assert!(!reader.pin_image(1, image + 1));
     assert!(reader.page_pixels(1, image).is_some());
     assert!(reader.page_pixels(1, image + 1).is_none());

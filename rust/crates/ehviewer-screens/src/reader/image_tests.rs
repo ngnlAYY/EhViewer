@@ -171,7 +171,7 @@ async fn a_page_that_left_the_viewer_is_decoded_when_it_returns() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_page_keeps_its_size_while_its_image_is_away() {
+async fn a_page_keeps_its_size_while_its_image_is_away_and_lends_it_to_the_pages_never_decoded() {
     let host = Host::new();
     let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
     assert_eq!(body(&model).pages[1].size, None);
@@ -183,6 +183,8 @@ async fn a_page_keeps_its_size_while_its_image_is_away() {
         height: 1,
     });
     assert_eq!(body(&model).pages[1].size, size);
+    assert_eq!(body(&model).pages[0].size, size);
+    assert_eq!(body(&model).pages[2].size, size);
     pages.stored.lock().unwrap().clear();
     loader.restart();
     assert!(matches!(body(&model).pages[1].status, PageStatus::Wait));

@@ -348,9 +348,10 @@ async fn jumping_ahead_cancels_the_queued_preloads_behind() {
         );
     }
     until(&loader, 12, is_ready).await;
+    // The pages ahead are fetched, and decoded once they are stored.
     for index in [13, 14] {
         until(&loader, index, |status| {
-            matches!(status, PageStatus::Loading { .. })
+            matches!(status, PageStatus::Loading { .. } | PageStatus::Ready(_))
         })
         .await;
     }

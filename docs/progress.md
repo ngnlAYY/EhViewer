@@ -2814,3 +2814,47 @@ One entry per commit, newest last.
   installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and APKs), a device
   (`RustReaderSession` runs only over the native library, so the read off the
   main thread is not exercised by the host tests).
+
+- Reader decode throughput, stand-in sizes and decode order: a color JPEG is
+  decoded straight to RGBA (`decode::jpeg`, over `zune-jpeg` with the output
+  layout fixed before the headers are read; a gray JPEG and one stored as
+  RGB or CMYK are widened), and a PNG, WebP or BMP without an alpha channel
+  is widened in one pass (`still::opaque`). `Alpha::Opaque` names pixels
+  without transparency: the decoders say it for the formats that have none,
+  and `still::finish` finds it for straight colors whose every pixel is
+  opaque (`sampling::is_opaque`). Opaque and premultiplied pixels are shrunk
+  by `sampling::average`, which adds the rows of a block up column by column
+  and divides a whole block by a shift; straight colors with transparency
+  keep the weighted mean. The bytes are the same as before for every image.
+  `stand_in_sizes` gives a page that was never decoded the size of the
+  nearest decoded page, the earlier of two as near, in `PageView::size` and
+  `ReaderPage.size`, so the stand-in of a page has the proportions of its
+  neighbours. Among the pages a viewer holds, one behind the direction of
+  reading counts as twice as far, as in the window. Before, a JPEG was
+  decoded to RGB, copied to RGBA pixel by pixel and scanned for alpha, every
+  shrink divided four 64-bit sums per pixel weighted by alpha, the stand-in
+  of a page never decoded was 1 to 1.4125 whatever the gallery, and a held
+  page behind the reader was decoded before one as far ahead. Measured on the
+  build host (x86-64, release profile, best of five): a 1280x1800 JPEG 26.5 ms
+  before and 21.6 ms after, 2400x3400 100 ms and 75 ms, 4000x5600 shrunk to
+  2000x2800 427 ms and 312 ms. The test
+  `jumping_ahead_cancels_the_queued_preloads_behind` takes a page ahead that
+  is already decoded as well as one still loading: it failed about once in
+  twelve runs when the decode ahead won. Tests:
+  `a_color_jpeg_decodes_to_the_pixels_of_the_codec_library_with_opaque_alpha`,
+  `a_gray_jpeg_and_one_stored_as_rgb_decode_to_the_pixels_of_the_codec_library`,
+  `a_jpeg_over_the_limits_or_cut_short_fails`,
+  `a_png_without_an_alpha_channel_is_opaque_whatever_its_depth`,
+  `a_large_opaque_still_is_shrunk_to_the_mean_of_each_block`,
+  `opaque_colors_shrink_to_the_same_bytes_with_and_without_weights`,
+  `premultiplied_colors_shrink_to_the_rounded_mean_of_each_block`,
+  `an_image_is_opaque_when_no_pixel_lets_anything_through`,
+  `a_page_never_decoded_takes_the_size_of_the_nearest_decoded_page_the_earlier_of_two`,
+  `a_page_keeps_its_size_while_its_image_is_away_and_lends_it_to_the_pages_never_decoded`,
+  `held_pages_are_decoded_nearest_first_one_behind_as_if_twice_as_far_and_the_window_last`.
+  Run in the main tree, the unit tests twice: every gate and lane of the
+  README "Checks" with the aarch64-linux-android target, the coverage gates
+  included (578 of 578 owners), 3256 Rust tests and 532 Kotlin tests; arm64
+  APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a Clippy and
+  APKs), a device (the decode times on ARM, where `zune-jpeg` takes its NEON
+  path, are not measured).

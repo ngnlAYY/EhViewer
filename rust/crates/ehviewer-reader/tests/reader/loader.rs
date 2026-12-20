@@ -963,7 +963,7 @@ impl Decoder for Order {
 }
 
 #[tokio::test]
-async fn held_pages_are_decoded_nearest_the_shown_page_first_and_the_window_after_them() {
+async fn held_pages_are_decoded_nearest_first_one_behind_as_if_twice_as_far_and_the_window_last() {
     let fake = Fake::stored(12);
     let order = Arc::new(Order::default());
     let memory = MemoryPolicy {
@@ -976,16 +976,17 @@ async fn held_pages_are_decoded_nearest_the_shown_page_first_and_the_window_afte
     let (entered, release) = gated(&fake);
     loader.set_start_page(6);
     entered.await.unwrap();
-    for index in [2, 9, 5, 7] {
+    for index in [2, 9, 5, 8] {
         loader.request(index).unwrap();
     }
     release.send(()).unwrap();
-    for index in [8, 4] {
+    for index in [7, 4] {
         until(&loader, index, is_ready).await;
     }
-    // Of two held pages as near, the one ahead is first; the window of two
-    // pages past the held ones and one behind comes last.
-    assert_eq!(*order.0.lock().unwrap(), [6, 7, 5, 9, 2, 8, 4]);
+    // Page 5, one page behind, counts as far as page 8, two pages ahead,
+    // and the one ahead is first; the window of two pages past the held
+    // ones and one behind comes last.
+    assert_eq!(*order.0.lock().unwrap(), [6, 8, 5, 9, 2, 7, 4]);
 }
 
 #[tokio::test]

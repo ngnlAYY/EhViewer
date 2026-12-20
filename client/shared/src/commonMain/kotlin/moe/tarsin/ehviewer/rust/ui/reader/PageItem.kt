@@ -52,10 +52,10 @@ import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
-/** The aspect ratio of a page that never had an image: width over height. */
+/** The aspect ratio of a page while no page of the reader was decoded: width over height. */
 private const val PLACEHOLDER_ASPECT = 1f / 1.4125f
 
-/** The width over the height of the last image of this page, or of a page that never had one. */
+/** The width over the height this page takes without an image, or of a reader with none decoded. */
 private fun ReaderPage.aspect(): Float =
   size?.let { it.width.toFloat() / it.height.toFloat() } ?: PLACEHOLDER_ASPECT
 
@@ -205,7 +205,7 @@ private fun copiedPage(
  * to waiting, and it is released when it leaves. A still page the platform keeps is drawn in the
  * composition that finds it ready; the pixels of any other page come from Rust. While the page has
  * no image it draws the one it drew last, and [placeholder] sizes the stand-ins of a page that drew
- * none from the aspect ratio of the page's last image, so the page keeps its place.
+ * none from the size Rust gives the page, so the page keeps its place.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

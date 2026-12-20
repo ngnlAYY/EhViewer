@@ -17,9 +17,15 @@ pub(super) fn sample_size(width: u32, height: u32, target: u32) -> u32 {
 
 /// An empty buffer with room for a `width` x `height` RGBA image.
 pub(super) fn allocate(width: u32, height: u32) -> Result<Vec<u8>, Error> {
-    let bytes = u64::from(width)
-        .saturating_mul(u64::from(height))
-        .saturating_mul(4);
+    buffer(
+        u64::from(width)
+            .saturating_mul(u64::from(height))
+            .saturating_mul(4),
+    )
+}
+
+/// An empty buffer with room for `bytes` bytes.
+pub(super) fn buffer(bytes: u64) -> Result<Vec<u8>, Error> {
     let mut buffer = Vec::new();
     if buffer
         .try_reserve_exact(usize::try_from(bytes).unwrap_or(usize::MAX))
@@ -29,6 +35,17 @@ pub(super) fn allocate(width: u32, height: u32) -> Result<Vec<u8>, Error> {
     }
     Ok(buffer)
 }
+
+/// Whether every pixel of `rgba` is opaque.
+pub(super) fn is_opaque(rgba: &[u8]) -> bool {
+    rgba.chunks(OPAQUE_BLOCK).all(|block| {
+        let pixels = block.as_chunks::<4>().0;
+        pixels.iter().fold(u8::MAX, |all, pixel| all & pixel[3]) == u8::MAX
+    })
+}
+
+/// The bytes [`is_opaque`] reads between two looks at what it found.
+const OPAQUE_BLOCK: usize = 16 * 1024;
 
 /// Multiplies the colors of the straight `rgba` pixels by their alpha,
 /// rounding to the nearest value. Opaque pixels keep their bytes.
@@ -46,7 +63,7 @@ pub(super) fn premultiply(rgba: &mut [u8]) {
 
 /// Shrinks an RGBA image by `sample` in each direction, averaging each block.
 /// Straight colors are weighted by their alpha; premultiplied colors already
-/// are.
+/// are, and opaque ones need no weight.
 pub(super) fn downscale(
     rgba: &[u8],
     width: u32,
@@ -54,6 +71,9 @@ pub(super) fn downscale(
     sample: u32,
     alpha: Alpha,
 ) -> Result<(Vec<u8>, u32, u32), Error> {
+    if alpha != Alpha::Straight {
+        return average(rgba, width, height, sample);
+    }
     let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
     let mut out = allocate(out_width, out_height)?;
     let stride = width as usize * 4;
@@ -64,23 +84,13 @@ pub(super) fn downscale(
             for y in (block_y * sample)..((block_y + 1) * sample).min(height) {
                 for x in (block_x * sample)..((block_x + 1) * sample).min(width) {
                     let at = y as usize * stride + x as usize * 4;
-                    let weight = if alpha == Alpha::Straight {
-                        u64::from(rgba[at + 3])
-                    } else {
-                        1
-                    };
+                    let weight = u64::from(rgba[at + 3]);
                     for channel in 0..3 {
                         sums[channel] += u64::from(rgba[at + channel]) * weight;
                     }
-                    sums[3] += u64::from(rgba[at + 3]);
+                    sums[3] += weight;
                     count += 1;
                 }
-            }
-            if alpha == Alpha::Premultiplied {
-                for sum in &sums {
-                    out.push(u8::try_from((sum + count / 2) / count).unwrap_or(u8::MAX));
-                }
-                continue;
             }
             let total = sums[3];
             if total == 0 {
@@ -94,6 +104,60 @@ pub(super) fn downscale(
         }
     }
     Ok((out, out_width, out_height))
+}
+
+/// Shrinks an RGBA image by `sample` in each direction; every byte of a block
+/// counts the same, and each byte of the result is their rounded mean. The
+/// rows of a block are added up column by column, then the columns of each
+/// block.
+fn average(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    sample: u32,
+) -> Result<(Vec<u8>, u32, u32), Error> {
+    let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
+    let mut out = allocate(out_width, out_height)?;
+    let stride = width as usize * 4;
+    let block = sample as usize * 4;
+    out.resize(out_width as usize * out_height as usize * 4, 0);
+    let mut columns = vec![0_u32; stride];
+    let blocks = rgba.chunks(stride.saturating_mul(sample as usize).max(1));
+    for (line, rows) in out.chunks_exact_mut(out_width as usize * 4).zip(blocks) {
+        columns.fill(0);
+        for row in rows.chunks_exact(stride) {
+            for (sum, byte) in columns.iter_mut().zip(row) {
+                *sum += u32::from(*byte);
+            }
+        }
+        let lines = (rows.len() / stride) as u64;
+        for (mean, pixels) in line
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(columns.chunks(block))
+        {
+            let mut sums = [0_u64; 4];
+            for pixel in pixels.as_chunks::<4>().0 {
+                for (sum, column) in sums.iter_mut().zip(pixel) {
+                    *sum += u64::from(*column);
+                }
+            }
+            let count = lines * (pixels.len() / 4) as u64;
+            *mean = sums.map(|sum| u8::try_from(rounded(sum, count)).unwrap_or(u8::MAX));
+        }
+    }
+    Ok((out, out_width, out_height))
+}
+
+/// `sum` over `count`, rounded to the nearest whole number. A count that is
+/// a power of two, as that of every whole block is, divides by a shift.
+const fn rounded(sum: u64, count: u64) -> u64 {
+    if count.is_power_of_two() {
+        (sum + count / 2) >> count.trailing_zeros()
+    } else {
+        (sum + count / 2) / count
+    }
 }
 
 #[cfg(test)]
@@ -126,12 +190,84 @@ mod tests {
         assert_eq!(out, [117, 117, 117, 191]);
     }
 
+    /// A `width` x `height` image of noise whose alpha is `alpha`, or noise
+    /// too without one.
+    fn noise(width: u32, height: u32, alpha: Option<u8>) -> Vec<u8> {
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut rgba = Vec::new();
+        for _ in 0..width * height {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let [red, green, blue, random, ..] = seed.to_le_bytes();
+            rgba.extend_from_slice(&[red, green, blue, alpha.unwrap_or(random)]);
+        }
+        rgba
+    }
+
+    #[test]
+    fn opaque_colors_shrink_to_the_same_bytes_with_and_without_weights() {
+        for (width, height, sample) in [(8, 8, 2), (7, 5, 2), (9, 10, 4), (5, 3, 8), (1, 1, 2)] {
+            let rgba = noise(width, height, Some(u8::MAX));
+            assert_eq!(
+                downscale(&rgba, width, height, sample, Alpha::Opaque).unwrap(),
+                downscale(&rgba, width, height, sample, Alpha::Straight).unwrap(),
+                "{width}x{height} by {sample}"
+            );
+        }
+    }
+
+    #[test]
+    fn premultiplied_colors_shrink_to_the_rounded_mean_of_each_block() {
+        let (width, height, sample) = (7, 5, 2);
+        let rgba = noise(width, height, None);
+        let (out, out_width, out_height) =
+            downscale(&rgba, width, height, sample, Alpha::Premultiplied).unwrap();
+        assert_eq!((out_width, out_height), (4, 3));
+        for block_y in 0..out_height {
+            for block_x in 0..out_width {
+                for channel in 0..4 {
+                    let mut sum = 0;
+                    let mut count = 0;
+                    for y in (block_y * sample)..((block_y + 1) * sample).min(height) {
+                        for x in (block_x * sample)..((block_x + 1) * sample).min(width) {
+                            sum += u32::from(rgba[((y * width + x) * 4 + channel) as usize]);
+                            count += 1;
+                        }
+                    }
+                    assert_eq!(
+                        u32::from(out[((block_y * out_width + block_x) * 4 + channel) as usize]),
+                        (sum + count / 2) / count
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_image_is_opaque_when_no_pixel_lets_anything_through() {
+        let mut rgba = noise(80, 80, Some(u8::MAX));
+        assert!(is_opaque(&rgba));
+        assert!(is_opaque(&[]));
+        let last = rgba.len() - 1;
+        rgba[last] = 254;
+        assert!(!is_opaque(&rgba));
+        rgba[last] = u8::MAX;
+        rgba[3] = 0;
+        assert!(!is_opaque(&rgba));
+    }
+
     #[test]
     fn a_buffer_that_cannot_be_allocated_is_an_out_of_memory_failure() {
         assert!(matches!(
             downscale(&[], u32::MAX, u32::MAX, 1, Alpha::Straight),
             Err(Error::OutOfMemory)
         ));
+        assert!(matches!(
+            downscale(&[], u32::MAX, u32::MAX, 1, Alpha::Opaque),
+            Err(Error::OutOfMemory)
+        ));
+        assert!(matches!(buffer(u64::MAX), Err(Error::OutOfMemory)));
         assert_eq!(allocate(2, 2).unwrap().capacity(), 16);
     }
 

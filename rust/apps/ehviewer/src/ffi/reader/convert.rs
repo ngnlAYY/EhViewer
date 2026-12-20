@@ -4,6 +4,7 @@ use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_reader::page::{Page, PageStatus};
 use ehviewer_screens::reader::{
     Body, Choice, Dialog, Flag, Notice, PasswordError, ReaderModel, ReaderSettings, Reading, View,
+    stand_in_sizes,
 };
 use ehviewer_spider::PageError;
 
@@ -51,15 +52,17 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
 }
 
 fn reading(reading: &Reading, pages: &[Page], catalog: Catalog) -> ReadingSnapshot {
+    let decoded: Vec<_> = pages.iter().map(Page::size).collect();
     ReadingSnapshot {
         title: reading.title.clone(),
         mode: reading.mode.into(),
         pages: pages
             .iter()
-            .map(|page| ReaderPage {
+            .zip(stand_in_sizes(&decoded))
+            .map(|(page, size)| ReaderPage {
                 index: narrow(page.index()),
                 state: state(&page.status(), catalog),
-                size: page.size().map(|size| PageSize {
+                size: size.map(|size| PageSize {
                     width: size.width,
                     height: size.height,
                 }),

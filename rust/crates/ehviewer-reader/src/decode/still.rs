@@ -9,8 +9,8 @@ use ehviewer_image::crop_policy::plan_crop;
 use ehviewer_image::pixel::{ImageConsumer, Rgba8888};
 use image::{DynamicImage, ImageBuffer, ImageDecoder as _, ImageFormat, ImageReader, Limits};
 
-use super::sampling::{allocate, downscale, premultiply, sample_size};
-use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION};
+use super::sampling::{allocate, buffer, downscale, is_opaque, premultiply, sample_size};
+use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, jpeg};
 use crate::picture::{Alpha, Content, Format, Frame, Residency};
 
 /// The formats the decoder reads, as the codec library names them.
@@ -29,8 +29,17 @@ pub(super) fn detect(source: &[u8]) -> Option<(ImageFormat, Format)> {
     FORMATS.into_iter().find(|(codec, _)| *codec == guessed)
 }
 
-/// Decodes the first image of `source` to straight RGBA.
-pub(super) fn decode_rgba(source: &[u8], codec: ImageFormat) -> Result<(Vec<u8>, u32, u32), Error> {
+/// Decodes the first image of `source` to RGBA, and says whether the image
+/// has an alpha channel: [`Alpha::Straight`] with one, [`Alpha::Opaque`]
+/// without.
+pub(super) fn decode_rgba(
+    source: &[u8],
+    codec: ImageFormat,
+) -> Result<(Vec<u8>, u32, u32, Alpha), Error> {
+    if codec == ImageFormat::Jpeg {
+        let (rgba, width, height) = jpeg::decode_rgba(source)?;
+        return Ok((rgba, width, height, Alpha::Opaque));
+    }
     let mut reader = ImageReader::with_format(Cursor::new(source), codec);
     reader.no_limits();
     let mut decoder = reader.into_decoder()?;
@@ -44,14 +53,35 @@ pub(super) fn decode_rgba(source: &[u8], codec: ImageFormat) -> Result<(Vec<u8>,
     limits.max_image_height = Some(MAX_DIMENSION);
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     decoder.set_limits(limits)?;
-    let rgba = DynamicImage::from_decoder(decoder)?.into_rgba8();
-    let (width, height) = rgba.dimensions();
-    Ok((rgba.into_raw(), width, height))
+    let image = DynamicImage::from_decoder(decoder)?;
+    let (width, height) = (image.width(), image.height());
+    let (rgba, alpha) = match image {
+        DynamicImage::ImageRgb8(colors) => (opaque::<3>(colors.as_raw())?, Alpha::Opaque),
+        DynamicImage::ImageLuma8(levels) => (opaque::<1>(levels.as_raw())?, Alpha::Opaque),
+        other if other.color().has_alpha() => (other.into_rgba8().into_raw(), Alpha::Straight),
+        other => (other.into_rgba8().into_raw(), Alpha::Opaque),
+    };
+    Ok((rgba, width, height, alpha))
+}
+
+/// The pixels of `colors` as opaque RGBA. A pixel of `colors` is `N` bytes:
+/// one gray level, or its red, green and blue.
+pub(super) fn opaque<const N: usize>(colors: &[u8]) -> Result<Vec<u8>, Error> {
+    let pixels = colors.as_chunks::<N>().0;
+    let mut rgba = buffer(pixels.len() as u64 * 4)?;
+    rgba.resize(pixels.len() * 4, u8::MAX);
+    for (pixel, color) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
+        pixel[0] = color[0];
+        pixel[1] = color[N / 2];
+        pixel[2] = color[N - 1];
+    }
+    Ok(rgba)
 }
 
 /// Turns decoded pixels of the `alpha` convention into the image shown:
 /// shrinks it to the screen's need, crops a uniform border when asked,
 /// multiplies straight colors by the alpha, and states where it should live.
+/// Straight colors whose every pixel is opaque are treated as opaque ones.
 pub(super) fn finish(
     format: Format,
     alpha: Alpha,
@@ -60,6 +90,11 @@ pub(super) fn finish(
     mut height: u32,
     options: &DecodeOptions,
 ) -> Result<Content, Error> {
+    let alpha = if alpha == Alpha::Straight && is_opaque(&rgba) {
+        Alpha::Opaque
+    } else {
+        alpha
+    };
     let sample = sample_size(width, height, options.target_edge);
     if sample > 1 {
         (rgba, width, height) = downscale(&rgba, width, height, sample, alpha)?;

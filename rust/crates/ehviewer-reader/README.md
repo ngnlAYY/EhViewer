@@ -26,7 +26,8 @@ API serves a gallery fetched by the spider and an archive on disk.
   software residency decision as data. PNG, JPEG, GIF, WebP, BMP, ICO and
   WBMP (type 0: width and height as multi-byte integers, one bit per pixel,
   rows padded to bytes, clear is black and set is white, always opaque) decode
-  in Rust. `PlatformFormat` names the formats only the platform decoder reads
+  in Rust; a color JPEG is decoded straight to RGBA, and an image without
+  transparent pixels is shrunk without alpha weights. `PlatformFormat` names the formats only the platform decoder reads
   (HEIC and HEIF from API 28, AVIF from API 31). `PlatformDecoder` is the
   host's decoder for them: it gets a `PlatformRequest` (format, bytes,
   `DecodeOptions::target_edge`) and returns a `PlatformImage` (pixels and

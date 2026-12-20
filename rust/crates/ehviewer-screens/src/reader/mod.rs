@@ -50,6 +50,7 @@ use ehviewer_domain::reader_options::TapInversion;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Request;
 use ehviewer_reader::loader::PageLoader;
+use ehviewer_reader::page::Page;
 use ehviewer_reader::picture::Pin;
 use tokio::runtime::Handle;
 use tokio::task::JoinSet;
@@ -62,7 +63,7 @@ use actions::{Run, Waiting};
 pub use settings::{Choice, Flag, ReaderSettings, Setting};
 pub use view::{
     Blend, Body, ColorOverlay, Dialog, Move, Notice, PageView, PasswordError, Reading, Scroll,
-    SettingsPage, View,
+    SettingsPage, View, stand_in_sizes,
 };
 
 enum Source {
@@ -243,13 +244,15 @@ impl ReaderModel {
             title: open.loader.title().to_owned(),
             mode: open.mode,
             pages: if include_pages {
-                open.loader
-                    .pages()
+                let pages = open.loader.pages();
+                let decoded: Vec<_> = pages.iter().map(Page::size).collect();
+                pages
                     .iter()
-                    .map(|page| PageView {
+                    .zip(stand_in_sizes(&decoded))
+                    .map(|(page, size)| PageView {
                         index: page.index(),
                         status: page.status(),
-                        size: page.size(),
+                        size,
                     })
                     .collect()
             } else {

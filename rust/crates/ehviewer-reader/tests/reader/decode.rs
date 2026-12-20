@@ -9,6 +9,9 @@ use ehviewer_reader::decode::{
     PlatformRequest, StandardDecoder, decode,
 };
 use ehviewer_reader::picture::{Alpha, Format, Residency};
+use image::codecs::jpeg::JpegEncoder;
+use image::codecs::png::PngEncoder;
+use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, ImageFormat};
 
 use crate::fixtures::{bytes, options};
 
@@ -47,6 +50,157 @@ fn a_jpeg_bmp_and_static_webp_decode_through_the_same_path() {
     assert_eq!((webp.format, webp.width, webp.height), (Format::WebP, 8, 6));
     assert_eq!(pixel(&webp, 0, 0), [0, 0, 78, 100]);
     assert_eq!(pixel(&webp, 3, 2), [90, 80, 200, 255]);
+}
+
+/// Noise of `bytes` bytes that is the same on every run.
+fn noise(bytes: usize) -> Vec<u8> {
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    (0..bytes)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+/// A JPEG of noise in `color`: three bytes a pixel, or one gray level.
+fn jpeg(width: u32, height: u32, color: ExtendedColorType) -> Vec<u8> {
+    let pixels = noise((width * height) as usize * usize::from(color.channel_count()));
+    let mut file = Vec::new();
+    JpegEncoder::new_with_quality(&mut file, 90)
+        .write_image(&pixels, width, height, color)
+        .unwrap();
+    file
+}
+
+/// A PNG of noise in `color`.
+fn png(width: u32, height: u32, color: ExtendedColorType) -> (Vec<u8>, Vec<u8>) {
+    let bytes = usize::from(color.bits_per_pixel()) / 8;
+    let pixels = noise((width * height) as usize * bytes);
+    let mut file = Vec::new();
+    PngEncoder::new(&mut file)
+        .write_image(&pixels, width, height, color)
+        .unwrap();
+    (file, pixels)
+}
+
+/// Where the segment `marker` of the JPEG `file` starts.
+fn segment(file: &[u8], marker: u8) -> usize {
+    let mut at = 2;
+    while file[at + 1] != marker {
+        at += 2 + usize::from(u16::from_be_bytes([file[at + 2], file[at + 3]]));
+    }
+    at
+}
+
+/// What the codec library alone decodes `file` to.
+fn library(file: &[u8]) -> Vec<u8> {
+    image::load_from_memory_with_format(file, ImageFormat::Jpeg)
+        .unwrap()
+        .into_rgba8()
+        .into_raw()
+}
+
+#[test]
+fn a_color_jpeg_decodes_to_the_pixels_of_the_codec_library_with_opaque_alpha() {
+    for file in [bytes("sample.jpg"), jpeg(37, 23, ExtendedColorType::Rgb8)] {
+        let content = decode(file.clone(), &options()).unwrap();
+        assert_eq!(content.format, Format::Jpeg);
+        assert_eq!(content.frames[0].rgba, library(&file));
+        assert!(
+            content.frames[0]
+                .rgba
+                .chunks(4)
+                .all(|pixel| pixel[3] == 255)
+        );
+    }
+}
+
+#[test]
+fn a_gray_jpeg_and_one_stored_as_rgb_decode_to_the_pixels_of_the_codec_library() {
+    let gray = jpeg(21, 34, ExtendedColorType::L8);
+    let content = decode(gray.clone(), &options()).unwrap();
+    assert_eq!((content.width, content.height), (21, 34));
+    assert_eq!(content.frames[0].rgba, library(&gray));
+    let [red, green, blue, alpha] = pixel(&content, 3, 5);
+    assert_eq!((red, green, alpha), (blue, blue, 255));
+
+    let mut rgb = jpeg(16, 16, ExtendedColorType::Rgb8);
+    let (frame, scan) = (segment(&rgb, 0xC0), segment(&rgb, 0xDA));
+    for (component, name) in b"RGB".iter().enumerate() {
+        rgb[frame + 10 + component * 3] = *name;
+        rgb[scan + 5 + component * 2] = *name;
+    }
+    let stored = decode(rgb.clone(), &options()).unwrap();
+    assert_eq!(stored.frames[0].rgba, library(&rgb));
+    assert_ne!(
+        stored.frames[0].rgba,
+        library(&jpeg(16, 16, ExtendedColorType::Rgb8))
+    );
+}
+
+#[test]
+fn a_jpeg_over_the_limits_or_cut_short_fails() {
+    let mut huge = jpeg(16, 16, ExtendedColorType::Rgb8);
+    let frame = segment(&huge, 0xC0);
+    huge[frame + 5..frame + 9].copy_from_slice(&[0x4E, 0x20, 0x4E, 0x20]);
+    let error = decode(huge, &options()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::TooLarge {
+                width: 20_000,
+                height: 20_000
+            }
+        ),
+        "{error}"
+    );
+    let cut = jpeg(16, 16, ExtendedColorType::Rgb8)[..40].to_vec();
+    let error = decode(cut, &options()).unwrap_err();
+    assert!(matches!(error, Error::Corrupt(_)), "{error}");
+}
+
+#[test]
+fn a_png_without_an_alpha_channel_is_opaque_whatever_its_depth() {
+    let (file, levels) = png(5, 4, ExtendedColorType::L8);
+    let gray = decode(file, &options()).unwrap();
+    let level = levels[2 * 5 + 3];
+    assert_eq!(pixel(&gray, 3, 2), [level, level, level, 255]);
+
+    let (file, colors) = png(5, 4, ExtendedColorType::Rgb8);
+    let color = decode(file, &options()).unwrap();
+    let at = (2 * 5 + 3) * 3;
+    assert_eq!(
+        pixel(&color, 3, 2),
+        [colors[at], colors[at + 1], colors[at + 2], 255]
+    );
+
+    let (file, _) = png(5, 4, ExtendedColorType::Rgb16);
+    let deep = decode(file.clone(), &options()).unwrap();
+    let expected = image::load_from_memory_with_format(&file, ImageFormat::Png).unwrap();
+    assert!(matches!(expected, DynamicImage::ImageRgb16(_)));
+    assert_eq!(deep.frames[0].rgba, expected.into_rgba8().into_raw());
+}
+
+#[test]
+fn a_large_opaque_still_is_shrunk_to_the_mean_of_each_block() {
+    let file = jpeg(64, 48, ExtendedColorType::Rgb8);
+    let whole = decode(file.clone(), &options()).unwrap();
+    let mut small = options();
+    small.target_edge = 16;
+    let content = decode(file, &small).unwrap();
+    assert_eq!((content.width, content.height), (32, 24));
+    for (x, y) in [(0, 0), (31, 23), (7, 19)] {
+        for channel in 0..4 {
+            let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .iter()
+                .map(|(dx, dy)| u32::from(pixel(&whole, x * 2 + dx, y * 2 + dy)[channel]))
+                .sum();
+            assert_eq!(u32::from(pixel(&content, x, y)[channel]), (sum + 2) / 4);
+        }
+    }
 }
 
 #[test]

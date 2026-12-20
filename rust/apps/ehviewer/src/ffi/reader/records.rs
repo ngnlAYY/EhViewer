@@ -74,8 +74,9 @@ pub struct ReaderPage {
     pub index: u32,
     /// Its state.
     pub state: PageState,
-    /// The size of its image as last decoded, which stays known while the
-    /// image is away; `None` before the first decode.
+    /// The size it takes while it has no image: that of its image as last
+    /// decoded, or of the nearest page that was decoded for a page that was
+    /// not; `None` while no page was decoded.
     pub size: Option<PageSize>,
 }
 

@@ -45,6 +45,8 @@ pub enum Alpha {
     Straight,
     /// Color channels are already multiplied by alpha.
     Premultiplied,
+    /// Every pixel is opaque, so its colors are the same either way.
+    Opaque,
 }
 
 /// Where a renderer should keep the pixels.
