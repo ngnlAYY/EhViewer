@@ -55,8 +55,8 @@ fun rememberPreview(key: PreviewKey, attempt: Int = 0): State<ThumbnailState> {
 }
 
 /**
- * The preview [key] in [state]: the part of the loaded image its clip names, scaled to fill the
- * box, fading in like a thumbnail does, or the failure icon.
+ * The preview [key] in [state]: the picture in the cell of the sprite its clip names, or the whole
+ * image, scaled as [cardScale] says and fading in like a thumbnail does, or the failure icon.
  */
 @Composable
 fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Modifier) {
@@ -81,7 +81,7 @@ fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Mo
             Modifier.matchParentSize()
               .graphicsLayer { alpha = fade.value }
               .testTag(THUMBNAIL_IMAGE_TAG),
-          contentScale = ContentScale.Crop,
+          contentScale = previewScale(state.image, key),
         )
       }
     }
@@ -90,6 +90,11 @@ fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Mo
 
 private const val PREVIEW_FADE_MILLIS = 300
 
+/** How a card shows the preview [key] of [image]: by the shape of its cell, or of the image. */
+private fun previewScale(image: ImageBitmap, key: PreviewKey): ContentScale =
+  key.clip?.let { cardScale(it.width, it.height) } ?: cardScale(image.width, image.height)
+
+/** The picture of the preview [key] in [image]: its cell without the last column and row. */
 private fun clipped(image: ImageBitmap, key: PreviewKey): BitmapPainter {
   val clip = key.clip ?: return BitmapPainter(image)
   val x = clip.x.coerceIn(0, image.width - 1)
@@ -97,6 +102,9 @@ private fun clipped(image: ImageBitmap, key: PreviewKey): BitmapPainter {
     image,
     srcOffset = IntOffset(x, 0),
     srcSize =
-      IntSize(clip.width.coerceIn(1, image.width - x), clip.height.coerceIn(1, image.height)),
+      IntSize(
+        (clip.width - 1).coerceIn(1, image.width - x),
+        (clip.height - 1).coerceIn(1, image.height),
+      ),
   )
 }

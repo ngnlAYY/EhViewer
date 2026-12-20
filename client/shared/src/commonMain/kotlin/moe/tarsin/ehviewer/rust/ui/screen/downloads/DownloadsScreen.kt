@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -36,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,22 +56,19 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyColumn
 import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import moe.tarsin.ehviewer.rust.ui.component.animatedBlur
 import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
-import moe.tarsin.ehviewer.rust.ui.component.gallery.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
+import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ITEM_HEIGHT_FACTOR
 import moe.tarsin.ehviewer.rust.ui.component.gallery.MarginVertical
 import moe.tarsin.ehviewer.rust.ui.component.gallery.MinimumItemHeight
-import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MAX
-import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MIN
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberFabHideConnection
 import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
 import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
 import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
-import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.screen.list.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
@@ -83,6 +77,7 @@ import uniffi.ehviewer.DownloadsCard
 import uniffi.ehviewer.DownloadsFabAction
 import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.ListLayout
+import uniffi.ehviewer.ThumbnailKey
 
 /** The test tag of the list of cards or of covers. */
 const val DOWNLOADS_LIST_TAG = "downloads-list"
@@ -312,8 +307,7 @@ private fun CardColumn(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CoverGrid(state: DownloadsSnapshot, surface: DownloadsSurface, padding: PaddingValues) {
-  val loader = LocalThumbnailLoader.current
-  val ratios = remember { HashMap<Long, Float>() }
+  val shapes = remember { HashMap<ThumbnailKey, Float>() }
   FastScrollLazyVerticalStaggeredGrid(
     columns = StaggeredGridCells.Fixed(state.layout.thumbColumns.toInt()),
     listModifier = Modifier.testTag(DOWNLOADS_LIST_TAG),
@@ -323,31 +317,13 @@ private fun CoverGrid(state: DownloadsSnapshot, surface: DownloadsSurface, paddi
     horizontalArrangement = Arrangement.spacedBy(GridInterval),
   ) {
     items(state.cards, key = { it.gid }, contentType = { "cover" }) { card ->
-      var ratio by
-        remember(card.gid) {
-          mutableFloatStateOf(
-            ratios[card.gid]
-              ?: loader.cached(card.thumbnail)?.let {
-                (it.width.toFloat() / it.height).coerceIn(RATIO_MIN, RATIO_MAX)
-              }
-              ?: DEFAULT_THUMB_RATIO
-          )
-        }
       GalleryGridItem(
         data = card.grid(),
         onClick = { surface.tap(card.gid) },
         onLongClick = { surface.openDetail(card.gid) },
         modifier = itemAnimation().testTag(downloadTag(card.gid)),
       ) {
-        ThumbnailImage(
-          card.thumbnail,
-          Modifier.fillMaxWidth().aspectRatio(ratio),
-          onLoaded = {
-            val loadedRatio = (it.width.toFloat() / it.height).coerceIn(RATIO_MIN, RATIO_MAX)
-            ratios[card.gid] = loadedRatio
-            ratio = loadedRatio
-          },
-        )
+        GalleryGridThumbnail(card.thumbnail, ratio = 0f, shapes)
       }
     }
   }

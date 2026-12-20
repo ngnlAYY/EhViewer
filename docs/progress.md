@@ -2875,3 +2875,27 @@ One entry per commit, newest last.
   gates included (578 of 578 owners), 3256 Rust tests and 532 Kotlin tests;
   arm64 APK built, not installed. Not run: CI (the x86_64 and armeabi-v7a
   Clippy and APKs), a device.
+- Covers and previews keep their shape: a card crops a picture to fill itself
+  only when the picture's width over its height lies between 0.5 and 0.8, and
+  shows any other whole (`cardScale`, the rule of `CropDefaults.kt` of
+  `11c2e80c3`); before, every cover and preview was cropped, so a wide or a
+  long picture lost its sides. The previews of the detail page sit in cells of
+  one shape (0.67) where a sprite preview's cell took the shape of its clip,
+  and a sprite preview shows its cell without the last column and row, as
+  `EhPreviewCard` does. The cover of `GalleryListItem` sits on a card of its
+  own with four round corners, as `EhThumbCard` does. A card of the thumbnail
+  grids of the list, the favorites and the downloads takes the shape of its
+  picture once it loads (`GalleryGridThumbnail`): 0.67 until then when the
+  list tells no shape, where the list and the favorites took 0.5 and kept it.
+  `ehviewer-thumbnail` loses `prefers_crop`, `Clip::prefers_crop` and the
+  aspect range, which nothing called. Tests: `CardScaleTest`,
+  `previewsOfEveryShapeTakeCellsOfOneSize`,
+  `aGridCardTakesTheShapeOfItsPictureOnceItLoads`,
+  `aGridCardThatComesBackKeepsTheShapeOfItsPicture` and the baselines
+  `gallery_detail/compact_preview_shapes`, `gallery_detail/compact_wide_cover`
+  and `gallery_list/list_cover_shapes`; 45 baselines with a list cover or a
+  preview are recorded again. Run in the main tree, the unit tests twice: every
+  gate and lane of the README "Checks" with the aarch64-linux-android target,
+  the coverage gates included (578 of 578 owners), 3254 Rust tests and 540
+  Kotlin tests; arm64 APK built, not installed. Not run: CI (the x86_64 and
+  armeabi-v7a Clippy and APKs), a device.

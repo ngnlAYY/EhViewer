@@ -20,23 +20,6 @@ pub const CROSSFADE_MILLIS: u32 = 300;
 /// hardware-resident when the request does not allow hardware directly.
 pub const DEFAULT_HARDWARE_THRESHOLD: u32 = 16_384;
 
-/// The smallest width to height ratio of an image a card shows cropped.
-pub const CROP_MIN_ASPECT: f32 = 0.5;
-
-/// The largest width to height ratio of an image a card shows cropped.
-pub const CROP_MAX_ASPECT: f32 = 0.8;
-
-/// Whether a card shows an image of this size cropped to fill it: its width
-/// to height ratio lies within [`CROP_MIN_ASPECT`] and [`CROP_MAX_ASPECT`].
-#[must_use]
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "the ratio is a float comparison of pixel counts"
-)]
-pub fn prefers_crop(width: u32, height: u32) -> bool {
-    (CROP_MIN_ASPECT..=CROP_MAX_ASPECT).contains(&(width as f32 / height as f32))
-}
-
 /// What one cache does for a request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CachePolicy {
@@ -78,17 +61,6 @@ pub struct Clip {
     pub width: i32,
     /// The height, one less than the preview's clip height.
     pub height: i32,
-}
-
-impl Clip {
-    /// Whether a card shows this clip cropped to fill it.
-    #[must_use]
-    pub fn prefers_crop(&self) -> bool {
-        prefers_crop(
-            u32::try_from(self.width + 1).unwrap_or(0),
-            u32::try_from(self.height + 1).unwrap_or(0),
-        )
-    }
 }
 
 /// The download of a gallery, as far as its thumbnail needs it.

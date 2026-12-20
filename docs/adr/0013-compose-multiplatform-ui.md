@@ -173,7 +173,14 @@ toolkit.
   upload to the GPU starts at once) and passes the platform's trim levels on. `ThumbnailImage` shows nothing while it loads,
   fades the image in over 300 ms unless the cache had it, shows the failure
   icon when the load failed, and cancels the request when its item leaves the
-  composition. The reader reuses the loader. The alternative, a file path in
+  composition. A card crops a picture to fill itself when the picture's width
+  over its height lies between 0.5 and 0.8 and shows any other whole
+  (`cardScale`), so a wide or a long picture keeps its sides. The covers of the
+  lists, of the downloads and of the detail page and the previews of the detail
+  page sit on cards of one shape (0.67); a card of the thumbnail grids takes
+  the shape of its picture between 0.5 and 1.5 once it loads
+  (`GalleryGridThumbnail`). A sprite preview shows its cell without the last
+  column and row. The reader reuses the loader. The alternative, a file path in
   the disk cache that Compose decodes, would need a decoder per platform for the
   formats the core already decodes, would not reach a downloaded gallery's
   stored page or an archive, and would put the core's decoding limits out of

@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -60,14 +57,13 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.ActionSheetDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.DetailInterval
 import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
+import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_FAILURE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.MarginVertical
 import moe.tarsin.ehviewer.rust.ui.component.gallery.NarrowColumn
-import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MAX
-import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MIN
 import moe.tarsin.ehviewer.rust.ui.component.gallery.WideColumn
 import moe.tarsin.ehviewer.rust.ui.component.gallery.card
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
@@ -83,6 +79,7 @@ import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListFooter
+import uniffi.ehviewer.ThumbnailKey
 
 /** The test tag of the gallery at [index]. */
 fun galleryTag(index: Int): String = "gallery-$index"
@@ -264,6 +261,7 @@ private fun Rows(
   val currentCount by rememberUpdatedState(items.size)
   val itemHeight = listItemHeight(layout.thumbSize)
   val footer = state.footer
+  val shapes = remember { HashMap<ThumbnailKey, Float>() }
   if (!layout.grid) {
     LaunchedEffect(state.scrollResets) { grid.scrollToItem(0) }
     LaunchedEffect(grid, surface, loader) {
@@ -296,7 +294,7 @@ private fun Rows(
           onLongClick = { surface.longPress(index) },
           modifier = Modifier.height(itemHeight).testTag(galleryTag(index)),
         ) { thumbnail ->
-          ThumbnailImage(item.thumbnail, thumbnail.fillMaxHeight())
+          ThumbnailImage(item.thumbnail, thumbnail)
         }
       }
       if (footer != ListFooter.Nothing) {
@@ -337,10 +335,7 @@ private fun Rows(
           onLongClick = { surface.longPress(index) },
           modifier = Modifier.testTag(galleryTag(index)),
         ) {
-          ThumbnailImage(
-            item.thumbnail,
-            Modifier.fillMaxWidth().aspectRatio(item.thumbnailRatio.coerceIn(RATIO_MIN, RATIO_MAX)),
-          )
+          GalleryGridThumbnail(item.thumbnail, item.thumbnailRatio, shapes)
         }
       }
       if (footer != ListFooter.Nothing) {

@@ -30,6 +30,13 @@ private val Badges =
 /** The key of the thumbnail of the fake gallery [index]. */
 fun fakeKey(index: Int) = ThumbnailKey("https://thumbs.test/$index.png", index.toLong())
 
+/**
+ * The sizes that give the first [count] fake galleries pictures of the shapes they tell: an odd
+ * gallery's is wide.
+ */
+fun fakeShapes(count: Int): Map<String, Pair<Int, Int>> =
+  (1 until count step 2).associate { fakeKey(it).key to (60 to 50) }
+
 /** The fake gallery [index]: every field is a function of it. */
 fun fakeGallery(index: Int) =
   GalleryItem(
@@ -173,7 +180,8 @@ class FakeSurface(initial: GalleryListSnapshot?) : GalleryListSurface {
 
 /**
  * Thumbnails without Rust: each is a gradient of its gallery's number, [failing] keys fail and
- * [gate] holds every load until it completes.
+ * [gate] holds every load until it completes. A thumbnail key or a preview address in [sizes] gets
+ * a picture of that width and height.
  */
 class FakeImages : ImageSource {
   val loads = mutableListOf<String>()
@@ -182,6 +190,7 @@ class FakeImages : ImageSource {
   val prefetches = mutableListOf<List<ThumbnailKey>>()
   val trims = mutableListOf<Int>()
   var failing: Set<String> = emptySet()
+  var sizes: Map<String, Pair<Int, Int>> = emptyMap()
   var gate: CompletableDeferred<Unit>? = null
   override var memoryBudget: Long = 64L * 1024 * 1024
 
@@ -189,7 +198,7 @@ class FakeImages : ImageSource {
     loads += key.key
     gate?.await()
     if (key.key in failing) throw ImageLoadException("offline")
-    return gradient(key.gid.toInt())
+    return sized(key.gid.toInt(), key.key)
   }
 
   val pictures = mutableListOf<String>()
@@ -204,7 +213,12 @@ class FakeImages : ImageSource {
     previewLoads += key.url
     gate?.await()
     if (key.url in failing) throw ImageLoadException("offline")
-    return gradient(key.url.length)
+    return sized(key.url.length, key.url)
+  }
+
+  private fun sized(seed: Int, name: String): DecodedImage {
+    val (width, height) = sizes[name] ?: return gradient(seed)
+    return gradient(seed, width, height)
   }
 
   override fun prefetch(keys: List<ThumbnailKey>) {
@@ -220,10 +234,8 @@ class FakeImages : ImageSource {
   }
 
   companion object {
-    /** An opaque 40 by 60 picture: the hue follows [seed] and the lightness the row. */
-    fun gradient(seed: Int): DecodedImage {
-      val width = 40
-      val height = 60
+    /** An opaque picture, 40 by 60 unless told: the hue follows [seed], the lightness the row. */
+    fun gradient(seed: Int, width: Int = 40, height: Int = 60): DecodedImage {
       val bytes = ByteArray(width * height * 4)
       for (y in 0 until height) {
         for (x in 0 until width) {

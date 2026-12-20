@@ -41,6 +41,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.list.MENU_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.RESET_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.SIGN_IN_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeKey
+import moe.tarsin.ehviewer.rust.ui.screen.list.fakeShapes
 import moe.tarsin.ehviewer.rust.ui.show
 import org.junit.Rule
 import org.junit.Test
@@ -177,6 +178,7 @@ class FavoritesScreenTest {
               thumbSize = 40u,
             )
         )
+    images.sizes = fakeShapes(many.items.size)
     surface.state.value = many
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(favoriteTag(0)).performClick()

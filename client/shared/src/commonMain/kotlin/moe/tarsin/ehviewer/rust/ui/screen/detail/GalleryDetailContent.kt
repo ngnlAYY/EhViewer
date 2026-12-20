@@ -637,14 +637,12 @@ private fun LazyGridScope.previews(page: DetailPage, session: GalleryDetailSessi
     index ->
     val cell = page.previews[index]
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      val clip = cell.image?.clip
-      val ratio = if (clip != null) clip.width.toFloat() / clip.height else DEFAULT_THUMB_RATIO
       val key = cell.image
       var attempt by remember(key?.url) { mutableIntStateOf(0) }
       val loaded = key?.let { rememberPreview(it, attempt).value }
       Box(
         Modifier.fillMaxWidth()
-          .aspectRatio(ratio)
+          .aspectRatio(DEFAULT_THUMB_RATIO)
           .clip(RoundedCornerShape(12.dp))
           .background(MaterialTheme.colorScheme.surfaceVariant)
           .combinedClickable(

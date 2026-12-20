@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -85,14 +82,13 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.DetailInterval
 import moe.tarsin.ehviewer.rust.ui.component.gallery.DownloadLabelDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
+import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ITEM_HEIGHT_FACTOR
 import moe.tarsin.ehviewer.rust.ui.component.gallery.MarginVertical
 import moe.tarsin.ehviewer.rust.ui.component.gallery.MinimumItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.NarrowColumn
-import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MAX
-import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MIN
 import moe.tarsin.ehviewer.rust.ui.component.gallery.WideColumn
 import moe.tarsin.ehviewer.rust.ui.component.gallery.card
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
@@ -117,6 +113,7 @@ import uniffi.ehviewer.FavoritesSheetRow
 import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFooter
+import uniffi.ehviewer.ThumbnailKey
 
 /** The test tag of the list's scrolling layout. */
 const val FAVORITES_LIST_TAG = "favorites-list"
@@ -391,6 +388,7 @@ private fun Favorites(
     }
   val footer = state.footer
   val retry = surface::retry
+  val shapes = remember { HashMap<ThumbnailKey, Float>() }
   if (!layout.grid) {
     LaunchedEffect(state.scrollResets) { grid.scrollToItem(0) }
     LaunchedEffect(grid, surface, loader) {
@@ -429,7 +427,7 @@ private fun Favorites(
             modifier = Modifier.height(itemHeight),
             interactionSource = source,
           ) { thumbnail ->
-            ThumbnailImage(favorite.item.thumbnail, thumbnail.fillMaxHeight())
+            ThumbnailImage(favorite.item.thumbnail, thumbnail)
           }
         }
       }
@@ -476,11 +474,7 @@ private fun Favorites(
             onLongClick = { surface.longPress(favorite.item.gid) },
             interactionSource = source,
           ) {
-            ThumbnailImage(
-              favorite.item.thumbnail,
-              Modifier.fillMaxWidth()
-                .aspectRatio(favorite.item.thumbnailRatio.coerceIn(RATIO_MIN, RATIO_MAX)),
-            )
+            GalleryGridThumbnail(favorite.item.thumbnail, favorite.item.thumbnailRatio, shapes)
           }
         }
       }

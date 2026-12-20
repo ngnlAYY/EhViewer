@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -108,7 +107,7 @@ class ComponentScreenshotTest {
     )
 
   private val thumbnail: @Composable (Modifier) -> Unit = { modifier ->
-    Box(modifier.fillMaxHeight().background(Color(0xFF8E8E93)))
+    Box(modifier.background(Color(0xFF8E8E93)))
   }
 
   @Test

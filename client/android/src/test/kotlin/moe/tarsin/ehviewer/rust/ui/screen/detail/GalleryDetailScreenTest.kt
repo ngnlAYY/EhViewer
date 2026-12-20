@@ -27,6 +27,7 @@ import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.component.BACK_TAG
+import moe.tarsin.ehviewer.rust.ui.component.gallery.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.gallery.REMEMBER_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
@@ -272,6 +273,25 @@ class GalleryDetailScreenTest {
     }
     assertEquals(top(0), top(1))
     assertTrue(top(2) > top(1))
+  }
+
+  @Test
+  fun previewsOfEveryShapeTakeCellsOfOneSize() {
+    images.sizes = ShapedSizes
+    val page = loadedPage(shapedPreviews())
+    show(session(detail(DetailBody.Content(content(DetailState.Loaded(page))))))
+    scrollTo(previewTag(5))
+    composeRule.waitForIdle()
+    val sizes =
+      List(page.previews.size) {
+        composeRule.onNodeWithTag(previewTag(it)).fetchSemanticsNode().size
+      }
+    assertEquals(1, sizes.toSet().size)
+    assertEquals(DEFAULT_THUMB_RATIO, sizes[0].width.toFloat() / sizes[0].height, 0.01f)
+    assertEquals(
+      page.previews.size,
+      composeRule.onAllNodesWithTag(THUMBNAIL_IMAGE_TAG, true).fetchSemanticsNodes().size - 1,
+    )
   }
 
   @Test

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -26,10 +29,14 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontStyle
@@ -37,7 +44,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.transparentCardBorder
+import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import uniffi.ehviewer.CategoryColor
+import uniffi.ehviewer.ThumbnailKey
 
 /** The width over the height of a thumbnail that has no size yet. */
 const val DEFAULT_THUMB_RATIO = 0.67F
@@ -66,7 +76,10 @@ data class GalleryCardData(
 /** The color of the favourite icon on a thumbnail. */
 val FavoriteIconColor = Color(0xffff3040)
 
-/** The card of the list's detail mode: the thumbnail, then title, uploader, rating and badges. */
+/**
+ * The card of the list's detail mode: the thumbnail on a card of its own, then title, uploader,
+ * rating and badges.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GalleryListItem(
@@ -94,7 +107,7 @@ fun GalleryListItem(
           },
         )
     ) {
-      thumbnail(Modifier.aspectRatio(DEFAULT_THUMB_RATIO))
+      Card(Modifier.aspectRatio(DEFAULT_THUMB_RATIO)) { thumbnail(Modifier.fillMaxSize()) }
       Column(modifier = Modifier.padding(start = 8.dp, top = 2.dp, end = 4.dp, bottom = 4.dp)) {
         Text(
           text = data.title,
@@ -153,6 +166,42 @@ fun GalleryListItem(
     }
   }
 }
+
+/**
+ * The thumbnail [key] of a [GalleryGridItem]: as wide as the card and as tall as its picture asks,
+ * within [RATIO_MIN] and [RATIO_MAX]. Until the picture is known the card takes [ratio], the shape
+ * the list tells, or [DEFAULT_THUMB_RATIO] when [ratio] is 0. [shapes] keeps the shape of every
+ * picture that loaded, so a card that comes back takes its height at once.
+ */
+@Composable
+fun GalleryGridThumbnail(
+  key: ThumbnailKey,
+  ratio: Float,
+  shapes: MutableMap<ThumbnailKey, Float>,
+  modifier: Modifier = Modifier,
+) {
+  val loader = LocalThumbnailLoader.current
+  var shape by
+    remember(key, loader) {
+      mutableFloatStateOf(
+        shapes[key]
+          ?: loader.cached(key)?.gridRatio()
+          ?: if (ratio > 0f) ratio.coerceIn(RATIO_MIN, RATIO_MAX) else DEFAULT_THUMB_RATIO
+      )
+    }
+  ThumbnailImage(
+    key,
+    modifier.fillMaxWidth().aspectRatio(shape),
+    onLoaded = {
+      shape = it.gridRatio()
+      shapes[key] = shape
+    },
+  )
+}
+
+/** The width over the height a grid card gives this picture. */
+private fun ImageBitmap.gridRatio(): Float =
+  (width.toFloat() / height).coerceIn(RATIO_MIN, RATIO_MAX)
 
 /** The card of the list's thumbnail mode: the thumbnail with the badge and the favourite mark. */
 @OptIn(ExperimentalFoundationApi::class)

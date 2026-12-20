@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -97,7 +96,7 @@ class OriginalBaselineTest {
               onLongClick = {},
               modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 72.dp).height(180.dp),
             ) { modifier ->
-              Box(modifier.fillMaxHeight().background(Color(0xFF383838)))
+              Box(modifier.background(Color(0xFF383838)))
             }
             EhDialogFrame(onDismissRequest = {}) { Spacer(Modifier.height(208.dp)) }
           }

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -35,10 +36,13 @@ import moe.tarsin.ehviewer.rust.ui.component.FAB_OUTSIDE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.SIDE_SHEET_SCRIM_TAG
 import moe.tarsin.ehviewer.rust.ui.component.SIDE_SHEET_TAG
 import moe.tarsin.ehviewer.rust.ui.component.fabTag
+import moe.tarsin.ehviewer.rust.ui.component.gallery.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.gallery.FILES_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_FAILURE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.NOTE_FIELD_TAG
+import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MAX
+import moe.tarsin.ehviewer.rust.ui.component.gallery.RATIO_MIN
 import moe.tarsin.ehviewer.rust.ui.component.gallery.REMEMBER_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.actionTag
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
@@ -75,6 +79,9 @@ import uniffi.ehviewer.ToplistSheet
 
 /** The site's first day, 2007-03-21, as its UTC midnight in milliseconds. */
 private const val FIRST_DAY = 1_174_435_200_000L
+
+/** The Android trim level of an application in the background, at which the cache empties. */
+private const val TRIM_BACKGROUND = 40
 
 /** 2020-06-20 as its UTC midnight in milliseconds. */
 private const val JUNE_20_2020 = 1_592_611_200_000L
@@ -151,8 +158,61 @@ class GalleryListScreenTest {
 
   @Test
   fun theThumbnailModeShowsAStaggeredGrid() {
+    images.sizes = fakeShapes(18)
     show(fakeList(count = 18, grid = true))
     composeRule.capture("gallery_list", "list_grid")
+  }
+
+  @Test
+  fun aWideOrALongCoverShowsWholeOnItsCard() {
+    images.sizes =
+      mapOf(
+        fakeKey(0).key to (60 to 40),
+        fakeKey(1).key to (20 to 80),
+        fakeKey(2).key to (60 to 60),
+      )
+    show(fakeList(count = 4))
+    composeRule.capture("gallery_list", "list_cover_shapes")
+  }
+
+  private fun gridRatio(index: Int): Float {
+    val size = composeRule.onNodeWithTag(galleryTag(index)).fetchSemanticsNode().size
+    return size.width.toFloat() / size.height
+  }
+
+  @Test
+  fun aGridCardTakesTheShapeOfItsPictureOnceItLoads() {
+    val gate = CompletableDeferred<Unit>()
+    images.gate = gate
+    images.sizes = mapOf(fakeKey(0).key to (60 to 40), fakeKey(1).key to (20 to 80))
+    val list = fakeList(count = 3, grid = true)
+    show(list.copy(items = list.items.map { it.copy(thumbnailRatio = 0f) }))
+    for (index in 0..2) assertEquals(DEFAULT_THUMB_RATIO, gridRatio(index), 0.01f)
+    gate.complete(Unit)
+    composeRule.waitForIdle()
+    assertEquals(RATIO_MAX, gridRatio(0), 0.01f)
+    assertEquals(RATIO_MIN, gridRatio(1), 0.01f)
+    assertEquals(40f / 60, gridRatio(2), 0.01f)
+  }
+
+  @Test
+  fun aGridCardThatComesBackKeepsTheShapeOfItsPicture() {
+    images.sizes = mapOf(fakeKey(0).key to (60 to 40))
+    val loader = ThumbnailLoader(images)
+    val surface = FakeSurface(fakeList(count = 60, grid = true))
+    composeRule.show(light) {
+      CompositionLocalProvider(LocalThumbnailLoader provides loader) {
+        GalleryListScreen(surface, search, labels, onMenu = {})
+      }
+    }
+    composeRule.waitForIdle()
+    assertEquals(RATIO_MAX, gridRatio(0), 0.01f)
+    loader.trimMemory(TRIM_BACKGROUND)
+    images.gate = CompletableDeferred()
+    composeRule.onNodeWithTag(LIST_TAG).performScrollToIndex(50)
+    composeRule.onNodeWithTag(galleryTag(0)).assertDoesNotExist()
+    composeRule.onNodeWithTag(LIST_TAG).performScrollToIndex(0)
+    assertEquals(RATIO_MAX, gridRatio(0), 0.01f)
   }
 
   @Test

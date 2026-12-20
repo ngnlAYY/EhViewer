@@ -133,6 +133,32 @@ internal fun previewCells(count: Int, clip: Boolean = false) =
     )
   }
 
+/** The address of the sprite [shapedPreviews] cuts its first three previews from. */
+private const val SHAPES_SPRITE = "https://previews.test/shapes.jpg"
+
+/**
+ * Six previews of every shape: an upright, a wide and a long cell of one sprite, then an upright, a
+ * wide and a long image of their own.
+ */
+internal fun shapedPreviews() =
+  listOf(
+    PreviewCell(0, PreviewKey(SHAPES_SPRITE, PreviewClip(0, 40, 60))),
+    PreviewCell(1, PreviewKey(SHAPES_SPRITE, PreviewClip(40, 60, 30))),
+    PreviewCell(2, PreviewKey(SHAPES_SPRITE, PreviewClip(100, 20, 60))),
+    PreviewCell(3, PreviewKey("https://previews.test/upright.jpg", null)),
+    PreviewCell(4, PreviewKey("https://previews.test/wide.jpg", null)),
+    PreviewCell(5, PreviewKey("https://previews.test/long.jpg", null)),
+  )
+
+/** The sizes of the pictures of [shapedPreviews], and of a wide cover. */
+internal val ShapedSizes =
+  mapOf(
+    SHAPES_SPRITE to (120 to 60),
+    "https://previews.test/wide.jpg" to (60 to 30),
+    "https://previews.test/long.jpg" to (20 to 60),
+    "https://thumbs.test/cover.png" to (60 to 40),
+  )
+
 internal val InfoRows =
   listOf(
     InfoRow("GID", "4000001", InfoAction.COPY),

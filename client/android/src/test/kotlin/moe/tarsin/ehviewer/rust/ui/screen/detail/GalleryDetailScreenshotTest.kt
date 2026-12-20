@@ -2,9 +2,12 @@ package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EXPANDED
@@ -43,10 +46,13 @@ class GalleryDetailScreenshotTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
-  private fun render(snapshot: DetailSnapshot): FakeGalleryDetailSession {
+  private fun render(
+    snapshot: DetailSnapshot,
+    images: FakeImages = FakeImages(),
+  ): FakeGalleryDetailSession {
     val session = FakeGalleryDetailSession(snapshot)
     composeRule.show {
-      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(FakeImages())) {
+      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
         GalleryDetailScreen(session, DialogLabels("OK", "Cancel"), onBack = {})
       }
     }
@@ -79,6 +85,24 @@ class GalleryDetailScreenshotTest {
     render(detail(loaded(loadedPage(previewCells(30, clip = true), PreviewState.Loading))))
     composeRule.onNodeWithTag(DETAIL_READ_TAG).performClick()
     shot("compact_previews")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactWideCover() {
+    render(detail(loaded()), FakeImages().apply { sizes = ShapedSizes })
+    shot("compact_wide_cover")
+  }
+
+  @Test
+  @Config(qualifiers = COMPACT)
+  fun compactPreviewShapes() {
+    render(
+      detail(loaded(loadedPage(shapedPreviews()))),
+      FakeImages().apply { sizes = ShapedSizes },
+    )
+    composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(previewTag(5)))
+    shot("compact_preview_shapes")
   }
 
   @Test

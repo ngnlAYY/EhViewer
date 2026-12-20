@@ -3,17 +3,6 @@ use ehviewer_domain::contracts::GalleryPreview;
 use super::*;
 
 #[test]
-fn a_card_crops_images_within_the_aspect_range() {
-    assert!(prefers_crop(1, 2));
-    assert!(prefers_crop(4, 5));
-    assert!(prefers_crop(3, 5));
-    assert!(!prefers_crop(1, 1));
-    assert!(!prefers_crop(1, 3));
-    assert!(!prefers_crop(1, 0));
-    assert!(!prefers_crop(0, 0));
-}
-
-#[test]
 fn a_gallery_cover_uses_its_key_for_both_caches_and_the_site_url() {
     let public = Request::gallery("ab/cd/key-jpg_250.jpg", false, None);
     assert_eq!(public.url, "https://ehgt.org/ab/cd/key-jpg_250.jpg");
@@ -63,22 +52,6 @@ fn the_previews_of_one_sprite_share_a_key_and_carry_their_clips() {
         })
     );
     assert_eq!(second.clip.map(|clip| clip.x), Some(200));
-}
-
-#[test]
-fn a_sprite_clip_decides_the_crop_from_its_own_size() {
-    let narrow = Clip {
-        x: 0,
-        width: 99,
-        height: 199,
-    };
-    let square = Clip {
-        x: 0,
-        width: 99,
-        height: 99,
-    };
-    assert!(narrow.prefers_crop());
-    assert!(!square.prefers_crop());
 }
 
 #[test]

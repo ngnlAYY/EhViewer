@@ -11,8 +11,8 @@ type (`ehviewer-reader`).
   thumbnail key, with the gallery's `Download`), `preview` (a standalone or
   sprite preview under its image key, with the sprite's `Clip`), `url` (the
   avatar) and `comment_image`; `just_download` only warms the disk cache.
-  `CachePolicy`, `Decode`, the crossfade (300 ms), the hardware threshold
-  (16384 px) and the crop aspect range (0.5 to 0.8, `prefers_crop`) are data.
+  `CachePolicy`, `Decode`, the crossfade (300 ms) and the hardware threshold
+  (16384 px) are data.
 - `loader`: `Thumbnails::load` and the memory pressure calls, `Services`,
   `Config`, the result `Loaded` with its `Origin` (memory cache, joined
   load, disk, network) and `PixelFormat` (16 bits per pixel for opaque still

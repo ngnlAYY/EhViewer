@@ -26,6 +26,21 @@ import uniffi.ehviewer.ThumbnailKey
 /** How long the crossfade into a loaded thumbnail lasts, in milliseconds. */
 private const val CROSSFADE_MILLIS = 300
 
+/** The narrowest picture, as its width over its height, that a card crops to fill itself. */
+private const val CROP_RATIO_MIN = 0.5f
+
+/** The widest picture, as its width over its height, that a card crops to fill itself. */
+private const val CROP_RATIO_MAX = 0.8f
+
+/**
+ * How a card shows a picture of [width] by [height] pixels: cropped to fill the card when the
+ * picture is about as upright as the card, and whole otherwise, so a wide or a long picture keeps
+ * its sides.
+ */
+fun cardScale(width: Int, height: Int): ContentScale =
+  if (width.toFloat() / height in CROP_RATIO_MIN..CROP_RATIO_MAX) ContentScale.Crop
+  else ContentScale.Fit
+
 /** The test tag of a thumbnail's failure icon. */
 const val THUMBNAIL_FAILED_TAG = "thumbnail-failed"
 
@@ -72,15 +87,14 @@ fun rememberThumbnail(key: ThumbnailKey): State<ThumbnailState> {
 }
 
 /**
- * The thumbnail [key]: nothing while it loads, the image fading in over 300 ms unless the memory
- * cache had it, and the failure icon when it did not load. [onLoaded] gets the image once it is
- * known, for a grid that shapes its card after it.
+ * The thumbnail [key]: nothing while it loads, the image scaled as [cardScale] says and fading in
+ * over 300 ms unless the memory cache had it, and the failure icon when it did not load. [onLoaded]
+ * gets the image once it is known, for a grid that shapes its card after it.
  */
 @Composable
 fun ThumbnailImage(
   key: ThumbnailKey,
   modifier: Modifier = Modifier,
-  contentScale: ContentScale = ContentScale.Crop,
   onLoaded: (ImageBitmap) -> Unit = {},
 ) {
   val state = rememberThumbnail(key).value
@@ -107,7 +121,7 @@ fun ThumbnailImage(
             Modifier.matchParentSize()
               .graphicsLayer { alpha = fade.value }
               .testTag(THUMBNAIL_IMAGE_TAG),
-          contentScale = contentScale,
+          contentScale = cardScale(state.image.width, state.image.height),
         )
       }
     }

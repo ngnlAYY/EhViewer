@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -183,7 +182,7 @@ private fun HistoryContent(
           modifier =
             Modifier.padding(horizontal = margin).height(itemHeight).testTag(historyTag(item.gid)),
         ) { thumbnail ->
-          ThumbnailImage(item.thumbnail, thumbnail.fillMaxHeight())
+          ThumbnailImage(item.thumbnail, thumbnail)
         }
       }
     }

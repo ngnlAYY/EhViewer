@@ -27,7 +27,8 @@ pub struct ThumbnailKey {
     pub gid: i64,
 }
 
-/// The part of a sprite a preview shows, in pixels of the sprite.
+/// The cell of a sprite a preview is cut from, in pixels of the sprite. The
+/// picture is the cell without its last column and its last row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct PreviewClip {
     /// The left edge.
