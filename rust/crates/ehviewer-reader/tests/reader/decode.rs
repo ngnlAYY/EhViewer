@@ -15,14 +15,14 @@ use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, ImageFormat};
 
 use crate::fixtures::{bytes, options};
 
-fn decode(
+pub fn decode(
     source: Vec<u8>,
     options: &DecodeOptions,
 ) -> Result<ehviewer_reader::picture::Content, Error> {
     decode_with(source, options, None)
 }
 
-fn pixel(content: &ehviewer_reader::picture::Content, x: usize, y: usize) -> [u8; 4] {
+pub fn pixel(content: &ehviewer_reader::picture::Content, x: usize, y: usize) -> [u8; 4] {
     let at = (y * content.width as usize + x) * 4;
     content.frames[0].rgba[at..at + 4].try_into().unwrap()
 }
@@ -241,24 +241,9 @@ fn an_animated_gif_has_a_frame_per_image_and_the_files_loop_count() {
         .iter()
         .map(|f| f.duration.as_millis())
         .collect();
-    assert_eq!(delays, [0, 10, 500]);
+    assert_eq!(delays, [100, 100, 500]);
     assert_eq!(&content.frames[0].rgba[..4], [255, 0, 0, 255]);
     assert_eq!(&content.frames[2].rgba[..4], [0, 0, 255, 255]);
-}
-
-#[test]
-fn the_gif_workaround_rewrites_short_delays_only_when_asked() {
-    let mut workaround = options();
-    workaround.gif_delay_workaround = true;
-    let content = decode(bytes("animated.gif"), &workaround).unwrap();
-    let delays: Vec<u128> = content
-        .frames
-        .iter()
-        .map(|f| f.duration.as_millis())
-        .collect();
-    assert_eq!(delays, [100, 100, 500]);
-    // Bytes that are not a GIF are left alone.
-    assert!(decode(bytes("page.png"), &workaround).is_ok());
 }
 
 #[test]
@@ -409,10 +394,14 @@ fn unknown_and_damaged_bytes_fail_with_a_message() {
         decode(gif[..10].to_vec(), &options()),
         Err(Error::Corrupt(_))
     ));
+    // Cut in the first image.
     assert!(matches!(
-        decode(gif[..90].to_vec(), &options()),
+        decode(gif[..60].to_vec(), &options()),
         Err(Error::Corrupt(_))
     ));
+    // Cut in the second image: the first one shows.
+    let first = decode(gif[..90].to_vec(), &options()).unwrap();
+    assert!(!first.is_animated());
     let webp = bytes("animated.webp");
     assert!(matches!(
         decode(webp[..120].to_vec(), &options()),
@@ -430,14 +419,12 @@ fn options_follow_the_device() {
     let old = DecodeOptions::for_device(device(25), 16_384, true);
     assert_eq!(old.target_edge, 1440);
     assert!(old.crop_border);
-    assert!(!old.hardware_supported && !old.hardware_crop_supported && !old.gif_delay_workaround);
+    assert!(!old.hardware_supported && !old.hardware_crop_supported && !old.first_frame_only);
     let pie = DecodeOptions::for_device(device(28), 4096, false);
-    assert!(pie.hardware_supported && !pie.hardware_crop_supported && pie.gif_delay_workaround);
+    assert!(pie.hardware_supported && !pie.hardware_crop_supported);
     assert_eq!(pie.hardware_threshold, 4096);
     let android_10 = DecodeOptions::for_device(device(29), 16_384, false);
-    assert!(android_10.hardware_crop_supported && android_10.gif_delay_workaround);
-    let android_14 = DecodeOptions::for_device(device(34), 16_384, false);
-    assert!(!android_14.gif_delay_workaround);
+    assert!(android_10.hardware_crop_supported);
 }
 
 #[test]

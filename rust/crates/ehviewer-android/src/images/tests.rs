@@ -109,7 +109,7 @@ fn the_reader_decodes_a_heic_page_through_it() {
         hardware_supported: true,
         hardware_crop_supported: true,
         crop_border: false,
-        gif_delay_workaround: false,
+        first_frame_only: false,
     };
     let decoder = StandardDecoder::new(options).with_platform(Arc::new(images));
     let heic = b"\0\0\0\x18ftypheic\0\0\0\0heicmif1".to_vec();

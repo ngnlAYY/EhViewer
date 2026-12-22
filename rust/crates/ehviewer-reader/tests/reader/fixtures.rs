@@ -23,7 +23,7 @@ pub fn options() -> DecodeOptions {
         hardware_supported: true,
         hardware_crop_supported: true,
         crop_border: false,
-        gif_delay_workaround: false,
+        first_frame_only: false,
     }
 }
 
@@ -38,6 +38,7 @@ pub fn content(bytes: usize) -> Content {
             rgba: vec![0; bytes],
             duration: std::time::Duration::ZERO,
         }],
+        playback: None,
         plays: Some(1),
     }
 }

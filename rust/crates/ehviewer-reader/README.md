@@ -17,12 +17,14 @@ API serves a gallery fetched by the spider and an archive on disk.
   soonest; decoding that runs out of memory frees idle entries and tries
   again.
 - `picture`: `Image`, the decoded value with its user count, `Content`
-  (RGBA frames, durations, play count, format, alpha, residency) and
+  (RGBA frames, durations, play count, format, alpha, residency), `Playback`
+  and
   `Renderer`, which can keep the pixels of a still image in its own memory:
   the loader offers it each still page as the decode ends, and the image
   tells it when its last user is gone.
 - `decode`: `Decoder`, `StandardDecoder` and `DecodeOptions`; dimension and
-  byte limits, power-of-two down-sampling, border crop, and the hardware or
+  byte limits, the turn a JPEG's or WebP's Exif orientation asks for,
+  power-of-two down-sampling, border crop, and the hardware or
   software residency decision as data. PNG, JPEG, GIF, WebP, BMP, ICO and
   WBMP (type 0: width and height as multi-byte integers, one bit per pixel,
   rows padded to bytes, clear is black and set is white, always opaque) decode
@@ -46,7 +48,14 @@ API serves a gallery fetched by the spider and an archive on disk.
 
 - AVIF, HEIC and HEIF images fail with `Error::PlatformRequired` when the
   host sets no `PlatformDecoder` or the platform lacks the format.
-- Animations keep their native size in CPU memory, within a byte budget.
+- Animations keep their native size in CPU memory. One of up to
+  `KEPT_ANIMATION_BYTES` keeps all its frames; a bigger one keeps the first
+  frame and a `Playback`, which decodes each frame as it is asked for, within
+  `MAX_ANIMATION_BYTES`. A damaged later frame ends a kept animation before
+  it and stops a playback.
+- A GIF delay of 10 ms or less shows for 100 ms.
+- `DecodeOptions::first_frame_only` reads an animation as the still image of
+  its first frame.
 
 ## Evidence and gates
 

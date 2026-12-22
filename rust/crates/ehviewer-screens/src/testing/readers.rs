@@ -104,6 +104,7 @@ impl Decoder for Pixel {
                 rgba: vec![0; 4],
                 duration: Duration::ZERO,
             }],
+            playback: None,
             plays: None,
         })
     }

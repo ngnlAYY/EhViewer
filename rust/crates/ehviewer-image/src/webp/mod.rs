@@ -66,6 +66,25 @@ impl PreparedAnimation {
         self.info
     }
 
+    /// How long each frame shows, in milliseconds.
+    pub fn durations(&self) -> impl Iterator<Item = u32> {
+        self.frames.iter().map(|frame| frame.duration)
+    }
+
+    /// The bytes a decoder of this animation holds: the input, the canvas and
+    /// the raster of the largest frame.
+    #[must_use]
+    pub fn decoder_bytes(&self) -> u64 {
+        let pixels = |width: u32, height: u32| u64::from(width) * u64::from(height) * 4;
+        let raster = self
+            .frames
+            .iter()
+            .map(|frame| pixels(frame.width, frame.height))
+            .max()
+            .unwrap_or(0);
+        self.data.len() as u64 + pixels(self.info.width, self.info.height) + raster
+    }
+
     /// Allocate the canvas and enter frame-by-frame decoding.
     ///
     /// # Errors
@@ -86,6 +105,15 @@ impl PreparedAnimation {
             next: 0,
             timestamp: 0,
         })
+    }
+}
+
+impl std::fmt::Debug for AnimationDecoder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnimationDecoder")
+            .field("info", &self.info)
+            .field("next", &self.next)
+            .finish_non_exhaustive()
     }
 }
 
@@ -120,6 +148,18 @@ impl AnimationDecoder {
     #[must_use]
     pub fn info(&self) -> ImageInfo {
         self.info
+    }
+
+    /// The canvas: the last frame decoded.
+    #[must_use]
+    pub fn canvas(&self) -> &[u8] {
+        &self.canvas
+    }
+
+    /// Goes back before the first frame.
+    pub fn rewind(&mut self) {
+        // The next decode starts over once the frames are used up.
+        self.next = self.frames.len();
     }
 
     /// Decode the next frame; restart on explicit reset or exhaustion.

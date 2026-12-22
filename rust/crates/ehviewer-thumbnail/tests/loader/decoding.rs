@@ -22,31 +22,28 @@ async fn residency_of(rig: &Rig, request: &Request) -> Residency {
         .residency
 }
 
-#[tokio::test]
-async fn an_animated_webp_keeps_its_frames_in_software() {
-    let rig = Rig::new(serving("animated.webp")).await;
+/// Loads `name` and checks it is the still image of its first frame.
+async fn loads_the_first_frame(name: &'static str, format: Format, size: (u32, u32)) {
+    let rig = Rig::new(serving(name)).await;
     let loaded = rig
         .thumbnails
-        .load(&Request::gallery("a/b.webp", false, None))
+        .load(&Request::gallery("a/b", false, None))
         .await
         .unwrap();
     let content = loaded.unwrap().content().unwrap();
-    assert!(content.is_animated());
-    assert_eq!(content.format, Format::WebP);
-    assert_eq!(content.residency, Residency::Software);
+    assert!(!content.is_animated());
+    assert_eq!(content.format, format);
+    assert_eq!((content.width, content.height), size);
 }
 
 #[tokio::test]
-async fn an_animated_gif_keeps_its_frames() {
-    let rig = Rig::new(serving("animated.gif")).await;
-    let loaded = rig
-        .thumbnails
-        .load(&Request::gallery("a/b.gif", false, None))
-        .await
-        .unwrap();
-    let content = loaded.unwrap().content().unwrap();
-    assert!(content.is_animated());
-    assert_eq!(content.format, Format::Gif);
+async fn an_animated_webp_loads_as_its_first_frame() {
+    loads_the_first_frame("animated.webp", Format::WebP, (6, 4)).await;
+}
+
+#[tokio::test]
+async fn an_animated_gif_loads_as_its_first_frame() {
+    loads_the_first_frame("animated.gif", Format::Gif, (8, 8)).await;
 }
 
 #[tokio::test]

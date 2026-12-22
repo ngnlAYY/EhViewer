@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 ehviewer-codec-limits.workspace = true
 anyhow.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["gif"] }
 image-webp = "=0.2.4"
 
 [dev-dependencies]

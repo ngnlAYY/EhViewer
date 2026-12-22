@@ -6,12 +6,13 @@ pointer or file handle enters this crate.
 ## Modules
 
 - `border`: which uniform black or white border of an RGBA page is cropped.
-- `gif`: GIF header recognition and the short frame delay rewrite.
+- `gif`: GIF frames composed one at a time onto a canvas; the size, frame
+  count and delays are read without decoding.
 - `webp`: bounded animated WebP decoding to premultiplied frames.
 
 ## Dependencies
 
-`image` for luminance, `image-webp` (patched in `vendor/`) for the WebP
+`image` for luminance and the GIF codec, `image-webp` (patched in `vendor/`) for the WebP
 codec and `ehviewer-codec-limits` for its allocation budget.
 
 ## Evidence and gates

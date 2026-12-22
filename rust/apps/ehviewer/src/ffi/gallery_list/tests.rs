@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use super::super::images::{ImageFailure, ImageListener, PixelBuffer, ThumbnailKey, lend};
+use super::super::images::{
+    ImageFailure, ImageListener, PixelBuffer, ThumbnailKey, lend, lend_frame,
+};
 use super::super::tests::{FACTS, Notice, signed_in, started, until};
 use super::super::{Destination, DrawerDestination, EntryActions, Phase, Shell, ShellSnapshot};
 use super::{GalleryAction, GalleryList, GalleryListSnapshot, ListBody, ListDialog, ListFab};
@@ -10,7 +12,7 @@ use crate::ffi::launch;
 use crate::services::testing::{Reply, Server, routes};
 use crate::services::{Desktop, Services};
 use ehviewer_http::Route;
-use ehviewer_reader::picture::{Content, Format, Frame, Image, Residency};
+use ehviewer_reader::picture::{Content, Format, Forward, Frame, Image, Playback, Residency};
 
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
@@ -496,6 +498,7 @@ fn picture(frames: Vec<Vec<u8>>) -> Arc<Image> {
                 duration: Duration::ZERO,
             })
             .collect(),
+        playback: None,
         plays: None,
     })
 }
@@ -517,6 +520,55 @@ fn an_image_lends_the_pixels_of_the_frame_it_has() {
         );
     }
     assert!(!lend(&animation, 2, |_| panic!("no such frame")));
+}
+
+/// Draws one-pixel frames whose first byte counts them; the third fails.
+#[derive(Debug)]
+struct Counting([u8; 4]);
+
+impl Forward for Counting {
+    fn rewind(&mut self) {
+        self.0 = [0; 4];
+    }
+
+    fn advance(&mut self) -> Result<(), ehviewer_reader::decode::Error> {
+        if self.0[0] == 2 {
+            return Err(ehviewer_reader::decode::Error::OutOfMemory);
+        }
+        self.0[0] += 1;
+        Ok(())
+    }
+
+    fn canvas(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+#[test]
+fn an_animation_lends_the_frames_its_playback_draws() {
+    let playback = Playback::new(vec![Duration::ZERO; 3], 4, Box::new(Counting([1, 0, 0, 0])));
+    let image = Image::new(Content {
+        width: 1,
+        height: 1,
+        format: Format::Gif,
+        residency: Residency::Software,
+        frames: vec![Frame {
+            rgba: vec![1, 0, 0, 0],
+            duration: Duration::ZERO,
+        }],
+        playback: Some(Arc::new(playback)),
+        plays: None,
+    });
+    let mut lent = None;
+    assert!(lend_frame(&image, 1, |pixels| lent = Some(pixels)));
+    assert!(lent.is_some_and(|pixels| (pixels.width, pixels.height) == (1, 1)));
+    assert!(!lend_frame(&image, 2, |_| panic!("a failed frame")));
+    assert!(!lend_frame(&image, 3, |_| panic!("no such frame")));
+    assert!(lend_frame(&image, 0, |_| {}));
+    // Without a playback the kept frames are lent.
+    let kept = picture(vec![vec![1, 2, 3, 128], vec![4, 5, 6, 255]]);
+    assert!(lend_frame(&kept, 1, |_| {}));
+    assert!(!lend_frame(&kept, 2, |_| panic!("no such frame")));
 }
 
 #[test]

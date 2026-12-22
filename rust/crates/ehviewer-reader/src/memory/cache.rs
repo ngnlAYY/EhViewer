@@ -181,6 +181,7 @@ mod tests {
             format: Format::Png,
             residency: Residency::Software,
             frames: Vec::new(),
+            playback: None,
             plays: None,
         })
     }

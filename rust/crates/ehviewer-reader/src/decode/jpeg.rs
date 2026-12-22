@@ -1,6 +1,7 @@
 //! JPEG images. The usual color JPEG is decoded straight to RGBA, so no
 //! buffer of another layout stands between the decoder and the image.
 
+use image::metadata::Orientation;
 use zune_core::bytestream::ZCursor;
 use zune_core::colorspace::ColorSpace;
 use zune_core::options::DecoderOptions;
@@ -17,10 +18,11 @@ impl From<DecodeErrors> for Error {
     }
 }
 
-/// Decodes the JPEG `source` to opaque RGBA. The decoder writes RGBA for a
+/// Decodes the JPEG `source` to opaque RGBA as it is stored, with the turn
+/// its Exif data asks for. The decoder writes RGBA for a
 /// color image of the usual kind; it writes the levels of a gray image and
 /// the RGB of any other, and those are widened.
-pub(super) fn decode_rgba(source: &[u8]) -> Result<(Vec<u8>, u32, u32), Error> {
+pub(super) fn decode_rgba(source: &[u8]) -> Result<(Vec<u8>, u32, u32, Orientation), Error> {
     let mut header = decoder(source, ColorSpace::RGB);
     header.decode_headers()?;
     let (width, height) = header.dimensions().unwrap_or_default();
@@ -35,7 +37,11 @@ pub(super) fn decode_rgba(source: &[u8]) -> Result<(Vec<u8>, u32, u32), Error> {
         Some(ColorSpace::Luma) => opaque::<1>(&read(source, ColorSpace::Luma, pixels)?)?,
         _ => opaque::<3>(&read(source, ColorSpace::RGB, pixels * 3)?)?,
     };
-    Ok((rgba, width, height))
+    let orientation = header
+        .exif()
+        .and_then(|exif| Orientation::from_exif_chunk(exif))
+        .unwrap_or(Orientation::NoTransforms);
+    Ok((rgba, width, height, orientation))
 }
 
 /// A decoder of `source` that writes the `output` layout. The layout is

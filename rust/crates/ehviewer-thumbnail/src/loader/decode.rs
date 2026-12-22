@@ -8,8 +8,9 @@ use crate::request::Request;
 const FIRST_PAGE_COVER_EDGE: u32 = 512;
 
 /// The options the reader's decoder gets for `request`: the original size (a
-/// first-page cover is shrunk), no frame delay rewriting, no border crop, and
-/// hardware residency at any size where the device has hardware bitmaps.
+/// first-page cover is shrunk), the first frame of an animation, no border
+/// crop, and hardware residency at any size where the device has hardware
+/// bitmaps.
 pub(super) fn options(device: Device, request: &Request) -> DecodeOptions {
     let mut options = DecodeOptions::for_device(device, u32::MAX, false);
     options.target_edge = if request
@@ -21,7 +22,7 @@ pub(super) fn options(device: Device, request: &Request) -> DecodeOptions {
     } else {
         u32::MAX
     };
-    options.gif_delay_workaround = false;
+    options.first_frame_only = true;
     options
 }
 

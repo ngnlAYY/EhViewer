@@ -4,7 +4,8 @@
 use std::io::Cursor;
 
 use ehviewer_image::border::content_rect;
-use image::{DynamicImage, ImageDecoder as _, ImageFormat, ImageReader, Limits};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder as _, ImageFormat, ImageReader, Limits, RgbaImage};
 
 use super::sampling::{buffer, downscale, is_opaque, premultiply, sample_size};
 use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, jpeg};
@@ -26,7 +27,7 @@ pub(super) fn detect(source: &[u8]) -> Option<(ImageFormat, Format)> {
     FORMATS.into_iter().find(|(codec, _)| *codec == guessed)
 }
 
-/// Decodes the first image of `source` to RGBA, and says whether the image
+/// Decodes the first image of `source` to upright RGBA, and says whether the image
 /// has an alpha channel: [`Alpha::Straight`] with one, [`Alpha::Opaque`]
 /// without.
 pub(super) fn decode_rgba(
@@ -34,7 +35,8 @@ pub(super) fn decode_rgba(
     codec: ImageFormat,
 ) -> Result<(Vec<u8>, u32, u32, Alpha), Error> {
     if codec == ImageFormat::Jpeg {
-        let (rgba, width, height) = jpeg::decode_rgba(source)?;
+        let (rgba, width, height, orientation) = jpeg::decode_rgba(source)?;
+        let (rgba, width, height) = upright(rgba, width, height, orientation)?;
         return Ok((rgba, width, height, Alpha::Opaque));
     }
     let mut reader = ImageReader::with_format(Cursor::new(source), codec);
@@ -50,6 +52,11 @@ pub(super) fn decode_rgba(
     limits.max_image_height = Some(MAX_DIMENSION);
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     decoder.set_limits(limits)?;
+    let orientation = match codec {
+        // A damaged Exif chunk leaves the image as it is stored.
+        ImageFormat::WebP => decoder.orientation().unwrap_or(Orientation::NoTransforms),
+        _ => Orientation::NoTransforms,
+    };
     let image = DynamicImage::from_decoder(decoder)?;
     let (width, height) = (image.width(), image.height());
     let (rgba, alpha) = match image {
@@ -58,7 +65,26 @@ pub(super) fn decode_rgba(
         other if other.color().has_alpha() => (other.into_rgba8().into_raw(), Alpha::Straight),
         other => (other.into_rgba8().into_raw(), Alpha::Opaque),
     };
+    let (rgba, width, height) = upright(rgba, width, height, orientation)?;
     Ok((rgba, width, height, alpha))
+}
+
+/// The pixels and size of the image turned and mirrored as `orientation` says.
+fn upright(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    orientation: Orientation,
+) -> Result<(Vec<u8>, u32, u32), Error> {
+    if orientation == Orientation::NoTransforms {
+        return Ok((rgba, width, height));
+    }
+    let stored = RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| Error::Corrupt("the pixels do not match the size".to_owned()))?;
+    let mut image = DynamicImage::ImageRgba8(stored);
+    image.apply_orientation(orientation);
+    let (width, height) = (image.width(), image.height());
+    Ok((image.into_rgba8().into_raw(), width, height))
 }
 
 /// The pixels of `colors` as opaque RGBA. A pixel of `colors` is `N` bytes:
@@ -125,6 +151,7 @@ pub(super) fn finish(
             rgba,
             duration: std::time::Duration::ZERO,
         }],
+        playback: None,
         plays: Some(1),
     })
 }

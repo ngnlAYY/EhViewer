@@ -34,6 +34,7 @@ fn content(bytes: usize, frames: usize) -> Content {
                 duration: Duration::ZERO,
             })
             .collect(),
+        playback: None,
         plays: Some(1),
     }
 }

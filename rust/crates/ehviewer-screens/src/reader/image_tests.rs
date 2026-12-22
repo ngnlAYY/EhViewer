@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::Size;
+use ehviewer_reader::picture::{Image, Size};
 
 use super::ReaderModel;
 use super::tests::{body, lock_pages, reading_pages, target};
@@ -9,22 +9,30 @@ use crate::navigator::{Context, EntryId, Model as _};
 use crate::testing::{Host, decoded, gallery, loader, opened, settle};
 use crate::view::{Changes, Since};
 
+/// The image the viewer draws of page `index`: the one it shows, pinned.
+fn page_image(model: &mut ReaderModel, index: usize) -> Option<Arc<Image>> {
+    let PageStatus::Ready(image) = model.pages().get(index)?.status() else {
+        return None;
+    };
+    model.pin_image(index, image.id()).then_some(image)
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released() {
     let host = Host::new();
     let (mut model, loader, pages) = reading_pages(&host, 4, 0).await;
-    assert!(model.page_image(2).is_none());
+    assert!(page_image(&mut model, 2).is_none());
     model.page_visible(2);
     pages.store(&loader, 2);
     decoded(&loader, 2).await;
 
-    let image = model.page_image(2).expect("the page is decoded");
+    let image = page_image(&mut model, 2).expect("the page is decoded");
     assert_eq!((image.width(), image.height()), (1, 1));
     assert_eq!(image.users(), 2);
-    let again = model.page_image(2).expect("the same image");
+    let again = page_image(&mut model, 2).expect("the same image");
     assert!(Arc::ptr_eq(&image, &again));
     assert_eq!(image.users(), 2);
-    assert!(model.page_image(9).is_none());
+    assert!(page_image(&mut model, 9).is_none());
 
     model.page_released(2);
     assert_eq!(image.users(), 1);
@@ -97,11 +105,11 @@ async fn a_new_image_of_a_page_replaces_the_pinned_one() {
     let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
     pages.store(&loader, 1);
     decoded(&loader, 1).await;
-    let first = model.page_image(1).expect("decoded");
+    let first = page_image(&mut model, 1).expect("decoded");
     model.retry(1, false);
     pages.store(&loader, 1);
     decoded(&loader, 1).await;
-    let second = model.page_image(1).expect("decoded again");
+    let second = page_image(&mut model, 1).expect("decoded again");
     assert_ne!(first.id(), second.id());
     assert_eq!(first.users(), 0);
     assert_eq!(second.users(), 2);
@@ -113,7 +121,7 @@ async fn releasing_the_last_user_of_an_evicted_image_lets_the_page_wait_again() 
     let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
     pages.store(&loader, 0);
     decoded(&loader, 0).await;
-    let image = model.page_image(0).expect("decoded");
+    let image = page_image(&mut model, 0).expect("decoded");
     pages.stored.lock().unwrap().clear();
     loader.restart();
     assert!(matches!(model.pages()[0].status(), PageStatus::Wait));
@@ -139,7 +147,7 @@ async fn an_image_released_in_the_viewer_keeps_the_decode_of_the_next_one() {
     model.page_visible(1);
     pages.store(&loader, 1);
     decoded(&loader, 1).await;
-    let first = model.page_image(1).expect("decoded");
+    let first = page_image(&mut model, 1).expect("decoded");
     model.image_released(1, first.id() + 1);
     assert_eq!(first.users(), 2, "another image's release leaves the pin");
 
@@ -148,7 +156,7 @@ async fn an_image_released_in_the_viewer_keeps_the_decode_of_the_next_one() {
     model.image_released(1, first.id());
     assert_eq!(first.users(), 0);
     decoded(&loader, 1).await;
-    let second = model.page_image(1).expect("decoded again");
+    let second = page_image(&mut model, 1).expect("decoded again");
     assert_ne!(first.id(), second.id());
     model.image_released(9, second.id());
 }
@@ -226,7 +234,7 @@ async fn nothing_is_pinned_before_the_pages_open() {
         &super::tests::target(0),
         None,
     );
-    assert!(model.page_image(0).is_none());
+    assert!(page_image(&mut model, 0).is_none());
     model.image_released(0, 1);
     model.page_released(0);
     model.page_visible(0);

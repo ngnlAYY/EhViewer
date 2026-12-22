@@ -6,11 +6,13 @@
 //! by [`MAX_DIMENSION`], [`MAX_DECODE_BYTES`] and, for animations,
 //! [`MAX_ANIMATION_BYTES`]; larger ones fail with
 //! [`Error::TooLarge`] before any pixel buffer is allocated. A still image
-//! is shrunk by the power of two that still fills the display's target box,
-//! its uniform border is cropped when asked, and
-//! [`Residency`] states whether a renderer may
+//! is turned as its Exif orientation says, shrunk by the power of two that
+//! still fills the display's target box, its uniform border is cropped when
+//! asked, and
+//! [`Residency`](crate::picture::Residency) states whether a renderer may
 //! keep it in a GPU texture. Animations keep their native size and stay in
-//! CPU memory. The colors of every decoded frame are multiplied by its alpha,
+//! CPU memory; one over [`KEPT_ANIMATION_BYTES`] decodes its frames as they
+//! are shown. The colors of every decoded frame are multiplied by its alpha,
 //! so a renderer uploads the pixels as they are.
 
 mod animation;
@@ -27,11 +29,10 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use ehviewer_image::gif::{is_gif, rewrite_short_frame_delays};
 pub use error::Error;
 pub use platform::{PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest};
 
-use crate::picture::{Alpha, Content, Format, Frame, Residency};
+use crate::picture::{Alpha, Content, Format};
 
 /// The largest width or height of an image, in pixels.
 pub const MAX_DIMENSION: u32 = 65_535;
@@ -39,17 +40,17 @@ pub const MAX_DIMENSION: u32 = 65_535;
 /// The most bytes of RGBA pixels one still image may declare.
 pub const MAX_DECODE_BYTES: u64 = 512 * 1024 * 1024;
 
-/// The most bytes all frames of one animation may occupy.
+/// The most bytes the frames of one animation and what decodes them may
+/// occupy.
 pub const MAX_ANIMATION_BYTES: usize = 256 * 1024 * 1024;
+
+/// The most bytes the frames of an animation take while all of them are kept.
+pub const KEPT_ANIMATION_BYTES: usize = 32 * 1024 * 1024;
 
 /// First Android release with hardware bitmaps.
 const SDK_HARDWARE: u32 = 26;
 /// First Android release that crops into hardware buffers.
 const SDK_HARDWARE_CROP: u32 = 29;
-/// First Android release with the short GIF frame delay behaviour.
-const SDK_GIF_SHORT_DELAY: u32 = 28;
-/// First Android release without it.
-const SDK_GIF_FIXED: u32 = 34;
 
 /// The device facts the decoding decisions read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -82,14 +83,14 @@ pub struct DecodeOptions {
     pub hardware_crop_supported: bool,
     /// Whether a uniform black or white border is cropped away.
     pub crop_border: bool,
-    /// Whether the short frame delays of GIFs are rewritten first.
-    pub gif_delay_workaround: bool,
+    /// Whether an animation is read as a still image of its first frame.
+    pub first_frame_only: bool,
 }
 
 impl DecodeOptions {
     /// The options of `device`: the target box is four thirds of the shorter
     /// display side, hardware bitmaps need API 26 (cropped ones API 29), and
-    /// API 28 up to 33 rewrites short GIF delays.
+    /// animations play.
     #[must_use]
     pub fn for_device(device: Device, hardware_threshold: u32, crop_border: bool) -> Self {
         Self {
@@ -98,7 +99,7 @@ impl DecodeOptions {
             hardware_supported: device.sdk >= SDK_HARDWARE,
             hardware_crop_supported: device.sdk >= SDK_HARDWARE_CROP,
             crop_border,
-            gif_delay_workaround: (SDK_GIF_SHORT_DELAY..SDK_GIF_FIXED).contains(&device.sdk),
+            first_frame_only: false,
         }
     }
 }
@@ -179,13 +180,10 @@ impl Decoder for StandardDecoder {
 /// [`Error::TooLarge`] over the limits, [`Error::Corrupt`] for damaged
 /// bytes and [`Error::OutOfMemory`] when a pixel buffer cannot be allocated.
 pub fn decode_with(
-    mut source: Vec<u8>,
+    source: Vec<u8>,
     options: &DecodeOptions,
     platform: Option<&dyn PlatformDecoder>,
 ) -> Result<Content, Error> {
-    if options.gif_delay_workaround && is_gif(&source) {
-        let _rewritten = rewrite_short_frame_delays(&mut source);
-    }
     let Some((codec, format)) = still::detect(&source) else {
         if let Some(header) = wbmp::header(&source) {
             let (rgba, width, height) = wbmp::decode_rgba(&source, header)?;
@@ -197,34 +195,20 @@ pub fn decode_with(
         };
     };
     match format {
-        Format::WebP if animation::is_animated_webp(&source) => {
-            animation::webp(source, MAX_ANIMATION_BYTES)
+        Format::WebP if !options.first_frame_only && animation::is_animated_webp(&source) => {
+            let animated = animation::webp(source, KEPT_ANIMATION_BYTES, MAX_ANIMATION_BYTES)?;
+            Ok(animated.content(format))
         }
-        Format::Gif => {
-            let animation::Gif {
-                frames,
-                width,
-                height,
-                plays,
-            } = animation::gif(&source, MAX_ANIMATION_BYTES)?;
-            match <[Frame; 1]>::try_from(frames) {
-                Ok([frame]) => {
-                    still::finish(format, Alpha::Straight, frame.rgba, width, height, options)
-                }
-                Err(mut frames) => {
-                    for frame in &mut frames {
-                        sampling::premultiply(&mut frame.rgba);
-                    }
-                    Ok(Content {
-                        width,
-                        height,
-                        format,
-                        residency: Residency::Software,
-                        frames,
-                        plays,
-                    })
-                }
+        Format::Gif if !options.first_frame_only => {
+            let mut animated = animation::gif(source, KEPT_ANIMATION_BYTES, MAX_ANIMATION_BYTES)?;
+            if animated.playback.is_none()
+                && animated.frames.len() == 1
+                && let Some(frame) = animated.frames.pop()
+            {
+                let (width, height) = (animated.width, animated.height);
+                return still::finish(format, Alpha::Straight, frame.rgba, width, height, options);
             }
+            Ok(animated.content(format))
         }
         _ => {
             let (rgba, width, height, alpha) = still::decode_rgba(&source, codec)?;

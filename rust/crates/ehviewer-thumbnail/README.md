@@ -39,8 +39,8 @@ type (`ehviewer-reader`).
   `thumb.<extension of the key>`: the stored key is updated first, the file is
   read when it exists and decodes, and otherwise the fetched bytes are copied
   into it. The steps follow `ehviewer_domain::thumbnail_flow`.
-- Decoding is the reader's `decode_with`: original size, animated GIF and
-  WebP, hardware residency where the device has hardware bitmaps.
+- Decoding is the reader's `decode_with`: original size, the first frame of an
+  animated GIF or WebP, hardware residency where the device has hardware bitmaps.
 
 ## Dependencies
 

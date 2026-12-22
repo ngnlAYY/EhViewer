@@ -558,6 +558,11 @@ fn page_frame_taps_and_wheel_drive_the_reader_surface() {
         }
         rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
     };
+    assert!(
+        page_frame(&reader, 0, image, 0).is_none(),
+        "the page is not pinned"
+    );
+    assert!(reader.pin_image(0, image));
     assert!(page_frame(&reader, 0, image, 0).is_some());
     assert!(page_frame(&reader, 0, image + 1, 0).is_none());
     reader.tap(0.1, 0.5, Some(1.0), Some(1.0));

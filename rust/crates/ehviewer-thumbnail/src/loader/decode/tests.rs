@@ -10,12 +10,12 @@ fn device(sdk: u32) -> Device {
 }
 
 #[test]
-fn images_load_at_their_original_size_without_rewriting_or_cropping() {
+fn images_load_still_at_their_original_size_without_cropping() {
     let options = options(device(34), &Request::url("u"));
     assert_eq!(options.target_edge, u32::MAX);
     assert_eq!(options.hardware_threshold, u32::MAX);
     assert!(options.hardware_supported);
-    assert!(!options.gif_delay_workaround);
+    assert!(options.first_frame_only);
     assert!(!options.crop_border);
 }
 

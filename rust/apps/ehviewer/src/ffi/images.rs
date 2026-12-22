@@ -293,11 +293,34 @@ pub(super) fn lend(image: &Image, frame: usize, take: impl FnOnce(PixelBuffer)) 
     true
 }
 
+/// Calls `take` with the pixels of frame `frame` of `image`'s animation, as
+/// [`lend`] does. A frame the image does not keep is decoded now, on the
+/// calling thread; false, without the call, when it cannot be.
+pub(super) fn lend_frame(image: &Image, frame: usize, take: impl FnOnce(PixelBuffer)) -> bool {
+    let Some(content) = image.content() else {
+        return false;
+    };
+    let Some(playback) = &content.playback else {
+        return lend(image, frame, take);
+    };
+    let mut taken = false;
+    playback.frame(frame, |rgba| {
+        if let Some(pixels) = pixels(&content, rgba) {
+            take(pixels);
+            taken = true;
+        }
+    });
+    taken
+}
+
 /// Where frame `frame` of `content` is, valid while `content` is borrowed;
 /// `None` for a missing frame and for one whose bytes do not match the size,
 /// which the platform reads by.
 pub(super) fn buffer(content: &Content, frame: usize) -> Option<PixelBuffer> {
-    let rgba = &content.frames.get(frame)?.rgba;
+    pixels(content, &content.frames.get(frame)?.rgba)
+}
+
+fn pixels(content: &Content, rgba: &[u8]) -> Option<PixelBuffer> {
     let bytes = u64::from(content.width) * u64::from(content.height) * 4;
     (bytes > 0 && u64::try_from(rgba.len()).ok() == Some(bytes)).then(|| PixelBuffer {
         width: content.width,

@@ -7,12 +7,16 @@
 //! its own memory instead: the image then holds none, and tells the renderer
 //! when its last count is released.
 
+mod playback;
+
 use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ehviewer_locks::Locked;
+
+pub use playback::{Forward, Playback};
 
 /// The container format an image was decoded from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,8 +85,11 @@ pub struct Content {
     pub format: Format,
     /// Where the pixels should live.
     pub residency: Residency,
-    /// One frame for a still image, the animation's frames otherwise.
+    /// One frame for a still image and the animation's frames otherwise, or
+    /// only its first with a `playback`.
     pub frames: Vec<Frame>,
+    /// What decodes the frames of an animation that keeps only its first.
+    pub playback: Option<Arc<Playback>>,
     /// How many times the animation plays; `None` plays forever.
     pub plays: Option<u32>,
 }
@@ -91,16 +98,29 @@ impl Content {
     /// Whether the image has more than one frame.
     #[must_use]
     pub fn is_animated(&self) -> bool {
-        self.frames.len() > 1
+        self.frames.len() > 1 || self.playback.is_some()
     }
 
-    /// The bytes the frames occupy.
+    /// The bytes the frames and the playback occupy.
     #[must_use]
     pub fn allocation_size(&self) -> u64 {
+        let playback = self
+            .playback
+            .as_ref()
+            .map_or(0, |playback| playback.held_bytes());
         self.frames
             .iter()
             .map(|frame| u64::try_from(frame.rgba.len()).unwrap_or(u64::MAX))
-            .fold(0, u64::saturating_add)
+            .fold(playback, u64::saturating_add)
+    }
+
+    /// How long each frame of the animation shows.
+    #[must_use]
+    pub fn durations(&self) -> Vec<Duration> {
+        match &self.playback {
+            Some(playback) => playback.durations().to_vec(),
+            None => self.frames.iter().map(|frame| frame.duration).collect(),
+        }
     }
 }
 
@@ -178,7 +198,7 @@ impl Image {
             width: content.width,
             height: content.height,
             allocation_size: content.allocation_size(),
-            durations: content.frames.iter().map(|frame| frame.duration).collect(),
+            durations: content.durations(),
             plays: content.plays,
             pixels: Mutex::new(Some(place(id, content))),
         })
@@ -212,7 +232,7 @@ impl Image {
         }
     }
 
-    /// The bytes the decoded frames occupied, which is the measure the page
+    /// The bytes the decoded content occupied, which is the measure the page
     /// cache uses.
     #[must_use]
     pub fn allocation_size(&self) -> u64 {

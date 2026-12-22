@@ -150,6 +150,7 @@ fn content() -> Content {
             rgba: vec![0; 4],
             duration: Duration::ZERO,
         }],
+        playback: None,
         plays: Some(1),
     }
 }

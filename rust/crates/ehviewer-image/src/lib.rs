@@ -1,7 +1,7 @@
 //! Image algorithms of the `EhViewer` Rust application.
 //!
-//! This crate owns the border crop of reader pages, the GIF short frame delay
-//! rewrite and animated WebP decoding. It has no platform dependency: callers
+//! This crate owns the border crop of reader pages and the frame by frame
+//! decoding of animated GIF and WebP. It has no platform dependency: callers
 //! lend or pass bytes, and raw pointers and platform bitmaps never enter this
 //! crate.
 //!

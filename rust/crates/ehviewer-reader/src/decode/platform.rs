@@ -227,7 +227,7 @@ mod tests {
             hardware_supported: true,
             hardware_crop_supported: true,
             crop_border: false,
-            gif_delay_workaround: false,
+            first_frame_only: false,
         }
     }
 

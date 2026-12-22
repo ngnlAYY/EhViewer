@@ -120,6 +120,7 @@ mod tests {
                     duration: Duration::ZERO,
                 })
                 .collect(),
+            playback: None,
             plays: Some(1),
         }
     }

@@ -1,133 +1,280 @@
-//! GIF header recognition and the Android 9–13 short-frame-delay workaround.
+//! GIF frames decoded one at a time onto one canvas.
+//!
+//! Indexing reads the block structure only: it yields the screen size, the
+//! frame count and the delays without decoding a pixel. The third-party codec
+//! sees one frame at a time, as a file of its own, so decoding holds a canvas
+//! and a frame's raster however many frames there are.
 
-const GIF87A_HEADER: &[u8; 6] = b"GIF87a";
-const GIF89A_HEADER: &[u8; 6] = b"GIF89a";
-const CONTROL_EXTENSION_PREFIX: &[u8; 4] = b"\0\x21\xf9\x04";
-const CONTROL_EXTENSION_BYTES: usize = 9;
-const MINIMUM_FRAME_DELAY: u16 = 2;
-const REPLACEMENT_FRAME_DELAY: u16 = 10;
+mod scan;
 
-/// Returns whether `source` starts with an exact `GIF87a` or `GIF89a` header.
-#[must_use]
-pub fn is_gif(source: &[u8]) -> bool {
-    source.starts_with(GIF87A_HEADER) || source.starts_with(GIF89A_HEADER)
+use std::fmt;
+use std::io::Cursor;
+
+use anyhow::{Context as _, Result, ensure};
+use image::ImageDecoder as _;
+use image::codecs::gif::GifDecoder;
+
+use scan::{Dispose, Frame};
+
+/// The most frames one animation has.
+pub const MAX_FRAMES: usize = 100_000;
+
+/// The block structure of a GIF, ready to size and allocate a [`Decoder`].
+pub struct Animation {
+    data: Vec<u8>,
+    /// The bytes of the global color table.
+    palette: usize,
+    width: u32,
+    height: u32,
+    frames: Vec<Frame>,
 }
 
-/// Rewrites zero- and one-centisecond frame delays to ten centiseconds.
-///
-/// The marker grammar is: the Graphic
-/// Control Extension must be preceded by a zero block terminator, have a zero
-/// terminator of its own, and appear before the first well-formed extension
-/// whose little-endian delay is at least two. Truncated or non-GIF input is a
-/// safe no-op.
-///
-/// The returned count is the number of delay fields changed.
-#[must_use]
-pub fn rewrite_short_frame_delays(source: &mut [u8]) -> usize {
-    if !is_gif(source) || source.len() < CONTROL_EXTENSION_BYTES {
-        return 0;
+impl Animation {
+    /// Indexes the frames of `data`. A damaged or cut tail ends the
+    /// animation at the frame before it.
+    ///
+    /// # Errors
+    /// Rejects bytes without a GIF header, an empty screen and a file without
+    /// a frame.
+    pub fn index(data: Vec<u8>) -> Result<Self> {
+        let (width, height, palette) = scan::screen(&data)?;
+        ensure!(width > 0 && height > 0, "the GIF screen is empty");
+        let frames = scan::frames(&data, scan::HEADER + palette);
+        ensure!(!frames.is_empty(), "the GIF has no frames");
+        Ok(Self {
+            data,
+            palette,
+            width,
+            height,
+            frames,
+        })
     }
 
-    let mut rewritten = 0;
-    for index in 0..=source.len() - CONTROL_EXTENSION_BYTES {
-        if &source[index..index + CONTROL_EXTENSION_PREFIX.len()] != CONTROL_EXTENSION_PREFIX {
-            continue;
-        }
-
-        let extension = &mut source[index + CONTROL_EXTENSION_PREFIX.len()..];
-        if extension[4] != 0 {
-            continue;
-        }
-        let delay = u16::from_le_bytes([extension[1], extension[2]]);
-        if delay >= MINIMUM_FRAME_DELAY {
-            break;
-        }
-        [extension[1], extension[2]] = REPLACEMENT_FRAME_DELAY.to_le_bytes();
-        rewritten += 1;
+    /// The screen size, which is the size of every composed frame.
+    #[must_use]
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
     }
-    rewritten
+
+    /// The bytes of one composed frame.
+    #[must_use]
+    pub fn canvas_bytes(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height) * 4
+    }
+
+    /// How long each frame shows, in hundredths of a second, as the file says.
+    #[must_use]
+    pub fn delays(&self) -> Vec<u16> {
+        self.frames.iter().map(|frame| frame.delay).collect()
+    }
+
+    /// The bytes a decoder holds: the file, the canvas and the buffers of the
+    /// largest frames of at most `frame_limit` bytes.
+    #[must_use]
+    pub fn decoder_bytes(&self, frame_limit: u64) -> u64 {
+        let sizes = self.buffers(frame_limit);
+        (self.data.len() as u64)
+            .saturating_add(self.canvas_bytes())
+            .saturating_add(sizes.raster)
+            .saturating_add(sizes.backup)
+            .saturating_add(sizes.single)
+    }
+
+    fn buffers(&self, frame_limit: u64) -> Buffers {
+        let mut sizes = Buffers::default();
+        for frame in &self.frames {
+            let raster = frame.raster_bytes();
+            if raster > frame_limit {
+                continue;
+            }
+            sizes.raster = sizes.raster.max(raster);
+            if frame.dispose == Dispose::Previous {
+                let area = frame.area(self.width, self.height);
+                sizes.backup = sizes.backup.max(area.bytes());
+            }
+            let single = frame.standalone_bytes(self.palette);
+            sizes.single = sizes.single.max(single as u64);
+        }
+        sizes
+    }
+
+    /// Allocates the canvas and the frame buffers. A frame of more than
+    /// `frame_limit` bytes of pixels is refused when its turn comes.
+    ///
+    /// # Errors
+    /// Fails when a buffer cannot be allocated.
+    pub fn into_decoder(self, frame_limit: u64) -> Result<Decoder> {
+        let sizes = self.buffers(frame_limit);
+        let mut canvas = reserved(self.canvas_bytes())?;
+        canvas.resize(usize::try_from(self.canvas_bytes())?, 0);
+        Ok(Decoder {
+            canvas,
+            raster: reserved(sizes.raster)?,
+            backup: reserved(sizes.backup)?,
+            single: reserved(sizes.single)?,
+            frame_limit,
+            next: 0,
+            animation: self,
+        })
+    }
+}
+
+#[derive(Default)]
+struct Buffers {
+    raster: u64,
+    backup: u64,
+    single: u64,
+}
+
+fn reserved(bytes: u64) -> Result<Vec<u8>> {
+    let mut buffer = Vec::new();
+    buffer
+        .try_reserve_exact(usize::try_from(bytes)?)
+        .context("GIF buffer allocation failed")?;
+    Ok(buffer)
+}
+
+/// The part of a frame inside the screen.
+#[derive(Clone, Copy)]
+struct Area {
+    left: usize,
+    top: usize,
+    width: usize,
+    height: usize,
+}
+
+impl Area {
+    fn bytes(self) -> u64 {
+        self.width as u64 * self.height as u64 * 4
+    }
+
+    /// Where each row of the area starts in a canvas `screen` pixels wide.
+    fn rows(self, screen: usize) -> impl Iterator<Item = usize> {
+        (self.top..self.top + self.height).map(move |row| (row * screen + self.left) * 4)
+    }
+}
+
+/// Composes the frames of an [`Animation`] in order onto its canvas. A pixel
+/// is transparent black or opaque, so its colors need no multiplying by alpha.
+pub struct Decoder {
+    animation: Animation,
+    canvas: Vec<u8>,
+    raster: Vec<u8>,
+    backup: Vec<u8>,
+    single: Vec<u8>,
+    frame_limit: u64,
+    next: usize,
+}
+
+impl fmt::Debug for Decoder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Decoder")
+            .field("frames", &self.animation.frames.len())
+            .field("next", &self.next)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Decoder {
+    /// The canvas: the last frame composed.
+    #[must_use]
+    pub fn canvas(&self) -> &[u8] {
+        &self.canvas
+    }
+
+    /// Goes back before the first frame.
+    pub fn rewind(&mut self) {
+        self.next = 0;
+    }
+
+    /// Composes the next frame onto the canvas, the first one after the last.
+    /// A frame that fails leaves the canvas as it was.
+    ///
+    /// # Errors
+    /// The frame cannot be decoded or is over the frame limit.
+    pub fn advance(&mut self) -> Result<()> {
+        if self.next == self.animation.frames.len() {
+            self.next = 0;
+        }
+        self.decode_raster()?;
+        let (width, height) = self.animation.dimensions();
+        if self.next == 0 {
+            self.canvas.fill(0);
+        } else {
+            self.dispose(self.next - 1);
+        }
+        let frame = &self.animation.frames[self.next];
+        let area = frame.area(width, height);
+        let row_bytes = area.width * 4;
+        if frame.dispose == Dispose::Previous {
+            self.backup.clear();
+            for start in area.rows(width as usize) {
+                self.backup
+                    .extend_from_slice(&self.canvas[start..start + row_bytes]);
+            }
+        }
+        let stride = usize::from(frame.width) * 4;
+        for (row, start) in area.rows(width as usize).enumerate() {
+            let source = &self.raster[row * stride..row * stride + row_bytes];
+            let shown = &mut self.canvas[start..start + row_bytes];
+            for (pixel, shown) in source
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(shown.as_chunks_mut::<4>().0)
+            {
+                if pixel[3] != 0 {
+                    *shown = *pixel;
+                }
+            }
+        }
+        self.next += 1;
+        Ok(())
+    }
+
+    /// Decodes the pixels of the next frame alone.
+    fn decode_raster(&mut self) -> Result<()> {
+        let frame = &self.animation.frames[self.next];
+        let bytes = frame.raster_bytes();
+        ensure!(bytes <= self.frame_limit, "a GIF frame is over the limit");
+        self.raster.resize(usize::try_from(bytes)?, 0);
+        if bytes > 0 {
+            self.single.clear();
+            frame.standalone(
+                &self.animation.data,
+                self.animation.palette,
+                &mut self.single,
+            );
+            GifDecoder::new(Cursor::new(self.single.as_slice()))?.read_image(&mut self.raster)?;
+        }
+        Ok(())
+    }
+
+    /// Clears the area of frame `index` as it asks, before the next one.
+    fn dispose(&mut self, index: usize) {
+        let (width, height) = self.animation.dimensions();
+        let frame = &self.animation.frames[index];
+        let area = frame.area(width, height);
+        let row_bytes = area.width * 4;
+        if row_bytes == 0 {
+            return;
+        }
+        let rows = area.rows(width as usize);
+        match frame.dispose {
+            Dispose::Keep => {}
+            Dispose::Background => {
+                for start in rows {
+                    self.canvas[start..start + row_bytes].fill(0);
+                }
+            }
+            Dispose::Previous => {
+                for (start, saved) in rows.zip(self.backup.chunks(row_bytes)) {
+                    self.canvas[start..start + row_bytes].copy_from_slice(saved);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FAST_ZERO: &[u8] = b"\0\x21\xf9\x04\0\0\0\0\0";
-    const FAST_ONE: &[u8] = b"\0\x21\xf9\x04\0\x01\0\0\0";
-    const NORMAL_TWO: &[u8] = b"\0\x21\xf9\x04\0\x02\0\0\0";
-
-    #[test]
-    fn recognizes_only_complete_exact_gif_headers() {
-        assert!(is_gif(b"GIF87a"));
-        assert!(is_gif(b"GIF89a payload"));
-        assert!(!is_gif(b"GIF87"));
-        assert!(!is_gif(b"gif89a"));
-        assert!(!is_gif(b"NOTGIF payload"));
-    }
-
-    #[test]
-    fn rewrites_zero_and_one_delays_for_both_versions() {
-        for header in [GIF87A_HEADER, GIF89A_HEADER] {
-            let mut source = [header.as_slice(), FAST_ZERO, FAST_ONE].concat();
-            assert_eq!(rewrite_short_frame_delays(&mut source), 2);
-            assert_eq!(&source[11..13], &[10, 0]);
-            assert_eq!(&source[20..22], &[10, 0]);
-        }
-    }
-
-    #[test]
-    fn first_normal_delay_stops_the_scan() {
-        let mut source = [GIF89A_HEADER.as_slice(), FAST_ONE, NORMAL_TWO, FAST_ZERO].concat();
-
-        assert_eq!(rewrite_short_frame_delays(&mut source), 1);
-        assert_eq!(&source[11..13], &[10, 0]);
-        assert_eq!(&source[29..31], &[0, 0]);
-    }
-
-    #[test]
-    fn ignores_wrong_boundaries_and_nonzero_extension_terminators() {
-        let without_preceding_zero = b"\x7f\x21\xf9\x04\0\x01\0\0\0";
-        let nonzero_terminator = b"\0\x21\xf9\x04\0\x01\0\0\x7f";
-        let mut source = [
-            GIF89A_HEADER.as_slice(),
-            without_preceding_zero,
-            nonzero_terminator,
-            FAST_ONE,
-        ]
-        .concat();
-
-        assert_eq!(rewrite_short_frame_delays(&mut source), 1);
-        assert_eq!(&source[11..13], &[1, 0]);
-        assert_eq!(&source[20..22], &[1, 0]);
-        assert_eq!(&source[29..31], &[10, 0]);
-    }
-
-    #[test]
-    fn every_truncated_length_and_non_gif_input_is_unchanged() {
-        let full = [GIF89A_HEADER.as_slice(), FAST_ONE].concat();
-        for length in 0..full.len() {
-            let mut truncated = full[..length].to_vec();
-            let before = truncated.clone();
-            assert_eq!(rewrite_short_frame_delays(&mut truncated), 0);
-            assert_eq!(truncated, before);
-        }
-
-        let mut non_gif = [b"NOTGIF".as_slice(), FAST_ONE].concat();
-        let before = non_gif.clone();
-        assert_eq!(rewrite_short_frame_delays(&mut non_gif), 0);
-        assert_eq!(non_gif, before);
-    }
-
-    #[test]
-    fn representative_large_source_is_rewritten_in_place() {
-        let mut source = vec![0x55; 8 * 1024 * 1024];
-        source[..GIF89A_HEADER.len()].copy_from_slice(GIF89A_HEADER);
-        let marker = source.len() - FAST_ONE.len();
-        source[marker..].copy_from_slice(FAST_ONE);
-        let capacity = source.capacity();
-
-        assert_eq!(rewrite_short_frame_delays(&mut source), 1);
-        assert_eq!(source.capacity(), capacity);
-        assert_eq!(&source[marker + 5..marker + 7], &[10, 0]);
-    }
-}
+mod tests;
