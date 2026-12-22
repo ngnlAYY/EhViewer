@@ -325,3 +325,13 @@ fn a_read_of_a_stale_entry_carries_the_order_of_use_to_the_next_run() {
     assert!(cache.contains("a"));
     assert!(!cache.contains("b"));
 }
+
+#[test]
+fn a_file_left_half_written_is_removed_when_the_cache_opens() {
+    let temp = tempfile::tempdir().unwrap();
+    let left = temp.path().join("7.tmp");
+    std::fs::write(&left, b"half").unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    assert!(!left.exists());
+    assert_eq!(cache.read("7").unwrap(), None);
+}

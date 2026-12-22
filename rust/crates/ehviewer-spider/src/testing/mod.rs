@@ -81,6 +81,8 @@ pub(crate) struct Flaky {
     pub(crate) fail_create: AtomicBool,
     pub(crate) fail_delete: AtomicBool,
     pub(crate) fail_open: AtomicBool,
+    /// Makes a writer store one byte and then fail, as a full disk does.
+    pub(crate) fail_write: AtomicBool,
 }
 
 impl Flaky {
@@ -91,7 +93,21 @@ impl Flaky {
             fail_create: AtomicBool::new(false),
             fail_delete: AtomicBool::new(false),
             fail_open: AtomicBool::new(false),
+            fail_write: AtomicBool::new(false),
         })
+    }
+}
+
+/// A writer on a full disk.
+struct Full;
+
+impl Write for Full {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("full"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -125,7 +141,12 @@ impl Directory for Flaky {
 
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {
         fails(&self.fail_create)?;
-        self.inner.create(name)
+        let mut writer = self.inner.create(name)?;
+        if self.fail_write.load(Ordering::SeqCst) {
+            writer.write_all(b"c")?;
+            return Ok(Box::new(Full));
+        }
+        Ok(writer)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {

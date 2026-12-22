@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 use ehviewer_domain::spider_info::SpiderInfo;
 
-use super::{Queen, Unprepared, blocking, cancel};
+use super::{Fetching, Queen, Unprepared, blocking, cancel, job};
 use crate::comic;
 use crate::den::Den;
 use crate::event::{Event, PageState};
@@ -84,21 +84,21 @@ impl Queen {
         Ok(pages)
     }
 
-    /// Ends the queen: a download gets its `ComicInfo.xml`, the metadata is
-    /// stored and every fetch is cancelled. With `save_as_cbz` a download
+    /// Ends the queen: every fetch is cancelled and waited for, a download
+    /// gets its `ComicInfo.xml` and the metadata is stored. With `save_as_cbz` a download
     /// directory that holds its `<gid>.cbz` gets neither, because the files
     /// are about to be removed.
     pub async fn stop(&self, save_as_cbz: bool) {
+        self.end_jobs().await;
         if save_as_cbz {
             let den = Arc::clone(&self.den);
             let gid = self.gallery().summary.gallery_id;
             let archived = blocking(move || archived(&den, gid)).await.unwrap_or(false);
             if archived {
-                self.cancel_jobs();
                 return;
             }
         }
-        let downloading = self.core.locked().worker_download_mode;
+        let downloading = self.core.locked().fetching != Fetching::Requests;
         if downloading {
             let written = comic::write(
                 &self.den,
@@ -123,12 +123,23 @@ impl Queen {
                 Ok(Err(error)) | Err(error) => log::warn!("metadata not written: {error}"),
             }
         }
-        self.cancel_jobs();
     }
 
-    fn cancel_jobs(&self) {
-        for job in self.core.locked().jobs.values() {
-            job.cancel(cancel::Reason::Dropped);
+    /// Cancels every job and returns once all of them have ended, so that
+    /// none still writes a file of the gallery.
+    async fn end_jobs(&self) {
+        let ending: Vec<_> = self
+            .core
+            .locked()
+            .jobs
+            .values()
+            .map(|job| {
+                job.cancel(cancel::Reason::Dropped);
+                job.finished()
+            })
+            .collect();
+        for finished in ending {
+            job::wait(finished).await;
         }
     }
 }

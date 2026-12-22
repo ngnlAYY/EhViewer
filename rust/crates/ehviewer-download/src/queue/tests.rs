@@ -100,7 +100,7 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
     });
 
     assert_eq!(
-        manager.detach(999, false).await.unwrap_err().to_string(),
+        manager.detach(999, false).unwrap_err().to_string(),
         Error::Queue(DownloadQueueError::FinishNotCurrent {
             gallery_id: 999,
             current: Some(GID),
@@ -139,7 +139,7 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
         failed: false,
     };
     assert!(matches!(
-        manager.complete(&plan, &completion).await,
+        manager.complete(&plan, &completion),
         Err(Error::InvalidInput)
     ));
 
@@ -158,7 +158,7 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
     };
     manager.queue.lock().unwrap().current = None;
     assert!(matches!(
-        manager.complete(&finished_plan, &completion).await,
+        manager.complete(&finished_plan, &completion),
         Err(Error::Queue(DownloadQueueError::FinishNotCurrent {
             gallery_id: GID,
             current: None,

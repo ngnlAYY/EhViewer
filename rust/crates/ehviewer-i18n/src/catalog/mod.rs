@@ -104,6 +104,27 @@ impl Catalog {
         template::decimal(value, 1, self.locale.decimal_separator())
     }
 
+    /// `bytes` as `N B` below 1 KiB, else with one decimal of the catalog's
+    /// locale and the largest binary prefix that keeps the value under 1024.
+    #[must_use]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "the value is shown with one decimal"
+    )]
+    pub fn byte_count(&self, bytes: i64) -> String {
+        const PREFIXES: [char; 6] = ['K', 'M', 'G', 'T', 'P', 'E'];
+        let mut prefix = None;
+        let mut value = bytes as f64;
+        while value >= 1024.0 && prefix.is_none_or(|index| index + 1 < PREFIXES.len()) {
+            prefix = Some(prefix.map_or(0, |index| index + 1));
+            value /= 1024.0;
+        }
+        match prefix {
+            None => format!("{bytes} B"),
+            Some(index) => format!("{} {}iB", self.one_decimal(value), PREFIXES[index]),
+        }
+    }
+
     /// The category the catalog's language gives a count.
     #[must_use]
     pub fn category(&self, count: u64) -> Category {

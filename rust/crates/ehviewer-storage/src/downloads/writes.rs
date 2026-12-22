@@ -99,6 +99,20 @@ pub fn put_download_info(writer: &mut Writer, info: &DownloadInfo) -> Result<(),
     upsert_download(writer, &info.download)
 }
 
+/// [`put_download_info`], except that the favorite slot of a stored gallery row
+/// stays.
+///
+/// # Errors
+///
+/// As [`put_download_info`].
+pub fn put_download_info_keeping_favorite(
+    writer: &mut Writer,
+    info: &DownloadInfo,
+) -> Result<(), Error> {
+    library::put_gallery_keeping_favorite(writer, &info.gallery)?;
+    upsert_download(writer, &info.download)
+}
+
 /// Deletes every download and then attempts to delete their galleries in one
 /// batch, ignoring still-referenced galleries.
 ///

@@ -66,7 +66,7 @@ async fn a_requested_page_is_fetched_into_the_read_cache_and_announced() {
     // Pages that are not stored are not readable.
     assert_eq!(queen.extension(1), None);
     assert!(!queen.save(1, &mut Vec::new()));
-    queen.clear_cache();
+    rig.registry().clear_cache(GID, 7);
     assert!(queen.page_image(0).is_err());
 }
 

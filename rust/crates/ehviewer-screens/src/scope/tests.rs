@@ -87,3 +87,17 @@ async fn dropping_the_scope_drops_the_work() {
     tokio::task::yield_now().await;
     assert!(keep.is_closed());
 }
+
+#[tokio::test]
+async fn committed_work_outlives_its_scope() {
+    let (release, held) = tokio::sync::oneshot::channel::<()>();
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let mut scope = Scope::new(tokio::runtime::Handle::current());
+    scope.commit(async move {
+        held.await.expect("released");
+        done.send(()).expect("awaited");
+    });
+    drop(scope);
+    release.send(()).expect("the work still waits");
+    completed.await.expect("the work ran to its end");
+}

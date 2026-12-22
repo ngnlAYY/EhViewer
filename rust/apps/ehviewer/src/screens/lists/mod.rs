@@ -160,6 +160,12 @@ impl Lists for Library {
         i32::try_from(value % RANGES).unwrap_or_default()
     }
 
+    fn random_below(&self, count: usize) -> usize {
+        let count = u64::try_from(count).unwrap_or(u64::MAX).max(1);
+        let value = RandomState::new().hash_one(());
+        usize::try_from(value % count).unwrap_or_default()
+    }
+
     fn display(&self) -> ListDisplay {
         settings_read::read(&self.settings, |preferences| ListDisplay {
             grid: preferences.number(catalog::LIST_MODE) != 0,

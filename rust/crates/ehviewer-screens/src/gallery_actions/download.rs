@@ -64,7 +64,7 @@ impl GalleryActions {
                 for gallery in &existing {
                     let work = self.downloads.start(gallery.clone(), None);
                     self.base
-                        .detach(async move { Message::Started(work.await) });
+                        .commit(async move { Message::Started(work.await) });
                 }
             } else if effect == Effect::CheckLabel {
                 self.check_label();
@@ -142,7 +142,7 @@ impl GalleryActions {
         for gallery in std::mem::take(&mut self.downloading) {
             let work = self.downloads.start(gallery, label.map(str::to_owned));
             self.base
-                .detach(async move { Message::Started(work.await) });
+                .commit(async move { Message::Started(work.await) });
         }
     }
 }

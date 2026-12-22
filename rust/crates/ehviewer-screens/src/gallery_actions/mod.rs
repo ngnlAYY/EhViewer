@@ -260,7 +260,7 @@ impl GalleryActions {
             } else if effect == Effect::DeleteDownload {
                 let work = self.details.remove_download(gallery_id, files);
                 self.base
-                    .detach(async move { Message::Removed(work.await) });
+                    .commit(async move { Message::Removed(work.await) });
             }
         }
         self.base.bump();

@@ -7,8 +7,9 @@ pub const CHANNEL_ID: &str = "DailyCheckNotification";
 pub const CHANNEL_IMPORTANCE: i32 = 2;
 
 /// The identifier the notification is posted under; a new notice replaces the
-/// previous one.
-pub const NOTIFICATION_ID: i32 = 1;
+/// previous one. It is none of the download notifications' identifiers, which
+/// would replace or remove the notice.
+pub const NOTIFICATION_ID: i32 = 4;
 
 /// An event pane ready to post. The notification closes when tapped, shows the
 /// whole text in the big-text style and opens `link` when it has one.

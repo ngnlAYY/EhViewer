@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use ehviewer_net::cache_keys::image_key;
+
 use crate::config::{Services, Source};
 use crate::error::Error;
 use crate::event::Mode;
@@ -37,18 +39,29 @@ impl Registry {
     /// [`Error::DownloadHeld`] when the gallery is already being downloaded
     /// and `mode` is [`Mode::Download`].
     pub fn obtain(&self, gallery: Gallery, mode: Mode) -> Result<Arc<Queen>, Error> {
-        let queen = Arc::clone(
-            self.queens
-                .locked()
-                .entry(gallery.summary.gallery_id)
-                .or_insert_with(|| {
-                    Queen::new(self.services.clone(), Arc::clone(&self.source), gallery)
-                }),
-        );
-        queen.acquire(mode)?;
+        // The reference is taken under the map's lock, so no release removes
+        // the queen in between.
+        let queen = {
+            let mut queens = self.queens.locked();
+            let queen = queens.entry(gallery.summary.gallery_id).or_insert_with(|| {
+                Queen::new(self.services.clone(), Arc::clone(&self.source), gallery)
+            });
+            queen.acquire(mode)?;
+            Arc::clone(queen)
+        };
         let updating = Arc::clone(&queen);
         tokio::spawn(async move { updating.update_mode().await });
         Ok(queen)
+    }
+
+    /// Removes the cached images of the first `pages` pages of a gallery,
+    /// whether or not a queen serves it.
+    pub fn clear_cache(&self, gallery_id: i64, pages: i32) {
+        for index in 0..pages {
+            self.services
+                .image_cache
+                .remove(&image_key(gallery_id, index));
+        }
     }
 
     /// Gives back a reference taken with [`Registry::obtain`]. The last
@@ -65,17 +78,20 @@ impl Registry {
         mode: Mode,
         save_as_cbz: bool,
     ) -> Result<bool, Error> {
-        if queen.release(mode)? {
-            let gid = queen.gallery().summary.gallery_id;
-            {
-                let mut queens = self.queens.locked();
-                if queens
+        let gid = queen.gallery().summary.gallery_id;
+        let last = {
+            let mut queens = self.queens.locked();
+            let last = queen.release(mode)?;
+            if last
+                && queens
                     .get(&gid)
                     .is_some_and(|known| Arc::ptr_eq(known, queen))
-                {
-                    queens.remove(&gid);
-                }
+            {
+                queens.remove(&gid);
             }
+            last
+        };
+        if last {
             queen.stop(save_as_cbz).await;
             Ok(true)
         } else {

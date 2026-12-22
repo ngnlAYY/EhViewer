@@ -52,10 +52,16 @@ adapter renders; the crate makes no platform call. Depends on
   deleted once the fetcher is released. `ComicInfo.xml` follows the metadata
   policy, and an archived gallery is not rewritten.
 - An archived gallery that is started again finishes without a request.
+- A stopped download releases its page fetcher in the background: it reports
+  an `Event::Changed` once the fetcher has written its files, and a start,
+  removal or deletion of the same download waits for that release.
+- The writes of a download keep the favorite stored with its gallery;
+  `Library::set_favorite_slot` follows a change made elsewhere.
 - A fatal fetcher failure (banned address, exhausted quota, insufficient funds)
   is an `Event::Fatal` and stops every download.
 - `Service::on_event` and `Service::handle` return the notification
-  operations and `Keep::Hold` while a download runs or waits, else
+  operations and `Keep::Hold` while a download runs or waits or a stopped
+  fetcher is still being released, else
   `Keep::Release`; the adapter stops the service on `Release`.
 
 ## Checks

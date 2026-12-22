@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::{HostLocation, Location};
@@ -435,4 +436,36 @@ fn a_location_is_stored_as_the_parts_of_its_uri() {
     Target::Directory(PathBuf::from("relative")).store(&mut preferences);
     Target::Tree("not a uri".to_owned()).store(&mut preferences);
     assert_eq!(preferences.len(), 0);
+}
+
+/// Waits for the blocking task that sets or removes a marker.
+fn marker_becomes(marker: &Path, present: bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while marker.exists() != present {
+        assert!(Instant::now() < deadline, "{}", marker.display());
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn the_media_scan_switch_and_a_new_location_set_the_marker_at_once() {
+    let fixture = start();
+    let config = fixture.config();
+    let default = fixture.services.default_downloads.join(".nomedia");
+    config.set_flag(catalog::MEDIA_SCAN, false).unwrap();
+    marker_becomes(&default, true);
+    config.set_flag(catalog::MEDIA_SCAN, true).unwrap();
+    marker_becomes(&default, false);
+
+    config.set_flag(catalog::MEDIA_SCAN, false).unwrap();
+    marker_becomes(&default, true);
+    fixture
+        .runtime
+        .block_on(config.use_tree(Uri::new("content://tree/1")))
+        .unwrap();
+    let tree = fixture.tree_root.join(".nomedia");
+    assert!(tree.exists());
+    fs::remove_file(&default).unwrap();
+    fixture.runtime.block_on(config.use_default_directory());
+    assert!(default.exists());
 }

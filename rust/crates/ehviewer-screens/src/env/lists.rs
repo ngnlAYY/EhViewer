@@ -129,6 +129,9 @@ pub trait Lists: Send + Sync {
     /// A random range selector for a shuffle, in `0..100`.
     fn random_range(&self) -> i32;
 
+    /// A random index for a shuffle, in `0..count`; `0` when `count` is zero.
+    fn random_below(&self, count: usize) -> usize;
+
     /// The stored display settings of the lists.
     fn display(&self) -> ListDisplay;
 }

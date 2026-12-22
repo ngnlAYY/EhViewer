@@ -15,6 +15,8 @@ use rusqlite::Connection;
 const GALLERY_INSERT_OR_IGNORE: &str = "INSERT OR IGNORE INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
 const GALLERY_UPDATE: &str = "UPDATE OR ABORT `GALLERIES` SET `TOKEN` = ?2,`TITLE` = ?3,`TITLE_JPN` = ?4,`THUMB` = ?5,`CATEGORY` = ?6,`POSTED` = ?7,`UPLOADER` = ?8,`RATING` = ?9,`SIMPLE_TAGS` = ?10,`PAGES` = ?11,`SIMPLE_LANGUAGE` = ?12,`FAVORITE_SLOT` = ?13 WHERE `GID` = ?1";
 const GALLERY_UPSERT: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(`GID`) DO UPDATE SET `TOKEN` = excluded.`TOKEN`,`TITLE` = excluded.`TITLE`,`TITLE_JPN` = excluded.`TITLE_JPN`,`THUMB` = excluded.`THUMB`,`CATEGORY` = excluded.`CATEGORY`,`POSTED` = excluded.`POSTED`,`UPLOADER` = excluded.`UPLOADER`,`RATING` = excluded.`RATING`,`SIMPLE_TAGS` = excluded.`SIMPLE_TAGS`,`PAGES` = excluded.`PAGES`,`SIMPLE_LANGUAGE` = excluded.`SIMPLE_LANGUAGE`,`FAVORITE_SLOT` = excluded.`FAVORITE_SLOT`";
+const GALLERY_UPDATE_KEEPING_FAVORITE: &str = "UPDATE OR ABORT `GALLERIES` SET `TOKEN` = ?2,`TITLE` = ?3,`TITLE_JPN` = ?4,`THUMB` = ?5,`CATEGORY` = ?6,`POSTED` = ?7,`UPLOADER` = ?8,`RATING` = ?9,`SIMPLE_TAGS` = ?10,`PAGES` = ?11,`SIMPLE_LANGUAGE` = ?12 WHERE `GID` = ?1";
+const GALLERY_UPSERT_KEEPING_FAVORITE: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(`GID`) DO UPDATE SET `TOKEN` = excluded.`TOKEN`,`TITLE` = excluded.`TITLE`,`TITLE_JPN` = excluded.`TITLE_JPN`,`THUMB` = excluded.`THUMB`,`CATEGORY` = excluded.`CATEGORY`,`POSTED` = excluded.`POSTED`,`UPLOADER` = excluded.`UPLOADER`,`RATING` = excluded.`RATING`,`SIMPLE_TAGS` = excluded.`SIMPLE_TAGS`,`PAGES` = excluded.`PAGES`,`SIMPLE_LANGUAGE` = excluded.`SIMPLE_LANGUAGE`";
 const GALLERY_DELETE: &str = "DELETE FROM GALLERIES WHERE GID = ?";
 const HISTORY_INSERT_OR_IGNORE: &str =
     "INSERT OR IGNORE INTO `HISTORY` (`GID`,`TIME`) VALUES (?,?)";
@@ -120,6 +122,61 @@ pub fn update_galleries(writer: &mut Writer, galleries: &[Gallery]) -> Result<()
             connection,
             GALLERY_UPDATE,
             galleries.iter().map(gallery_values),
+        )
+    })
+}
+
+/// [`update_galleries`], except that the stored favorite slot stays: for a
+/// writer whose copy of the gallery may be older than a favorite change.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; nothing is written on error.
+pub fn update_galleries_keeping_favorite(
+    writer: &mut Writer,
+    galleries: &[Gallery],
+) -> Result<(), Error> {
+    eh(writer, |connection| {
+        room_writes::each(
+            connection,
+            GALLERY_UPDATE_KEEPING_FAVORITE,
+            galleries.iter().map(|gallery| {
+                let (
+                    gid,
+                    token,
+                    title,
+                    japanese,
+                    thumb,
+                    category,
+                    posted,
+                    uploader,
+                    rating,
+                    tags,
+                    pages,
+                    language,
+                    _,
+                ) = gallery_values(gallery);
+                (
+                    gid, token, title, japanese, thumb, category, posted, uploader, rating, tags,
+                    pages, language,
+                )
+            }),
+        )
+    })
+}
+
+/// [`put_gallery`], except that the favorite slot of a stored row stays; a new
+/// row takes the gallery's.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; nothing is written on error.
+pub fn put_gallery_keeping_favorite(writer: &mut Writer, gallery: &Gallery) -> Result<(), Error> {
+    eh(writer, |connection| {
+        room_writes::one(
+            connection,
+            GALLERY_UPSERT_KEEPING_FAVORITE,
+            gallery_values(gallery),
         )
     })
 }

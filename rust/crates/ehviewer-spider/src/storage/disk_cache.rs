@@ -53,6 +53,8 @@ impl CacheIndex {
                 continue;
             };
             if tag_hex == TEMP_EXTENSION {
+                // What a write of an earlier process left half done.
+                let _ = fs::remove_file(entry.path());
                 continue;
             }
             let (Some(key), Some(tag)) = (unhex(key_hex), unhex(tag_hex)) else {
@@ -171,7 +173,8 @@ impl CacheIndex {
 /// recently used are deleted until they fit. The index lock covers only index
 /// updates and renames; file contents are read and written outside it, and
 /// files that leave the cache are renamed to a `.tmp` name under the lock and
-/// deleted after it. The order of use outlives the process through the files'
+/// deleted after it; opening the cache deletes the `.tmp` files an earlier
+/// process left. The order of use outlives the process through the files'
 /// modification times, which reads update at most every ten minutes.
 #[derive(Debug)]
 pub struct DiskCache {

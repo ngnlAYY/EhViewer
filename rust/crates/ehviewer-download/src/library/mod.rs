@@ -307,9 +307,12 @@ impl Library {
     }
 
     /// Stores the gallery and the download row of `item`, adding them when
-    /// they are not stored.
+    /// they are not stored. Like every write of the list, it leaves the
+    /// favorite slot of a stored gallery to the favorites.
     pub(crate) fn persist(&self, item: &Item) -> Result<(), Error> {
-        self.write(|database| downloads::put_download_info(database, &item.to_row()))
+        self.write(|database| {
+            downloads::put_download_info_keeping_favorite(database, &item.to_row())
+        })
     }
 
     /// Updates the stored gallery and download rows of `items`, one
@@ -319,7 +322,7 @@ impl Library {
         let galleries: Vec<Gallery> = items.iter().map(|item| item.gallery.clone()).collect();
         let rows: Vec<Download> = items.iter().map(|item| item.download_row()).collect();
         self.write(|database| {
-            ehviewer_storage::library::update_galleries(database, &galleries)?;
+            ehviewer_storage::library::update_galleries_keeping_favorite(database, &galleries)?;
             downloads::update_downloads(database, &rows)
         })
     }

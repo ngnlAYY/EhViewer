@@ -11,6 +11,7 @@ use ehviewer_testing::site::{
     GID, OTHER, Site, api_markup, image_bytes, page_markup, preview_html,
 };
 use ehviewer_testing::{Reply, until};
+use tokio::sync::Notify;
 
 use crate::rig::{Rig, ended, gallery, story};
 
@@ -489,4 +490,91 @@ async fn releasing_a_stopped_download_tolerates_an_unusable_directory() {
     rig.manager.stop_all().await.expect("stop all");
     rig.idle().await;
     assert!(rig.manager.is_idle());
+}
+
+/// [`stalled`] whose metadata answers wait for the returned gate.
+fn unanswered(pages: usize, gallery_id: i64) -> (Site, Arc<Notify>) {
+    let mut site = stalled(pages, gallery_id);
+    let gate = Arc::new(Notify::new());
+    let held = Arc::clone(&gate);
+    let metadata = Arc::clone(&site.metadata);
+    site.metadata = Arc::new(move |request| metadata(request).gated(Arc::clone(&held)));
+    (site, gate)
+}
+
+#[tokio::test]
+async fn stopping_does_not_wait_for_the_metadata_of_the_stopped_download() {
+    let (site, _gate) = unanswered(3, GID);
+    let rig = Rig::new(&site).await;
+    for gallery_id in [GID, OTHER] {
+        rig.manager
+            .start_download(&gallery(gallery_id, 3), None)
+            .await
+            .expect("start");
+    }
+    running(&rig, GID).await;
+    tokio::time::timeout(Duration::from_secs(5), rig.manager.stop_download(GID))
+        .await
+        .expect("the stop returns")
+        .expect("stop");
+    assert_eq!(rig.library.state(GID), DownloadState::None);
+    assert_ne!(rig.library.state(OTHER), DownloadState::Waiting);
+}
+
+#[tokio::test]
+async fn a_download_started_again_runs_after_its_stop_has_ended() {
+    let (mut site, gate) = unanswered(3, GID);
+    let release = Arc::new(AtomicBool::new(false));
+    let released = Arc::clone(&release);
+    site.image = Arc::new(move |index, _| {
+        if released.load(Ordering::SeqCst) {
+            Reply::ok(image_bytes(index))
+        } else {
+            Reply::ok(image_bytes(index)).stalling_after(0)
+        }
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    let summary = gallery(GID, 3);
+    rig.manager
+        .start_download(&summary, None)
+        .await
+        .expect("start");
+    rig.server.wait_under("/img/", 1).await;
+    rig.manager.stop_download(GID).await.expect("stop");
+    rig.manager
+        .start_download(&summary, None)
+        .await
+        .expect("again");
+    // A stop while the next run still waits leaves nothing to run.
+    rig.manager.stop_download(GID).await.expect("stop again");
+    assert!(rig.manager.is_idle());
+    release.store(true, Ordering::SeqCst);
+    rig.manager
+        .start_download(&summary, None)
+        .await
+        .expect("resume");
+    assert_eq!(rig.library.state(GID), DownloadState::Downloading);
+    gate.notify_one();
+    ended(&mut events, GID).await;
+}
+
+#[tokio::test]
+async fn deleting_a_stopped_download_waits_for_its_stop() {
+    let (site, gate) = unanswered(3, GID);
+    let rig = Rig::new(&site).await;
+    rig.manager
+        .start_download(&gallery(GID, 3), None)
+        .await
+        .expect("start");
+    rig.server.wait_under("/img/", 1).await;
+    rig.manager.stop_download(GID).await.expect("stop");
+    let manager = Arc::clone(&rig.manager);
+    let deleting = tokio::spawn(async move { manager.delete_download(GID, true).await });
+    rig.server.wait_under("/api.php", 1).await;
+    gate.notify_waiters();
+    gate.notify_one();
+    deleting.await.expect("task").expect("delete");
+    assert!(!rig.library.contains(GID));
+    assert!(!rig.dir(GID).exists());
 }

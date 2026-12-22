@@ -87,10 +87,6 @@ fn a_read_den_without_directory_keeps_pages_in_the_cache() {
     assert_eq!(out, b"image");
     f.den.remove_intermediate(0);
     assert!(!f.den.contains(0).unwrap());
-    write_page(&f.den, 1, "png", b"x");
-    write_page(&f.den, 2, "png", b"x");
-    f.den.clear_cache(3);
-    assert!(!f.cache.contains(&f.den.key(1)) && !f.cache.contains(&f.den.key(2)));
 }
 
 #[test]
@@ -165,6 +161,18 @@ fn a_cached_page_that_cannot_be_copied_is_not_stored() {
     assert!(!f.den.contains(1).unwrap());
     f.cache.fail_reads.store(true, Ordering::SeqCst);
     assert!(!f.den.contains(1).unwrap());
+}
+
+#[test]
+fn a_copy_that_fails_part_way_leaves_no_page_file() {
+    let f = fixture();
+    f.cache.write(&f.den.key(1), "png", b"cached").unwrap();
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    let flaky = Flaky::new(&f.root.join("5-Title"));
+    flaky.fail_write.store(true, Ordering::SeqCst);
+    f.den.state.locked().directory = Some(flaky.clone());
+    assert!(!f.den.contains(1).unwrap());
+    assert_eq!(flaky.names().unwrap(), Vec::<String>::new());
 }
 
 #[test]

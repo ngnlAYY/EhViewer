@@ -1,13 +1,13 @@
 //! The downloads screen's side of the host over memory.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_download::item::state_code;
 use ehviewer_locks::Locked;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 use super::gallery;
 use crate::env::{
@@ -52,6 +52,10 @@ pub(crate) struct ScriptedDownloads {
     inner: Mutex<Inner>,
     ready: watch::Sender<bool>,
     senders: Mutex<Vec<UnboundedSender<DownloadEvent>>>,
+    /// What the next operation waits for before it completes.
+    pub held: Mutex<Option<oneshot::Receiver<()>>>,
+    /// The operations whose work ran to its end.
+    pub completed: Arc<Mutex<Vec<Call>>>,
     /// The failure the next operations answer with.
     pub failure: Mutex<Option<Failure>>,
     /// Whether the platform asks for the notification permission.
@@ -92,6 +96,8 @@ impl Default for ScriptedDownloads {
             }),
             ready: watch::Sender::new(true),
             senders: Mutex::default(),
+            held: Mutex::default(),
+            completed: Arc::default(),
             failure: Mutex::new(None),
             asks_notifications: Mutex::new(false),
             reads: Mutex::default(),
@@ -168,9 +174,17 @@ impl ScriptedDownloads {
     }
 
     fn work(&self, call: Call) -> Work<Result<(), Failure>> {
-        self.record(call);
+        self.record(call.clone());
         let result = self.outcome();
-        Box::pin(async move { result })
+        let held = self.held.locked().take();
+        let completed = Arc::clone(&self.completed);
+        Box::pin(async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            completed.locked().push(call);
+            result
+        })
     }
 
     fn now(&self, call: Call) -> Result<(), Failure> {

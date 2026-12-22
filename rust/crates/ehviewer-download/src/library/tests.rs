@@ -748,3 +748,67 @@ fn an_export_that_cannot_be_written_is_an_io_error() {
     let error = source.library.export_database(&mut Refusing).unwrap_err();
     assert!(matches!(error, Error::Io(_)), "{error}");
 }
+
+#[test]
+fn a_stored_favorite_is_shown_on_its_download_only() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, 1, "One", 1);
+    let mut events = fixture.library.subscribe();
+    fixture.library.set_favorite_slot(2, 4);
+    assert!(events.try_recv().is_err());
+    fixture.library.set_favorite_slot(1, 4);
+    assert_eq!(fixture.library.item(1).unwrap().gallery.favorite_slot, 4);
+    assert!(matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == 1));
+}
+
+#[test]
+fn a_download_removed_without_its_files_stays_removed() {
+    let mut fixture = fixture(&[]);
+    add(&fixture.library, 42, "Kept", 1);
+    let name = fixture.library.item(42).unwrap().dirname.unwrap();
+    let directory = fixture.downloads().join(name);
+    std::fs::create_dir_all(&directory).unwrap();
+    let spider = SpiderInfo {
+        gid: 42,
+        token: "abcdef1234".to_owned(),
+        pages: 2,
+        p_token_map: BTreeMap::default(),
+        preview_per_page: -1,
+    };
+    std::fs::write(directory.join(".ehviewer"), spider.to_cbor()).unwrap();
+    fixture.library.remove(&[42]).unwrap();
+    assert_eq!(fixture.library.import_existing_downloads().unwrap(), 0);
+    fixture.reopen();
+    assert_eq!(fixture.library.import_existing_downloads().unwrap(), 0);
+    assert!(directory.join(".ehviewer").exists());
+}
+
+#[test]
+fn the_writes_of_a_download_keep_the_favorite_another_writer_stored() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    let item = add(library, 1, "One", 1);
+    let mut other = crate::testing::writer(&fixture.temp.path().join("eh.db"));
+    ehviewer_storage::library::update_favorite_slot(&mut other, 1, 3).unwrap();
+    let stored = || {
+        downloads::download_infos(&other).unwrap()[0]
+            .gallery
+            .clone()
+    };
+
+    library
+        .persist_states(&[std::sync::Arc::new(item)])
+        .unwrap();
+    assert_eq!(stored().favorite_slot, 3);
+    library.update_pages(1, 5).unwrap();
+    library.set_thumbnail_key(1, "key").unwrap();
+    let gallery = stored();
+    assert_eq!(
+        (
+            gallery.favorite_slot,
+            gallery.pages,
+            gallery.thumb_key.as_deref()
+        ),
+        (3, 5, Some("key"))
+    );
+}

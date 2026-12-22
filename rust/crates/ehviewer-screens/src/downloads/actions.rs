@@ -99,8 +99,10 @@ impl DownloadsModel {
         if self.shown.is_empty() {
             return;
         }
-        let range = usize::try_from(self.lists.random_range()).unwrap_or(0);
-        let at = (range * self.shown.len() / 100).min(self.shown.len() - 1);
+        let at = self
+            .lists
+            .random_below(self.shown.len())
+            .min(self.shown.len() - 1);
         self.open_reader(self.shown[at], false);
         self.fab.expanded = false;
         self.base.bump();
@@ -228,7 +230,7 @@ impl DownloadsModel {
         }
         if delete {
             let downloads = Arc::clone(&self.downloads);
-            self.base.detach(async move {
+            self.base.commit(async move {
                 let removed = downloads.delete_range(ids).await;
                 if removed.is_ok() && files {
                     Message::Done(downloads.delete_files(items).await)

@@ -124,7 +124,8 @@ class DownloadsScreenTest {
     assertTrue("detail:0" in surface.calls)
     assertTrue("start:0" in surface.calls)
     assertTrue("stop:1" in surface.calls)
-    assertTrue(surface.calls.none { it == "start:2" || it == "stop:2" })
+    assertTrue("start:2" in surface.calls)
+    assertTrue("stop:2" !in surface.calls)
 
     surface.state.value = surface.state.value!!.copy(selecting = true)
     composeRule.waitForIdle()

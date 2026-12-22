@@ -10,9 +10,7 @@ use jni::objects::{JObject, JString};
 use jni::sys::jint;
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::intent::{
-    ACTIVITY_CLASS, CLEAR_EXTRA, GALLERY_ID_EXTRA, OPEN_DOWNLOADS_ACTION, Target, target,
-};
+use super::intent::{ACTIVITY_CLASS, CLEAR_EXTRA, OPEN_DOWNLOADS_ACTION, Target, target};
 use super::system::intent_for;
 use super::text::render;
 use crate::framework::{catalog, package_name, resource_id};
@@ -361,15 +359,6 @@ fn pending_intent<'local>(
         }
         Target::Activity(screen) => {
             let intent = intent_for(env, context, ACTIVITY_CLASS, OPEN_DOWNLOADS_ACTION)?;
-            if let Some(gallery_id) = screen.gallery_id {
-                let key = env.new_string(GALLERY_ID_EXTRA)?;
-                env.call_method(
-                    &intent,
-                    jni_str!("putExtra"),
-                    jni_sig!((key: JString, value: jlong) -> android.content.Intent),
-                    &[JValue::Object(&key), JValue::Long(gallery_id)],
-                )?;
-            }
             if screen.clear {
                 let key = env.new_string(CLEAR_EXTRA)?;
                 env.call_method(
@@ -386,7 +375,7 @@ fn pending_intent<'local>(
                     jni_sig!((context: android.content.Context, code: jint, intent: android.content.Intent, flags: jint) -> android.app.PendingIntent),
                     &[
                         JValue::Object(context),
-                        JValue::Int(0),
+                        JValue::Int(screen.request_code()),
                         JValue::Object(&intent),
                         JValue::Int(FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE),
                     ],

@@ -4,9 +4,6 @@ use ehviewer_domain::readable_time::{Unit, short_interval};
 use ehviewer_download::notification::Text;
 use ehviewer_i18n::{Arg, Catalog, Plural, Str};
 
-/// The prefixes of the binary byte units, from kibi.
-const BYTE_PREFIXES: [char; 6] = ['K', 'M', 'G', 'T', 'P', 'E'];
-
 /// Renders `text` in the language of `catalog`.
 ///
 /// # Panics
@@ -66,26 +63,7 @@ fn number(count: usize) -> Arg<'static> {
 
 /// A transfer speed: the byte count with a binary prefix, then `/s`.
 fn speed(bytes_per_second: i64, catalog: Catalog) -> String {
-    format!("{}/s", byte_count(bytes_per_second.max(0), catalog))
-}
-
-/// `bytes` as `N B`, or with one decimal and the largest binary prefix that
-/// keeps the value under 1024.
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "the value is shown with one decimal"
-)]
-fn byte_count(bytes: i64, catalog: Catalog) -> String {
-    let mut prefix = None;
-    let mut value = bytes as f64;
-    while value >= 1024.0 && prefix.is_none_or(|index| index + 1 < BYTE_PREFIXES.len()) {
-        prefix = Some(prefix.map_or(0, |index| index + 1));
-        value /= 1024.0;
-    }
-    match prefix {
-        None => format!("{bytes} B"),
-        Some(index) => format!("{} {}iB", catalog.one_decimal(value), BYTE_PREFIXES[index]),
-    }
+    format!("{}/s", catalog.byte_count(bytes_per_second.max(0)))
 }
 
 /// `milliseconds` in the unit [`short_interval`] picks.

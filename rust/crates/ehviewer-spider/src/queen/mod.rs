@@ -46,6 +46,17 @@ impl Unprepared {
     }
 }
 
+/// Which pages the workers fetch.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Fetching {
+    /// The requested pages; no download reference was ever held.
+    Requests,
+    /// Every page, while a download reference is held.
+    Everything,
+    /// The requested pages again, after every page was wanted.
+    RequestsAfterDownload,
+}
+
 /// The mutable state of a queen.
 pub(crate) struct Core {
     states: Vec<PageState>,
@@ -55,9 +66,9 @@ pub(crate) struct Core {
     download_refs: u32,
     /// Whether the last mode update put the queen in download mode.
     download_mode: bool,
-    /// Whether the workers fetch every page, which they do from the first
-    /// download reference on.
-    worker_download_mode: bool,
+    /// What the workers fetch. A queen that ever fetched every page leaves a
+    /// `ComicInfo.xml` when it stops.
+    fetching: Fetching,
     jobs: HashMap<usize, Job>,
     completed: bool,
 }
@@ -120,7 +131,7 @@ impl Queen {
                 read_refs: 0,
                 download_refs: 0,
                 download_mode: false,
-                worker_download_mode: false,
+                fetching: Fetching::Requests,
                 jobs: HashMap::new(),
                 completed: false,
             }),
@@ -320,7 +331,7 @@ impl Queen {
                 self.notify(&Event::PageReady { index });
                 return Ok(());
             }
-            if !core.worker_download_mode {
+            if core.fetching != Fetching::Everything {
                 self.launch_job(&mut core, index, force, original);
             }
             core.jobs.get(&index).map(Job::finished)
@@ -378,11 +389,6 @@ impl Queen {
     /// copy fails.
     pub fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
         self.page_state(index) == PageState::Finished && self.den.save_to(index, out)
-    }
-
-    /// Removes the cached pages of the gallery.
-    pub fn clear_cache(&self) {
-        self.den.clear_cache(self.size());
     }
 
     /// Takes a reference; a queen has any number of read references and one
@@ -445,10 +451,17 @@ impl Queen {
             }
             core.finished = 0;
             core.downloaded = 0;
+            // A download that starts again reports its completion again.
+            core.completed = false;
             drop(core);
             self.enter_download_mode();
         }
-        self.core.locked().download_mode = into_download;
+        let mut core = self.core.locked();
+        core.download_mode = into_download;
+        // Requests start their own jobs again once nothing downloads.
+        if !into_download && core.fetching == Fetching::Everything {
+            core.fetching = Fetching::RequestsAfterDownload;
+        }
     }
 }
 

@@ -1,7 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_download::service::Command;
 use ehviewer_download::{FilterMode, sort_mode};
+use ehviewer_locks::Locked;
 use ehviewer_net::gallery::detail;
 use ehviewer_screens::env::{DefaultLabel, DownloadEvent, Downloads, Env};
 use tokio::runtime::Runtime;
@@ -31,6 +33,7 @@ fn rig() -> Rig {
     let services = Arc::new(services);
     let queue = Queue {
         downloads: Arc::clone(&services.downloads),
+        starter: None,
         settings: services.settings.clone(),
         progress: Arc::clone(&services.progress),
         sdk: services.sdk,
@@ -175,9 +178,46 @@ fn a_new_download_joins_the_label_it_starts_in_and_the_sdk_decides_the_permissio
     assert!(!queue.asks_notifications());
     let recent = Queue {
         downloads: Arc::clone(&rig.services.downloads),
+        starter: None,
         settings: rig.services.settings.clone(),
         progress: Arc::clone(&rig.services.progress),
         sdk: 33,
     };
     assert!(recent.asks_notifications());
+}
+
+#[test]
+fn starts_go_through_the_download_service_of_the_host() {
+    let rig = rig();
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&commands);
+    let queue = Queue {
+        downloads: Arc::clone(&rig.services.downloads),
+        starter: Some(Arc::new(move |command| {
+            recorded.locked().push(command);
+            Box::pin(std::future::ready(Ok(())))
+        })),
+        settings: rig.services.settings.clone(),
+        progress: Arc::clone(&rig.services.progress),
+        sdk: rig.services.sdk,
+    };
+    let gallery = summary();
+    let label = Some("a".to_owned());
+    rig.runtime
+        .block_on(queue.start(gallery.clone(), label.clone()))
+        .unwrap();
+    rig.runtime.block_on(queue.start_range(vec![1, 2])).unwrap();
+    rig.runtime.block_on(queue.start_all()).unwrap();
+    assert_eq!(
+        *commands.locked(),
+        [
+            Command::Start {
+                gallery: Box::new(gallery),
+                label
+            },
+            Command::StartRange(vec![1, 2]),
+            Command::StartAll
+        ]
+    );
+    assert_eq!(queue.items(), [] as [_; 0]);
 }

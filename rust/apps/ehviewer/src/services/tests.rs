@@ -1,6 +1,7 @@
 use std::fs;
 
 use ehviewer_domain::download::DownloadState;
+use ehviewer_download::Event;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
 
@@ -317,4 +318,31 @@ fn errors_name_their_step_without_paths() {
         let text = error.to_string();
         assert!(!text.is_empty() && !text.contains("/tmp"), "{text}");
     }
+}
+
+#[test]
+fn a_favorite_change_reaches_the_download_list() {
+    let root = tempfile::tempdir().unwrap();
+    drop(start(root.path()).unwrap());
+    let mut writer = ehviewer_storage::writer::open(
+        &layout(root.path()).database,
+        ehviewer_database::schema::Database::Eh,
+        &Desktop::new(root.path()).environment().database,
+    )
+    .unwrap();
+    ehviewer_storage::downloads::put_download_info(&mut writer, &download(11, 3)).unwrap();
+    drop(writer);
+    let services = start(root.path()).unwrap();
+    let library = services.downloads.library();
+    let mut events = library.subscribe();
+    let mut gallery = library.item(11).unwrap().summary();
+
+    let runtime = services.handle();
+    runtime
+        .block_on(services.data.modify_favorite(&mut gallery, -1, ""))
+        .unwrap();
+    let changed = runtime.block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), events.recv()).await
+    });
+    assert!(matches!(changed, Ok(Some(Event::Changed(item))) if item.gallery.favorite_slot == -1));
 }

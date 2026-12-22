@@ -25,7 +25,7 @@ use ehviewer_screens::env::{
     Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
     ReadFeed, Work,
 };
-use ehviewer_spider::{Gallery, Mode, Registry};
+use ehviewer_spider::{Gallery, Registry};
 use ehviewer_storage::lists::{Filter, FilterMode};
 use ehviewer_thumbnail::loader::Thumbnails;
 use ehviewer_thumbnail::request::Request;
@@ -229,24 +229,11 @@ impl Details for Pages {
     fn clear_image_cache(&self, gallery: GalleryItemSummary) -> Work<()> {
         let registry = Arc::clone(&self.registry);
         Box::pin(async move {
-            let gallery = Gallery {
-                summary: gallery,
-                tag_groups: None,
-            };
-            match registry.obtain(gallery, Mode::Read) {
-                Ok(queen) => {
-                    let cleared = Arc::clone(&queen);
-                    let _ = super::blocking::offload(move || {
-                        cleared.clear_cache();
-                        Ok(())
-                    })
-                    .await;
-                    if let Err(error) = registry.release(&queen, Mode::Read, false).await {
-                        log::warn!("image cache reference: {error}");
-                    }
-                }
-                Err(error) => log::warn!("image cache: {error}"),
-            }
+            let _ = super::blocking::offload(move || {
+                registry.clear_cache(gallery.gallery_id, gallery.page_count);
+                Ok(())
+            })
+            .await;
         })
     }
 

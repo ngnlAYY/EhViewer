@@ -167,7 +167,7 @@ impl Platform for System {
         .unwrap_or(false)
     }
 
-    fn start_service(&self, request: Request) {
+    fn start_service(&self, request: Request) -> bool {
         self.call("start", |env, context| {
             let intent = intent_for(env, context, SERVICE_CLASS, request.action())?;
             let class = self
@@ -180,7 +180,8 @@ impl Platform for System {
                 &[JValue::Object(context), JValue::Object(&intent)],
             )?;
             Ok(())
-        });
+        })
+        .is_some()
     }
 
     fn stop_self(&self) {

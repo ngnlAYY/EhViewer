@@ -48,7 +48,7 @@ fn title(catalog: Catalog, title: &Title) -> String {
     with_text(catalog, Str::SceneDownloadTitle, &group)
 }
 
-fn status(catalog: Catalog, status: &Status) -> (String, DownloadsProgress) {
+pub(super) fn status(catalog: Catalog, status: &Status) -> (String, DownloadsProgress) {
     let idle = |key: Str| (text(catalog, key), DownloadsProgress::Idle);
     match status {
         Status::Invalid => (String::new(), DownloadsProgress::Idle),
@@ -80,7 +80,7 @@ fn status(catalog: Catalog, status: &Status) -> (String, DownloadsProgress) {
                 String::new(),
                 DownloadsProgress::Running {
                     counts: format!("{finished}/{total}"),
-                    speed: speed.clone(),
+                    speed: format!("{}/S", catalog.byte_count(*speed)),
                     fraction,
                 },
             )

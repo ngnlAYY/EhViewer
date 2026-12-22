@@ -69,8 +69,8 @@ pub enum Status {
         finished: i32,
         /// The number of pages.
         total: i32,
-        /// The transfer speed as text, such as `1.5 MiB/S`.
-        speed: String,
+        /// The transfer speed in bytes per second; not negative.
+        speed: i64,
     },
 }
 

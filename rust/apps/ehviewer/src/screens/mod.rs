@@ -112,6 +112,7 @@ impl Env for Services {
     fn downloads(&self) -> Arc<dyn Downloads> {
         Arc::new(downloads::Queue {
             downloads: Arc::clone(&self.downloads),
+            starter: self.starter.clone(),
             settings: self.settings.clone(),
             progress: Arc::clone(&self.progress),
             sdk: self.sdk,
@@ -156,6 +157,7 @@ impl Env for Services {
             info: self.info.clone(),
             database_platform: self.database_platform.clone(),
             resumes: self.resumes.clone(),
+            handle: Self::handle(self),
         })
     }
 

@@ -5,7 +5,7 @@
 //! turns the manager's events into notification operations and answers after
 //! each step whether the process must stay alive. The platform adapter owns
 //! the foreground service and the notifications; it stops the service when
-//! the answer is [`Keep::Release`] and restarts it after the system killed it.
+//! the answer is [`Keep::Release`].
 
 use std::sync::{Arc, Mutex};
 
@@ -40,9 +40,10 @@ pub enum Command {
 /// Whether the service must keep the process alive.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Keep {
-    /// A download runs or waits: the service keeps running.
+    /// A download runs, waits or still writes its files: the service keeps
+    /// running.
     Hold,
-    /// Nothing runs or waits: stop the service.
+    /// Nothing runs, waits or writes: stop the service.
     Release,
 }
 
@@ -77,10 +78,11 @@ impl Service {
         &self.manager
     }
 
-    /// Whether to stay alive now: while a download runs or waits.
+    /// Whether to stay alive now: while a download runs or waits, or a stopped
+    /// one still writes its files.
     #[must_use]
     pub fn keep(&self) -> Keep {
-        if self.manager.is_idle() {
+        if self.manager.is_idle() && !self.manager.is_stopping() {
             Keep::Release
         } else {
             Keep::Hold

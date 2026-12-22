@@ -168,10 +168,11 @@ impl Rig {
         downloads::download_infos(&database(&self.temp.path().join("eh.db"))).expect("rows")
     }
 
-    /// Waits until nothing runs and nothing waits.
+    /// Waits until nothing runs, nothing waits and no stopped download still
+    /// writes its files.
     pub async fn idle(&self) {
         let wait = async {
-            while !self.manager.is_idle() {
+            while !self.manager.is_idle() || self.manager.is_stopping() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };

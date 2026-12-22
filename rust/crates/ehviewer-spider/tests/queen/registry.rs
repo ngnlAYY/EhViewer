@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use ehviewer_spider::{Error, Mode};
-use ehviewer_testing::site::Site;
+use ehviewer_net::cache_keys::image_key;
+use ehviewer_spider::{BlobCache, Error, Mode};
+use ehviewer_testing::site::{GID, Site};
 
 use crate::rig::{Rig, gallery, ready};
 
@@ -68,4 +69,14 @@ async fn releasing_the_last_reference_stops_the_queen_and_the_next_obtain_restar
     assert!(!Arc::ptr_eq(&queen, &again));
     assert_eq!(again.await_ready().await.unwrap(), 3);
     assert_eq!(rig.server.under("/g/").len(), 1);
+}
+
+#[tokio::test]
+async fn clearing_the_cache_needs_no_queen_and_no_request() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let key = image_key(GID, 2);
+    rig.image_cache.write(&key, "jpg", b"page").unwrap();
+    rig.registry().clear_cache(GID, 3);
+    assert!(!rig.image_cache.contains(&key));
+    assert_eq!(rig.server.paths(), [] as [String; 0]);
 }

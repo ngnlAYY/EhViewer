@@ -49,6 +49,19 @@ impl Library {
 }
 
 impl Library {
+    /// Shows `slot` as the favorite slot of the download of `gallery_id`, which
+    /// the favorites have stored, and reports the download changed. A gallery
+    /// that is not in the list changes nothing.
+    pub fn set_favorite_slot(&self, gallery_id: i64, slot: i32) {
+        let changed = self.lists().get_mut(gallery_id).map(|item| {
+            item.gallery.favorite_slot = slot;
+            Arc::new(item.clone())
+        });
+        if let Some(item) = changed {
+            self.emit(&Event::Changed(item));
+        }
+    }
+
     /// Stores `key` as the thumbnail key of the download of `gallery_id`: in
     /// the gallery row first, then in the list.
     ///
@@ -62,7 +75,9 @@ impl Library {
             .map(|item| item.gallery.clone())
             .ok_or(Error::InvalidInput)?;
         gallery.thumb_key = Some(key.to_owned());
-        self.write(|database| ehviewer_storage::library::put_gallery(database, &gallery))?;
+        self.write(|database| {
+            ehviewer_storage::library::put_gallery_keeping_favorite(database, &gallery)
+        })?;
         if let Some(item) = self.lists().get_mut(gallery_id) {
             item.gallery.thumb_key = Some(key.to_owned());
         }

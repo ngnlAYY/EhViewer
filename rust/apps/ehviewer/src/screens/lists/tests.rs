@@ -285,6 +285,8 @@ fn a_shuffle_picks_a_range_below_a_hundred() {
     let lists = rig.services.lists();
     for _ in 0..50 {
         assert!((0..100).contains(&lists.random_range()));
+        assert!(lists.random_below(3) < 3);
+        assert_eq!(lists.random_below(0), 0);
     }
 }
 

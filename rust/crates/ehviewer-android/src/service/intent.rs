@@ -14,10 +14,6 @@ pub const ACTIVITY_CLASS: &str = "moe.tarsin.ehviewer.rust.MainActivity";
 /// The action of the intent that opens the downloads screen.
 pub const OPEN_DOWNLOADS_ACTION: &str = "moe.tarsin.ehviewer.rust.OPEN_DOWNLOADS";
 
-/// The extra of the open-downloads intent that holds the gallery to show, a
-/// `long`. It is absent when no gallery is meant.
-pub const GALLERY_ID_EXTRA: &str = "gallery_id";
-
 /// The extra of the open-downloads intent that asks to clear the
 /// notification of ended downloads, a `boolean`. It is absent when false.
 pub const CLEAR_EXTRA: &str = "clear";
@@ -54,11 +50,11 @@ impl Request {
 
     /// The commands this request runs, taking the queued ones for
     /// [`Request::Queued`].
-    pub fn commands(self, queue: &mut VecDeque<Command>) -> Vec<Command> {
+    pub fn commands<T: From<Command>>(self, queue: &mut VecDeque<T>) -> Vec<T> {
         match self {
             Self::Queued => queue.drain(..).collect(),
-            Self::StopAll => vec![Command::StopAll],
-            Self::Clear => vec![Command::Clear],
+            Self::StopAll => vec![Command::StopAll.into()],
+            Self::Clear => vec![Command::Clear.into()],
         }
     }
 }
@@ -66,10 +62,18 @@ impl Request {
 /// The downloads screen an open-downloads intent asks for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OpenDownloads {
-    /// The gallery to show.
-    pub gallery_id: Option<i64>,
     /// Whether to clear the notification of ended downloads.
     pub clear: bool,
+}
+
+impl OpenDownloads {
+    /// The request code of the pending intent. The platform tells pending
+    /// intents apart by it and not by their extras, so the one that clears
+    /// needs a code of its own.
+    #[must_use]
+    pub const fn request_code(self) -> i32 {
+        if self.clear { 1 } else { 0 }
+    }
 }
 
 /// Where a pending intent of a notification goes.
@@ -87,8 +91,6 @@ pub const fn target(intent: Intent) -> Target {
     match intent {
         Intent::StopAll => Target::Service(Request::StopAll),
         Intent::Clear => Target::Service(Request::Clear),
-        Intent::OpenDownloads { gallery_id, clear } => {
-            Target::Activity(OpenDownloads { gallery_id, clear })
-        }
+        Intent::OpenDownloads { clear } => Target::Activity(OpenDownloads { clear }),
     }
 }

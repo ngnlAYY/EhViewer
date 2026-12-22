@@ -179,11 +179,9 @@ pub enum Intent {
     StopAll,
     /// Clears what the notification of ended downloads counts.
     Clear,
-    /// Opens the downloads screen, at one gallery when it is given. With
-    /// `clear`, what the notification of ended downloads counts is cleared too.
+    /// Opens the downloads screen. With `clear`, what the notification of ended
+    /// downloads counts is cleared too.
     OpenDownloads {
-        /// The gallery to show.
-        gallery_id: Option<i64>,
         /// Whether to clear the notification of ended downloads.
         clear: bool,
     },

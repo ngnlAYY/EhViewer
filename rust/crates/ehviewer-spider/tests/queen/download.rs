@@ -2,13 +2,17 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::event::PageState;
-use ehviewer_spider::{Gallery, Mode};
-use ehviewer_testing::Reply;
+use ehviewer_spider::{Event, Gallery, Mode};
 use ehviewer_testing::site::{GID, Site, image_bytes, preview_html, ptoken};
+use ehviewer_testing::{Reply, until};
+
+use tokio::sync::Notify;
+use tokio::sync::mpsc::unbounded_channel;
 
 use crate::rig::{Rig, finished, gallery, ready};
 
@@ -337,6 +341,75 @@ async fn a_reader_request_of_a_downloading_gallery_waits_for_its_page() {
     queen.request(2, false, false).unwrap();
     ready(&mut events, 2).await;
     assert_eq!(queen.page_image(2).unwrap().extension, "jpg");
+}
+
+#[tokio::test]
+async fn stopping_a_download_ends_its_jobs_before_the_metadata_refresh() {
+    let mut site = Site::new(3);
+    site.image = Arc::new(|index, _| Reply::ok(image_bytes(index)).stalling_after(1));
+    let gate = Arc::new(Notify::new());
+    let (asked, mut refreshing) = unbounded_channel();
+    let held = Arc::clone(&gate);
+    site.metadata = Arc::new(move |_| {
+        let _ = asked.send(());
+        Reply::status(503, "").gated(Arc::clone(&held))
+    });
+    let rig = Rig::new(&site).await;
+    let registry = Arc::new(rig.registry());
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    until(&mut events, |event| {
+        matches!(event, Event::Download { .. }).then_some(())
+    })
+    .await;
+
+    let stopping = Arc::clone(&registry);
+    let release = tokio::spawn(async move {
+        stopping
+            .release(&queen, Mode::Download, false)
+            .await
+            .unwrap();
+    });
+    refreshing.recv().await.expect("the refresh is asked for");
+    let partial: Vec<_> = std::fs::read_dir(rig.directory())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert_eq!(partial, Vec::<std::ffi::OsString>::new());
+    gate.notify_one();
+    release.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_download_let_go_of_while_read_leaves_requests_and_a_resume_working() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let queen = registry.obtain(gallery(3), Mode::Read).unwrap();
+    registry.obtain(gallery(3), Mode::Download).unwrap();
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    assert_eq!(finished(&mut events).await, (3, 3, false));
+    registry
+        .release(&queen, Mode::Download, false)
+        .await
+        .unwrap();
+
+    // A forced request fetches the page again once the queen is read only.
+    std::fs::remove_file(rig.directory().join("00000001.jpg")).unwrap();
+    queen.request(0, true, false).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while queen.page_state(0) != PageState::Finished {
+            queen.request(0, false, false).unwrap();
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the page is fetched again");
+
+    registry.obtain(gallery(3), Mode::Download).unwrap();
+    assert_eq!(finished(&mut events).await, (3, 3, false));
 }
 
 /// The metadata requests the server saw.

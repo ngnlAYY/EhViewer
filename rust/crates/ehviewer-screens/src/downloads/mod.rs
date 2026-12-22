@@ -54,7 +54,6 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_download::item::state_code;
 use ehviewer_screen_rules::list_selection as selection;
 
-pub use cards::byte_count;
 pub use view::{
     Body, Button, Card, Dialog, Fab, FabAction, Group, Layout, Notice, Rejection, Search, Sheet,
     Status, Title, View,
@@ -288,6 +287,12 @@ impl DownloadsModel {
     pub fn toggle_grid(&mut self) {
         self.downloads.set_grid(!self.grid());
         self.options = self.downloads.options();
+        // The grid draws no check marks, so nothing stays selected unseen.
+        if !self.selected.is_empty() {
+            self.selected.clear();
+            self.fab.expanded = false;
+            self.rebuild_cards();
+        }
         self.base.bump();
     }
 
@@ -426,9 +431,10 @@ impl DownloadsModel {
         self.base.spawn(&self.slots.events, next);
     }
 
-    /// Runs `work`; a failure becomes the notice.
+    /// Runs `work`, which changes the downloads, to its end; a failure becomes
+    /// the notice.
     fn run(&mut self, work: crate::env::Work<Result<(), Failure>>) {
-        self.base.detach(async move { Message::Done(work.await) });
+        self.base.commit(async move { Message::Done(work.await) });
     }
 }
 

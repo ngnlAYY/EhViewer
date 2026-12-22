@@ -269,10 +269,11 @@ fn a_rating_returns_the_sites_answer() {
 }
 
 #[test]
-fn clearing_the_image_cache_gives_the_gallery_back() {
+fn clearing_the_image_cache_asks_the_site_for_nothing() {
     let rig = rig();
     rig.runtime
         .block_on(rig.details().clear_image_cache(summary()));
+    assert_eq!(rig.server.under("/g/").len(), 0);
     rig.runtime
         .block_on(rig.details().clear_image_cache(summary()));
 }

@@ -42,16 +42,16 @@ async fn the_service_keeps_running_while_downloads_run_and_stops_when_they_end()
             .expect("range"),
         Keep::Hold
     );
-    assert_eq!(
-        service.handle(Command::StopAll).await.expect("stop"),
-        Keep::Release
-    );
+    service.handle(Command::StopAll).await.expect("stop");
+    // The stopped fetcher is released in the background and the service stays until then.
+    rig.idle().await;
+    assert_eq!(service.keep(), Keep::Release);
     assert_eq!(
         service.handle(Command::StartAll).await.expect("all"),
         Keep::Hold
     );
-    assert_eq!(
-        service.handle(Command::StopAll).await.expect("stop"),
-        Keep::Release
-    );
+    service.handle(Command::StopAll).await.expect("stop");
+    // The stopped fetcher is released in the background and the service stays until then.
+    rig.idle().await;
+    assert_eq!(service.keep(), Keep::Release);
 }

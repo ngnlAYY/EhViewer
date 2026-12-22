@@ -96,7 +96,7 @@ fn deliver(env: &mut Env<'_>, intent: &JObject<'_>, entries: &Entries) -> Result
 /// waiting: the application calls this again once its services are up.
 pub fn apply_shortcuts() {
     if let (Some(entries), Some(controller)) = (ENTRIES.get(), service::controller()) {
-        entries.apply_shortcuts(|command| controller.start(command));
+        entries.apply_shortcuts(|command| drop(controller.start(command)));
     }
 }
 

@@ -3,7 +3,8 @@
 //! A [`Scope`] runs futures on the host's runtime and returns their results
 //! to the screen that spawned them. Dropping or [`finish`](Scope::finish)ing
 //! the scope aborts the work in flight, so a screen that left the back stack
-//! never receives a late answer. A [`Slot`] names one logical request: the
+//! never receives a late answer; only work that was [`commit`](Scope::commit)ted
+//! runs on. A [`Slot`] names one logical request: the
 //! result of a request that a newer one superseded is dropped.
 
 use std::future::Future;
@@ -111,6 +112,28 @@ impl<M: Send + 'static> Scope<M> {
             &self.handle,
         );
         token
+    }
+
+    /// Starts `work` that runs to its end whatever becomes of the scope, such
+    /// as a change of stored state that must not stop half way. Its result
+    /// arrives as a message while the scope lives.
+    pub fn commit<F>(&mut self, work: F)
+    where
+        F: Future<Output = M> + Send + 'static,
+    {
+        let slot = Slot::default();
+        let token = slot.begin();
+        let sender = self.sender.clone();
+        self.handle.spawn(async move {
+            let message = work.await;
+            // A scope that is gone has nobody to tell.
+            let _ = sender.send(Delivery {
+                slot,
+                token,
+                message,
+            });
+            wake();
+        });
     }
 
     /// The next message that is already there, skipping superseded ones.

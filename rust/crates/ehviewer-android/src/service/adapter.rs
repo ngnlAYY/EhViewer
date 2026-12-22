@@ -27,8 +27,9 @@ pub trait Platform: Send + Sync + 'static {
     fn cancel(&self, slot: Slot);
     /// Whether the user allows this application's notifications.
     fn notifications_allowed(&self) -> bool;
-    /// Starts the service in the foreground with `request`.
-    fn start_service(&self, request: Request);
+    /// Starts the service in the foreground with `request`; false when the
+    /// platform refuses.
+    fn start_service(&self, request: Request) -> bool;
     /// Stops the service from inside, after it ran.
     fn stop_self(&self);
 }

@@ -32,8 +32,8 @@ mod system;
 pub use adapter::{Adapter, Platform};
 pub use controller::{Controller, Downloads};
 pub use intent::{
-    ACTIVITY_CLASS, CLEAR_EXTRA, GALLERY_ID_EXTRA, OPEN_DOWNLOADS_ACTION, OpenDownloads, Request,
-    SERVICE_CLASS, Target, target,
+    ACTIVITY_CLASS, CLEAR_EXTRA, OPEN_DOWNLOADS_ACTION, OpenDownloads, Request, SERVICE_CLASS,
+    Target, target,
 };
 pub use pacing::{Pacer, slot};
 pub use text::render;

@@ -3,7 +3,9 @@ use std::time::Duration;
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::settings::catalog;
+use ehviewer_i18n::{Catalog, Locale};
 use ehviewer_preferences::preferences::Value;
+use ehviewer_screens::downloads::Status;
 use ehviewer_storage::downloads::{self, Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 
@@ -11,7 +13,7 @@ use super::super::tests::{FACTS, ready, signed_in, started, until};
 use super::super::{DrawerDestination, EntrySearch, Phase};
 use super::{
     DownloadsBody, DownloadsButton, DownloadsDialog, DownloadsFabAction, DownloadsGroupKind,
-    DownloadsProgress, DownloadsScreen,
+    DownloadsProgress, DownloadsScreen, convert,
 };
 use crate::ffi::launch;
 use crate::services::testing::{Reply, closed_origin, routes};
@@ -363,4 +365,18 @@ fn exercise_downloads_filters_search_and_delete(
             break screen.snapshot(0).unwrap();
         }
     };
+}
+
+#[test]
+fn the_speed_of_a_card_takes_the_decimal_separator_of_the_language() {
+    let running = Status::Transferring {
+        finished: 1,
+        total: 2,
+        speed: 1_572_864,
+    };
+    let (_, progress) = convert::status(Catalog::new(Locale::De), &running);
+    assert!(matches!(
+        progress,
+        DownloadsProgress::Running { speed, .. } if speed == "1,5 MiB/S"
+    ));
 }

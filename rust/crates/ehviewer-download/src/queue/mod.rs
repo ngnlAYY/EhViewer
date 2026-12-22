@@ -18,13 +18,14 @@ mod commands;
 mod speed;
 mod worker;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ehviewer_engine::Engine;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::{Queen, Registry};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::error::Error;
@@ -74,6 +75,9 @@ struct Queue {
     /// yet.
     starting: bool,
     tokens: u64,
+    /// The released queens that may still write into their download
+    /// directory, by gallery; the channel closes when the queen has stopped.
+    stopping: HashMap<i64, watch::Receiver<()>>,
 }
 
 /// Reads the gallery site as stored now.
@@ -128,12 +132,38 @@ impl Manager {
         &self.library
     }
 
+    /// The stop of the last run of `gallery_id`, while it has not ended.
+    fn stopping(&self, gallery_id: i64) -> Option<watch::Receiver<()>> {
+        self.queue
+            .locked()
+            .stopping
+            .get(&gallery_id)
+            .filter(|stop| stop.has_changed().is_ok())
+            .cloned()
+    }
+
+    /// Whether a download that was let go of still writes into its directory.
+    #[must_use]
+    pub fn is_stopping(&self) -> bool {
+        self.queue
+            .locked()
+            .stopping
+            .values()
+            .any(|stop| stop.has_changed().is_ok())
+    }
+
     /// Whether nothing runs and nothing waits.
     #[must_use]
     pub fn is_idle(&self) -> bool {
         let queue = self.queue.locked();
         queue.current.is_none() && !queue.starting && queue.waiting.is_empty()
     }
+}
+
+/// Returns once the queen behind `stop` has stopped.
+async fn stopped(mut stop: watch::Receiver<()>) {
+    // Nothing is sent: the channel only closes.
+    while stop.changed().await.is_ok() {}
 }
 
 pub(super) async fn blocking<T: Send + 'static>(

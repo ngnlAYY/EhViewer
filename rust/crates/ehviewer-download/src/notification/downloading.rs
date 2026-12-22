@@ -47,10 +47,7 @@ pub(super) fn started(notification: &mut Notification, item: &Item, prefer_japan
     notification.text = None;
     notification.sub_text = None;
     notification.progress = Some(INDETERMINATE);
-    notification.content = Some(Intent::OpenDownloads {
-        gallery_id: Some(item.gid()),
-        clear: false,
-    });
+    notification.content = Some(Intent::OpenDownloads { clear: false });
 }
 
 /// The speed, the remaining time and the pages stored.

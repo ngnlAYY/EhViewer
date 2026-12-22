@@ -31,7 +31,7 @@ use tokio::runtime::Handle;
 
 use super::location::{Locations, Target};
 use super::system_log::SystemLog;
-use super::{DailyScheduler, Environment, Error, EventNotices, Host, Identity, Package};
+use super::{DailyScheduler, Environment, Error, EventNotices, Host, Identity, Package, Starter};
 
 /// The `WebView` cookie store as the account of the application.
 struct WebViewIdentity(Arc<WebViewJar>);
@@ -292,17 +292,28 @@ impl Host for Android {
         )))
     }
 
-    fn attach_downloads(&self, downloads: &Arc<Manager>, handle: &Handle) -> Result<(), Error> {
-        ehviewer_android::service::install(
+    fn attach_downloads(
+        &self,
+        downloads: &Arc<Manager>,
+        handle: &Handle,
+    ) -> Result<Option<Starter>, Error> {
+        let controller = ehviewer_android::service::install(
             self.runtime,
             Arc::new(Service::new(Arc::clone(downloads))),
             handle.clone(),
         )
-        .map(drop)
         .map_err(|error| Error::PlatformCall {
             step: "download service",
             cause: error.cause(),
-        })
+        })?;
+        let starter: Starter = Arc::new(move |command| {
+            let controller = Arc::clone(&controller);
+            Box::pin(async move {
+                // A command dropped with the runtime has nobody to tell.
+                controller.start(command).await.unwrap_or(Ok(()))
+            })
+        });
+        Ok(Some(starter))
     }
 
     fn locations(&self) -> Arc<dyn Locations> {

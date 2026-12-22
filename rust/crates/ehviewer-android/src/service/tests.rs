@@ -27,6 +27,8 @@ enum Call {
 struct Recording {
     calls: Mutex<Vec<Call>>,
     allowed: AtomicBool,
+    /// Whether the service cannot be started.
+    refuses: AtomicBool,
 }
 
 impl Recording {
@@ -34,6 +36,7 @@ impl Recording {
         Arc::new(Self {
             calls: Mutex::new(Vec::new()),
             allowed: AtomicBool::new(allowed),
+            refuses: AtomicBool::new(false),
         })
     }
 
@@ -71,8 +74,9 @@ impl Platform for Recording {
         self.allowed.load(Ordering::SeqCst)
     }
 
-    fn start_service(&self, request: Request) {
+    fn start_service(&self, request: Request) -> bool {
         self.record(Call::Start(request));
+        !self.refuses.load(Ordering::SeqCst)
     }
 
     fn stop_self(&self) {
@@ -128,14 +132,12 @@ fn notification_intents_go_to_the_service_or_the_downloads_screen() {
     assert_eq!(target(Intent::StopAll), Target::Service(Request::StopAll));
     assert_eq!(target(Intent::Clear), Target::Service(Request::Clear));
     assert_eq!(
-        target(Intent::OpenDownloads {
-            gallery_id: Some(7),
-            clear: true
-        }),
-        Target::Activity(OpenDownloads {
-            gallery_id: Some(7),
-            clear: true
-        })
+        target(Intent::OpenDownloads { clear: true }),
+        Target::Activity(OpenDownloads { clear: true })
+    );
+    assert_ne!(
+        OpenDownloads { clear: true }.request_code(),
+        OpenDownloads { clear: false }.request_code()
     );
 }
 
@@ -381,6 +383,8 @@ struct Scripted {
     events: Mutex<Option<UnboundedSender<Event>>>,
     idle: AtomicBool,
     handled: Mutex<Vec<Command>>,
+    /// Held commands end when their sender sends.
+    hold: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
 }
 
 impl Scripted {
@@ -390,6 +394,7 @@ impl Scripted {
             events: Mutex::new(None),
             idle: AtomicBool::new(false),
             handled: Mutex::new(Vec::new()),
+            hold: Mutex::new(None),
         })
     }
 
@@ -435,7 +440,13 @@ impl Downloads for Scripted {
             Command::Clear => Err(Error::InvalidInput),
             _ => Ok(self.keep()),
         };
-        std::future::ready(result)
+        let held = self.hold.lock().expect("hold").take();
+        async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            result
+        }
     }
 
     fn keep(&self) -> Keep {
@@ -475,8 +486,8 @@ async fn settle(duration: Duration) {
 #[tokio::test(start_paused = true)]
 async fn starting_queues_the_command_and_the_service_runs_it() {
     let fixture = fixture(true);
-    fixture.controller.start(Command::StartAll);
-    fixture.controller.start(Command::StartRange(vec![1, 2]));
+    drop(fixture.controller.start(Command::StartAll));
+    drop(fixture.controller.start(Command::StartRange(vec![1, 2])));
     assert_eq!(
         fixture.platform.take(),
         vec![Call::Start(Request::Queued), Call::Start(Request::Queued)]
@@ -496,6 +507,56 @@ async fn starting_queues_the_command_and_the_service_runs_it() {
         vec![Command::StartAll, Command::StartRange(vec![1, 2])]
     );
     assert_eq!(fixture.platform.calls(), [] as [_; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_service_stays_while_a_queued_command_has_not_finished() {
+    let fixture = fixture(true);
+    let (release, held) = tokio::sync::oneshot::channel();
+    *fixture.downloads.hold.lock().expect("hold") = Some(held);
+    fixture.downloads.idle.store(true, Ordering::SeqCst);
+    drop(fixture.controller.start(Command::StartAll));
+    drop(fixture.controller.start(Command::StartRange(vec![1])));
+    fixture.controller.on_create();
+    fixture.platform.take();
+    fixture.controller.on_command(Some(Request::Queued));
+    settle(Duration::from_millis(1)).await;
+    // The intent of the second start finds the queue taken, and an event
+    // arrives while nothing runs yet.
+    fixture.controller.on_command(Some(Request::Queued));
+    fixture.downloads.emit(Event::Fatal(Fatal::QuotaExceeded));
+    settle(Duration::from_millis(1)).await;
+    assert!(!fixture.platform.calls().contains(&Call::StopSelf));
+
+    release.send(()).expect("held");
+    settle(Duration::from_millis(1)).await;
+    assert!(fixture.platform.calls().contains(&Call::StopSelf));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_sender_of_a_command_receives_its_outcome() {
+    let fixture = fixture(true);
+    let started = fixture.controller.start(Command::StartAll);
+    let failed = fixture.controller.start(Command::Clear);
+    fixture.controller.on_create();
+    fixture.controller.on_command(Some(Request::Queued));
+    assert!(started.await.expect("answered").is_ok());
+    assert!(matches!(
+        failed.await.expect("answered"),
+        Err(Error::InvalidInput)
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_runs_at_once_when_the_service_cannot_start() {
+    let fixture = fixture(true);
+    fixture.platform.refuses.store(true, Ordering::SeqCst);
+    let started = fixture.controller.start(Command::StartAll);
+    assert!(started.await.expect("answered").is_ok());
+    assert_eq!(
+        *fixture.downloads.handled.lock().expect("handled"),
+        vec![Command::StartAll]
+    );
 }
 
 #[tokio::test(start_paused = true)]

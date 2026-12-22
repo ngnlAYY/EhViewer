@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use super::cancel::{Cancel, Reason};
-use super::{Core, Queen, fetch};
+use super::{Core, Fetching, Queen, fetch};
 use crate::error::PageError;
 use crate::event::PageState;
 use ehviewer_locks::Locked;
@@ -127,7 +127,7 @@ impl Queen {
         list: &[usize],
         alive: &RangeInclusive<usize>,
     ) {
-        if core.worker_download_mode {
+        if core.fetching == Fetching::Everything {
             return;
         }
         for (index, job) in &core.jobs {
@@ -147,11 +147,11 @@ impl Queen {
     /// Starts every page; later requests only wait for their page's job.
     pub(super) fn enter_download_mode(self: &Arc<Self>) {
         let mut core = self.core.locked();
-        if core.worker_download_mode {
+        if core.fetching == Fetching::Everything {
             return;
         }
         let pages: Vec<usize> = (0..core.states.len()).collect();
         self.update_jobs(&mut core, &pages, &(0..=usize::MAX));
-        core.worker_download_mode = true;
+        core.fetching = Fetching::Everything;
     }
 }

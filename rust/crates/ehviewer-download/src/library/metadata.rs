@@ -135,7 +135,9 @@ impl Library {
             }
         }
         if !galleries.is_empty() {
-            self.write(|database| library::update_galleries(database, &galleries))?;
+            self.write(|database| {
+                library::update_galleries_keeping_favorite(database, &galleries)
+            })?;
         }
         for item in artists_changed {
             self.emit(&Event::Changed(item));

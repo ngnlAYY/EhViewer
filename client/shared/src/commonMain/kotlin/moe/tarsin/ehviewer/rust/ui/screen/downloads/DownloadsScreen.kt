@@ -297,7 +297,8 @@ private fun CardColumn(
           onCover = { downloads.openDetail(card.gid) },
           onButton = {
             if (card.button == DownloadsButton.STOP) downloads.stop(card.gid)
-            else if (card.button == DownloadsButton.START) downloads.start(card.gid)
+            // Starting a finished download checks its files and fetches what is missing or broken.
+            else downloads.start(card.gid)
           },
           modifier = Modifier.height(height).testTag(downloadTag(card.gid)),
         ) { cover ->

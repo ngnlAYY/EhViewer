@@ -96,3 +96,12 @@ async fn a_notice_that_cannot_be_posted_still_succeeds() {
     let result = outcome(Ok(Some("pane".to_owned())), &notifier).await;
     assert_eq!(result, Outcome::Success);
 }
+
+#[test]
+fn the_notice_takes_no_identifier_of_the_download_notifications() {
+    use ehviewer_download::notification::Slot;
+
+    for slot in [Slot::Downloading, Slot::Downloaded, Slot::Fatal] {
+        assert_ne!(super::NOTIFICATION_ID, slot.id());
+    }
+}

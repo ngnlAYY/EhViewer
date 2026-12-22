@@ -73,10 +73,7 @@ fn a_started_download_names_itself_and_opens_its_screen() {
     assert_eq!(notification.sub_text, None);
     assert_eq!(
         notification.content,
-        Some(Intent::OpenDownloads {
-            gallery_id: Some(7),
-            clear: false
-        })
+        Some(Intent::OpenDownloads { clear: false })
     );
     assert!(
         notification
@@ -167,13 +164,7 @@ fn one_finished_download_is_a_line_and_one_failed_download_too() {
     assert_eq!(done.style, Style::Plain);
     assert_eq!(done.number, Some(1));
     assert_eq!(done.delete, Some(Intent::Clear));
-    assert_eq!(
-        done.content,
-        Some(Intent::OpenDownloads {
-            gallery_id: None,
-            clear: true
-        })
-    );
+    assert_eq!(done.content, Some(Intent::OpenDownloads { clear: true }));
     assert!(done.show_time && done.auto_cancel && !done.ongoing);
 
     notifier.clear();

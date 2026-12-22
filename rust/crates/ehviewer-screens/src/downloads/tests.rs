@@ -6,7 +6,7 @@ use ehviewer_thumbnail::request::Request;
 
 use super::{
     Body, Button, Dialog, DownloadsModel, Fab, FabAction, FilterState, Layout, Notice, Status,
-    Title, byte_count,
+    Title,
 };
 use crate::env::{DownloadEvent, Failure, FilterMode};
 use crate::gallery_detail::open_reader;
@@ -65,17 +65,6 @@ pub(super) fn checked(model: &DownloadsModel) -> Vec<i64> {
 
 fn offline() -> Failure {
     Failure::new("offline")
-}
-
-#[test]
-fn byte_counts_are_binary_with_one_decimal_rounded_half_up() {
-    assert_eq!(byte_count(0), "0 B");
-    assert_eq!(byte_count(1023), "1023 B");
-    assert_eq!(byte_count(1024), "1.0 KiB");
-    assert_eq!(byte_count(1280), "1.3 KiB");
-    assert_eq!(byte_count(1_572_864), "1.5 MiB");
-    assert_eq!(byte_count(5 * 1024 * 1024 * 1024), "5.0 GiB");
-    assert_eq!(byte_count(i64::MAX), "8.0 EiB");
 }
 
 #[tokio::test(start_paused = true)]
@@ -166,7 +155,7 @@ async fn a_running_download_shows_its_pages_and_speed() {
         Status::Transferring {
             finished: 3,
             total: 10,
-            speed: "1.5 KiB/S".to_owned()
+            speed: 1536
         }
     );
     assert_eq!(
@@ -174,7 +163,7 @@ async fn a_running_download_shows_its_pages_and_speed() {
         Status::Transferring {
             finished: 0,
             total: 10,
-            speed: "0 B/S".to_owned()
+            speed: 0
         }
     );
 }
@@ -221,7 +210,7 @@ async fn events_keep_the_cards_current() {
         Status::Transferring {
             finished: 1,
             total: 4,
-            speed: "2.0 KiB/S".to_owned()
+            speed: 2048
         }
     );
     assert_eq!(ids(&model), [1, 2, 3, 4]);
@@ -236,7 +225,7 @@ async fn events_keep_the_cards_current() {
         Status::Transferring {
             finished: 2,
             total: 4,
-            speed: "2.0 KiB/S".to_owned()
+            speed: 2048
         }
     );
     let drawn = model.base.changes().revision();
@@ -649,10 +638,10 @@ async fn the_reading_progress_is_reset_after_asking() {
 async fn shuffle_opens_a_random_download_without_a_visit() {
     let host = host();
     let mut model = model(&host);
-    *host.lists.range.lock().unwrap() = 50;
+    *host.lists.below.lock().unwrap() = 2;
     model.shuffle();
     assert_eq!(read_gallery(&pumped(&mut model).await), 3);
-    *host.lists.range.lock().unwrap() = 99;
+    *host.lists.below.lock().unwrap() = 3;
     model.shuffle();
     assert_eq!(read_gallery(&pumped(&mut model).await), 4);
     assert!(host.details.history.lock().unwrap().is_empty());
@@ -844,7 +833,7 @@ async fn the_search_bar_resume_and_events_update_cards() {
         Status::Transferring {
             finished: 5,
             total: 8,
-            speed: "1.0 KiB/S".to_owned(),
+            speed: 1024,
         }
     );
     host.downloads.edit(|items| items.retain(|i| i.gid() != 3));
@@ -880,4 +869,50 @@ async fn the_events_that_wait_read_the_list_once_and_mark_the_cards() {
     }
     pumped(&mut model).await;
     assert_eq!(*host.downloads.reads.lock().unwrap(), reads + 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removal_runs_to_its_end_after_the_screen_is_left() {
+    let host = host();
+    let (release, held) = tokio::sync::oneshot::channel();
+    *host.downloads.held.lock().unwrap() = Some(held);
+    let mut model = model(&host);
+    model.long_press(3);
+    model.remove_selected();
+    model.confirm_remove(true);
+    settle().await;
+    drop(model);
+    settle().await;
+    release.send(()).expect("the removal still waits");
+    settle().await;
+    assert_eq!(
+        *host.downloads.completed.lock().unwrap(),
+        [Call::Delete(vec![3]), Call::DeleteFiles(vec![3])]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn shuffle_can_open_any_download_of_a_long_list() {
+    let host = host();
+    host.downloads.fill(
+        (1..=250)
+            .map(|gid| item(gid, DownloadState::Finished, None))
+            .collect(),
+    );
+    let mut model = model(&host);
+    *host.lists.range.lock().unwrap() = 0;
+    *host.lists.below.lock().unwrap() = 137;
+    model.shuffle();
+    assert_eq!(read_gallery(&pumped(&mut model).await), 138);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_grid_drops_the_selection_it_cannot_show() {
+    let host = host();
+    let mut model = model(&host);
+    model.long_press(3);
+    model.toggle_grid();
+    assert_eq!(checked(&model), Vec::<i64>::new());
+    model.tap(1);
+    assert_eq!(read_gallery(&pumped(&mut model).await), 1);
 }

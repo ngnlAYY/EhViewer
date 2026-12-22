@@ -10,6 +10,7 @@ use ehviewer_download::{Error, Event};
 use ehviewer_locks::Locked;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -30,6 +31,37 @@ pub trait Downloads: Send + Sync + 'static {
     fn keep(&self) -> Keep;
 }
 
+/// A command on its way through the service.
+struct Queued {
+    command: Command,
+    /// Who waits for its outcome, when someone does.
+    reply: Option<oneshot::Sender<Result<(), Error>>>,
+}
+
+impl From<Command> for Queued {
+    fn from(command: Command) -> Self {
+        Self {
+            command,
+            reply: None,
+        }
+    }
+}
+
+/// The commands that have not finished.
+#[derive(Default)]
+struct Pending {
+    /// Sent by [`Controller::start`] and not yet taken by an intent.
+    queue: VecDeque<Queued>,
+    /// The intents whose commands run.
+    running: usize,
+}
+
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.queue.is_empty() && self.running == 0
+    }
+}
+
 /// The tasks of one run of the service.
 struct Run<P> {
     adapter: Arc<Adapter<P>>,
@@ -42,13 +74,14 @@ struct Run<P> {
 /// reports the service lifetime through [`Controller::on_create`],
 /// [`Controller::on_command`] and [`Controller::on_destroy`]. One run of the
 /// service follows the events of the download service, applies each step to
-/// the [`Adapter`] and ends when the download service has nothing to run.
+/// the [`Adapter`] and ends when the download service has nothing to run and
+/// no command is on its way.
 pub struct Controller<P, D> {
     platform: Arc<P>,
     downloads: Arc<D>,
     runtime: Handle,
     origin: Instant,
-    queue: Mutex<VecDeque<Command>>,
+    pending: Mutex<Pending>,
     run: Mutex<Option<Run<P>>>,
 }
 
@@ -61,16 +94,33 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
             downloads,
             runtime,
             origin: Instant::now(),
-            queue: Mutex::new(VecDeque::new()),
+            pending: Mutex::new(Pending::default()),
             run: Mutex::new(None),
         })
     }
 
     /// Queues `command` and starts the service in the foreground; the
-    /// service runs the queued commands in order.
-    pub fn start(&self, command: Command) {
-        self.queue.locked().push_back(command);
-        self.platform.start_service(Request::Queued);
+    /// service runs the queued commands in order. The returned channel gives
+    /// the outcome of the command and may be dropped. When the service cannot
+    /// start, the command runs at once without it.
+    pub fn start(&self, command: Command) -> oneshot::Receiver<Result<(), Error>> {
+        let (reply, outcome) = oneshot::channel();
+        let queued = Queued {
+            command,
+            reply: Some(reply),
+        };
+        // Held over the start so that the intent finds the command and no
+        // stop decision falls between the two.
+        let mut pending = self.pending.locked();
+        if self.platform.start_service(Request::Queued) {
+            pending.queue.push_back(queued);
+        } else {
+            drop(pending);
+            let downloads = Arc::clone(&self.downloads);
+            self.runtime
+                .spawn(async move { execute(downloads.as_ref(), queued).await });
+        }
+        outcome
     }
 
     /// Forgets the ended downloads the service's notification counts, as the
@@ -119,7 +169,12 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         mut events: UnboundedReceiver<Event>,
     ) {
         while let Some(event) = events.recv().await {
-            adapter.apply(&controller.downloads.on_event(&event), controller.now());
+            let mut step = controller.downloads.on_event(&event);
+            let pending = controller.pending.locked();
+            if !pending.is_empty() {
+                step.keep = Keep::Hold;
+            }
+            adapter.apply(&step, controller.now());
         }
     }
 
@@ -136,9 +191,9 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
     }
 
     /// The service received an intent. `request` is what its action asks for,
-    /// `None` for a restart by the system or an unknown action. The commands
+    /// `None` for an intent without an action or with an unknown one. The commands
     /// run in the background; afterwards the service stops when the downloads
-    /// are idle.
+    /// are idle and no other command is on its way.
     pub fn on_command(self: &Arc<Self>, request: Option<Request>) {
         let Some(adapter) = self
             .run
@@ -148,17 +203,24 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         else {
             return;
         };
-        let commands = request.map_or_else(Vec::new, |request| {
-            request.commands(&mut self.queue.locked())
-        });
+        let commands = {
+            let mut pending = self.pending.locked();
+            pending.running += 1;
+            request.map_or_else(Vec::new, |request| request.commands(&mut pending.queue))
+        };
         let controller = Arc::clone(self);
         self.runtime.spawn(async move {
-            for command in commands {
-                if let Err(error) = controller.downloads.handle(command).await {
-                    log::error!("download command: {error}");
-                }
+            for queued in commands {
+                execute(controller.downloads.as_ref(), queued).await;
             }
-            adapter.apply_keep(controller.downloads.keep());
+            let mut pending = controller.pending.locked();
+            pending.running -= 1;
+            let keep = if pending.is_empty() {
+                controller.downloads.keep()
+            } else {
+                Keep::Hold
+            };
+            adapter.apply_keep(keep);
         });
     }
 
@@ -175,5 +237,17 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
             task.abort();
         }
         run.adapter.close();
+    }
+}
+
+/// Runs one command, logs its failure and answers who waits for it.
+async fn execute<D: Downloads>(downloads: &D, queued: Queued) {
+    let outcome = downloads.handle(queued.command).await.map(drop);
+    if let Err(error) = &outcome {
+        log::error!("download command: {error}");
+    }
+    if let Some(reply) = queued.reply {
+        // Nobody waits for the commands of shortcuts.
+        let _ = reply.send(outcome);
     }
 }

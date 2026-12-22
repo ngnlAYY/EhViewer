@@ -119,7 +119,19 @@ impl Den {
                 return Ok(false);
             };
             let name = page_name(index, &blob.tag);
-            directory.write_file(&name, &blob.data)?;
+            // A copy that stops part way must not leave a file of the page's
+            // name, which would count as the page.
+            let temp = format!("{name}{TEMP_SUFFIX}");
+            let written = directory
+                .write_file(&temp, &blob.data)
+                .and_then(|()| directory.delete(&name))
+                .and_then(|()| directory.rename(&temp, &name));
+            if let Err(error) = written {
+                if let Err(left) = directory.delete(&temp) {
+                    log::warn!("temporary file of page {index} not removed: {left}");
+                }
+                return Err(error);
+            }
             if let Some(names) = self.state.locked().names.as_mut() {
                 names.insert(name);
             }
@@ -196,13 +208,6 @@ impl Den {
         });
         if let Err(error) = removed {
             log::warn!("temporary file of page {index} not removed: {error}");
-        }
-    }
-
-    /// Removes the cache entries of the first `pages` pages.
-    pub(crate) fn clear_cache(&self, pages: usize) {
-        for index in 0..pages {
-            self.cache.remove(&self.key(index));
         }
     }
 

@@ -19,6 +19,7 @@ pub(crate) struct ScriptedLists {
     pub options: Mutex<SearchOptions>,
     pub translation: Mutex<Option<(String, String)>>,
     pub range: Mutex<i32>,
+    pub below: Mutex<usize>,
     pub display: Mutex<ListDisplay>,
 }
 
@@ -32,6 +33,7 @@ impl Default for ScriptedLists {
             options: Mutex::default(),
             translation: Mutex::default(),
             range: Mutex::new(42),
+            below: Mutex::default(),
             display: Mutex::default(),
         }
     }
@@ -82,6 +84,10 @@ impl Lists for ScriptedLists {
 
     fn random_range(&self) -> i32 {
         *self.range.locked()
+    }
+
+    fn random_below(&self, count: usize) -> usize {
+        *self.below.locked() % count.max(1)
     }
 
     fn display(&self) -> ListDisplay {

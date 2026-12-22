@@ -20,7 +20,8 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - `queen`: `Queen`, the page queue, workers and page states.
 - `registry`: `Registry`, one queen per gallery with read and download
   references; `Registry::new` reads a `Source` for each new queen; `Registry::release` takes the `save_as_cbz` setting and reports whether the last reference ended and
-  the queen stopped.
+  the queen stopped. `Registry::clear_cache` removes a gallery's pages from the
+  read cache without a queen.
 - Private: `info` (the metadata file and token map), `den` (where pages
   live), `comic` (`ComicInfo.xml`).
 

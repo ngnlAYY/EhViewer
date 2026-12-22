@@ -9,7 +9,7 @@ use ehviewer_domain::download::{
     recover_download_queue,
 };
 
-use super::{Manager, blocking};
+use super::{Manager, blocking, stopped};
 use crate::error::Error;
 use crate::event::Event;
 use crate::item::Item;
@@ -139,11 +139,9 @@ impl Manager {
         gallery_id: i64,
         delete_files: bool,
     ) -> Result<(), Error> {
-        let _gate = self.gate.lock().await;
-        let manager = Arc::clone(self);
-        blocking(move || manager.recover_orphans()).await??;
-        let plan = self.plan(DownloadCommand::StopOne { gallery_id })?;
-        self.apply(plan, None).await?;
+        let _gate = self
+            .stop_for_removal(&[gallery_id], || DownloadCommand::StopOne { gallery_id })
+            .await?;
         let library = Arc::clone(&self.library);
         blocking(move || -> Result<(), Error> {
             for item in library.remove(&[gallery_id])? {
@@ -163,17 +161,45 @@ impl Manager {
     /// # Errors
     /// As [`Manager::start_range`].
     pub async fn delete_range(self: &Arc<Self>, gallery_ids: &[i64]) -> Result<(), Error> {
-        let _gate = self.gate.lock().await;
-        let manager = Arc::clone(self);
-        blocking(move || manager.recover_orphans()).await??;
-        let plan = self.plan(DownloadCommand::StopRange {
-            gallery_ids: gallery_ids.to_vec(),
-        })?;
-        self.apply(plan, None).await?;
+        let _gate = self
+            .stop_for_removal(gallery_ids, || DownloadCommand::StopRange {
+                gallery_ids: gallery_ids.to_vec(),
+            })
+            .await?;
         let library = Arc::clone(&self.library);
         let ids = gallery_ids.to_vec();
         blocking(move || library.remove(&ids)).await??;
         Ok(())
+    }
+
+    /// Stops the downloads of `gallery_ids` with `stop` and returns the gate
+    /// once none of their queens is still stopping, so that their directories
+    /// can be removed.
+    async fn stop_for_removal(
+        self: &Arc<Self>,
+        gallery_ids: &[i64],
+        stop: impl Fn() -> DownloadCommand,
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, Error> {
+        loop {
+            let gate = self.gate.lock().await;
+            let manager = Arc::clone(self);
+            blocking(move || manager.recover_orphans()).await??;
+            let plan = self.plan(stop())?;
+            self.apply(plan, None).await?;
+            let stopping: Vec<_> = gallery_ids
+                .iter()
+                .filter_map(|&gallery_id| self.stopping(gallery_id))
+                .collect();
+            if stopping.is_empty() {
+                return Ok(gate);
+            }
+            // Other commands run while the queens stop; one of them may start
+            // these downloads again, so they are stopped once more.
+            drop(gate);
+            for stop in stopping {
+                stopped(stop).await;
+            }
+        }
     }
 
     /// Reduces and applies one command.

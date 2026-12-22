@@ -5,7 +5,8 @@
 //! `.ehviewer` file or `ComicInfo.xml`. Its gallery id and token come from the
 //! metadata, falling back to the gallery URL in `ComicInfo.xml` and the
 //! `<gid>-<title>` directory name. Directories already in the list are left
-//! untouched.
+//! untouched, and so are those of downloads removed from the list with their
+//! files kept, whose stored directory names remain.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -61,12 +62,16 @@ impl Library {
     /// and to `imported`.
     fn import_directories(&self, imported: &mut Vec<Arc<Item>>) -> Result<(), Error> {
         let names = self.location.directories()?;
-        let known: HashSet<String> = self
-            .lists()
-            .items
-            .iter()
-            .filter_map(|item| item.dirname.clone())
-            .collect();
+        // Every directory with a stored name is listed or was removed from the
+        // list with its files kept; neither is imported.
+        let stored = self.write(|database| downloads::dirnames(database))?;
+        let mut known: HashSet<String> = stored.into_iter().map(|row| row.dirname).collect();
+        known.extend(
+            self.lists()
+                .items
+                .iter()
+                .filter_map(|item| item.dirname.clone()),
+        );
         for dirname in names {
             if known.contains(&dirname) {
                 continue;
@@ -88,7 +93,7 @@ impl Library {
             };
             let artists = artist_rows(gid, &item.artists);
             self.write(|database| {
-                downloads::put_download_info(database, &row)?;
+                downloads::put_download_info_keeping_favorite(database, &row)?;
                 downloads::put_dirname(database, &directory_row)?;
                 downloads::put_download_artists(database, gid, &artists)?;
                 Ok(())

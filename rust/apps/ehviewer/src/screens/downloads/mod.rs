@@ -5,8 +5,9 @@ use std::sync::Arc;
 use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::settings::catalog::{self, Setting};
+use ehviewer_download::service::Command;
 use ehviewer_download::sort_mode;
-use ehviewer_download::{FilterMode, Item, Library, Manager, SortMode};
+use ehviewer_download::{FilterMode, Item, Library, Manager, Service, SortMode};
 use ehviewer_effects::sdk::Sdk;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -16,7 +17,7 @@ use ehviewer_screens::env::{
 use ehviewer_storage::icu_like;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::services::Progress;
+use crate::services::{Progress, Starter};
 
 use super::blocking::try_blocking;
 use super::failure::failure;
@@ -26,6 +27,8 @@ use super::settings_read;
 /// services.
 pub(super) struct Queue {
     pub downloads: Arc<Manager>,
+    /// How downloads are started on a host with a download service.
+    pub starter: Option<Starter>,
     pub settings: SharedPreferences,
     pub progress: Arc<Progress>,
     /// The API level of the device.
@@ -39,6 +42,18 @@ impl Queue {
 
     fn write(&self, setting: Setting, value: Option<Value>) {
         settings_read::write_value(&self.settings, setting.key, value);
+    }
+
+    /// Runs a command that starts downloads: through the download service
+    /// where the host has one, so that it runs in the foreground with its
+    /// notification, and on the manager otherwise.
+    fn starting(&self, command: Command) -> Work<Result<(), Failure>> {
+        if let Some(starter) = &self.starter {
+            let starter = Arc::clone(starter);
+            return Box::pin(async move { starter(command).await.map_err(failure) });
+        }
+        let service = Service::new(Arc::clone(&self.downloads));
+        Box::pin(async move { service.handle(command).await.map(drop).map_err(failure) })
     }
 }
 
@@ -200,12 +215,9 @@ impl Downloads for Queue {
         gallery: GalleryItemSummary,
         label: Option<String>,
     ) -> Work<Result<(), Failure>> {
-        let downloads = Arc::clone(&self.downloads);
-        Box::pin(async move {
-            downloads
-                .start_download(&gallery, label.as_deref())
-                .await
-                .map_err(failure)
+        self.starting(Command::Start {
+            gallery: Box::new(gallery),
+            label,
         })
     }
 
@@ -225,13 +237,11 @@ impl Downloads for Queue {
     fn forget_ended(&self) {}
 
     fn start_range(&self, gallery_ids: Vec<i64>) -> Work<Result<(), Failure>> {
-        let downloads = Arc::clone(&self.downloads);
-        Box::pin(async move { downloads.start_range(&gallery_ids).await.map_err(failure) })
+        self.starting(Command::StartRange(gallery_ids))
     }
 
     fn start_all(&self) -> Work<Result<(), Failure>> {
-        let downloads = Arc::clone(&self.downloads);
-        Box::pin(async move { downloads.start_all().await.map_err(failure) })
+        self.starting(Command::StartAll)
     }
 
     fn stop(&self, gallery_id: i64) -> Work<Result<(), Failure>> {

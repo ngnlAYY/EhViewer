@@ -82,6 +82,18 @@ fn a_bare_number_takes_the_separator_of_the_locale() {
 }
 
 #[test]
+fn byte_counts_are_binary_with_one_decimal_of_the_locale() {
+    let base = Catalog::new(Locale::Base);
+    assert_eq!(base.byte_count(0), "0 B");
+    assert_eq!(base.byte_count(1023), "1023 B");
+    assert_eq!(base.byte_count(1024), "1.0 KiB");
+    assert_eq!(base.byte_count(1280), "1.3 KiB");
+    assert_eq!(base.byte_count(5 * 1024 * 1024 * 1024), "5.0 GiB");
+    assert_eq!(base.byte_count(i64::MAX), "8.0 EiB");
+    assert_eq!(Catalog::new(Locale::De).byte_count(1_572_864), "1,5 MiB");
+}
+
+#[test]
 fn plurals_select_by_the_locale_rule_and_fall_to_other() {
     let count = |catalog: &Catalog, key, n: u64| {
         catalog

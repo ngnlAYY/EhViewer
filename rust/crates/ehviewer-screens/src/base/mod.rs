@@ -87,6 +87,12 @@ impl<M: Send + 'static> Base<M> {
         self.spawn(&Slot::default(), work);
     }
 
+    /// Starts `work` that leaving the screen does not abort, see
+    /// [`Scope::commit`].
+    pub fn commit(&mut self, work: impl Future<Output = M> + Send + 'static) {
+        self.scope.commit(work);
+    }
+
     /// The next message that is already there, see [`Scope::try_next`].
     pub fn message(&mut self) -> Option<M> {
         self.scope.try_next()

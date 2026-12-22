@@ -1,9 +1,11 @@
 //! The platform side of the services.
 
 use std::io;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use ehviewer_data::clock::Zone;
+use ehviewer_download::service::Command;
 use ehviewer_download::{Location, Manager};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
@@ -18,6 +20,14 @@ use super::location::{FileLocations, Locations, Target};
 use super::session::Identity;
 use super::system_log::SystemLog;
 use super::{Environment, Error, update};
+
+/// Runs a command that starts downloads through the platform, which keeps the
+/// process alive for them, and answers with its outcome.
+pub type Starter = Arc<
+    dyn Fn(Command) -> Pin<Box<dyn Future<Output = Result<(), ehviewer_download::Error>> + Send>>
+        + Send
+        + Sync,
+>;
 
 /// The platform side of the services: where files live, which cookie store the
 /// transport uses, how a download location is reached and which time zone the
@@ -57,12 +67,18 @@ pub trait Host {
     }
 
     /// Connects the platform to the download manager, such as the foreground
-    /// service that keeps downloads alive; `handle` runs its tasks.
+    /// service that keeps downloads alive; `handle` runs its tasks. Returns how
+    /// downloads are started on a host that has such a service; a host without
+    /// one starts them on the manager.
     ///
     /// # Errors
     /// [`Error::Platform`] when the platform refuses.
-    fn attach_downloads(&self, _downloads: &Arc<Manager>, _handle: &Handle) -> Result<(), Error> {
-        Ok(())
+    fn attach_downloads(
+        &self,
+        _downloads: &Arc<Manager>,
+        _handle: &Handle,
+    ) -> Result<Option<Starter>, Error> {
+        Ok(None)
     }
 
     /// The platform's scheduler of the daily event check, when it has one.

@@ -91,10 +91,7 @@ impl Summary {
             progress: None,
             style,
             actions: Vec::new(),
-            content: Some(Intent::OpenDownloads {
-                gallery_id: None,
-                clear: true,
-            }),
+            content: Some(Intent::OpenDownloads { clear: true }),
             delete: Some(Intent::Clear),
             ongoing: false,
             auto_cancel: true,

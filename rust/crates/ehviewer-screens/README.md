@@ -3,7 +3,9 @@
 The stateful screen models, the back-stack navigator and the traits of the
 host, independent of any UI toolkit and platform. A model reaches the host
 only through `env` traits and runs its async work through `scope`, so the
-screens run in deterministic host unit tests.
+screens run in deterministic host unit tests. A screen's work ends when the
+screen is left, except what it commits (starting and removing downloads), which
+runs to its end.
 
 Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
 `ehviewer-i18n`, `ehviewer-net`, `ehviewer-reader`, `ehviewer-screen-rules`,

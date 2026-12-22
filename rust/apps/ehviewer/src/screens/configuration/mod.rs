@@ -22,10 +22,12 @@ use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{Backup, Build, Cleared, Configuration, Failure, Offer, Work};
 use ehviewer_updater::{Release, Updater};
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 use url::Url;
 
 use crate::services::changes::Changes;
+use crate::services::cleanup::keep_no_media;
 use crate::services::crash::Info;
 use crate::services::{Layout, Locations, Moving, SystemLog, TagDatabase, Target};
 use ehviewer_storage::writer::Platform;
@@ -68,6 +70,8 @@ pub(super) struct Configured {
     pub database_platform: Platform,
     /// Counts the times the activity resumed.
     pub resumes: watch::Sender<u64>,
+    /// Runs the work a setting starts.
+    pub handle: Handle,
 }
 
 /// Applies a chosen download location, updating settings and moving state.
@@ -88,7 +92,19 @@ fn apply_location(
     if let Err(error) = library.import_existing_downloads() {
         log::warn!("Download import failed: {error}");
     }
+    mark_media_scan(settings, library);
     Ok(())
+}
+
+/// Puts the media marker into the download location, or removes it, as the
+/// media scan setting asks.
+fn mark_media_scan(settings: &SharedPreferences, library: &ehviewer_download::Library) {
+    let scan = settings_read::read(settings, |preferences| {
+        preferences.flag(catalog::MEDIA_SCAN)
+    });
+    if let Err(error) = keep_no_media(&**library.location(), scan) {
+        log::error!("Media marker failed: {error}");
+    }
 }
 
 impl Configured {
@@ -154,7 +170,15 @@ impl Configuration for Configured {
                 .set_ci_channel(value)
                 .map_err(failure);
         }
-        self.write(|preferences| preferences.set(setting.key.to_owned(), Value::Boolean(value)))
+        self.write(|preferences| preferences.set(setting.key.to_owned(), Value::Boolean(value)))?;
+        if setting.key == catalog::MEDIA_SCAN.key {
+            let settings = self.settings.clone();
+            let library = Arc::clone(self.downloads.library());
+            // A document tree write must not hold up the caller.
+            self.handle
+                .spawn_blocking(move || mark_media_scan(&settings, &library));
+        }
+        Ok(())
     }
 
     fn set_number(&self, setting: Setting, value: i32) -> Result<(), Failure> {
@@ -437,6 +461,7 @@ impl Configuration for Configured {
                     if let Err(error) = library.import_existing_downloads() {
                         log::warn!("Download import failed: {error}");
                     }
+                    mark_media_scan(&settings, &library);
                 }
                 Err(error) => log::error!("reaching the default download location: {error}"),
             }

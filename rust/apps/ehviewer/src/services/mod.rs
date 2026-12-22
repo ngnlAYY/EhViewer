@@ -100,7 +100,7 @@ pub use daily::{DailyScheduler, EventNotices};
 pub use desktop::Desktop;
 pub use environment::{Environment, Package};
 pub use error::Error;
-pub use host::Host;
+pub use host::{Host, Starter};
 pub use layout::Layout;
 pub use loaders::Loaders;
 pub use location::{FileLocations, Locations, Moving, Target};
@@ -135,6 +135,8 @@ pub struct Services {
     pub registry: Arc<Registry>,
     /// The download queue over the restored download list.
     pub downloads: Arc<Manager>,
+    /// How downloads are started on a host with a download service.
+    pub(crate) starter: Option<Starter>,
     /// The reader's page loaders.
     pub loaders: Loaders,
     /// The settings read while starting.
@@ -320,7 +322,15 @@ impl Services {
             live::site(stored)?,
             Pacing::default(),
         )?;
-        host.attach_downloads(&downloads, runtime.handle())?;
+        let starter = host.attach_downloads(&downloads, runtime.handle())?;
+        // The list shows the favorite slot its galleries have now.
+        let mut favorites = data.favorite_events();
+        let listed = Arc::clone(&library);
+        runtime.spawn(async move {
+            while let Some(status) = favorites.next().await {
+                listed.set_favorite_slot(status.gallery_id, status.slot);
+            }
+        });
         let loaders = Loaders::new(
             Arc::clone(&registry),
             settings.clone(),
@@ -379,6 +389,7 @@ impl Services {
             session,
             registry,
             downloads,
+            starter,
             loaders,
             startup,
             updater,

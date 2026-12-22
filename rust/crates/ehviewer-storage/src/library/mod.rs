@@ -86,9 +86,10 @@ pub(crate) use writes::try_delete_galleries;
 pub use writes::{
     clear_history, clear_progress, delete_all_history, delete_history, delete_history_by_key,
     insert_or_ignore_galleries, insert_or_ignore_history, insert_or_ignore_local_favorites,
-    insert_or_ignore_progress, put_gallery, put_history, put_local_favorite, put_local_favorites,
-    put_read_progress, remove_local_favorites, update_favorite_slot, update_galleries,
-    update_gallery, upsert_history, upsert_local_favorite,
+    insert_or_ignore_progress, put_gallery, put_gallery_keeping_favorite, put_history,
+    put_local_favorite, put_local_favorites, put_read_progress, remove_local_favorites,
+    update_favorite_slot, update_galleries, update_galleries_keeping_favorite, update_gallery,
+    upsert_history, upsert_local_favorite,
 };
 
 /// The listed form of a stored gallery. What the row does not hold is absent:

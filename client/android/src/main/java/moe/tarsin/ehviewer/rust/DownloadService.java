@@ -7,9 +7,8 @@ import android.os.IBinder;
 
 /**
  * Platform lifecycle bridge only: reports creation, intents and destruction of the download service
- * to Rust, which decides everything else. The system restarts it with a null intent after it kills
- * the process, so the class loads the native library itself and lets Rust start what the process
- * lacks.
+ * to Rust, which decides everything else. A notification's intent can start the process for it, so
+ * the class loads the native library itself and lets Rust start what the process lacks.
  */
 public final class DownloadService extends Service {
     static {
@@ -35,7 +34,15 @@ public final class DownloadService extends Service {
         } catch (UnsatisfiedLinkError unbound) {
             stopSelf();
         }
-        return START_STICKY;
+        // Nothing resumes by itself, so a restart after a kill would have nothing to do.
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // The data sync time of the day is used up, and the system crashes a service that stays.
+        // Downloads run on unprotected until the system ends the process.
+        stopSelf();
     }
 
     @Override
