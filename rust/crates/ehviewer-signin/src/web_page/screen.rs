@@ -17,7 +17,8 @@ pub trait Surface {
     /// Loads `url` in the `WebView`; a `javascript:` URL runs the script
     /// in the current page.
     fn load_url(&mut self, url: &str);
-    /// Removes the `WebView` and destroys it.
+    /// Removes the `WebView` from the screen; the platform destroys it then or
+    /// a short while later.
     fn remove(&mut self);
 }
 

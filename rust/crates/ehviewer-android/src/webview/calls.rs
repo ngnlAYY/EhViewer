@@ -127,8 +127,8 @@ pub(super) fn load_url(env: &mut Env<'_>, view: &WebView, url: &str) -> Result<(
     Ok(())
 }
 
-/// Removes `view` from its parent and destroys it.
-pub(super) fn remove(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
+/// Removes `view` from its parent, which keeps its page running.
+pub(super) fn detach(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
     let parent = env
         .call_method(
             view,
@@ -145,6 +145,12 @@ pub(super) fn remove(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
             &[JValue::Object(view)],
         )?;
     }
+    Ok(())
+}
+
+/// `WebView.destroy`, for a detached `view`: its page ends with whatever it
+/// had not sent yet.
+pub(super) fn destroy(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
     env.call_method(view, jni_str!("destroy"), jni_sig!(() -> void), &[])?;
     Ok(())
 }

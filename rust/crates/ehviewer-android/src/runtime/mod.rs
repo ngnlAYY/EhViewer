@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 use std::{fmt, io};
 
 use jni::errors::Error as JniError;
@@ -258,15 +259,22 @@ impl Runtime {
     /// Queues `job` on the Java main thread, which has a `Looper`. A job
     /// that cannot be queued is dropped and the drop is logged.
     pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) {
+        self.run_on_main_thread_after(Duration::ZERO, job);
+    }
+
+    /// [`Runtime::run_on_main_thread`], with `job` queued to run once `delay`
+    /// has passed.
+    pub fn run_on_main_thread_after(&self, delay: Duration, job: impl FnOnce() + Send + 'static) {
         let token = jobs::store(Box::new(job));
-        if let Err(error) = self.with_env(|env, _| self.post(env, token)) {
+        if let Err(error) = self.with_env(|env, _| self.post(env, token, delay)) {
             log::error!("main thread queue: {error}");
             drop(jobs::take(token));
         }
     }
 
-    /// Posts the Java `MainThreadJob` of `token` to the main `Looper`.
-    fn post(&self, env: &mut Env<'_>, token: jlong) -> Result<(), Error> {
+    /// Posts the Java `MainThreadJob` of `token` to the main `Looper`, to run
+    /// after `delay`.
+    fn post(&self, env: &mut Env<'_>, token: jlong, delay: Duration) -> Result<(), Error> {
         let class = self.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.MainThreadJob"))?;
         jobs::register(env, &class)?;
         let job = env.new_object(
@@ -278,9 +286,12 @@ impl Runtime {
         let posted = env
             .call_method(
                 handler.as_ref(),
-                jni_str!("post"),
-                jni_sig!((job: java.lang.Runnable) -> boolean),
-                &[JValue::Object(&job)],
+                jni_str!("postDelayed"),
+                jni_sig!((job: java.lang.Runnable, millis: jlong) -> boolean),
+                &[
+                    JValue::Object(&job),
+                    JValue::Long(jlong::try_from(delay.as_millis()).unwrap_or(jlong::MAX)),
+                ],
             )?
             .z()?;
         if posted {

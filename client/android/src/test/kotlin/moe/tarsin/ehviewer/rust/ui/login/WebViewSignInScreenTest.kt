@@ -1,11 +1,15 @@
 package moe.tarsin.ehviewer.rust.ui.login
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.EhTheme
+import moe.tarsin.ehviewer.rust.ui.LocalSnackbarFabPadding
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import org.junit.Rule
@@ -25,11 +29,23 @@ class WebViewSignInScreenTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
+  private val noSnackbar = mutableStateOf(0.dp)
+
+  private fun show(session: FakeWebViewSession) {
+    composeRule.setContent {
+      EhTheme {
+        CompositionLocalProvider(LocalSnackbarFabPadding provides noSnackbar) {
+          WebViewSignInScreen(session.view)
+        }
+      }
+    }
+    composeRule.waitForIdle()
+  }
+
   @Test
   fun theWholeWindowIsGivenToThePageInPixels() {
     val session = FakeWebViewSession()
-    composeRule.setContent { EhTheme { WebViewSignInScreen(session.view) } }
-    composeRule.waitForIdle()
+    show(session)
     // 411 by 891 dp at xhdpi (2x).
     assertEquals(listOf(uniffi.ehviewer.PageArea(0, 0, 822, 1782)), session.areas.distinct())
   }
@@ -37,16 +53,14 @@ class WebViewSignInScreenTest {
   @Test
   fun aPlatformWithoutAPageReportsNoArea() {
     val session = FakeWebViewSession(webViewSnapshot(available = false))
-    composeRule.setContent { EhTheme { WebViewSignInScreen(session.view) } }
-    composeRule.waitForIdle()
+    show(session)
     assertTrue(session.areas.isEmpty())
   }
 
   @Test
   fun anEntryThatLeftTheStackReportsNoArea() {
     val session = FakeWebViewSession(null)
-    composeRule.setContent { EhTheme { WebViewSignInScreen(session.view) } }
-    composeRule.waitForIdle()
+    show(session)
     assertTrue(session.areas.isEmpty())
   }
 }

@@ -1,6 +1,7 @@
 //! The sign-in page's `WebView` and cookie store on Android.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use ehviewer_locks::Locked;
 use ehviewer_signin::web_page::{Area, Cookies, Settings, Surface};
@@ -10,6 +11,11 @@ use super::calls::{self, WebView};
 use super::native::{listeners, register};
 use crate::cookies::WebViewJar;
 use crate::runtime::Runtime;
+
+/// How long a removed `WebView` lives on: its page may still be sending what it
+/// was last asked to, such as the configuration form submitted just before the
+/// screen closes.
+const DESTROY_DELAY: Duration = Duration::from_secs(30);
 
 /// A `WebView` on the screen and what creates it again.
 #[derive(Debug)]
@@ -23,7 +29,8 @@ struct Shown {
 ///
 /// Each call is queued on the Java main thread, which runs them in order; a
 /// failed call is logged. The page events go to the sink given at creation
-/// until the `WebView` is removed. A placement after the activity was
+/// until the `WebView` is removed; a removed one leaves the screen at once and
+/// is destroyed later. A placement after the activity was
 /// recreated makes the `WebView` again in the new one, on the page the old one
 /// showed.
 #[derive(Debug)]
@@ -104,7 +111,8 @@ impl Surface for AndroidSurface {
                 return Ok(());
             };
             let url = calls::url(env, &old.view)?.unwrap_or(old.url);
-            calls::remove(env, &old.view)?;
+            calls::detach(env, &old.view)?;
+            calls::destroy(env, &old.view)?;
             let created = calls::show(env, runtime, token, area, &old.settings, &url)?;
             *slot = created.map(|view| Shown {
                 view,
@@ -136,11 +144,19 @@ impl Surface for AndroidSurface {
 
     fn remove(&mut self) {
         listeners().remove(self.token);
-        self.queue("remove", |_, shown, env| {
-            let removed = shown.locked().take();
-            removed
-                .as_ref()
-                .map_or(Ok(()), |shown| calls::remove(env, &shown.view))
+        let runtime = self.runtime;
+        self.queue("remove", move |_, shown, env| {
+            let Some(removed) = shown.locked().take() else {
+                return Ok(());
+            };
+            let detached = calls::detach(env, &removed.view);
+            runtime.run_on_main_thread_after(DESTROY_DELAY, move || {
+                let destroyed = runtime.with_env(|env, _| calls::destroy(env, &removed.view));
+                if let Err(error) = destroyed {
+                    log::error!("WebView destroy: {error}");
+                }
+            });
+            detached
         });
     }
 }

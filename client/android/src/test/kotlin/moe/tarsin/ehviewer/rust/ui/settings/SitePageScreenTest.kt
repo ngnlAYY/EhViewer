@@ -1,16 +1,23 @@
 package moe.tarsin.ehviewer.rust.ui.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.EhTheme
+import moe.tarsin.ehviewer.rust.ui.LocalSnackbarFabPadding
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.WithTips
@@ -74,6 +81,36 @@ class SitePageScreenTest {
     assertEquals(0, area.left)
     assertEquals(822, area.width)
     assertTrue(area.top > 0 && area.top + area.height == 1782, area.toString())
+  }
+
+  @Test
+  fun theAreaEndsAboveTheSnackbarWhileOneShows() {
+    val session = FakeSitePageSession()
+    val snackbar = mutableStateOf(0.dp)
+    composeRule.setContent {
+      EhTheme {
+        WithTips {
+          CompositionLocalProvider(LocalSnackbarFabPadding provides snackbar) {
+            // As over a navigation bar, the area ends above the window's bottom.
+            Box(Modifier.padding(bottom = 24.dp)) {
+              SitePageScreen(session.view, MY_TAGS, onBack = session::back)
+            }
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    val full = session.areas.last()
+    assertEquals(1782 - 48, full.top + full.height)
+
+    snackbar.value = 80.dp
+    composeRule.waitForIdle()
+    // 80 dp from the window's bottom cover 56 dp of the area.
+    assertEquals(full.copy(height = full.height - 112), session.areas.last())
+
+    snackbar.value = 0.dp
+    composeRule.waitForIdle()
+    assertEquals(full, session.areas.last())
   }
 
   @Test
