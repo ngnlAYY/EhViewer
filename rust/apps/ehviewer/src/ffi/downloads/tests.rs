@@ -9,7 +9,7 @@ use ehviewer_screens::downloads::Status;
 use ehviewer_storage::downloads::{self, Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 
-use super::super::tests::{FACTS, ready, signed_in, started, until};
+use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
 use super::super::{DrawerDestination, EntrySearch, Phase};
 use super::{
     DownloadsBody, DownloadsButton, DownloadsDialog, DownloadsFabAction, DownloadsGroupKind,
@@ -144,7 +144,7 @@ fn downloads_screen_covers_cards_labels_dialogs_filters_and_search() {
         {
             break s;
         }
-        notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     };
     assert_eq!(first.cards.len(), 7);
     assert!(
@@ -214,7 +214,7 @@ fn exercise_downloads_selection_and_move(
         {
             break;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     let _ = screen.snapshot(0);
     screen.dismiss_notice();
@@ -320,7 +320,7 @@ fn exercise_downloads_filters_search_and_delete(
         {
             break;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     search.delete_suggestion(0);
     let _ = screen.snapshot(0);

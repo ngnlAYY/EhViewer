@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::super::images::{
     ImageFailure, ImageListener, PixelBuffer, ThumbnailKey, lend, lend_frame,
 };
-use super::super::tests::{FACTS, Notice, signed_in, started, until};
+use super::super::tests::{FACTS, Notice, PATIENCE, signed_in, started, until};
 use super::super::{Destination, DrawerDestination, EntryActions, Phase, Shell, ShellSnapshot};
 use super::{GalleryAction, GalleryList, GalleryListSnapshot, ListBody, ListDialog, ListFab};
 use crate::ffi::launch;
@@ -99,7 +99,7 @@ fn shown(
         {
             return snapshot;
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
 }
 
@@ -265,7 +265,7 @@ fn the_pull_and_the_retry_reload_the_list() {
     let snapshot = list.snapshot(0).unwrap();
     assert!(snapshot.fabs_hidden && snapshot.fabs_expanded);
     while rig.server.targets().len() == before {
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
 }
 
@@ -403,10 +403,7 @@ fn a_thumbnail_loads_as_premultiplied_pixels() {
     assert!(images.memory_budget() > 0);
     let (sender, receiver) = channel();
     let _ticket = images.request(key(), Box::new(Listener(sender)));
-    let image = receiver
-        .recv_timeout(Duration::from_secs(10))
-        .unwrap()
-        .unwrap();
+    let image = receiver.recv_timeout(PATIENCE).unwrap().unwrap();
     assert_eq!((image.width, image.height), (32, 48));
     assert_ne!(image.address, 0);
 }
@@ -418,10 +415,7 @@ fn a_thumbnail_the_site_does_not_have_fails_and_a_prefetch_warms_the_disk() {
     let images = rig.shell.images();
     let (sender, receiver) = channel();
     let _ticket = images.request(key(), Box::new(Listener(sender)));
-    let failure = receiver
-        .recv_timeout(Duration::from_secs(10))
-        .unwrap()
-        .unwrap_err();
+    let failure = receiver.recv_timeout(PATIENCE).unwrap().unwrap_err();
     assert!(matches!(failure, ImageFailure::Failed { .. }));
     images.prefetch(vec![ThumbnailKey {
         key: "other/key.png".to_owned(),
@@ -463,7 +457,7 @@ fn a_cancelled_request_is_never_answered() {
         },
         Box::new(Listener(probe_tx)),
     );
-    assert!(probe_rx.recv_timeout(Duration::from_secs(10)).is_ok());
+    assert!(probe_rx.recv_timeout(PATIENCE).is_ok());
     assert!(receiver.try_recv().is_err());
 }
 

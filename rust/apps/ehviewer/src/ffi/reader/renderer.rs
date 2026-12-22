@@ -138,12 +138,13 @@ mod tests {
             ..content(1, 1, 4, 1)
         };
         let second = Image::uploaded(software, &renderer);
+        let first = image.id();
         drop(image);
         assert_eq!(
             *calls.lock().unwrap(),
             [
                 Call::Upload {
-                    image: second.id() - 1,
+                    image: first,
                     width: 2,
                     height: 3,
                     hardware: true,
@@ -154,7 +155,7 @@ mod tests {
                     height: 1,
                     hardware: false,
                 },
-                Call::Discard(second.id() - 1),
+                Call::Discard(first),
             ]
         );
     }

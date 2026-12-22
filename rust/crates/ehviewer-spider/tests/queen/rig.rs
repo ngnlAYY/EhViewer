@@ -147,6 +147,18 @@ pub async fn ready(events: &mut UnboundedReceiver<Event>, index: usize) {
     .await;
 }
 
+/// Waits until every page of `pages` is announced as stored, in any order.
+pub async fn all_ready(events: &mut UnboundedReceiver<Event>, pages: &[usize]) {
+    let mut awaited = pages.to_vec();
+    until(events, |event| {
+        if let Event::PageReady { index } = event {
+            awaited.retain(|page| page != index);
+        }
+        awaited.is_empty().then_some(())
+    })
+    .await;
+}
+
 /// Waits for the failure of page `index` and returns its message.
 pub async fn failure(events: &mut UnboundedReceiver<Event>, index: usize) -> Option<String> {
     until(events, |event| match event {

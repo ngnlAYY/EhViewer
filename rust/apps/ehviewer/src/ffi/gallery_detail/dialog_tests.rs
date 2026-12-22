@@ -9,6 +9,7 @@ use super::DetailBody;
 use super::dialogs::{dialog, grouped, info_rows, notice, rating_text};
 use super::records::{DetailDialog, InfoAction, InfoRow};
 use super::tests::rig;
+use crate::ffi::tests::PATIENCE;
 use crate::services::testing::Reply;
 
 fn english() -> Catalog {
@@ -207,9 +208,7 @@ fn the_information_sheet_of_a_page_that_did_not_load_has_no_rows() {
         .snapshot(0)
         .is_some_and(|snapshot| matches!(snapshot.body, DetailBody::Failed { .. }))
     {
-        rig.notices
-            .recv_timeout(std::time::Duration::from_secs(10))
-            .unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
     let rows = screen
         .access

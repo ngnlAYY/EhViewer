@@ -1,12 +1,11 @@
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 use ehviewer_http::Route;
 use ehviewer_screens::env::Env;
 
 use super::super::images::{ImageFailure, ImageListener, PixelBuffer};
-use super::super::tests::{FACTS, Notice, signed_in, started, until};
+use super::super::tests::{FACTS, Notice, PATIENCE, signed_in, started, until};
 use super::super::{Destination, EntryAccount, EntrySearch, Phase, Shell};
 use super::{
     AccountDialog, AdvancedOption, ImageSearchScreen, LimitsBody, LimitsSummary, ListSearch,
@@ -131,7 +130,7 @@ fn shown(
             return snapshot;
         }
         rig.notices
-            .recv_timeout(Duration::from_secs(10))
+            .recv_timeout(PATIENCE)
             .unwrap_or_else(|_| panic!("nothing changed: {:?}", search.snapshot()));
     }
 }
@@ -370,7 +369,7 @@ fn the_quick_search_sheet_saves_names_reorders_and_deletes() {
         {
             break;
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
     search.quick_sheet_shown();
     let snapshot = shown(&rig, &search, |snapshot| snapshot.quick.empty_tip.is_some());
@@ -549,18 +548,12 @@ fn a_picture_at_an_address_loads_as_pixels_and_a_missing_one_fails() {
         format!("{}/avatar.png", rig.server.origin()),
         Box::new(Listener(sender.clone())),
     );
-    let image = receiver
-        .recv_timeout(Duration::from_secs(10))
-        .unwrap()
-        .unwrap();
+    let image = receiver.recv_timeout(PATIENCE).unwrap().unwrap();
     assert_eq!((image.width, image.height), (32, 48));
     let _ticket = images.request_picture(
         format!("{}/missing.png", rig.server.origin()),
         Box::new(Listener(sender)),
     );
-    let failure = receiver
-        .recv_timeout(Duration::from_secs(10))
-        .unwrap()
-        .unwrap_err();
+    let failure = receiver.recv_timeout(PATIENCE).unwrap().unwrap_err();
     assert!(matches!(failure, ImageFailure::Failed { .. }));
 }

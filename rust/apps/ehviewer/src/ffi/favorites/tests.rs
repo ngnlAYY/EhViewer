@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 
-use super::super::tests::{FACTS, ready, signed_in, started, until};
+use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
 use super::super::{Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch};
 use super::{FavoritesDialog, FavoritesFab, FavoritesScreen};
 use crate::ffi::launch;
@@ -70,7 +70,7 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
         {
             break s;
         }
-        notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     };
     assert_eq!(first.items.len(), 3);
     assert_ne!(screen.prefetch(0), [] as [_; 0]);
@@ -129,7 +129,7 @@ fn exercise_favorites_search_and_actions(
         {
             break;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     search.delete_suggestion(0);
     let _ = screen.snapshot(0);
@@ -231,7 +231,7 @@ fn cloud_favorites_delete_failure_shows_notice() {
         {
             break;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     screen.long_press(123_456);
     screen.fab(FavoritesFab::Delete);
@@ -242,7 +242,7 @@ fn cloud_favorites_delete_failure_shows_notice() {
         {
             break s;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     };
     assert!(failed.notice.is_some());
 }

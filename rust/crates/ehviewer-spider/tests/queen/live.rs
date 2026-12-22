@@ -9,7 +9,7 @@ use ehviewer_spider::{Config, Mode, Queen, Registry, Source};
 use ehviewer_testing::Reply;
 use ehviewer_testing::site::{Site, image_bytes};
 
-use crate::rig::{Rig, failure, gallery, ready};
+use crate::rig::{Rig, all_ready, failure, gallery, ready};
 
 /// A source over a value the test changes.
 fn stored(config: Config) -> (Arc<Mutex<Config>>, Source) {
@@ -101,8 +101,7 @@ async fn a_running_queen_keeps_its_delay_and_the_next_queen_reads_the_new_one() 
     let start = std::time::Instant::now();
     running.request(0, false, false).unwrap();
     running.request(1, false, false).unwrap();
-    ready(&mut events, 0).await;
-    ready(&mut events, 1).await;
+    all_ready(&mut events, &[0, 1]).await;
     assert!(start.elapsed() < Duration::from_secs(4));
     registry.release(&running, Mode::Read, false).await.unwrap();
 
@@ -113,8 +112,7 @@ async fn a_running_queen_keeps_its_delay_and_the_next_queen_reads_the_new_one() 
     let start = std::time::Instant::now();
     next.request(2, false, false).unwrap();
     next.request(3, false, false).unwrap();
-    ready(&mut events, 2).await;
-    ready(&mut events, 3).await;
+    all_ready(&mut events, &[2, 3]).await;
     assert!(start.elapsed() >= Duration::from_millis(500));
 }
 

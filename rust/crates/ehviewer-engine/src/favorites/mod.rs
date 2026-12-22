@@ -1,7 +1,7 @@
 //! Favorite changes: one gallery, a batch of galleries, and galleries added
 //! one by one.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ehviewer_domain::contracts::GalleryFavoritesPage;
 use ehviewer_domain::session::Failure;
@@ -10,6 +10,7 @@ use ehviewer_net::exchange::Plan;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::favorite_mutation::{FavoriteMutation, build};
 use ehviewer_net::gallery::favorites;
+use tokio::time::{Instant, sleep};
 
 use crate::engine::Engine;
 use crate::error::Error;
@@ -90,7 +91,7 @@ impl Engine {
             let started = Instant::now();
             self.modify_favorite(site, *gid, token, destination, "")
                 .await?;
-            tokio::time::sleep(interval.saturating_sub(started.elapsed())).await;
+            sleep(interval.saturating_sub(started.elapsed())).await;
         }
         Ok(())
     }

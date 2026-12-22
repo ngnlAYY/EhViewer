@@ -1,6 +1,5 @@
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 use ehviewer_effects::port::Error;
 use ehviewer_screen_rules::eh_settings::FavSlotSummary;
@@ -14,7 +13,7 @@ use super::text::styled;
 use ehviewer_i18n::{Catalog, Locale};
 
 use super::*;
-use crate::ffi::tests::{Notice, ready, running, signed_in, until};
+use crate::ffi::tests::{Notice, PATIENCE, ready, running, signed_in, until};
 use crate::ffi::{Destination, ShellSnapshot};
 
 type Fixture = (Arc<Shell>, Receiver<Notice>, u64);
@@ -71,7 +70,7 @@ fn page_until(
         if done(&snapshot) {
             return snapshot;
         }
-        fixture.1.recv_timeout(Duration::from_secs(10)).unwrap();
+        fixture.1.recv_timeout(PATIENCE).unwrap();
     }
 }
 
@@ -302,7 +301,7 @@ fn the_filter_page_adds_flips_and_deletes() {
         if done(&snapshot) {
             return snapshot;
         }
-        fixture.1.recv_timeout(Duration::from_secs(10)).unwrap();
+        fixture.1.recv_timeout(PATIENCE).unwrap();
     };
     let snapshot = wait(&|snapshot| snapshot.loaded);
     assert!(snapshot.show_tip);
@@ -793,7 +792,7 @@ fn every_mode_adds_a_group_and_a_repeated_text_is_refused() {
         if done(&snapshot) {
             return snapshot;
         }
-        fixture.1.recv_timeout(Duration::from_secs(10)).unwrap();
+        fixture.1.recv_timeout(PATIENCE).unwrap();
     };
     wait(&|snapshot| snapshot.loaded);
     for (count, mode) in [

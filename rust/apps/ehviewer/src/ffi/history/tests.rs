@@ -1,10 +1,10 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 
 use super::super::gallery_list::GalleryAction;
-use super::super::tests::{FACTS, ready, signed_in, started, until};
+use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
 use super::super::{Destination, DrawerDestination, EntryActions, EntrySearch};
 use super::{HistoryBody, HistoryDialog, HistoryScreen};
 use crate::ffi::launch;
@@ -36,6 +36,11 @@ fn gallery(gid: i64) -> GalleryItemSummary {
     }
 }
 
+fn latest_visit(services: &Services) -> Option<i64> {
+    let page = services.data.history_first(None, 1).unwrap();
+    page.galleries.first().map(|shown| shown.gallery_id)
+}
+
 #[test]
 fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -57,7 +62,10 @@ fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
         })
         .unwrap();
     services.data.record_history(&gallery(10)).unwrap();
+    // The history is ordered by the millisecond of the visit.
+    std::thread::sleep(Duration::from_millis(2));
     services.data.record_history(&gallery(20)).unwrap();
+    assert_eq!(latest_visit(&services), Some(20));
     services.data.put_read_page(10, 4).unwrap();
     let history = services.search_history.as_ref().unwrap();
     history.record("Hist").unwrap();
@@ -81,7 +89,7 @@ fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
         {
             break s;
         }
-        notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     };
     assert_eq!(loaded.items.len(), 2);
 
@@ -91,6 +99,12 @@ fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
     let actions = EntryActions::open(&shell, entry);
     actions.pick(GalleryAction::Download);
     actions.pick_download_label(0, false);
+    // A download is a visit, which must not follow the clearing below.
+    let begun = Instant::now();
+    while latest_visit(&services) != Some(10) {
+        assert!(begun.elapsed() < PATIENCE, "the download is in the history");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     actions.pick_favorite_slot(0, "note");
     actions.confirm_remove(false);
     actions.pick_move_label(0);
@@ -114,7 +128,7 @@ fn exercise_history_search_and_clear(
         {
             break;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     search.delete_suggestion(0);
     let _ = screen.snapshot(0);
@@ -134,7 +148,7 @@ fn exercise_history_search_and_clear(
         {
             break s;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     };
     assert!(matches!(empty_match.body, HistoryBody::Empty { .. }));
     search.submit("");
@@ -144,7 +158,7 @@ fn exercise_history_search_and_clear(
         {
             break;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     }
 
     search.open_image_search();
@@ -165,7 +179,7 @@ fn exercise_history_search_and_clear(
         {
             break s;
         }
-        notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        notices.recv_timeout(PATIENCE).unwrap();
     };
     assert!(matches!(empty_all.body, HistoryBody::Empty { .. }));
     screen.dismiss_notice();

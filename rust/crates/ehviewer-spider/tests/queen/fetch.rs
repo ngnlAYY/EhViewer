@@ -8,7 +8,7 @@ use ehviewer_spider::Event;
 use ehviewer_testing::site::{GID, Site, image_bytes, ptoken};
 use ehviewer_testing::{Reply, until};
 
-use crate::rig::{Rig, failure, gallery, ready};
+use crate::rig::{Rig, all_ready, failure, gallery, ready};
 
 async fn events_until_ready(
     events: &mut tokio::sync::mpsc::UnboundedReceiver<Event>,
@@ -327,8 +327,7 @@ async fn requests_wait_the_configured_delay_between_pages() {
     let start = std::time::Instant::now();
     queen.request(0, false, false).unwrap();
     queen.request(1, false, false).unwrap();
-    ready(&mut events, 0).await;
-    ready(&mut events, 1).await;
+    all_ready(&mut events, &[0, 1]).await;
     // The first request waits for the delay since the queen was made, the
     // second for the delay since the first.
     assert!(start.elapsed() >= Duration::from_millis(250));

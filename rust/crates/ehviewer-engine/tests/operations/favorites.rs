@@ -181,7 +181,7 @@ async fn favorites_added_one_by_one_start_a_second_apart() {
         )
         .await
         .unwrap();
-    assert!(started.elapsed() >= std::time::Duration::from_millis(1900));
+    assert!(started.elapsed() >= std::time::Duration::from_secs(2));
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
     assert!(requests[0].target.contains("gid=1&"));

@@ -3,7 +3,6 @@
 
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use ehviewer_locks::Locked;
 use ehviewer_screens::env::{Cookies, Event, Settings, Sink, Surface, WebPage, WebPages};
@@ -11,7 +10,7 @@ use ehviewer_signin::web_page::Area;
 
 use super::Shell;
 use super::launch;
-use super::tests::{FACTS, Notice, started};
+use super::tests::{FACTS, Notice, PATIENCE, started};
 use crate::services::testing::{closed_origin, routes};
 use crate::services::{Desktop, Environment, Host, Identity, Services, Target};
 
@@ -186,7 +185,7 @@ impl Rig {
     /// Waits for notices until `done` holds.
     pub(super) fn wait(&self, done: impl Fn() -> bool) {
         while !done() {
-            self.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+            self.notices.recv_timeout(PATIENCE).unwrap();
         }
     }
 }

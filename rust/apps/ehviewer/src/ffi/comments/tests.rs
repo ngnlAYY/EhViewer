@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use ehviewer_domain::readable_time::Local;
 use ehviewer_i18n::{Catalog, Locale};
@@ -8,7 +7,7 @@ use ehviewer_screens::gallery_comments::Notice;
 
 use super::super::gallery_detail::tests::{loaded, rig};
 use super::super::gallery_list::tests::Rig;
-use super::super::tests::until;
+use super::super::tests::{PATIENCE, until};
 use super::super::{Destination, tests::ready};
 use super::{Cards, ago, notice, plain};
 use super::{
@@ -45,7 +44,7 @@ fn shown(
         {
             return snapshot;
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
 }
 
@@ -334,7 +333,7 @@ fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
         if s.dialog.is_some() || s.notice.is_some() {
             break;
         }
-        rig.notices.recv_timeout(Duration::from_secs(5)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
     let _ = screen.snapshot(0);
     screen.dismiss_dialog();

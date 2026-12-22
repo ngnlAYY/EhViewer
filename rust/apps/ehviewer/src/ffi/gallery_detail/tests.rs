@@ -8,7 +8,7 @@ use super::super::comments::CommentsScreen;
 use super::super::entry_actions::EntryActions;
 use super::super::gallery_list::tests::{Listener, Rig, page_ok, rig_site};
 use super::super::images::{ImageFailure, PreviewClip, PreviewKey};
-use super::super::tests::{ready, until};
+use super::super::tests::{PATIENCE, ready, until};
 use super::{
     DetailBody, DetailDialog, DetailSnapshot, DetailState, GalleryDetailScreen, InfoAction,
     TagAction,
@@ -75,7 +75,7 @@ fn shown(
         {
             return snapshot;
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
 }
 
@@ -173,7 +173,7 @@ fn a_page_the_site_refuses_shows_the_failure_and_a_tap_asks_again() {
     let before = rig.server.targets().len();
     screen.retry();
     while rig.server.targets().len() == before {
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
 }
 

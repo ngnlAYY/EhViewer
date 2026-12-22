@@ -3,7 +3,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
@@ -16,7 +16,7 @@ use super::{
 use crate::ffi::images::{PixelBuffer, PixelSink};
 use crate::ffi::launch;
 use crate::ffi::tests::deliver;
-use crate::ffi::tests::{FACTS, Notice, signed_in, started, until};
+use crate::ffi::tests::{FACTS, Notice, PATIENCE, signed_in, started, until};
 use crate::ffi::{Destination, Phase, Shell};
 use crate::services::testing::{closed_origin, routes};
 use crate::services::{Desktop, Services};
@@ -100,7 +100,7 @@ impl Rig {
             {
                 return snapshot;
             }
-            self.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+            self.notices.recv_timeout(PATIENCE).unwrap();
         }
     }
 
@@ -197,7 +197,7 @@ fn a_snapshot_carries_only_the_pages_that_changed_since_the_held_ones() {
         {
             break;
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     }
 }
 
@@ -229,7 +229,7 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         if state == PageState::Wait {
             reader.page_visible(1);
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     };
     assert!(pixels.width > 0 && pixels.height > 0);
     let reading = rig.reading(&reader);
@@ -293,7 +293,7 @@ fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them
             assert_eq!((frame_millis, plays), (vec![0], Some(1)));
             break (image, page.size.expect("a decoded page has its size"));
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     };
     assert!(
         held.0
@@ -306,9 +306,14 @@ fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them
     assert!(page_pixels(&reader, 0, image).is_none());
     assert!(page_frame(&reader, 0, image, 0).is_none());
 
-    // The reader leaves: every image is discarded.
+    // The reader leaves: every image is discarded, one that was still being
+    // decoded once the platform took it.
     rig.shell.back();
-    assert!(held.0.lock().unwrap().is_empty());
+    let left = Instant::now();
+    while !held.0.lock().unwrap().is_empty() {
+        assert!(left.elapsed() < PATIENCE, "the platform keeps an image");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -561,7 +566,7 @@ fn page_frame_taps_and_wheel_drive_the_reader_surface() {
         if let PageState::Ready { image, .. } = reading.pages[0].state {
             break image;
         }
-        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+        rig.notices.recv_timeout(PATIENCE).unwrap();
     };
     assert!(
         page_frame(&reader, 0, image, 0).is_none(),
