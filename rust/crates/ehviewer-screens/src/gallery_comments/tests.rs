@@ -305,7 +305,10 @@ async fn a_vote_reloads_every_comment_and_says_what_it_did() {
     let vote = host.comments.votes.expect();
     model.action_picked(CommentAction::VoteUp);
     assert_eq!(*host.comments.voted.lock().unwrap(), [(1, true)]);
+    // A pull runs beside the vote, whose reload brings a newer list.
+    let _pulled = host.comments.loads.expect();
     model.pull();
+    assert!(model.view().refreshing);
     vote.send(Ok(GalleryCommentVote {
         id: 1,
         score: 1,
@@ -316,6 +319,7 @@ async fn a_vote_reloads_every_comment_and_says_what_it_did() {
     pumped(&mut model).await;
     reload.send(Ok(page_of(&[1, 2]))).unwrap();
     pumped(&mut model).await;
+    assert!(!model.view().refreshing);
     assert_eq!(ids(&model), [1, 2]);
     assert_eq!(
         model.view().notice,
@@ -523,6 +527,125 @@ async fn a_screen_without_its_page_shows_nothing_and_fails_what_it_cannot_do() {
         }
     )));
     model.action_picked(CommentAction::Copy);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_screen_restored_before_its_page_shows_the_comments_once_the_page_is_cached() {
+    let empty = Host::new();
+    let saved = Saved::GalleryComments { commenting: true };
+    let mut model = GalleryCommentsModel::new(&context(&empty), 5, Some(&saved));
+    model.set_draft("hello");
+    model.pump();
+    assert_eq!(model.comments(), [] as [_; 0]);
+    let held = model.row_changes().revision();
+
+    let mut page = detail_page(5, previews(0, 2), 2);
+    page.comments = comments(false);
+    empty.details.cache(Arc::new(page));
+    model.pump();
+    assert_eq!(ids(&model), [1, 2, 3]);
+    assert_eq!(model.row_changes().since(held), Since::All);
+    let view = model.view();
+    assert!(view.commenting);
+    assert_eq!(view.draft, "hello");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_is_sent_while_more_comments_load_and_outlives_the_older_answer() {
+    let host = host(true);
+    let mut model = model(&host);
+    let load = host.comments.loads.expect();
+    model.more();
+    model.reply();
+    model.set_draft("hello");
+    let post = host.comments.posts.expect();
+    model.send();
+    assert_eq!(host.comments.posted.lock().unwrap().len(), 1);
+    post.send(Ok(page_of(&[1, 2, 3, 9]))).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().loading_more);
+    load.send(Ok(page_of(&[1, 2, 3]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(ids(&model), [1, 2, 3, 9]);
+    assert_eq!(model.view().notice, Some(Notice::Posted));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_is_offered_and_voted_while_more_comments_load() {
+    let host = host(true);
+    let mut model = model(&host);
+    let load = host.comments.loads.expect();
+    model.pull();
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteUp);
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::VoteDown);
+    assert_eq!(*host.comments.voted.lock().unwrap(), [(1, true)]);
+
+    // The load's answer arrives while a question is open, which stays.
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Block);
+    load.send(Ok(page_of(&[1, 2]))).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().refreshing);
+    model.confirm();
+    assert_eq!(*host.comments.filters.lock().unwrap(), ["a"]);
+
+    let load = host.comments.loads.expect();
+    model.more();
+    let reload = host.comments.loads.expect();
+    vote.send(Ok(GalleryCommentVote {
+        id: 1,
+        score: 1,
+        vote: 1,
+    }))
+    .unwrap();
+    pumped(&mut model).await;
+    assert!(model.view().loading_more);
+    reload.send(Ok(page_of(&[1, 4]))).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().loading_more);
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Voted(VoteFeedback::VotedUp))
+    );
+    load.send(Ok(page_of(&[1]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(ids(&model), [1, 4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_post_during_the_reload_of_a_vote_reloads_again() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteUp);
+    let older = host.comments.loads.expect();
+    vote.send(Ok(GalleryCommentVote {
+        id: 1,
+        score: 1,
+        vote: 1,
+    }))
+    .unwrap();
+    pumped(&mut model).await;
+
+    model.set_draft("hello");
+    let post = host.comments.posts.expect();
+    model.send();
+    let newer = host.comments.loads.expect();
+    post.send(Ok(page_of(&[1, 2, 3, 9]))).unwrap();
+    pumped(&mut model).await;
+    older.send(Ok(page_of(&[1, 2, 3]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(ids(&model), [1, 2, 3, 9]);
+    newer.send(Ok(page_of(&[1, 2, 3, 9]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Voted(VoteFeedback::VotedUp))
+    );
 }
 
 /// The rows a renderer holds after reading what changed since `held`.

@@ -2,29 +2,32 @@
 //! and which previews the grid already has.
 //!
 //! The page gives the first preview page. A preview that shows without its
-//! page loads the pages of its window (`ehviewer_domain::preview_paging`);
-//! the pages load at most as many at a time as the download thread setting
-//! says, read when the load starts. Every loaded preview is stored in the disk
-//! cache when the setting that preloads thumbnails aggressively is on, read
-//! when the page lands. The failure of a load shows until its pages are
-//! asked for again, and a retry reads every page that failed.
+//! page asks for the pages of its window (`ehviewer_domain::preview_paging`).
+//! Across all of them at most as many pages load at a time as the download
+//! thread setting says, read when a load starts; the others wait, the ones
+//! asked for last first. A shown preview drops the waiting pages far from
+//! it, so a fast scroll reads where it stops. Every loaded preview is stored
+//! in the disk cache when the setting that preloads thumbnails aggressively
+//! is on, read when the page lands. The failure of a load shows, once no page
+//! is loading or waiting, until its pages are asked for again, and a retry
+//! reads every page that failed.
 
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind, GalleryPreviewPage};
 use ehviewer_domain::preview_paging::{Load, missing_pages, refresh_key, window};
 use ehviewer_thumbnail::prefetch::{around, preview_distance};
 use ehviewer_thumbnail::request::Request;
-use tokio::sync::Semaphore;
-use tokio::task::JoinSet;
 
 use super::{GalleryDetailModel, Message};
-use crate::env::{Details, Failure};
+use crate::env::Failure;
 use crate::view::RowChanges;
 
 /// How many positions around a shown preview are loaded ahead.
 const PREFETCH_LIMIT: i32 = 100;
+
+/// How many preview pages from the shown one a waiting page stays wanted.
+const KEPT_PAGES: i32 = 2;
 
 /// Whether the previews are loading.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -46,11 +49,11 @@ pub struct Item {
     pub thumbnail: Option<Request>,
 }
 
-/// The pages a load read.
+/// What the load of one preview page read.
 pub(super) struct Landed {
     /// The grid the load was started for.
     pub(super) grid: u32,
-    pub(super) pages: Vec<i32>,
+    pub(super) page: i32,
     pub(super) result: Result<Vec<GalleryPreview>, Failure>,
 }
 
@@ -59,6 +62,8 @@ pub(super) struct Previews {
     first: GalleryPreviewPage,
     cached: BTreeMap<i32, GalleryPreview>,
     reading: HashSet<i32>,
+    /// The pages that wait for a turn to be read, the next one first.
+    queued: VecDeque<i32>,
     state: LoadState,
     /// The pages whose load failed and was not asked for again.
     failed: BTreeMap<i32, Failure>,
@@ -78,6 +83,7 @@ impl Previews {
                 .map(|preview| (preview.position, preview.clone()))
                 .collect(),
             reading: HashSet::new(),
+            queued: VecDeque::new(),
             state: LoadState::Idle,
             failed: BTreeMap::new(),
             grid: 0,
@@ -195,13 +201,54 @@ impl Previews {
         .collect()
     }
 
-    /// Marks `pages` as being read.
-    pub(super) fn begin(&mut self, pages: &[i32]) {
-        self.reading.extend(pages.iter().copied());
-        for page in pages {
-            self.failed.remove(page);
+    /// Puts `pages` before every waiting one; whether any was new.
+    fn enqueue(&mut self, pages: &[i32]) -> bool {
+        let waiting = self.queued.len();
+        self.queued.retain(|page| !pages.contains(page));
+        let moved = waiting - self.queued.len();
+        let mut added = 0;
+        for &page in pages.iter().rev() {
+            if !self.reading.contains(&page) && !self.queued.contains(&page) {
+                self.queued.push_front(page);
+                self.failed.remove(&page);
+                added += 1;
+            }
         }
-        self.state = LoadState::Loading;
+        self.settle_state();
+        added > moved
+    }
+
+    /// Drops the waiting pages far from the preview at `position`.
+    fn keep_near(&mut self, position: i32) {
+        let size = self.page_size();
+        if size == 0 || position < 0 || position >= self.first.total {
+            return;
+        }
+        let shown = position / size;
+        self.queued
+            .retain(|page| (page - shown).abs() <= KEPT_PAGES);
+    }
+
+    /// The next page to read while fewer than `threads` are being read.
+    fn next_page(&mut self, threads: usize) -> Option<i32> {
+        if self.reading.len() >= threads.max(1) {
+            return None;
+        }
+        let page = self.queued.pop_front()?;
+        self.reading.insert(page);
+        Some(page)
+    }
+
+    fn settle_state(&mut self) {
+        self.state = if self.reading.is_empty() && self.queued.is_empty() {
+            self.failed
+                .values()
+                .next()
+                .cloned()
+                .map_or(LoadState::Idle, LoadState::Failed)
+        } else {
+            LoadState::Loading
+        };
     }
 
     /// The pages a retry reads: every one whose load failed, while the
@@ -221,10 +268,8 @@ impl Previews {
         if landed.grid != self.grid {
             return Vec::new();
         }
-        for page in &landed.pages {
-            self.reading.remove(page);
-        }
-        match landed.result {
+        self.reading.remove(&landed.page);
+        let fresh = match landed.result {
             Ok(previews) => {
                 let mut fresh = Vec::new();
                 for preview in previews {
@@ -240,24 +285,15 @@ impl Previews {
                         fresh.push(preview);
                     }
                 }
-                if self.reading.is_empty() {
-                    self.state = self
-                        .failed
-                        .values()
-                        .next()
-                        .cloned()
-                        .map_or(LoadState::Idle, LoadState::Failed);
-                }
                 fresh
             }
             Err(failure) => {
-                for page in landed.pages {
-                    self.failed.insert(page, failure.clone());
-                }
-                self.state = LoadState::Failed(failure);
+                self.failed.insert(landed.page, failure);
                 Vec::new()
             }
-        }
+        };
+        self.settle_state();
+        fresh
     }
 }
 
@@ -286,87 +322,47 @@ impl GalleryDetailModel {
         self.previews.row_changes()
     }
 
-    /// The preview at `position` shows: loads the preview pages it needs.
+    /// The preview at `position` shows: loads the preview pages it needs and
+    /// drops the waiting ones far from it.
     pub fn preview_shown(&mut self, position: i32) {
-        let mut started = false;
+        self.previews.keep_near(position);
+        let mut pages = Vec::new();
         for (load, key) in self.previews.wanted(position) {
-            let pages = self.previews.pages_of(load, key);
-            started |= self.load_previews(pages);
+            for page in self.previews.pages_of(load, key) {
+                if !pages.contains(&page) {
+                    pages.push(page);
+                }
+            }
         }
-        if started {
-            self.base.bump();
-        }
+        self.load_previews(&pages);
     }
 
     /// Loads the previews again after a failure.
     pub fn retry_previews(&mut self) {
         let pages = self.previews.failed_pages();
-        if self.load_previews(pages) {
+        self.load_previews(&pages);
+    }
+
+    /// Queues the load of `pages` and starts what has a turn.
+    fn load_previews(&mut self, pages: &[i32]) {
+        if self.previews.enqueue(pages) {
             self.base.bump();
         }
+        self.start_previews();
     }
 
-    /// Starts the load of `pages`; whether there were any.
-    fn load_previews(&mut self, pages: Vec<i32>) -> bool {
-        if pages.is_empty() {
-            return false;
-        }
-        self.previews.begin(&pages);
-        let grid = self.previews.grid;
+    /// Reads waiting preview pages while the thread setting gives them turns.
+    pub(super) fn start_previews(&mut self) {
         let threads = self.details.preview_settings().threads;
-        let details = Arc::clone(&self.details);
-        let (gallery_id, token) = (self.gallery_id, self.token.clone());
-        self.base.detach(async move {
-            Message::Previews(read(details, grid, gallery_id, token, pages, threads).await)
-        });
-        true
-    }
-}
-
-/// Reads `pages` of the gallery's previews, `threads` at a time, in page
-/// order.
-pub(super) async fn read(
-    details: Arc<dyn Details>,
-    grid: u32,
-    gallery_id: i64,
-    token: String,
-    pages: Vec<i32>,
-    threads: usize,
-) -> Landed {
-    let gate = Arc::new(Semaphore::new(threads.max(1)));
-    let mut tasks = JoinSet::new();
-    for (index, page) in pages.iter().copied().enumerate() {
-        let details = Arc::clone(&details);
-        let token = token.clone();
-        let gate = Arc::clone(&gate);
-        tasks.spawn(async move {
-            let _turn = gate.acquire_owned().await;
-            (index, details.previews(gallery_id, token, page).await)
-        });
-    }
-    let mut read = Vec::new();
-    let mut result = Ok(());
-    while let Some(joined) = tasks.join_next().await {
-        match joined {
-            Ok((index, Ok(page))) => read.push((index, page.previews)),
-            Ok((_, Err(failure))) => {
-                result = Err(failure);
-                break;
-            }
-            Err(error) => {
-                result = Err(Failure::new(error.to_string()));
-                break;
-            }
+        while let Some(page) = self.previews.next_page(threads) {
+            let grid = self.previews.grid;
+            let work = self
+                .details
+                .previews(self.gallery_id, self.token.clone(), page);
+            self.base.detach(async move {
+                let result = work.await.map(|read| read.previews);
+                Message::Previews(Landed { grid, page, result })
+            });
         }
-    }
-    read.sort_by_key(|(index, _)| *index);
-    Landed {
-        grid,
-        pages,
-        result: result.map(|()| {
-            read.into_iter()
-                .flat_map(|(_, previews)| previews)
-                .collect()
-        }),
     }
 }

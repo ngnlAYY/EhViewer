@@ -54,7 +54,7 @@ fn the_simple_questions_are_texts() {
     ));
     assert!(matches!(
         asked(&Dialog::FilterTag { tag: "female:glasses".to_owned() }),
-        Some(DetailDialog::ConfirmBlock { message }) if message.contains("glasses") && !message.contains("female")
+        Some(DetailDialog::ConfirmBlock { message }) if message.contains("female:glasses")
     ));
     let Some(DetailDialog::Rating { initial, texts, .. }) = asked(&Dialog::Rating { initial: 2.5 })
     else {

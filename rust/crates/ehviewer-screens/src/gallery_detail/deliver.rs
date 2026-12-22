@@ -75,6 +75,7 @@ impl GalleryDetailModel {
 
     fn previews_landed(&mut self, landed: Landed) {
         let fresh = self.previews.landed(landed);
+        self.start_previews();
         if self.details.preview_settings().aggressive {
             for preview in &fresh {
                 self.warm(Request::preview(preview).just_download());

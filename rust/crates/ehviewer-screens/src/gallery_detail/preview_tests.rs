@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryPreviewPage;
@@ -92,11 +93,54 @@ async fn the_download_threads_limit_how_many_pages_load_at_once() {
     settle().await;
     assert_eq!(*host.details.previewed.lock().unwrap(), [1]);
     first.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(grid(&model).1, LoadState::Loading);
     settle().await;
     assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
     second.send(Ok(page(8, 2))).unwrap();
     pumped(&mut model).await;
     assert!(grid(&model).0.iter().all(|loaded| *loaded));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fast_scroll_reads_the_threads_and_then_only_near_the_last_position() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().threads = 2;
+    let mut model = open(&host).await;
+    let mut next = fetched();
+    Arc::make_mut(&mut next.page).previews.total = 80;
+    let refreshed = host.details.fetches.expect();
+    model.refresh();
+    refreshed.send(Ok(next)).unwrap();
+    pumped(&mut model).await;
+
+    let mut answers: VecDeque<_> = (0..20).map(|_| host.details.previews.expect()).collect();
+    for preview_page in 1..20 {
+        model.preview_shown(preview_page * 4);
+    }
+    settle().await;
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
+
+    let mut answered = 0;
+    loop {
+        let next = host
+            .details
+            .previewed
+            .lock()
+            .unwrap()
+            .get(answered)
+            .copied();
+        let Some(preview_page) = next else { break };
+        let answer = answers.pop_front().unwrap();
+        answer.send(Ok(page(preview_page * 4, 4))).unwrap();
+        answered += 1;
+        pumped(&mut model).await;
+        settle().await;
+    }
+    let read = host.details.previewed.lock().unwrap().clone();
+    assert!(read[2..].iter().all(|page| *page >= 17), "{read:?}");
+    assert!(read.contains(&19));
+    assert_eq!(grid(&model).1, LoadState::Idle);
 }
 
 #[tokio::test(start_paused = true)]
@@ -226,7 +270,7 @@ fn the_previews_before_a_shown_one_load_when_there_is_a_gap() {
     assert!(loaded.is_of(&page(0, 4)));
     loaded.landed(Landed {
         grid: 0,
-        pages: Vec::new(),
+        page: 2,
         result: Ok(previews(8, 2)),
     });
     assert_eq!(loaded.wanted(8), [(Load::Prepend, 8)]);

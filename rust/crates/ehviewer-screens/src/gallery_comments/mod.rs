@@ -22,11 +22,17 @@
 //!   the gallery opens the reader;
 //!   any other opens the screen of the application for it, else the browser.
 //!
-//! While a request or a dialog waits for an answer, the actions that start
-//! another flow are ignored. The reply button, closing the composer and
-//! tapping an author or a link are done at once and leave the waiting flow to
-//! go on.
+//! A screen without its page takes it from the cache once the detail page
+//! below has stored it.
+//!
+//! A post, a vote with its reload and a load of every comment run beside one
+//! another and beside the dialogs; while one is out, a second one of its kind
+//! is ignored. A post or a vote brings a newer list than a load asked for
+//! before it, which is dropped. While a question is open, sending, loading and
+//! tapping a comment are ignored. The reply button, closing the composer and
+//! tapping an author or a link are done at once.
 
+mod requests;
 mod run;
 mod text;
 mod view;
@@ -44,6 +50,8 @@ use ehviewer_screen_rules::gallery_comments::{Action, Effect, Link, update};
 
 pub use view::{Dialog, Notice, Padding, View, Voter};
 
+use requests::Requests;
+
 use crate::base::Base;
 use crate::env::{Comments, Details, Failure};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
@@ -59,18 +67,8 @@ const NO_COMMENTS: &GalleryCommentsPage = &GalleryCommentsPage {
 enum Message {
     Posted(Result<GalleryCommentsPage, Failure>),
     Voted(Result<GalleryCommentVote, Failure>),
+    VoteReloaded(Result<GalleryCommentsPage, Failure>),
     Reloaded(Result<GalleryCommentsPage, Failure>),
-}
-
-/// What the request in flight reports.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Waiting {
-    Nothing,
-    Post { editing: bool },
-    Vote,
-    ReloadAfterVote,
-    Reload,
-    Dialog,
 }
 
 /// What the effects of the running action act on.
@@ -96,6 +94,7 @@ struct Draft {
 struct Slots {
     posts: Slot,
     votes: Slot,
+    vote_reloads: Slot,
     loads: Slot,
 }
 
@@ -113,7 +112,7 @@ pub struct GalleryCommentsModel {
     refreshing: bool,
     flow: Flow,
     queue: VecDeque<Effect>,
-    waiting: Waiting,
+    requests: Requests,
     base: Base<Message>,
     slots: Slots,
     dialog: Option<Dialog>,
@@ -144,7 +143,7 @@ impl GalleryCommentsModel {
             refreshing: false,
             flow: Flow::default(),
             queue: VecDeque::new(),
-            waiting: Waiting::Nothing,
+            requests: Requests::default(),
             base: Base::new(context),
             slots: Slots::default(),
             dialog: None,
@@ -243,7 +242,9 @@ impl GalleryCommentsModel {
 
     /// The send button.
     pub fn send(&mut self) {
-        self.start(None, Action::SendTapped);
+        if !self.requests.posting() {
+            self.start(None, Action::SendTapped);
+        }
     }
 
     /// The comment at `index` was tapped: offers its actions.
@@ -263,7 +264,6 @@ impl GalleryCommentsModel {
             return;
         }
         self.dialog = None;
-        self.waiting = Waiting::Nothing;
         let named = self
             .flow
             .comment
@@ -290,7 +290,6 @@ impl GalleryCommentsModel {
     pub fn confirm(&mut self) {
         if matches!(self.dialog, Some(Dialog::ConfirmBlock { .. })) {
             self.dialog = None;
-            self.waiting = Waiting::Nothing;
             self.advance();
             self.base.bump();
         }
@@ -298,8 +297,8 @@ impl GalleryCommentsModel {
 
     /// The shown dialog was dismissed; what it waited for does not go on.
     pub fn dismiss_dialog(&mut self) {
-        if self.dialog.take().is_some() && self.waiting == Waiting::Dialog {
-            self.waiting = Waiting::Nothing;
+        let asking = self.asking();
+        if self.dialog.take().is_some() && asking {
             self.queue.clear();
         }
         self.base.bump();
@@ -313,12 +312,12 @@ impl GalleryCommentsModel {
 
     /// The more button: loads every comment.
     pub fn more(&mut self) {
-        self.start(None, Action::MoreTapped);
+        self.load(Action::MoreTapped);
     }
 
     /// The list was pulled down: loads every comment.
     pub fn pull(&mut self) {
-        self.start(None, Action::Pulled);
+        self.load(Action::Pulled);
     }
 
     /// The author of the comment at `index` was tapped: lists their uploads.
@@ -350,9 +349,17 @@ impl GalleryCommentsModel {
         self.aside(flow, Action::LinkTapped(link));
     }
 
-    /// Starts the flow of `action` on `comment` unless one waits.
+    /// Whether the shown dialog holds a flow that goes on when answered.
+    const fn asking(&self) -> bool {
+        matches!(
+            self.dialog,
+            Some(Dialog::Actions(_) | Dialog::ConfirmBlock { .. })
+        )
+    }
+
+    /// Starts the flow of `action` on `comment` unless a question is open.
     fn start(&mut self, comment: Option<GalleryComment>, action: Action) {
-        if self.waiting != Waiting::Nothing {
+        if self.asking() {
             return;
         }
         self.flow = Flow {
@@ -362,12 +369,24 @@ impl GalleryCommentsModel {
         self.act(action);
     }
 
+    fn load(&mut self, action: Action) {
+        if !self.requests.loading() {
+            self.start(None, action);
+        }
+    }
+
     /// Runs `action`, whose effects never wait, beside the flow that may be
-    /// waiting: its queued effects and what they act on stay.
+    /// waiting.
     fn aside(&mut self, flow: Flow, action: Action) {
+        self.beside(flow, |model| model.act(action));
+    }
+
+    /// Runs `run` on `flow`; the queued effects of the waiting flow and what
+    /// they act on stay.
+    fn beside(&mut self, flow: Flow, run: impl FnOnce(&mut Self)) {
         let queue = std::mem::take(&mut self.queue);
         let held = std::mem::replace(&mut self.flow, flow);
-        self.act(action);
+        run(self);
         self.queue = queue;
         self.flow = held;
     }
@@ -390,43 +409,6 @@ impl GalleryCommentsModel {
             Arc::make_mut(page).comments = list;
         }
     }
-
-    fn deliver(&mut self, message: Message) {
-        let waiting = std::mem::replace(&mut self.waiting, Waiting::Nothing);
-        match (message, waiting) {
-            (Message::Posted(result), Waiting::Post { editing }) => {
-                let failed = result.is_err();
-                match result {
-                    Ok(list) => self.flow.comments = Some(list),
-                    Err(failure) => self.flow.error = Some(failure),
-                }
-                self.act(Action::CommentPosted { editing, failed });
-            }
-            (Message::Voted(result), Waiting::Vote) => {
-                let failed = result.is_err();
-                if let Ok(vote) = result {
-                    self.flow.vote = vote.vote;
-                }
-                self.act(Action::VoteCast { failed });
-            }
-            (Message::Reloaded(result), Waiting::ReloadAfterVote) => {
-                let failed = result.is_err();
-                if let Ok(list) = result {
-                    self.show(list);
-                }
-                self.act(Action::VoteReloaded { failed });
-            }
-            (Message::Reloaded(result), Waiting::Reload) => {
-                if let Ok(list) = result {
-                    self.show(list);
-                    // A reload reads every time anew.
-                    self.rows.changed_all();
-                }
-                self.advance();
-            }
-            _ => {}
-        }
-    }
 }
 
 impl Model for GalleryCommentsModel {
@@ -439,6 +421,13 @@ impl Model for GalleryCommentsModel {
     fn pump(&mut self) -> Vec<Command> {
         while let Some(message) = self.base.message() {
             self.deliver(message);
+            self.base.bump();
+        }
+        if self.page.is_none()
+            && let Some(page) = self.details.cached(self.gallery_id)
+        {
+            self.rows.replaced(page.comments.comments.len());
+            self.page = Some(page);
             self.base.bump();
         }
         self.base.take_commands()

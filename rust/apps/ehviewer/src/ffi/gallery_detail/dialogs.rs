@@ -168,10 +168,7 @@ pub(super) fn dialog(
             message: confirm(Str::FilterTheUploader, uploader),
         }),
         Dialog::FilterTag { tag } => asked(DetailDialog::ConfirmBlock {
-            message: confirm(
-                Str::FilterTheTag,
-                tag.split_once(':').map_or(tag.as_str(), |(_, text)| text),
-            ),
+            message: confirm(Str::FilterTheTag, tag),
         }),
         Dialog::Rating { initial } => asked(DetailDialog::Rating {
             title: text(catalog, Str::Rate),

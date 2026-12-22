@@ -1,5 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.screen.detail
 
+import androidx.compose.foundation.MarqueeSpacing
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +19,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,6 +31,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,9 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -51,6 +59,7 @@ import uniffi.ehviewer.ArchiveItem
 import uniffi.ehviewer.DetailDialog
 import uniffi.ehviewer.GalleryDetailScreenInterface
 import uniffi.ehviewer.InfoAction
+import uniffi.ehviewer.TorrentRow
 
 /** The test tag of the field of new tags. */
 const val ADD_TAG_FIELD_TAG = "add-tag-field"
@@ -104,37 +113,7 @@ internal fun GalleryDetailDialogs(
       )
     is DetailDialog.Rating -> RatingDialog(dialog, screen, labels)
     is DetailDialog.Info -> InfoSheet(dialog, screen)
-    is DetailDialog.Torrents ->
-      EhDialogFrame(onDismissRequest = screen::dismissDialog) {
-        Column(Modifier.padding(vertical = 24.dp)) {
-          Text(
-            dialog.title,
-            Modifier.padding(horizontal = 24.dp),
-            style = MaterialTheme.typography.headlineSmall,
-          )
-          Column(Modifier.padding(top = 16.dp).verticalScroll(rememberScrollState())) {
-            dialog.rows.forEachIndexed { index, row ->
-              Column(
-                Modifier.fillMaxWidth()
-                  .clickable { screen.pickTorrent(index.toUInt()) }
-                  .padding(horizontal = 24.dp, vertical = 8.dp)
-                  .testTag(torrentTag(index))
-              ) {
-                Text(
-                  row.name,
-                  style = MaterialTheme.typography.bodyLarge,
-                  textDecoration = if (row.outdated) TextDecoration.LineThrough else null,
-                )
-                Text(
-                  listOf(row.posted, row.size, row.stats).joinToString("  "),
-                  style = MaterialTheme.typography.bodySmall,
-                )
-                Text(row.uploader, style = MaterialTheme.typography.bodySmall)
-              }
-            }
-          }
-        }
-      }
+    is DetailDialog.Torrents -> TorrentsDialog(dialog, screen)
     is DetailDialog.Archives -> ArchivesDialog(dialog, screen)
   }
 }
@@ -215,7 +194,8 @@ private fun RatingDialog(
       )
       RatingInput(
         stars,
-        onRatingChange = { stars = it },
+        // A rating is at least half a star.
+        onRatingChange = { stars = it.coerceAtLeast(0.5f) },
         modifier = Modifier.padding(top = 16.dp).testTag(RATING_INPUT_TAG),
       )
     }
@@ -255,35 +235,86 @@ private fun InfoSheet(dialog: DetailDialog.Info, screen: GalleryDetailScreenInte
   }
 }
 
+/** The torrents of the gallery; an outdated one has its date in the error color. */
+@Composable
+private fun TorrentsDialog(dialog: DetailDialog.Torrents, screen: GalleryDetailScreenInterface) {
+  EhDialogFrame(onDismissRequest = screen::dismissDialog, respectDefaultWidth = false) {
+    Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(dialog.title, style = MaterialTheme.typography.headlineSmall)
+      Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        dialog.rows.forEachIndexed { index, row ->
+          TorrentItem(
+            row,
+            Modifier.clickable { screen.pickTorrent(index.toUInt()) }.testTag(torrentTag(index)),
+          )
+        }
+      }
+    }
+  }
+}
+
+/** The name of a torrent over its date, uploader, size and counts. */
+@Composable
+private fun TorrentItem(row: TorrentRow, modifier: Modifier = Modifier) {
+  val style = MaterialTheme.typography.labelLarge
+  Column(modifier.minimumInteractiveComponentSize().padding(horizontal = 8.dp)) {
+    Text(
+      row.name,
+      Modifier.basicMarquee(spacing = MarqueeSpacing(16.dp), velocity = 60.dp),
+      color = MaterialTheme.colorScheme.primary,
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        row.posted,
+        Modifier.weight(2.5f),
+        color = if (row.outdated) MaterialTheme.colorScheme.error else Color.Unspecified,
+        style = style,
+      )
+      Text(
+        row.uploader,
+        Modifier.weight(2.5f),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        style = style,
+      )
+      Text(row.size, Modifier.weight(2f), textAlign = TextAlign.End, style = style)
+      Text(row.stats, Modifier.weight(3f), textAlign = TextAlign.End, style = style)
+    }
+  }
+}
+
 /** The funds of the account and the archive options, the ones of the site then the H@H ones. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArchivesDialog(dialog: DetailDialog.Archives, screen: GalleryDetailScreenInterface) {
   EhDialogFrame(onDismissRequest = screen::dismissDialog) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+    Column(
+      Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
       if (dialog.funds.isNotEmpty()) {
-        Text(dialog.fundsTitle, style = MaterialTheme.typography.titleMedium)
-        FlowRow(
-          Modifier.padding(top = 8.dp, bottom = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        Text(dialog.fundsTitle, textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           for (fund in dialog.funds) {
-            Text("${fund.kind} ${fund.amount}", style = MaterialTheme.typography.bodyLarge)
+            Row(
+              Modifier.weight(1f),
+              horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) { Text(fund.kind) }
+              Text(fund.amount, style = MaterialTheme.typography.labelLarge)
+            }
           }
         }
       }
       ArchiveRows(dialog.regular, screen)
       if (dialog.hath.isNotEmpty()) {
-        Box(
-          Modifier.fillMaxWidth().padding(vertical = 12.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          HorizontalDivider()
-          Text(
-            "H@H",
-            Modifier.padding(horizontal = 12.dp),
-            style = MaterialTheme.typography.labelLarge,
-          )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          HorizontalDivider(Modifier.padding(vertical = 8.dp))
+          Text("H@H")
         }
         ArchiveRows(dialog.hath, screen)
       }
@@ -291,20 +322,24 @@ private fun ArchivesDialog(dialog: DetailDialog.Archives, screen: GalleryDetailS
   }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** The archive options in two columns: the cost, the button of the option, the size. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArchiveRows(items: List<ArchiveItem>, screen: GalleryDetailScreenInterface) {
+  val style = MaterialTheme.typography.labelMedium
   for (pair in items.chunked(2)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       for (item in pair) {
-        Column(
-          Modifier.weight(1f)
-            .clickable { screen.pickArchive(item.source) }
-            .padding(vertical = 8.dp)
-            .testTag(archiveTag(item.source.toInt()))
-        ) {
-          Text(item.name, style = MaterialTheme.typography.bodyLarge)
-          Text("${item.cost}  ${item.size}", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(item.cost, style = style)
+          Button(
+            onClick = { screen.pickArchive(item.source) },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.width(100.dp).testTag(archiveTag(item.source.toInt())),
+          ) {
+            Text(item.name)
+          }
+          Text(item.size, style = style)
         }
       }
       if (pair.size == 1) Box(Modifier.weight(1f)) {}

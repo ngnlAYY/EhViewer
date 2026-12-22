@@ -2,6 +2,11 @@ package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -121,12 +126,23 @@ class GalleryDetailDialogsTest {
     val session = open(DetailDialog.Rating("Rate", 4.5f, texts))
     composeRule.onNodeWithText("word 9").assertIsDisplayed()
     composeRule.onNodeWithTag(RATING_INPUT_TAG).performTouchInput {
-      click(centerLeft + androidx.compose.ui.geometry.Offset(30f, 0f))
+      click(centerLeft + Offset(30f, 0f))
     }
     composeRule.onNodeWithText("word 9").assertDoesNotExist()
     click("OK")
     assertEquals(1, session.calls.size)
     assertEquals(true, session.calls[0].startsWith("ratingChosen:"))
+  }
+
+  @Test
+  fun theRatingIsAtLeastHalfAStar() {
+    val session = open(DetailDialog.Rating("Rate", 4.5f, List(11) { "word $it" }))
+    composeRule.onNodeWithTag(RATING_INPUT_TAG).performTouchInput {
+      click(centerLeft + Offset(1f, 0f))
+    }
+    composeRule.onNodeWithText("word 1").assertIsDisplayed()
+    click("OK")
+    assertEquals(listOf("ratingChosen:0.5"), session.calls)
   }
 
   @Test
@@ -185,6 +201,16 @@ class GalleryDetailDialogsTest {
     composeRule.onNodeWithTag(archiveTag(2)).performClick()
     composeRule.onNodeWithTag(archiveTag(3)).performClick()
     assertEquals(listOf("pickArchive:2", "pickArchive:3"), session.calls)
+  }
+
+  @Test
+  fun theArchiveOptionsAreButtons() {
+    open(Archives)
+    for (source in 1..3) {
+      composeRule
+        .onNodeWithTag(archiveTag(source))
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+    }
   }
 
   @Test

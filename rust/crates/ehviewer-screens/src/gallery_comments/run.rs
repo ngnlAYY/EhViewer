@@ -10,7 +10,7 @@ use ehviewer_net::gallery::site_links::SiteLinks;
 use ehviewer_screen_rules::gallery_comments::{Action, Effect, update};
 
 use super::view::{Dialog, Notice, Voter};
-use super::{GalleryCommentsModel, Message, Waiting, text};
+use super::{GalleryCommentsModel, Message, text};
 use crate::env::Failure;
 use crate::gallery_detail::{list, open_reader};
 use crate::navigator::query::UPLOADER;
@@ -68,19 +68,17 @@ impl GalleryCommentsModel {
             Effect::PostComment => self.post(),
             Effect::PickAction => {
                 self.dialog = Some(Dialog::Actions(self.menu()));
-                self.waiting = Waiting::Dialog;
                 Step::Wait
             }
             Effect::ConfirmBlock => {
                 self.dialog = self
                     .commenter()
                     .map(|commenter| Dialog::ConfirmBlock { commenter });
-                self.waiting = Waiting::Dialog;
                 Step::Wait
             }
             Effect::CastVote => self.cast_vote(),
-            Effect::ReloadAfterVote => self.reload(Waiting::ReloadAfterVote),
-            Effect::ReloadAll => self.reload(Waiting::Reload),
+            Effect::ReloadAfterVote => self.reload_after_vote(),
+            Effect::ReloadAll => self.reload_all(),
             Effect::OpenInReader => self.open_in_reader(),
             Effect::OpenInApp => self.open_in_app(),
             other => {
@@ -210,11 +208,7 @@ impl GalleryCommentsModel {
     /// Posts the draft; the answer reports whether it went through.
     fn post(&mut self) -> Step {
         let editing = self.draft.editing;
-        let Some(token) = self
-            .page
-            .as_ref()
-            .map(|page| page.detail.gallery_info.token.clone())
-        else {
+        let Some(token) = self.token() else {
             self.flow.error = Some(Failure::new("the gallery is not loaded"));
             return Step::Report(Action::CommentPosted {
                 editing: editing.is_some(),
@@ -228,43 +222,55 @@ impl GalleryCommentsModel {
             &self.slots.posts,
             async move { Message::Posted(work.await) },
         );
-        self.waiting = Waiting::Post {
-            editing: editing.is_some(),
-        };
+        self.await_post(editing.is_some());
         Step::Wait
     }
 
-    /// Casts the picked vote on the comment.
+    /// Casts the picked vote on the comment, unless a vote is out.
     fn cast_vote(&mut self) -> Step {
+        if self.requests.voting() {
+            return Step::Go;
+        }
         let (Some(page), Some(comment)) = (self.page.clone(), self.flow.comment.as_ref()) else {
             return Step::Report(Action::VoteCast { failed: true });
         };
         let work = self.comments.vote(page, comment.id, self.flow.up);
         self.base
             .spawn(&self.slots.votes, async move { Message::Voted(work.await) });
-        self.waiting = Waiting::Vote;
+        self.await_vote();
         Step::Wait
     }
 
-    /// Loads every comment; the answer is reported as `waiting` says.
-    fn reload(&mut self, waiting: Waiting) -> Step {
-        let Some(token) = self
-            .page
+    fn token(&self) -> Option<String> {
+        self.page
             .as_ref()
             .map(|page| page.detail.gallery_info.token.clone())
-        else {
-            return if waiting == Waiting::ReloadAfterVote {
-                Step::Report(Action::VoteReloaded { failed: true })
-            } else {
-                Step::Go
-            };
+    }
+
+    /// Loads every comment for the vote that was cast.
+    fn reload_after_vote(&mut self) -> Step {
+        let Some(token) = self.token() else {
+            return Step::Report(Action::VoteReloaded { failed: true });
+        };
+        let work = self.comments.load_all(self.gallery_id, token);
+        self.base.spawn(&self.slots.vote_reloads, async move {
+            Message::VoteReloaded(work.await)
+        });
+        self.await_vote_reload();
+        Step::Wait
+    }
+
+    /// Loads every comment for the more button or a pull.
+    fn reload_all(&mut self) -> Step {
+        let Some(token) = self.token() else {
+            return Step::Go;
         };
         let work = self.comments.load_all(self.gallery_id, token);
         self.base.spawn(
             &self.slots.loads,
             async move { Message::Reloaded(work.await) },
         );
-        self.waiting = waiting;
+        self.await_load();
         Step::Wait
     }
 
