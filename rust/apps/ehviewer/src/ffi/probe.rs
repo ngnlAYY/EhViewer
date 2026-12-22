@@ -10,7 +10,7 @@ use ehviewer_signin::web_page::Area;
 
 use super::Shell;
 use super::launch;
-use super::tests::{FACTS, Notice, PATIENCE, started};
+use super::tests::{FACTS, Notice, PATIENCE, rooted};
 use crate::services::testing::{closed_origin, routes};
 use crate::services::{Desktop, Environment, Host, Identity, Services, Target};
 
@@ -161,19 +161,15 @@ impl Rig {
     ) -> Self {
         let pages = Pages::default();
         let page_host = with_page.then(|| pages.clone());
-        let (shell, notices) = started(locales, move || {
-            let root = tempfile::tempdir().unwrap();
-            let desktop = Desktop::new(root.path()).with_routes(routes(&closed_origin()));
+        let (shell, notices) = rooted(locales, move |root| {
+            let desktop = Desktop::new(root).with_routes(routes(&closed_origin()));
             let services = Services::start(&Paged {
                 desktop,
                 pages: page_host,
             })
             .unwrap();
             services.wait_for_background();
-            let started = launch::begin(&Arc::new(services), FACTS, restored);
-            // The directory outlives the test process's use of the services.
-            std::mem::forget(root);
-            started
+            launch::begin(&Arc::new(services), FACTS, restored)
         });
         Self {
             shell,

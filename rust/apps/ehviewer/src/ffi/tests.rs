@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
@@ -8,6 +9,7 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
 use ehviewer_screens::settings::SettingsModel;
 use ehviewer_screens::sign_in::SignInModel;
+use tempfile::TempDir;
 
 use super::launch::{self, Started};
 use super::{
@@ -27,15 +29,19 @@ pub(super) enum Notice {
 }
 
 /// Tells a test each notice; a shell that outlives its test tells nobody.
-pub(super) struct Notices(Sender<Notice>);
+pub(super) struct Notices {
+    sender: Sender<Notice>,
+    /// The directory of the shell's services, removed with the shell.
+    _root: Option<TempDir>,
+}
 
 impl ShellListener for Notices {
     fn changed(&self) {
-        let _ = self.0.send(Notice::Changed);
+        let _ = self.sender.send(Notice::Changed);
     }
 
     fn entry_changed(&self, entry: u64) {
-        let _ = self.0.send(Notice::Entry(entry));
+        let _ = self.sender.send(Notice::Entry(entry));
     }
 }
 
@@ -69,8 +75,30 @@ pub(super) fn started(
     locales: &[&str],
     launch: impl FnOnce() -> Result<Started, String> + Send + 'static,
 ) -> (Arc<Shell>, Receiver<Notice>) {
+    listened(locales, None, launch)
+}
+
+/// A shell over services in a temporary directory, which `launch` is given.
+pub(super) fn rooted(
+    locales: &[&str],
+    launch: impl FnOnce(&Path) -> Result<Started, String> + Send + 'static,
+) -> (Arc<Shell>, Receiver<Notice>) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().to_owned();
+    listened(locales, Some(root), move || launch(&path))
+}
+
+fn listened(
+    locales: &[&str],
+    root: Option<TempDir>,
+    launch: impl FnOnce() -> Result<Started, String> + Send + 'static,
+) -> (Arc<Shell>, Receiver<Notice>) {
     let (sender, receiver) = channel();
-    let shell = Shell::with_launcher(tags(locales), Box::new(Notices(sender)), launch);
+    let notices = Notices {
+        sender,
+        _root: root,
+    };
+    let shell = Shell::with_launcher(tags(locales), Box::new(notices), launch);
     (shell, receiver)
 }
 
@@ -81,17 +109,12 @@ pub(super) fn running(
     restored: Option<ehviewer_screens::navigator::SavedStack>,
     setup: impl FnOnce(&Services) + Send + 'static,
 ) -> (Arc<Shell>, Receiver<Notice>) {
-    started(locales, move || {
-        let root = tempfile::tempdir().unwrap();
+    rooted(locales, move |root| {
         let services =
-            Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin())))
-                .unwrap();
+            Services::start(&Desktop::new(root).with_routes(routes(&closed_origin()))).unwrap();
         services.wait_for_background();
         setup(&services);
-        let started = launch::begin(&Arc::new(services), FACTS, restored);
-        // The directory outlives the test process's use of the services.
-        std::mem::forget(root);
-        started
+        launch::begin(&Arc::new(services), FACTS, restored)
     })
 }
 
@@ -255,7 +278,10 @@ fn a_host_without_a_platform_fails_to_start() {
             benchmark: false,
         },
         None,
-        Box::new(Notices(sender)),
+        Box::new(Notices {
+            sender,
+            _root: None,
+        }),
         Box::new(NoPages),
     );
     notices.recv_timeout(PATIENCE).unwrap();
@@ -544,7 +570,10 @@ fn the_start_takes_the_stack_the_platform_saved() {
         Vec::new(),
         facts,
         Some(saved),
-        Box::new(Notices(sender)),
+        Box::new(Notices {
+            sender,
+            _root: None,
+        }),
         Box::new(NoPages),
     );
     notices.recv_timeout(PATIENCE).unwrap();
