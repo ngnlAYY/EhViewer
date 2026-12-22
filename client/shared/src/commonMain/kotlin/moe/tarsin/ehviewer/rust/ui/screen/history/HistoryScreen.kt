@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,9 +54,7 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.card
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
-import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
-import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
-import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
+import moe.tarsin.ehviewer.rust.ui.component.search.BoundSearchBar
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.screen.list.toSuggestions
 import moe.tarsin.ehviewer.rust.ui.shown
@@ -98,25 +95,16 @@ fun HistoryScreen(
   val navigation = WindowInsets.navigationBars.asPaddingValues()
   val direction = LocalLayoutDirection.current
   val margin = listMarginHorizontal()
-  val field = rememberTextFieldState()
-  FollowSearchText(field, state.bar.text, bar::setText)
-  val offset = rememberSearchBarOffset()
   val list = rememberLazyListState()
   Box(modifier.fillMaxSize()) {
-    SearchBarScreen(
-      state = field,
+    BoundSearchBar(
+      bar = bar,
+      text = state.bar.text,
+      expanded = state.bar.expanded,
+      suggestions = state.bar.suggestions.toSuggestions(),
       title = state.title,
       hint = state.searchHint,
-      expanded = state.bar.expanded,
-      onExpandedChange = bar::setExpanded,
-      onSearch = bar::submit,
       onMenu = onMenu,
-      suggestions = state.bar.suggestions.toSuggestions(),
-      onSuggestion = { bar.tapSuggestion(it.toUInt()) },
-      onDeleteSuggestion = { bar.deleteSuggestion(it.toUInt()) },
-      onImageSearch = bar::openImageSearch,
-      modifier = Modifier.fillMaxSize(),
-      offset = offset,
       trailing = {
         IconButton(
           onClick = history::clearTapped,

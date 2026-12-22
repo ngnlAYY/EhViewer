@@ -1,9 +1,80 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.resources.Res
+import moe.tarsin.ehviewer.rust.ui.resources.sadpanda_low_poly
+import org.jetbrains.compose.resources.painterResource
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.DrawerSnapshot
+
+/** The test tag of the drawer's entry for [destination]. */
+fun drawerEntryTag(destination: DrawerDestination): String = "drawer-entry-" + destination.name
+
+/** The test tag of the drawer's header image. */
+const val DRAWER_HEADER_TAG = "drawer-header"
+
+/** The drawer's sheet, at most [maxWidth] wide: the header image over the entries of [drawer]. */
+@Composable
+internal fun RootDrawerSheet(
+  drawer: DrawerSnapshot,
+  drawerState: DrawerState,
+  maxWidth: Dp,
+  onWidth: (Float) -> Unit,
+  session: ShellSession,
+) {
+  ModalDrawerSheet(
+    drawerState = drawerState,
+    modifier = Modifier.widthIn(max = maxWidth).onSizeChanged { onWidth(it.width.toFloat()) },
+    windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Start),
+  ) {
+    Column(
+      Modifier.verticalScroll(rememberScrollState())
+        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+    ) {
+      Image(
+        painter = painterResource(Res.drawable.sadpanda_low_poly),
+        contentDescription = null,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(DRAWER_HEADER_TAG),
+        contentScale = ContentScale.FillWidth,
+      )
+      for (entry in drawer.entries) {
+        NavigationDrawerItem(
+          label = { Text(entry.label) },
+          selected = entry.selected,
+          onClick = { session.select(entry.destination) },
+          modifier =
+            Modifier.padding(horizontal = 12.dp).testTag(drawerEntryTag(entry.destination)),
+          icon = { Icon(entry.destination.icon(), contentDescription = null) },
+        )
+      }
+    }
+  }
+}
 
 /** The icon of a drawer entry. */
 internal fun DrawerDestination.icon(): ImageVector = icons.getValue(this)

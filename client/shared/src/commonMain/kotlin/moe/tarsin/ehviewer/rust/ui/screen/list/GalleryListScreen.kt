@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -14,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,12 +45,11 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryItemsLayout
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_FAILURE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
-import moe.tarsin.ehviewer.rust.ui.component.gallery.MarginVertical
 import moe.tarsin.ehviewer.rust.ui.component.gallery.card
+import moe.tarsin.ehviewer.rust.ui.component.gallery.cardListPadding
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
 import moe.tarsin.ehviewer.rust.ui.component.rememberFabHideConnection
-import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
-import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
+import moe.tarsin.ehviewer.rust.ui.component.search.BoundSearchBar
 import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.shown
@@ -117,8 +113,6 @@ fun GalleryListScreen(
   var sheetOpen by remember { mutableStateOf(false) }
   val hide = rememberFabHideConnection(state.fabsHidden, handle::setFabsHidden)
   val margin = listMarginHorizontal()
-  val field = rememberTextFieldState()
-  FollowSearchText(field, searching?.bar?.text.orEmpty(), bar::setText)
   val offset = rememberSearchBarOffset()
   LaunchedEffect(state.body, state.refreshing) {
     if (state.body == ListBody.Spinner || state.refreshing) offset.reset()
@@ -127,19 +121,14 @@ fun GalleryListScreen(
   val staggered = rememberLazyStaggeredGridState()
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
-      SearchBarScreen(
-        state = field,
+      BoundSearchBar(
+        bar = bar,
+        text = searching?.bar?.text.orEmpty(),
+        expanded = searching?.bar?.expanded == true,
+        suggestions = searching?.bar?.suggestions.orEmpty().toSuggestions(),
         title = state.title,
         hint = state.searchHint,
-        expanded = searching?.bar?.expanded == true,
-        onExpandedChange = bar::setExpanded,
-        onSearch = bar::submit,
         onMenu = onMenu,
-        suggestions = searching?.bar?.suggestions.orEmpty().toSuggestions(),
-        onSuggestion = { bar.tapSuggestion(it.toUInt()) },
-        onDeleteSuggestion = { bar.deleteSuggestion(it.toUInt()) },
-        onImageSearch = bar::openImageSearch,
-        modifier = Modifier.fillMaxSize(),
         offset = offset,
         menuModifier = Modifier.testTag(MENU_BUTTON_TAG),
         trailing = {
@@ -159,12 +148,7 @@ fun GalleryListScreen(
         ListContent(
           state,
           handle,
-          PaddingValues(
-            start = margin + navigation.calculateStartPadding(direction),
-            top = barPadding.calculateTopPadding() + MarginVertical,
-            end = margin + navigation.calculateEndPadding(direction),
-            bottom = navigation.calculateBottomPadding() + MarginVertical,
-          ),
+          cardListPadding(barPadding, navigation, direction, margin),
           grid,
           staggered,
         )

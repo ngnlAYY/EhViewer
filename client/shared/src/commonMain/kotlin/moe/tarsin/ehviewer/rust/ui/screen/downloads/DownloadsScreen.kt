@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
@@ -60,13 +57,12 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
-import moe.tarsin.ehviewer.rust.ui.component.gallery.MarginVertical
+import moe.tarsin.ehviewer.rust.ui.component.gallery.cardListPadding
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberFabHideConnection
-import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
-import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
+import moe.tarsin.ehviewer.rust.ui.component.search.BoundSearchBar
 import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
 import moe.tarsin.ehviewer.rust.ui.screen.list.toSuggestions
@@ -143,38 +139,26 @@ fun DownloadsScreen(
   val hide = rememberFabHideConnection(state.fab.hidden, downloads::setFabHidden)
   val hideFab = delayedFabHidden(state.fab.hidden, state.selecting)
   val margin = listMarginHorizontal()
-  val field = rememberTextFieldState()
-  FollowSearchText(field, state.bar.text, bar::setText)
   val offset = rememberSearchBarOffset()
   // A list read with another filter may be too short to scroll the bar back.
   LaunchedEffect(state.searchBarResets) { offset.reset() }
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
-      SearchBarScreen(
-        state = field,
+      BoundSearchBar(
+        bar = bar,
+        text = state.bar.text,
+        expanded = state.bar.expanded,
+        suggestions = state.bar.suggestions.toSuggestions(),
         title = state.title,
         hint = state.searchHint,
-        expanded = state.bar.expanded,
-        onExpandedChange = bar::setExpanded,
-        onSearch = bar::submit,
         onMenu = onMenu,
-        suggestions = state.bar.suggestions.toSuggestions(),
-        onSuggestion = { bar.tapSuggestion(it.toUInt()) },
-        onDeleteSuggestion = { bar.deleteSuggestion(it.toUInt()) },
-        onImageSearch = bar::openImageSearch,
-        modifier = Modifier.fillMaxSize(),
         offset = offset,
         trailing = { BarActions(state, downloads) { sheetOpen = true } },
       ) { barPadding ->
         Cards(
           state,
           downloads,
-          PaddingValues(
-            start = margin + navigation.calculateStartPadding(direction),
-            top = barPadding.calculateTopPadding() + MarginVertical,
-            end = margin + navigation.calculateEndPadding(direction),
-            bottom = navigation.calculateBottomPadding() + MarginVertical,
-          ),
+          cardListPadding(barPadding, navigation, direction, margin),
         )
       }
       val actions = state.fab.actions

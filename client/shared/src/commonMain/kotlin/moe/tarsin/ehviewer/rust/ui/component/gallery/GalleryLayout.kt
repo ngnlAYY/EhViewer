@@ -1,9 +1,13 @@
 package moe.tarsin.ehviewer.rust.ui.component.gallery
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import uniffi.ehviewer.GalleryItem
 
@@ -60,6 +64,24 @@ fun listMarginHorizontal(): Dp {
     else -> CompactMargin
   }
 }
+
+/**
+ * The content padding of a list of cards under a search bar: [margin] beside the [navigation] bar
+ * at the sides, and the vertical margin below the bar's frame in [barPadding] and above the
+ * navigation bar.
+ */
+fun cardListPadding(
+  barPadding: PaddingValues,
+  navigation: PaddingValues,
+  direction: LayoutDirection,
+  margin: Dp,
+): PaddingValues =
+  PaddingValues(
+    start = margin + navigation.calculateStartPadding(direction),
+    top = barPadding.calculateTopPadding() + MarginVertical,
+    end = margin + navigation.calculateEndPadding(direction),
+    bottom = navigation.calculateBottomPadding() + MarginVertical,
+  )
 
 /** The height of a gallery of the list with details, for the thumbnail size setting [thumbSize]. */
 @Composable
