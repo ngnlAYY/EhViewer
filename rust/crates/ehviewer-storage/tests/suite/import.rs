@@ -133,6 +133,44 @@ fn sidecars_left_by_a_killed_import_are_not_replayed() {
 }
 
 #[test]
+fn a_new_download_of_a_stored_gallery_leaves_the_gallery_as_it_is() {
+    let directory = scratch();
+    let live = current(&directory);
+    let connection = Connection::open(&live).unwrap();
+    connection
+        .execute_batch(&format!(
+            "{GALLERY} (2, 'c2', 'kept title', 0, 0, 3);
+             INSERT INTO HISTORY (GID, TIME) VALUES (2, 1);"
+        ))
+        .unwrap();
+    drop(connection);
+    let source = backup(&directory, "");
+    let mut writer = open(&live);
+    let (imported, outcome) = import(&mut writer, &source, &directory.join("tmp.db"));
+    outcome.unwrap();
+    let kept = imported
+        .downloads
+        .iter()
+        .find(|info| info.gallery.gid == 2)
+        .unwrap();
+    assert_eq!(kept.gallery.title.as_deref(), Some("kept title"));
+    assert_eq!(kept.gallery.favorite_slot, 3);
+    drop(writer);
+    assert_eq!(
+        query::<String>(&live, "SELECT TITLE FROM GALLERIES WHERE GID = 2"),
+        [["kept title".to_owned()]]
+    );
+    assert_eq!(
+        query::<i64>(&live, "SELECT FAVORITE_SLOT FROM GALLERIES WHERE GID = 2"),
+        [[3]]
+    );
+    assert_eq!(
+        query::<i64>(&live, "SELECT STATE FROM DOWNLOADS WHERE GID = 2").len(),
+        1
+    );
+}
+
+#[test]
 fn backups_merge_step_by_step() {
     let directory = scratch();
     let live = current(&directory);

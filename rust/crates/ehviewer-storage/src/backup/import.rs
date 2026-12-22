@@ -167,8 +167,13 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
 
     let mut infos = downloads::download_infos(old)?;
     infos.reverse();
-    for info in plan_downloads(&downloads::downloads(writer)?, &infos)? {
-        downloads::put_download_info(writer, &info)?;
+    for mut info in plan_downloads(&downloads::downloads(writer)?, &infos)? {
+        // The first step stored the gallery or kept the current one, which is
+        // the one the download shows.
+        downloads::upsert_download(writer, &info.download)?;
+        if let Some(stored) = library::gallery(writer, info.gallery.gid)? {
+            info.gallery = stored;
+        }
         let artists: Vec<Artist> = info
             .artists
             .iter()
