@@ -159,6 +159,7 @@ jobs:
           ndk="ndk;$(version ndk)"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "$platform" "$tools" "$ndk" || sdkmanager "$platform.0" "$tools" "$ndk"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$(version ndk)" >> "$GITHUB_ENV"
 
       - name: Install Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install

@@ -191,7 +191,9 @@ The screens reach the services only through the ports of `ehviewer-screens`
 `Libraries`), which `Services` implements. The pixels of a still reader page go
 to the `PageRenderer` the UI gives `Shell::start`, and Rust keeps none. The
 licenses page shows `rust/apps/ehviewer/licenses.tsv`, the dependency list
-`cargo xtask licenses` writes from `cargo metadata` (`--check` compares it).
+`cargo xtask licenses` writes: the libraries `cargo tree` builds for
+`aarch64-linux-android`, with their licenses and web pages from
+`cargo metadata` (`--check` compares it).
 
 ## Source layout rules
 

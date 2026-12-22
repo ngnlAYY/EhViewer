@@ -2491,7 +2491,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "tl"
 version = "0.7.8"
-source = "git+https://github.com/FooIbar/tl.git#051705e41fcc140bcb6affcca687589333976296"
+source = "git+https://github.com/FooIbar/tl.git?rev=051705e41fcc140bcb6affcca687589333976296#051705e41fcc140bcb6affcca687589333976296"
 
 [[package]]
 name = "tokio"

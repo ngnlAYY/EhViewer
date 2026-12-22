@@ -1,5 +1,7 @@
 //! Workspace task runner (`cargo xtask`) for Rust gates and JVM/rustc parity lanes.
 
+#[cfg(test)]
+mod ci_tests;
 mod coverage;
 mod json;
 mod layout;

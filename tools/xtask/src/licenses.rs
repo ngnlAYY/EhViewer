@@ -21,11 +21,16 @@ pub fn run(root: &Path, check_only: bool) -> Result<(), String> {
         "--filter-platform",
         TARGET,
     ]);
-    let output = run_checked(&mut cmd, "cargo metadata")?;
-    let stdout = std::str::from_utf8(&output.stdout)
-        .map_err(|e| format!("cargo metadata output is not UTF-8: {e}"))?;
-    let metadata = json::parse(stdout)?;
-    let rows = libraries(&metadata, PACKAGE, root)?;
+    let metadata = json::parse(&stdout(&mut cmd, "cargo metadata")?)?;
+    let mut tree = Command::new("cargo");
+    tree.current_dir(root).args([
+        "tree", "--locked", "-p", PACKAGE, "-e", "normal", "--target", TARGET, "--prefix", "none",
+        "-f", "{p}",
+    ]);
+    let rows = shipped(
+        libraries(&metadata, PACKAGE, root)?,
+        &stdout(&mut tree, "cargo tree")?,
+    )?;
     let text = render(&rows);
     let out_path = root.join(OUTPUT_REL);
     if check_only {
@@ -40,6 +45,11 @@ pub fn run(root: &Path, check_only: bool) -> Result<(), String> {
     fs::write(&out_path, text).map_err(|e| format!("cannot write {}: {e}", out_path.display()))?;
     println!("Wrote {} ({} libraries)", OUTPUT_REL, rows.len());
     Ok(())
+}
+
+fn stdout(command: &mut Command, what: &str) -> Result<String, String> {
+    let output = run_checked(command, what)?;
+    String::from_utf8(output.stdout).map_err(|e| format!("{what} output is not UTF-8: {e}"))
 }
 
 pub type LicenseRow = (String, String, String, String);
@@ -161,6 +171,26 @@ pub fn libraries(
     Ok(rows)
 }
 
+/// The rows whose package `tree` lists, one `name vVERSION` per line as
+/// `cargo tree --prefix none -f {p}` prints them.
+///
+/// `cargo metadata` also resolves optional dependencies that only a weak
+/// feature names, which are not built.
+pub fn shipped(rows: Vec<LicenseRow>, tree: &str) -> Result<Vec<LicenseRow>, String> {
+    let mut built = BTreeSet::new();
+    for line in tree.lines().filter(|line| !line.is_empty()) {
+        let mut words = line.split_whitespace();
+        let package = words
+            .next()
+            .zip(words.next().and_then(|word| word.strip_prefix('v')));
+        built.insert(package.ok_or_else(|| format!("unexpected cargo tree line {line:?}"))?);
+    }
+    Ok(rows
+        .into_iter()
+        .filter(|(name, version, ..)| built.contains(&(name.as_str(), version.as_str())))
+        .collect())
+}
+
 pub fn render(rows: &[LicenseRow]) -> String {
     let mut out = String::new();
     for (name, version, license, site) in rows {
@@ -251,6 +281,27 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn keeps_only_the_libraries_the_dependency_tree_builds() {
+        let rows = libraries(&sample_metadata(), "ehviewer", Path::new("/work")).unwrap();
+        let tree = "ehviewer v0.1.0 (/work/rust/apps/ehviewer)\n\
+                    alpha v1.0.0\n\
+                    Zeta v2.0.0 (proc-macro)\n\
+                    vendored v1.0.0 (/work/rust/vendor/vendored)\n\
+                    alpha v1.0.0 (*)\n";
+        let kept: Vec<_> = shipped(rows, tree)
+            .unwrap()
+            .into_iter()
+            .map(|(name, version, ..)| format!("{name} {version}"))
+            .collect();
+        assert_eq!(kept, ["alpha 1.0.0", "vendored 1.0.0", "Zeta 2.0.0"]);
+    }
+
+    #[test]
+    fn rejects_a_dependency_tree_line_without_a_version() {
+        assert!(shipped(Vec::new(), "alpha 1.0.0\n").is_err());
     }
 
     #[test]

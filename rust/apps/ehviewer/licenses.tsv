@@ -26,7 +26,6 @@ bzip2	0.6.1	MIT OR Apache-2.0	https://github.com/trifectatechfoundation/bzip2-rs
 camino	1.2.6	MIT OR Apache-2.0	https://github.com/camino-rs/camino
 cbc	0.2.1	MIT OR Apache-2.0	https://github.com/RustCrypto/block-modes
 cfg-if	1.0.5	MIT OR Apache-2.0	https://github.com/rust-lang/cfg-if
-chacha20	0.10.2	MIT OR Apache-2.0	https://github.com/RustCrypto/stream-ciphers
 ciborium	0.2.2	Apache-2.0	https://github.com/enarx/ciborium
 ciborium-io	0.2.2	Apache-2.0	https://github.com/enarx/ciborium
 ciborium-ll	0.2.2	Apache-2.0	https://github.com/enarx/ciborium
@@ -64,7 +63,6 @@ futures-core	0.3.34	MIT OR Apache-2.0	https://rust-lang.github.io/futures-rs
 futures-sink	0.3.34	MIT OR Apache-2.0	https://rust-lang.github.io/futures-rs
 futures-task	0.3.34	MIT OR Apache-2.0	https://rust-lang.github.io/futures-rs
 futures-util	0.3.34	MIT OR Apache-2.0	https://rust-lang.github.io/futures-rs
-getrandom	0.2.17	MIT OR Apache-2.0	https://github.com/rust-random/getrandom
 getrandom	0.4.3	MIT OR Apache-2.0	https://github.com/rust-random/getrandom
 gif	0.14.2	MIT OR Apache-2.0	https://github.com/image-rs/image-gif
 h2	0.4.20	MIT	https://github.com/hyperium/h2
@@ -76,7 +74,6 @@ http	1.5.0	MIT OR Apache-2.0	https://github.com/hyperium/http
 http-body	1.1.0	MIT	https://github.com/hyperium/http-body
 http-body-util	0.1.5	MIT	https://github.com/hyperium/http-body
 httparse	1.10.1	MIT OR Apache-2.0	https://github.com/seanmonstar/httparse
-httpdate	1.0.3	MIT OR Apache-2.0	https://github.com/pyfisch/httpdate
 hybrid-array	0.4.14	MIT OR Apache-2.0	https://github.com/RustCrypto/hybrid-array
 hyper	1.13.0	MIT	https://hyper.rs
 hyper-rustls	0.27.10	Apache-2.0 OR ISC OR MIT	https://github.com/rustls/hyper-rustls
@@ -106,7 +103,6 @@ libsqlite3-sys	0.41.0	MIT	https://github.com/rusqlite/rusqlite
 linux-raw-sys	0.12.1	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	https://github.com/sunfishcode/linux-raw-sys
 litemap	0.8.3	Unicode-3.0	https://github.com/unicode-org/icu4x
 log	0.4.34	MIT OR Apache-2.0	https://github.com/rust-lang/log
-lru-slab	0.1.3	MIT OR Apache-2.0 OR Zlib	https://github.com/Ralith/lru-slab
 lzma-rust2	0.18.0	Apache-2.0	https://github.com/hasenbanck/lzma-rust2/
 memchr	2.8.0	Unlicense OR MIT	https://github.com/BurntSushi/memchr
 miniz_oxide	0.8.9	MIT OR Zlib OR Apache-2.0	https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
@@ -126,22 +122,14 @@ proc-macro2	1.0.106	MIT OR Apache-2.0	https://github.com/dtolnay/proc-macro2
 pxfm	0.1.30	BSD-3-Clause OR Apache-2.0	https://github.com/awxkee/pxfm
 quick-error	2.0.1	MIT/Apache-2.0	http://github.com/tailhook/quick-error
 quick-xml	0.41.0	MIT	https://github.com/tafia/quick-xml
-quinn	0.11.12	MIT OR Apache-2.0	https://github.com/quinn-rs/quinn
-quinn-proto	0.11.19	MIT OR Apache-2.0	https://github.com/quinn-rs/quinn
-quinn-udp	0.5.16	MIT OR Apache-2.0	https://github.com/quinn-rs/quinn
 quote	1.0.45	MIT OR Apache-2.0	https://github.com/dtolnay/quote
-rand	0.10.4	MIT OR Apache-2.0	https://rust-random.github.io/book
-rand_core	0.10.1	MIT OR Apache-2.0	https://rust-random.github.io/book
-rand_pcg	0.10.3	MIT OR Apache-2.0	https://rust-random.github.io/book
 rars	0.4.8	MIT OR Apache-2.0	https://github.com/bitplane/rars
 rawzip	0.5.1	MIT	https://github.com/nickbabcock/rawzip
 regex-automata	0.4.19	MIT OR Apache-2.0	https://github.com/rust-lang/regex/tree/master/regex-automata
 regex-lite	0.1.9	MIT OR Apache-2.0	https://github.com/rust-lang/regex/tree/master/regex-lite
 regex-syntax	0.8.12	MIT OR Apache-2.0	https://github.com/rust-lang/regex/tree/master/regex-syntax
 reqwest	0.13.5	MIT OR Apache-2.0	https://github.com/seanmonstar/reqwest
-ring	0.17.14	Apache-2.0 AND ISC	https://github.com/briansmith/ring
 rusqlite	0.44.0	MIT	https://github.com/rusqlite/rusqlite
-rustc-hash	2.1.3	Apache-2.0 OR MIT	https://github.com/rust-lang/rustc-hash
 rustix	1.1.7	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	https://github.com/bytecodealliance/rustix
 rustls	0.23.46	Apache-2.0 OR ISC OR MIT	https://github.com/rustls/rustls
 rustls-pki-types	1.16.0	MIT OR Apache-2.0	https://github.com/rustls/pki-types
@@ -174,7 +162,6 @@ tempfile	3.27.0	MIT OR Apache-2.0	https://stebalien.com/projects/tempfile-rs/
 thiserror	2.0.21	MIT OR Apache-2.0	https://github.com/dtolnay/thiserror
 thiserror-impl	2.0.21	MIT OR Apache-2.0	https://github.com/dtolnay/thiserror
 tinystr	0.8.4	Unicode-3.0	https://github.com/unicode-org/icu4x
-tinyvec	1.13.3	Zlib OR Apache-2.0 OR MIT	https://github.com/Lokathor/tinyvec
 tl	0.7.8	MIT	https://github.com/y21/tl
 tokio	1.53.3	MIT	https://tokio.rs
 tokio-macros	2.7.2	MIT	https://tokio.rs
