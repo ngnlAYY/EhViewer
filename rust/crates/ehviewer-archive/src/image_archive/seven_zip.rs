@@ -2,20 +2,24 @@
 
 use std::fs::File;
 use std::io::{self, Write};
-use std::num::NonZeroUsize;
 use std::ops::Range;
-use std::path::Path;
-use std::thread;
 
 use ehviewer_codec_limits::with_decoder_limits;
-use sevenz_rust2::{
-    Archive, BlockDecoder, EncoderMethod, Error, Password, decompress_with_extract_fn_and_password,
-};
+use sevenz_rust2::{Archive, ArchiveReader, BlockDecoder, EncoderMethod, Error, Password};
 
 use super::copy::copy_exact;
 use super::scan::{Candidate, check_member_count, image_entries};
 use super::{ContainerCache, ImageArchiveError, Locator, Scan};
-use crate::production_zip::{MAX_DICTIONARY_BYTES, MAX_ENTRIES};
+use crate::production_zip::MAX_ENTRIES;
+
+/// The largest LZMA dictionary of a 7z block, above the one of the other
+/// formats: 7-Zip's strongest presets declare up to this.
+const MAX_DICTIONARY_BYTES: usize = 256 * 1024 * 1024;
+
+/// One decoding thread. The multithreaded LZMA2 decoder buffers whole segments,
+/// for a solid block often all of it, and decodes on threads the dictionary
+/// limit does not reach.
+const THREADS: u32 = 1;
 
 /// Indexes the image members and keeps the parsed headers; with `validate`,
 /// decodes every member to prove the password.
@@ -102,13 +106,11 @@ pub(super) fn extract(
     with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
         let mut input = file.try_clone()?;
         let password = codec_password(password)?;
-        let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-        let threads = u32::try_from(threads.min(256)).unwrap_or(1);
         // The files each block decodes, in block order.
         let blocks: Vec<Range<usize>> = (0..archive.blocks.len())
             .map(|block| {
                 let start = archive.stream_map.block_first_file_index[block];
-                let decoder = BlockDecoder::new(threads, block, archive, &password, &mut input);
+                let decoder = BlockDecoder::new(THREADS, block, archive, &password, &mut input);
                 start..start + decoder.entry_count()
             })
             .collect();
@@ -128,19 +130,15 @@ pub(super) fn extract(
             .enumerate()
             .find(|(index, entry)| !unread.contains(index) && climbs_out(&entry.name))
         {
-            let message = format!(
-                "unsafe entry path escapes destination: {name}",
-                name = entry.name
-            );
             return Err(ImageArchiveError::SevenZip {
                 context: STEP,
-                cause: Error::Other(message.into()),
+                cause: unsafe_path(&entry.name),
             });
         }
         let wanted = &archive.files[target];
         let mut copied = None;
         let mut failure = None;
-        let result = BlockDecoder::new(threads, block, archive, &password, &mut input)
+        let result = BlockDecoder::new(THREADS, block, archive, &password, &mut input)
             .for_each_entries(&mut |entry, reader| {
                 if !std::ptr::eq(entry, wanted) {
                     io::copy(reader, &mut io::sink())?;
@@ -184,9 +182,18 @@ fn codec_password(password: Option<&[u8]>) -> Result<Password, ImageArchiveError
     )
 }
 
+fn unsafe_path(name: &str) -> Error {
+    Error::Other(format!("unsafe entry path escapes destination: {name}").into())
+}
+
 /// Decodes every member to a sink; a wrong password fails the checksums.
 fn validate_password(input: File, password: Password) -> Result<(), Error> {
-    decompress_with_extract_fn_and_password(input, Path::new("."), password, |_, reader, _| {
+    let mut reader = ArchiveReader::new(input, password)?;
+    reader.set_thread_count(THREADS);
+    reader.for_each_entries(|entry, reader| {
+        if climbs_out(entry.name()) {
+            return Err(unsafe_path(entry.name()));
+        }
         io::copy(reader, &mut io::sink())?;
         Ok(true)
     })

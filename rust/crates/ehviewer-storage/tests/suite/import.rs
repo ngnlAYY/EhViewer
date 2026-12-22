@@ -100,6 +100,39 @@ fn sidecars(scratch: &Path) -> Vec<bool> {
 }
 
 #[test]
+fn sidecars_left_by_a_killed_import_are_not_replayed() {
+    let directory = scratch();
+    let live = current(&directory);
+    let tmp = directory.join("tmp.db");
+    // The log of an earlier import that the process did not finish.
+    let earlier = copy(&directory, "earlier.db", Database::Eh, 25, "");
+    let connection = Connection::open(&earlier).unwrap();
+    connection
+        .execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+             INSERT INTO GALLERIES (GID, TOKEN, TITLE, CATEGORY, RATING, FAVORITE_SLOT)
+                 VALUES (99, 'old', 'earlier', 0, 0, -2);",
+        )
+        .unwrap();
+    fs::copy(
+        directory.join("earlier.db-wal"),
+        directory.join("tmp.db-wal"),
+    )
+    .unwrap();
+    drop(connection);
+
+    let source = backup(&directory, "");
+    let mut writer = open(&live);
+    import(&mut writer, &source, &tmp).1.unwrap();
+    drop(writer);
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID FROM GALLERIES ORDER BY GID"),
+        [[1], [2], [3], [4]]
+    );
+    assert_eq!(sidecars(&tmp), [false; 4]);
+}
+
+#[test]
 fn backups_merge_step_by_step() {
     let directory = scratch();
     let live = current(&directory);

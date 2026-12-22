@@ -639,6 +639,7 @@ dependencies = [
  "rawzip",
  "sevenz-rust2",
  "tar",
+ "tempfile",
  "thiserror",
  "zeroize",
  "zip",

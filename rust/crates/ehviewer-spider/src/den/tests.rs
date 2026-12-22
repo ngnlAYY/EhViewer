@@ -51,6 +51,23 @@ fn write_page(den: &Den, index: usize, extension: &str, data: &[u8]) {
 }
 
 #[test]
+fn a_page_replaces_its_file_by_the_rename_alone() {
+    let f = fixture();
+    // A delete before the rename would cost a lookup of its own.
+    let directory = Flaky::new(&f.root.join("pages"));
+    std::fs::create_dir_all(f.root.join("pages")).unwrap();
+    directory.fail_delete.store(true, Ordering::SeqCst);
+    f.den.state.locked().directory = Some(directory.clone());
+    write_page(&f.den, 0, "png", b"first");
+    write_page(&f.den, 0, "png", b"second");
+    assert_eq!(f.den.page_image(0).unwrap().data, b"second");
+    f.cache.write(&f.den.key(1), "png", b"cached").unwrap();
+    f.den.state.locked().mode = Mode::Download;
+    assert!(f.den.contains(1).unwrap());
+    assert_eq!(f.den.page_image(1).unwrap().data, b"cached");
+}
+
+#[test]
 fn page_names_count_from_one_and_pad_to_eight() {
     assert_eq!(page_name(0, "jpg"), "00000001.jpg");
     assert_eq!(page_name(41, ""), "00000042.");
@@ -266,7 +283,7 @@ fn a_file_page_reports_a_failed_replacement() {
     let flaky = Flaky::new(&f.root.join("5-Title"));
     f.den.state.locked().directory = Some(flaky.clone());
     let sink = f.den.open_sink(0, "jpg").unwrap().unwrap();
-    flaky.fail_delete.store(true, Ordering::SeqCst);
+    flaky.fail_rename.store(true, Ordering::SeqCst);
     assert!(f.den.finish(sink).is_err());
 }
 

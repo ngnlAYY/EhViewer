@@ -24,6 +24,7 @@ mod schedule;
 use std::collections::BTreeSet;
 use std::io;
 use std::ops::RangeInclusive;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
@@ -100,6 +101,9 @@ pub struct Config {
     /// What keeps the pixels of the still pages it takes; without one every
     /// image keeps its own.
     pub renderer: Option<Arc<dyn Renderer>>,
+    /// The private directory an archive may spool a compressed container
+    /// into; without one it decodes the container as it reads it.
+    pub spool_directory: Option<PathBuf>,
 }
 
 impl Config {
@@ -114,6 +118,7 @@ impl Config {
             memory,
             decoder,
             renderer: None,
+            spool_directory: None,
         }
     }
 }

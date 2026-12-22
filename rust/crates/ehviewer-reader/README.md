@@ -43,6 +43,8 @@ API serves a gallery fetched by the spider and an archive on disk.
 - `archive`: `ArchivePageLoader` over ZIP, 7z, RAR and TAR archives, plain or
   gzip or xz compressed, read through `ehviewer_archive::image_archive`; a
   missing password is the typed `Opening::PasswordRequired` state.
+  `Config::spool_directory` is where a compressed archive keeps its decoded
+  container while it is open.
 
 ## Limits
 

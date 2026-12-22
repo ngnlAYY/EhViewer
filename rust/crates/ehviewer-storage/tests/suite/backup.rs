@@ -9,8 +9,8 @@ use ehviewer_storage::{
     writer::{self, JournalMode, Writer},
 };
 use ehviewer_testing::scratch;
-use rusqlite::Connection;
-use std::{fs, io};
+use rusqlite::{Connection, types::Value};
+use std::{fs, io, path::Path};
 
 fn gallery(gid: i64) -> Gallery {
     Gallery {
@@ -42,8 +42,80 @@ impl io::Write for Broken {
     }
 }
 
+/// The settings and every row of every table of the database at `path`.
+fn content(path: &Path) -> Vec<String> {
+    let mut content = Vec::new();
+    for pragma in ["user_version", "page_size", "application_id", "encoding"] {
+        content.push(format!(
+            "{pragma} {:?}",
+            query::<Value>(path, &format!("PRAGMA {pragma}"))
+        ));
+    }
+    let schema = "SELECT type, name, sql FROM sqlite_master ORDER BY type, name";
+    content.push(format!("{:?}", query::<Value>(path, schema)));
+    for table in query::<String>(
+        path,
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+    ) {
+        let rows = format!("SELECT rowid, * FROM \"{}\" ORDER BY rowid", table[0]);
+        content.push(format!("{} {:?}", table[0], query::<Value>(path, &rows)));
+    }
+    content
+}
+
 #[test]
-fn export_checkpoints_vacuums_and_copies_an_identified_file() {
+fn an_export_holds_everything_committed_while_another_connection_reads() {
+    let directory = scratch();
+    let path = copy_with(Database::Eh, 25, "", true);
+    let mut writer = writer::open(
+        &path,
+        Database::Eh,
+        &platform(JournalMode::WriteAheadLogging),
+    )
+    .unwrap();
+    library::put_history(&mut writer, &gallery(1), 1).unwrap();
+    // A reader that began before the next commit keeps the log from being
+    // folded into the main file past what it sees.
+    let reader = Connection::open(&path).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT count(*) FROM HISTORY;")
+        .unwrap();
+    library::put_history(&mut writer, &gallery(2), 2).unwrap();
+    let mut exported = Vec::new();
+    backup::export(&mut writer, &mut exported).unwrap();
+    reader.execute_batch("ROLLBACK").unwrap();
+
+    let target = directory.join("exported.db");
+    fs::write(&target, &exported).unwrap();
+    // Everything the original application checks before it opens the file, the
+    // identity hash among it, is what the live database holds.
+    assert_eq!(content(&target), content(&path));
+    assert_eq!(
+        query::<i64>(&target, "SELECT GID FROM HISTORY ORDER BY GID"),
+        [[1], [2]]
+    );
+}
+
+#[test]
+fn an_export_leaves_no_copy_beside_the_database() {
+    let path = copy_with(Database::Eh, 25, "", true);
+    let mut writer = open_eh(&path);
+    let sibling = path.with_file_name("copy.db-export");
+    // What a killed export left is replaced.
+    fs::write(&sibling, b"leftover").unwrap();
+    let mut exported = Vec::new();
+    backup::export(&mut writer, &mut exported).unwrap();
+    assert!(exported.starts_with(b"SQLite format 3\0"));
+    assert!(!sibling.exists());
+    assert_eq!(
+        backup::export(&mut writer, &mut Broken),
+        Err(ExportError::Copy)
+    );
+    assert!(!sibling.exists());
+}
+
+#[test]
+fn export_copies_an_identified_file_with_the_uncheckpointed_rows() {
     let directory = scratch();
     let path = copy_with(Database::Eh, 25, "", true);
     let wal_dir = path.parent().unwrap().to_path_buf();
@@ -58,13 +130,11 @@ fn export_checkpoints_vacuums_and_copies_an_identified_file() {
     }
     library::clear_history(&mut writer).unwrap();
     library::put_history(&mut writer, &gallery(7), 7).unwrap();
-    // Uncheckpointed frames live in the WAL until export folds them in.
+    // The newest rows are only in the WAL.
     assert!(fs::metadata(wal_dir.join("copy.db-wal")).unwrap().len() > 0);
     let mut exported = Vec::new();
     let copied = backup::export(&mut writer, &mut exported).unwrap();
     assert_eq!(copied, u64::try_from(exported.len()).unwrap());
-    // In WAL mode VACUUM writes into the WAL after the checkpoint, so the copied
-    // main file holds the same rows whether or not an automatic checkpoint ran.
     let target = directory.join("exported.db");
     fs::write(&target, &exported).unwrap();
     assert_eq!(query::<i64>(&target, "PRAGMA user_version"), [[25]]);
@@ -94,7 +164,8 @@ fn export_fails_before_copying_when_sqlite_refuses() {
     let path = copy_with(Database::Eh, 25, "", true);
     let mut writer = writer::open(&path, Database::Eh, &platform(JournalMode::Truncate)).unwrap();
     let other = Connection::open(&path).unwrap();
-    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    // The copy only reads, so nothing short of an exclusive lock refuses it.
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
     assert_eq!(
         backup::export(&mut writer, &mut sink),
         Err(ExportError::Store(Error::Unwritable))

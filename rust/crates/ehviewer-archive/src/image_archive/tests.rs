@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::copy::copy_exact;
 use super::scan::{self, detect};
 use super::*;
+use crate::archive_filters::ReplayMeter;
 
 static FIXTURE_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -382,6 +383,37 @@ fn sorting_is_natural_only_when_asked() {
 /// first, then the `files` in one solid block. Names and contents stay short
 /// enough for one-byte numbers.
 fn seven_zip_of(directories: &[&str], files: &[(&str, &[u8])], crc_offset: u32) -> Vec<u8> {
+    let packed = files
+        .iter()
+        .flat_map(|(_, data)| data.iter().copied())
+        .collect();
+    // The copy coder: a one-byte id and no properties.
+    seven_zip_with(&[0x01, 0x00], packed, directories, files, crc_offset)
+}
+
+/// Like `seven_zip_of`, but the block is an LZMA2 stream of uncompressed
+/// chunks whose coder declares the dictionary of `property`.
+fn lzma2_seven_zip_of(files: &[(&str, &[u8])], property: u8) -> Vec<u8> {
+    let mut packed = Vec::new();
+    for (index, (_, data)) in files.iter().enumerate() {
+        // The first chunk resets the dictionary.
+        packed.push(if index == 0 { 0x01 } else { 0x02 });
+        packed.extend(u16::try_from(data.len() - 1).unwrap().to_be_bytes());
+        packed.extend_from_slice(data);
+    }
+    packed.push(0x00);
+    seven_zip_with(&[0x21, 0x21, 0x01, property], packed, &[], files, 0)
+}
+
+/// A 7z archive whose one block is `packed`, decoded by `coder` into the
+/// `files`.
+fn seven_zip_with(
+    coder: &[u8],
+    packed: Vec<u8>,
+    directories: &[&str],
+    files: &[(&str, &[u8])],
+    crc_offset: u32,
+) -> Vec<u8> {
     fn number(value: usize) -> Vec<u8> {
         let value = u16::try_from(value).unwrap();
         if value < 0x80 {
@@ -393,10 +425,7 @@ fn seven_zip_of(directories: &[&str], files: &[(&str, &[u8])], crc_offset: u32) 
             ]
         }
     }
-    let packed: Vec<u8> = files
-        .iter()
-        .flat_map(|(_, data)| data.iter().copied())
-        .collect();
+    let unpacked = files.iter().map(|(_, data)| data.len()).sum();
     let mut header = vec![0x01, 0x04, 0x06];
     header.extend(number(0));
     header.extend(number(1));
@@ -406,8 +435,9 @@ fn seven_zip_of(directories: &[&str], files: &[(&str, &[u8])], crc_offset: u32) 
     header.extend(number(1));
     header.extend([0x00]);
     header.extend(number(1));
-    header.extend([0x01, 0x00, 0x0c]);
-    header.extend(number(packed.len()));
+    header.extend_from_slice(coder);
+    header.push(0x0c);
+    header.extend(number(unpacked));
     header.extend([0x00, 0x08, 0x0d]);
     header.extend(number(files.len()));
     header.push(0x09);
@@ -642,6 +672,180 @@ fn the_member_count_is_bounded() {
         scan::check_member_count(MAX_ARCHIVE_ENTRIES + 1),
         Err(ImageArchiveError::TooManyEntries)
     ));
+}
+
+/// Bytes that do not compress, so a compressed stream stays long.
+fn noise(seed: u64, length: usize) -> Vec<u8> {
+    let mut state = seed;
+    std::iter::repeat_with(|| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state.to_le_bytes()[0]
+    })
+    .take(length)
+    .collect()
+}
+
+fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in entries {
+        writer
+            .start_file(
+                *name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Stored),
+            )
+            .unwrap();
+        writer.write_all(data).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+fn gzip_of(bytes: &[u8]) -> Vec<u8> {
+    let mut writer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    writer.write_all(bytes).unwrap();
+    writer.finish().unwrap()
+}
+
+#[test]
+fn a_filtered_zip_reads_forward_past_the_decoder_buffers() {
+    let first = noise(1, 150_000);
+    let second = noise(2, 150_000);
+    let bytes = gzip_of(&zip_of(&[("a.png", &first), ("b.png", &second)]));
+    let mut archive = ImageArchive::open(fixture_file(&bytes), true).unwrap();
+    assert_eq!(archive.extract(0).unwrap(), first);
+    assert_eq!(archive.extract(1).unwrap(), second);
+    assert_eq!(archive.extract(0).unwrap(), first);
+}
+
+/// The work meter of an archive that decodes its container as it reads it.
+fn meter_of(archive: &ImageArchive) -> ReplayMeter {
+    let ContainerCache::Tar(source) = &archive.cache else {
+        panic!("a compressed tar keeps its source");
+    };
+    source.replay_meter().expect("the source is not spooled")
+}
+
+#[test]
+fn a_compressed_tar_reads_forward_and_bounds_each_extraction_alone() {
+    let (first, second, third) = (noise(1, 300_000), noise(2, 100_000), noise(3, 100_000));
+    let bytes = gzip_of(&tar_of(&[
+        ("a.png", &first),
+        ("b.png", &second),
+        ("c.png", &third),
+    ]));
+    let mut archive = ImageArchive::open(fixture_file(&bytes), true).unwrap();
+    let meter = meter_of(&archive);
+    assert_eq!(archive.extract(0).unwrap(), first);
+    assert_eq!(archive.extract(1).unwrap(), second);
+    assert!(meter.spent() < first.len() as u64, "{}", meter.spent());
+    // Going back decodes from the start, which counts for that extraction only.
+    for _ in 0..3 {
+        assert_eq!(archive.extract(0).unwrap(), first);
+        assert!(meter.spent() < 2 * first.len() as u64, "{}", meter.spent());
+    }
+    assert_eq!(archive.extract(2).unwrap(), third);
+}
+
+#[test]
+fn a_spooled_container_is_read_at_any_position_and_leaves_no_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = noise(1, 150_000);
+    let second = noise(2, 150_000);
+    let entries: &[(&str, &[u8])] = &[("a.png", &first), ("b.png", &second)];
+    for container in [tar_of(entries), zip_of(entries)] {
+        let mut source = fixture_file(&gzip_of(&container));
+        source.seek(SeekFrom::Start(5)).unwrap();
+        let mut archive =
+            ImageArchive::open_spooling(source.try_clone().unwrap(), true, Some(directory.path()))
+                .unwrap();
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+        // The compressed file is no longer needed.
+        replace_contents(&source, b"gone");
+        assert_eq!(archive.extract(1).unwrap(), second);
+        assert_eq!(archive.extract(0).unwrap(), first);
+        assert_eq!(source.stream_position().unwrap(), 5);
+    }
+}
+
+#[test]
+fn a_spool_that_cannot_hold_the_stream_is_given_up() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut spool = filtered::Spool::new(Some(directory.path()), 4);
+    spool.write_all(b"four").unwrap();
+    spool.flush().unwrap();
+    let mut held = Vec::new();
+    spool.into_file().unwrap().read_to_end(&mut held).unwrap();
+    assert_eq!(held, b"four");
+
+    let mut spool = filtered::Spool::new(Some(directory.path()), 4);
+    spool.write_all(b"five!").unwrap();
+    spool.write_all(b"more").unwrap();
+    assert!(spool.into_file().is_none());
+
+    let missing = directory.path().join("missing");
+    assert!(
+        filtered::Spool::new(Some(&missing), 4)
+            .into_file()
+            .is_none()
+    );
+    let mut archive =
+        ImageArchive::open_spooling(fixture_file(TAR_GZ), false, Some(&missing)).unwrap();
+    assert_eq!(archive.extract(0).unwrap(), PAGE);
+}
+
+#[test]
+fn a_positioned_reader_ignores_the_shared_offset() {
+    let mut shared = fixture_file(b"0123456789");
+    let mut reader = filtered::Positioned::new(shared.try_clone().unwrap());
+    assert_eq!(reader.seek(SeekFrom::End(-4)).unwrap(), 6);
+    shared.seek(SeekFrom::Start(1)).unwrap();
+    assert_eq!(reader.seek(SeekFrom::Current(1)).unwrap(), 7);
+    let mut rest = Vec::new();
+    reader.read_to_end(&mut rest).unwrap();
+    assert_eq!(rest, b"789");
+    assert!(reader.seek(SeekFrom::Current(-11)).is_err());
+    assert_eq!(shared.stream_position().unwrap(), 1);
+}
+
+#[test]
+fn a_solid_rar_archive_is_not_decoded_past_the_wanted_member() {
+    /// The solid bit of a RAR 1.3 main header.
+    const SOLID: u8 = 0x08;
+    let mut bytes = rars::rar13::write_stored_archive(
+        &[
+            rar13_entry(b"a.png", b"alpha"),
+            rar13_entry(b"b.png", b"beta"),
+        ],
+        rars::rar13::WriterOptions::default(),
+    )
+    .unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    let mut archive = rars::ArchiveReader::read_owned(bytes).unwrap();
+    let rars::Archive::Rar13(parsed) = &mut archive else {
+        panic!("the writer makes a RAR 1.3 archive");
+    };
+    parsed.main.flags |= SOLID;
+    assert!(rar::only_member(&archive, 0).is_none());
+    let mut output = Vec::new();
+    assert_eq!(rar::extract(&archive, None, 0, 5, &mut output).unwrap(), 5);
+    assert_eq!(output, b"alpha");
+    // The damaged member itself still fails.
+    assert!(rar::extract(&archive, None, 1, 4, &mut Vec::new()).is_err());
+}
+
+#[test]
+fn a_seven_zip_dictionary_over_the_limit_fails_the_extraction() {
+    // LZMA2 dictionary properties 29 and 34 declare 96 MiB and 512 MiB.
+    let within = lzma2_seven_zip_of(&[("a.png", b"one")], 29);
+    let mut archive = ImageArchive::open(fixture_file(&within), false).unwrap();
+    assert_eq!(archive.extract(0).unwrap(), b"one");
+    let over = lzma2_seven_zip_of(&[("a.png", b"one")], 34);
+    let mut archive = ImageArchive::open(fixture_file(&over), false).unwrap();
+    let error = archive.extract(0).unwrap_err();
+    assert!(error.to_string().contains("memory"), "{error}");
 }
 
 #[test]

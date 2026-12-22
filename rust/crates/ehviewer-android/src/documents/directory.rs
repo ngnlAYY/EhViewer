@@ -13,10 +13,20 @@ use super::{DocumentStore, Entry, Kind, check_name, mime_type};
 /// A directory document of a store, addressed by file name.
 ///
 /// Looking up a name costs a listing of the directory, so the entries seen by
-/// the last listing are remembered: a name found there is used without
-/// listing again, a name not found there lists once more. A remembered entry
-/// that has gone from the store fails its call with
-/// [`io::ErrorKind::NotFound`] and is forgotten.
+/// the last listing are remembered, along with what this value creates, renames
+/// and deletes. What other programs or values change meanwhile is met as
+/// follows:
+///
+/// - A read ([`Directory::exists`], the opens, the source of a rename) and a
+///   delete list once more for a name that is not remembered, so they find a
+///   file added since.
+/// - A write ([`Directory::create`] and the target of a rename) takes a name the
+///   listing lacks to be free: writing a file costs no listing. Over a file
+///   added since, a create leaves the provider to number the new document, and
+///   a rename the provider refuses lists again, replaces that file and retries.
+/// - A remembered entry that has gone from the store fails its call with
+///   [`io::ErrorKind::NotFound`] and is forgotten.
+/// - [`Directory::names`] always lists.
 ///
 /// A provider that fails a rename or delete after doing it is judged by the
 /// listing that follows: a rename is done when the old name is gone and the
@@ -24,7 +34,16 @@ use super::{DocumentStore, Entry, Kind, check_name, mime_type};
 pub struct DocumentDirectory<S> {
     store: Arc<S>,
     id: String,
-    entries: Mutex<HashMap<String, Entry>>,
+    listing: Mutex<Listing>,
+}
+
+/// What is known of the directory.
+#[derive(Default)]
+struct Listing {
+    entries: HashMap<String, Entry>,
+    /// Whether the directory has been listed, so a name not among the entries
+    /// was free then.
+    complete: bool,
 }
 
 impl<S: DocumentStore> DocumentDirectory<S> {
@@ -34,37 +53,75 @@ impl<S: DocumentStore> DocumentDirectory<S> {
         Self {
             store,
             id: id.into(),
-            entries: Mutex::default(),
+            listing: Mutex::default(),
         }
     }
 
-    /// Lists the directory and remembers its entries.
+    /// Lists the directory and remembers its entries. The lock is held over the
+    /// listing, so what a concurrent call writes is remembered after it.
     fn refresh(&self) -> io::Result<Vec<Entry>> {
+        let mut listing = self.listing.locked();
         let children = self.store.children(&self.id)?;
-        *self.entries.locked() = children
+        listing.entries = children
             .iter()
             .map(|entry| (entry.name.clone(), entry.clone()))
             .collect();
+        listing.complete = true;
         Ok(children)
     }
 
-    /// The file of that name, if there is one.
+    fn remembered(&self, name: &str) -> Option<Entry> {
+        self.listing.locked().entries.get(name).cloned()
+    }
+
+    /// The file of that name, if there is one, to read or delete.
     fn find(&self, name: &str) -> io::Result<Option<Entry>> {
         check_name(name)?;
-        let mut entry = self.entries.locked().get(name).cloned();
+        let mut entry = self.remembered(name);
         if entry.is_none() {
             self.refresh()?;
-            entry = self.entries.locked().get(name).cloned();
+            entry = self.remembered(name);
         }
         Ok(entry.filter(|entry| entry.kind == Kind::File))
     }
 
+    /// The file a write to `name` replaces, if any: without a listing once
+    /// there has been one.
+    fn target(&self, name: &str) -> io::Result<Option<Entry>> {
+        check_name(name)?;
+        if !self.listing.locked().complete {
+            self.refresh()?;
+        }
+        Ok(self
+            .remembered(name)
+            .filter(|entry| entry.kind == Kind::File))
+    }
+
+    /// Deletes the file a rename replaces.
+    fn displace(&self, target: &Entry) -> io::Result<()> {
+        match self.store.delete(&target.id) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => {
+                self.forget(&target.name);
+                Ok(())
+            }
+        }
+    }
+
+    /// Renames the file `source` to the name `to`, which nothing remembered has.
+    fn move_to(&self, source: &Entry, to: &str) -> io::Result<()> {
+        let id = self.store.rename(&source.id, to)?;
+        self.forget(&source.name);
+        self.remember(to, id);
+        Ok(())
+    }
+
     fn forget(&self, name: &str) {
-        self.entries.locked().remove(name);
+        self.listing.locked().entries.remove(name);
     }
 
     fn remember(&self, name: &str, id: String) {
-        self.entries.locked().insert(
+        self.listing.locked().entries.insert(
             name.to_owned(),
             Entry {
                 name: name.to_owned(),
@@ -125,7 +182,7 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
     }
 
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {
-        let id = if let Some(entry) = self.find(name)? {
+        let id = if let Some(entry) = self.target(name)? {
             entry.id
         } else {
             let id = self.store.create_file(&self.id, name, mime_type(name))?;
@@ -141,23 +198,26 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
         if from == to {
             return Ok(());
         }
-        if let Some(target) = self.find(to)? {
-            self.store.delete(&target.id)?;
-            self.forget(to);
+        if let Some(target) = self.target(to)? {
+            self.displace(&target)?;
         }
-        match self.store.rename(&source.id, to) {
-            Ok(id) => {
-                self.forget(from);
-                self.remember(to, id);
-                Ok(())
+        let Err(error) = self.move_to(&source, to) else {
+            return Ok(());
+        };
+        let children = self.refresh()?;
+        let file = |name: &str| {
+            children
+                .iter()
+                .find(|entry| entry.name == name && entry.kind == Kind::File)
+        };
+        match (file(from), file(to)) {
+            (None, Some(_)) => Ok(()),
+            // Another program put a file there since the listing.
+            (Some(source), Some(target)) => {
+                self.displace(target)?;
+                self.move_to(source, to)
             }
-            Err(error) => {
-                if !self.listed(from)? && self.listed(to)? {
-                    Ok(())
-                } else {
-                    Err(self.gone(from, error))
-                }
-            }
+            _ => Err(self.gone(from, error)),
         }
     }
 

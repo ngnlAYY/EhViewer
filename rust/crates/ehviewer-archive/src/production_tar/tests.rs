@@ -1,4 +1,4 @@
-use std::io::{Cursor, Seek, SeekFrom, Write};
+use std::io::{Cursor, Write};
 
 use super::*;
 
@@ -227,7 +227,6 @@ fn reads_headers_names_members_and_positions() {
         let mut output = Vec::new();
         extract(&mut source, member, &mut output).unwrap();
         assert_eq!(output, expected);
-        assert_eq!(source.position(), 7);
     }
 }
 
@@ -367,9 +366,7 @@ fn zero_holes_empty_archives_and_broken_output() {
     assert_eq!(output.len(), 100_000);
     let mut source = Cursor::new(fixture(&[("page.png", b"page")]));
     let member = scan(&mut source).unwrap().remove(0);
-    source.seek(SeekFrom::Start(9)).unwrap();
     assert!(extract(&mut source, &member, &mut Broken).is_err());
-    assert_eq!(source.position(), 9);
 }
 
 #[test]

@@ -7,6 +7,8 @@
 //! `<gid>-<title>` directory name. Directories already in the list are left
 //! untouched, and so are those of downloads removed from the list with their
 //! files kept, whose stored directory names remain.
+//!
+//! A gallery row the database holds already only gains what it lacks.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -21,6 +23,7 @@ use ehviewer_domain::thumbnail_flow::local_cover_key;
 use ehviewer_net::gallery::list::gallery_key;
 use ehviewer_spider::Directory;
 use ehviewer_storage::downloads::{self, Dirname};
+use ehviewer_storage::library::{self, Gallery};
 
 use super::{Library, artist_rows, ordering};
 use crate::archive::{self, COMIC_INFO_FILE, SPIDER_INFO_FILE};
@@ -79,12 +82,17 @@ impl Library {
             let Some(directory) = self.location.directory(&dirname, false)? else {
                 continue;
             };
-            let Some(item) = self.imported_item(&dirname, directory.as_ref()) else {
+            let Some(mut item) = self.imported_item(&dirname, directory.as_ref()) else {
                 continue;
             };
             let gid = item.gid();
             if self.contains(gid) {
                 continue;
+            }
+            // History or a local favorite may hold the gallery already, with
+            // more than a directory tells.
+            if let Some(stored) = self.write(|database| library::gallery(database, gid))? {
+                item.gallery = filled(stored, item.gallery);
             }
             let row = item.to_row();
             let directory_row = Dirname {
@@ -164,6 +172,51 @@ impl Library {
             DownloadState::None
         };
         Some(item)
+    }
+}
+
+/// `stored` with each column it leaves empty taken from `found`; the favorite
+/// slot is the stored one.
+fn filled(stored: Gallery, found: Gallery) -> Gallery {
+    fn text(stored: Option<String>, found: Option<String>) -> Option<String> {
+        match stored {
+            Some(stored) if !stored.is_empty() => Some(stored),
+            empty => found.filter(|found| !found.is_empty()).or(empty),
+        }
+    }
+    Gallery {
+        gid: stored.gid,
+        token: if stored.token.is_empty() {
+            found.token
+        } else {
+            stored.token
+        },
+        title: text(stored.title, found.title),
+        title_jpn: text(stored.title_jpn, found.title_jpn),
+        thumb_key: text(stored.thumb_key, found.thumb_key),
+        category: if stored.category == 0 {
+            found.category
+        } else {
+            stored.category
+        },
+        posted: text(stored.posted, found.posted),
+        uploader: text(stored.uploader, found.uploader),
+        rating: if stored.rating > 0.0 {
+            stored.rating
+        } else {
+            found.rating
+        },
+        simple_tags: stored
+            .simple_tags
+            .filter(|tags| !tags.is_empty())
+            .or(found.simple_tags),
+        pages: if stored.pages > 0 {
+            stored.pages
+        } else {
+            found.pages
+        },
+        simple_language: text(stored.simple_language, found.simple_language),
+        favorite_slot: stored.favorite_slot,
     }
 }
 

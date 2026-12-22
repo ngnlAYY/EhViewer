@@ -23,6 +23,7 @@ zip = { workspace = true, features = ["aes-crypto", "bzip2", "deflate-flate2-zli
 
 [dev-dependencies]
 crc32fast = "1.5"
+tempfile.workspace = true
 
 [lints]
 workspace = true

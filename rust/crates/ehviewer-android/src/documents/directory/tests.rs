@@ -136,6 +136,38 @@ fn names_are_one_path_component() {
 }
 
 #[test]
+fn writing_pages_lists_the_folder_once() {
+    let (store, directory) = rig();
+    assert_eq!(directory.names().unwrap(), Vec::<String>::new());
+    for page in 0..64 {
+        let temp = format!("{page}.jpg.tmp");
+        directory.write_file(&temp, b"page").unwrap();
+        directory.rename(&temp, &format!("{page}.jpg")).unwrap();
+    }
+    assert_eq!(store.listings.load(Ordering::SeqCst), 1);
+    assert_eq!(directory.names().unwrap().len(), 64);
+}
+
+#[test]
+fn a_target_another_program_added_is_still_replaced() {
+    let (store, directory) = rig();
+    directory.write_file("a.jpg.tmp", b"new").unwrap();
+    let other = store.create_file(ROOT, "a.jpg", "image/jpeg").unwrap();
+    directory.rename("a.jpg.tmp", "a.jpg").unwrap();
+    assert_eq!(directory.names().unwrap(), ["a.jpg"]);
+    assert_ne!(store.find(ROOT, "a.jpg").unwrap(), other);
+    assert_eq!(text(&directory, "a.jpg"), "new");
+}
+
+#[test]
+fn a_file_another_program_added_is_found_when_read() {
+    let (store, directory) = rig();
+    directory.write_file("a", b"x").unwrap();
+    store.create_file(ROOT, "b", "text/plain").unwrap();
+    assert!(directory.exists("b").unwrap());
+}
+
+#[test]
 fn a_known_name_is_found_without_listing_again() {
     let (store, directory) = rig();
     directory.write_file("a", b"x").unwrap();

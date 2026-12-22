@@ -66,7 +66,7 @@ pub trait Directory: Send + Sync {
     /// Any failure to create.
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>>;
 
-    /// Renames a file within the directory.
+    /// Renames a file within the directory, replacing a file of the new name.
     ///
     /// # Errors
     /// [`io::ErrorKind::NotFound`] when `from` does not exist, or any other

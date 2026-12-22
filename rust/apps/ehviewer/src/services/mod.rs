@@ -338,7 +338,8 @@ impl Services {
             environment.device,
             (environment.app_max_memory, environment.total_memory),
             host.platform_decoder(),
-        );
+        )
+        .spooling_into(environment.cache.clone());
         let thumbs = Arc::new(caches.thumbs);
         let images = Images::new(
             environment,

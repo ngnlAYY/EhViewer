@@ -232,6 +232,16 @@ async fn a_file_that_is_not_an_archive_is_refused() {
     assert!(matches!(opened, Err(_) | Ok(Opening::PasswordRequired(_))));
 }
 
+#[test]
+fn archive_loaders_spool_into_the_given_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let loaders = loaders(directory.path());
+    assert_eq!(loaders.config().spool_directory, None);
+    let cache = directory.path().join("cache");
+    let spooling = loaders.spooling_into(cache.clone());
+    assert_eq!(spooling.config().spool_directory, Some(cache));
+}
+
 #[tokio::test]
 async fn a_downloaded_archive_opens_as_its_gallery() {
     let directory = tempfile::tempdir().unwrap();

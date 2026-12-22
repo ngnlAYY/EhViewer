@@ -121,7 +121,8 @@ impl ArchivePageLoader {
         config: Config,
     ) -> Result<Opening, ArchiveError> {
         let sort = sorts_archive(archive.gallery.is_some(), &archive.name);
-        let mut reader = ImageArchive::open(archive.file, sort)?;
+        let mut reader =
+            ImageArchive::open_spooling(archive.file, sort, config.spool_directory.as_deref())?;
         let mut unlocked = !reader.needs_password();
         for password in saved_passwords {
             if unlocked {

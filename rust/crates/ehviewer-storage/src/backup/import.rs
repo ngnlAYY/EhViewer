@@ -99,6 +99,7 @@ pub fn import(
 ) -> (Imported, Result<(), ImportError>) {
     let mut imported = Imported::default();
     let outcome = start(writer, scratch).and_then(|()| {
+        remove_sidecars(scratch)?;
         copy(source, scratch).map_err(|_| ImportError::Copy)?;
         let merged = writer::open(scratch, Database::Eh, platform)
             .map_err(ImportError::Open)
@@ -120,6 +121,17 @@ fn start(writer: &Writer, scratch: &Path) -> Result<(), ImportError> {
         }
         _ => Ok(()),
     }
+}
+
+/// Deletes the journal files beside `scratch`. A process that dies during an
+/// import leaves them, and `SQLite` would replay them over the next copy.
+fn remove_sidecars(scratch: &Path) -> Result<(), ImportError> {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut path = scratch.as_os_str().to_owned();
+        path.push(suffix);
+        removed(fs::remove_file(path))?;
+    }
+    Ok(())
 }
 
 /// Creates or truncates `scratch`, then copies every byte.

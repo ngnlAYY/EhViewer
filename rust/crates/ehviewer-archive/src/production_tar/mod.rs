@@ -90,18 +90,17 @@ pub fn scan<R: Read + Seek>(source: &mut R) -> Result<Vec<TarMember>, TarError> 
 }
 
 /// Copy one member, reconstructing holes with a fixed zero buffer. The member's
-/// header and layout come from a scan of `source`.
+/// header and layout come from a scan of `source`. The source is left after the
+/// member, so a compressed one reads a later member without starting over.
 pub(crate) fn extract<R: Read + Seek, W: Write + ?Sized>(
     source: &mut R,
     member: &TarMember,
     output: &mut W,
 ) -> Result<u64, TarError> {
-    with_position(source, |source| {
-        if !member.regular || member.size > crate::production_zip::MAX_MEMBER_BYTES {
-            return Err(TarError::Limit);
-        }
-        extract_member_body(source, member, output)
-    })
+    if !member.regular || member.size > crate::production_zip::MAX_MEMBER_BYTES {
+        return Err(TarError::Limit);
+    }
+    extract_member_body(source, member, output)
 }
 
 fn extract_member_body<R: Read + Seek, W: Write + ?Sized>(

@@ -76,7 +76,7 @@ fn rejected(
 /// Decodes member `position` into `output`. A member that stands alone is
 /// decoded without the others. The decoder writes to a socket pair on its own
 /// thread while this thread copies, so the output needs no `'static` lifetime
-/// and nothing is buffered.
+/// and nothing is buffered. Decoding stops at the member after `position`.
 pub(super) fn extract(
     archive: &Archive,
     password: Option<&[u8]>,
@@ -95,9 +95,16 @@ pub(super) fn extract(
         let extraction = scope.spawn(move || {
             let mut write_stream = Some(write_stream);
             let mut current = 0usize;
-            archive.extract_to_with_options(options, |_| {
+            let mut stopped = false;
+            let result = archive.extract_to_with_options(options, |_| {
                 let index = current;
                 current += 1;
+                // The decoder opens a member only after the one before it is
+                // written and verified, and has no other way to be stopped.
+                if index > position {
+                    stopped = true;
+                    return Err(rars::Error::InvalidHeader("the wanted member is decoded"));
+                }
                 let writer: Box<dyn Write> = if index == position
                     && let Some(stream) = write_stream.take()
                 {
@@ -106,7 +113,8 @@ pub(super) fn extract(
                     Box::new(std::io::sink())
                 };
                 Ok(writer)
-            })
+            });
+            if stopped { Ok(()) } else { result }
         });
         let copied = copy_exact(&mut read_stream, output, size);
         drop(read_stream);

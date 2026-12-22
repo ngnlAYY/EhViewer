@@ -55,8 +55,11 @@ pub(super) fn decode_rgba(source: &[u8], header: Header) -> Result<(Vec<u8>, u32
         height,
         rows,
     } = header;
-    let bytes = u64::from(width) * u64::from(height) * 4;
-    if width > MAX_DIMENSION || height > MAX_DIMENSION || bytes > MAX_DECODE_BYTES {
+    // The sides are bounded first: the byte count of any two does not fit.
+    if width > MAX_DIMENSION
+        || height > MAX_DIMENSION
+        || u64::from(width) * u64::from(height) * 4 > MAX_DECODE_BYTES
+    {
         return Err(Error::TooLarge { width, height });
     }
     let row_bytes = width.div_ceil(8) as usize;
@@ -167,5 +170,11 @@ mod tests {
         assert!(matches!(decode(&heavy), Err(Error::TooLarge { .. })));
         let both = file(&[0xff, 0xff, 0x03, 0xff, 0xff, 0x03], &[]);
         assert!(matches!(decode(&both), Err(Error::TooLarge { .. })));
+        // Sides whose product overflows the byte count.
+        let huge = file(
+            &[0x89, 0xff, 0xff, 0xff, 0x7f, 0x89, 0xff, 0xff, 0xff, 0x00],
+            &[],
+        );
+        assert!(matches!(decode(&huge), Err(Error::TooLarge { .. })));
     }
 }

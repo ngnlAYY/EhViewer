@@ -190,6 +190,58 @@ fn existing_downloads_without_thumbnail_keys_recover_local_covers() {
 }
 
 #[test]
+fn an_import_fills_a_stored_gallery_without_replacing_what_it_holds() {
+    let fixture = fixture(&[]);
+    let directory = fixture.downloads().join("42-Folder title");
+    std::fs::create_dir_all(&directory).unwrap();
+    let comic = from_gallery(GalleryInfo {
+        title: Some("Folder title".to_owned()),
+        title_jpn: Some("旧".to_owned()),
+        web: "https://e-hentai.org/g/42/abcdef1234/".to_owned(),
+        rating: 1.0,
+        pages: 2,
+        simple_language: Some("english".to_owned()),
+        simple_tags: None,
+        tag_groups: None,
+    });
+    std::fs::write(directory.join("ComicInfo.xml"), encode_xml(&comic).unwrap()).unwrap();
+    std::fs::write(directory.join("thumb.webp"), b"thumb").unwrap();
+    let library = &fixture.library;
+    // The row a history entry keeps.
+    let stored = ehviewer_storage::library::Gallery {
+        gid: 42,
+        token: "stored-token".to_owned(),
+        title: Some("Stored title".to_owned()),
+        title_jpn: None,
+        thumb_key: Some("ab/cd-key".to_owned()),
+        category: 4,
+        posted: Some("2020-01-02 03:04".to_owned()),
+        uploader: Some("someone".to_owned()),
+        rating: 4.5,
+        simple_tags: Some(vec!["female:glasses".to_owned()]),
+        pages: 0,
+        simple_language: Some(String::new()),
+        favorite_slot: 3,
+    };
+    ehviewer_storage::library::put_history(&mut library.database.lock().unwrap(), &stored, 7)
+        .unwrap();
+
+    assert_eq!(library.import_existing_downloads().unwrap(), 1);
+
+    let expected = ehviewer_storage::library::Gallery {
+        title_jpn: Some("旧".to_owned()),
+        pages: 2,
+        simple_language: Some("english".to_owned()),
+        ..stored
+    };
+    let row = ehviewer_storage::library::gallery(&library.database.lock().unwrap(), 42)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row, expected);
+    assert_eq!(library.item(42).unwrap().gallery, expected);
+}
+
+#[test]
 fn a_listed_download_without_a_cover_keeps_an_empty_thumbnail_key() {
     let fixture = fixture(&[]);
     let library = &fixture.library;

@@ -2,6 +2,7 @@
 
 use ehviewer_domain::gallery_rules::suitable_title;
 use std::fs::File;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -31,6 +32,7 @@ pub struct Loaders {
     memory: MemoryPolicy,
     platform: Option<Arc<dyn PlatformDecoder>>,
     renderer: Arc<Mutex<Option<Arc<dyn Renderer>>>>,
+    spool_directory: Option<PathBuf>,
 }
 
 impl Loaders {
@@ -55,7 +57,16 @@ impl Loaders {
             memory: MemoryPolicy::plan(memory.0, memory.1),
             platform,
             renderer: Arc::default(),
+            spool_directory: None,
         }
+    }
+
+    /// Lets the archive loaders spool compressed containers into
+    /// `directory`, the application's private cache directory.
+    #[must_use]
+    pub fn spooling_into(mut self, directory: PathBuf) -> Self {
+        self.spool_directory = Some(directory);
+        self
     }
 
     /// Gives the pixels of the still pages to `renderer`, in the loaders
@@ -97,6 +108,7 @@ impl Loaders {
         let mut config = Config::new(self.memory, Arc::new(decoder));
         config.prefetch_pages = startup.preload_pages;
         config.renderer.clone_from(&self.renderer.locked());
+        config.spool_directory.clone_from(&self.spool_directory);
         config
     }
 

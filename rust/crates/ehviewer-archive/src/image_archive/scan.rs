@@ -2,10 +2,10 @@
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
 
 use zip::ZipArchive;
 
-use crate::archive_filters::DecodedSource;
 use crate::bounded;
 use crate::production_tar;
 use crate::production_zip::{self, ZipMember, ZipScan};
@@ -13,7 +13,7 @@ use crate::production_zip::{self, ZipMember, ZipScan};
 use super::names::{natural_compare, playable_extension};
 use super::{
     ContainerCache, ContainerSource, ImageArchiveError, ImageEntry, Kind, Locator,
-    MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Member, Scan, rar, seven_zip,
+    MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Member, Scan, filtered, rar, seven_zip,
 };
 
 const RAR4_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x00";
@@ -56,6 +56,7 @@ pub(super) fn scan(
     password: Option<&[u8]>,
     sort: bool,
     validate: bool,
+    spool: Option<&Path>,
 ) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     bounded::with_position(&mut &*file, |file| match kind {
         Kind::Zip => scan_zip(
@@ -68,18 +69,22 @@ pub(super) fn scan(
         Kind::Rar => rar::scan(file, password, sort, validate),
         Kind::SevenZip => seven_zip::scan(file, password, sort, validate),
         Kind::Filtered => {
-            let mut input = DecodedSource::new(file.try_clone()?)?;
-            let budget = input.allocation_budget();
-            budget.run(|| {
+            let mut input = filtered::open(file, spool)?;
+            let budget = input.budget();
+            let run = || {
                 let mut header = Vec::with_capacity(512);
                 input.by_ref().take(512).read_to_end(&mut header)?;
                 input.seek(SeekFrom::Start(0))?;
                 if production_tar::recognizes_header(&header) {
-                    scan_tar(ContainerSource::Filtered(input), sort)
+                    scan_tar(input, sort)
                 } else {
-                    scan_zip(ContainerSource::Filtered(input), password, sort, validate)
+                    scan_zip(input, password, sort, validate)
                 }
-            })
+            };
+            match budget {
+                Some(budget) => budget.run(run),
+                None => run(),
+            }
         }
     })
 }
@@ -102,11 +107,13 @@ fn scan_zip(
     validate: bool,
 ) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     let budget = input.budget();
+    let replay = input.replay_meter();
     let (zip_scan, archive) = production_zip::scan_with_archive(input, password, validate)?;
     let cache = match archive {
         Some(archive) => ContainerCache::Zip {
             archive: Box::new(archive),
             budget,
+            replay,
         },
         None => ContainerCache::None,
     };

@@ -80,6 +80,7 @@ pub(crate) struct Flaky {
     pub(crate) fail_names: AtomicBool,
     pub(crate) fail_create: AtomicBool,
     pub(crate) fail_delete: AtomicBool,
+    pub(crate) fail_rename: AtomicBool,
     pub(crate) fail_open: AtomicBool,
     /// Makes a writer store one byte and then fail, as a full disk does.
     pub(crate) fail_write: AtomicBool,
@@ -92,6 +93,7 @@ impl Flaky {
             fail_names: AtomicBool::new(false),
             fail_create: AtomicBool::new(false),
             fail_delete: AtomicBool::new(false),
+            fail_rename: AtomicBool::new(false),
             fail_open: AtomicBool::new(false),
             fail_write: AtomicBool::new(false),
         })
@@ -150,6 +152,7 @@ impl Directory for Flaky {
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        fails(&self.fail_rename)?;
         self.inner.rename(from, to)
     }
 

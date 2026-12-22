@@ -1,6 +1,7 @@
 //! Seekable nested gzip/XZ views with bounded heap and replay work.
-//! Compressed payloads are never buffered wholesale or written to temporary paths.
-//! A full first pass checks every outer trailer before exposing the archive view.
+//! Compressed payloads are never buffered wholesale, and the view writes no
+//! file of its own. A full first pass checks every outer trailer before exposing
+//! the archive view; a caller can keep what that pass decodes.
 
 use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,7 +18,8 @@ use crate::production_zip::{MAX_DICTIONARY_BYTES, MAX_ENTRIES};
 pub const MAX_FILTERS: usize = 8;
 /// Maximum decoded container size, independent of member size limits.
 pub const MAX_DECODED_BYTES: u64 = 64 * 1024 * 1024 * 1024;
-/// Maximum repeated decompression work per view operation.
+/// Maximum decompression work of one view operation: from the opening of the
+/// view, or from the last [`ReplayMeter::reset`].
 pub const MAX_REPLAY_BYTES: u64 = 256 * 1024 * 1024 * 1024;
 const BUFFER: usize = 64 * 1024;
 
@@ -25,6 +27,23 @@ const BUFFER: usize = 64 * 1024;
 enum Filter {
     Gzip,
     Xz,
+}
+
+/// The decompression work a view has done since its current operation began.
+#[derive(Clone, Debug)]
+pub struct ReplayMeter(Arc<AtomicU64>);
+
+impl ReplayMeter {
+    /// Begins an operation: the work limit counts from here.
+    pub fn reset(&self) {
+        self.0.store(0, Ordering::Relaxed);
+    }
+
+    /// The bytes the decoders have produced in the current operation.
+    #[must_use]
+    pub fn spent(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 struct Shared<R>(Arc<Mutex<R>>);
@@ -50,7 +69,16 @@ impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
     ///
     /// # Errors
     /// Rejects corrupt trailers, excessive nesting, dictionaries, decoded size or work.
-    pub fn new(mut source: R) -> io::Result<Self> {
+    pub fn new(source: R) -> io::Result<Self> {
+        Self::new_copying(source, &mut io::sink())
+    }
+
+    /// As [`DecodedSource::new`], also writing the whole decoded stream of a
+    /// filtered source to `copy` during the validating pass.
+    ///
+    /// # Errors
+    /// As [`DecodedSource::new`], and the failures of `copy`.
+    pub fn new_copying(mut source: R, copy: &mut dyn io::Write) -> io::Result<Self> {
         source.seek(SeekFrom::Start(0))?;
         let source = Arc::new(Mutex::new(source));
         let budget = AllocationBudget::new(MAX_DICTIONARY_BYTES);
@@ -95,11 +123,29 @@ impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
             view.length = view.source.locked().seek(SeekFrom::End(0))?;
         } else {
             let mut buffer = vec![0; BUFFER];
-            while view.read(&mut buffer)? != 0 {}
+            loop {
+                let count = view.read(&mut buffer)?;
+                if count == 0 {
+                    break;
+                }
+                copy.write_all(&buffer[..count])?;
+            }
             view.length = view.position;
         }
         view.rewind()?;
         Ok(view)
+    }
+
+    /// Whether the source holds any gzip or XZ stream.
+    #[must_use]
+    pub fn is_filtered(&self) -> bool {
+        !self.filters.is_empty()
+    }
+
+    /// The work meter, which outlives moves of the view.
+    #[must_use]
+    pub fn replay_meter(&self) -> ReplayMeter {
+        ReplayMeter(Arc::clone(&self.work))
     }
 
     /// Shared credit covers both outer filters and the inner ZIP decoder.

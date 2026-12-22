@@ -10,6 +10,7 @@
 
 mod copy;
 mod error;
+mod filtered;
 mod names;
 mod rar;
 mod scan;
@@ -20,12 +21,13 @@ mod tests;
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 use ehviewer_codec_limits::AllocationBudget;
 use zeroize::Zeroizing;
 use zip::ZipArchive;
 
-use crate::archive_filters::DecodedSource;
+use crate::archive_filters::{DecodedSource, ReplayMeter};
 use crate::bounded;
 use crate::production_tar::{self, TarMember};
 use crate::production_zip::{self, MAX_MEMBER_BYTES, ZipMember};
@@ -87,14 +89,24 @@ enum Scan {
 
 enum ContainerSource {
     File(File),
-    Filtered(DecodedSource<'static, File>),
+    /// The decoded stream of a compressed container, in a file of its own.
+    Spooled(File),
+    /// A compressed container decoded as it is read.
+    Filtered(DecodedSource<'static, filtered::Positioned>),
 }
 
 impl ContainerSource {
     fn budget(&self) -> Option<AllocationBudget> {
         match self {
-            Self::File(_) => None,
+            Self::File(_) | Self::Spooled(_) => None,
             Self::Filtered(source) => Some(source.allocation_budget()),
+        }
+    }
+
+    fn replay_meter(&self) -> Option<ReplayMeter> {
+        match self {
+            Self::File(_) | Self::Spooled(_) => None,
+            Self::Filtered(source) => Some(source.replay_meter()),
         }
     }
 }
@@ -102,7 +114,7 @@ impl ContainerSource {
 impl Read for ContainerSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
-            Self::File(file) => file.read(buf),
+            Self::File(file) | Self::Spooled(file) => file.read(buf),
             Self::Filtered(source) => source.read(buf),
         }
     }
@@ -111,7 +123,7 @@ impl Read for ContainerSource {
 impl Seek for ContainerSource {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         match self {
-            Self::File(file) => file.seek(pos),
+            Self::File(file) | Self::Spooled(file) => file.seek(pos),
             Self::Filtered(source) => source.seek(pos),
         }
     }
@@ -122,11 +134,27 @@ enum ContainerCache {
     Zip {
         archive: Box<ZipArchive<ContainerSource>>,
         budget: Option<AllocationBudget>,
+        replay: Option<ReplayMeter>,
     },
     Tar(ContainerSource),
     /// The parsed headers, so a page does not parse them again.
     Rar(Box<rars::Archive>),
     SevenZip(Box<sevenz_rust2::Archive>),
+}
+
+impl ContainerCache {
+    /// Counts the replay work limit of a compressed container from here, so it
+    /// bounds one operation and not the life of the archive.
+    fn begin_operation(&self) {
+        let meter = match self {
+            Self::Zip { replay, .. } => replay.clone(),
+            Self::Tar(source) => source.replay_meter(),
+            Self::None | Self::Rar(_) | Self::SevenZip(_) => None,
+        };
+        if let Some(meter) = meter {
+            meter.reset();
+        }
+    }
 }
 
 impl fmt::Debug for ContainerCache {
@@ -147,6 +175,7 @@ pub struct ImageArchive {
     file: File,
     kind: Kind,
     sort: bool,
+    spool: Option<PathBuf>,
     password: Option<Zeroizing<Vec<u8>>>,
     locked: bool,
     entries: Vec<ImageEntry>,
@@ -164,9 +193,24 @@ impl ImageArchive {
     /// [`ImageArchiveError`] for an unreadable or corrupt archive, an image
     /// member that is empty or over [`MAX_IMAGE_BYTES`], or an unlocked
     /// archive without images.
-    pub fn open(mut file: File, sort_entries: bool) -> Result<Self, ImageArchiveError> {
+    pub fn open(file: File, sort_entries: bool) -> Result<Self, ImageArchiveError> {
+        Self::open_spooling(file, sort_entries, None)
+    }
+
+    /// As [`ImageArchive::open`], keeping the decoded stream of a compressed
+    /// container in an unlinked file in `spool`, an existing private directory,
+    /// so members are read at any position without decoding from the start.
+    /// A stream that does not fit is decoded as it is read.
+    ///
+    /// # Errors
+    /// As [`ImageArchive::open`].
+    pub fn open_spooling(
+        mut file: File,
+        sort_entries: bool,
+        spool: Option<&Path>,
+    ) -> Result<Self, ImageArchiveError> {
         let kind = scan::detect(&mut file)?;
-        let (scan_result, cache) = scan::scan(&file, kind, None, sort_entries, false)?;
+        let (scan_result, cache) = scan::scan(&file, kind, None, sort_entries, false, spool)?;
         let (entries, locked) = match scan_result {
             Scan::Complete { entries, encrypted } => (entries, encrypted),
             Scan::PasswordRequired => (Vec::new(), true),
@@ -178,6 +222,7 @@ impl ImageArchive {
             file,
             kind,
             sort: sort_entries,
+            spool: spool.map(Path::to_path_buf),
             password: None,
             locked,
             entries,
@@ -206,15 +251,25 @@ impl ImageArchive {
             return Err(ImageArchiveError::InvalidPassword);
         }
         let password = Zeroizing::new(password.to_vec());
-        let scan_result = if let ContainerCache::Zip { archive, budget } = &mut self.cache {
+        self.cache.begin_operation();
+        let scan_result = if let ContainerCache::Zip {
+            archive, budget, ..
+        } = &mut self.cache
+        {
             let mut run = || scan::unlock_zip(archive, &password, self.sort);
             match budget {
                 Some(budget) => budget.run(run)?,
                 None => run()?,
             }
         } else {
-            let (result, cache) =
-                scan::scan(&self.file, self.kind, Some(&password), self.sort, true)?;
+            let (result, cache) = scan::scan(
+                &self.file,
+                self.kind,
+                Some(&password),
+                self.sort,
+                true,
+                self.spool.as_deref(),
+            )?;
             self.cache = cache;
             result
         };
@@ -294,6 +349,7 @@ impl ImageArchive {
             .ok_or(ImageArchiveError::OutOfRange { index, count })?;
         let password = self.password.as_ref().map(|password| password.as_slice());
         let cache = &mut self.cache;
+        cache.begin_operation();
         bounded::with_position(&mut &self.file, |file| {
             extract_member(file, cache, password, entry, output)
         })
@@ -315,7 +371,12 @@ fn extract_member(
         (ContainerCache::SevenZip(archive), Locator::SevenZip(position)) => {
             seven_zip::extract(file, archive, password, *position, entry.size, output)
         }
-        (ContainerCache::Zip { archive, budget }, Locator::Container(Member::Zip(member))) => {
+        (
+            ContainerCache::Zip {
+                archive, budget, ..
+            },
+            Locator::Container(Member::Zip(member)),
+        ) => {
             let mut run = || {
                 Ok(production_zip::extract_from_archive(
                     archive,

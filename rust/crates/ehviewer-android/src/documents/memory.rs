@@ -168,6 +168,13 @@ impl DocumentStore for MemoryStore {
             return Err(io::Error::other("rename refused"));
         }
         let mut nodes = self.nodes.locked();
+        // A provider refuses a name another document of the directory has.
+        let parent = nodes.get(document).map(|node| node.parent.clone());
+        if nodes.iter().any(|(id, node)| {
+            id != document && node.name == name && Some(&node.parent) == parent.as_ref()
+        }) {
+            return Err(io::Error::other("the name is taken"));
+        }
         let node = nodes
             .get_mut(document)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;

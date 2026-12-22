@@ -124,7 +124,6 @@ impl Den {
             let temp = format!("{name}{TEMP_SUFFIX}");
             let written = directory
                 .write_file(&temp, &blob.data)
-                .and_then(|()| directory.delete(&name))
                 .and_then(|()| directory.rename(&temp, &name));
             if let Err(error) = written {
                 if let Err(left) = directory.delete(&temp) {
@@ -173,7 +172,6 @@ impl Den {
                 temp,
                 name,
             } => {
-                directory.delete(&name)?;
                 directory.rename(&temp, &name)?;
                 let mut state = self.state.locked();
                 let names = names(&mut state)?;

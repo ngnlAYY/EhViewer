@@ -11,12 +11,11 @@ use crate::error::Error;
 use ehviewer_locks::Locked;
 
 impl Library {
-    /// Writes a copy of the library database to `sink`, after the write-ahead
-    /// log is checkpointed and the file is vacuumed. Returns the bytes
-    /// written.
+    /// Writes a compact copy of the library database, holding everything
+    /// committed, to `sink`. Returns the bytes written.
     ///
     /// # Errors
-    /// [`Error::Io`] when the database refuses the checkpoint or the copy
+    /// [`Error::Io`] when the database cannot write the copy or the copy
     /// fails; `sink` may hold a partial copy then.
     pub fn export_database(&self, sink: &mut impl Write) -> Result<u64, Error> {
         backup::export(&mut self.database.locked(), sink)
