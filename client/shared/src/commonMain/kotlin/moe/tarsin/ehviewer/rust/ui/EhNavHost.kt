@@ -20,7 +20,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
@@ -46,7 +45,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
@@ -170,45 +168,51 @@ fun EhNavHost(
     LocalApplicationLocked provides application.locked,
   ) {
     Box(Modifier.fillMaxSize()) {
-      ModalNavigationDrawer(
-        drawerContent = {
-          RootDrawerSheet(
-            drawer,
-            drawerState,
-            maxWidth = (windowWidth - 56.dp).coerceAtLeast(0.dp),
-            onWidth = { sheetWidth = it },
-            session = session,
-          )
-        },
-        drawerState = drawerState,
-        gesturesEnabled = drawer.gestures || drawer.open,
+      Box(
+        Modifier.fillMaxSize().closedWhileLocked(application.locked),
+        propagateMinConstraints = true,
       ) {
-        val content = Modifier.graphicsLayer {
-          val back = backProgress.value
-          scaleX = 1f - BACK_SCALE * back
-          scaleY = 1f - BACK_SCALE * back
-          val blurRadius =
-            if (sheetWidth == 0f) 0f
-            else (MAX_BLUR * drawerFraction(drawerState.offset(), sheetWidth)).toInt().dp.toPx()
-          if (blurRadius > 0f) {
-            renderEffect = BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
-            clip = true
-          } else {
-            renderEffect = null
-            clip = false
+        ModalNavigationDrawer(
+          drawerContent = {
+            RootDrawerSheet(
+              drawer,
+              drawerState,
+              maxWidth = (windowWidth - 56.dp).coerceAtLeast(0.dp),
+              onWidth = { sheetWidth = it },
+              session = session,
+            )
+          },
+          drawerState = drawerState,
+          gesturesEnabled = drawer.gestures || drawer.open,
+        ) {
+          val content = Modifier.graphicsLayer {
+            val back = backProgress.value
+            scaleX = 1f - BACK_SCALE * back
+            scaleY = 1f - BACK_SCALE * back
+            val blurRadius =
+              if (sheetWidth == 0f) 0f
+              else (MAX_BLUR * drawerFraction(drawerState.offset(), sheetWidth)).toInt().dp.toPx()
+            if (blurRadius > 0f) {
+              renderEffect = BlurEffect(blurRadius, blurRadius, TileMode.Clamp)
+              clip = true
+            } else {
+              renderEffect = null
+              clip = false
+            }
           }
+          RootScaffold(
+            snapshot,
+            entries,
+            snackbars,
+            session,
+            labels,
+            drawerGestures = drawer.gestures,
+            openDrawer = openDrawer,
+            modifier = content,
+          )
         }
-        RootScaffold(
-          snapshot,
-          entries,
-          snackbars,
-          session,
-          labels,
-          drawerGestures = drawer.gestures,
-          openDrawer = openDrawer,
-          modifier = content,
-        )
       }
+      LockFocus(application.locked)
       if (application.locked) LockSurface(session)
     }
     application.urlPrompt?.let { UrlPromptDialog(it, labels, session) }
@@ -282,21 +286,6 @@ private fun RootScaffold(
       }
     }
   }
-}
-
-/**
- * The opaque surface the application lock draws over the drawer and the screens while it covers the
- * application; it takes their touches, and each time the window gains focus it asks Rust for the
- * authentication.
- */
-@Composable
-private fun LockSurface(session: ShellSession) {
-  val window = LocalWindowInfo.current
-  LaunchedEffect(window) {
-    snapshotFlow { window.isWindowFocused }
-      .collect { focused -> if (focused) session.lockFocused() }
-  }
-  Surface(Modifier.fillMaxSize().zIndex(1f).testTag(LOCK_TAG)) {}
 }
 
 /**

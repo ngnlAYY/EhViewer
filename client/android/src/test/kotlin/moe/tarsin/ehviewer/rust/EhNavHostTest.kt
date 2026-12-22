@@ -2,30 +2,39 @@ package moe.tarsin.ehviewer.rust
 
 import android.app.Application
 import android.content.ComponentName
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.test.core.app.ApplicationProvider
 import kotlin.math.max
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DRAWER_HEADER_TAG
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
@@ -150,6 +159,90 @@ class EhNavHostTest {
     rule.onNodeWithTag(LOCK_TAG).assertDoesNotExist()
     rule.onNodeWithTag(UP_TAG).performClick()
     assertEquals(1, session.backs)
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  private fun pressKeys(keys: List<Key>, rounds: Int = 1) {
+    repeat(rounds) {
+      for (key in keys) rule.onRoot().performKeyInput { pressKey(key) }
+    }
+    rule.waitForIdle()
+  }
+
+  @Test
+  fun theKeysDoNotReachWhatTheLockCovers() {
+    val stack = listOf(Destination.HomePage)
+    val session = FakeSession(snapshot(stack, locked = true))
+    val surface = FakeSurface(fakeList())
+    session.surfaces[0uL] = surface
+    host(session)
+    rule.waitForIdle()
+    val before = surface.calls.toList()
+    pressKeys(listOf(Key.Tab, Key.Enter), rounds = TAB_ROUNDS)
+    pressKeys(listOf(Key.DirectionDown, Key.DirectionCenter), rounds = TAB_ROUNDS)
+    assertEquals(before, surface.calls)
+
+    session.snapshot.value = snapshot(stack)
+    rule.waitForIdle()
+    pressKeys(listOf(Key.Tab, Key.Enter), rounds = TAB_ROUNDS)
+    assertTrue(surface.calls.any { it.startsWith("open:") || it.startsWith("expanded:") })
+  }
+
+  @Test
+  fun unlockingGivesNothingBehindTheLockTheFocus() {
+    // A text field that takes the focus by itself would open the search bar.
+    val stack = listOf(Destination.HomePage)
+    val session = FakeSession(snapshot(stack, locked = true))
+    host(session)
+    session.snapshot.value = snapshot(stack)
+    rule.waitForIdle()
+    rule.onAllNodes(hasSetTextAction() and isFocused()).assertCountEquals(0)
+  }
+
+  @Test
+  fun backAndTheVolumeKeysStillReachTheSystemWhileLocked() {
+    val stack = listOf(Destination.HomePage, Destination.ImageSearch)
+    val session = FakeSession(snapshot(stack, gestures = false, locked = true))
+    host(session)
+    rule.waitForIdle()
+    fun press(code: Int): Boolean {
+      var handled = false
+      rule.runOnUiThread {
+        val down = rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        val up = rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        handled = down || up
+      }
+      rule.waitForIdle()
+      return handled
+    }
+    assertFalse(press(KeyEvent.KEYCODE_VOLUME_UP))
+    assertFalse(press(KeyEvent.KEYCODE_VOLUME_DOWN))
+    // Android acts on these only when the window leaves them unhandled.
+    assertFalse(press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+    assertFalse(press(KeyEvent.KEYCODE_HEADSETHOOK))
+    assertFalse(press(KeyEvent.KEYCODE_MEDIA_NEXT))
+    assertFalse(press(KeyEvent.KEYCODE_ESCAPE))
+    assertFalse(press(KeyEvent.KEYCODE_BUTTON_B))
+    press(KeyEvent.KEYCODE_BACK)
+    assertEquals(1, session.backs)
+  }
+
+  @Test
+  fun theLockTakesTheKeysFromTheReaderUntilItLifts() {
+    val stack = listOf(Destination.HomePage, Destination.Reader(7L, "t", -1))
+    val session = FakeSession(snapshot(stack, gestures = false))
+    host(session)
+    rule.waitForIdle()
+    val reader = session.readers.getValue(1uL)
+    session.snapshot.value = snapshot(stack, gestures = false, locked = true)
+    rule.waitForIdle()
+    pressKeys(listOf(Key.VolumeUp))
+    assertTrue(reader.calls.none { it.startsWith("key ") })
+
+    session.snapshot.value = snapshot(stack, gestures = false)
+    rule.waitForIdle()
+    pressKeys(listOf(Key.VolumeUp))
+    assertTrue("key VOLUME_UP true" in reader.calls)
   }
 
   @Test
@@ -665,4 +758,9 @@ class EhNavHostTest {
       restart(session(1uL), { current = it }, tester::emulateSaveAndRestore)
       onNodeWithTag(galleryTag(0)).assertIsDisplayed()
     }
+
+  private companion object {
+    /** Enough focus steps to pass the list's bar and reach its entries. */
+    const val TAB_ROUNDS = 14
+  }
 }

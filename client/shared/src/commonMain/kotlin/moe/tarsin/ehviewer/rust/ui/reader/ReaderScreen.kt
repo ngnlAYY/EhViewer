@@ -54,6 +54,7 @@ import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhTheme
 import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
+import moe.tarsin.ehviewer.rust.ui.login.LocalApplicationLocked
 import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.ReaderBody
@@ -235,7 +236,9 @@ private fun ReadingContent(
   }
 
   val focus = remember { FocusRequester() }
-  LaunchedEffect(Unit) { focus.requestFocus() }
+  // The application lock takes the focus; the keys are the reader's again once it lifts.
+  val locked = LocalApplicationLocked.current
+  LaunchedEffect(locked) { if (!locked) focus.requestFocus() }
   Box(
     Modifier.fillMaxSize()
       .onPreviewKeyEvent { event ->
