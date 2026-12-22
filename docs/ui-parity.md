@@ -167,6 +167,10 @@ the original is of its source. Robolectric draws no page, so they show the bar
 and the window the page fills. Not compared: the real page in the window, its
 insets under the system bars and the IME, and the snackbar's motion on a device.
 
+When the renderer process of a page ends, the page area stays empty, the check
+mark leaves the bar and Back leaves the screen. The original has no handler for
+it, so the application ends with the renderer.
+
 ## Gallery list
 
 `GalleryListOriginalBaselineTest` compares the gallery list's baselines
@@ -239,6 +243,13 @@ compact window and compared by eye; the original has no baseline of them.
   drawer and the screens and takes their touches, and each time the window
   gains focus the biometric prompt opens, as the original's `SecurityScreen`
   at `zIndex(1f)` does; a failed prompt sends the task to the background.
+  Focus cannot enter what the surface covers, and of the keys only Back, the
+  keys that fall back to it, the volume keys and the media keys pass, so a
+  keyboard or D-pad reaches nothing behind the lock; the original's surface
+  stops touches only.
+- Shared text: a shared text that is no link of the site opens a search for
+  its first 1,000 characters. The original searches for the whole text, which
+  the saved state of the list cannot hold when the text is long.
 - Download location dialog: the title "Warning", the text in the title-medium
   style and the single "Open settings" button, as `awaitConfirmationOrCancel`
   with `showCancelButton = false`.
