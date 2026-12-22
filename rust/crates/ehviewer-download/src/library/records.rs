@@ -13,17 +13,38 @@ use super::{Library, artist_rows};
 use crate::error::Error;
 use crate::event::Event;
 use ehviewer_domain::gallery_rules::suitable_title;
-use ehviewer_locks::Locked;
 
 impl Library {
     /// The directory name of a gallery: the stored one, or else
     /// `<gid>-<title>` made safe for FAT, which is then stored.
     pub(crate) fn dirname(&self, gallery: &GalleryItemSummary) -> Result<String, Error> {
         let gid = gallery.gallery_id;
-        let listed = self.lists().get(gid).and_then(|item| item.dirname.clone());
-        if let Some(name) = listed {
+        if let Some(name) = self.stored_dirname(gid)? {
             return Ok(name);
         }
+        let dirname = self.new_dirname(gallery)?;
+        self.write(|database| {
+            downloads::put_dirname(
+                database,
+                &Dirname {
+                    gid,
+                    dirname: dirname.clone(),
+                },
+            )
+        })?;
+        Ok(dirname)
+    }
+
+    fn stored_dirname(&self, gid: i64) -> Result<Option<String>, Error> {
+        let listed = self.lists().get(gid).and_then(|item| item.dirname.clone());
+        if listed.is_some() {
+            return Ok(listed);
+        }
+        let stored = self.write(|database| downloads::dirname(database, gid))?;
+        Ok(stored.map(|row| row.dirname))
+    }
+
+    fn new_dirname(&self, gallery: &GalleryItemSummary) -> Result<String, Error> {
         let prefer_japanese = self
             .settings()
             .is_ok_and(|settings| settings.japanese_title);
@@ -32,23 +53,12 @@ impl Library {
             gallery.title_japanese.as_deref(),
             prefer_japanese,
         );
-        let mut database = self.database.locked();
-        if let Some(stored) = downloads::dirname(&database, gid)? {
-            return Ok(stored.dirname);
-        }
-        let name = file_rules::sanitize(&format!("{gid}-{title}"))?;
-        downloads::put_dirname(
-            &mut database,
-            &Dirname {
-                gid,
-                dirname: name.clone(),
-            },
-        )?;
-        Ok(name)
+        Ok(file_rules::sanitize(&format!(
+            "{}-{title}",
+            gallery.gallery_id
+        ))?)
     }
-}
 
-impl Library {
     /// Shows `slot` as the favorite slot of the download of `gallery_id`, which
     /// the favorites have stored, and reports the download changed. A gallery
     /// that is not in the list changes nothing.
@@ -86,12 +96,23 @@ impl Library {
 }
 
 impl Downloads for Library {
+    /// A name is stored only for a directory that may be created: the import
+    /// takes a stored name without a download for one the user removed.
     fn directory(
         &self,
         gallery: &GalleryItemSummary,
         create: bool,
     ) -> io::Result<Option<Arc<dyn Directory>>> {
-        let dirname = self.dirname(gallery).map_err(io::Error::other)?;
+        let dirname = if create {
+            self.dirname(gallery)
+        } else {
+            match self.stored_dirname(gallery.gallery_id) {
+                Ok(None) => self.new_dirname(gallery),
+                Ok(Some(name)) => Ok(name),
+                Err(error) => Err(error),
+            }
+        }
+        .map_err(io::Error::other)?;
         self.location.directory(&dirname, create)
     }
 

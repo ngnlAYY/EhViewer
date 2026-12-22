@@ -836,6 +836,25 @@ fn a_download_removed_without_its_files_stays_removed() {
 }
 
 #[test]
+fn a_gallery_only_read_is_imported_when_its_directory_appears() {
+    let fixture = fixture(&[]);
+    let gallery = summary(42, "Read");
+    let looked_up = fixture.library.directory(&gallery, false).unwrap();
+    assert!(looked_up.is_none());
+    let directory = fixture.downloads().join("42-Read");
+    std::fs::create_dir_all(&directory).unwrap();
+    let spider = SpiderInfo {
+        gid: 42,
+        token: "abcdef1234".to_owned(),
+        pages: 2,
+        p_token_map: BTreeMap::default(),
+        preview_per_page: -1,
+    };
+    std::fs::write(directory.join(".ehviewer"), spider.to_cbor()).unwrap();
+    assert_eq!(fixture.library.import_existing_downloads().unwrap(), 1);
+}
+
+#[test]
 fn the_writes_of_a_download_keep_the_favorite_another_writer_stored() {
     let fixture = fixture(&[]);
     let library = &fixture.library;
