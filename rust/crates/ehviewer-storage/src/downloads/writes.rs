@@ -181,6 +181,44 @@ pub fn put_download_artists(
     insert_or_ignore_artists(writer, artists)
 }
 
+/// For each row in order, upserts the download and, unless it has no artists,
+/// replaces the stored ones, all in one transaction: a commit per row would
+/// make a large backup import take minutes.
+///
+/// Stops at the first failure. Returns how many download rows are written,
+/// with that failure; what was written before it stays. A failed commit writes
+/// nothing.
+pub(crate) fn merge_downloads(
+    writer: &mut Writer,
+    rows: &[(Download, Vec<Artist>)],
+) -> (usize, Result<(), Error>) {
+    let mut written = 0;
+    let mut outcome = Ok(());
+    let committed = eh(writer, |connection| {
+        // The failure is kept aside: returning it would roll every row back.
+        outcome = rows.iter().try_for_each(|(download, artists)| {
+            room_writes::one(connection, DOWNLOAD_UPSERT, download_values(download))?;
+            written += 1;
+            if artists.is_empty() {
+                return Ok(());
+            }
+            room_writes::one(connection, ARTIST_DELETE_BY_GID, [download.gid])?;
+            room_writes::each(
+                connection,
+                ARTIST_INSERT_OR_IGNORE,
+                artists
+                    .iter()
+                    .map(|artist| (artist.gid, artist.artist.as_str())),
+            )
+        });
+        Ok(())
+    });
+    match committed {
+        Ok(()) => (written, outcome),
+        Err(error) => (0, Err(error)),
+    }
+}
+
 /// Inserts a directory name or updates it.
 ///
 /// # Errors

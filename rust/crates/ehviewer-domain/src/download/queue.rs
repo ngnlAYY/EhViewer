@@ -103,16 +103,35 @@ pub(super) fn entry_states(
 }
 
 pub(super) struct MutableDownloadQueue {
-    pub(super) entries: Vec<DownloadEntry>,
-    pub(super) waiting: VecDeque<i64>,
-    pub(super) current: Option<i64>,
+    /// Never reordered or shortened, so that `index` stays true.
+    entries: Vec<DownloadEntry>,
+    /// The position of each gallery in `entries`, so that a command naming
+    /// many galleries does not search the list once for each.
+    index: HashMap<i64, usize>,
+    waiting: VecDeque<i64>,
+    current: Option<i64>,
 }
 
 impl MutableDownloadQueue {
+    /// The queue of a validated snapshot, whose gallery ids are unique.
+    pub(super) fn new(snapshot: DownloadQueueSnapshot) -> Self {
+        let index = snapshot
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(at, entry)| (entry.gallery_id, at))
+            .collect();
+        Self {
+            entries: snapshot.entries,
+            index,
+            waiting: snapshot.waiting.into(),
+            current: snapshot.current,
+        }
+    }
+
     pub(super) fn entry_mut(&mut self, gallery_id: i64) -> Option<&mut DownloadEntry> {
-        self.entries
-            .iter_mut()
-            .find(|entry| entry.gallery_id == gallery_id)
+        let at = *self.index.get(&gallery_id)?;
+        self.entries.get_mut(at)
     }
 
     fn set_state(&mut self, gallery_id: i64, state: DownloadState) {

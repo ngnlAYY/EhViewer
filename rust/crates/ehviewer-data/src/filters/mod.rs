@@ -125,7 +125,7 @@ impl Handles {
                             entry.clone()
                         } else {
                             let compiled = Pattern::new(pattern).ok().map(Arc::new);
-                            cache.put(pattern.to_owned(), compiled.clone());
+                            cache.insert(pattern.to_owned(), compiled.clone());
                             compiled
                         }
                     };
@@ -145,6 +145,9 @@ impl Handles {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The borrowed fields of a listed gallery that filters look at.
 pub(crate) fn filtered_fields(gallery: &GalleryItemSummary) -> GalleryView<'_> {

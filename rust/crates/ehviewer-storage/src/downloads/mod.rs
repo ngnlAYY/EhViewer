@@ -61,6 +61,7 @@ pub struct Dirname {
 redacted_debug!(Download, DownloadInfo, Dirname);
 
 mod writes;
+pub(crate) use writes::merge_downloads;
 pub use writes::{
     Artist, delete_artists_by_gid, insert_or_ignore_artists, insert_or_ignore_dirnames,
     put_dirname, put_download_artists, put_download_info, put_download_info_keeping_favorite,

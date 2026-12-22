@@ -4,6 +4,7 @@ use super::support::{platform, query, write_copy};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ImportError, Imported},
+    downloads,
     lists::DownloadLabel,
     query::Error,
     writer::{self, JournalMode, OpenError, Writer},
@@ -167,6 +168,54 @@ fn a_new_download_of_a_stored_gallery_leaves_the_gallery_as_it_is() {
     assert_eq!(
         query::<i64>(&live, "SELECT STATE FROM DOWNLOADS WHERE GID = 2").len(),
         1
+    );
+}
+
+#[test]
+fn a_download_whose_gallery_cannot_be_read_is_left_out_and_the_rest_is_imported() {
+    let directory = scratch();
+    let live = current(&directory);
+    // A title that is not text makes reading the stored gallery 3 fail.
+    Connection::open(&live)
+        .unwrap()
+        .execute_batch(&format!("{GALLERY} (3, 'c3', X'00', 0, 0, -2);"))
+        .unwrap();
+    let source = backup(
+        &directory,
+        "INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL) VALUES (4, 3, 0, 30, NULL);",
+    );
+    let scratch = directory.join("tmp.db");
+    let mut writer = open(&live);
+    let gids = |imported: &Imported| -> Vec<i64> {
+        imported
+            .downloads
+            .iter()
+            .map(|info| info.gallery.gid)
+            .collect()
+    };
+
+    let (imported, outcome) = import(&mut writer, &source, &scratch);
+    assert!(matches!(outcome, Err(ImportError::Store(_))));
+    assert_eq!(gids(&imported), [2, 4]);
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID FROM DOWNLOADS ORDER BY GID"),
+        [[1], [2], [4]]
+    );
+    // The list of downloads still loads, and the steps after the downloads ran.
+    assert_eq!(downloads::download_infos(&writer).unwrap().len(), 3);
+    assert_eq!(query::<i64>(&live, "SELECT GID FROM HISTORY"), [[4]]);
+    assert_eq!(
+        query::<String>(&live, "SELECT TEXT FROM FILTER ORDER BY _id"),
+        [["dup"], ["fresh"]]
+    );
+
+    // A retry finds the same row and adds nothing.
+    let (imported, outcome) = import(&mut writer, &source, &scratch);
+    assert!(matches!(outcome, Err(ImportError::Store(_))));
+    assert_eq!(gids(&imported), [] as [i64; 0]);
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID FROM DOWNLOADS ORDER BY GID"),
+        [[1], [2], [4]]
     );
 }
 

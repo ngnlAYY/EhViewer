@@ -3,7 +3,9 @@
 //! Import copies the chosen file to a scratch path beside the live database
 //! and opens it like the live one, so older schema versions migrate and an
 //! empty file is created. It then merges table by table. Every step is its own
-//! transaction; when one fails, the earlier ones stay. The copy is closed and
+//! transaction; when one fails, the earlier ones stay. A download whose stored
+//! gallery cannot be read is left out, and the import reports that failure
+//! after the other steps. The copy is closed and
 //! its file deleted afterwards, also after any failure, including a failed
 //! copy. Labels and downloads are planned with
 //! [`ehviewer_domain::backup_import`] against the `DOWNLOAD_LABELS` and
@@ -167,12 +169,21 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
 
     let mut infos = downloads::download_infos(old)?;
     infos.reverse();
+    let mut rows = Vec::new();
+    let mut shown = Vec::new();
+    let mut read = Ok(());
     for mut info in plan_downloads(&downloads::downloads(writer)?, &infos)? {
         // The first step stored the gallery or kept the current one, which is
         // the one the download shows.
-        downloads::upsert_download(writer, &info.download)?;
-        if let Some(stored) = library::gallery(writer, info.gallery.gid)? {
-            info.gallery = stored;
+        match library::gallery(writer, info.gallery.gid) {
+            Ok(Some(stored)) => info.gallery = stored,
+            Ok(None) => {}
+            Err(error) => {
+                // The download is left out: the download list reads the
+                // gallery of every row and would not load with this one.
+                read = read.and(Err(error));
+                continue;
+            }
         }
         let artists: Vec<Artist> = info
             .artists
@@ -182,10 +193,12 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
                 artist: artist.clone(),
             })
             .collect();
-        let gid = info.gallery.gid;
-        imported.downloads.push(info);
-        downloads::put_download_artists(writer, gid, &artists)?;
+        rows.push((info.download.clone(), artists));
+        shown.push(info);
     }
+    let (written, outcome) = downloads::merge_downloads(writer, &rows);
+    imported.downloads.extend(shown.into_iter().take(written));
+    outcome?;
 
     library::insert_or_ignore_history(writer, &library::history(old)?)?;
 
@@ -198,7 +211,7 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
     for filter in lists::filters(old)? {
         lists::add_filter(writer, &filter)?;
     }
-    Ok(())
+    Ok(read?)
 }
 
 fn import_label(label: &DownloadLabel) -> ImportLabel {

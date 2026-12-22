@@ -264,11 +264,7 @@ pub fn reduce_download_queue(
 ) -> Result<DownloadQueuePlan, DownloadQueueError> {
     validate_snapshot(&snapshot)?;
     let previous_entries = snapshot.entries.clone();
-    let mut queue = MutableDownloadQueue {
-        entries: snapshot.entries,
-        waiting: snapshot.waiting.into(),
-        current: snapshot.current,
-    };
+    let mut queue = MutableDownloadQueue::new(snapshot);
 
     let (start_gallery_id, cancel_gallery_id) = match command {
         DownloadCommand::StartOne { gallery_id } => {

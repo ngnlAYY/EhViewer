@@ -1,6 +1,7 @@
 //! The selection, the action button, the queue commands and the dialogs of
 //! the list.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use ehviewer_domain::destination::Destination;
@@ -11,7 +12,7 @@ use ehviewer_screen_rules::common_operations::{self as operations, Moving, Remov
 use ehviewer_screen_rules::list_selection::{self as selection, Tap};
 
 use super::{Dialog, DownloadsModel, Message, Notice};
-use crate::env::SortMode;
+use crate::env::{DownloadItem, SortMode};
 use crate::gallery_detail::open_reader;
 
 impl DownloadsModel {
@@ -146,16 +147,18 @@ impl DownloadsModel {
 
     /// Starts the unfinished downloads of the list from its end.
     pub fn start_all_reversed(&mut self) {
+        let unfinished: HashSet<i64> = self
+            .items
+            .iter()
+            .filter(|item| item.state != DownloadState::Finished)
+            .map(DownloadItem::gid)
+            .collect();
         let ids: Vec<i64> = self
             .shown
             .iter()
             .rev()
             .copied()
-            .filter(|gid| {
-                self.items
-                    .iter()
-                    .any(|item| item.gid() == *gid && item.state != DownloadState::Finished)
-            })
+            .filter(|gid| unfinished.contains(gid))
             .collect();
         let work = self.downloads.start_range(ids);
         self.run(work);
@@ -208,10 +211,11 @@ impl DownloadsModel {
         }
         self.dialog = None;
         let ids = std::mem::take(&mut self.pending);
+        let chosen: HashSet<i64> = ids.iter().copied().collect();
         let items: Vec<_> = self
             .items
             .iter()
-            .filter(|item| ids.contains(&item.gid()))
+            .filter(|item| chosen.contains(&item.gid()))
             .cloned()
             .collect();
         let (mut delete, mut files) = (false, false);

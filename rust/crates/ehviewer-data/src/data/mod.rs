@@ -1,5 +1,6 @@
 //! The value that holds the engine, the database and the settings.
 
+use std::collections::HashMap;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -22,8 +23,6 @@ use crate::settings::Settings;
 const DETAIL_CACHE_SIZE: usize = 25;
 /// How many visited galleries keep their listed summary.
 const LISTED_CACHE_SIZE: usize = 25;
-/// How many compiled comment filter patterns stay cached.
-const PATTERN_CACHE_SIZE: usize = 64;
 /// How many favorite status changes wait for a slow subscriber.
 const STATUS_BACKLOG: usize = 64;
 
@@ -39,7 +38,11 @@ pub struct Handles {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) details: Arc<Mutex<SieveCache<i64, Arc<GalleryDetailPage>>>>,
     pub(crate) statuses: broadcast::Sender<FavoriteStatus>,
-    pub(crate) comment_patterns: Arc<Mutex<SieveCache<String, Option<Arc<Pattern>>>>>,
+    /// Every comment filter pattern compiled so far, `None` for an invalid
+    /// one. It has no bound: a comment pass walks the filters in the same
+    /// order for every comment, so a cache smaller than the filter list would
+    /// evict each pattern before its next use.
+    pub(crate) comment_patterns: Arc<Mutex<HashMap<String, Option<Arc<Pattern>>>>>,
 }
 
 impl Handles {
@@ -104,7 +107,7 @@ impl Data {
                 clock,
                 details: Arc::new(Mutex::new(SieveCache::new(DETAIL_CACHE_SIZE))),
                 statuses: broadcast::channel(STATUS_BACKLOG).0,
-                comment_patterns: Arc::new(Mutex::new(SieveCache::new(PATTERN_CACHE_SIZE))),
+                comment_patterns: Arc::default(),
             },
             listed: Mutex::new(SieveCache::new(LISTED_CACHE_SIZE)),
             reads: broadcast::channel(READ_BACKLOG).0,

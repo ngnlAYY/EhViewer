@@ -3,7 +3,7 @@
 //! An insert prepares once and binds, steps and resets per entity; the id of an
 //! insert is `-1` when `SELECT changes()` is 0 and `SELECT last_insert_rowid()`
 //! otherwise. Updates, upserts (`ON CONFLICT DO UPDATE`) and deletes step one
-//! statement per entity. A failure ends the write, so its transaction rolls back.
+//! statement per entity. A failure the write passes on rolls its transaction back.
 
 use crate::query::Error;
 use rusqlite::{Connection, ErrorCode, Params, ffi};
