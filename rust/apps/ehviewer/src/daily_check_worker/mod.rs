@@ -9,17 +9,14 @@
 //!   and posts the notice; its result tells the worker whether the scheduler
 //!   retries.
 
-use std::fmt;
-
 use ehviewer_android::cookies::WebViewCookies;
 use ehviewer_android::daily::{self, Notifications, Outcome};
 use ehviewer_android::runtime::{Error, Runtime};
 use jni::objects::{JClass, JObject};
 use jni::{Env, native_method};
-use tokio::runtime::Builder;
 
 use crate::entry::{bootstrap, job_services};
-use crate::services::{Error as ServicesError, Services};
+use crate::services::Services;
 
 /// The export of `DailyCheckWorker.run(Context)`; the symbol is the use.
 #[allow(
@@ -33,23 +30,6 @@ const RUN: jni::NativeMethod<'static> = native_method! {
     static extern fn run(context: android.content.Context) -> boolean,
 };
 
-/// Why the daily check failed.
-enum Failure {
-    /// The process's services did not start.
-    Services(&'static ServicesError),
-    /// The check itself failed.
-    Check(ehviewer_data::Error),
-}
-
-impl fmt::Display for Failure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Services(error) => write!(f, "services: {error}"),
-            Self::Check(error) => write!(f, "check: {error}"),
-        }
-    }
-}
-
 /// Runs the daily check for the worker and reports whether it succeeded.
 #[allow(
     clippy::needless_pass_by_value,
@@ -61,27 +41,30 @@ fn run<'local>(
     context: JObject<'local>,
 ) -> Result<bool, Error> {
     let runtime = bootstrap(env, &context)?;
-    // The worker thread has no executor; the check runs to completion on it.
-    let outcome = match Builder::new_current_thread().enable_all().build() {
-        Ok(executor) => executor.block_on(daily::run(
-            async || check(runtime).await,
+    // The services start outside any executor, as their start requires; the
+    // check runs on their executor, which also drives the connections it
+    // leaves open.
+    let outcome = match job_services(Services::start_for_job) {
+        Ok(services) => services.handle().block_on(daily::run(
+            async || check(services, runtime).await,
             &Notifications::new(runtime),
         )),
         Err(error) => {
-            log::error!("daily check executor: {error}");
+            log::error!("daily check: services: {error}");
             Outcome::Retry
         }
     };
     Ok(outcome == Outcome::Success)
 }
 
-/// The daily check on the services of the process, started for the job when
-/// the process has none.
-async fn check(runtime: &'static Runtime) -> Result<Option<String>, Failure> {
-    let services = job_services(Services::start_for_job).map_err(Failure::Services)?;
+/// The daily check on the services of the process.
+async fn check(
+    services: &Services,
+    runtime: &'static Runtime,
+) -> Result<Option<String>, ehviewer_data::Error> {
     let signed_in = WebViewCookies::new(runtime).jar().has_signed_in();
     let found = services.data.check_dawn(signed_in).await;
     // The system may end a process started for the job as soon as it returns.
     services.flush();
-    found.map_err(Failure::Check)
+    found
 }

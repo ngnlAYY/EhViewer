@@ -80,7 +80,7 @@ use ehviewer_data::clock::{Clock, LocalClock};
 use ehviewer_data::remembered::Remembered;
 use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
-use ehviewer_download::{Library, Location, Manager, Pacing, SystemClock};
+use ehviewer_download::{HostLocation, Library, Location, Manager, Pacing, SystemClock};
 use ehviewer_effects::event::Events;
 use ehviewer_effects::port::Effects;
 use ehviewer_engine::Engine;
@@ -295,10 +295,17 @@ impl Services {
 
         let target = settings
             .with(|preferences| Target::from_preferences(preferences, &environment.downloads))??;
-        let moving = Arc::new(Moving::new(
-            host.download_location(&target)
-                .map_err(|error| Error::Location(error.kind()))?,
-        ));
+        let location = match (host.download_location(&target), &target) {
+            (Ok(location), _) => location,
+            // The start goes on without the directory, so the screens can ask
+            // for another location.
+            (Err(error), Target::Directory(path)) => {
+                log::warn!("download location: {}", error.kind());
+                Arc::new(HostLocation::new(path.clone()))
+            }
+            (Err(error), Target::Tree(_)) => return Err(Error::Location(error.kind())),
+        };
+        let moving = Arc::new(Moving::new(location));
         let library = Library::open(
             databases::open_database(&layout, environment)?,
             Arc::clone(&moving) as Arc<dyn Location>,

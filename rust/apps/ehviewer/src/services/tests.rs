@@ -162,6 +162,33 @@ fn an_unreachable_download_location_is_a_location_error() {
 }
 
 #[test]
+fn a_download_directory_that_cannot_be_created_does_not_stop_the_start() {
+    let root = tempfile::tempdir().unwrap();
+    let blocker = root.path().join("blocker");
+    fs::write(&blocker, b"file").unwrap();
+    store(
+        root.path(),
+        &[
+            ("image_scheme", Value::String("file".to_owned())),
+            (
+                "image_path",
+                Value::String(blocker.join("download").to_string_lossy().into_owned()),
+            ),
+        ],
+    );
+    let services = start(root.path()).unwrap();
+    assert!(
+        services
+            .downloads
+            .library()
+            .location()
+            .root()
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
 fn a_cache_directory_that_is_a_file_is_a_cache_error() {
     let root = tempfile::tempdir().unwrap();
     let layout = layout(root.path());
