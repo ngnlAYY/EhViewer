@@ -1,7 +1,6 @@
 //! The values the shell's boundary carries.
 
 use ehviewer_domain::destination::DrawerItem;
-use ehviewer_screens::root;
 
 use super::destination::Destination;
 use super::startup::{RootDialog, SnackbarSnapshot, ToastSnapshot};
@@ -79,30 +78,6 @@ pub struct DrawerSnapshot {
     pub gestures: bool,
 }
 
-/// How far the permission to post notifications is.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
-pub enum Notifications {
-    /// Not asked.
-    NotAsked,
-    /// The platform's question is open.
-    Asking,
-    /// Granted, or the platform needs no permission.
-    Granted,
-    /// Refused, or the request failed.
-    Denied,
-}
-
-impl From<root::Notifications> for Notifications {
-    fn from(notifications: root::Notifications) -> Self {
-        match notifications {
-            root::Notifications::NotAsked => Self::NotAsked,
-            root::Notifications::Asking => Self::Asking,
-            root::Notifications::Granted => Self::Granted,
-            root::Notifications::Denied => Self::Denied,
-        }
-    }
-}
-
 /// The prompt that offers a link the site does not read for editing.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct UrlPrompt {
@@ -117,10 +92,6 @@ pub struct UrlPrompt {
 pub struct RootSnapshot {
     /// The navigation drawer.
     pub drawer: DrawerSnapshot,
-    /// The session needs a sign-in: the stack starts on the sign-in screen.
-    pub sign_in_required: bool,
-    /// The notification permission.
-    pub notifications: Notifications,
     /// The URL prompt, while it is open: a link the site does not read,
     /// offered for editing. `confirm_url_text` and `dismiss_dialog` answer
     /// it.
@@ -175,8 +146,6 @@ pub enum Phase {
 /// Everything the shell shows at one moment.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ShellSnapshot {
-    /// The language tag of the catalog the labels come from.
-    pub locale: String,
     /// The state of the services.
     pub phase: Phase,
     /// The back stack, bottom entry first; empty until the services run.

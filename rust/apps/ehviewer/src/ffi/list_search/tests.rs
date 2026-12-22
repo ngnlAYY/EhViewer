@@ -142,7 +142,6 @@ fn the_search_shows_its_bar_filter_and_sheet_with_texts() {
     let search = open(&rig);
     let snapshot = shown(&rig, &search, |snapshot| snapshot.account.signed_in);
     assert!(!snapshot.bar.expanded);
-    assert!(snapshot.bar.image_search_offered);
     assert_eq!(snapshot.bar.quick_search_text, "Quick search");
     let labels: Vec<_> = snapshot
         .filter
@@ -275,7 +274,6 @@ fn a_typed_link_is_suggested_and_opens_its_gallery() {
         !snapshot.bar.suggestions.is_empty()
     });
     assert_eq!(snapshot.bar.text, "https://e-hentai.org/g/123/abcdef0123/");
-    assert!(!snapshot.bar.image_search_offered);
     let row = &snapshot.bar.suggestions[0];
     assert_eq!(row.source, SuggestionSource::OpenGallery);
     assert_eq!(row.keyword, "Open the gallery");
@@ -344,7 +342,7 @@ fn the_image_search_button_opens_the_screen_and_a_search_needs_an_image() {
     let snapshot = screen.snapshot().unwrap();
     assert_eq!(snapshot.heading, "Image Search");
     assert_eq!(snapshot.select_text, "Select image");
-    assert!(snapshot.image.is_none() && !snapshot.searching && snapshot.notice.is_none());
+    assert!(snapshot.image.is_none() && snapshot.notice.is_none());
     screen.search();
     assert_eq!(
         screen.snapshot().unwrap().notice.as_deref(),

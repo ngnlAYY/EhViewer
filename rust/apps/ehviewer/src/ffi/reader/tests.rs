@@ -1,3 +1,4 @@
+use ehviewer_screen_rules::shell::intent::{Intent, Uri};
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
@@ -14,8 +15,9 @@ use super::{
 };
 use crate::ffi::images::{PixelBuffer, PixelSink};
 use crate::ffi::launch;
+use crate::ffi::tests::deliver;
 use crate::ffi::tests::{FACTS, Notice, signed_in, started, until};
-use crate::ffi::{Destination, Phase, Shell, ShellIntent};
+use crate::ffi::{Destination, Phase, Shell};
 use crate::services::testing::{closed_origin, routes};
 use crate::services::{Desktop, Services};
 
@@ -73,9 +75,12 @@ impl Rig {
         until(&self.shell, &self.notices, |snapshot| {
             snapshot.phase == Phase::Ready && !snapshot.stack.is_empty()
         });
-        self.shell.open_intent(ShellIntent::ViewFile {
-            path: path.to_owned(),
-        });
+        deliver(
+            &self.shell,
+            Intent::View(Some(Uri::File {
+                path: path.to_owned(),
+            })),
+        );
         let snapshot = self.shell.snapshot();
         let top = snapshot.stack.last().unwrap();
         assert_eq!(
@@ -335,9 +340,9 @@ fn taps_and_keys_turn_pages_and_toggle_the_bars() {
         f32::midpoint(zone.left, zone.right),
         f32::midpoint(zone.top, zone.bottom),
     );
-    reader.toggle_bars();
+    reader.tap(0.5, 0.5, None, None);
     assert!(rig.reading(&reader).bars);
-    reader.toggle_bars();
+    reader.tap(0.5, 0.5, None, None);
     assert!(!rig.reading(&reader).bars);
     reader.tap(x, y, None, None);
     assert!(matches!(

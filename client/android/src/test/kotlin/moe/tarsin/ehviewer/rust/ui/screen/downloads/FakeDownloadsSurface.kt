@@ -100,7 +100,6 @@ fun fakeDownloadsSnapshot(
         expanded = expanded,
         text = searchText,
         suggestions = suggestions,
-        imageSearchOffered = searchText.isEmpty(),
       ),
     sheet = DownloadsSheet(title = "Labels", editable = editable, rows = sheetRows),
     dialog = dialog,

@@ -49,7 +49,6 @@ import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.LicensesSnapshot
 import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.ListSearchSnapshot
-import uniffi.ehviewer.Notifications
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.ProgressScreenInterface
 import uniffi.ehviewer.ProgressSnapshot
@@ -303,7 +302,6 @@ internal fun snapshot(
   locked: Boolean = false,
 ) =
   ShellSnapshot(
-    locale = "zh-CN",
     phase = phase,
     stack = stack.mapIndexed { index, d -> StackEntry(index.toULong(), d, titleOf(d), index == 0) },
     application =
@@ -314,8 +312,6 @@ internal fun snapshot(
             open = open,
             gestures = gestures,
           ),
-        signInRequired = false,
-        notifications = Notifications.NOT_ASKED,
         urlPrompt = prompt,
         backEnabled = back,
         dialog = dialog,

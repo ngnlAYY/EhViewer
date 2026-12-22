@@ -229,7 +229,6 @@ impl DownloadsModel {
             expanded: self.fab.expanded,
             actions: Vec::new(),
         };
-        let mut drawer_swipe = !self.bar.bar.expanded();
         for effect in selection::update(selection::Action::SelectionShown { selecting }) {
             match effect {
                 selection::Effect::PinMenu => fab.expanded = true,
@@ -245,7 +244,6 @@ impl DownloadsModel {
                 selection::Effect::OfferListActions => {
                     fab.actions = vec![FabAction::Shuffle, FabAction::Sort, FabAction::Filter];
                 }
-                selection::Effect::LockDrawer => drawer_swipe = false,
                 _ => {}
             }
         }
@@ -259,9 +257,8 @@ impl DownloadsModel {
             body,
             selecting,
             fab,
-            drawer_swipe,
             search: Search {
-                bar: self.bar.bar.view(&self.bar.text),
+                bar: self.bar.bar.view(),
                 text: self.bar.text.clone(),
             },
             sheet: self.sheet.clone(),

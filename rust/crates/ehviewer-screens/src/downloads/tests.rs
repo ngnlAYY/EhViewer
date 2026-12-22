@@ -329,14 +329,14 @@ async fn a_long_press_selects_and_taps_toggle_while_selecting() {
         model.view().fab.actions,
         [FabAction::Shuffle, FabAction::Sort, FabAction::Filter]
     );
-    assert!(model.view().drawer_swipe);
+    assert!(model.drawer_wanted());
     model.long_press(2);
     model.long_press(2);
     model.long_press(77);
     let view = model.view();
     assert_eq!(checked(&model), [2]);
     assert!(view.selecting);
-    assert!(!view.drawer_swipe);
+    assert!(!model.drawer_wanted());
     assert_eq!(
         view.fab,
         Fab {

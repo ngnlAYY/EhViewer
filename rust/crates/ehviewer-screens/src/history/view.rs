@@ -72,8 +72,6 @@ pub struct View {
     pub loading_more: bool,
     /// The search bar.
     pub search_bar: SearchBar,
-    /// Whether a swipe from the screen's edge opens the drawer.
-    pub drawer_swipe: bool,
     /// The text of the search field.
     pub search_text: String,
     /// The dialog.

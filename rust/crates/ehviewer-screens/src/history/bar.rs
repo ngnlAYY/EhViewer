@@ -32,7 +32,7 @@ impl Searching for HistoryModel {
 
 impl HistoryModel {
     pub(super) fn bar_view(&self) -> SearchBar {
-        self.bar.bar.view(&self.bar.text)
+        self.bar.bar.view()
     }
 
     pub(super) fn suggestions_loaded(&mut self, loaded: Loaded<Infallible>) {

@@ -40,7 +40,6 @@ import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPage
 import uniffi.ehviewer.Shell
-import uniffi.ehviewer.ShellIntent
 import uniffi.ehviewer.ShellListener
 import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.SignInScreen
@@ -263,10 +262,4 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   /** Takes the intents the activities delivered to the platform's queue. */
   fun receiveIntents() = shell.receiveIntents()
-
-  /** An intent the activity received. */
-  fun openIntent(intent: ShellIntent) = shell.openIntent(intent)
-
-  /** Asks for the permission to post notifications where the platform asks for it. */
-  fun askNotifications() = shell.askNotifications()
 }

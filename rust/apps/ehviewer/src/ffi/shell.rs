@@ -7,20 +7,17 @@ use std::thread;
 use ehviewer_domain::destination::DrawerItem;
 use ehviewer_i18n::{Catalog, Locale, Str};
 use ehviewer_screens::navigator::{EntryId, Navigator, Saved, SavedEntry, SavedStack as Stack};
-use ehviewer_screens::root::SignInGate;
 
 use super::access::{Access, text};
 use super::destination::Destination;
 use super::images::ImageLoader;
 use super::inner::Inner;
-use super::intent::ShellIntent;
 use super::launch::{self, Started};
 use super::reader::{PageRenderer, Platform};
 use super::startup;
 use super::types::{
-    DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
-    RootSnapshot, SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry,
-    UrlPrompt,
+    DrawerDestination, DrawerEntry, DrawerSnapshot, Phase, PlatformFacts, RootSnapshot,
+    SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,
 };
 use crate::screens::Facts;
 
@@ -59,7 +56,7 @@ pub(super) fn restored(saved: SavedStack) -> Stack {
 /// navigator over them, answers the snapshot and takes the inputs.
 #[derive(uniffi::Object)]
 pub struct Shell {
-    inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
 }
 
 impl Shell {
@@ -153,12 +150,6 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
             open: view.as_ref().is_some_and(|view| view.drawer.open),
             gestures: view.as_ref().is_some_and(|view| view.drawer.gestures),
         },
-        sign_in_required: view
-            .as_ref()
-            .is_some_and(|view| view.gate == SignInGate::Closed),
-        notifications: view
-            .as_ref()
-            .map_or(Notifications::NotAsked, |view| view.notifications.into()),
         url_prompt: view
             .as_ref()
             .and_then(|view| view.url_prompt.clone())
@@ -224,11 +215,9 @@ impl Shell {
     #[must_use]
     pub fn snapshot(&self) -> ShellSnapshot {
         let state = self.inner.state();
-        let locale = state.locale;
-        let catalog = Catalog::new(locale);
+        let catalog = Catalog::new(state.locale);
         let (stack, application) = snapshot_of(state.navigator.as_ref(), catalog);
         ShellSnapshot {
-            locale: locale.tag().to_owned(),
             phase: state.phase.clone(),
             stack,
             application,
@@ -277,19 +266,6 @@ impl Shell {
     /// took it and the system handles it.
     pub fn back(&self) -> bool {
         self.inner.act(Navigator::back).unwrap_or(false)
-    }
-
-    /// Opens a site URL; `false` for an empty or unrecognised one.
-    #[must_use]
-    pub fn open_url(&self, url: &str) -> bool {
-        self.inner
-            .act(|navigator| navigator.open_url(url))
-            .unwrap_or(false)
-    }
-
-    /// The activity received an intent.
-    pub fn open_intent(&self, intent: ShellIntent) {
-        self.inner.act(|navigator| navigator.deliver(intent.into()));
     }
 
     /// Takes the intents the activities delivered to the platform's queue.
@@ -381,12 +357,6 @@ impl Shell {
             )
         };
         self.inner.act(|navigator| navigator.lock_focused(title));
-    }
-
-    /// Asks for the permission to post notifications where the platform asks
-    /// for it.
-    pub fn ask_notifications(&self) {
-        self.inner.act(Navigator::ask_notifications);
     }
 
     /// Replaces the device's language tags, most preferred first.

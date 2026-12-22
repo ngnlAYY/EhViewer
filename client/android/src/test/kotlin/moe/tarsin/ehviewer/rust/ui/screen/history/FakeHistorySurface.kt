@@ -40,7 +40,6 @@ fun fakeHistorySnapshot(
         expanded = expanded,
         text = searchText,
         suggestions = suggestions,
-        imageSearchOffered = searchText.isEmpty(),
       ),
     dialog = dialog,
     notice = notice,

@@ -35,7 +35,6 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_hides_the_buttons() 
     let host = Host::new();
     remember(&host, &["cats", "dogs"]);
     let mut list = home(&host).await;
-    assert!(list.view().search_bar.image_search_offered);
 
     list.set_search_expanded(true);
     assert!(list.view().fabs.hidden);
@@ -91,7 +90,6 @@ async fn typing_suggests_the_matching_searches_then_the_tags_of_the_last_word() 
 
     let view = list.view();
     assert_eq!(view.search_text, "cat");
-    assert!(!view.search_bar.image_search_offered);
     assert_eq!(
         view.search_bar.suggestions,
         [

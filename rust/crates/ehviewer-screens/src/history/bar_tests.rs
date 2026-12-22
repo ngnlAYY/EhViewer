@@ -26,10 +26,9 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_locks_the_drawer() {
     remember(&host, &["cats", "dogs"]);
     let mut model = model(&host);
     pumped(&mut model).await;
-    assert!(model.view().search_bar.image_search_offered);
 
     model.set_search_expanded(true);
-    assert!(!model.view().drawer_swipe);
+    assert!(!model.drawer_wanted());
     pumped(&mut model).await;
     let bar = model.view().search_bar;
     assert!(bar.expanded);
@@ -37,7 +36,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_locks_the_drawer() {
     assert_eq!(host.searches.terms(), Vec::<String>::new());
 
     model.set_search_expanded(false);
-    assert!(model.view().drawer_swipe);
+    assert!(model.drawer_wanted());
     assert!(!model.view().search_bar.expanded);
 }
 
@@ -57,7 +56,6 @@ async fn typing_suggests_the_matching_searches_then_the_tags_of_the_last_word() 
     pumped(&mut model).await;
 
     let bar = model.view().search_bar;
-    assert!(!bar.image_search_offered);
     assert_eq!(
         bar.suggestions,
         [

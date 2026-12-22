@@ -100,10 +100,7 @@ async fn the_screen_opens_on_the_remembered_category() {
     assert_eq!(
         view.search,
         Search {
-            bar: SearchBar {
-                image_search_offered: true,
-                ..SearchBar::default()
-            },
+            bar: SearchBar::default(),
             text: String::new(),
             hint: Name::Local,
             locally: true
@@ -115,7 +112,6 @@ async fn the_screen_opens_on_the_remembered_category() {
         model.rows()[0].thumbnail,
         Request::gallery("key1", false, None)
     );
-    assert!(view.position.keep_on_refresh);
     assert_eq!(
         (view.position.scroll_resets, view.position.search_bar_resets),
         (0, 1)
@@ -129,7 +125,7 @@ async fn the_screen_opens_on_the_remembered_category() {
             FabAction::LastPage
         ]
     );
-    assert!(view.drawer_swipe && !view.selecting);
+    assert!(model.drawer_wanted() && !view.selecting);
     assert_eq!(host.favorites.calls(), [Call::Local(None, 0)]);
 }
 
@@ -219,7 +215,7 @@ async fn a_cloud_category_pages_by_links_and_remembers_the_categories() {
     let view = model.view();
     assert_eq!(model.category(), Category::Cloud(3));
     assert_eq!(view.title.name, Name::Category("Shelf 3".to_owned()));
-    assert!(!view.search.locally && !view.position.keep_on_refresh);
+    assert!(!view.search.locally);
     assert_eq!(view.position.scroll_resets, 1);
     assert_eq!(view.position.search_bar_resets, 0);
     assert_eq!(
@@ -471,14 +467,14 @@ async fn the_search_bar_hides_the_buttons_and_clears_the_selection() {
     assert_eq!(checked(&model), [2]);
     model.set_search_expanded(true);
     let view = model.view();
-    assert!(view.search.bar.expanded && !view.drawer_swipe);
+    assert!(view.search.bar.expanded && !model.drawer_wanted());
     assert!(!view.selecting);
     model.set_fab_hidden(false);
     model.set_search_expanded(true);
     assert!(model.view().fab.hidden);
     model.set_search_expanded(false);
     let view = model.view();
-    assert!(!view.fab.hidden && view.drawer_swipe);
+    assert!(!view.fab.hidden && model.drawer_wanted());
 }
 
 #[tokio::test(start_paused = true)]

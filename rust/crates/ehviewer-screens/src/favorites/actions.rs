@@ -219,8 +219,7 @@ impl FavoritesModel {
                 selection::Effect::ClearSelection => self.select(Vec::new()),
                 selection::Effect::PinMenu
                 | selection::Effect::OfferSelectionActions
-                | selection::Effect::OfferListActions
-                | selection::Effect::LockDrawer => {}
+                | selection::Effect::OfferListActions => {}
             }
         }
         self.base.bump();

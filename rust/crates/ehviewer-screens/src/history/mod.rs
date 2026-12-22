@@ -163,7 +163,6 @@ impl HistoryModel {
             keyword: domain.search,
             loading_more: self.appending,
             search_bar: self.bar_view(),
-            drawer_swipe: !self.bar.bar.expanded(),
             search_text: self.bar.text.clone(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),

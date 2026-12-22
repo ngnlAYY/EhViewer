@@ -415,7 +415,7 @@ class ReaderScreenTest {
     composeRule.waitForIdle()
     session.update { it.copy(mode = ReaderMode.RIGHT_TO_LEFT) }
     composeRule.waitForIdle()
-    assertTrue(session.calls.none { it.startsWith("shown") || it == "toggle-bars" })
+    assertTrue(session.calls.none { it.startsWith("shown") || it == "tap" })
     tag(READER_TOP_BAR_TAG).assertIsDisplayed()
   }
 

@@ -189,11 +189,6 @@ impl Reader {
             .unwrap_or_default()
     }
 
-    /// Shows or hides the app bars.
-    pub fn toggle_bars(&self) {
-        self.write(ReaderModel::toggle_bars);
-    }
-
     /// A tap at (`x`, `y`), as fractions of the viewer. `remaining_left` and
     /// `remaining_right` are how far the shown page can still pan toward each
     /// side, or `None` while it cannot pan; the tap reads the one of the side

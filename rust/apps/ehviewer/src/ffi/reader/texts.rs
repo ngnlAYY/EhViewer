@@ -44,8 +44,6 @@ pub struct ReaderTexts {
     pub password_title: String,
     /// The hint of the password field.
     pub password_hint: String,
-    /// The default text of a page that failed without a reason.
-    pub page_error: String,
     /// The retry button of a failed page.
     pub retry: String,
     /// The name of the previous-page zone.
@@ -262,7 +260,6 @@ pub(super) fn texts(catalog: Catalog) -> ReaderTexts {
     ReaderTexts {
         password_title: t(Str::ArchiveNeedPasswd),
         password_hint: t(Str::ArchivePasswd),
-        page_error: t(Str::DecodeImageError),
         retry: t(Str::ActionRetry),
         zone_previous: t(Str::NavZonePrev),
         zone_next: t(Str::NavZoneNext),

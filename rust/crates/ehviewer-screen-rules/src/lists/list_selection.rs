@@ -70,16 +70,14 @@ pub enum Effect {
     OfferSelectionActions,
     /// The menu offers the list's own actions.
     OfferListActions,
-    /// The drawer cannot be swiped open.
-    LockDrawer,
 }
 
 /// The effects the caller runs for one action.
 #[must_use]
 pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{
-        CheckItem, CheckLoaded, ClearSelection, CloseMenu, LockDrawer, OfferListActions,
-        OfferSelectionActions, OpenItem, OpenMenu, PinMenu, UncheckItem,
+        CheckItem, CheckLoaded, ClearSelection, CloseMenu, OfferListActions, OfferSelectionActions,
+        OpenItem, OpenMenu, PinMenu, UncheckItem,
     };
     match action {
         Action::ItemTapped(Tap::NotSelecting) => vec![OpenItem],
@@ -91,7 +89,7 @@ pub fn update(action: Action) -> Vec<Effect> {
         Action::MenuToggled { expanded: true } => vec![OpenMenu, ClearSelection],
         Action::MenuToggled { expanded: false } => vec![CloseMenu, ClearSelection],
         Action::SelectionShown { selecting: true } => {
-            vec![PinMenu, OfferSelectionActions, LockDrawer]
+            vec![PinMenu, OfferSelectionActions]
         }
         Action::SelectionShown { selecting: false } => vec![OfferListActions],
     }

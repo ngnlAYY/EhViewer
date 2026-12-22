@@ -31,12 +31,11 @@ the services, the JNI natives and the UniFFI surface. The surface is the
 navigator and the application root: it starts the services and the navigator,
 and its snapshot holds the back stack (each entry's id and typed destination),
 the drawer with its labels from `ehviewer-i18n` in the device's locale and the
-root's state; the inputs are the drawer, Back, URLs and intents, the saved
-stack, the notification permission and the locale, and a listener says when the
-snapshot or an entry's view data changed; `Appearance` gives the settings the
-theme takes (dark mode, black dark theme, harmonized category colors) and
-`category_colors` the badge colors of `ehviewer_domain::gallery_rules`. A
-screen's surface is a handle object for one entry ([ADR
+root's state; the inputs are the drawer, Back, intents, the saved stack and
+the locale, and a listener says when the snapshot or an entry's view data
+changed; `Appearance` gives the settings the theme takes (dark mode, black dark
+theme, harmonized category colors), and rows carry their category badge with its
+color from `ehviewer_domain::gallery_rules`. A screen's surface is a handle object for one entry ([ADR
 0013](adr/0013-compose-multiplatform-ui.md)).
 
 ### Sign-in screens
@@ -110,7 +109,7 @@ visibility and dialogs come from Rust.
 | [ehviewer-i18n](../rust/crates/ehviewer-i18n/README.md) | The string catalog: typed keys for every string and plural of the application, the resources of every shipped locale compiled as Android compiles them, formatting, CLDR plural rules and locale resolution, independent of any UI toolkit | domain |
 | [ehviewer-effects](../rust/crates/ehviewer-effects/README.md) | The platform effects the screens request: the `Effects` port, its events, and the rules the implementations share | domain, locks |
 | [ehviewer-screen-rules](../rust/crates/ehviewer-screen-rules/README.md) | Stateless screen decision rules and shell state machines (`shell`, `lists`, `gallery`, `settings`) | domain |
-| [ehviewer-screens](../rust/crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the application root (sign-in gate, drawer, notification permission, URL prompt), the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, screen-rules, net, effects, i18n, reader, signin, thumbnail, download |
+| [ehviewer-screens](../rust/crates/ehviewer-screens/README.md) | The screen models: the back stack over the shell, each screen's work scope, the platform's answers routed by ticket, saved state, the application root (sign-in gate, drawer, URL prompt), the sign-in, `WebView` sign-in, gallery list (with its search bar, search filter and quick searches), image search, gallery detail (with its torrent and archive lists), gallery comments, progress, reader, downloads, favorites, history and settings screens (with the filter, my tags, user config and licenses pages), independent of any UI toolkit | domain, screen-rules, net, effects, i18n, reader, signin, thumbnail, download |
 | [ehviewer-signin](../rust/crates/ehviewer-signin/README.md) | Sign-in reducer and the `WebView` sign-in page | net, screen-rules |
 | [ehviewer-database](../rust/crates/ehviewer-database/README.md) | Room schema descriptors, open delegates, migrations | none |
 | [ehviewer-storage](../rust/crates/ehviewer-storage/README.md) | Bundled SQLite access to Room databases | database, domain |

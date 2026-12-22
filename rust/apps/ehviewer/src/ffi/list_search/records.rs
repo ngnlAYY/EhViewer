@@ -33,9 +33,6 @@ pub struct SearchBarSnapshot {
     pub text: String,
     /// The suggestions of the text, in order.
     pub suggestions: Vec<SuggestionRow>,
-    /// Whether the image search button replaces the clear button, because the
-    /// field is empty.
-    pub image_search_offered: bool,
     /// The quick search button's description.
     pub quick_search_text: String,
 }
@@ -49,9 +46,6 @@ pub struct BarSnapshot {
     pub text: String,
     /// The suggestions of the text, in order.
     pub suggestions: Vec<SuggestionRow>,
-    /// Whether the image search button replaces the clear button, because the
-    /// field is empty.
-    pub image_search_offered: bool,
 }
 
 /// A category chip of the search filter.
@@ -328,8 +322,6 @@ pub struct ImageSearchSnapshot {
     pub image: Option<String>,
     /// The select button's text.
     pub select_text: String,
-    /// Whether a search reads the image.
-    pub searching: bool,
     /// The message being shown.
     pub notice: Option<String>,
 }

@@ -57,9 +57,6 @@ pub struct SearchBar {
     pub expanded: bool,
     /// The suggestions, in order.
     pub suggestions: Vec<Suggestion>,
-    /// Whether the image search button replaces the clear button, because the
-    /// field is empty.
-    pub image_search_offered: bool,
 }
 
 /// A suggestion of the embedding screen's own, which a tap hands back.
@@ -250,9 +247,9 @@ impl<P: Offer> Bar<P> {
         )
     }
 
-    /// What the bar shows while the field holds `text`.
+    /// What the bar shows.
     #[must_use]
-    pub fn view(&self, text: &str) -> SearchBar {
+    pub fn view(&self) -> SearchBar {
         let suggestions = self
             .state
             .view()
@@ -275,7 +272,6 @@ impl<P: Offer> Bar<P> {
         SearchBar {
             expanded: self.expanded,
             suggestions,
-            image_search_offered: text.is_empty(),
         }
     }
 

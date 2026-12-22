@@ -70,8 +70,7 @@ impl DownloadsModel {
                 }
                 selection::Effect::PinMenu
                 | selection::Effect::OfferSelectionActions
-                | selection::Effect::OfferListActions
-                | selection::Effect::LockDrawer => {}
+                | selection::Effect::OfferListActions => {}
             }
         }
         if selection_changed {

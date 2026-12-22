@@ -91,7 +91,7 @@ impl Searching for GalleryListModel {
 
 impl GalleryListModel {
     pub(super) fn bar_view(&self) -> SearchBar {
-        self.search.bar.bar.view(&self.search.bar.text)
+        self.search.bar.bar.view()
     }
 
     pub(super) fn suggestions_loaded(&mut self, loaded: Loaded<Opened>) {

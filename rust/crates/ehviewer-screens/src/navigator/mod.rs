@@ -15,8 +15,8 @@
 //! with nothing set on it, so [`attached`](Navigator::attached) sets the
 //! window's state again.
 //!
-//! **Links.** [`open_url`](Navigator::open_url) opens a URL as the shell's
-//! rules do: a gallery list, then a gallery detail, then a reader page.
+//! **Links.** A URL delivered as an intent opens as the shell's rules do: a
+//! gallery list, then a gallery detail, then a reader page.
 //!
 //! **Work.** [`pump`](Navigator::pump) hands the platform's answers to the
 //! screens that asked, collects what every model asks for and performs it:
@@ -38,7 +38,7 @@ mod saved;
 use std::any::Any;
 use std::sync::Arc;
 
-use ehviewer_domain::destination::{Screen, url_destination};
+use ehviewer_domain::destination::Screen;
 use ehviewer_effects::event::Events;
 use ehviewer_net::gallery::site_links::SiteLinks;
 use ehviewer_screen_rules::shell::intent::Intent;
@@ -286,15 +286,6 @@ impl Navigator {
         }
         self.truncate(self.stack.len() - 1);
         self.arrived();
-        true
-    }
-
-    /// Opens a site URL; `false` for an empty or unrecognised one.
-    pub fn open_url(&mut self, url: &str) -> bool {
-        let Some(destination) = url_destination(&self.links, url) else {
-            return false;
-        };
-        self.navigate(destination, false);
         true
     }
 

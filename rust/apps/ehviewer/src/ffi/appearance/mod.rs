@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use ehviewer_domain::gallery_rules::{
     CATEGORY_ARTIST_CG, CATEGORY_ASIAN_PORN, CATEGORY_COSPLAY, CATEGORY_DOUJINSHI,
     CATEGORY_GAME_CG, CATEGORY_IMAGE_SET, CATEGORY_MANGA, CATEGORY_MISC, CATEGORY_NON_H,
-    CATEGORY_PRIVATE, CATEGORY_UNKNOWN, CATEGORY_WESTERN, category_color,
+    CATEGORY_PRIVATE, CATEGORY_WESTERN, category_color,
 };
 use ehviewer_domain::settings::catalog;
 use ehviewer_locks::Locked;
@@ -86,17 +86,6 @@ impl CategoryColor {
             argb: category_color(category),
         }
     }
-}
-
-/// The badge of every selectable category, then the unknown category's.
-#[uniffi::export]
-#[must_use]
-pub fn category_colors() -> Vec<CategoryColor> {
-    (0..10)
-        .map(|bit| 1 << bit)
-        .chain([CATEGORY_UNKNOWN])
-        .map(CategoryColor::of)
-        .collect()
 }
 
 /// The receiver of change notifications; it is called on an arbitrary thread

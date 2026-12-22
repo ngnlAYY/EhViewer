@@ -1,5 +1,4 @@
-//! The inputs of the application root: drawer, back, intents, links and the
-//! notification permission.
+//! The inputs of the application root: drawer, back, intents and links.
 //!
 //! Each input changes the shell's state or the stack and bumps the revision.
 //! The caller calls [`pump`](Navigator::pump) after it to perform what the
@@ -13,10 +12,7 @@ use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{Action, Dialog};
 
 use super::{Answer, EntryId, LOCK, Navigator, Tag};
-use crate::root::{self, Drawer, NOTIFICATIONS_TAG, Root};
-
-/// The owner of the requests the application root makes.
-pub(super) const ROOT: EntryId = EntryId::new(u64::MAX);
+use crate::root::{self, Drawer, Root};
 
 impl Navigator {
     /// The revision of everything the navigator shows: it moves with every
@@ -59,7 +55,6 @@ impl Navigator {
                 gestures: shell.nav_gestures_enabled,
             },
             gate: self.root.gate(),
-            notifications: self.root.notifications(),
             url_prompt: self.root.url_prompt().map(str::to_owned),
             back_enabled: self.back_target() != BackTarget::System,
             dialog,
@@ -142,18 +137,6 @@ impl Navigator {
         !self.run(rest)
     }
 
-    /// Asks for the permission to post notifications where the platform asks
-    /// for it; the answer is [`Root::notifications`].
-    pub fn ask_notifications(&mut self) {
-        let asks = self.env.downloads().asks_notifications();
-        if let Some(request) = self.root.ask_notifications(asks)
-            && let Some(answer) = self.platform(ROOT, request, NOTIFICATIONS_TAG)
-        {
-            self.root.answered(NOTIFICATIONS_TAG, &answer);
-        }
-        self.changes.bump();
-    }
-
     pub(super) fn act(&mut self, action: Action) {
         let rest = self.dispatch(action);
         self.run(rest);
@@ -188,13 +171,9 @@ impl Navigator {
         }
     }
 
-    /// Hands an answer to the root, the lock or the entry that asked;
+    /// Hands an answer to the lock or the entry that asked;
     /// `false` when the entry left.
     pub(super) fn answer(&mut self, owner: EntryId, tag: Tag, answer: Answer) -> bool {
-        if owner == ROOT {
-            self.root.answered(tag, &answer);
-            return true;
-        }
         if owner == LOCK {
             self.lock_answered(tag, answer);
             return true;

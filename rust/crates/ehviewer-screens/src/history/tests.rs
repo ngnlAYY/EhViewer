@@ -48,7 +48,7 @@ async fn the_first_page_shows_the_rows_newest_first() {
     let host = host(1..=3);
     let mut model = model(&host);
     assert_eq!(model.view().body, Body::Loading);
-    assert!(model.view().drawer_swipe);
+    assert!(model.drawer_wanted());
     pumped(&mut model).await;
 
     let view = model.view();

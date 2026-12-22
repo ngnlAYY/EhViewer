@@ -56,7 +56,6 @@ fun fakeSearch(
         expanded = expanded,
         text = text,
         suggestions = suggestions,
-        imageSearchOffered = text.isEmpty(),
         quickSearchText = "Quick search",
       ),
     filter =
@@ -275,7 +274,7 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
 /** An image search whose snapshot a test sets and whose inputs it records. */
 class FakeImageSearchSurface(
   initial: ImageSearchSnapshot? =
-    ImageSearchSnapshot("Image Search", null, "Select image", false, null)
+    ImageSearchSnapshot("Image Search", null, "Select image", null)
 ) : ImageSearchScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()

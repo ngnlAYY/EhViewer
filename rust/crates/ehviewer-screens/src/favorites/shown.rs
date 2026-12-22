@@ -17,13 +17,10 @@ impl FavoritesModel {
             hidden: self.fab_hidden && !selecting,
             expanded: self.fab_expanded,
         };
-        let mut drawer_swipe = !self.bar.bar.expanded();
-        for effect in selection::update(selection::Action::SelectionShown { selecting }) {
-            match effect {
-                selection::Effect::PinMenu => fab.expanded = true,
-                selection::Effect::LockDrawer => drawer_swipe = false,
-                _ => {}
-            }
+        if selection::update(selection::Action::SelectionShown { selecting })
+            .contains(&selection::Effect::PinMenu)
+        {
+            fab.expanded = true;
         }
         View {
             title: Title {
@@ -33,7 +30,7 @@ impl FavoritesModel {
                     .then(|| self.keyword.clone().unwrap_or_default()),
             },
             search: Search {
-                bar: self.bar.bar.view(&self.bar.text),
+                bar: self.bar.bar.view(),
                 text: self.bar.text.clone(),
                 hint: heading.name,
                 locally: heading.locally,
@@ -42,12 +39,10 @@ impl FavoritesModel {
             footer: self.pager.footer(),
             refreshing: self.pager.refreshing,
             position: Position {
-                keep_on_refresh: heading.keep_place,
                 scroll_resets: self.pager.scroll_resets,
                 search_bar_resets: self.search_bar_resets,
             },
             selecting,
-            drawer_swipe,
             fab,
             sheet: self
                 .sheet

@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 
-use super::{Appearance, AppearanceListener, DarkMode, ThemeSnapshot, category_colors};
+use ehviewer_domain::gallery_rules::CATEGORY_UNKNOWN;
+
+use super::{Appearance, AppearanceListener, CategoryColor, DarkMode, ThemeSnapshot};
 
 struct Count(Arc<AtomicUsize>);
 
@@ -100,8 +102,11 @@ fn the_process_appearance_reads_the_defaults_before_the_services_run() {
 
 #[test]
 fn the_category_colors_are_the_badges_of_the_rules() {
-    let colors = category_colors();
-    assert_eq!(colors.len(), 11);
+    let colors: Vec<_> = (0..10)
+        .map(|bit| 1 << bit)
+        .chain([CATEGORY_UNKNOWN])
+        .map(CategoryColor::of)
+        .collect();
     assert_eq!(colors[0].category, 1);
     assert_eq!(colors[0].label, "MISC");
     assert_eq!(colors[0].argb, 0xFFF0_6292);

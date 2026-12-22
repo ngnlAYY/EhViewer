@@ -144,7 +144,6 @@ fn a_notice_names_its_reason() {
                     hint: None,
                 },
             ],
-            image_search_offered: false,
         },
         "txt".to_owned(),
     );

@@ -35,7 +35,7 @@ async fn the_buttons_change_while_anything_is_selected() {
     let mut model = local(&host).await;
     model.long_press(1);
     let view = model.view();
-    assert!(view.selecting && view.fab.expanded && !view.drawer_swipe);
+    assert!(view.selecting && view.fab.expanded && !model.drawer_wanted());
     assert_eq!(
         view.fab.actions,
         [

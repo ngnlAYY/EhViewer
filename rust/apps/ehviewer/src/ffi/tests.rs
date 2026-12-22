@@ -5,14 +5,15 @@ use std::time::Duration;
 use ehviewer_domain::destination::DrawerItem;
 use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
 use ehviewer_screens::settings::SettingsModel;
 use ehviewer_screens::sign_in::SignInModel;
 
 use super::launch::{self, Started};
 use super::{
     Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch, GalleryAction,
-    ListQuery, Notifications, PageRenderer, Phase, PlatformFacts, SavedEntry, SavedStack, Shell,
-    ShellIntent, ShellListener, ShellSnapshot,
+    ListQuery, PageRenderer, Phase, PlatformFacts, SavedEntry, SavedStack, Shell, ShellListener,
+    ShellSnapshot,
 };
 use crate::screens::Facts;
 use crate::services::testing::{closed_origin, routes};
@@ -114,6 +115,18 @@ pub(super) fn until(
     }
 }
 
+/// Delivers `intent` as the launch of an activity does.
+pub(super) fn deliver(shell: &Shell, intent: Intent) {
+    shell.inner.act(|navigator| navigator.deliver(intent));
+}
+
+/// The intent that views the address `text`.
+fn view(text: &str) -> Intent {
+    Intent::View(Some(Uri::Other {
+        text: text.to_owned(),
+    }))
+}
+
 pub(super) fn ready(snapshot: &ShellSnapshot) -> bool {
     snapshot.phase == Phase::Ready && !snapshot.stack.is_empty()
 }
@@ -130,7 +143,6 @@ pub(super) fn destinations(snapshot: &ShellSnapshot) -> Vec<Destination> {
 fn the_drawer_lists_the_destinations_in_the_base_locale() {
     let (shell, notices) = running(&[], None, signed_in);
     let snapshot = until(&shell, &notices, ready);
-    assert_eq!(snapshot.locale, "en-US");
     let labels: Vec<_> = snapshot
         .application
         .drawer
@@ -161,18 +173,17 @@ fn the_drawer_lists_the_destinations_in_the_base_locale() {
         .collect();
     assert_eq!(selected, [DrawerDestination::HomePage]);
     assert!(snapshot.application.drawer.gestures);
-    assert!(!snapshot.application.sign_in_required);
 }
 
 #[test]
 fn the_labels_follow_the_device_locale() {
     let (shell, notices) = running(&["zh-Hans-CN"], None, signed_in);
     let snapshot = until(&shell, &notices, ready);
-    assert_eq!(snapshot.locale, "zh-CN");
     assert_eq!(snapshot.application.drawer.entries[0].label, "主页");
     shell.set_locales(tags(&["de-DE"]));
-    let snapshot = until(&shell, &notices, |snapshot| snapshot.locale == "de");
-    assert_eq!(snapshot.application.drawer.entries[0].label, "Startseite");
+    until(&shell, &notices, |snapshot| {
+        snapshot.application.drawer.entries[0].label == "Startseite"
+    });
 }
 
 #[test]
@@ -220,13 +231,11 @@ fn inputs_before_the_start_do_nothing() {
     });
     shell.select(DrawerDestination::Downloads);
     shell.drawer_settled(true);
-    shell.open_intent(ShellIntent::Main);
+    deliver(&shell, Intent::Main);
     shell.receive_intents();
     shell.confirm_url_text("x".to_owned());
     shell.dismiss_dialog();
-    shell.ask_notifications();
     assert!(!shell.back());
-    assert!(!shell.open_url("https://e-hentai.org/"));
     assert_eq!(shell.save_stack(), None);
     assert_eq!(shell.snapshot().stack, [] as [_; 0]);
 }
@@ -298,14 +307,19 @@ fn the_drawer_opens_the_destination_and_back_unwinds() {
 fn urls_and_intents_open_their_destinations() {
     let (shell, notices) = running(&[], None, signed_in);
     until(&shell, &notices, ready);
-    assert!(shell.open_url("https://e-hentai.org/g/1/0123456789/"));
-    assert!(!shell.open_url("https://example.com/"));
-    shell.open_intent(ShellIntent::StartDownloadScene {
-        clear_download_service: false,
-    });
-    shell.open_intent(ShellIntent::ViewFile {
-        path: "/data/a.zip".to_owned(),
-    });
+    deliver(&shell, view("https://e-hentai.org/g/1/0123456789/"));
+    deliver(
+        &shell,
+        Intent::StartDownloadScene {
+            clear_download_service: false,
+        },
+    );
+    deliver(
+        &shell,
+        Intent::View(Some(Uri::File {
+            path: "/data/a.zip".to_owned(),
+        })),
+    );
     let snapshot = shell.snapshot();
     assert_eq!(
         destinations(&snapshot)[1..],
@@ -328,16 +342,12 @@ fn urls_and_intents_open_their_destinations() {
 fn a_link_nobody_reads_is_offered_for_editing() {
     let (shell, notices) = running(&[], None, signed_in);
     until(&shell, &notices, ready);
-    shell.open_intent(ShellIntent::SendText {
-        text: Some("cat".to_owned()),
-    });
+    deliver(&shell, Intent::Send(Shared::Text(Some("cat".to_owned()))));
     assert!(matches!(
         destinations(&shell.snapshot())[1],
         Destination::GalleryList { .. }
     ));
-    shell.open_intent(ShellIntent::ViewUrl {
-        text: "nonsense".to_owned(),
-    });
+    deliver(&shell, view("nonsense"));
     let prompt = shell.snapshot().application.url_prompt.unwrap();
     assert_eq!(
         (prompt.title.as_str(), prompt.text.as_str()),
@@ -345,25 +355,9 @@ fn a_link_nobody_reads_is_offered_for_editing() {
     );
     shell.confirm_url_text("edited".to_owned());
     assert_eq!(shell.snapshot().application.url_prompt, None);
-    shell.open_intent(ShellIntent::ViewUrl {
-        text: "again".to_owned(),
-    });
+    deliver(&shell, view("again"));
     shell.dismiss_dialog();
     assert_eq!(shell.snapshot().application.url_prompt, None);
-}
-
-#[test]
-fn the_notification_permission_is_asked_through_the_platform() {
-    let (shell, notices) = running(&[], None, signed_in);
-    assert_eq!(
-        until(&shell, &notices, ready).application.notifications,
-        Notifications::NotAsked
-    );
-    shell.ask_notifications();
-    assert_ne!(
-        shell.snapshot().application.notifications,
-        Notifications::NotAsked
-    );
 }
 
 #[test]
@@ -371,7 +365,6 @@ fn a_sign_in_replaces_the_gated_stack_and_notifies_the_entry() {
     let (shell, notices) = running(&[], None, |_| ());
     let gated = until(&shell, &notices, ready);
     assert_eq!(destinations(&gated), [Destination::SignIn]);
-    assert!(gated.application.sign_in_required);
     assert!(!gated.application.drawer.gestures);
     let sign_in = gated.stack[0].id;
 
@@ -388,7 +381,6 @@ fn a_sign_in_replaces_the_gated_stack_and_notifies_the_entry() {
         told.push(notices.recv_timeout(Duration::from_secs(10)).unwrap());
     };
     assert_eq!(destinations(&after), [Destination::HomePage]);
-    assert!(!after.application.sign_in_required);
     assert_ne!(after.stack[0].id, sign_in);
     assert!(told.contains(&Notice::Entry(sign_in)));
     assert!(told.contains(&Notice::Changed));
@@ -482,7 +474,7 @@ fn the_saved_stack_restores_the_destinations() {
     let (shell, notices) = running(&[], None, signed_in);
     until(&shell, &notices, ready);
     shell.select(DrawerDestination::Favourites);
-    assert!(shell.open_url("https://e-hentai.org/g/7/0123456789/"));
+    deliver(&shell, view("https://e-hentai.org/g/7/0123456789/"));
     let saved = saved_once_failed(&shell, &notices);
     assert_eq!(saved.entries.len(), 3);
     assert!(saved.entries.iter().all(|entry| entry.state.is_some()));
@@ -630,76 +622,6 @@ fn every_destination_round_trips_through_the_boundary() {
 }
 
 #[test]
-fn every_intent_reaches_the_shell_as_the_intent_it_names() {
-    use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
-    let cases = [
-        (ShellIntent::Main, Intent::Main),
-        (
-            ShellIntent::ViewFile {
-                path: "p".to_owned(),
-            },
-            Intent::View(Some(Uri::File {
-                path: "p".to_owned(),
-            })),
-        ),
-        (
-            ShellIntent::ViewContent {
-                text: "c".to_owned(),
-            },
-            Intent::View(Some(Uri::Content {
-                text: "c".to_owned(),
-            })),
-        ),
-        (
-            ShellIntent::ViewUrl {
-                text: "u".to_owned(),
-            },
-            Intent::View(Some(Uri::Other {
-                text: "u".to_owned(),
-            })),
-        ),
-        (ShellIntent::ViewNothing, Intent::View(None)),
-        (
-            ShellIntent::SendText { text: None },
-            Intent::Send(Shared::Text(None)),
-        ),
-        (
-            ShellIntent::SendImage {
-                stream: Some("s".to_owned()),
-            },
-            Intent::Send(Shared::Image(Some("s".to_owned()))),
-        ),
-        (ShellIntent::SendOther, Intent::Send(Shared::Other)),
-        (
-            ShellIntent::StartDownloadScene {
-                clear_download_service: true,
-            },
-            Intent::StartDownloadScene {
-                clear_download_service: true,
-            },
-        ),
-        (ShellIntent::Other, Intent::Other),
-    ];
-    for (typed, expected) in cases {
-        assert_eq!(Intent::from(typed), expected);
-    }
-}
-
-#[test]
-fn every_notification_state_reaches_the_boundary() {
-    use ehviewer_screens::root;
-    let states = [
-        (root::Notifications::NotAsked, Notifications::NotAsked),
-        (root::Notifications::Asking, Notifications::Asking),
-        (root::Notifications::Granted, Notifications::Granted),
-        (root::Notifications::Denied, Notifications::Denied),
-    ];
-    for (inner, outer) in states {
-        assert_eq!(Notifications::from(inner), outer);
-    }
-}
-
-#[test]
 fn shell_access_and_startup_conversions_cover_root_dialogs_snackbars_and_toasts() {
     use ehviewer_i18n::{Catalog, Locale};
     use ehviewer_screen_rules::shell::snackbar::{Duration as SnackDuration, Message, Snackbar};
@@ -798,5 +720,8 @@ fn shell_access_and_startup_conversions_cover_root_dialogs_snackbars_and_toasts(
     shell.paused();
     shell.lock_focused();
     shell.set_locales(vec!["ja".to_owned()]);
-    assert_eq!(shell.snapshot().locale, "ja");
+    assert_ne!(
+        shell.snapshot().application.drawer.entries[0].label,
+        "Homepage"
+    );
 }

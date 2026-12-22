@@ -274,8 +274,6 @@ pub struct View {
     pub selecting: bool,
     /// The action button.
     pub fab: Fab,
-    /// Whether the drawer can be swiped open.
-    pub drawer_swipe: bool,
     /// The search bar.
     pub search: Search,
     /// The side sheet.

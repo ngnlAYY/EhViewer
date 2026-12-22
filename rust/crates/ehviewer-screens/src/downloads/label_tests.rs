@@ -289,11 +289,11 @@ async fn the_search_bar_suggests_labels_and_filters_by_keyword() {
     let host = host();
     host.downloads.set_labels(&["Action", "Fiction", "other"]);
     let mut model = model(&host);
-    assert!(model.view().drawer_swipe);
+    assert!(model.drawer_wanted());
     model.long_press(1);
     model.set_search_expanded(true);
     assert!(model.view().search.bar.expanded);
-    assert!(!model.view().drawer_swipe);
+    assert!(!model.drawer_wanted());
     assert!(model.view().fab.hidden);
     assert!(!model.view().selecting);
     model.search_text_changed("plain");

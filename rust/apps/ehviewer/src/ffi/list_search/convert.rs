@@ -301,7 +301,6 @@ pub(in crate::ffi) fn bar_snapshot(catalog: Catalog, bar: SearchBar, text: Strin
             .into_iter()
             .map(|row| suggestion_row(catalog, row))
             .collect(),
-        image_search_offered: bar.image_search_offered,
     }
 }
 
@@ -319,7 +318,6 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> ListSearch
                 .into_iter()
                 .map(|row| suggestion_row(catalog, row))
                 .collect(),
-            image_search_offered: view.search_bar.image_search_offered,
             quick_search_text: text(catalog, Str::QuickSearch),
         },
         filter: filter(catalog, &view.filter),

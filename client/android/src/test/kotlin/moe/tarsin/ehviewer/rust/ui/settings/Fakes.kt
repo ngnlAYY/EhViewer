@@ -38,7 +38,6 @@ import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.LicensesSnapshot
 import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.ListSearchSnapshot
-import uniffi.ehviewer.Notifications
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.ProgressScreenInterface
 import uniffi.ehviewer.ProgressSnapshot
@@ -206,14 +205,11 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
   override val snapshot: MutableStateFlow<ShellSnapshot> =
     MutableStateFlow(
       ShellSnapshot(
-        locale = "en-US",
         phase = Phase.Ready,
         stack = listOf(StackEntry(ENTRY, destination, "", root = false)),
         application =
           RootSnapshot(
             drawer = DrawerSnapshot(emptyList(), open = false, gestures = false),
-            signInRequired = false,
-            notifications = Notifications.GRANTED,
             urlPrompt = null,
             backEnabled = true,
             dialog = null,

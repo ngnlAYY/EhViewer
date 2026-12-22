@@ -136,8 +136,8 @@ toolkit.
   the motion scheme is the expressive one with the effects spring for spatial
   motion. The dark mode (`theme_2`), `black_dark_theme` and
   `harmonize_category_color` reach Kotlin as `ThemeSnapshot` of the
-  `Appearance` object of the `ffi` module; the category badge colors reach it
-  as the typed table `category_colors()` of `ehviewer_domain::gallery_rules`.
+  `Appearance` object of the `ffi` module; each row's category badge
+  reaches it with its color from `ehviewer_domain::gallery_rules`.
   The Material 3 libraries are the original's: `org.jetbrains.compose.material3`
   1.9.0 in common code, resolved to Material 3 1.5.0-alpha19 on Android through
   the Compose BOM 2026.05.00.

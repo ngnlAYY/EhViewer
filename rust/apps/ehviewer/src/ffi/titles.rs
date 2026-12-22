@@ -106,6 +106,7 @@ fn the_stack_entries_carry_their_title_in_the_shells_locale() {
     assert_eq!(snapshot.stack[0].destination, Destination::HomePage);
     assert_eq!(snapshot.stack[0].title, "主页");
     shell.set_locales(tags(&["en-US"]));
-    let snapshot = until(&shell, &notices, |snapshot| snapshot.locale == "en-US");
-    assert_eq!(snapshot.stack[0].title, "Homepage");
+    until(&shell, &notices, |snapshot| {
+        snapshot.stack[0].title == "Homepage"
+    });
 }

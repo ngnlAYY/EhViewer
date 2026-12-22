@@ -36,7 +36,6 @@ internal val EnglishTexts =
   ReaderTexts(
     passwordTitle = "Archive need password",
     passwordHint = "password",
-    pageError = "The image couldn't be loaded",
     retry = "Retry",
     zonePrevious = "Prev",
     zoneNext = "Next",
@@ -462,11 +461,6 @@ internal class FakeReader(initial: ReaderSnapshot? = readerSnapshot()) : ReaderI
     calls += "double-tap"
     fractions += zoomFraction
     return doubleTapAnswer
-  }
-
-  override fun toggleBars() {
-    calls += "toggle-bars"
-    update { it.copy(bars = !it.bars) }
   }
 
   override fun retry(index: UInt, original: Boolean) {

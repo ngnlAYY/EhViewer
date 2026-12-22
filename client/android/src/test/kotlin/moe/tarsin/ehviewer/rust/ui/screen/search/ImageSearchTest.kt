@@ -87,7 +87,7 @@ class ImageSearchTest {
     file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     show(
       FakeImageSearchSurface(
-        ImageSearchSnapshot("Image Search", file.toURI().toString(), "Change image", false, null)
+        ImageSearchSnapshot("Image Search", file.toURI().toString(), "Change image", null)
       )
     )
     composeRule.waitUntil(5_000) {
@@ -104,13 +104,7 @@ class ImageSearchTest {
   fun anImageThatCannotBeReadShowsNoPicture() {
     show(
       FakeImageSearchSurface(
-        ImageSearchSnapshot(
-          "Image Search",
-          "file:///nonexistent/none.png",
-          "Select image",
-          false,
-          null,
-        )
+        ImageSearchSnapshot("Image Search", "file:///nonexistent/none.png", "Select image", null)
       )
     )
     composeRule.waitForIdle()
@@ -126,7 +120,7 @@ class ImageSearchTest {
     file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     show(
       FakeImageSearchSurface(
-        ImageSearchSnapshot("Image Search", file.toURI().toString(), "Select image", false, null)
+        ImageSearchSnapshot("Image Search", file.toURI().toString(), "Select image", null)
       )
     )
     composeRule.waitUntil(5_000) {
@@ -141,7 +135,7 @@ class ImageSearchTest {
   fun aNoticeShowsAndIsDismissed() {
     val surface =
       FakeImageSearchSurface(
-        ImageSearchSnapshot("Image Search", null, "Select image", false, "Pick an image first")
+        ImageSearchSnapshot("Image Search", null, "Select image", "Pick an image first")
       )
     show(surface)
     composeRule.onNodeWithText("Pick an image first").assertIsDisplayed()

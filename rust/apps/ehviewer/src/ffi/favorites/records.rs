@@ -112,18 +112,14 @@ pub struct FavoritesSnapshot {
     pub patch: RowPatch,
     /// Whether the refresh indicator of a pull shows.
     pub refreshing: bool,
-    /// Whether the list keeps its place when it reloads.
-    pub keep_on_refresh: bool,
     /// How many times the list started over without a pull; the UI scrolls
-    /// to the top when it changes and the list does not keep its place.
+    /// to the top when it changes.
     pub scroll_resets: u64,
     /// How many times the list showed another query; the UI brings the
     /// search bar back into view when it changes.
     pub search_bar_resets: u64,
     /// Whether anything is selected.
     pub selecting: bool,
-    /// Whether the drawer can be swiped open.
-    pub drawer_swipe: bool,
     /// The action buttons, in order.
     pub fabs: Vec<FavoritesFab>,
     /// Whether the action buttons are hidden.

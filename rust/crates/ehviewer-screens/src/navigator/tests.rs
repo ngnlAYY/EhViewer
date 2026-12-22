@@ -1,11 +1,11 @@
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ehviewer_domain::destination::{DrawerItem, Screen};
 use ehviewer_effects::event::{Event, Sink, Ticket, channel};
 use ehviewer_effects::port::{self, Effects};
 use ehviewer_effects::recorder::Recorder;
-use ehviewer_effects::request::{Permission, Request};
+use ehviewer_effects::request::Request;
 use ehviewer_locks::Locked;
 use ehviewer_screen_rules::shell::back::BackTarget;
 use ehviewer_screen_rules::shell::intent::{Intent, Shared as Share, Uri};
@@ -18,7 +18,7 @@ use super::{
     Target,
 };
 use crate::env::Env;
-use crate::root::{Notifications, SignInGate};
+use crate::root::SignInGate;
 use crate::scope::{Scope, Slot};
 
 /// The model of a screen that keeps no state and asks for nothing.
@@ -476,15 +476,16 @@ async fn the_shell_drives_the_stack() {
 #[tokio::test]
 async fn urls_open_a_list_a_detail_or_a_page() {
     let mut rig = rig();
-    assert!(rig.navigator.open_url("https://e-hentai.org/?f_search=cat"));
-    assert!(
-        rig.navigator
-            .open_url("https://e-hentai.org/g/1/0123456789/")
-    );
-    assert!(
-        rig.navigator
-            .open_url("https://exhentai.org/s/0123456789/1-3")
-    );
+    rig.navigator.initialized();
+    for url in [
+        "https://e-hentai.org/?f_search=cat",
+        "https://e-hentai.org/g/1/0123456789/",
+        "https://exhentai.org/s/0123456789/1-3",
+    ] {
+        rig.navigator.deliver(Intent::View(Some(Uri::Other {
+            text: url.to_owned(),
+        })));
+    }
     assert_eq!(
         screens(&rig),
         [
@@ -494,9 +495,7 @@ async fn urls_open_a_list_a_detail_or_a_page() {
             Screen::Progress
         ]
     );
-    assert!(!rig.navigator.open_url(""));
-    assert!(!rig.navigator.open_url("https://example.com/"));
-    assert_eq!(screens(&rig).len(), 4);
+    assert_eq!(rig.navigator.root_view().url_prompt, None);
 }
 
 #[tokio::test]
@@ -996,47 +995,6 @@ async fn a_link_nobody_reads_is_offered_as_text_to_edit() {
     assert_eq!(rig.navigator.root_view().url_prompt, None);
 }
 
-#[tokio::test]
-async fn the_notification_permission_is_asked_once_and_its_answer_kept() {
-    let mut rig = rig();
-    rig.navigator.ask_notifications();
-    assert_eq!(
-        rig.navigator.root_view().notifications,
-        Notifications::Granted
-    );
-    assert_eq!(rig.recorder.requests(), [] as [_; 0]);
-
-    *lock_flag(&rig.downloads) = true;
-    let mut rig = rig_with(config(), None).unwrap_or_else(|_| unreachable!());
-    *lock_flag(&rig.downloads) = true;
-    rig.navigator.ask_notifications();
-    assert_eq!(
-        rig.navigator.root_view().notifications,
-        Notifications::Asking
-    );
-    rig.sink.send(Event::PermissionAnswered {
-        ticket: Ticket::new(0),
-        granted: false,
-    });
-    rig.navigator.pump();
-    assert_eq!(rig.navigator.root().notifications(), Notifications::Denied);
-    rig.recorder.grant(Permission::Notifications);
-    rig.navigator.ask_notifications();
-    rig.navigator.pump();
-    assert_eq!(rig.navigator.root().notifications(), Notifications::Granted);
-    assert_eq!(rig.recorder.requests().len(), 2);
-
-    rig.recorder.fail_with(Some(port::Error::Failed));
-    let mut failing = rig_with(config(), None).unwrap_or_else(|_| unreachable!());
-    *lock_flag(&failing.downloads) = true;
-    failing.recorder.fail_with(Some(port::Error::Failed));
-    failing.navigator.ask_notifications();
-    assert_eq!(
-        failing.navigator.root().notifications(),
-        Notifications::Denied
-    );
-}
-
 #[tokio::test(start_paused = true)]
 async fn the_lock_covers_the_composed_application_until_the_user_authenticates() {
     let mut rig = rig_with(
@@ -1117,10 +1075,6 @@ async fn a_device_that_cannot_authenticate_has_no_lock() {
             .iter()
             .any(|request| matches!(request, Request::Authenticate { .. }))
     );
-}
-
-fn lock_flag(downloads: &crate::testing::ScriptedDownloads) -> MutexGuard<'_, bool> {
-    downloads.asks_notifications.locked()
 }
 
 #[tokio::test]

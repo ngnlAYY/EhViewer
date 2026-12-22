@@ -129,10 +129,8 @@ pub enum Notice {
 /// What moves the list's position.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Position {
-    /// Whether the list keeps its place when it reloads; otherwise the
-    /// renderer scrolls to the top when `scroll_resets` changes.
-    pub keep_on_refresh: bool,
-    /// How many times the list started over without a pull.
+    /// How many times the list started over without a pull; the renderer
+    /// scrolls to the top when the number changes.
     pub scroll_resets: u64,
     /// How many times the list showed another query; the renderer brings the
     /// search bar back into view when the number changes.
@@ -156,8 +154,6 @@ pub struct View {
     pub position: Position,
     /// Whether anything is selected.
     pub selecting: bool,
-    /// Whether the drawer can be swiped open.
-    pub drawer_swipe: bool,
     /// The action buttons.
     pub fab: FabBar,
     /// The category sheet.

@@ -8,9 +8,6 @@
 //! - **Drawer.** The screens that registered for the drawer (the gallery
 //!   lists, the favourites, the history and the downloads) enable its
 //!   gestures; the shell's state keeps whether it is open.
-//! - **Notifications.** The permission to post notifications is asked through
-//!   `ehviewer-effects` where the platform asks for it, once, and its answer
-//!   is kept.
 //! - **URL prompt.** A link the site grammars reject is offered as text to
 //!   edit; the edited text goes to the clipboard.
 //! - **Snackbar, toast and startup dialogs.** The snackbar showing carries a
@@ -18,16 +15,10 @@
 //!   toast to show are part of the view.
 
 use ehviewer_domain::destination::Screen;
-use ehviewer_effects::event::Event;
-use ehviewer_effects::request::{Permission, Request};
 use ehviewer_screen_rules::shell::DrawerEntry;
 use ehviewer_screen_rules::shell::snackbar::Snackbar;
 
 use crate::env::{Failure, Offer};
-use crate::navigator::{Answer, Tag};
-
-/// The tag of the notification permission request.
-pub const NOTIFICATIONS_TAG: Tag = Tag::MAX;
 
 /// Whether a screen registers for the drawer while it is on the stack.
 #[must_use]
@@ -52,19 +43,6 @@ pub enum SignInGate {
     Closed,
     /// The session is signed in or browses as a guest.
     Open,
-}
-
-/// How far the permission to post notifications is.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Notifications {
-    /// Not asked.
-    NotAsked,
-    /// The platform's question is open.
-    Asking,
-    /// Granted, or the platform needs no permission.
-    Granted,
-    /// Refused, or the request failed.
-    Denied,
 }
 
 /// The drawer as the renderer shows it.
@@ -123,8 +101,6 @@ pub struct View {
     pub drawer: Drawer,
     /// The sign-in gate.
     pub gate: SignInGate,
-    /// The notification permission.
-    pub notifications: Notifications,
     /// The text of the URL prompt, while it is open.
     pub url_prompt: Option<String>,
     /// Whether Back does something in the application: it closes the drawer,
@@ -145,7 +121,6 @@ pub struct View {
 #[derive(Debug)]
 pub struct Root {
     gate: SignInGate,
-    notifications: Notifications,
     prompt: Option<String>,
 }
 
@@ -159,7 +134,6 @@ impl Root {
             } else {
                 SignInGate::Open
             },
-            notifications: Notifications::NotAsked,
             prompt: None,
         }
     }
@@ -175,46 +149,6 @@ impl Root {
         let was = matches!(self.gate, SignInGate::Closed);
         self.gate = SignInGate::Open;
         was
-    }
-
-    /// The notification permission.
-    #[must_use]
-    pub const fn notifications(&self) -> Notifications {
-        self.notifications
-    }
-
-    /// The request that asks for the permission; `None` when it was asked
-    /// or granted. `asks` is whether the platform asks at all: when it does
-    /// not, the permission counts as granted.
-    pub const fn ask_notifications(&mut self, asks: bool) -> Option<Request> {
-        match self.notifications {
-            Notifications::NotAsked | Notifications::Denied => {
-                if asks {
-                    self.notifications = Notifications::Asking;
-                    Some(Request::RequestPermission(Permission::Notifications))
-                } else {
-                    self.notifications = Notifications::Granted;
-                    None
-                }
-            }
-            Notifications::Asking | Notifications::Granted => None,
-        }
-    }
-
-    /// The end of the permission request.
-    pub fn answered(&mut self, tag: Tag, answer: &Answer) {
-        if tag != NOTIFICATIONS_TAG || self.notifications != Notifications::Asking {
-            return;
-        }
-        let granted = matches!(
-            answer,
-            Answer::Done | Answer::Event(Event::PermissionAnswered { granted: true, .. })
-        );
-        self.notifications = if granted {
-            Notifications::Granted
-        } else {
-            Notifications::Denied
-        };
     }
 
     /// Opens the URL prompt on `text`.

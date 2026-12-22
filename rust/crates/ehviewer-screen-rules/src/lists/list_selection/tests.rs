@@ -2,8 +2,8 @@ use super::{Action, Effect, Tap, update};
 
 use Action::{ItemLongPressed, ItemTapped, MenuToggled, SelectAllTapped, SelectionShown};
 use Effect::{
-    CheckItem, CheckLoaded, ClearSelection, CloseMenu, LockDrawer, OfferListActions,
-    OfferSelectionActions, OpenItem, OpenMenu, PinMenu, UncheckItem,
+    CheckItem, CheckLoaded, ClearSelection, CloseMenu, OfferListActions, OfferSelectionActions,
+    OpenItem, OpenMenu, PinMenu, UncheckItem,
 };
 
 #[test]
@@ -38,10 +38,10 @@ fn the_main_action_button_clears_the_selection() {
 }
 
 #[test]
-fn a_selection_pins_the_menu_and_locks_the_drawer() {
+fn a_selection_pins_the_menu_on_its_actions() {
     assert_eq!(
         update(SelectionShown { selecting: true }),
-        vec![PinMenu, OfferSelectionActions, LockDrawer]
+        vec![PinMenu, OfferSelectionActions]
     );
     assert_eq!(
         update(SelectionShown { selecting: false }),

@@ -21,8 +21,7 @@
 //! - `navigator`: [`Navigator`](navigator::Navigator), the back stack over
 //!   the shell's state, and the saved stack.
 //! - `root`: [`Root`](root::Root), the application root the navigator holds:
-//!   the sign-in gate, the drawer, the notification permission and the URL
-//!   prompt.
+//!   the sign-in gate, the drawer and the URL prompt.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
 //! - `gallery_actions`: [`GalleryActions`](gallery_actions::GalleryActions),

@@ -37,7 +37,6 @@ impl ImageSearchScreen {
                     heading: text(catalog, Str::SearchImage),
                     image: view.image,
                     select_text: text(catalog, Str::SelectImage),
-                    searching: view.searching,
                     notice: view.notice.map(|notice| match notice {
                         Notice::SelectImageFirst => text(catalog, Str::SelectImageFirst),
                         Notice::Unreadable(failure) => failure.text(catalog),
