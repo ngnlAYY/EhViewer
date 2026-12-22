@@ -110,7 +110,7 @@ The tests catch up with the rewrite.
 - Screenshots of the screens the original has baselines for and this
   application lacks or has fewer of: `favorites` (20 in the original),
   `history` (8), `common_operations` (7), `security` (3), the rest of
-  `gallery_list` (32 against 16) and `avatar` (9 against 6). Each is
+  `gallery_list` (32 against 17) and `avatar` (9 against 6). Each is
   compared with the original's baseline of the same name, pixel-identical
   where the original-baseline tests can hold it and by eye otherwise, and
   recorded in [ui-parity.md](ui-parity.md).

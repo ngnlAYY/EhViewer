@@ -41,6 +41,9 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
   run Cargo for the Rust library and cache `gobley-uniffi-bindgen` 0.3.7
   (`.gradle/uniffi-bindgen/0.3.7/`, built with `cargo install --locked`) for the
   Kotlin bindings ([ADR 0013](docs/adr/0013-compose-multiplatform-ui.md)).
+- cargo-llvm-cov 0.8.6
+  (`cargo install --locked cargo-llvm-cov --version 0.8.6`) for the Rust
+  coverage check.
 
 ## Checks
 
@@ -81,6 +84,10 @@ python3 -I tools/parity/room-migrations/export.py --check
 # Coverage: every production source with code at 95% lines and functions
 cargo xtask coverage --run
 ```
+
+`rust/apps/ehviewer/licenses.tsv` records the exact version of every library the
+application ships, so a dependency update that changes `Cargo.lock` is followed
+by `cargo xtask licenses`.
 
 Local checks build Android for `aarch64-linux-android` only: Android Clippy
 with `--target aarch64-linux-android` and the NDK compilers, and the arm64-v8a
@@ -152,6 +159,22 @@ root. When no credentials are configured, the build creates and reuses a local
 source-only keystore at `.gradle/signing/release.keystore` (PKCS12, RSA 4096,
 alias `ehviewer`) via the `:android:ensureReleaseKeystore` task. Production
 identity and cutover remain separate steps.
+
+### Publishing a release
+
+Publishing is the owner's decision. Raise `versionCode` and `versionName` in
+`client/android/build.gradle.kts` (Android refuses to install a lower
+`versionCode` over a higher one) and build with `EHVIEWER_RELEASE=1`; a build
+without it follows the CI update channel by default. Sign with the same key as
+the installed releases, which Android requires for an update; the generated
+local keystore exists on one machine only, and which key releases use is the
+owner's decision. Publish the APK as a release of the repository that
+`Cargo.toml` names, with a tag equal to `versionName` character for character
+(no added `v`): the updater offers the latest release whenever its tag differs
+from the installed version name. Put the ABI (`arm64-v8a`, `x86_64`,
+`armeabi-v7a`) in the name of each APK asset: the updater takes the first asset
+whose name contains the device's ABI, else the first asset
+([ehviewer-updater](rust/crates/ehviewer-updater/README.md)).
 
 ## Device runs
 

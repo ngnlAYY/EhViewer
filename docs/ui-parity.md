@@ -322,7 +322,11 @@ and were not compared image by image.
 
 `ProgressOriginalBaselineTest` compares every baseline of
 `client/android/src/test/screenshots/progress` with the original's `progress`
-baseline of the same name: all nine are pixel-identical.
+baseline of the same name: all five are pixel-identical. The original's other
+four (`compact_invalid_page`, `compact_invalid_token`,
+`compact_invalid_retried`, `compact_failed_retried`) are byte-identical to
+`compact_invalid_gid` or `compact_loading`, so all nine states look as the
+original's.
 
 The detail and comments baselines (`gallery_detail`, `gallery_detail_body`,
 `gallery_comments`) were compared with the original's by eye on the same Android
@@ -391,6 +395,10 @@ An animated GIF or WebP page plays as the original's animated drawables do:
 each frame for its own time, as many times as the file says and then resting
 on its last frame, or forever when the file loops. Not compared: the playback
 on a device.
+
+Below Android 9 the color filter offers the default, multiply and screen blends,
+as the original's list does. A stored overlay, lighten or darken blend is shown
+and drawn as the default there, and the stored value stays.
 
 ## Downloads
 

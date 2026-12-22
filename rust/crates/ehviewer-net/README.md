@@ -21,7 +21,7 @@ Depends on `ehviewer-domain` for the page types it produces.
   plan of each exchange (a `Plan` may carry its own `Accept`), the decisions made on its response, the default
   headers and timeouts, and the image and thumbnail cache keys.
 - `hex`: the lowercase hexadecimal encoder the workspace uses.
-- Private: `html`, `text` (parsing helpers), `test_support`.
+- Private: `html`, `text` (parsing helpers).
 
 ## Checks
 

@@ -27,6 +27,18 @@ immutable Rust data. No SQLite engine and no application database path.
 
 No dependencies.
 
+## A new schema version
+
+The `data.rs` tables are exported from the original application, which ends at
+EhDatabase 25 and SearchDatabase 2, and each lane's `--check` rejects an edit to
+them. A later version therefore needs, outside the generated files, a
+hand-written migration step that `migrations` lists, the `Delegate` (version,
+identity hashes, table creation and expected tables) that `delegate` returns,
+and the schema descriptor `delegate::tests` compares it with.
+`ehviewer-storage` migrates to the delegate's version. How the identity hashes
+of a version without a Room build are chosen, and whether such a database still
+has to open in the original, are the owner's decisions.
+
 ## Checks
 
 `bash tools/parity/database-schema/verify.sh` replays every schema in SQLite,

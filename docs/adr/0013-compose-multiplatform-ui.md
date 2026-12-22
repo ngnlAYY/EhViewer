@@ -108,9 +108,10 @@ toolkit.
     `ANDROID_NDK_HOME` or the `ndkVersion` below the SDK of `sdk.dir`.
     `libjnidispatch.so` comes from the JNA AAR.
   - `installUniffiBindgen` (module `shared`) runs `cargo install --locked
-    gobley-uniffi-bindgen --version =0.3.7` into the build directory. The
-    published crate carries its lockfile, so the generator's dependencies are
-    fixed by the crate's version. A member crate of the workspace would put the
+    gobley-uniffi-bindgen --version =0.3.7` into
+    `.gradle/uniffi-bindgen/0.3.7/`, or copies a binary of that version from
+    Cargo's bin directory. The published crate carries its lockfile, so the
+    generator's dependencies are fixed by the crate's version. A member crate of the workspace would put the
     generator's dependency tree into the application's `Cargo.lock`, its
     licenses list and every workspace gate for a tool that never ships.
   - `generateUniffiBindings` runs the generator in library mode over a host
