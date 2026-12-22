@@ -1,8 +1,8 @@
 //! Crash reports and the log capture.
 //!
-//! While the `save_crash_log` setting is on, a panic writes a report into the
-//! crash directory and the application's log reaches the platform's logger;
-//! while it is off, neither does. Credentials never appear in either.
+//! While the `save_crash_log` setting is on, a panic and an uncaught Java
+//! exception write a report into the crash directory and the application's log
+//! reaches the platform's logger; while it is off, neither does. Credentials never appear in either.
 //!
 //! - `report`: [`Reporter`], the report a failure writes.
 //! - `logging`: [`LOG`], the logger with its switch.
@@ -12,7 +12,9 @@ mod logging;
 mod redact;
 mod report;
 
+use std::io;
 use std::panic;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
@@ -38,7 +40,7 @@ pub fn enabled() -> bool {
     SAVE.load(Ordering::SeqCst)
 }
 
-/// Makes `reporter` the one panics write through, or none, and installs the
+/// Makes `reporter` the one failures write through, or none, and installs the
 /// panic hook the first time. The hook writes a report while [`enabled`] and
 /// then calls the hook that was installed before it.
 pub fn install(reporter: Option<Reporter>) {
@@ -46,13 +48,25 @@ pub fn install(reporter: Option<Reporter>) {
     HOOK.call_once(|| {
         let previous = panic::take_hook();
         panic::set_hook(Box::new(move |info| {
-            if enabled() {
-                let reporter = ACTIVE.locked().clone();
-                if let Some(reporter) = reporter {
-                    let _ = reporter.save(&Failure::of(info));
-                }
-            }
+            report(|reporter| reporter.save(&Failure::of(info)));
             previous(info);
         }));
     });
+}
+
+/// Writes the report of an uncaught Java exception on the thread `thread`
+/// while [`enabled`].
+pub fn record_exception(thread: &str, stack_trace: &str) {
+    report(|reporter| reporter.save_exception(thread, stack_trace));
+}
+
+/// Writes through the installed reporter while [`enabled`]. A report that
+/// cannot be written is dropped: the process is failing already.
+fn report(save: impl FnOnce(&Reporter) -> io::Result<PathBuf>) {
+    if enabled() {
+        let reporter = ACTIVE.locked().clone();
+        if let Some(reporter) = reporter {
+            let _ = save(&reporter);
+        }
+    }
 }

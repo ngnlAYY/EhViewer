@@ -110,6 +110,20 @@ fn send_intents_carry_text_or_an_image() {
 }
 
 #[test]
+fn an_intent_of_the_main_activity_starts_no_shortcut() {
+    for action in ["start_all", "stop_all"] {
+        let received = Received {
+            action: Some(action.to_owned()),
+            ..Received::default()
+        };
+        assert_eq!(received.activity_entry(), None);
+    }
+    let archive = view(data("file:///a.cbz", "file", "/a.cbz"));
+    assert_eq!(archive.activity_entry(), archive.entry());
+    assert!(archive.activity_entry().is_some());
+}
+
+#[test]
 fn the_download_notification_and_the_shortcuts_make_entries() {
     let open = |clear| Received {
         action: Some(OPEN_DOWNLOADS_ACTION.to_owned()),

@@ -46,7 +46,6 @@
     <string name="torrents">Torrenter</string>
     <string name="refresh">Gjenoppfrisk</string>
     <string name="get_it">Skjønner</string>
-    <string name="keyword_search">Nøkkelordssøk</string>
     <string name="search_sft">Etiketter</string>
     <string name="any">Ubegrenset</string>
     <string name="more_comment">Flere kommentarer</string>
@@ -143,7 +142,6 @@
     <string name="nav_zone_left">Venstre</string>
     <string name="pref_fullscreen">Fullskjermsvisning</string>
     <string name="pref_inverted_colors">Invertert</string>
-    <string name="action_menu">Meny</string>
     <string name="nav_zone_next">Neste</string>
     <string name="action_retry">Prøv igjen</string>
     <string name="label_default">Forvalg</string>

@@ -62,6 +62,15 @@ impl Received {
         Some(Entry::Shell(intent))
     }
 
+    /// The entry this intent makes when the main activity receives it: the
+    /// activity is exported, so no app shortcut comes from its intents, which
+    /// any application can send.
+    #[must_use]
+    pub fn activity_entry(&self) -> Option<Entry> {
+        self.entry()
+            .filter(|entry| matches!(entry, Entry::Shell(_)))
+    }
+
     fn uri(&self) -> Option<Uri> {
         let data = self.data.as_ref()?;
         Some(match data.scheme.as_deref() {

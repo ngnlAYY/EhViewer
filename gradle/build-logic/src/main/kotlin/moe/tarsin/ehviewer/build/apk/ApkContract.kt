@@ -95,6 +95,7 @@ internal object ApkContract {
       "DailyCheckWorker",
       "DownloadService",
       "EffectResult",
+      "EhApplication",
       "ImageTarget",
       "MainActivity",
       "MainThreadJob",
@@ -102,7 +103,6 @@ internal object ApkContract {
       "ShellHolder",
       "ShortcutsActivity",
       "WebPageClient",
-      "WebPageProgress",
     )
 
   val APPLICATION_CLASS =

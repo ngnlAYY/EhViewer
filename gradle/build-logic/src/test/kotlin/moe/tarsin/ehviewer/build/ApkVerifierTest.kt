@@ -536,7 +536,7 @@ class ApkVerifierTest {
         "Lmoe/tarsin/ehviewer/rust/EffectResult;",
         "Lmoe/tarsin/ehviewer/rust/AuthenticationResult;",
         "Lmoe/tarsin/ehviewer/rust/WebPageClient;",
-        "Lmoe/tarsin/ehviewer/rust/WebPageProgress;",
+        "Lmoe/tarsin/ehviewer/rust/EhApplication\$Companion;",
         "Lmoe/tarsin/ehviewer/rust/shared/R\$string;",
         "Lmoe/tarsin/ehviewer/rust/ui/ComposableSingletons\$EhNavHostKt;",
         "Lmoe/tarsin/ehviewer/rust/ui/component/gallery/GalleryCardsKt;",

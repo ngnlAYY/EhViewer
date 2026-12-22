@@ -57,7 +57,7 @@ use ehviewer_screen_rules::gallery_list::{self as steps, Effect};
 use ehviewer_screen_rules::list_paging::Load;
 use ehviewer_screen_rules::list_pull::{self, Action as PullAction, Effect as Pull};
 
-pub use paging::{LoadRequest, LoadState, PAGE_SIZE, PREFETCH_DISTANCE, Page, Paging};
+pub use paging::{LoadRequest, LoadState, PREFETCH_DISTANCE, Page, Paging};
 pub use view::{
     AdvancedFlag, Body, CategoryChip, Dialog, Fab, FabBar, Footer, Mode, NameRejection, Notice,
     PageRangeError, PageRejection, QuickRow, QuickSheet, Row, SearchFilter, SearchHint, Title,

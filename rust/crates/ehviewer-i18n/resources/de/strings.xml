@@ -46,7 +46,6 @@
     <string name="gallery_list_search_bar_hint_exhentai">ExHentai durchsuchen</string>
     <string name="gallery_list_search_bar_hint_e_hentai">E-Hentai durchsuchen</string>
     <string name="gallery_list_empty_hit">Die Welt ist so groß und der Panda sitzt ganz allein</string>
-    <string name="keyword_search">Suche nach dem Schlüsselwort</string>
     <string name="image_search">Suche nach einem Bild</string>
     <string name="search_image">Suche nach einem Bild</string>
     <string name="search_sh">Gelöschte Galerien anzeigen</string>
@@ -177,7 +176,6 @@
     <string name="download_labels">Download-Etikette</string>
     <string name="download_start_all">Alle starten</string>
     <string name="download_stop_all">Alle stoppen</string>
-    <string name="download_service_label">EhViewer-Download-Dienst</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s, noch %2$s übrig</string>
     <string name="remember_download_label">Download-Etikette merken</string>

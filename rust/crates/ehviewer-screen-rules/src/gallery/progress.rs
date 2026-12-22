@@ -4,7 +4,7 @@
 //!
 //! The screen keeps one saved string, `error`. While it is empty, an effect
 //! checks the arguments and asks for the token; the effect runs when the screen
-//! enters the composition and again when `error` changes. A failed request
+//! is launched and again when `error` changes. A failed request
 //! sets `error` to the error's text, and a click on the shown error empties
 //! it, which runs the effect again. The error shows only when its text is not
 //! blank. So a request that fails with blank text leaves the spinner showing,
@@ -13,10 +13,9 @@
 //! platform's definition, so this module need not mirror it.
 //!
 //! The caller owns the [`State`] and saves it with the screen's instance
-//! state. It sends [`Action::Launched`] once each time the screen enters the
-//! composition. A recreated screen sends [`Action::Restore`] first: the
-//! request lived in the old composition, so it is gone, and `Launched`
-//! checks again.
+//! state. It sends [`Action::Launched`] once for each screen it builds. A
+//! screen restored from saved state sends [`Action::Restore`] first: the
+//! earlier request is gone, and `Launched` checks again.
 
 /// The token a link carries when it is broken.
 const INVALID_TOKEN: &str = "invalid";
@@ -55,7 +54,7 @@ pub enum Outcome {
 pub enum Action {
     /// The caller recreated the screen from its saved state.
     Restore,
-    /// The screen entered the composition, where the effect starts;
+    /// The screen was launched, which starts the effect;
     /// `invalid` is the text an invalid link shows.
     Launched {
         /// The text an invalid link shows.
@@ -106,7 +105,7 @@ pub struct State {
     token: String,
     page: i32,
     error: Message,
-    /// The screen's effect started in this composition; `Restore` clears it.
+    /// The screen's effect started; `Restore` clears it.
     launched: bool,
     /// The running token request.
     job: Option<u64>,

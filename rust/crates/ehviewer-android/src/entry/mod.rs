@@ -18,8 +18,11 @@
 //! **Sources.** The launch intent of the main activity and every later new
 //! intent are entries, except the launcher's start intent and a restored
 //! activity's intent. A shortcut starts `ShortcutsActivity`, which hands its
-//! intent to Rust and finishes; when Rust is not running yet, it starts the
-//! main activity with the same action instead.
+//! intent to Rust and finishes; when Rust is not running yet, it keeps the
+//! intent, starts the main activity and hands the intent over once that has
+//! installed Rust. `ShortcutsActivity` is not exported, and the exported main
+//! activity's intents make no shortcut, so no other application starts or
+//! stops the downloads.
 //!
 //! **Shortcuts.** A shortcut entry opens no screen: its download command goes
 //! to the controller of the download service as soon as one exists

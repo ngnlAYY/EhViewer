@@ -5,7 +5,8 @@
 //! [`ehviewer_signin::web_page::Surface`]: it creates the `WebView` on the
 //! Java main thread, adds it to the activity's content over the native
 //! surface in the area Rust gives in pixels, moves, navigates and removes it.
-//! `WebPageClient` and `WebPageProgress`, Java classes of the APK, report the
+//! An empty area hides it, and a new activity gets a new `WebView` on the page
+//! the old one showed. `WebPageClient`, a Java class of the APK, reports the
 //! page callbacks through registered native methods, and `JarCookies` is the
 //! cookie store the sign-in reads.
 

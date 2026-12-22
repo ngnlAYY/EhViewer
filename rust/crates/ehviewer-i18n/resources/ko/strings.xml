@@ -65,7 +65,6 @@
     <string name="gallery_list_search_bar_open_gallery">갤러리 열기</string>
     <string name="gallery_list_empty_hit">The World is Big and the panda sit alone</string>
 
-    <string name="keyword_search">키워드 검색</string>
     <string name="image_search">이미지 검색</string>
 
     <string name="search_image">이미지 검색</string>
@@ -196,7 +195,6 @@
     <string name="download_stop_all">모두 중지</string>
     <string name="download_reset_reading_progress">독서 진행도 초기화</string>
     <string name="reset_reading_progress_message">다운로드한 모든 갤러리의 독서 진행도를 초기화하시겠습니까?</string>
-    <string name="download_service_label">EhViewer 다운로드 서비스</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s, %2$s 남음</string>
     <string name="remember_download_label">다운로드 레이블 기억</string>

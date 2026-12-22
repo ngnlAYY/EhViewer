@@ -1,11 +1,11 @@
 use ehviewer_screens::navigator::{SavedEntry, SavedStack, Target};
-use ehviewer_signin::web_page::{Event, Failure};
+use ehviewer_signin::web_page::Event;
 
 use super::{SitePageScreen, SitePageSnapshot};
 use crate::ffi::Destination;
 use crate::ffi::probe::{Call, Rig};
 use crate::ffi::tests::{destinations, ready, until};
-use crate::ffi::web_view_sign_in::{PageArea, PageLoading};
+use crate::ffi::web_view_sign_in::PageArea;
 
 const AREA: PageArea = PageArea {
     left: 0,
@@ -47,7 +47,6 @@ fn my_tags_shows_the_page_in_the_area_without_an_apply_action() {
     let first = current(&screen);
     assert!(first.available && !first.shown && !first.can_apply);
     assert_eq!(first.notice, None);
-    assert_eq!(first.loading, PageLoading::Initializing);
 
     screen.place(AREA);
     rig.wait(|| current(&screen).shown);
@@ -76,12 +75,8 @@ fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
     screen.place(AREA);
     rig.wait(|| current(&screen).shown);
 
-    rig.pages.report(Event::Progress { percent: 40 });
-    rig.wait(|| current(&screen).loading == PageLoading::Loading { percent: 40 });
     rig.pages.report(Event::History { can_go_back: true });
     rig.wait(|| current(&screen).can_go_back);
-    rig.pages.report(Event::Failed(Failure { code: -2 }));
-    rig.wait(|| current(&screen).failure_code == Some(-2));
     assert!(rig.shell.back());
     assert!(rig.pages.calls().contains(&Call::GoBack));
     assert_eq!(
@@ -91,10 +86,6 @@ fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
 
     rig.pages.report(Event::History { can_go_back: false });
     rig.wait(|| !current(&screen).can_go_back);
-    rig.pages.report(Event::Finished {
-        url: "https://e-hentai.org/mytags".to_owned(),
-    });
-    rig.wait(|| current(&screen).loading == PageLoading::Finished);
     rig.shell.back();
     rig.wait(|| rig.pages.calls().contains(&Call::Remove));
     assert_eq!(screen.snapshot(), None);

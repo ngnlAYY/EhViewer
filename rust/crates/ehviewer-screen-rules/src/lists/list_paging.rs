@@ -13,7 +13,7 @@
 //! and on whether the list is paged by number. The key, the query and the
 //! galleries stay with the caller.
 
-/// The paging library's kinds of load. A load before or after a page always
+/// The kinds of load a list asks for. A load before or after a page always
 /// has a key: a page number, or the gallery the page starts or ends with.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Load {

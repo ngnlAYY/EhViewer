@@ -4,18 +4,18 @@ use crate::template::{Placeholder, placeholders};
 use crate::{Arg, ArgKind, Catalog, FormatError, Locale, ParseError, Plural, Span, Str};
 
 const STRINGS: [(Locale, usize); 12] = [
-    (Locale::Base, 562),
-    (Locale::De, 287),
-    (Locale::Es, 278),
-    (Locale::Fr, 293),
-    (Locale::Ja, 542),
-    (Locale::Ko, 264),
-    (Locale::NbNo, 180),
-    (Locale::Th, 272),
-    (Locale::Tr, 68),
-    (Locale::ZhCn, 545),
-    (Locale::ZhHk, 387),
-    (Locale::ZhTw, 529),
+    (Locale::Base, 559),
+    (Locale::De, 285),
+    (Locale::Es, 276),
+    (Locale::Fr, 291),
+    (Locale::Ja, 539),
+    (Locale::Ko, 262),
+    (Locale::NbNo, 178),
+    (Locale::Th, 270),
+    (Locale::Tr, 67),
+    (Locale::ZhCn, 542),
+    (Locale::ZhHk, 384),
+    (Locale::ZhTw, 526),
 ];
 
 /// The locales without a `plurals.xml`.
@@ -49,7 +49,7 @@ fn every_locale_defines_its_strings_and_plurals() {
 
 #[test]
 fn keys_cover_the_base_resources() {
-    assert_eq!(Str::ALL.len(), 562);
+    assert_eq!(Str::ALL.len(), 559);
     assert_eq!(Plural::ALL.len(), 8);
     assert_eq!(Str::AppName.name(), "app_name");
     assert_eq!(Str::ErrorGetPtokenError.name(), "error_get_ptoken_error");

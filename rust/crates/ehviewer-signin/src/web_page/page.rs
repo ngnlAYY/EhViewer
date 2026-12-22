@@ -18,6 +18,14 @@ pub struct Area {
     pub height: i32,
 }
 
+impl Area {
+    /// Whether the rectangle holds no pixel: the page is out of sight.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.width <= 0 || self.height <= 0
+    }
+}
+
 /// How the `WebView` is configured.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
@@ -47,13 +55,6 @@ impl Settings {
     }
 }
 
-/// A main-frame error the platform reported.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Failure {
-    /// The `WebViewClient.ERROR_*` code.
-    pub code: i32,
-}
-
 /// What the platform's page callbacks report.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
@@ -61,11 +62,6 @@ pub enum Event {
     Started {
         /// The page's URL.
         url: String,
-    },
-    /// The load progress of the page, 0 to 100.
-    Progress {
-        /// Percent loaded.
-        percent: u8,
     },
     /// A page finished loading.
     Finished {
@@ -77,31 +73,14 @@ pub enum Event {
         /// The `WebView` has a page to go back to.
         can_go_back: bool,
     },
-    /// The main frame failed to load.
-    Failed(Failure),
-}
-
-/// Where the page is in loading.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Loading {
-    /// Nothing loaded yet.
-    Initializing,
-    /// A page loads.
-    Loading {
-        /// Percent loaded, 0 to 100.
-        percent: u8,
-    },
-    /// The page finished.
-    Finished,
 }
 
 /// What the events say about the page.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Page {
-    loading: Loading,
+    finished: bool,
     can_go_back: bool,
     url: Option<String>,
-    failure: Option<Failure>,
 }
 
 impl Default for Page {
@@ -115,48 +94,31 @@ impl Page {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            loading: Loading::Initializing,
+            finished: false,
             can_go_back: false,
             url: None,
-            failure: None,
         }
     }
 
-    /// Applies one event. A page that started loading begins at 0 percent and
-    /// drops the last failure; progress after the page finished is ignored.
+    /// Applies one event.
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Started { url } => {
-                self.loading = Loading::Loading { percent: 0 };
+                self.finished = false;
                 self.url = Some(url);
-                self.failure = None;
-            }
-            Event::Progress { percent } => {
-                if self.loading != Loading::Finished {
-                    self.loading = Loading::Loading {
-                        percent: percent.min(100),
-                    };
-                }
             }
             Event::Finished { url } => {
-                self.loading = Loading::Finished;
+                self.finished = true;
                 self.url = Some(url);
             }
             Event::History { can_go_back } => self.can_go_back = can_go_back,
-            Event::Failed(failure) => self.failure = Some(failure),
         }
-    }
-
-    /// Where loading is.
-    #[must_use]
-    pub const fn loading(&self) -> Loading {
-        self.loading
     }
 
     /// Whether the page is not finished.
     #[must_use]
-    pub fn is_loading(&self) -> bool {
-        self.loading != Loading::Finished
+    pub const fn is_loading(&self) -> bool {
+        !self.finished
     }
 
     /// Whether back leaves a page of the history instead of the screen.
@@ -169,11 +131,5 @@ impl Page {
     #[must_use]
     pub fn url(&self) -> Option<&str> {
         self.url.as_deref()
-    }
-
-    /// The main-frame failure of the current load, if any.
-    #[must_use]
-    pub const fn failure(&self) -> Option<Failure> {
-        self.failure
     }
 }

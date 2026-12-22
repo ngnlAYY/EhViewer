@@ -26,7 +26,7 @@ is an `Installed`, both supplied by the host. Depends on `ehviewer-domain`
   the APK to declare the installed application id, and renames it onto the
   target. `Progress` follows every chunk; dropping the future cancels the
   transfer and removes the scratch files.
-- `install`: `Flow` is the install as data (see below).
+- `install`: the intents of the install as data (see below).
 
 ## Behaviour
 
@@ -47,17 +47,13 @@ is an `Installed`, both supplied by the host. Depends on `ehviewer-domain`
   empty body, a response head later than 10 s and a transfer below the speed
   of `timeout_speed_level` (2^level KiB/s, none at level 3) are errors. A
   non-ZIP download is requested as `application/octet-stream`.
-- The install is a `Flow` of steps the platform runs and answers: from API 26
-  the platform is asked whether the application may request package installs
-  (`Step::CanInstall`); if not, the permission is requested
-  (`RequestPermission`) and, when refused, the "install unknown apps" screen of
-  the application opens (`OpenSettings`) before the permission is requested
-  again; a last "no" is `Denied`. `Install(View)` carries the file provider
-  authority (`<application id>.fileprovider`), the file, the action
-  `android.intent.action.VIEW`, the type
+- `Updater::install` refuses an APK whose application id is not the installed
+  one, as the download does. The platform runs the intents: `View` carries the
+  file provider authority (`<application id>.fileprovider`), the file, the
+  action `android.intent.action.VIEW`, the type
   `application/vnd.android.package-archive` and the flags new task and read
-  URI grant. `Flow::start` and the download both refuse an APK whose
-  application id is not the installed one.
+  URI grant; from API 26, while the application may not install packages yet,
+  `UnknownSources` names the "install unknown apps" screen of the application.
 - Errors carry no URL, path, body or token.
 
 ## Checks

@@ -3,7 +3,6 @@ package moe.tarsin.ehviewer.rust.ui.login
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.PageArea
-import uniffi.ehviewer.PageLoading
 import uniffi.ehviewer.PasswordIcon
 import uniffi.ehviewer.SignInDialog
 import uniffi.ehviewer.SignInScreenInterface
@@ -110,18 +109,15 @@ internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) :
   }
 }
 
-/** The WebView screen's snapshot with the page available and nothing loaded. */
+/** The WebView screen's snapshot with the page available and nothing shown. */
 internal fun webViewSnapshot(
   available: Boolean = true,
   shown: Boolean = false,
-  loading: PageLoading = PageLoading.Initializing,
 ) =
   WebViewSignInSnapshot(
     available = available,
     shown = shown,
-    loading = loading,
     canGoBack = false,
-    failureCode = null,
   )
 
 /** A WebView sign-in session whose snapshot a test sets and whose areas it records. */

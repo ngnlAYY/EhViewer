@@ -5,7 +5,6 @@ use ehviewer_testing::{Reply, Server};
 use tempfile::TempDir;
 
 use super::*;
-use crate::install::{Answer, Step};
 use crate::testing::{apk, engine};
 
 const PACKAGE: &str = "moe.example.app";
@@ -66,13 +65,9 @@ async fn a_release_is_checked_downloaded_and_prepared_for_install() {
     assert_eq!(fs::read(&target).unwrap(), package);
     assert_eq!(received, u64::try_from(package.len()).unwrap());
 
-    let (mut flow, step) = updater.install(&target, 34).unwrap();
-    assert_eq!(step, Step::CanInstall);
-    let Step::Install(view) = flow.answer(Answer::CanInstall(true)) else {
-        panic!("the installer starts");
-    };
-    assert_eq!(view.authority, "moe.example.app.fileprovider");
-    assert_eq!(view.file, target);
+    updater.install(&target).unwrap();
+    fs::write(&target, apk("moe.other.app")).unwrap();
+    assert!(matches!(updater.install(&target), Err(Error::WrongPackage)));
 }
 
 #[tokio::test]

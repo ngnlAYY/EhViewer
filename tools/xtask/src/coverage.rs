@@ -174,7 +174,7 @@ pub const EXEMPT: &[(&str, &str)] = &[
     ),
     (
         "rust/crates/ehviewer-android/src/webview/native.rs",
-        "native methods of the WebPageClient and WebPageProgress classes, device only",
+        "native methods of the WebPageClient class, device only",
     ),
     (
         "rust/crates/ehviewer-android/src/webview/surface.rs",

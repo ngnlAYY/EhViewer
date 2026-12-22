@@ -68,7 +68,6 @@
     <string name="gallery_list_empty_hit">什麼都沒有找到</string>
     <string name="gallery_list_empty_hit_subscription">請至 設置->EH->我的標籤 訂閲標籤</string>
 
-    <string name="keyword_search">關鍵字搜索</string>
     <string name="image_search">圖片搜索</string>
 
     <string name="search_image">圖片搜索</string>
@@ -229,7 +228,6 @@
     <string name="download_stop_all">全部停止</string>
     <string name="download_reset_reading_progress">重置阅读进度</string>
     <string name="reset_reading_progress_message">重置所有已下载画廊的阅读进度？</string>
-    <string name="download_service_label">EhViewer 下載服務</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s，剩餘 %2$s</string>
     <string name="remember_download_label">記住下載標籤</string>
@@ -445,7 +443,6 @@
     <string name="webtoon_side_padding_15">15%</string>
     <string name="webtoon_side_padding_10">10%</string>
     <string name="webtoon_side_padding_0">無</string>
-    <string name="action_menu">選單</string>
     <string name="pref_cutout_short">使用螢幕凹口區域</string>
     <string name="pref_webtoon_side_padding">頁緣留白</string>
     <string name="viewer">閱讀模式</string>

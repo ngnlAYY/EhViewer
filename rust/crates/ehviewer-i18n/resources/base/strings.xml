@@ -73,7 +73,6 @@
     <string name="gallery_list_search_bar_open_gallery">Open the gallery</string>
     <string name="gallery_list_empty_hit">The World is Big and the panda sit alone</string>
     <string name="gallery_list_empty_hit_subscription">Subscribe to tags in Settings-&gt;EH-&gt;My tags</string>
-    <string name="keyword_search">Keyword search</string>
     <string name="image_search">Image search</string>
     <string name="search_image">Image Search</string>
     <string name="search_sh">Expunged</string>
@@ -242,7 +241,6 @@
     <string name="download_stop_all">Stop all</string>
     <string name="download_reset_reading_progress">Reset reading progress</string>
     <string name="reset_reading_progress_message">Reset the reading progress of all downloaded galleries?</string>
-    <string name="download_service_label">EhViewer Download Service</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s, %2$s left</string>
     <string name="remember_download_label">Remember download label</string>
@@ -516,7 +514,6 @@
     <string name="action_settings">Settings</string>
     <string name="pref_rotation_type">Default rotation type</string>
     <string name="viewer">Reading mode</string>
-    <string name="action_menu">Menu</string>
     <string name="nav_zone_prev">Prev</string>
     <string name="nav_zone_next">Next</string>
     <string name="nav_zone_left">Left</string>

@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity(), RootPlatform {
     if (savedInstanceState != null) intent = Intent(Intent.ACTION_MAIN)
     super.onCreate(savedInstanceState)
     val installedQueue = NativeHost.install(this)
+    ShortcutsActivity.replay()
     if (!installedQueue && savedInstanceState == null) {
       deliver(intent)
       ShellHolder.receiveIntents()

@@ -3,34 +3,10 @@
 use std::sync::Arc;
 
 use ehviewer_screens::web_view_sign_in::{View, WebViewSignInModel};
-use ehviewer_signin::web_page::{Area, Loading};
+use ehviewer_signin::web_page::Area;
 
 use super::access::Access;
 use super::shell::Shell;
-
-/// Where the page is in loading.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
-pub enum PageLoading {
-    /// Nothing loaded yet.
-    Initializing,
-    /// A page loads.
-    Loading {
-        /// Percent loaded, 0 to 100.
-        percent: u8,
-    },
-    /// The page finished.
-    Finished,
-}
-
-impl From<Loading> for PageLoading {
-    fn from(loading: Loading) -> Self {
-        match loading {
-            Loading::Initializing => Self::Initializing,
-            Loading::Loading { percent } => Self::Loading { percent },
-            Loading::Finished => Self::Finished,
-        }
-    }
-}
 
 /// The rectangle of the window the page fills, in pixels.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
@@ -52,12 +28,8 @@ pub struct WebViewSignInSnapshot {
     pub available: bool,
     /// The `WebView` is on the screen.
     pub shown: bool,
-    /// The page's loading state.
-    pub loading: PageLoading,
     /// Back navigates inside the page.
     pub can_go_back: bool,
-    /// The `WebViewClient.ERROR_*` code the page last reported.
-    pub failure_code: Option<i32>,
 }
 
 impl From<View> for WebViewSignInSnapshot {
@@ -65,9 +37,7 @@ impl From<View> for WebViewSignInSnapshot {
         Self {
             available: view.available,
             shown: view.shown,
-            loading: view.loading.into(),
             can_go_back: view.can_go_back,
-            failure_code: view.failure.map(|failure| failure.code),
         }
     }
 }

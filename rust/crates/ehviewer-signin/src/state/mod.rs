@@ -44,12 +44,12 @@ impl JobId {
     }
 }
 
-/// Outcome of the host's password request plus canonical `postLogin` handoff.
+/// Outcome of the host's password request plus `post_login` handoff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInOutcome {
     /// Canonical session accepted the handoff; navigation remains host-owned.
     Accepted,
-    /// Canonical `postLogin` returned false because the session attempt was superseded.
+    /// `post_login` returned `false` because the session attempt was superseded.
     Obsolete,
     /// Ordinary failure; host retains error text until the failure dialog completes.
     Failed,
@@ -77,7 +77,7 @@ pub enum LoginAction {
         /// Host-classified outcome, with no error message or account information.
         outcome: SignInOutcome,
     },
-    /// Failure dialog confirmed or its awaiting coroutine cancelled; release the busy job.
+    /// Failure dialog confirmed or its wait cancelled; release the busy job.
     FailureDialogCompleted {
         /// Local identity carried by the failure dialog effect.
         job: JobId,
@@ -102,7 +102,7 @@ pub enum LoginEffect {
     /// State snapshot already contains this value. This effect exposes ordering relative to focus,
     /// requests, and dialogs; hosts must not treat it as a separate source of application state.
     SetProgressIndicatorVisible(bool),
-    /// Run canonical begin-sign-in, caller-owned password authentication, then `postLogin`.
+    /// Run canonical begin-sign-in, caller-owned password authentication, then `post_login`.
     ///
     /// Read caller-owned credentials when executing authentication;
     /// do not snapshot, store, or log them in the action/plan. Return `SignInCompleted` for every

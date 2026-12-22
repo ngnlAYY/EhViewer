@@ -9,7 +9,7 @@
 //! delete button asks first, then deletes it.
 //!
 //! The state keeps the filters, the dialog's error and the add in flight, and
-//! decides each step. The caller runs the store (`EhFilter`), shows the
+//! decides each step. The caller runs the store, shows the
 //! dialogs and reports what happened; the help dialog, which keeps nothing,
 //! stays with the caller. An action that arrives when the screen does not
 //! expect it changes nothing.

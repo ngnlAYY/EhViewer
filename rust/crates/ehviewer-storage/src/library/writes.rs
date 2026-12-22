@@ -310,7 +310,7 @@ pub fn delete_history(writer: &mut Writer, gid: i64) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// A redacted [`Error`] from the list or `deleteAll`.
+/// A redacted [`Error`] from the list or [`delete_all_history`].
 pub fn clear_history(writer: &mut Writer) -> Result<(), Error> {
     let listed = super::history(writer)?;
     delete_all_history(writer)?;

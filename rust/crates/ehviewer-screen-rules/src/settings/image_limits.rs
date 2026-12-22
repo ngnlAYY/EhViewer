@@ -9,8 +9,8 @@
 //! resets them and refreshes. As a guest, a click asks to sign in and then
 //! signs out, which leads to the sign-in screen.
 //!
-//! The loaded limits stay in the caller's shared flow; each action carries
-//! the facts its step reads.
+//! The loaded limits stay with the caller; each action carries the facts its
+//! step reads.
 
 /// What happened to the account button, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,8 +19,8 @@ pub enum Action {
     Tapped,
     /// The guest button.
     GuestTapped,
-    /// A refresh reached the shared limits; `failed` says the shown answer
-    /// is a failure.
+    /// A refresh reached the limits; `failed` says the shown answer is a
+    /// failure.
     RefreshStarted {
         /// Whether the shown answer is a failure.
         failed: bool,
@@ -59,8 +59,7 @@ pub struct Funds {
 /// What the caller runs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Effect {
-    /// Ask the shared limits to refresh; they report
-    /// [`Action::RefreshStarted`].
+    /// Refresh the limits; report [`Action::RefreshStarted`].
     RefreshLimits,
     /// Show the limits dialog until it is dismissed.
     ShowLimits,

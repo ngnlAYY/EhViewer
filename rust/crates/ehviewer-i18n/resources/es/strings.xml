@@ -61,7 +61,6 @@
     <string name="gallery_list_search_bar_hint_e_hentai">Buscar E-Hentai</string>
     <string name="gallery_list_empty_hit">El mundo es grande y el panda está sentado solo</string>
 
-    <string name="keyword_search">Búsqueda por palabras clave</string>
     <string name="image_search">Búsqueda de imagen</string>
     <string name="search_image">Búsqueda de imágenes</string>
 
@@ -201,7 +200,6 @@
     <string name="download_labels">Descargar etiquetas</string>
     <string name="download_start_all">Iniciar todo</string>
     <string name="download_stop_all">Detener todo</string>
-    <string name="download_service_label">Servicio de descarga EhViewer</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s, %2$s restantes</string>
     <string name="remember_download_label">Recordar etiqueta de descarga</string>

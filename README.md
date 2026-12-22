@@ -100,7 +100,7 @@ with the Cargo profile `android-debug` (dev checks, `opt-level` 1 with
 release builds use `release`) and the NDK (`ANDROID_NDK_HOME`, or the
 `ndkVersion` below the SDK).
 `generateUniffiBindings` writes the Kotlin bindings, and `client/android/` adds
-the manifest, resources, `MainActivity`, the JNI callback classes (cookie
+the manifest, resources, `MainActivity`, the application class, the JNI callback classes (cookie
 removal, image decoding, `WebView` page events, activity results, the biometric
 prompt), the download service class, the daily check worker class
 (`androidx.work`), the shortcuts activity and the TLS verifier component from

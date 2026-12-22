@@ -31,7 +31,7 @@ pub enum Action {
         /// The platform's monotonic time, in nanoseconds.
         now: i64,
     },
-    /// The activity paused, or the lock left the composition.
+    /// The activity paused.
     Paused {
         /// The platform's monotonic time, in nanoseconds.
         now: i64,

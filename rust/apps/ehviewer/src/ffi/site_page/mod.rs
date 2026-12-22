@@ -9,7 +9,7 @@ use ehviewer_signin::web_page::Area;
 
 use super::access::{Access, text};
 use super::shell::Shell;
-use super::web_view_sign_in::{PageArea, PageLoading};
+use super::web_view_sign_in::PageArea;
 
 /// What a site page's screen shows.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
@@ -22,12 +22,8 @@ pub struct SitePageSnapshot {
     pub available: bool,
     /// The `WebView` is on the screen.
     pub shown: bool,
-    /// The page's loading state.
-    pub loading: PageLoading,
     /// Back navigates inside the page.
     pub can_go_back: bool,
-    /// The `WebViewClient.ERROR_*` code the page last reported.
-    pub failure_code: Option<i32>,
     /// The apply action shows in the top bar.
     pub can_apply: bool,
     /// The message to show once, in the shell's locale.
@@ -38,9 +34,7 @@ fn snapshot_of(view: View, catalog: Catalog) -> SitePageSnapshot {
     SitePageSnapshot {
         available: view.available,
         shown: view.shown,
-        loading: view.loading.into(),
         can_go_back: view.can_go_back,
-        failure_code: view.failure.map(|failure| failure.code),
         can_apply: view.can_apply,
         notice: view.notice.map(|notice| match notice {
             Notice::ApplyTip => text(catalog, Str::ApplyTip),

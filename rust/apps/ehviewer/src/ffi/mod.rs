@@ -31,6 +31,7 @@
 mod access;
 mod appearance;
 mod comments;
+mod crash;
 mod destination;
 mod downloads;
 mod entry_account;
@@ -68,6 +69,7 @@ pub use appearance::{
     Appearance, AppearanceListener, CategoryColor, DarkMode, ThemeSnapshot, category_colors,
 };
 pub use comments::*;
+pub use crash::record_crash;
 pub use destination::{Destination, ListQuery};
 pub use downloads::*;
 pub use entry_account::EntryAccount;
@@ -100,4 +102,4 @@ pub use types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry, SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,
 };
-pub use web_view_sign_in::{PageArea, PageLoading, WebViewSignInScreen, WebViewSignInSnapshot};
+pub use web_view_sign_in::{PageArea, WebViewSignInScreen, WebViewSignInSnapshot};

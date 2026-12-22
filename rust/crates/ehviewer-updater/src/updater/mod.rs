@@ -1,5 +1,6 @@
 //! The updater: the check, the download and the install of one application.
 
+use std::fs::File;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -11,9 +12,9 @@ use ehviewer_preferences::shared::SharedPreferences;
 
 use crate::check;
 use crate::download::{self, Progress, Request, Timing};
-use crate::install::Flow;
+use crate::install::ensure_package;
 use crate::source::{Endpoint, Server};
-use crate::{Error, Installed, Release, Settings, install};
+use crate::{Error, Installed, Release, Settings};
 
 /// The updater of the installed build.
 pub struct Updater {
@@ -116,13 +117,15 @@ impl Updater {
         .await
     }
 
-    /// Starts the install of the downloaded `package` on API level `sdk`; see
-    /// [`install`].
+    /// Checks that the downloaded `package` is an APK of the installed
+    /// application, which the platform then installs; see [`crate::install`].
     ///
     /// # Errors
-    /// As [`Flow::start`].
-    pub fn install(&self, package: &Path, sdk: u32) -> Result<(Flow, install::Step), Error> {
-        Flow::start(&self.installed.package, package, sdk)
+    /// [`Error::Io`] and [`Error::Package`] when the file cannot be read as
+    /// an APK, and [`Error::WrongPackage`] when it declares another
+    /// application id.
+    pub fn install(&self, package: &Path) -> Result<(), Error> {
+        ensure_package(&mut File::open(package)?, &self.installed.package)
     }
 }
 

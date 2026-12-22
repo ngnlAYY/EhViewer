@@ -14,7 +14,7 @@ const READ_CACHE_SIZE_MAX_MIB: i32 = 5120;
 /// Facts needed to repair startup settings.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RepairFacts {
-    /// Whether the current locale resolved as Chinese.
+    /// Whether the country of the device's locale is China (`CN`).
     pub chinese_locale: bool,
     /// Whether the tag-translation preference is absent.
     pub show_tag_translations_absent: bool,

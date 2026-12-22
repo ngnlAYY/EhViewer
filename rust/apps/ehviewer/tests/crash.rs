@@ -1,9 +1,11 @@
-//! The panic hook and the log switch of the process, in a process of their
-//! own. The tests take turns: both change the process's hook and logger.
+//! The panic hook, the Java exception reports and the log switch of the process, in a process of their
+//! own. The tests take turns: they change the process's hook, reporter
+//! and logger.
 
 use std::fs;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use ehviewer::ffi::record_crash;
 use ehviewer::services::Package;
 use ehviewer::services::crash::{self, LOG, Reporter, Stderr};
 use ehviewer_data::clock::UtcClock;
@@ -31,13 +33,9 @@ fn panic_in_a_thread(message: &'static str) {
     assert!(outcome.is_err());
 }
 
-#[test]
-fn a_panic_writes_a_report_while_the_setting_is_on() {
-    let _turn = turn();
-    let root = tempfile::tempdir().unwrap();
-    let directory = root.path().join("crash");
-    crash::install(Some(Reporter::new(
-        directory.clone(),
+fn reporter(directory: &std::path::Path) -> Reporter {
+    Reporter::new(
+        directory.to_path_buf(),
         Arc::new(UtcClock),
         Package {
             name: "moe.example.app".to_owned(),
@@ -46,7 +44,46 @@ fn a_panic_writes_a_report_while_the_setting_is_on() {
         },
         "OS=test".to_owned(),
         (1 << 30, 2 << 30),
-    )));
+    )
+}
+
+#[test]
+fn an_uncaught_java_exception_writes_a_report_while_the_setting_is_on() {
+    let _turn = turn();
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("crash");
+    crash::install(Some(reporter(&directory)));
+    let trace = "java.lang.IllegalStateException: Cookie: ipb_pass_hash=secret; igneous=hidden\n\
+                 \tat moe.example.Screen.draw(Screen.kt:3)";
+
+    crash::set_enabled(false);
+    record_crash("main".to_owned(), trace.to_owned());
+    assert_eq!(reports(&directory), [] as [std::path::PathBuf; 0]);
+
+    crash::set_enabled(true);
+    record_crash("main".to_owned(), trace.to_owned());
+    let written = reports(&directory);
+    assert_eq!(written.len(), 1);
+    let text = fs::read_to_string(&written[0]).unwrap();
+    for field in [
+        "TIME=",
+        "======== PackageInfo ========\nPackageName=moe.example.app\n",
+        "======== CrashInfo ========\nthread 'main' threw:\n\
+         java.lang.IllegalStateException: Cookie: [redacted]\n\
+         \tat moe.example.Screen.draw(Screen.kt:3)\n",
+    ] {
+        assert!(text.contains(field), "{field}\n{text}");
+    }
+    assert!(!text.contains("secret") && !text.contains("hidden"));
+    crash::install(None);
+}
+
+#[test]
+fn a_panic_writes_a_report_while_the_setting_is_on() {
+    let _turn = turn();
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("crash");
+    crash::install(Some(reporter(&directory)));
 
     crash::set_enabled(true);
     assert!(crash::enabled());

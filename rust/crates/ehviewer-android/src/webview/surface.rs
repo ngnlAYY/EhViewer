@@ -11,16 +11,26 @@ use super::native::{listeners, register};
 use crate::cookies::WebViewJar;
 use crate::runtime::Runtime;
 
+/// A `WebView` on the screen and what creates it again.
+#[derive(Debug)]
+struct Shown {
+    view: WebView,
+    settings: Settings,
+    url: String,
+}
+
 /// The `WebView` of the sign-in page.
 ///
 /// Each call is queued on the Java main thread, which runs them in order; a
 /// failed call is logged. The page events go to the sink given at creation
-/// until the `WebView` is removed.
+/// until the `WebView` is removed. A placement after the activity was
+/// recreated makes the `WebView` again in the new one, on the page the old one
+/// showed.
 #[derive(Debug)]
 pub struct AndroidSurface {
     runtime: &'static Runtime,
     token: i64,
-    view: Arc<Mutex<Option<WebView>>>,
+    shown: Arc<Mutex<Option<Shown>>>,
 }
 
 impl AndroidSurface {
@@ -34,7 +44,7 @@ impl AndroidSurface {
         Ok(Self {
             runtime,
             token: listeners().add(sink),
-            view: Arc::default(),
+            shown: Arc::default(),
         })
     }
 
@@ -43,16 +53,16 @@ impl AndroidSurface {
         operation: &'static str,
         call: impl FnOnce(
             &Runtime,
-            &Mutex<Option<WebView>>,
+            &Mutex<Option<Shown>>,
             &mut jni::Env<'_>,
         ) -> Result<(), crate::runtime::Error>
         + Send
         + 'static,
     ) {
         let runtime = self.runtime;
-        let view = Arc::clone(&self.view);
+        let shown = Arc::clone(&self.shown);
         runtime.run_on_main_thread(move || {
-            let result = runtime.with_env(|env, _| call(runtime, &view, env));
+            let result = runtime.with_env(|env, _| call(runtime, &shown, env));
             if let Err(error) = result {
                 log::error!("WebView {operation}: {error}");
             }
@@ -69,45 +79,68 @@ impl Drop for AndroidSurface {
 impl Surface for AndroidSurface {
     fn show(&mut self, area: Area, settings: &Settings, url: &str) {
         let (settings, url, token) = (settings.clone(), url.to_owned(), self.token);
-        self.queue("show", move |runtime, view, env| {
+        self.queue("show", move |runtime, shown, env| {
             let created = calls::show(env, runtime, token, area, &settings, &url)?;
-            *view.locked() = created;
+            *shown.locked() = created.map(|view| Shown {
+                view,
+                settings,
+                url,
+            });
             Ok(())
         });
     }
 
     fn place(&mut self, area: Area) {
-        self.queue("place", move |_, view, env| {
-            view.locked()
-                .as_ref()
-                .map_or(Ok(()), |view| calls::place(env, view, area))
+        let token = self.token;
+        self.queue("place", move |runtime, shown, env| {
+            let mut slot = shown.locked();
+            let Some(current) = slot.as_ref() else {
+                return Ok(());
+            };
+            if !calls::left_behind(env, runtime, &current.view)? {
+                return calls::place(env, &current.view, area);
+            }
+            let Some(old) = slot.take() else {
+                return Ok(());
+            };
+            let url = calls::url(env, &old.view)?.unwrap_or(old.url);
+            calls::remove(env, &old.view)?;
+            let created = calls::show(env, runtime, token, area, &old.settings, &url)?;
+            *slot = created.map(|view| Shown {
+                view,
+                settings: old.settings,
+                url,
+            });
+            Ok(())
         });
     }
 
     fn go_back(&mut self) {
-        self.queue("go back", |_, view, env| {
-            view.locked()
+        self.queue("go back", |_, shown, env| {
+            shown
+                .locked()
                 .as_ref()
-                .map_or(Ok(()), |view| calls::go_back(env, view))
+                .map_or(Ok(()), |shown| calls::go_back(env, &shown.view))
         });
     }
 
     fn load_url(&mut self, url: &str) {
         let url = url.to_owned();
-        self.queue("load url", move |_, view, env| {
-            view.locked()
+        self.queue("load url", move |_, shown, env| {
+            shown
+                .locked()
                 .as_ref()
-                .map_or(Ok(()), |view| calls::load_url(env, view, &url))
+                .map_or(Ok(()), |shown| calls::load_url(env, &shown.view, &url))
         });
     }
 
     fn remove(&mut self) {
         listeners().remove(self.token);
-        self.queue("remove", |_, view, env| {
-            let removed = view.locked().take();
+        self.queue("remove", |_, shown, env| {
+            let removed = shown.locked().take();
             removed
                 .as_ref()
-                .map_or(Ok(()), |view| calls::remove(env, view))
+                .map_or(Ok(()), |shown| calls::remove(env, &shown.view))
         });
     }
 }

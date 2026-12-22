@@ -1,8 +1,8 @@
 //! The platform calls of the package install: the file provider URI, the
 //! installer intent, the install permission and its settings screen.
 //!
-//! `ehviewer_updater::install::Flow` decides which call comes next; this
-//! module only makes them. The intents start from the application context in a
+//! The platform effects decide which call to make, with the intents of
+//! `ehviewer_updater::install`; this module only makes them. The intents start from the application context in a
 //! new task.
 
 use ehviewer_updater::install::{UnknownSources, View};

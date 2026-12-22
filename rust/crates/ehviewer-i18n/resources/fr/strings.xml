@@ -64,7 +64,6 @@
     <string name="gallery_list_empty_hit">Le monde est grand et le panda s\'assied tout seul.</string>
     <string name="gallery_list_empty_hit_subscription">Vous pouvez suivre des tags à Paramètres -> EH -> Mes tags.</string>
 
-    <string name="keyword_search">Recherche du mot-clé</string>
     <string name="image_search">Recherche d\'une image</string>
 
     <string name="search_image">Recherche d\'une image</string>
@@ -218,7 +217,6 @@
     <string name="download_stop_all">Arrêter tout</string>
     <string name="download_reset_reading_progress">Réinitialiser les progrès de lecture</string>
     <string name="reset_reading_progress_message">Réinitialiser les progrès de lecture de toutes galéries téléchargées ?</string>
-    <string name="download_service_label">Service du téléchargement EhViewer</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s, encore %2$s</string>
     <string name="remember_download_label">Enregistrer le label de téléchargement</string>

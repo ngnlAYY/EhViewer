@@ -16,7 +16,7 @@ use crate::services::environment::Package;
 
 const UNITS: &str = "KMGTPE";
 
-/// What failed: a panic, with credentials removed from its message.
+/// What failed in a panic, with credentials removed from its message.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Failure {
     /// The panic message.
@@ -175,12 +175,12 @@ impl Info {
     }
 }
 
-/// The text of a report written at `time` (see `format_file_time`).
+/// The text of a panic's report written at `time` (see `format_file_time`).
 #[must_use]
 pub fn render(time: &str, info: &Info, memory: Memory, failure: &Failure) -> String {
     let mut text = format!(
-        "TIME={time}\n\n{}======== CrashInfo ========\nthread '{}' panicked",
-        info.render_with(memory),
+        "{}thread '{}' panicked",
+        heading(time, info, memory),
         failure.thread,
     );
     if let Some(location) = &failure.location {
@@ -188,6 +188,30 @@ pub fn render(time: &str, info: &Info, memory: Memory, failure: &Failure) -> Str
     }
     let _ = write!(text, ":\n{}\n{}\n\n", failure.message, failure.backtrace);
     text
+}
+
+/// The text of the report of an exception that ended the Java thread
+/// `thread`, with credentials removed from its stack trace.
+fn render_exception(
+    time: &str,
+    info: &Info,
+    memory: Memory,
+    thread: &str,
+    stack_trace: &str,
+) -> String {
+    format!(
+        "{}thread '{thread}' threw:\n{}\n\n",
+        heading(time, info, memory),
+        redact(stack_trace),
+    )
+}
+
+/// What every report starts with, up to the description of the failure.
+fn heading(time: &str, info: &Info, memory: Memory) -> String {
+    format!(
+        "TIME={time}\n\n{}======== CrashInfo ========\n",
+        info.render_with(memory),
+    )
 }
 
 /// Writes crash reports into one directory.
@@ -221,14 +245,25 @@ impl Reporter {
     /// # Errors
     /// Any failure to create the directory or the file.
     pub fn save(&self, failure: &Failure) -> io::Result<PathBuf> {
+        self.write(|time, memory| render(time, &self.info, memory, failure))
+    }
+
+    /// Writes the report of an uncaught Java exception as [`Reporter::save`]
+    /// writes a panic's.
+    ///
+    /// # Errors
+    /// Any failure to create the directory or the file.
+    pub fn save_exception(&self, thread: &str, stack_trace: &str) -> io::Result<PathBuf> {
+        self.write(|time, memory| render_exception(time, &self.info, memory, thread, stack_trace))
+    }
+
+    fn write(&self, text: impl FnOnce(&str, Memory) -> String) -> io::Result<PathBuf> {
         let time = format_file_time(&*self.clock, self.clock.now_millis());
         fs::create_dir_all(&self.directory)?;
         let path = self.directory.join(format!("crash-{time}.log"));
-        let text = render(
+        let text = text(
             &time,
-            &self.info,
             Memory::of_process(self.info.max_memory, self.info.total_memory),
-            failure,
         );
         write_whole(&path, &text)?;
         Ok(path)

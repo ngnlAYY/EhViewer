@@ -3,7 +3,6 @@ package moe.tarsin.ehviewer.rust.ui.settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.PageArea
-import uniffi.ehviewer.PageLoading
 import uniffi.ehviewer.SitePageScreenInterface
 import uniffi.ehviewer.SitePageSnapshot
 
@@ -15,16 +14,13 @@ internal const val USER_CONFIG = "EHentai settings"
 internal fun sitePageSnapshot(
   available: Boolean = true,
   shown: Boolean = false,
-  loading: PageLoading = PageLoading.Initializing,
   canApply: Boolean = false,
   notice: String? = null,
 ) =
   SitePageSnapshot(
     available = available,
     shown = shown,
-    loading = loading,
     canGoBack = false,
-    failureCode = null,
     canApply = canApply,
     notice = notice,
   )

@@ -22,12 +22,7 @@ public final class DailyCheckWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        try {
-            return run(getApplicationContext()) ? Result.success() : Result.retry();
-        } catch (UnsatisfiedLinkError unbound) {
-            // The Rust side exports no worker: there is nothing to run until it does.
-            return Result.retry();
-        }
+        return run(getApplicationContext()) ? Result.success() : Result.retry();
     }
 
     private static native boolean run(Context context);

@@ -3,11 +3,11 @@
 
 use std::sync::OnceLock;
 
-use jni::objects::JObject;
+use jni::objects::{JClass, JObject};
 use jni::{Env, NativeMethod, jni_str, native_method};
 
 use super::read::received;
-use super::{Entries, Entry};
+use super::{Entries, Entry, Received};
 use crate::framework::register_natives;
 use crate::runtime::{Error, Runtime};
 use crate::service;
@@ -22,7 +22,7 @@ const MAIN_RECEIVED: NativeMethod<'static> = native_method! {
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const SHORTCUT_RECEIVED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.ShortcutsActivity",
-    fn received(intent: android.content.Intent) -> boolean,
+    static fn received(intent: android.content.Intent) -> boolean,
     fn = shortcut_received,
 };
 
@@ -76,19 +76,20 @@ fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
 fn launch(env: &mut Env<'_>, runtime: &Runtime, entries: &Entries) -> Result<(), Error> {
     let intent = runtime.activity_intent(env)?;
     if !intent.is_null() {
-        deliver(env, &intent, entries)?;
+        let received = received(env, &intent)?;
+        deliver(received.activity_entry(), entries);
     }
     Ok(())
 }
 
-fn deliver(env: &mut Env<'_>, intent: &JObject<'_>, entries: &Entries) -> Result<bool, Error> {
-    let entry: Option<Entry> = received(env, intent)?.entry();
+/// Queues `entry`; false when there is none.
+fn deliver(entry: Option<Entry>, entries: &Entries) -> bool {
     let delivered = entry.is_some_and(|entry| {
         entries.push(entry);
         true
     });
     apply_shortcuts();
-    Ok(delivered)
+    delivered
 }
 
 /// Starts the download commands of the shortcuts that wait, through the
@@ -109,7 +110,7 @@ fn main_received<'local>(
     _this: JObject<'local>,
     intent: JObject<'local>,
 ) -> Result<bool, Error> {
-    delivered(env, &intent)
+    delivered(env, &intent, Received::activity_entry)
 }
 
 #[allow(
@@ -118,16 +119,22 @@ fn main_received<'local>(
 )]
 fn shortcut_received<'local>(
     env: &mut Env<'local>,
-    _this: JObject<'local>,
+    _class: JClass<'local>,
     intent: JObject<'local>,
 ) -> Result<bool, Error> {
-    delivered(env, &intent)
+    delivered(env, &intent, Received::entry)
 }
 
-/// Queues the entry of `intent`; false when Rust holds no queue or the
-/// intent makes no entry.
-fn delivered(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<bool, Error> {
-    ENTRIES
-        .get()
-        .map_or(Ok(false), |entries| deliver(env, intent, entries))
+/// Queues the entry `entry_of` reads from `intent`; false when Rust holds no
+/// queue or the intent makes no entry.
+fn delivered(
+    env: &mut Env<'_>,
+    intent: &JObject<'_>,
+    entry_of: fn(&Received) -> Option<Entry>,
+) -> Result<bool, Error> {
+    let Some(entries) = ENTRIES.get() else {
+        return Ok(false);
+    };
+    let entry = entry_of(&received(env, intent)?);
+    Ok(deliver(entry, entries))
 }

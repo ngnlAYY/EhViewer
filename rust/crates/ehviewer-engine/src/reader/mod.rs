@@ -79,9 +79,9 @@ impl Engine {
         self.page(&plan, None, reader_page).await
     }
 
-    /// Reads page `index` (from zero) of a gallery through the API; the
-    /// show key of the gallery's earlier pages and the previous page's token
-    /// are the request's referer.
+    /// Reads page `index` (from zero) of a gallery through the API. The
+    /// request carries the show key of the gallery's earlier pages; after the
+    /// first page, the previous page's token makes its referer.
     ///
     /// # Errors
     /// The errors of API reads.

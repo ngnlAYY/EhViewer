@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use ehviewer_screen_rules::web_view_sign_in::Outcome;
 use ehviewer_signin::web_page::{
-    Area, Cookies, Event, Failure, Loading, Page, Request, SIGN_IN_URL, Screen, Settings, Surface,
+    Area, Cookies, Event, Page, Request, SIGN_IN_URL, Screen, Settings, Surface,
 };
 
 const AREA: Area = Area {
@@ -137,23 +137,13 @@ fn settings_enable_scripts_and_pinch_zoom_with_the_mobile_user_agent() {
 }
 
 #[test]
-fn the_page_tracks_loading_progress_url_history_and_failure() {
+fn the_page_tracks_loading_url_and_history() {
     let mut page = Page::default();
-    assert_eq!(page.loading(), Loading::Initializing);
     assert!(page.is_loading());
-    assert_eq!(
-        (page.url(), page.failure(), page.can_go_back()),
-        (None, None, false)
-    );
-    page.apply(Event::Progress { percent: 250 });
-    assert_eq!(page.loading(), Loading::Loading { percent: 100 });
+    assert_eq!((page.url(), page.can_go_back()), (None, false));
     page.apply(started());
-    assert_eq!(page.loading(), Loading::Loading { percent: 0 });
+    assert!(page.is_loading());
     assert_eq!(page.url(), Some(SIGN_IN_URL));
-    page.apply(Event::Failed(Failure { code: -2 }));
-    assert_eq!(page.failure(), Some(Failure { code: -2 }));
-    page.apply(Event::Progress { percent: 40 });
-    assert_eq!(page.loading(), Loading::Loading { percent: 40 });
     page.apply(Event::History { can_go_back: true });
     assert!(page.can_go_back());
     page.apply(Event::Finished {
@@ -161,11 +151,23 @@ fn the_page_tracks_loading_progress_url_history_and_failure() {
     });
     assert!(!page.is_loading());
     assert_eq!(page.url(), Some("https://forums.e-hentai.org/"));
-    page.apply(Event::Progress { percent: 10 });
-    assert_eq!(page.loading(), Loading::Finished);
     page.apply(started());
-    assert_eq!(page.failure(), None);
     assert!(page.is_loading());
+}
+
+#[test]
+fn an_area_without_width_or_height_is_empty() {
+    assert!(!AREA.is_empty());
+    for (width, height) in [(0, 0), (0, 1900), (1080, 0), (-1, 1900)] {
+        assert!(
+            Area {
+                width,
+                height,
+                ..AREA
+            }
+            .is_empty()
+        );
+    }
 }
 
 #[test]
@@ -202,10 +204,6 @@ fn pages_that_are_still_loading_report_without_reading_the_cookies() {
     let mut fixture = watching();
     fixture.cookies.signed_in.set(true);
     assert_eq!(fixture.screen.event(started()), [] as [_; 0]);
-    assert_eq!(
-        fixture.screen.event(Event::Progress { percent: 50 }),
-        [] as [_; 0]
-    );
     assert_eq!(fixture.cookies.reads.get(), 0);
 }
 

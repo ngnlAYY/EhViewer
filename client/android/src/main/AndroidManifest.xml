@@ -17,6 +17,7 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
     <application
+        android:name=".EhApplication"
         android:label="EhViewer Rust"
         android:allowBackup="true"
         android:appCategory="image"

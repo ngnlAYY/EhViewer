@@ -1,8 +1,6 @@
 package moe.tarsin.ehviewer.rust;
 
 import android.graphics.Bitmap;
-import android.webkit.WebResourceError;
-import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
@@ -32,18 +30,9 @@ final class WebPageClient extends WebViewClient {
         history(token, view.canGoBack());
     }
 
-    @Override
-    public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-        if (request.isForMainFrame()) {
-            failed(token, error.getErrorCode());
-        }
-    }
-
     private static native void started(long token, String url);
 
     private static native void finished(long token, String url);
 
     private static native void history(long token, boolean canGoBack);
-
-    private static native void failed(long token, int code);
 }

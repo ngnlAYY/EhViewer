@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_locks::Locked;
-use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading};
+use ehviewer_signin::web_page::{Area, Event};
 
 use super::site_page::{Notice, SitePage, SitePageModel};
 use super::support::context;
@@ -50,25 +50,20 @@ async fn each_page_shows_the_url_of_the_selected_site() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_page_reports_its_loading_history_and_failures() {
+async fn the_page_reports_its_history_and_moves() {
     let host = Host::with_page();
     let mut model = model(&host, SitePage::MyTags);
     model.place(AREA);
-    assert_eq!(model.view().loading, Loading::Initializing);
     assert!(!model.back());
     assert!(!Model::handles_back(&model));
 
     page(&host).send(Event::Started {
         url: "https://e-hentai.org/mytags".to_owned(),
     });
-    page(&host).send(Event::Progress { percent: 40 });
     page(&host).send(Event::History { can_go_back: true });
-    page(&host).send(Event::Failed(PageFailure { code: -2 }));
     model.pump();
     let view = model.view();
-    assert_eq!(view.loading, Loading::Loading { percent: 40 });
     assert!(view.can_go_back);
-    assert_eq!(view.failure, Some(PageFailure { code: -2 }));
     assert!(view.available);
     assert!(!view.can_apply);
     assert_eq!(view.notice, None);

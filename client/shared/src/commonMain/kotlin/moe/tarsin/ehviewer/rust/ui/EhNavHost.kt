@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.login.LocalApplicationLocked
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
 import moe.tarsin.ehviewer.rust.ui.reader.ReaderScreen
@@ -189,6 +190,7 @@ fun EhNavHost(
     LocalSnackbarOffer provides snackbarOffer,
     LocalSnackbarFabPadding provides fabPadding,
     LocalSideSheetSettled provides sideSheetSettled,
+    LocalApplicationLocked provides application.locked,
   ) {
     Box(Modifier.fillMaxSize()) {
       ModalNavigationDrawer(

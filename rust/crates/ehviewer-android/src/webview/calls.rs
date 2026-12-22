@@ -1,7 +1,7 @@
 //! The `android.webkit.WebView` calls, on the Java main thread.
 
 use ehviewer_signin::web_page::{Area, Settings};
-use jni::objects::JObject;
+use jni::objects::{JObject, JString};
 use jni::refs::Global;
 use jni::sys::jlong;
 use jni::{Env, JValue, jni_sig, jni_str};
@@ -10,6 +10,10 @@ use crate::runtime::{Error, Runtime};
 
 /// A `WebView` the activity holds.
 pub(super) type WebView = Global<JObject<'static>>;
+
+/// `View.VISIBLE` and `View.GONE`.
+const VISIBLE: i32 = 0;
+const GONE: i32 = 8;
 
 /// Creates the `WebView`, configures it, loads `url` and adds it to the
 /// activity's content in `area`. `None` without an activity.
@@ -36,6 +40,7 @@ pub(super) fn show(
             jni_sig!((url: JString) -> void),
             &[JValue::Object(&url)],
         )?;
+        set_visibility(env, &view, area)?;
         let layout = layout(env, area)?;
         env.call_method(
             activity,
@@ -47,14 +52,59 @@ pub(super) fn show(
     })
 }
 
-/// Moves `view` to `area`.
+/// Moves `view` to `area`. An empty area hides it, which also takes the
+/// focus and the key input from it; the page stays loaded.
 pub(super) fn place(env: &mut Env<'_>, view: &WebView, area: Area) -> Result<(), Error> {
+    set_visibility(env, view, area)?;
     let layout = layout(env, area)?;
     env.call_method(
         view,
         jni_str!("setLayoutParams"),
         jni_sig!((params: android.view.ViewGroup::LayoutParams) -> void),
         &[JValue::Object(&layout)],
+    )?;
+    Ok(())
+}
+
+/// Whether the runtime has an activity and `view` was made for another one.
+pub(super) fn left_behind(
+    env: &mut Env<'_>,
+    runtime: &Runtime,
+    view: &WebView,
+) -> Result<bool, Error> {
+    let context = env
+        .call_method(
+            view,
+            jni_str!("getContext"),
+            jni_sig!(() -> android.content.Context),
+            &[],
+        )?
+        .l()?;
+    let same = runtime.with_activity(env, |env, activity| {
+        Ok(env.is_same_object(activity, &context)?)
+    })?;
+    Ok(same == Some(false))
+}
+
+/// `WebView.getUrl`; `None` before the first page.
+pub(super) fn url(env: &mut Env<'_>, view: &WebView) -> Result<Option<String>, Error> {
+    let url = env
+        .call_method(view, jni_str!("getUrl"), jni_sig!(() -> JString), &[])?
+        .l()?;
+    if url.is_null() {
+        return Ok(None);
+    }
+    let url = env.cast_local::<JString<'_>>(url)?;
+    Ok(Some(url.try_to_string(env)?))
+}
+
+fn set_visibility(env: &mut Env<'_>, view: &JObject<'_>, area: Area) -> Result<(), Error> {
+    let visibility = if area.is_empty() { GONE } else { VISIBLE };
+    env.call_method(
+        view,
+        jni_str!("setVisibility"),
+        jni_sig!((visibility: jint) -> void),
+        &[JValue::Int(visibility)],
     )?;
     Ok(())
 }
@@ -157,17 +207,18 @@ fn attach_clients(
         jni_sig!((client: android.webkit.WebViewClient) -> void),
         &[JValue::Object(&client)],
     )?;
-    let progress = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.WebPageProgress"))?;
-    let progress = env.new_object(
-        &progress,
-        jni_sig!((token: jlong) -> void),
-        &[JValue::Long(token)],
+    // Without a chrome client the WebView cancels the page's `alert` and
+    // `confirm` dialogs.
+    let chrome = env.new_object(
+        jni_str!("android/webkit/WebChromeClient"),
+        jni_sig!(() -> void),
+        &[],
     )?;
     env.call_method(
         view,
         jni_str!("setWebChromeClient"),
         jni_sig!((client: android.webkit.WebChromeClient) -> void),
-        &[JValue::Object(&progress)],
+        &[JValue::Object(&chrome)],
     )?;
     Ok(())
 }

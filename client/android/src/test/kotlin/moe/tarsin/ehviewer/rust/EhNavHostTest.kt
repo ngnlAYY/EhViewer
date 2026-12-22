@@ -74,6 +74,7 @@ import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.ListQuery
+import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.SavedEntry
 import uniffi.ehviewer.SavedStack
@@ -289,6 +290,30 @@ class EhNavHostTest {
     rule.onNodeWithTag(UP_TAG).assertDoesNotExist()
     assertEquals(listOf(1uL), session.webViews.keys.toList())
     assert(session.webViews.getValue(1uL).areas.isNotEmpty())
+  }
+
+  @Test
+  fun theLockAndALeftEntryHideThePlatformPage() {
+    val stack = listOf(Destination.SignIn, Destination.WebViewSignIn)
+    val session = FakeSession(snapshot(stack, gestures = false, locked = true))
+    host(session)
+    rule.waitForIdle()
+    val areas = session.webViews.getValue(1uL).areas
+    val hidden = PageArea(0, 0, 0, 0)
+    assertEquals(listOf(hidden), areas.distinct())
+    session.snapshot.value = snapshot(stack, gestures = false)
+    rule.waitForIdle()
+    val shown = areas.last()
+    assert(shown.width > 0 && shown.height > 0)
+    session.snapshot.value = snapshot(stack, gestures = false, locked = true)
+    rule.waitForIdle()
+    assertEquals(hidden, areas.last())
+    session.snapshot.value = snapshot(stack, gestures = false)
+    rule.waitForIdle()
+    assertEquals(shown, areas.last())
+    session.snapshot.value = snapshot(listOf(Destination.SignIn), gestures = false)
+    rule.waitForIdle()
+    assertEquals(hidden, areas.last())
   }
 
   @Test

@@ -22,7 +22,7 @@
 use std::fmt;
 
 use ehviewer_screen_rules::web_view_sign_in::Outcome;
-use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading, Request, Screen};
+use ehviewer_signin::web_page::{Area, Event, Request, Screen};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::base::Base;
@@ -37,12 +37,8 @@ pub struct View {
     pub available: bool,
     /// Whether the `WebView` is on the screen.
     pub shown: bool,
-    /// The page's loading state.
-    pub loading: Loading,
     /// Whether back navigates inside the page.
     pub can_go_back: bool,
-    /// The failure the page last reported, until the next page starts.
-    pub failure: Option<PageFailure>,
 }
 
 enum Message {
@@ -154,16 +150,12 @@ impl WebViewSignInModel {
             View {
                 available: false,
                 shown: false,
-                loading: Loading::Initializing,
                 can_go_back: false,
-                failure: None,
             },
             |screen| View {
                 available: true,
                 shown: screen.shown(),
-                loading: screen.page().loading(),
                 can_go_back: screen.page().can_go_back(),
-                failure: screen.page().failure(),
             },
         )
     }

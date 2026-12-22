@@ -186,7 +186,10 @@ fn a_downloaded_update_is_installed_through_the_platform() {
         config.resumed();
         work.await
     });
-    assert!(denied.unwrap_err().message().contains("not allowed"));
+    assert_eq!(
+        denied.unwrap_err().key(),
+        Some(ehviewer_i18n::Str::PermissionDenied)
+    );
     fixture.recorder.fail_with(Some(EffectError::Unsupported));
     assert!(fixture.runtime.block_on(config.install_update()).is_err());
 }

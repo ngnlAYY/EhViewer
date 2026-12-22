@@ -2,8 +2,10 @@
 //!
 //! [`Directory`] is one flat directory of files, [`BlobCache`] a bounded cache
 //! of named blobs with a short tag, and [`Downloads`] finds the download
-//! directory of a gallery. `ehviewer-android` implements them over the document
-//! tree and plain paths; `std::fs` implementations serve the host.
+//! directory of a gallery. `ehviewer-android` implements [`Directory`] over
+//! the document tree, `ehviewer-download` implements [`Downloads`] with its
+//! library and serves plain paths with [`HostDirectory`], and [`DiskCache`] is
+//! the blob cache.
 
 mod disk_cache;
 mod host;

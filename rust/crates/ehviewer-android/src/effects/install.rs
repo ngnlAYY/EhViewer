@@ -35,17 +35,12 @@ pub(super) fn install(android: &Android, file: &Path) -> Result<Outcome, EffectE
             .map_err(|error| failure("can install packages", &error))?
     {
         installer
-            .open_unknown_sources(&UnknownSources {
-                data: format!("package:{package}"),
-            })
+            .open_unknown_sources(&UnknownSources::of(&package))
             .map_err(|error| failure("open install settings", &error))?;
         return Err(EffectError::Denied);
     }
     installer
-        .start(&View {
-            authority: format!("{package}.fileprovider"),
-            file: file.to_owned(),
-        })
+        .start(&View::of(&package, file))
         .map_err(|error| failure("install", &error))?;
     Ok(Outcome::Done)
 }

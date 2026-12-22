@@ -5,7 +5,7 @@
 //! - `download` stages the package, extracts an update ZIP and publishes the
 //!   APK only when it declares the running application's id.
 //! - `install` is the install of the downloaded package as data: the
-//!   file-provider intent and the steps of the permission to install packages.
+//!   file-provider intent and the screen that allows installing packages.
 //! - `settings` reads and writes the update preferences.
 //!
 //! The server, its releases and the installed build are configuration

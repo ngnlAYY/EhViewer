@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ehviewer_locks::Locked;
-use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading, SIGN_IN_URL};
+use ehviewer_signin::web_page::{Area, Event, SIGN_IN_URL};
 use tokio::sync::oneshot;
 
 use super::WebViewSignInModel;
@@ -94,7 +94,6 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
     loading(&rig);
     page(&rig.host).cookies.locked().signed_in = true;
     assert_eq!(rig.model.pump(), [] as [_; 0]);
-    assert_eq!(rig.model.view().loading, Loading::Loading { percent: 0 });
     assert_eq!(finished(&mut rig, true, false).await, [] as [_; 0]);
     loading(&rig);
     assert_eq!(finished(&mut rig, false, true).await, [] as [_; 0]);
@@ -177,14 +176,6 @@ async fn back_navigates_inside_the_page_while_it_has_history() {
     assert!(Model::back(&mut rig.model));
 
     assert_eq!(page(&rig.host).surfaced().last(), Some(&Surfaced::GoBack));
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_pages_failure_is_part_of_the_view() {
-    let mut rig = begun().await;
-    page(&rig.host).send(Event::Failed(PageFailure { code: -2 }));
-    rig.model.pump();
-    assert_eq!(rig.model.view().failure, Some(PageFailure { code: -2 }));
 }
 
 #[tokio::test(start_paused = true)]

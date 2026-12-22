@@ -14,10 +14,6 @@ use crate::env::{FavoriteChange, LoadError};
 use crate::gallery_actions::apply_favorite;
 use crate::view::RowChanges;
 
-/// The galleries a page of the site shows; the page size the lists are
-/// configured with. The site decides how many a page has.
-pub const PAGE_SIZE: usize = 25;
-
 /// How close to the first or last loaded item an item shows before the page
 /// beyond it loads. It is smaller than a page, so a jump does not load an
 /// additional page before it.

@@ -1,6 +1,6 @@
-use ehviewer_signin::web_page::{Event, Failure};
+use ehviewer_signin::web_page::Event;
 
-use super::{PageArea, PageLoading, WebViewSignInScreen};
+use super::{PageArea, WebViewSignInScreen};
 use crate::ffi::Destination;
 use crate::ffi::probe::{Call, Rig};
 use crate::ffi::sign_in::SignInScreen;
@@ -30,8 +30,7 @@ fn the_page_shows_once_the_attempt_began_and_the_area_is_known() {
     let screen = opened(&rig);
     let first = screen.snapshot().unwrap();
     assert!(first.available);
-    assert_eq!(first.loading, PageLoading::Initializing);
-    assert!(!first.can_go_back && first.failure_code.is_none());
+    assert!(!first.can_go_back);
 
     screen.place(AREA);
     rig.wait(|| screen.snapshot().unwrap().shown);
@@ -54,20 +53,11 @@ fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
     screen.place(AREA);
     rig.wait(|| screen.snapshot().unwrap().shown);
 
-    rig.pages.report(Event::Progress { percent: 40 });
-    rig.wait(|| screen.snapshot().unwrap().loading == PageLoading::Loading { percent: 40 });
     rig.pages.report(Event::History { can_go_back: true });
     rig.wait(|| screen.snapshot().unwrap().can_go_back);
     assert!(rig.shell.back());
     assert!(rig.pages.calls().contains(&Call::GoBack));
     assert_eq!(destinations(&rig.shell.snapshot()).len(), 2);
-
-    rig.pages.report(Event::Failed(Failure { code: -2 }));
-    rig.wait(|| screen.snapshot().unwrap().failure_code == Some(-2));
-    rig.pages.report(Event::Finished {
-        url: "https://forums.e-hentai.org/index.php".to_owned(),
-    });
-    rig.wait(|| screen.snapshot().unwrap().loading == PageLoading::Finished);
 
     rig.pages.report(Event::History { can_go_back: false });
     rig.wait(|| !screen.snapshot().unwrap().can_go_back);

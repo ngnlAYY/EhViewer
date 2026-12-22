@@ -19,11 +19,11 @@ fn an_event_reaches_the_sink_of_its_token() {
     let first_token = listeners.add(first);
     let second_token = listeners.add(second);
     assert_ne!(first_token, second_token);
-    assert!(listeners.report(second_token, Event::Progress { percent: 7 }));
+    assert!(listeners.report(second_token, Event::History { can_go_back: true }));
     assert!(first_events.lock().unwrap().is_empty());
     assert_eq!(
         *second_events.lock().unwrap(),
-        [Event::Progress { percent: 7 }]
+        [Event::History { can_go_back: true }]
     );
 }
 

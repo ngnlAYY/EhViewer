@@ -118,7 +118,7 @@ pub enum Effect {
     /// Remember the dialog's save-progress choice.
     RememberSaveProgress,
     /// Ask whether to delete the swiped quick search; report
-    /// `deleteAnswered`.
+    /// [`Action::DeleteAnswered`].
     ConfirmDelete,
     /// Delete it from the database.
     DeleteQuickSearch,

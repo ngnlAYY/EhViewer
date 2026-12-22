@@ -3,7 +3,7 @@
 //!
 //! [`SitePageModel`] opens the platform's page (`WebPages`) on the URL of the
 //! gallery site the setting names, read when the screen starts. The page's
-//! events give its loading state and whether back navigates inside it. The
+//! events say whether back navigates inside it. The
 //! configuration page also has an apply button, which runs the page's own
 //! apply control and leaves, and shows the apply tip when it opens; leaving
 //! it writes the cookies to persistent storage. Leaving the back stack removes
@@ -14,7 +14,7 @@ use std::fmt;
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_signin::web_page::{Area, Event, Failure, Loading, Page};
+use ehviewer_signin::web_page::{Area, Event, Page};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::base::Base;
@@ -55,12 +55,8 @@ pub struct View {
     pub available: bool,
     /// Whether the `WebView` is on the screen.
     pub shown: bool,
-    /// The page's loading state.
-    pub loading: Loading,
     /// Whether back navigates inside the page.
     pub can_go_back: bool,
-    /// The failure the page last reported, until the next page starts.
-    pub failure: Option<Failure>,
     /// Whether the apply button shows.
     pub can_apply: bool,
     /// The message to show.
@@ -153,9 +149,7 @@ impl SitePageModel {
             page: self.page,
             available: self.opened.is_some(),
             shown: self.shown,
-            loading: self.state.loading(),
             can_go_back: self.state.can_go_back(),
-            failure: self.state.failure(),
             can_apply: self.page == SitePage::UserConfig,
             notice: self.notice,
         }

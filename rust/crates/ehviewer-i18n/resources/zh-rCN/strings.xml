@@ -59,7 +59,6 @@
     <string name="gallery_list_search_bar_open_gallery">打开画廊</string>
     <string name="gallery_list_empty_hit">什么都没有找到</string>
     <string name="gallery_list_empty_hit_subscription">请至 设置-&gt;EH-&gt;我的标签 订阅标签</string>
-    <string name="keyword_search">关键字搜索</string>
     <string name="image_search">图片搜索</string>
     <string name="search_image">图片搜索</string>
     <string name="search_sh">已删除</string>
@@ -225,7 +224,6 @@
     <string name="download_stop_all">全部停止</string>
     <string name="download_reset_reading_progress">重置阅读进度</string>
     <string name="reset_reading_progress_message">重置所有已下载画廊的阅读进度？</string>
-    <string name="download_service_label">EhViewer 下载服务</string>
     <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s，剩余 %2$s</string>
     <string name="remember_download_label">记住下载标签</string>
@@ -542,7 +540,6 @@
     <string name="filter_mode_lighten">减淡/变亮</string>
     <string name="filter_mode_darken">加深/变暗</string>
     <string name="pref_cutout_short">在刘海屏区域显示内容</string>
-    <string name="action_menu">菜单</string>
     <string name="webtoon_side_padding_25">25%</string>
     <string name="webtoon_side_padding_20">20%</string>
     <string name="webtoon_side_padding_15">15%</string>

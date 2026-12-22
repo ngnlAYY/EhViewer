@@ -15,7 +15,7 @@ use ehviewer_download::{Location, Manager};
 use ehviewer_effects::port::{Effects, Error as EffectError};
 use ehviewer_effects::request::{Request, Uri};
 use ehviewer_http::CookieJar;
-use ehviewer_i18n::Locale;
+use ehviewer_i18n::{Locale, Str};
 use ehviewer_net::cookie::store::{CLEAR_IGNEOUS, site_cookies};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::{Preferences, Value};
@@ -362,7 +362,7 @@ impl Configuration for Configured {
         let package = self.layout.update_package.clone();
         let mut resumes = self.resumes.subscribe();
         let effects = Arc::clone(&self.effects);
-        let checked = self.updater.install(&package, self.sdk).map_err(failure);
+        let checked = self.updater.install(&package).map_err(failure);
         Box::pin(async move {
             checked?;
             match effects.perform(Request::InstallPackage(package.clone())) {
@@ -374,7 +374,7 @@ impl Configuration for Configured {
             // goes on when the user comes back having allowed it.
             resumes.changed().await.map_err(failure)?;
             if !effects.may_install_packages() {
-                return Err(Failure::new("installing packages is not allowed"));
+                return Err(Failure::keyed(Str::PermissionDenied));
             }
             effects
                 .perform(Request::InstallPackage(package))

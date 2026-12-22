@@ -3,8 +3,8 @@
 //! This module owns only the pure state transitions from cache selection through
 //! token acquisition, page-source retries, original-image resolution, and the
 //! terminal page result. The caller retains every effect: cache and file access,
-//! locks, throttling, network calls, URLs and tokens, localized errors, listeners,
-//! and coroutine cancellation.
+//! locks, throttling, network calls, URLs and tokens, localized errors, events
+//! and task cancellation.
 
 use std::fmt;
 
@@ -57,11 +57,11 @@ pub enum ReaderFetchImageTarget {
 /// Caller-classified image-download failure kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchImageFailure {
-    /// Retryable image failure, including an image-location `FatalException`.
+    /// Retryable image failure, including a failure to resolve the image's location.
     Recoverable,
     /// File lookup failure which must enter outer-failure classification.
     FileNotFound,
-    /// Coroutine cancellation which must escape after intermediate cleanup.
+    /// Cancellation of the job, which must escape after intermediate cleanup.
     Cancellation,
 }
 

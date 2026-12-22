@@ -17,7 +17,8 @@ Compose screens in `commonMain` and the Kotlin bindings that
 `gobley-uniffi-bindgen` generates from the Rust library with UniFFI; Gradle
 tasks of `gradle/build-logic` build the library with Cargo and run the generator.
 `client/android` is the Android application: the manifest and resources,
-`MainActivity`, and the Java platform classes whose natives Rust registers (the
+`MainActivity`, the application class that hands uncaught exceptions to Rust for
+the crash report, and the Java platform classes whose natives Rust registers (the
 download service, the daily check worker, the `WebView` clients, the effects'
 results, the shortcuts activity). The iOS targets are declared in `client/shared`; they
 build on macOS only.
@@ -44,7 +45,9 @@ screen's surface is a handle object for one entry ([ADR
 snapshots of the handles of the same names and send the inputs back; the form's
 rules are `ehviewer-signin`'s, the texts the catalog's. The
 platform `WebView` is the Rust adapter's, which Compose only gives its window
-area.
+area. The view lies above the composition, so Compose gives it an empty area,
+which hides it, while the application lock covers the window and once its screen
+leaves the composition.
 
 ### Site pages
 
@@ -174,7 +177,8 @@ its job when the settings change; `ehviewer-data` plans the day's schedule for
 the Android scheduler and the host alike), and the platform effects the screens
 request (`Services::effects`; the answers that wait for the user are read once
 with `Services::take_events`), and the crash handler (panic hook and log
-switch) is installed by the services.
+switch) is installed by the services; the Android application class hands
+uncaught Java exceptions to it through `record_crash`.
 
 The session is one `SessionController` of `ehviewer-data` (`Services::session`)
 over a `SessionStore` that `services::session` implements with the settings file
