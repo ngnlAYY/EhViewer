@@ -285,17 +285,20 @@ impl Library {
         if pages <= 0 {
             return Ok(false);
         }
-        let Some(mut item) = self.lists().get(gallery_id).cloned() else {
+        // The lists stay locked over the write, so no other change of the
+        // download falls between the copy and the row.
+        let mut lists = self.lists();
+        let Some(stored) = lists.get_mut(gallery_id) else {
             return Ok(false);
         };
-        if pages == item.gallery.pages {
+        if pages == stored.gallery.pages {
             return Ok(false);
         }
+        let mut item = stored.clone();
         item.gallery.pages = pages;
         self.persist(&item)?;
-        if let Some(stored) = self.lists().get_mut(gallery_id) {
-            *stored = item.clone();
-        }
+        stored.gallery.pages = pages;
+        drop(lists);
         self.emit(&Event::Changed(item.into()));
         Ok(true)
     }
@@ -315,10 +318,26 @@ impl Library {
         })
     }
 
-    /// Updates the stored gallery and download rows of `items`, one
-    /// transaction for the galleries and one for the downloads. Rows that are
-    /// not stored are not added.
+    /// [`Library::persist`] of the listed download of `gallery_id`, if any.
+    pub(crate) fn persist_listed(&self, gallery_id: i64) -> Result<(), Error> {
+        let lists = self.lists();
+        lists
+            .get(gallery_id)
+            .map_or(Ok(()), |item| self.persist(item))
+    }
+
+    /// Updates the stored gallery and download rows of the downloads of
+    /// `items`, one transaction for the galleries and one for the downloads.
+    /// Rows that are not stored are not added.
+    ///
+    /// The rows are those of the list as it is now, not of the copies given:
+    /// a label may have changed since they were taken.
     pub(crate) fn persist_states(&self, items: &[Arc<Item>]) -> Result<(), Error> {
+        let lists = self.lists();
+        let items: Vec<&Item> = items
+            .iter()
+            .filter_map(|item| lists.get(item.gid()))
+            .collect();
         let galleries: Vec<Gallery> = items.iter().map(|item| item.gallery.clone()).collect();
         let rows: Vec<Download> = items.iter().map(|item| item.download_row()).collect();
         self.write(|database| {

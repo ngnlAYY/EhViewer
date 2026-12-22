@@ -65,9 +65,12 @@ impl Manager {
         };
         // A plan only updates stored rows, so a new download is stored first,
         // and one that cannot be stored leaves the list.
-        if inserted && let Some(item) = self.library.item(gid) {
+        if inserted {
             let library = Arc::clone(&self.library);
-            if let Err(error) = blocking(move || library.persist(&item)).await.flatten() {
+            if let Err(error) = blocking(move || library.persist_listed(gid))
+                .await
+                .flatten()
+            {
                 self.library.discard(gid);
                 return Err(error);
             }

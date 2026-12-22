@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use ehviewer_archive::writer::{CbzEntry, write_generated_cbz};
 use ehviewer_domain::comic_info::{GalleryInfo, encode_xml, from_gallery};
@@ -94,6 +95,38 @@ fn update_pages_stores_a_usable_count_that_differs() {
     );
     let stored = downloads::download_infos(&library.database.lock().unwrap()).unwrap();
     assert_eq!(stored[0].gallery.pages, 2);
+}
+
+/// The label the database holds for the one download.
+fn stored_label(library: &super::Library) -> Option<String> {
+    let rows = downloads::downloads(&library.database.lock().unwrap()).unwrap();
+    rows[0].label.clone()
+}
+
+#[test]
+fn a_queue_write_keeps_a_label_assigned_after_its_copy_was_taken() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    let stale = Arc::new(add(library, 1, "One", 1));
+    library.add_label(Some("a")).unwrap();
+    assert!(library.change_label(&[1], Some("a")).unwrap());
+
+    library.persist_states(&[stale]).unwrap();
+    assert_eq!(stored_label(library).as_deref(), Some("a"));
+}
+
+#[test]
+fn a_queue_write_succeeds_after_the_label_of_its_copy_was_renamed() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    add(library, 1, "One", 1);
+    library.add_label(Some("a")).unwrap();
+    assert!(library.change_label(&[1], Some("a")).unwrap());
+    let stale = Arc::new(library.item(1).unwrap());
+    library.rename_label("a", "b").unwrap();
+
+    library.persist_states(&[stale]).unwrap();
+    assert_eq!(stored_label(library).as_deref(), Some("b"));
 }
 
 #[test]

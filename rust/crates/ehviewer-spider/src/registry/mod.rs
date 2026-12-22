@@ -4,10 +4,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use ehviewer_net::cache_keys::image_key;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::config::{Services, Source};
 use crate::error::Error;
-use crate::event::Mode;
+use crate::event::{Event, Mode};
 use crate::gallery::Gallery;
 use crate::queen::Queen;
 use ehviewer_locks::Locked;
@@ -39,19 +40,39 @@ impl Registry {
     /// [`Error::DownloadHeld`] when the gallery is already being downloaded
     /// and `mode` is [`Mode::Download`].
     pub fn obtain(&self, gallery: Gallery, mode: Mode) -> Result<Arc<Queen>, Error> {
+        let queen = self.acquire(gallery, mode)?;
+        update_mode(&queen);
+        Ok(queen)
+    }
+
+    /// As [`Registry::obtain`], with the queen's events from before the
+    /// reference is applied: a download whose pages are all stored ends at
+    /// once, and a later [`Queen::subscribe`] could miss that.
+    ///
+    /// # Errors
+    /// As [`Registry::obtain`].
+    pub fn obtain_followed(
+        &self,
+        gallery: Gallery,
+        mode: Mode,
+    ) -> Result<(Arc<Queen>, UnboundedReceiver<Event>), Error> {
+        let queen = self.acquire(gallery, mode)?;
+        let events = queen.subscribe();
+        update_mode(&queen);
+        Ok((queen, events))
+    }
+
+    /// The queen of `gallery` with one more reference of `mode`, which is not
+    /// applied yet.
+    fn acquire(&self, gallery: Gallery, mode: Mode) -> Result<Arc<Queen>, Error> {
         // The reference is taken under the map's lock, so no release removes
         // the queen in between.
-        let queen = {
-            let mut queens = self.queens.locked();
-            let queen = queens.entry(gallery.summary.gallery_id).or_insert_with(|| {
-                Queen::new(self.services.clone(), Arc::clone(&self.source), gallery)
-            });
-            queen.acquire(mode)?;
-            Arc::clone(queen)
-        };
-        let updating = Arc::clone(&queen);
-        tokio::spawn(async move { updating.update_mode().await });
-        Ok(queen)
+        let mut queens = self.queens.locked();
+        let queen = queens.entry(gallery.summary.gallery_id).or_insert_with(|| {
+            Queen::new(self.services.clone(), Arc::clone(&self.source), gallery)
+        });
+        queen.acquire(mode)?;
+        Ok(Arc::clone(queen))
     }
 
     /// Removes the cached images of the first `pages` pages of a gallery,
@@ -95,9 +116,14 @@ impl Registry {
             queen.stop(save_as_cbz).await;
             Ok(true)
         } else {
-            let updating = Arc::clone(queen);
-            tokio::spawn(async move { updating.update_mode().await });
+            update_mode(queen);
             Ok(false)
         }
     }
+}
+
+/// Applies the references of `queen` in a task of its own.
+fn update_mode(queen: &Arc<Queen>) {
+    let updating = Arc::clone(queen);
+    tokio::spawn(async move { updating.update_mode().await });
 }

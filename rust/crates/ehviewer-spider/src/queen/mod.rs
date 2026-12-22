@@ -16,7 +16,7 @@ use ehviewer_domain::reader_policy::{PageCompletion, PageNotification, page_tran
 use ehviewer_domain::spider_info::SpiderInfo;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::sync::{OnceCell, Semaphore};
+use tokio::sync::{OnceCell, Semaphore, watch};
 use tokio::time::Instant;
 
 use ehviewer_net::gallery::GallerySite;
@@ -99,6 +99,8 @@ pub struct Queen {
     show_key: tokio::sync::Mutex<Option<String>>,
     last_request: Mutex<Instant>,
     update_lock: tokio::sync::Mutex<()>,
+    /// Whether the queen has stopped: nothing of it writes any more.
+    ended: watch::Sender<bool>,
     /// The runtime the queen was created in; its page jobs run there, so a
     /// request may come from any thread.
     runtime: Handle,
@@ -146,6 +148,7 @@ impl Queen {
             last_request: Mutex::new(Instant::now()),
             runtime: Handle::current(),
             update_lock: tokio::sync::Mutex::new(()),
+            ended: watch::Sender::new(false),
         });
         let preparing = Arc::clone(&queen);
         queen.runtime.spawn(async move {
@@ -441,6 +444,16 @@ impl Queen {
             Ok(Ok(())) => {}
             Ok(Err(error)) | Err(error) => {
                 log::warn!("mode not applied: {error}");
+                // A download that cannot start ends here; one that already
+                // runs keeps its jobs.
+                if mode == Mode::Download && !self.core.locked().download_mode {
+                    self.notify(&Event::Finished {
+                        finished: 0,
+                        downloaded: 0,
+                        total: self.size(),
+                        failed: true,
+                    });
+                }
                 return;
             }
         }

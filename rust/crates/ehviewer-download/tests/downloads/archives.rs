@@ -9,7 +9,7 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_download::archive::{self, Context};
 use ehviewer_download::{HostLocation, Location};
 use ehviewer_preferences::preferences::Value;
-use ehviewer_spider::Gallery;
+use ehviewer_spider::{Gallery, Mode};
 use ehviewer_testing::Reply;
 use ehviewer_testing::site::{GID, Site, image_bytes, preview_html};
 use zip::ZipArchive;
@@ -76,6 +76,37 @@ async fn a_download_is_archived_and_its_pages_are_removed() {
         .find(|(name, _)| name.ends_with("jpg"))
         .expect("page");
     assert_eq!(first.1, image_bytes(0));
+}
+
+#[tokio::test]
+async fn pages_a_reader_shares_are_removed_once_the_reader_lets_go() {
+    let rig = Rig::with(&Site::new(2), &archiving()).await;
+    let read = rig
+        .registry
+        .obtain(
+            Gallery {
+                summary: gallery(GID, 2),
+                tag_groups: None,
+            },
+            Mode::Read,
+        )
+        .expect("read");
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    assert!(rig.dir(GID).join("00000001.jpg").exists());
+
+    rig.registry
+        .release(&read, Mode::Read, false)
+        .await
+        .expect("release");
+    cleaned(&rig).await;
+    assert!(!rig.dir(GID).join("00000001.jpg").exists());
+    assert!(rig.dir(GID).join("42.cbz").exists());
 }
 
 #[tokio::test]

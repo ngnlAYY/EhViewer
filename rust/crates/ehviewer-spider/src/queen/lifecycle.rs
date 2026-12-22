@@ -87,8 +87,20 @@ impl Queen {
     /// Ends the queen: no fetch starts any more, every running one is
     /// cancelled and waited for, a download gets its `ComicInfo.xml` and the
     /// metadata is stored. With `save_as_cbz` a download directory that holds
-    /// its `<gid>.cbz` gets neither, because the files are about to be removed.
+    /// its `<gid>.cbz` gets neither: the gallery is kept as its archive.
     pub async fn stop(&self, save_as_cbz: bool) {
+        self.finish_stop(save_as_cbz).await;
+        self.ended.send_replace(true);
+    }
+
+    /// Returns once [`Queen::stop`] has ended, also for a caller that did not
+    /// give back the last reference.
+    pub async fn stopped(&self) {
+        // The sender lives as long as `self`, so the wait cannot fail.
+        let _ = self.ended.subscribe().wait_for(|ended| *ended).await;
+    }
+
+    async fn finish_stop(&self, save_as_cbz: bool) {
         self.core.locked().stopped = true;
         // Waits for a mode update that is making the download directory, so
         // that nothing makes it after the stop.

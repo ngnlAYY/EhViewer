@@ -1,6 +1,8 @@
 //! Downloads that start from odd states: held galleries, imported rows and
 //! the startup order.
 
+use std::time::Duration;
+
 use ehviewer_domain::download::DownloadState;
 use ehviewer_download::{Item, Pacing};
 use ehviewer_preferences::preferences::Value;
@@ -34,6 +36,22 @@ async fn a_gallery_held_by_another_download_fails_to_start() {
         .release(&held, Mode::Download, false)
         .await
         .expect("release");
+}
+
+#[tokio::test]
+async fn a_download_whose_directory_cannot_be_made_fails() {
+    let rig = Rig::new(&Site::new(1)).await;
+    std::fs::write(rig.dir(GID), b"a file").expect("blocked");
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 1), None)
+        .await
+        .expect("start");
+    let item = tokio::time::timeout(Duration::from_secs(10), ended(&mut events, GID))
+        .await
+        .expect("ended");
+    assert_eq!(item.state, DownloadState::Failed);
+    rig.idle().await;
 }
 
 #[tokio::test]

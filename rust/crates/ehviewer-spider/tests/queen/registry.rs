@@ -2,13 +2,14 @@
 
 use std::io;
 use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_net::cache_keys::image_key;
 use ehviewer_spider::storage::HostDownloads;
-use ehviewer_spider::{BlobCache, Directory, Downloads, Error, Mode, Registry, Services};
+use ehviewer_spider::{BlobCache, Directory, Downloads, Error, Event, Mode, Registry, Services};
 use ehviewer_testing::site::{GID, Site};
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::rig::{Rig, gallery, ready};
 
@@ -73,6 +74,39 @@ async fn a_download_released_while_its_directory_is_made_fetches_nothing() {
     }
     assert_eq!(rig.server.under("/img/").len(), 0);
     assert!(!rig.directory().join("00000001.jpg").exists());
+}
+
+#[tokio::test]
+async fn a_followed_download_of_stored_pages_reports_its_end() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let registry = rig.registry();
+    let (first, mut events) = registry
+        .obtain_followed(gallery(3), Mode::Download)
+        .unwrap();
+    finished(&mut events).await;
+    registry
+        .release(&first, Mode::Download, false)
+        .await
+        .unwrap();
+    // Every page is stored now, so the next download ends at once.
+    let (_, mut events) = registry
+        .obtain_followed(gallery(3), Mode::Download)
+        .unwrap();
+    finished(&mut events).await;
+}
+
+/// Waits until a download that stored every page reports its end.
+async fn finished(events: &mut UnboundedReceiver<Event>) {
+    let wait = async {
+        loop {
+            if let Event::Finished { failed, .. } = events.recv().await.expect("events") {
+                break assert!(!failed);
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), wait)
+        .await
+        .expect("finished");
 }
 
 #[tokio::test]

@@ -10,11 +10,14 @@
 //! - `commands`: the public commands and their serialisation.
 //! - `apply`: applying a reducer plan: cancelling, completing, persisting,
 //!   starting.
+//! - `release`: letting go of queen references and removing redundant page
+//!   files.
 //! - `worker`: the task that follows a queen and reports its progress.
 //! - `speed`: the speed and transfers of the running download.
 
 mod apply;
 mod commands;
+mod release;
 mod speed;
 mod worker;
 
