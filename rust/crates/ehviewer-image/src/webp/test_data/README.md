@@ -8,7 +8,7 @@ lossless-blend and lossy-alpha contain six frames on a 6x4 canvas, finite loop
 count 3, nontransparent ANIM background, offset subrectangles, source replacement,
 premultiplied blend, background disposal and one zero-duration later frame.
 Timestamps: 13,50,50,79,86,105. RGBA files store concatenated complete canvases.
-JSON records SHA-256 and timestamps. Rust tests require byte-exact results.
+Rust tests require byte-exact results.
 
 animated.sha256 stores one SHA-256 for each of the 400x400 ten-frame
 fixture's complete premultiplied canvases. The input remains at

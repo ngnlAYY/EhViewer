@@ -1,6 +1,8 @@
-//! Parity lane runners (`datastore-serializer`, `ktor-cookies`, `jvm-utf8`).
+//! Parity lane runners (`datastore-serializer`, `ktor-cookies`, `jvm-utf8`)
+//! and the download of the lanes' pinned inputs (`fetch`).
 
 pub mod datastore_serializer;
+pub mod inputs;
 pub mod jvm_utf8;
 pub mod ktor_cookies;
 
@@ -23,8 +25,14 @@ pub fn run(root: &Path, lane: &str, args: &[String]) -> Result<(), String> {
             }
             jvm_utf8::run(root)
         }
+        "fetch" => {
+            if update {
+                return Err("fetch takes no flags".to_owned());
+            }
+            inputs::fetch(root)
+        }
         other => Err(format!(
-            "unknown parity lane {other:?}; expected one of: datastore-serializer, ktor-cookies, jvm-utf8"
+            "unknown parity lane {other:?}; expected one of: datastore-serializer, ktor-cookies, jvm-utf8, fetch"
         )),
     }
 }

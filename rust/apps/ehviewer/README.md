@@ -25,9 +25,9 @@ product and business rules live in the workspace crates.
 
 ## Dependencies
 
-The domain, data, engine, storage, image, reader and screens crates of the
-workspace, plus `uniffi` and, on Android, `android_logger` and `jni`.
-Tests use `ehviewer-testing`.
+The workspace crates of its row in
+[the architecture's package table](../../../docs/architecture.md), plus `uniffi`
+and, on Android, `android_logger` and `jni`. Tests use `ehviewer-testing`.
 
 ## Checks
 

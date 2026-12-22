@@ -1,3 +1,4 @@
+// Modified by the EhViewer project: codec allocation budgets.
 //! XZ format decoder and encoder implementation.
 
 mod reader;

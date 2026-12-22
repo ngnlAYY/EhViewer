@@ -361,6 +361,21 @@ class ApkVerifierTest {
   }
 
   @Test
+  fun file_paths_match_the_compiled_resource_and_reject_drift() {
+    val paths = fixture("apk_file_paths.xmltree")
+    ApkManifestVerifier.verifyFilePaths(paths)
+    for (changed in
+      listOf(
+        paths.replace("name=\"copy\"", "name=\"other\""),
+        paths.replace("path=\".\"", "path=\"/\""),
+        paths.replace("E: cache-path", "E: files-path"),
+        paths + "    E: root-path (line=17)\n      A: name=\"temp\" (Raw: \"temp\")\n",
+      )) {
+      assertFailureMessage("file provider paths") { ApkManifestVerifier.verifyFilePaths(changed) }
+    }
+  }
+
+  @Test
   fun entry_points_match_the_compiled_manifest_and_reject_drift() {
     val manifest = fixture("apk_manifest.xmltree")
     ApkManifestVerifier.verifyEntryPoints(manifest)

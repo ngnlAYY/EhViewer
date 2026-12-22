@@ -1,6 +1,6 @@
 # Java regex lane
 
-Evidence for `crates/ehviewer-data/src/filters/pattern`: the engine that
+Evidence for `rust/crates/ehviewer-data/src/filters/pattern`: the engine that
 compiles the regular expressions users write (comment filters). The original
 application compiles them with `Regex(pattern)` (`EhFilter.kt` at
 `11c2e80c3`), which is `java.util.regex.Pattern.compile(pattern)` with no
@@ -23,8 +23,8 @@ anchors, and invalid patterns.
 ## Engines
 
 The host JDK's engine is not ICU. The corpus is restricted to what both define
-the same way: `verify.py` also runs it through the host ICU (`uregex` through
-`ctypes`, ICU 76 here) and fails on any disagreement. `corpus.py` lists the
+the same way: `verify.py` also runs it through the pinned ICU 76 (`uregex`
+through `ctypes`) and fails on any disagreement. `corpus.py` lists the
 differences found in `ICU_DIFFERENCES`, and `verify.py` fails when one stops
 differing:
 
@@ -49,13 +49,14 @@ targets.
 ## Check
 
 ```sh
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B parity/java-regex/verify.py
-python3 -B parity/java-regex/verify.py --write   # regenerate expected.tsv after review
+cargo xtask parity fetch                               # once: the pinned ICU
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -B tools/parity/java-regex/verify.py
+python3 -B tools/parity/java-regex/verify.py --write   # regenerate expected.tsv after review
 ```
 
 `verify.py` compiles and runs `Oracle.java`, compares the outcomes with
 `expected.tsv` byte for byte, and runs the ICU comparison above. The crate's
 unit test `filters::pattern::tests` replays `expected.tsv`; it needs no JDK.
 
-Not covered: Android's libcore (the host JVM and the host ICU stand in for it),
+Not covered: Android's libcore (the host JVM and ICU 76 stand in for it),
 other ICU versions, timeouts of a runaway search, and flags other than none.

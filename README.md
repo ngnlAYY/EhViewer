@@ -27,8 +27,13 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
 
 - Rust: `1.100.1` stable, components and Android targets pinned in
   `rust-toolchain.toml`.
-- JDK 25 LTS (`.java-version`) for Gradle and the JVM oracles; Python 3.12 or
-  newer for the remaining offline parity lanes.
+- JDK 25 LTS (`.java-version`) for Gradle and the JVM oracles, found through
+  `JAVA_HOME`; Python 3.12 or newer for the remaining parity lanes, which also
+  need a C compiler.
+- `curl`, for `cargo xtask parity fetch`: it downloads the lanes' pinned jars
+  and ICU ([`tools/parity/inputs.json`](tools/parity/inputs.json)) that are
+  absent, the jars into the Gradle cache. It is the only step of the checks
+  that needs the network for them.
 - Android SDK 37, Build Tools 37.0.0 and NDK r30 LTS (`30.0.16248370`) for
   Android builds. The SDK resolves from the Android environment or
   `local.properties`.
@@ -42,9 +47,9 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
 The CI workflow (`.github/workflows/ci.yml`) runs these; every commit runs them
 first, the unit tests twice.
 
-The Gradle test task verifies the Roborazzi screenshots of the theme and the
-shared components (`client/android/src/test/screenshots`, no tolerance) and compares
-them with the original's baselines extracted from commit `11c2e80c3` (the
+The Gradle test task verifies the Roborazzi screenshots of the theme, the shared
+components and the screens (`client/android/src/test/screenshots`, no tolerance)
+and compares them with the original's baselines extracted from commit `11c2e80c3` (the
 clone needs that commit). Record a changed baseline with
 `-Proborazzi.test.verify=false -Proborazzi.test.record=true`.
 
@@ -59,6 +64,7 @@ python3 -B -m unittest discover -s tools/parity/tests
 ./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
+cargo xtask parity fetch             # the lanes' pinned inputs
 cargo xtask parity jvm-utf8          # also writes the oracle a test replays
 cargo test --locked --workspace --all-features
 cargo xtask licenses --check

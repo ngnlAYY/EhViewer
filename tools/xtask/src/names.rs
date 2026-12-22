@@ -1,16 +1,19 @@
 //! Naming and module-path gate.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
-use crate::support::{relative_posix, walk_files};
+use crate::json::{self, Json};
+use crate::support::{relative_posix, run_checked, walk_files};
 
-const FORBIDDEN_MODULES: &[&str] = &["common", "helpers", "manager", "misc", "utils"];
+const FORBIDDEN_MODULES: &[&str] = &["common", "helpers", "manager", "misc", "util", "utils"];
 
 pub fn run(root: &Path) -> Result<(), String> {
     let errors = check_repository(root)?;
     if !errors.is_empty() {
-        eprintln!("Rust rewrite naming check failed:");
+        eprintln!("Naming check failed:");
         for error in &errors {
             eprintln!("- {error}");
         }
@@ -25,6 +28,7 @@ pub fn run(root: &Path) -> Result<(), String> {
 
 pub fn check_repository(root: &Path) -> Result<Vec<String>, String> {
     let mut errors = Vec::new();
+    let mut manifests = Vec::new();
     for group in ["rust/crates", "rust/apps"] {
         let packages = root.join(group);
         if !packages.is_dir() {
@@ -45,9 +49,71 @@ pub fn check_repository(root: &Path) -> Result<Vec<String>, String> {
         dirs.sort();
         for package in dirs {
             check_package(&package, root, &mut errors)?;
+            if package.join("Cargo.toml").is_file() {
+                manifests.push(relative_posix(&package, root)?);
+            }
         }
     }
+    if !manifests.is_empty() {
+        check_package_names(root, &manifests, &mut errors)?;
+    }
     Ok(errors)
+}
+
+/// Every package with a manifest is a workspace member named as its directory.
+fn check_package_names(
+    root: &Path,
+    directories: &[String],
+    errors: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut cargo = Command::new("cargo");
+    cargo
+        .current_dir(root)
+        .args(["metadata", "--no-deps", "--offline", "--format-version=1"]);
+    let output = match run_checked(&mut cargo, "cargo metadata") {
+        Ok(output) => output,
+        Err(error) => {
+            errors.push(format!("cannot read package metadata: {error}"));
+            return Ok(());
+        }
+    };
+    let text = std::str::from_utf8(&output.stdout)
+        .map_err(|e| format!("cargo metadata output is not UTF-8: {e}"))?;
+    let metadata = json::parse(text)?;
+    let field = |value: &Json, key: &str| {
+        value
+            .get(key)
+            .and_then(Json::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("cargo metadata omits {key}"))
+    };
+    let workspace = field(&metadata, "workspace_root")?;
+    let mut names = BTreeMap::new();
+    for package in metadata
+        .get("packages")
+        .and_then(Json::as_array)
+        .ok_or_else(|| "cargo metadata omits packages".to_owned())?
+    {
+        let manifest = field(package, "manifest_path")?;
+        let directory = Path::new(&manifest)
+            .parent()
+            .ok_or_else(|| format!("{manifest} has no parent"))?;
+        names.insert(
+            relative_posix(directory, Path::new(&workspace))?,
+            field(package, "name")?,
+        );
+    }
+    for directory in directories {
+        let expected = directory.rsplit('/').next().unwrap_or(directory);
+        match names.get(directory) {
+            Some(name) if name == expected => {}
+            Some(name) => errors.push(format!(
+                "{directory}/Cargo.toml: package name must be {expected:?}, found {name:?}"
+            )),
+            None => errors.push(format!("{directory}: not a workspace member")),
+        }
+    }
+    Ok(())
 }
 
 fn check_package(package_dir: &Path, root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
@@ -60,42 +126,6 @@ fn check_package(package_dir: &Path, root: &Path, errors: &mut Vec<String>) -> R
         ));
         return Ok(());
     }
-    let manifest_rel = relative_posix(&manifest, root)?;
-    let text = match fs::read_to_string(&manifest) {
-        Ok(text) => text,
-        Err(error) => {
-            errors.push(format!(
-                "{manifest_rel}: cannot read package metadata: {error}"
-            ));
-            return Ok(());
-        }
-    };
-    let package_name = match parse_package_name_from_toml(&text) {
-        Ok(Some(name)) => Some(name),
-        Ok(None) => {
-            errors.push(format!(
-                "{manifest_rel}: package metadata must be a TOML table"
-            ));
-            return Ok(());
-        }
-        Err(error) => {
-            errors.push(format!(
-                "{manifest_rel}: cannot read package metadata: {error}"
-            ));
-            return Ok(());
-        }
-    };
-    let dir_name = package_dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("");
-    if package_name.as_deref() != Some(dir_name) {
-        errors.push(format!(
-            "{manifest_rel}: package name must be {dir_name:?}, found {:?}",
-            package_name.as_deref()
-        ));
-    }
-
     let source_root = package_dir.join("src");
     if !source_root.is_dir() {
         errors.push(format!(
@@ -412,213 +442,6 @@ fn find_rust_modules(text: &str) -> Vec<String> {
     out
 }
 
-/// Minimal strict TOML check for `Cargo.toml` extracting `[package].name`.
-fn parse_package_name_from_toml(text: &str) -> Result<Option<String>, String> {
-    let bytes = text.as_bytes();
-    let mut pos = 0usize;
-    let mut section = String::new();
-    let mut package_is_table = false;
-    let mut package_name: Option<String> = None;
-
-    while pos < bytes.len() {
-        skip_toml_ws_and_comments(bytes, &mut pos);
-        if pos >= bytes.len() {
-            break;
-        }
-        if bytes[pos] == b'\n' || bytes[pos] == b'\r' {
-            pos += 1;
-            continue;
-        }
-        if bytes[pos] == b'[' {
-            pos += 1;
-            let double = bytes.get(pos) == Some(&b'[');
-            if double {
-                pos += 1;
-            }
-            let start = pos;
-            while pos < bytes.len() && bytes[pos] != b']' && bytes[pos] != b'\n' {
-                pos += 1;
-            }
-            if pos >= bytes.len() || bytes[pos] != b']' {
-                return Err("unclosed TOML table header".to_owned());
-            }
-            let header = text[start..pos].trim();
-            pos += 1;
-            if double {
-                if bytes.get(pos) != Some(&b']') {
-                    return Err("unclosed TOML array-of-tables header".to_owned());
-                }
-                pos += 1;
-            }
-            if header.is_empty() {
-                return Err("empty TOML table header".to_owned());
-            }
-            skip_toml_ws_and_comments(bytes, &mut pos);
-            if pos < bytes.len() && !matches!(bytes[pos], b'\n' | b'\r') {
-                return Err("unexpected trailing tokens after TOML header".to_owned());
-            }
-            section = header.to_owned();
-            if section == "package" && !double {
-                package_is_table = true;
-            }
-            continue;
-        }
-
-        // Key = Value
-        let key_start = pos;
-        while pos < bytes.len() && bytes[pos] != b'=' && bytes[pos] != b'\n' && bytes[pos] != b'[' {
-            pos += 1;
-        }
-        if pos >= bytes.len() || bytes[pos] != b'=' {
-            return Err("expected '=' in TOML key/value".to_owned());
-        }
-        let key = text[key_start..pos].trim();
-        if key.is_empty() {
-            return Err("empty TOML key".to_owned());
-        }
-        pos += 1; // skip '='
-        let val = parse_toml_value(bytes, &mut pos)?;
-        skip_toml_ws_and_comments(bytes, &mut pos);
-        if pos < bytes.len() && !matches!(bytes[pos], b'\n' | b'\r') {
-            return Err("unexpected trailing tokens on TOML line".to_owned());
-        }
-        if section.is_empty() && key == "package" {
-            if matches!(val, TomlVal::Table) {
-                package_is_table = true;
-            } else {
-                return Ok(None);
-            }
-        } else if section == "package" && key == "name" {
-            if let TomlVal::Str(s) = val {
-                package_name = Some(s);
-            } else {
-                return Ok(None);
-            }
-        }
-    }
-
-    if !package_is_table {
-        return Ok(None);
-    }
-    Ok(package_name)
-}
-
-enum TomlVal {
-    Str(String),
-    Table,
-    Other,
-}
-
-fn skip_toml_ws_and_comments(bytes: &[u8], pos: &mut usize) {
-    while *pos < bytes.len() {
-        match bytes[*pos] {
-            b' ' | b'\t' => *pos += 1,
-            b'#' => {
-                while *pos < bytes.len() && bytes[*pos] != b'\n' {
-                    *pos += 1;
-                }
-                break;
-            }
-            _ => break,
-        }
-    }
-}
-
-fn parse_toml_value(bytes: &[u8], pos: &mut usize) -> Result<TomlVal, String> {
-    while *pos < bytes.len() && matches!(bytes[*pos], b' ' | b'\t') {
-        *pos += 1;
-    }
-    if *pos >= bytes.len() || matches!(bytes[*pos], b'\n' | b'\r' | b'#') {
-        return Err("missing TOML value".to_owned());
-    }
-    match bytes[*pos] {
-        b'"' => {
-            *pos += 1;
-            let mut out = String::new();
-            while *pos < bytes.len() {
-                let b = bytes[*pos];
-                *pos += 1;
-                if b == b'"' {
-                    return Ok(TomlVal::Str(out));
-                }
-                if b == b'\\' {
-                    if *pos >= bytes.len() {
-                        return Err("unterminated escape in TOML string".to_owned());
-                    }
-                    let esc = bytes[*pos];
-                    *pos += 1;
-                    match esc {
-                        b'"' => out.push('"'),
-                        b'\\' => out.push('\\'),
-                        b'n' => out.push('\n'),
-                        b'r' => out.push('\r'),
-                        b't' => out.push('\t'),
-                        _ => return Err("unsupported escape in TOML string".to_owned()),
-                    }
-                } else if b == b'\n' {
-                    return Err("unterminated TOML string".to_owned());
-                } else {
-                    out.push(char::from(b));
-                }
-            }
-            Err("unterminated TOML string".to_owned())
-        }
-        b'\'' => {
-            *pos += 1;
-            let start = *pos;
-            while *pos < bytes.len() && bytes[*pos] != b'\'' && bytes[*pos] != b'\n' {
-                *pos += 1;
-            }
-            if *pos >= bytes.len() || bytes[*pos] != b'\'' {
-                return Err("unterminated literal TOML string".to_owned());
-            }
-            let s = std::str::from_utf8(&bytes[start..*pos])
-                .map_err(|e| format!("invalid UTF-8: {e}"))?
-                .to_owned();
-            *pos += 1;
-            Ok(TomlVal::Str(s))
-        }
-        b'[' => skip_balanced(bytes, pos, b'[', b']').map(|()| TomlVal::Other),
-        b'{' => skip_balanced(bytes, pos, b'{', b'}').map(|()| TomlVal::Table),
-        _ => {
-            while *pos < bytes.len() && !matches!(bytes[*pos], b'\n' | b'\r' | b'#') {
-                *pos += 1;
-            }
-            Ok(TomlVal::Other)
-        }
-    }
-}
-
-fn skip_balanced(bytes: &[u8], pos: &mut usize, open: u8, close: u8) -> Result<(), String> {
-    let mut depth = 0usize;
-    while *pos < bytes.len() {
-        let b = bytes[*pos];
-        *pos += 1;
-        if b == b'"' {
-            while *pos < bytes.len() {
-                if bytes[*pos] == b'\\' {
-                    *pos += 2;
-                } else if bytes[*pos] == b'"' {
-                    *pos += 1;
-                    break;
-                } else {
-                    *pos += 1;
-                }
-            }
-            continue;
-        }
-        if b == open {
-            depth += 1;
-        } else if b == close {
-            depth -= 1;
-            if depth == 0 {
-                return Ok(());
-            }
-        }
-    }
-    Err("unclosed TOML bracketed value".to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -631,6 +454,11 @@ mod tests {
     }
 
     fn valid_root(root: &Path) {
+        write(
+            root,
+            "Cargo.toml",
+            b"[workspace]\nresolver = \"3\"\nmembers = [\"rust/apps/*\", \"rust/crates/*\"]\n",
+        );
         write(
             root,
             "rust/crates/ehviewer-domain/Cargo.toml",
@@ -672,6 +500,29 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_manifest_with_a_multi_line_string() {
+        let dir = TempDir::new("xtask-names-toml-").expect("temp dir");
+        valid_root(dir.path());
+        write(
+            dir.path(),
+            "rust/crates/ehviewer-ui/Cargo.toml",
+            b"[package]\nname = \"ehviewer-ui\"\ndescription = \"\"\"\nTwo\nlines\"\"\"\n",
+        );
+        assert_eq!(check_repository(dir.path()).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rejects_a_util_module() {
+        let dir = TempDir::new("xtask-names-util-").expect("temp dir");
+        valid_root(dir.path());
+        write(dir.path(), "rust/crates/ehviewer-ui/src/util.rs", b"");
+        assert_eq!(
+            check_repository(dir.path()).unwrap(),
+            vec!["rust/crates/ehviewer-ui/src/util.rs: forbidden catch-all module name \"util\""]
+        );
+    }
+
+    #[test]
     fn rejects_missing_package_groups() {
         let dir = TempDir::new("xtask-names-empty-").expect("temp dir");
         assert_eq!(
@@ -702,54 +553,37 @@ mod tests {
             "rust/crates/ehviewer-domain/src/lib.rs",
             b"#[cfg(test)] pub mod utils;\n",
         );
+
+        let errors = check_repository(dir.path()).unwrap();
+        assert!(errors.iter().any(|e| e.contains("forbidden catch-all")));
+        assert!(errors.iter().any(|e| e.contains("module name \"utils\"")));
+        assert!(errors.contains(
+            &"rust/crates/ehviewer-domain/Cargo.toml: package name must be \"ehviewer-domain\", \
+              found \"wrong_name\""
+                .to_owned()
+        ));
+    }
+
+    #[test]
+    fn reports_missing_manifests_sources_and_unreadable_metadata() {
+        let dir = TempDir::new("xtask-names-manifest-").expect("temp dir");
+        valid_root(dir.path());
+        write(dir.path(), "rust/crates/ehviewer-bare/src/lib.rs", b"");
         write(
             dir.path(),
             "rust/crates/ehviewer-empty/Cargo.toml",
             b"[package]\nname = \"ehviewer-empty\"\n",
         );
-        write(
-            dir.path(),
-            "rust/crates/ehviewer-broken/Cargo.toml",
-            b"not valid toml = [\n",
-        );
-        write(
-            dir.path(),
-            "rust/crates/ehviewer-scalar/Cargo.toml",
-            b"package = \"ehviewer-scalar\"\n",
-        );
-        write(
-            dir.path(),
-            "rust/crates/ehviewer-encoded/Cargo.toml",
-            b"\xff",
-        );
 
         let errors = check_repository(dir.path()).unwrap();
+        assert!(errors.contains(&"rust/crates/ehviewer-bare: Cargo.toml is missing".to_owned()));
         assert!(
-            errors
-                .iter()
-                .any(|e| e.contains("'ehviewer-domain'") || e.contains("\"ehviewer-domain\""))
-        );
-        assert!(errors.iter().any(|e| e.contains("forbidden catch-all")));
-        assert!(errors.iter().any(|e| e.contains("module name \"utils\"")));
-        assert!(
-            errors
-                .iter()
-                .any(|e| e.contains("src directory is missing"))
+            errors.contains(&"rust/crates/ehviewer-empty: src directory is missing".to_owned())
         );
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("cannot read package metadata"))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| e.contains("ehviewer-encoded/Cargo.toml: cannot read package metadata"))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| e.contains("package metadata must be"))
+                .any(|e| e.starts_with("cannot read package metadata"))
         );
     }
 
@@ -762,6 +596,7 @@ mod tests {
             "rust/crates/Other/Cargo.toml",
             b"[package]\nname = \"Other\"\n",
         );
+        write(dir.path(), "rust/crates/Other/src/lib.rs", b"");
         write(
             dir.path(),
             "rust/crates/ehviewer-utils/Cargo.toml",

@@ -45,5 +45,6 @@ rewrite is complete, new screens land before their tests; the coverage scripts
 run again once the tests catch up.
 
 `ehviewer-preferences` tests replay a JVM oracle:
-`cargo xtask parity jvm-utf8` writes it first. `ehviewer-data` tests
+`cargo xtask parity jvm-utf8` writes it first, from the inputs
+`cargo xtask parity fetch` downloads. `ehviewer-data` tests
 replay `tools/parity/java-regex/expected.tsv`, which is committed.

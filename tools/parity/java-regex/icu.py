@@ -1,8 +1,13 @@
-"""Runs patterns through the host ICU regular expression engine (uregex)."""
+"""Runs patterns through the pinned ICU regular expression engine (uregex)."""
 
 import ctypes
-import ctypes.util
-import re
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+import inputs  # noqa: E402
 
 
 class _ParseError(ctypes.Structure):
@@ -15,14 +20,18 @@ class _ParseError(ctypes.Structure):
 
 
 def load():
-    """Returns (library, version suffix) of the host ICU i18n library."""
-    name = ctypes.util.find_library("icui18n")
-    if name is None:
-        raise SystemExit("ICU (libicui18n) is not installed")
-    version = re.search(r"\.so\.(\d+)", name)
-    if version is None:
-        raise SystemExit("cannot read the ICU version from " + name)
-    return ctypes.CDLL(name), version.group(1)
+    """Returns (library, version suffix) of the pinned ICU i18n library."""
+    with tempfile.TemporaryDirectory(prefix="ehviewer-icu-") as scratch:
+        try:
+            version, libraries = inputs.icu_libraries(Path(scratch))
+        except inputs.InputError as error:
+            raise SystemExit(str(error)) from None
+        # Loaded libraries stay mapped once their scratch files are gone.
+        loaded = [
+            ctypes.CDLL(str(path), mode=ctypes.RTLD_GLOBAL)
+            for path in libraries.values()
+        ]
+    return loaded[-1], version
 
 
 class Icu:

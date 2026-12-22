@@ -1,3 +1,4 @@
+// Modified by the EhViewer project: codec allocation budgets.
 use alloc::vec::Vec;
 
 use crate::{Read, error_invalid_data, error_other, error_out_of_memory};

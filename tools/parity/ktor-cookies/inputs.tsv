@@ -1,4 +1,4 @@
-# op\tinput, escaped as README.md describes; verify.py regenerates the cases from these.
+# op\tinput, escaped as README.md describes; `cargo xtask parity ktor-cookies --update` regenerates the cases from these.
 encode	
 encode	abc
 encode	a b

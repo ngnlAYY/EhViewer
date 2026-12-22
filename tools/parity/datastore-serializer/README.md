@@ -1,7 +1,7 @@
 # DataStore serializer oracle
 
 Synthetic evidence that `ehviewer-preferences` reads, edits and writes
-preference files exactly like the DataStore 1.2.1 the application ships.
+preference files exactly like the DataStore 1.2.1 the original ships.
 
 `SerializerOracle.java` runs the pinned `PreferencesSerializer` and
 `MutablePreferences` (classes from `datastore-preferences-core` and
@@ -39,7 +39,8 @@ against the Rust codec.
 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 cargo xtask parity datastore-serializer
 ```
 
-`cargo xtask parity datastore-serializer` checks the SHA-256 of each artifact in the Gradle cache and of the
+`cargo xtask parity datastore-serializer` checks the SHA-256 of each artifact in the Gradle cache
+(`../inputs.json`; `cargo xtask parity fetch` downloads them) and of the
 AARs' `classes.jar`, compiles and runs the oracle in a temporary directory and
 compares its output with `cases.tsv` byte for byte. `--update` rewrites
 `cases.tsv` after a deliberate oracle change.

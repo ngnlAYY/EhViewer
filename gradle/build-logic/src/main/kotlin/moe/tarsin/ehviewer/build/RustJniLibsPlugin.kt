@@ -33,6 +33,7 @@ class RustJniLibsPlugin : Plugin<Project> {
             apiLevel.set(BuildVersions.MIN_SDK)
             ndkDirectory.set(ndk)
             sources.from(project.rustSources())
+            buildIdentity.set(project.buildIdentity())
             workspace.set(workspaceDirectory)
             outputDirectory.set(
               project.layout.buildDirectory.dir("rust/${variant.name}/${abi.abi}/jniLibs")

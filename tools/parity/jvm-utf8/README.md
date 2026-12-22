@@ -32,10 +32,11 @@ format, size (5,174,663 bytes), SHA-256 and per-family counts.
 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 cargo xtask parity jvm-utf8
 ```
 
-`cargo xtask parity jvm-utf8` checks the pins in `pins.json` (the DataStore proto and protobuf
-jars in the Gradle cache, the JDK `java`, `javac`, `modules`, `libjvm` and
-`release`, and `Oracle.java`), compiles and runs the oracle with the pinned
-JDK, and checks `build/jvm-utf8/oracle.bin` (or `JVM_UTF8_BUILD/oracle.bin`)
+`cargo xtask parity jvm-utf8` checks `Oracle.java` against `pins.json` and the
+DataStore proto and protobuf jars against `../inputs.json` (`cargo xtask parity
+fetch` downloads them), requires the JDK under `JAVA_HOME` to have
+`.java-version`'s major version, compiles and runs the oracle, and checks
+`tools/parity/jvm-utf8/build/oracle.bin` (or `JVM_UTF8_BUILD/oracle.bin`)
 against the frozen digest and record layout (UTF-16 and canonical UTF-8 must agree).
 `JVM_UTF8_BUILD` selects another output directory; keep it set for the
 crate's tests.

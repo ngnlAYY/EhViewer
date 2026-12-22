@@ -4,6 +4,7 @@ import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
@@ -56,6 +57,9 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
   @get:Optional
   val ndkVersion: String?
     get() = ndkDirectory.asFile.orNull?.name
+
+  /** The commit and channel a shipped library embeds; absent for the host library. */
+  @get:Input @get:Optional abstract val buildIdentity: MapProperty<String, String>
 
   /** Cargo.lock, every Cargo.toml and the sources of the workspace. */
   @get:InputFiles

@@ -1,3 +1,4 @@
+// Modified by the EhViewer project: codec allocation budgets.
 //! Thin hooks into application-owned resource policy.
 //! no_std builds retain upstream behavior.
 

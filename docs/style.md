@@ -12,8 +12,9 @@
 ## Naming
 
 `cargo xtask names` is the naming gate. Names state
-responsibility; `common`, `helpers`, `misc`, `shared`, `util` and
-`utils` are rejected. Inside a module prefer short names (`State`,
+responsibility: it rejects `common`, `helpers`, `manager`, `misc`, `util`
+and `utils` as module names, and `cargo xtask layout` also rejects directories
+named `shared`. Inside a module prefer short names (`State`,
 `Action`, `View`, `Effect`, `Error`) over repeating the module name.
 
 ## Source layout

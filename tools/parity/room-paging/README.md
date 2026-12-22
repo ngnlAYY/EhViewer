@@ -14,12 +14,13 @@ python3 -I tools/parity/room-paging/verify.py          # check
 python3 -I tools/parity/room-paging/verify.py --write  # regenerate
 ```
 
-The verifier checks the SHA-256 of each pinned artifact in the Gradle cache:
+The verifier checks the SHA-256 of each artifact in the Gradle cache against
+`../inputs.json` (`cargo xtask parity fetch` downloads them):
 room-paging 2.8.4, paging-common 3.5.0, room-runtime 2.8.4, androidx.sqlite
 2.6.2 (classpath only) and kotlin-stdlib 2.4.0. These are the versions the app
 resolves. It takes `classes.jar` out of each AAR into a private temporary
-directory and compiles `Oracle.java` with the pinned OpenJDK 25 under
-`/usr/lib/jvm/java-25-openjdk-amd64`. There is no PATH fallback. The oracle runs
+directory and compiles `Oracle.java` with the JDK under `JAVA_HOME` (or the one on the
+`PATH`). The oracle runs
 `RoomPagingUtil.queryDatabase` on 2,054 refresh and append loads (the
 application never prepends):
 

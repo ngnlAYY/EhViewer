@@ -35,4 +35,6 @@ one place for its documentation.
   `11c2e80c3`. Lanes that need such a build take it as an explicit option;
   their frozen records verify without it.
 - Moving a bound source requires rebinding its lane in the same commit.
-- Lanes with a JVM oracle use the pinned jars of the Gradle cache.
+- The third-party files of the lanes are pinned in `tools/parity/inputs.json`;
+  `cargo xtask parity fetch` downloads the absent ones, and lanes with a JVM
+  oracle require only the JDK's major version.

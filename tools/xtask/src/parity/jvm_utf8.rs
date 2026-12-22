@@ -8,7 +8,9 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use crate::json::{self, Json};
+use crate::parity::inputs;
 use crate::sha256::sha256_hex;
+use crate::support::jdk_tool;
 
 pub const GOLDEN_SIZE: usize = 5_174_663;
 pub const GOLDEN_CASES: usize = 258_862;
@@ -28,15 +30,7 @@ const FAMILIES: &[(&str, i64)] = &[
     ("adjacent_ascii_error_multibyte_extreme_triples", 9_261),
 ];
 
-const REQUIRED_PINS: &[&str] = &[
-    "datastore-preferences-proto",
-    "datastore-preferences-external-protobuf",
-    "/bin/java",
-    "/bin/javac",
-    "lib/modules",
-    "libjvm.so",
-    "Oracle.java",
-];
+const REQUIRED_PINS: &[&str] = &["Oracle.java"];
 
 pub fn run(root: &Path) -> Result<(), String> {
     let lane = root.join("tools/parity/jvm-utf8");
@@ -58,12 +52,13 @@ pub fn run(root: &Path) -> Result<(), String> {
     let pins = bind(root, &lane.join("pins.json"))?;
     println!("{} pins match", pins.len());
 
-    let proto_jar = find_pin(&pins, "datastore-preferences-proto")?;
-    let protobuf_jar = find_pin(&pins, "datastore-preferences-external-protobuf")?;
-    let javac_bin = find_pin(&pins, "/bin/javac")?;
-    let java_bin = find_pin(&pins, "/bin/java")?;
+    let (_, proto_jar) = inputs::verified(root, "datastore-preferences-proto")?;
+    let (_, protobuf_jar) = inputs::verified(root, "datastore-preferences-external-protobuf")?;
+    let javac_bin = jdk_tool("javac")?;
+    let java_bin = jdk_tool("java")?;
+    check_jdk_major(root, &java_bin)?;
 
-    let classpath = std::env::join_paths([Path::new(&proto_jar), Path::new(&protobuf_jar)])
+    let classpath = std::env::join_paths([&proto_jar, &protobuf_jar])
         .map_err(|e| format!("invalid classpath: {e}"))?;
 
     let mut compile = Command::new(&javac_bin);
@@ -76,14 +71,10 @@ pub fn run(root: &Path) -> Result<(), String> {
         .arg("-d")
         .arg(&build)
         .arg(lane.join("Oracle.java"));
-    run_tool(&mut compile, &javac_bin)?;
+    run_tool(&mut compile, "javac Oracle.java")?;
 
-    let run_cp = std::env::join_paths([
-        build.as_path(),
-        Path::new(&proto_jar),
-        Path::new(&protobuf_jar),
-    ])
-    .map_err(|e| format!("invalid classpath: {e}"))?;
+    let run_cp = std::env::join_paths([&build, &proto_jar, &protobuf_jar])
+        .map_err(|e| format!("invalid classpath: {e}"))?;
     let oracle_bin = build.join("oracle.bin");
     let mut exec = Command::new(&java_bin);
     apply_clean_java_env(&mut exec, &build);
@@ -96,18 +87,45 @@ pub fn run(root: &Path) -> Result<(), String> {
         .arg("Oracle")
         .arg(&oracle_bin)
         .arg(root.join("tools/parity/datastore-serializer/inputs"));
-    run_tool(&mut exec, &java_bin)?;
+    run_tool(&mut exec, "java Oracle")?;
 
     let cases = replay(&oracle_bin)?;
     println!("oracle output matches the frozen digest: {cases} cases");
     Ok(())
 }
 
-fn find_pin(pins: &BTreeMap<String, String>, needle: &str) -> Result<String, String> {
-    pins.keys()
-        .find(|k| k.contains(needle))
-        .cloned()
-        .ok_or_else(|| format!("missing pin {needle}"))
+/// The oracle output is pinned for one major version of the JDK,
+/// `.java-version`'s; any build of it serves.
+fn check_jdk_major(root: &Path, java: &Path) -> Result<(), String> {
+    let read = |path: &Path| {
+        fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+    };
+    let wanted = read(&root.join(".java-version"))?;
+    let java = fs::canonicalize(java).map_err(|e| format!("cannot resolve the JDK: {e}"))?;
+    let release = java
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| "cannot resolve the JDK home".to_owned())?
+        .join("release");
+    let release = read(&release)?;
+    let found = major_version(&release);
+    if found != Some(wanted.trim()) {
+        return Err(format!(
+            "the JDK is version {}, not {}; set JAVA_HOME",
+            found.unwrap_or("unknown"),
+            wanted.trim()
+        ));
+    }
+    Ok(())
+}
+
+/// The major version in a JDK's `release` file.
+fn major_version(release: &str) -> Option<&str> {
+    release
+        .lines()
+        .find_map(|line| line.strip_prefix("JAVA_VERSION=\""))?
+        .split(['.', '"', '-', '+'])
+        .next()
 }
 
 fn apply_clean_java_env(cmd: &mut Command, build: &Path) {
@@ -374,6 +392,21 @@ mod tests {
         let path = dir.path().join("oracle.bin");
         fs::write(&path, vec![0u8; GOLDEN_SIZE]).unwrap();
         assert!(replay(&path).is_err());
+    }
+
+    #[test]
+    fn committed_pins_name_repository_files_only() {
+        let root = repo_root().unwrap();
+        let pins = bind(&root, &root.join("tools/parity/jvm-utf8/pins.json")).unwrap();
+        assert!(pins.keys().all(|name| Path::new(name).is_relative()));
+    }
+
+    #[test]
+    fn jdk_major_version_comes_from_the_release_file() {
+        let release = "IMPLEMENTOR=\"x\"\nJAVA_VERSION=\"25.0.5.1\"\n";
+        assert_eq!(major_version(release), Some("25"));
+        assert_eq!(major_version("JAVA_VERSION=\"26\"\n"), Some("26"));
+        assert_eq!(major_version("IMPLEMENTOR=\"x\"\n"), None);
     }
 
     #[test]

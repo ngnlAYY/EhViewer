@@ -1,3 +1,4 @@
+// Modified by the EhViewer project: codec allocation budgets.
 //! LZMA / LZMA2 / LZIP / XZ compression ported from [tukaani xz for java](https://tukaani.org/xz/java.html).
 //!
 //! This is a fork of the original, unmaintained lzma-rust crate to continue the development and

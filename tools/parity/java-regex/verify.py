@@ -73,7 +73,7 @@ def run_oracle(lines):
 
 
 def check_icu(produced):
-    """The corpus agrees with host ICU; the listed differences still differ."""
+    """The corpus agrees with the pinned ICU; the listed differences still differ."""
     icu = Icu()
     cases = [(p, t) for p, inputs in CASES for t in inputs]
     for (pattern, text), line in zip(cases, produced):

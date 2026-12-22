@@ -26,7 +26,8 @@ and `tokio` (the event channel).
   (`Unsupported`, `NoHandler`, `Denied` for a permission the user still has to
   give, `Failed`). The queries are
   `authentication_supported`, `clipboard_url`, `metered_network`,
-  `app_language`, `bars_visible`, `permission_granted` and `may_install_packages`. The media store
+  `app_language`, `bars_visible`, `permission_granted`, `may_install_packages`
+  and `app_links_unverified`. The media store
   calls are `pictures_directory`, `insert_image`, `open_for_read`, `open_for_write`,
   `delete_document`, `publish_image` and `delete_image`. `Unsupported` is a host without any
   effect.
@@ -41,9 +42,9 @@ and `tokio` (the event channel).
   chooser title it takes. `mime`: the image type of a name by its extension.
 - `settings`: `Screen` with its intent action, its package data and its API
   level.
-- `window`: `Orientation` (the preference values and the platform
-  constants) and `Brightness` (the setting from -75 to 100 and the window
-  value).
+- `window`: `Brightness` (the setting from -75 to 100 and the window value).
+  The orientation a request holds is
+  `ehviewer_domain::reader_options::Orientation`.
 - `language`: `AppLanguage`, the system's or a tag, with the setting value
   and the tag of a locale.
 - `clipboard`: which clipboard text a link prompt may read.

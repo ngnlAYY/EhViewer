@@ -112,6 +112,7 @@ class UniffiBindingsPlugin : Plugin<Project> {
       libraryFileName.set("libehviewer.a")
       outputPath.set("libehviewer.a")
       sources.from(project.rustSources())
+      buildIdentity.set(project.buildIdentity())
       this.workspace.set(workspace)
       outputDirectory.set(project.layout.buildDirectory.dir("rust/$targetName"))
       cargoBuildService.set(cargoService)

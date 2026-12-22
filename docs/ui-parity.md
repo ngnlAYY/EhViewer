@@ -79,8 +79,8 @@ and the quick search sheet, which a drag moves itself and which therefore only
 fade in and out. The setting reaches the UI with the theme's settings, for
 the history's rows and the filter settings too. As in the original, the suggestions and the category chips
 start with an empty item, which keeps them at their start while rows are added
-before the first one; the chips now begin 16 dp from the edge, in line with the
-filter's second row (`expanded_filter`, `expanded_recent` re-recorded).
+before the first one; the chips begin 16 dp from the edge, in line with the
+filter's second row.
 
 ## Sign-in
 
@@ -446,8 +446,7 @@ the search, Back and the date jump are decided by Rust
 (`ehviewer_screens::favorites`). The expanded search bar suggests the recorded
 searches and the tags of the last word as the gallery list's does, a search of
 the device on the local favorites and of the site on the cloud, records each
-search and asks before a recorded search is deleted. The interactions are not
-yet covered by Robolectric tests. The download of the selection, like the detail's download
+search and asks before a recorded search is deleted. The download of the selection, like the detail's download
 button, goes through the gallery action sheet's download: the notification
 permission, one label question for the new downloads with the box that keeps
 the pick as the default, and the added notice.
@@ -504,8 +503,8 @@ compared with.
 
 | Original anchors | Preserve / characterize |
 | --- | --- |
-| `ui/MainActivity.kt:183–270,283–402,409–528` | Drawer item/order, signed-out/configured/offline startup, restored stack, intent/notification/clipboard dedupe, window−56dp drawer width, blur 0→10, swipe and side-sheet collision, inset/back precedence. Modelled by `ehviewer_domain::screen::shell` (`State`, `drawer`, `back`, `clipboard`, `intent`, `startup`, `snackbar`); `core/ui/.../{WindowSizeClass,SnackBarPadding,SystemUiController}.kt` by `shell::window`, `State::view` and `shell::system_bars` |
-| `ui/screen/MainNav.kt:17–43` | List URL → detail URL → reader-page route precedence; typed args and page index. Modelled by `shell::destination` (`url_destination`, the `Links` trait the site parsers implement) |
+| `ui/MainActivity.kt:183–270,283–402,409–528` | Drawer item/order, signed-out/configured/offline startup, restored stack, intent/notification/clipboard dedupe, window−56dp drawer width, blur 0→10, swipe and side-sheet collision, inset/back precedence. Modelled by `ehviewer_screen_rules::shell` (`State`, `back`, `clipboard`, `intent`, `snackbar`); of `core/ui/.../{WindowSizeClass,SnackBarPadding,SystemUiController}.kt`, the snackbar padding is `State::view`'s and the bars are `ehviewer_domain::system_bars` |
+| `ui/screen/MainNav.kt:17–43` | List URL → detail URL → reader-page route precedence; typed args and page index. Modelled by `ehviewer_domain::destination` (`url_destination`, the `Links` trait the site parsers implement) |
 | `ui/screen/SearchBarScreen.kt:164–345` | Suggestions/history/tag insertion, submit normalization, delete confirmation, clear versus image search, expanded Back/drawer distinction, IME Search and non-touch focus escape |
 | `ui/screen/GalleryListScreen.kt:214–391,480–624` | Tap detail, long-press gallery actions, list/grid, quick-search sheet/swipe cancel, category/language/advanced filters, refresh/range, date versus Toplist 1..200, Whatshot control exclusions |
 | `ui/screen/GalleryDetailContent.kt:195–407,460–810,915–928`; `GalleryDetailScreen.kt:190–330` | Read resume 1-based label, partial/offline state, download/remove confirmation, disabled chips, previews in the thumbnail-columns setting's columns, tags/copy/votes, ratings min .5, comments/favorites/new version, archive/torrent/browser/SAF/share failure feedback |
@@ -519,7 +518,7 @@ compared with.
 | `ui/reader/PagerViewer.kt:75–271`; `DoubleTapZoom.kt:8–23`; `Utils.kt:45–120` | RTL XOR locale direction, horizontal/vertical swipe, zoom 1..5, smart/fit/crop/start position, delayed landscape fit, pan-before-page threshold, double-tap centroid/reset, first/last boundary and animation preference |
 | `ui/reader/WebtoonViewer.kt:43–98`; `Utils.kt:104–120`; `SliderPagerDoubleSync.kt:25–78` | Whole-list zoom 1..3, side padding, continuous 15dp versus webtoon zero gap, .75 viewport tap scroll, long-press visible item at y, 1-based display versus 0-based loader, resume/mode-switch synchronization |
 | `ui/reader/KeyEventHandler.kt:10–29` | KeyDown Up/PageUp previous, Down/PageDown next; volume gating/inversion; KeyUp/unhandled propagate; do not invent Left/Right/Space actions |
-| `ui/theme/Theme.kt:41–98`; `ui/Theme.kt:29–65`; `core/ui/.../PredictiveBack.kt:45–124` | Android dynamic/wallpaper/baseline/AMOLED, expressive motion/typography, shared-axis transitions, Back progress/cancel rollback and RTL sign (progress values in `ehviewer_domain::screen::shell::back`); Escape/pop alone is not equivalent |
+| `ui/theme/Theme.kt:41–98`; `ui/Theme.kt:29–65`; `core/ui/.../PredictiveBack.kt:45–124` | Android dynamic/wallpaper/baseline/AMOLED, expressive motion/typography, shared-axis transitions, Back progress/cancel rollback and RTL sign; Escape/pop alone is not equivalent |
 
 Listed destinations are not blanket full coverage.
 

@@ -101,7 +101,8 @@ toolkit.
     cacheable task per variant and ABI of `-PnativeAbis` (default
     `arm64-v8a`). Its inputs are `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**`, every
     `Cargo.toml` and production sources below `rust/crates`, `rust/apps`, and
-    `rust/vendor`; its output is `libehviewer.so` in a generated `jniLibs`
+    `rust/vendor`, the `EHVIEWER_*` variables the library embeds and, unless
+    they name both the commit and its time, the commit of `HEAD`; its output is `libehviewer.so` in a generated `jniLibs`
     directory that the Variant API adds to the variant
     (`sources.jniLibs.addGeneratedSourceDirectory`). The NDK is
     `ANDROID_NDK_HOME` or the `ndkVersion` below the SDK of `sdk.dir`.
@@ -150,10 +151,10 @@ toolkit.
   every shared component under `client/android/src/test/screenshots`; the unit tests
   verify them with no tolerance. The comparison with the original's baselines is
   recorded in [ui-parity](../ui-parity.md).
-- **Icons.** The core icon set is used; the few extended icons the components
-  need (star outline and half, download, history, sad face, visibility and its off state) are drawn in
-  `EhIcons`, because the extended set adds thousands of classes to the debug
-  APK. A test compares each with the library's icon pixel for pixel.
+- **Icons.** The core icon set is used; the extended icons the UI needs are
+  drawn in `EhIcons`, because the extended set adds thousands of classes to the
+  debug APK. `IconsTest` compares a part of them with the library's icons pixel
+  for pixel.
 - **Password field.** The sign-in screen's password field is Compose's
   `OutlinedSecureTextField` with the last typed character revealed, the control
   the original uses.
@@ -232,9 +233,8 @@ toolkit.
   Kover measures the unit tests over `:shared` and `:android`;
   `./gradlew checkKotlinCoverage` requires 95% of the lines of every source
   file with code (Kover reports lines per file; a file of `expect` declarations
-  or bodiless interfaces has no record), except the activity, the process's Rust
-  session (`ShellHolder`, `RustShellSession`) and the Java classes whose
-  natives Rust registers, which run only on a device. The UI takes the session
+  or bodiless interfaces has no record), except the device-only code
+  [testing](../testing.md#evidence-lanes) lists. The UI takes the session
   (the shell and the theme settings) as the `ShellSession` interface, so the
   tests drive it with a fake.
 

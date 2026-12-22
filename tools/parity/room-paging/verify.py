@@ -4,7 +4,7 @@
 Room's `LimitOffsetPagingSource` (room-paging 2.8.4, the app's Room version) is
 what `HistoryDao.joinListLazy` and `LocalFavoritesDao.joinListLazy` return. The
 lane compiles Oracle.java against the pinned room-paging, paging-common 3.5.0,
-room-runtime, androidx.sqlite and kotlin-stdlib artifacts from the Gradle cache
+room-runtime, androidx.sqlite and kotlin-stdlib artifacts (``../inputs.json``)
 and runs `RoomPagingUtil.queryDatabase` on a fixed set of refresh and append
 loads: a realistic grid plus seeded extremes over the whole `Int` range. The
 committed fixture is replayed by the Rust unit test through real SQLite.
@@ -13,56 +13,30 @@ Offline only: nothing here touches application data or the network.
 """
 
 import argparse
-import hashlib
+import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+import inputs  # noqa: E402
+
 LANE = Path(__file__).resolve().parent
 NATIVE = LANE.parents[2]
 CASES = NATIVE / "rust/crates/ehviewer-storage/src/paging/cases.txt"
 ORACLE = LANE / "Oracle.java"
-JDK = Path("/usr/lib/jvm/java-25-openjdk-amd64/bin")
-GRADLE = Path.home() / ".gradle/caches/modules-2/files-2.1"
+# Input name by the jar name it takes on the classpath.
 ARTIFACTS = {
-    "room-paging": (
-        (
-            "androidx.room/room-paging-android/2.8.4/"
-            "bfd35842d6ad245ac49cce83a44c5b22f8aebecf/room-paging.aar"
-        ),
-        "a459735434922d92eec7808054393a5b1e7950e04f0d77d027b43be9021b51d5",
-    ),
-    "paging-common": (
-        (
-            "androidx.paging/paging-common-android/3.5.0/"
-            "24da3594e4f2d10b01782e14bb428332cc46f7ad/paging-common.aar"
-        ),
-        "6a9d5385639523cfc652149d011b265f42ada748ea1aee0c43210163f6c5059e",
-    ),
-    "room-runtime": (
-        (
-            "androidx.room/room-runtime-android/2.8.4/"
-            "b63d925d488960fd02ca41b2a340b39275302290/room-runtime.aar"
-        ),
-        "3293575082024fa0a92b081c4e2d0609f14b5c109635ec227bc509db141a4e20",
-    ),
-    "sqlite": (
-        (
-            "androidx.sqlite/sqlite-android/2.6.2/"
-            "a1467d9ce76f1fa004cad7eea2ecc5ad733bf5fb/sqlite.aar"
-        ),
-        "514f8de4f7bdba2fa8d748d2b22fdcdfb623bd3770a667bf0adc0ad259f03ed2",
-    ),
-    "kotlin-stdlib": (
-        (
-            "org.jetbrains.kotlin/kotlin-stdlib/2.4.0/"
-            "4e9f4b531dce5c7dee58ed2de9a8b9a763c8dc6c/kotlin-stdlib-2.4.0.jar"
-        ),
-        "ccb14ff83fabcb11458b798dbc9824748ccdffeec79c9aba789e6ed1cda86b1c",
-    ),
+    "room-paging": "room-paging-android",
+    "paging-common": "paging-common-android",
+    "room-runtime": "room-runtime-android",
+    "sqlite": "sqlite-android",
+    "kotlin-stdlib": "kotlin-stdlib",
 }
 INT_MIN = -(2**31)
 INT_MAX = 2**31 - 1
@@ -132,15 +106,11 @@ def extremes() -> list[str]:
 def classpath(scratch: Path) -> str:
     """Pinned artifacts; an AAR contributes its classes.jar."""
     entries = []
-    for name, (relative, digest) in ARTIFACTS.items():
-        artifact = GRADLE / relative
+    for name, pinned in ARTIFACTS.items():
         try:
-            data = artifact.read_bytes()
-        except OSError:
-            fail(f"{name} artifact is not in the Gradle cache")
-        actual = hashlib.sha256(data).hexdigest()
-        if actual != digest:
-            fail(f"{name} SHA-256 {actual} is not the pinned {digest}")
+            artifact = inputs.verified(pinned)
+        except inputs.InputError as error:
+            fail(str(error))
         if artifact.suffix == ".aar":
             jar = scratch / f"{name}.jar"
             with zipfile.ZipFile(artifact) as archive:
@@ -151,18 +121,25 @@ def classpath(scratch: Path) -> str:
     return ":".join(entries)
 
 
-def run_oracle(inputs: list[str]) -> list[str]:
+def java_tool(name: str) -> str:
+    """The JDK tool under JAVA_HOME, or on the path."""
+    home = os.environ.get("JAVA_HOME")
+    found = shutil.which(str(Path(home) / "bin" / name) if home else name)
+    if found is None:
+        fail(f"{name} not found; set JAVA_HOME")
+    return found
+
+
+def run_oracle(loads: list[str]) -> list[str]:
     """Compile and run the oracle; its output must answer every input."""
-    for tool in ("javac", "java"):
-        if not (JDK / tool).is_file():
-            fail(f"pinned JDK {tool} is missing")
+    javac, java = java_tool("javac"), java_tool("java")
     with tempfile.TemporaryDirectory(prefix="ehviewer-room-paging-") as directory:
         scratch = Path(directory)
         path = classpath(scratch)
         classes = scratch / "classes"
         compiled = subprocess.run(
             [
-                str(JDK / "javac"),
+                javac,
                 "-nowarn",
                 "-d",
                 str(classes),
@@ -178,13 +155,13 @@ def run_oracle(inputs: list[str]) -> list[str]:
             fail("Oracle.java does not compile against the pinned artifacts")
         ran = subprocess.run(
             [
-                str(JDK / "java"),
+                java,
                 "-XX:-UsePerfData",
                 "-cp",
                 f"{classes}:{path}",
                 "Oracle",
             ],
-            input="".join(f"{line}\n" for line in inputs),
+            input="".join(f"{line}\n" for line in loads),
             capture_output=True,
             text=True,
             check=False,
@@ -192,7 +169,7 @@ def run_oracle(inputs: list[str]) -> list[str]:
         if ran.returncode:
             fail("oracle run failed")
     outputs = ran.stdout.splitlines()
-    if len(outputs) != len(inputs):
+    if len(outputs) != len(loads):
         fail("oracle output does not match its inputs")
     return outputs
 
@@ -203,12 +180,12 @@ def main() -> int:
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
     # Prepend loads are dropped after generation, which keeps the seeded sequence.
-    inputs = [
+    loads = [
         line for line in realistic() + extremes() if not line.startswith("L P ")
     ]
-    outputs = run_oracle(inputs)
+    outputs = run_oracle(loads)
     lines = HEADER + [
-        f"{case}\t{result}" for case, result in zip(inputs, outputs, strict=True)
+        f"{case}\t{result}" for case, result in zip(loads, outputs, strict=True)
     ]
     fixture = "\n".join(lines) + "\n"
     if args.write:
@@ -216,7 +193,7 @@ def main() -> int:
     elif not CASES.is_file() or CASES.read_text(encoding="utf-8") != fixture:
         fail("committed paging cases differ from the oracle")
     errors = outputs.count("error")
-    print(f"RoomPagingUtil oracle: {len(inputs)} cases ({errors} rejected pages)")
+    print(f"RoomPagingUtil oracle: {len(loads)} cases ({errors} rejected pages)")
     return 0
 
 
