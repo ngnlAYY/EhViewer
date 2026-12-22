@@ -5,8 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,7 +42,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -116,6 +115,8 @@ fun ReaderScreen(
   val settings = current.settings
   val background = readerBackground(settings.readerTheme)
   NoticeEffect(current.notice, reader::dismissNotice)
+  val bars = (current.body as? ReaderBody.Reading)?.reading?.bars == true
+  StatusBarIcons(if (bars) !isSystemInDarkTheme() else background == Color.White)
   Box(Modifier.fillMaxSize().background(background).testTag(READER_TAG)) {
     val dark = background != Color.White
     val theme =
@@ -193,8 +194,6 @@ private fun ReadingContent(
   val currentReading = rememberUpdatedState(reading)
   val currentSettings = rememberUpdatedState(settings)
   val currentWebtoon = rememberUpdatedState(webtoon)
-  val system = isSystemInDarkTheme()
-  StatusBarIcons(if (reading.bars) !system else background == Color.White)
 
   LaunchedEffect(reader) {
     snapshotFlow { currentReading.value.moves }
@@ -244,15 +243,6 @@ private fun ReadingContent(
       }
       .focusRequester(focus)
       .focusable()
-      .pointerInput(reader) {
-        awaitEachGesture {
-          awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-          do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-          } while (event.changes.any { it.pressed })
-          reader.touchReleased()
-        }
-      }
   ) {
     EhTheme(theme) {
       val insets =
@@ -261,7 +251,18 @@ private fun ReadingContent(
         } else {
           WindowInsets.systemBars
         }
-      Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
+      // A touch on the viewer, once it ends or the scrolling takes it over, lets the pages move the
+      // slider again; a touch on the bars does not.
+      Box(
+        Modifier.fillMaxSize()
+          .pointerInput(reader) {
+            awaitEachGesture {
+              waitForUpOrCancellation()
+              reader.touchReleased()
+            }
+          }
+          .windowInsetsPadding(insets)
+      ) {
         if (webtoon) {
           WebtoonViewer(
             reader,

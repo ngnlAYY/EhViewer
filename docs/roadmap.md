@@ -22,17 +22,6 @@ after the new image was looked at next to the original's.
 
 One commit.
 
-- Releasing the page slider leaves it detached from the pager and the bars
-  shown: the release `pointerInput` moves from the root `Box` of
-  `ui/reader/ReaderScreen.kt` to the `Box` around `PagerViewer` and
-  `WebtoonViewer`, so only a touch on the viewer calls `touchReleased()`
-  (`ehviewer-screens` `reader/navigate.rs` `touch_released`, `page_shown`).
-  Original: `ui/reader/ReaderScreen.kt:309-312`,
-  `ui/reader/SliderPagerDoubleSync.kt:29-34,61-80`.
-- The status bar icons follow the reader's background in every state:
-  `StatusBarIcons(background == Color.White)` runs in `ReaderScreen` before
-  the `when` over the body; `ReadingContent` keeps its override while the bars
-  show. Original: `ui/reader/ReaderScreen.kt:122-130`.
 - A locked archive shows the wavy spinner of `ReaderBody.Opening` behind the
   password dialog instead of an empty page. Original:
   `ui/reader/ReaderScreen.kt:132-157`.

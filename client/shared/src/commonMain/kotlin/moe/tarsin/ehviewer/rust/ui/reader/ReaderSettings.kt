@@ -28,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -163,7 +162,6 @@ private fun SliderChoice(
   range: IntRange,
   value: Int,
   tag: String,
-  onChangeFinished: (() -> Unit)? = null,
   onChange: (Int) -> Unit,
 ) {
   Row(
@@ -176,7 +174,6 @@ private fun SliderChoice(
       onValueChange = { onChange(it.roundToInt()) },
       modifier = Modifier.weight(1f).padding(8.dp).testTag(tag),
       valueRange = range.first.toFloat()..range.last.toFloat(),
-      onValueChangeFinished = onChangeFinished,
     )
     end()
   }
@@ -435,45 +432,40 @@ internal fun ReaderColorSettings(
   }
 }
 
-/**
- * The four sliders of the overlay's color, each 0 to 255; drags update locally and flush on
- * release.
- */
+/** The four sliders of the overlay's color, each 0 to 255; a drag stores as it goes. */
 @Composable
 private fun ColorSliders(reader: ReaderInterface, argb: UInt) {
-  val color = argb.toInt()
-  var alpha by remember(argb) { mutableIntStateOf((color ushr 24) and 0xFF) }
-  var red by remember(argb) { mutableIntStateOf((color shr 16) and 0xFF) }
-  var green by remember(argb) { mutableIntStateOf((color shr 8) and 0xFF) }
-  var blue by remember(argb) { mutableIntStateOf(color and 0xFF) }
-  fun store() =
-    reader.setChoice(
-      ReaderChoice.COLOR_FILTER_VALUE,
-      (alpha shl 24) or (red shl 16) or (green shl 8) or blue,
-    )
   Column {
-    ColorSlider("R", red, settingTag("red"), onChange = { red = it }, onFinished = ::store)
-    ColorSlider("G", green, settingTag("green"), onChange = { green = it }, onFinished = ::store)
-    ColorSlider("B", blue, settingTag("blue"), onChange = { blue = it }, onFinished = ::store)
-    ColorSlider("A", alpha, settingTag("alpha"), onChange = { alpha = it }, onFinished = ::store)
+    ColorSlider(reader, argb, "R", shift = 16, settingTag("red"))
+    ColorSlider(reader, argb, "G", shift = 8, settingTag("green"))
+    ColorSlider(reader, argb, "B", shift = 0, settingTag("blue"))
+    ColorSlider(reader, argb, "A", shift = 24, settingTag("alpha"))
   }
 }
 
+/** The slider of the channel of [argb] that starts at bit [shift]. */
 @Composable
 private fun ColorSlider(
+  reader: ReaderInterface,
+  argb: UInt,
   name: String,
-  value: Int,
+  shift: Int,
   tag: String,
-  onChange: (Int) -> Unit,
-  onFinished: () -> Unit,
 ) {
+  val color = argb.toInt()
+  val value = (color ushr shift) and 0xFF
   SliderChoice(
     start = { Text(name) },
     end = { Text("$value") },
     range = 0..255,
     value = value,
     tag = tag,
-    onChange = onChange,
-    onChangeFinished = onFinished,
-  )
+  ) {
+    if (it != value) {
+      reader.setChoice(
+        ReaderChoice.COLOR_FILTER_VALUE,
+        (color and (0xFF shl shift).inv()) or (it shl shift),
+      )
+    }
+  }
 }

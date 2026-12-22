@@ -27,10 +27,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.core.view.WindowCompat
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -512,6 +514,50 @@ class ReaderScreenTest {
   }
 
   @Test
+  fun aTouchOnTheBarsDoesNotTellRust() {
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
+    tag(READER_SLIDER_TAG).performTouchInput { click(center) }
+    composeRule.waitForIdle()
+    val tapped = session.calls.count { it.startsWith("slider ") }
+    // The swipe stays on the track: the padding around it lets a touch through to the pages.
+    tag(READER_SLIDER_TAG).performTouchInput {
+      swipe(Offset(width * 0.25f, centerY), Offset(width * 0.95f, centerY))
+    }
+    composeRule.waitForIdle()
+    assertTrue(session.calls.count { it.startsWith("slider ") } > tapped)
+    assertTrue("released-touch" !in session.calls)
+  }
+
+  @Test
+  fun aDragOfTheViewerTellsRustBeforeItEnds() {
+    val session = show(FakeReader())
+    session.has("image 0")
+    tag(READER_TAG).performTouchInput {
+      down(center)
+      moveBy(Offset(width * 0.2f, 0f))
+      moveBy(Offset(width * 0.2f, 0f))
+    }
+    session.has("released-touch")
+    tag(READER_TAG).performTouchInput { up() }
+  }
+
+  @Test
+  fun theStatusBarIconsFollowTheBackgroundWithoutPages() {
+    show(
+      FakeReader(
+        readerSnapshot(
+          ReaderBody.Failed("/a/b.cbz (No such file)"),
+          settings = settingsView().copy(readerTheme = 0),
+        )
+      )
+    )
+    val window = composeRule.activity.window
+    assertTrue(
+      WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars
+    )
+  }
+
+  @Test
   fun aNoticeIsDismissedAfterItShows() {
     val session =
       show(FakeReader(readerSnapshot(notice = "Image saved to Pictures/EhViewer/Reader - 1.png")))
@@ -794,7 +840,7 @@ class ReaderScreenTest {
   }
 
   @Test
-  fun brightnessSliderRoundsToIntAndColorSlidersFlushOnlyOnRelease() {
+  fun brightnessSliderRoundsToIntAndColorSlidersStoreAsTheyAreDragged() {
     val settings =
       settingsView()
         .copy(customBrightness = true, colorFilter = true, colorFilterValue = 0x80102030u)
@@ -818,11 +864,12 @@ class ReaderScreenTest {
       moveBy(Offset(40f, 0f))
     }
     composeRule.waitForIdle()
-    assertTrue(session.calls.none { it.startsWith("choice COLOR_FILTER_VALUE") })
-
-    tag(settingTag("red")).performTouchInput { up() }
-    composeRule.waitForIdle()
     assertTrue(session.calls.any { it.startsWith("choice COLOR_FILTER_VALUE") })
+    // Only the dragged channel changes.
+    val color = session.state.value!!.settings.colorFilterValue
+    assertEquals(0x80002030u, color and 0xFF00FFFFu)
+    assertTrue(color != 0x80102030u)
+    tag(settingTag("red")).performTouchInput { up() }
   }
 
   /** How many progress indicators the screen shows. */
