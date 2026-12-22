@@ -156,6 +156,30 @@ fn the_page_tracks_loading_url_and_history() {
 }
 
 #[test]
+fn a_gone_page_has_no_history_until_a_page_starts_again() {
+    let mut page = Page::new();
+    page.apply(started());
+    page.apply(Event::History { can_go_back: true });
+    assert!(!page.is_gone());
+    page.apply(Event::Gone);
+    assert!(page.is_gone());
+    assert!(!page.can_go_back());
+    page.apply(started());
+    assert!(!page.is_gone());
+}
+
+#[test]
+fn back_leaves_the_screen_once_the_page_is_gone() {
+    let mut fixture = watching();
+    fixture.screen.event(Event::History { can_go_back: true });
+    fixture.cookies.signed_in.set(true);
+    assert_eq!(fixture.screen.event(Event::Gone), [] as [_; 0]);
+    assert!(!fixture.screen.back());
+    assert_eq!(fixture.cookies.reads.get(), 0);
+    assert!(!fixture.log.borrow().contains(&Call::GoBack));
+}
+
+#[test]
 fn an_area_without_width_or_height_is_empty() {
     assert!(!AREA.is_empty());
     for (width, height) in [(0, 0), (0, 1900), (1080, 0), (-1, 1900)] {

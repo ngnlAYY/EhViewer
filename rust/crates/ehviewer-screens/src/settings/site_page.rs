@@ -8,6 +8,9 @@
 //! apply control and leaves, and shows the apply tip when it opens; leaving
 //! it writes the cookies to persistent storage. Leaving the back stack removes
 //! the `WebView`. A host without a `WebView` makes the screen leave at once.
+//! Once the `WebView` is gone with its renderer, the page area stays empty,
+//! there is nothing to apply and back leaves, until a page starts again in a
+//! `WebView` the platform makes anew.
 
 use std::convert::Infallible;
 use std::fmt;
@@ -146,7 +149,7 @@ impl SitePageModel {
             available: self.opened.is_some(),
             shown: self.shown,
             can_go_back: self.state.can_go_back(),
-            can_apply: self.page == SitePage::UserConfig,
+            can_apply: self.page == SitePage::UserConfig && !self.state.is_gone(),
             notice: self.notice,
         }
     }
@@ -177,9 +180,10 @@ impl SitePageModel {
         }
     }
 
-    /// The apply button: presses the page's apply control and leaves.
+    /// The apply button: presses the page's apply control and leaves. A page
+    /// that is gone has no control to press, so the screen stays.
     pub fn apply(&mut self) {
-        if self.page != SitePage::UserConfig {
+        if !self.view().can_apply {
             return;
         }
         if let Some(opened) = &mut self.opened

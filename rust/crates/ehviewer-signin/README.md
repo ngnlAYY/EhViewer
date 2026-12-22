@@ -12,7 +12,8 @@ and no I/O; it depends on `ehviewer-screen-rules` (the `WebView` sign-in reducer
   rectangle in pixels the UI gives (below the app bar, inside the insets),
   `Settings` the `WebView` configuration (scripts, pinch zoom without buttons,
   the mobile `User-Agent`), `Event` and `Page` the page callbacks as typed
-  events and the loading state they make, and `Screen` the screen over a
+  events (a `WebView` gone with its renderer included, which leaves no
+  history to go back through) and the state they make, and `Screen` the screen over a
   `Surface` (the platform `WebView`: show, place, back, load a URL, remove) and `Cookies`
   (the cookie store's facts and flush). `Screen` runs the reducer of
   `ehviewer_screen_rules::web_view_sign_in`: each change of the page between

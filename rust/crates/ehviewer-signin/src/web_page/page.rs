@@ -73,6 +73,9 @@ pub enum Event {
         /// The `WebView` has a page to go back to.
         can_go_back: bool,
     },
+    /// The renderer of the `WebView` crashed or was killed: the platform
+    /// destroyed the view, and nothing is left to act on.
+    Gone,
 }
 
 /// What the events say about the page.
@@ -80,6 +83,7 @@ pub enum Event {
 pub struct Page {
     finished: bool,
     can_go_back: bool,
+    gone: bool,
     url: Option<String>,
 }
 
@@ -96,6 +100,7 @@ impl Page {
         Self {
             finished: false,
             can_go_back: false,
+            gone: false,
             url: None,
         }
     }
@@ -105,6 +110,7 @@ impl Page {
         match event {
             Event::Started { url } => {
                 self.finished = false;
+                self.gone = false;
                 self.url = Some(url);
             }
             Event::Finished { url } => {
@@ -112,6 +118,10 @@ impl Page {
                 self.url = Some(url);
             }
             Event::History { can_go_back } => self.can_go_back = can_go_back,
+            Event::Gone => {
+                self.gone = true;
+                self.can_go_back = false;
+            }
         }
     }
 
@@ -125,6 +135,12 @@ impl Page {
     #[must_use]
     pub const fn can_go_back(&self) -> bool {
         self.can_go_back
+    }
+
+    /// Whether the `WebView` was destroyed with no page started since.
+    #[must_use]
+    pub const fn is_gone(&self) -> bool {
+        self.gone
     }
 
     /// The URL of the latest page that started or finished.

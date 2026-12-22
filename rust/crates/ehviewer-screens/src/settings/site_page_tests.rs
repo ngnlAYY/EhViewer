@@ -117,6 +117,37 @@ async fn the_configuration_page_tips_applies_and_flushes_on_leaving() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_gone_page_cannot_apply_or_go_back_until_it_starts_again() {
+    let host = Host::with_page();
+    let mut model = model(&host, SitePage::UserConfig);
+    model.place(AREA);
+    page(&host).send(Event::History { can_go_back: true });
+    page(&host).send(Event::Gone);
+    model.pump();
+    assert!(!model.view().can_apply);
+    assert!(!Model::handles_back(&model));
+    assert!(!model.back());
+
+    model.apply();
+    assert_eq!(model.pump(), [] as [_; 0]);
+    assert_eq!(
+        page(&host).surfaced(),
+        [Surfaced::Show(
+            AREA,
+            "https://e-hentai.org/uconfig.php".to_owned()
+        )]
+    );
+
+    page(&host).send(Event::Started {
+        url: "https://e-hentai.org/uconfig.php".to_owned(),
+    });
+    model.pump();
+    assert!(model.view().can_apply);
+    model.apply();
+    assert_eq!(model.pump(), [Command::Pop]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn applying_before_the_page_shows_only_leaves() {
     let host = Host::with_page();
     let mut model = model(&host, SitePage::UserConfig);

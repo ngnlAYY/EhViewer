@@ -30,6 +30,12 @@ const HISTORY: NativeMethod<'static> = native_method! {
     static fn history(token: jlong, can_go_back: boolean),
 };
 
+#[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
+const GONE: NativeMethod<'static> = native_method! {
+    java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
+    static fn gone(token: jlong),
+};
+
 static LISTENERS: Listeners = Listeners::new();
 
 /// The sinks the native methods report to.
@@ -41,7 +47,7 @@ pub(super) fn listeners() -> &'static Listeners {
 /// methods with themselves.
 pub(super) fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     let client = runtime.load_class(env, CLIENT)?;
-    register_natives(env, &client, &[STARTED, FINISHED, HISTORY])?;
+    register_natives(env, &client, &[STARTED, FINISHED, HISTORY, GONE])?;
     Ok(())
 }
 
@@ -83,5 +89,11 @@ fn history<'local>(
     can_go_back: bool,
 ) -> Result<(), Error> {
     LISTENERS.report(token, Event::History { can_go_back });
+    Ok(())
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "native_method! requires a Result")]
+fn gone<'local>(_env: &mut Env<'local>, _class: JClass<'local>, token: jlong) -> Result<(), Error> {
+    LISTENERS.report(token, Event::Gone);
     Ok(())
 }
