@@ -16,8 +16,11 @@ use ehviewer_screens::env::{Configuration, Env, Offer};
 use ehviewer_updater::Endpoint;
 use url::Url;
 
+use crate::services::tags::Source;
 use crate::services::testing::{Reply, Server, closed_origin, routes};
-use crate::services::{Desktop, FileLocations, Host, Locations, Services, SystemLog, Target};
+use crate::services::{
+    Desktop, FileLocations, Host, Locations, Services, SystemLog, TagDatabase, Target,
+};
 
 mod apk;
 mod host;
@@ -299,6 +302,57 @@ fn account_and_site_changes_run_through_the_services() {
     assert_eq!(languages[0], "en-US");
     assert_eq!(languages[11], "zh-TW");
     assert_eq!(config.file_stamp().len(), "2026-01-01-00-00-00-000".len());
+}
+
+#[test]
+fn a_chinese_language_offers_tag_translations_before_a_dictionary_is_loaded() {
+    let fixture = start();
+    fixture.services.tags.follow_locale(Locale::ZhCn);
+    assert!(fixture.config().tags_translatable());
+    assert!(!fixture.services.tags.translatable());
+}
+
+#[test]
+fn switching_tag_translations_on_fetches_the_dictionary() {
+    let mut fixture = start();
+    let dictionary =
+        fixture
+            .runtime
+            .block_on(Server::start(|request| match request.target.as_str() {
+                "/sha" => Reply::ok("one"),
+                "/data" => Reply::ok(r#"{"data":[]}"#),
+                _ => Reply::status(404, ""),
+            }));
+    let origin = dictionary.origin();
+    let directory = tempfile::tempdir().unwrap();
+    let tags = Arc::new(TagDatabase::new(
+        directory.path(),
+        Source {
+            checksum_file: "tags.sha1".to_owned(),
+            checksum_url: format!("{origin}/sha"),
+            data_file: "tags.json".to_owned(),
+            data_url: format!("{origin}/data"),
+            max_bytes: 1024,
+            idle_limit: Duration::from_secs(10),
+        },
+    ));
+    fixture.services.tags = Arc::clone(&tags);
+    let config = fixture.config();
+    let mut loads = tags.loads();
+
+    config
+        .set_flag(catalog::SHOW_TAG_TRANSLATIONS, false)
+        .unwrap();
+    assert!(!tags.initialized());
+    config
+        .set_flag(catalog::SHOW_TAG_TRANSLATIONS, true)
+        .unwrap();
+    fixture
+        .runtime
+        .block_on(async { tokio::time::timeout(Duration::from_secs(10), loads.changed()).await })
+        .unwrap()
+        .unwrap();
+    assert!(tags.initialized());
 }
 
 #[test]

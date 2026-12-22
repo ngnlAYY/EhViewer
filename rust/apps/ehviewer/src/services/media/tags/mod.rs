@@ -141,11 +141,20 @@ impl TagDatabase {
         }
     }
 
-    /// Whether tags are translated: a dictionary is loaded and the
-    /// application's language is Chinese, the only one it translates to.
+    /// Whether the application's language is Chinese, the only one the
+    /// dictionary translates to, loaded or not.
+    #[must_use]
+    pub fn offered(&self) -> bool {
+        self.chinese.load(Ordering::Relaxed)
+    }
+
+    /// Whether tags are translated: the translations are [offered] and a
+    /// dictionary is loaded.
+    ///
+    /// [offered]: Self::offered
     #[must_use]
     pub fn translatable(&self) -> bool {
-        self.chinese.load(Ordering::Relaxed) && self.initialized()
+        self.offered() && self.initialized()
     }
 
     /// A receiver that changes with every dictionary loaded from now on, and
@@ -344,7 +353,7 @@ fn load_stored(path: &Path) -> Result<(TagIndex, SystemTime), Error> {
 }
 
 fn open(path: &Path) -> Result<TagIndex, Error> {
-    TagIndex::parse(io::BufReader::new(File::open(path)?), true).map_err(|_| Error::Dataset)
+    TagIndex::parse(File::open(path)?, true).map_err(|_| Error::Dataset)
 }
 
 fn staging(path: &Path) -> PathBuf {

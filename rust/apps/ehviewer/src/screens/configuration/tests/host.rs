@@ -101,6 +101,54 @@ fn a_document_that_cannot_be_opened_fails_each_step() {
     }
 }
 
+/// Makes every export fail before it produces a byte: a directory stands
+/// where the snapshot of the database belongs.
+fn block_snapshot(fixture: &Fixture) {
+    let mut path = fixture.services.layout.database.clone().into_os_string();
+    path.push("-export");
+    fs::create_dir(path).unwrap();
+}
+
+#[test]
+fn a_database_that_cannot_be_copied_leaves_the_document_as_it_was() {
+    let fixture = start();
+    let target = document(&fixture, "export.db");
+    fs::write(&target, "old").unwrap();
+    block_snapshot(&fixture);
+    let work = fixture.config().export_database(uri());
+    assert!(fixture.runtime.block_on(work).is_err());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+    assert_eq!(fixture.recorder.removed_documents(), [] as [_; 0]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_document_that_cannot_be_written_is_removed() {
+    let fixture = start();
+    let target = fixture.tree_root.join("full.db");
+    std::os::unix::fs::symlink("/dev/full", &target).unwrap();
+    fixture.recorder.set_document_file(Some(target.clone()));
+    let work = fixture.config().export_database(uri());
+    assert!(fixture.runtime.block_on(work).is_err());
+    assert_eq!(fixture.recorder.removed_documents(), [uri()]);
+    assert!(!target.is_symlink());
+}
+
+#[test]
+fn a_backup_that_cannot_be_copied_leaves_no_file() {
+    let fixture = start();
+    let default = fixture.services.default_downloads.clone();
+    block_snapshot(&fixture);
+    let work = fixture.config().backup_database();
+    assert!(fixture.runtime.block_on(work).is_err());
+    let left = fs::read_dir(&default)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "db"))
+        .count();
+    assert_eq!(left, 0);
+}
+
 #[test]
 fn the_database_exports_to_a_document_and_imports_from_one() {
     let fixture = start();

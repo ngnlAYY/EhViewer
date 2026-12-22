@@ -79,16 +79,17 @@ impl Reader {
     /// reader.
     #[must_use]
     pub fn snapshot(&self, held: u64) -> Option<ReaderSnapshot> {
+        let sdk = self.access.sdk();
         self.access
             .snapshot_rows(held, |model: &ReaderModel, catalog, _, held| {
-                convert::snapshot(model, catalog, held)
+                convert::snapshot(model, catalog, held, sdk)
             })
     }
 
     /// The texts of the screen in the shell's locale.
     #[must_use]
     pub fn texts(&self) -> ReaderTexts {
-        texts::texts(self.access.catalog())
+        texts::texts(self.access.catalog(), self.access.sdk())
     }
 
     /// How the pager lays out its pages given the platform's layout

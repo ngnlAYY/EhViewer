@@ -11,9 +11,10 @@ use super::super::access::narrow;
 use super::super::rows::Held;
 use super::ReaderSnapshot;
 use super::records::{
-    NavRegion, OverlayColor, PageSize, PageState, ReaderBody, ReaderDialog, ReaderPage,
-    ReaderSettingsView, ReadingSnapshot,
+    NavRegion, OverlayBlend, OverlayColor, PageSize, PageState, ReaderBody, ReaderDialog,
+    ReaderPage, ReaderSettingsView, ReadingSnapshot,
 };
+use super::texts::offered_filter_mode;
 
 /// The text of a failed page: the catalog string of its key in the locale of
 /// `catalog`, or the text the site, the transfer or the storage gave.
@@ -169,15 +170,35 @@ fn settings(settings: &ReaderSettings) -> ReaderSettingsView {
     }
 }
 
-/// The screen as `model` shows it.
-pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog, held: Held) -> ReaderSnapshot {
+/// Replaces a stored color filter mode the platform of API level `sdk` does
+/// not offer with the default, in the settings and the overlay.
+pub(super) fn limit_filter_mode(snapshot: &mut ReaderSnapshot, sdk: u32) {
+    let stored = snapshot.settings.color_filter_mode;
+    if offered_filter_mode(stored, sdk) == stored {
+        return;
+    }
+    snapshot.settings.color_filter_mode = offered_filter_mode(stored, sdk);
+    if let ReaderBody::Reading { reading } = &mut snapshot.body
+        && let Some(color) = &mut reading.color
+    {
+        color.blend = OverlayBlend::Normal;
+    }
+}
+
+/// The screen as `model` shows it on the platform of API level `sdk`.
+pub(super) fn snapshot(
+    model: &ReaderModel,
+    catalog: Catalog,
+    held: Held,
+    sdk: u32,
+) -> ReaderSnapshot {
     let View {
         body,
         dialog: open,
         notice: message,
         settings: stored,
     } = model.view();
-    ReaderSnapshot {
+    let mut snapshot = ReaderSnapshot {
         body: match &body {
             Body::Opening => ReaderBody::Opening,
             Body::Failed(failure) => ReaderBody::Failed {
@@ -191,5 +212,7 @@ pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog, held: Held) -> Rea
         dialog: open.as_ref().map(|open| dialog(open, catalog)),
         notice: message.as_ref().map(|message| notice(message, catalog)),
         settings: settings(&stored),
-    }
+    };
+    limit_filter_mode(&mut snapshot, sdk);
+    snapshot
 }

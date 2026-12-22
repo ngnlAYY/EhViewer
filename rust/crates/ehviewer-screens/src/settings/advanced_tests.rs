@@ -61,6 +61,15 @@ async fn the_rows_follow_the_account_and_list_the_languages() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_hardware_bitmap_threshold_needs_hardware_bitmaps() {
+    let host = Host::new();
+    host.configuration.no_hardware_bitmaps();
+    let rows = model(&host).view().rows;
+    assert!(!ids(&rows).contains(&Id::HardwareBitmapThreshold));
+    assert!(ids(&rows).contains(&Id::PreloadThumbAggressively));
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_options_are_stored_and_the_crash_log_switch_applies_at_once() {
     let host = Host::new();
     let mut model = model(&host);

@@ -50,6 +50,14 @@ impl Access {
             .map(|services| Arc::clone(&services.clock))
     }
 
+    /// The Android API level of the device; 0 on another platform and until
+    /// the services run.
+    #[must_use]
+    pub fn sdk(&self) -> u32 {
+        let state = self.inner.state();
+        state.services.as_ref().map_or(0, |services| services.sdk)
+    }
+
     /// Reads the model of the entry as an `M`.
     pub fn read<M: Model, R>(&self, read: impl FnOnce(&M) -> R) -> Option<R> {
         let state = self.inner.state();

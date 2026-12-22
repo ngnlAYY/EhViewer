@@ -164,7 +164,24 @@ fn navigations(catalog: Catalog) -> Vec<ChoiceLabel> {
     )
 }
 
-fn options(catalog: Catalog) -> ReaderOptions {
+/// The first API level whose hardware canvas has the blend modes beyond
+/// multiply and screen.
+const SDK_BLEND_MODES: u32 = 28;
+/// The first stored value of a color filter mode that needs them.
+const FIRST_EXTENDED_MODE: i32 = 3;
+
+/// The stored color filter mode `value` as the platform of API level `sdk`
+/// offers it: one it does not offer is the default. Level 0 is a platform
+/// other than Android, which offers every mode.
+pub(super) const fn offered_filter_mode(value: i32, sdk: u32) -> i32 {
+    if value >= FIRST_EXTENDED_MODE && sdk != 0 && sdk < SDK_BLEND_MODES {
+        0
+    } else {
+        value
+    }
+}
+
+fn options(catalog: Catalog, sdk: u32) -> ReaderOptions {
     ReaderOptions {
         reading_mode: choices(
             catalog,
@@ -250,12 +267,16 @@ fn options(catalog: Catalog) -> ReaderOptions {
                 (4, Str::FilterModeLighten),
                 (5, Str::FilterModeDarken),
             ],
-        ),
+        )
+        .into_iter()
+        .filter(|choice| offered_filter_mode(choice.value, sdk) == choice.value)
+        .collect(),
     }
 }
 
-/// The texts of the reader screen in the locale of `catalog`.
-pub(super) fn texts(catalog: Catalog) -> ReaderTexts {
+/// The texts of the reader screen in the locale of `catalog` on the platform
+/// of API level `sdk`.
+pub(super) fn texts(catalog: Catalog, sdk: u32) -> ReaderTexts {
     let t = |key| text(catalog, key);
     ReaderTexts {
         password_title: t(Str::ArchiveNeedPasswd),
@@ -306,6 +327,6 @@ pub(super) fn texts(catalog: Catalog) -> ReaderTexts {
         setting_color_filter_mode: t(Str::PrefColorFilterMode),
         setting_gray_scale: t(Str::PrefGrayscale),
         setting_inverted_colors: t(Str::PrefInvertedColors),
-        options: options(catalog),
+        options: options(catalog, sdk),
     }
 }

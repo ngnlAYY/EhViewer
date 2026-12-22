@@ -6,7 +6,7 @@ use super::*;
 fn every_key_is_listed_once() {
     let keys: HashSet<_> = ALL.iter().map(|setting| setting.key).collect();
     assert_eq!(keys.len(), ALL.len());
-    assert_eq!(ALL.len(), 101);
+    assert_eq!(ALL.len(), 100);
 }
 
 #[test]

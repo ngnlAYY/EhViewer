@@ -52,6 +52,7 @@ struct Inner {
     igneous: bool,
     translatable: bool,
     old_platform: bool,
+    software_bitmaps: bool,
     cleared: Cleared,
     offer: Option<Offer>,
     pages: VecDeque<FavoritesPage>,
@@ -73,6 +74,7 @@ impl std::default::Default for ScriptedConfiguration {
             igneous: false,
             translatable: false,
             old_platform: false,
+            software_bitmaps: false,
             cleared: Cleared {
                 kept: false,
                 at_default: false,
@@ -127,6 +129,10 @@ impl ScriptedConfiguration {
 
     pub(crate) fn old_platform(&self) {
         self.0.locked().old_platform = true;
+    }
+
+    pub(crate) fn no_hardware_bitmaps(&self) {
+        self.0.locked().software_bitmaps = true;
     }
 
     pub(crate) fn clear_result(&self, kept: bool, at_default: bool) {
@@ -368,6 +374,10 @@ impl Configuration for ScriptedConfiguration {
 
     fn old_platform(&self) -> bool {
         self.0.locked().old_platform
+    }
+
+    fn hardware_bitmaps(&self) -> bool {
+        !self.0.locked().software_bitmaps
     }
 
     fn use_tree(&self, tree: Uri) -> Work<Result<(), Failure>> {

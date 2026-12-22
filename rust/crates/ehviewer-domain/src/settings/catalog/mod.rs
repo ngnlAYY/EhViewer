@@ -154,8 +154,6 @@ settings! {
     SAVE_CRASH_LOG = boolean("save_crash_log", true);
     /// `read_cache_size_2`: default 640.
     READ_CACHE_SIZE = integer("read_cache_size_2", 640);
-    /// `enable_cronet`: default true.
-    ENABLE_CRONET = boolean("enable_cronet", true);
     /// `hardware_bitmap_threshold`: default 16384.
     HARDWARE_BITMAP_THRESHOLD = integer("hardware_bitmap_threshold", 16384);
     /// `preload_thumb_aggressively`: default false.

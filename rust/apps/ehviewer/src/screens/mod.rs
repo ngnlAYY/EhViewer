@@ -158,6 +158,7 @@ impl Env for Services {
             info: self.info.clone(),
             database_platform: self.database_platform.clone(),
             resumes: self.resumes.clone(),
+            engine: self.engine.clone(),
             handle: Self::handle(self),
         })
     }

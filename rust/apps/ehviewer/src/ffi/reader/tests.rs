@@ -5,13 +5,14 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ehviewer_i18n::{Catalog, Locale};
 use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use super::{
-    NavZone, PageRenderer, PageSize, PageState, PagerLayout, Platform, Reader, ReaderBody,
-    ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove,
-    ReaderSettingsPage, ReaderSnapshot, ReadingSnapshot,
+    NavZone, OverlayBlend, PageRenderer, PageSize, PageState, PagerLayout, Platform, Reader,
+    ReaderBody, ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode,
+    ReaderMove, ReaderSettingsPage, ReaderSnapshot, ReadingSnapshot,
 };
 use crate::ffi::images::{PixelBuffer, PixelSink};
 use crate::ffi::launch;
@@ -412,6 +413,41 @@ fn settings_are_stored_and_shown_and_the_sheet_follows_its_pages() {
     assert!(reading.reversed);
     reader.dismiss_dialog();
     assert_eq!(reader.snapshot(0).unwrap().dialog, None);
+}
+
+#[test]
+fn the_extended_filter_modes_need_android_9() {
+    let modes = |sdk| {
+        super::texts::texts(Catalog::new(Locale::Base), sdk)
+            .options
+            .color_filter_mode
+            .len()
+    };
+    assert_eq!(modes(27), 3);
+    for sdk in [0, 28, 34] {
+        assert_eq!(modes(sdk), 6);
+    }
+
+    let rig = rig();
+    let reader = opened(&rig, 1);
+    rig.reading(&reader);
+    reader.set_flag(ReaderFlag::ColorFilter, true);
+    reader.set_choice(ReaderChoice::ColorFilterMode, 3);
+    let limited = |sdk| {
+        let mut snapshot = reader.snapshot(0).unwrap();
+        super::convert::limit_filter_mode(&mut snapshot, sdk);
+        let ReaderBody::Reading { reading } = snapshot.body else {
+            panic!("the pages show");
+        };
+        (
+            snapshot.settings.color_filter_mode,
+            reading.color.unwrap().blend,
+        )
+    };
+    assert_eq!(limited(27), (0, OverlayBlend::Normal));
+    assert_eq!(limited(28), (3, OverlayBlend::Overlay));
+    reader.set_choice(ReaderChoice::ColorFilterMode, 2);
+    assert_eq!(limited(27), (2, OverlayBlend::Screen));
 }
 
 #[test]

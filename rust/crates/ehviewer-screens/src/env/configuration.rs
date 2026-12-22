@@ -119,7 +119,7 @@ pub trait Configuration: Send + Sync {
     /// Clears the recorded searches.
     fn clear_search_history(&self) -> Work<Result<(), Failure>>;
 
-    /// Whether the tag dictionary has translations for the language.
+    /// Whether the tag dictionary translates to the language, loaded or not.
     fn tags_translatable(&self) -> bool;
 
     /// The language tags the application is translated into.
@@ -172,6 +172,10 @@ pub trait Configuration: Send + Sync {
     /// Whether the platform is older than Android 10, where the app may ask
     /// for storage access instead of a picker.
     fn old_platform(&self) -> bool;
+
+    /// Whether the platform draws images held in graphics memory, which the
+    /// hardware bitmap threshold bounds.
+    fn hardware_bitmaps(&self) -> bool;
 
     /// Makes the picked document tree the download location once it proves a
     /// writable directory.

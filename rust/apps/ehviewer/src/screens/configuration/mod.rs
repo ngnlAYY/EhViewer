@@ -14,6 +14,7 @@ use ehviewer_domain::settings::catalog::{self, Setting};
 use ehviewer_download::{Location, Manager};
 use ehviewer_effects::port::{Effects, Error as EffectError};
 use ehviewer_effects::request::{Request, Uri};
+use ehviewer_engine::Engine;
 use ehviewer_http::CookieJar;
 use ehviewer_i18n::{Locale, Str};
 use ehviewer_net::cookie::store::{CLEAR_IGNEOUS, site_cookies};
@@ -45,6 +46,8 @@ const EX_HENTAI: &str = "https://exhentai.org";
 const CI_CHANNEL: &str = catalog::CI_UPDATE_CHANNEL.key;
 /// The first API level with the document picker for trees.
 const SDK_DOCUMENT_TREES: u32 = 29;
+/// The first API level with hardware bitmaps.
+const SDK_HARDWARE_BITMAPS: u32 = 26;
 const GITHUB: &str = "https://github.com/";
 
 /// The services the settings screens use.
@@ -70,6 +73,8 @@ pub(super) struct Configured {
     pub database_platform: Platform,
     /// Counts the times the activity resumed.
     pub resumes: watch::Sender<u64>,
+    /// Fetches the tag dictionary.
+    pub engine: Engine,
     /// Runs the work a setting starts.
     pub handle: Handle,
 }
@@ -178,6 +183,11 @@ impl Configuration for Configured {
             self.handle
                 .spawn_blocking(move || mark_media_scan(&settings, &library));
         }
+        if setting.key == catalog::SHOW_TAG_TRANSLATIONS.key && value {
+            let (tags, engine) = (Arc::clone(&self.tags), self.engine.clone());
+            self.handle
+                .spawn(async move { tags.refresh(&engine).await });
+        }
         Ok(())
     }
 
@@ -253,7 +263,7 @@ impl Configuration for Configured {
     }
 
     fn tags_translatable(&self) -> bool {
-        self.tags.translatable()
+        self.tags.offered()
     }
 
     fn languages(&self) -> Vec<String> {
@@ -409,6 +419,10 @@ impl Configuration for Configured {
             kept: default.is_dir() && fs::remove_dir(default).is_err(),
             at_default: self.target() == Some(Target::Directory(default.clone())),
         }
+    }
+
+    fn hardware_bitmaps(&self) -> bool {
+        self.sdk >= SDK_HARDWARE_BITMAPS
     }
 
     fn old_platform(&self) -> bool {
