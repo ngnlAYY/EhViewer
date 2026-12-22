@@ -4,7 +4,7 @@ use std::fmt;
 use std::io;
 
 use ehviewer_domain::session::Failure as SiteFailure;
-use ehviewer_engine::Error as EngineError;
+use ehviewer_engine::{Error as EngineError, status_text};
 use ehviewer_http::Error as HttpError;
 use ehviewer_http::pace::Stopped;
 use ehviewer_i18n::{Catalog, Locale, Str};
@@ -69,11 +69,15 @@ pub enum Fatal {
 }
 
 impl Fatal {
-    /// The catalog key of the text that shows this failure: the quota and the
-    /// funds have one; an IP ban shows the site's own message.
+    /// The catalog key of the text that shows this failure: the quota, the
+    /// funds and the ban an empty response stands for have one; any other ban
+    /// shows the site's own message.
     #[must_use]
-    pub const fn key(&self) -> Option<Str> {
+    pub fn key(&self) -> Option<Str> {
         match self {
+            Self::IpBanned(message) if message == english(Str::ErrorIpBanned) => {
+                Some(Str::ErrorIpBanned)
+            }
             Self::IpBanned(_) => None,
             Self::InsufficientGp => Some(Str::InsufficientGp),
             Self::QuotaExceeded => Some(Str::Error509),
@@ -254,16 +258,6 @@ impl From<Stopped> for Failure {
             Stopped::LowSpeed => Self::LowSpeed,
             Stopped::Http(error) => Self::Http(error),
         }
-    }
-}
-
-fn status_text(status: u16) -> String {
-    match http::StatusCode::from_u16(status)
-        .ok()
-        .and_then(|code| code.canonical_reason())
-    {
-        Some(reason) => format!("{status} {reason}"),
-        None => status.to_string(),
     }
 }
 

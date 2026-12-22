@@ -51,6 +51,7 @@ pub fn render(text: &Text, catalog: Catalog) -> String {
         Text::Unknown => plain(Str::ErrorUnknown),
         Text::IpBanned => plain(Str::ErrorIpBanned),
         Text::InsufficientFunds => plain(Str::InsufficientFunds),
+        Text::InsufficientGp => plain(Str::InsufficientGp),
         Text::QuotaExceeded => plain(Str::Stat509AlertTitle),
         Text::QuotaExceededText => plain(Str::Stat509AlertText),
         Text::Verbatim(text) => text.clone(),

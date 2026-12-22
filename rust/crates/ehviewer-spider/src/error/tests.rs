@@ -45,6 +45,17 @@ fn fatal_failures_show_the_fatal_message() {
 }
 
 #[test]
+fn only_the_ban_of_an_empty_response_has_a_catalog_text() {
+    use ehviewer_i18n::Str;
+
+    assert_eq!(
+        Fatal::IpBanned("IP banned".to_owned()).key(),
+        Some(Str::ErrorIpBanned)
+    );
+    assert_eq!(Fatal::IpBanned("banned until".to_owned()).key(), None);
+}
+
+#[test]
 fn timeouts_show_one_message() {
     for failure in [
         Failure::ConnectTimeout,
@@ -87,7 +98,7 @@ fn page_errors_carry_the_catalog_key_of_their_text() {
 fn other_failures_show_their_own_message() {
     assert_eq!(
         Failure::Engine(EngineError::HttpStatus(503)).message(),
-        "HTTP status 503"
+        "503 Service Unavailable"
     );
     assert_eq!(
         Failure::Http(HttpError::InvalidUrl).message(),

@@ -711,6 +711,7 @@ dependencies = [
  "ehviewer-net",
  "ehviewer-testing",
  "futures-util",
+ "http",
  "tokio",
  "url",
 ]
@@ -859,7 +860,6 @@ dependencies = [
  "ehviewer-locks",
  "ehviewer-net",
  "ehviewer-testing",
- "http",
  "log",
  "sha1",
  "tempfile",

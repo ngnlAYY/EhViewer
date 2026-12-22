@@ -43,7 +43,7 @@ fn every_error_has_a_text_without_data() {
         (Error::CloudflareChallenge, "Cloudflare challenge"),
         (Error::EmptyResponse(GallerySite::ExHentai), SAD_PANDA),
         (Error::EmptyResponse(GallerySite::Public), "IP banned"),
-        (Error::HttpStatus(503), "HTTP status 503"),
+        (Error::HttpStatus(503), "503 Service Unavailable"),
         (Error::ParseFailure, "Parse error"),
     ];
     for (error, text) in cases {
@@ -78,6 +78,29 @@ fn the_catalog_texts_have_keys() {
     );
     assert_eq!(Error::EmptyResponse(GallerySite::ExHentai).key(), None);
     assert_eq!(Error::HttpStatus(503).key(), None);
+}
+
+#[test]
+fn the_failures_of_the_site_show_the_catalog_text_or_its_bare_message() {
+    assert_eq!(
+        Error::Failure(Failure::NoWatched).key(),
+        Some(Str::GalleryListEmptyHitSubscription)
+    );
+    assert_eq!(
+        Error::Failure(Failure::NeedLogin).key(),
+        Some(Str::SignInFirst)
+    );
+    for (failure, text) in [
+        (Failure::GalleryUnavailable("gone".to_owned()), "gone"),
+        (Failure::IpBanned("until x".to_owned()), "until x"),
+    ] {
+        assert_eq!(Error::Failure(failure).to_string(), text);
+    }
+}
+
+#[test]
+fn a_status_without_a_reason_is_the_number() {
+    assert_eq!(Error::HttpStatus(599).to_string(), "599");
 }
 
 #[test]

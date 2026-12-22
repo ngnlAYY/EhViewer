@@ -31,4 +31,4 @@ pub mod reader;
 pub mod transfers;
 
 pub use engine::{Engine, ParseErrorSink};
-pub use error::Error;
+pub use error::{Error, status_text};

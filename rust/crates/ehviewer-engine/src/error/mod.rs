@@ -38,7 +38,8 @@ pub enum Error {
 impl Error {
     /// The catalog key of the text that shows this error, when the catalog
     /// has one: a timeout, insufficient funds for an original image or an
-    /// archive, an archive download without an H@H client, a Cloudflare
+    /// archive, an archive download without an H@H client, a subscription
+    /// without watched tags, a page that needs a sign-in, a Cloudflare
     /// challenge, an empty response from the public site (an IP ban) and an
     /// unparsable response (a parse error). The other errors have no catalog
     /// text; their own text is what a screen shows.
@@ -49,6 +50,8 @@ impl Error {
             Self::InsufficientGp => Some(Str::InsufficientGp),
             Self::Failure(Failure::NoHathClient) => Some(Str::DownloadArchiveFailureNoHath),
             Self::Failure(Failure::InsufficientFunds) => Some(Str::InsufficientFunds),
+            Self::Failure(Failure::NoWatched) => Some(Str::GalleryListEmptyHitSubscription),
+            Self::Failure(Failure::NeedLogin) => Some(Str::SignInFirst),
             Self::CloudflareChallenge => Some(Str::CloudflareBypassFailed),
             Self::EmptyResponse(GallerySite::Public) => Some(Str::ErrorIpBanned),
             Self::ParseFailure => Some(Str::ErrorParseError),
@@ -79,6 +82,19 @@ impl From<Failure> for Error {
     }
 }
 
+/// A response status with its standard reason phrase, or the bare number when
+/// it has none.
+#[must_use]
+pub fn status_text(status: u16) -> String {
+    match http::StatusCode::from_u16(status)
+        .ok()
+        .and_then(|code| code.canonical_reason())
+    {
+        Some(reason) => format!("{status} {reason}"),
+        None => status.to_string(),
+    }
+}
+
 /// The base locale's text of a catalog key.
 fn english(key: Str) -> &'static str {
     Catalog::new(Locale::Base).text(key)
@@ -88,12 +104,16 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Http(error) => error.fmt(f),
+            // The site's own words are the whole message.
+            Self::Failure(Failure::GalleryUnavailable(text) | Failure::IpBanned(text)) => {
+                f.write_str(text)
+            }
             Self::Failure(failure) => failure.fmt(f),
             Self::InsufficientGp => f.write_str("insufficient GP"),
             Self::CloudflareChallenge => f.write_str("Cloudflare challenge"),
             Self::EmptyResponse(GallerySite::ExHentai) => f.write_str(SAD_PANDA),
             Self::EmptyResponse(GallerySite::Public) => f.write_str(english(Str::ErrorIpBanned)),
-            Self::HttpStatus(status) => write!(f, "HTTP status {status}"),
+            Self::HttpStatus(status) => f.write_str(&status_text(*status)),
             Self::ParseFailure => f.write_str(english(Str::ErrorParseError)),
         }
     }

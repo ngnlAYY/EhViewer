@@ -115,6 +115,8 @@ pub enum Text {
     IpBanned,
     /// The funds do not cover original images.
     InsufficientFunds,
+    /// The funds do not cover original images, explained.
+    InsufficientGp,
     /// The image quota is exhausted.
     QuotaExceeded,
     /// What the quota notification explains.

@@ -275,6 +275,10 @@ fn plain_texts_render_their_string() {
         (Text::Unknown, "Weird"),
         (Text::IpBanned, "IP banned"),
         (Text::InsufficientFunds, "Insufficient Funds"),
+        (
+            Text::InsufficientGp,
+            "Insufficient GP to download original images",
+        ),
         (Text::QuotaExceeded, "509 Alert"),
         (
             Text::QuotaExceededText,

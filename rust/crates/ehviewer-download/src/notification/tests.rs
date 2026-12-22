@@ -267,7 +267,12 @@ fn a_fatal_failure_explains_itself() {
         (
             Fatal::InsufficientGp,
             Text::InsufficientFunds,
-            Text::Verbatim("Insufficient GP to download original images".to_owned()),
+            Text::InsufficientGp,
+        ),
+        (
+            Fatal::IpBanned("IP banned".to_owned()),
+            Text::IpBanned,
+            Text::IpBanned,
         ),
         (
             Fatal::QuotaExceeded,

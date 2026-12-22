@@ -127,7 +127,7 @@ async fn a_failing_status_of_the_reader_page_fails_the_page_without_a_ban() {
     site.page = Arc::new(|_, _| Reply::status(503, "<html>down</html>"));
     let rig = Rig::new(&site).await;
     let (_, seen, message) = failing(&rig, 0).await;
-    assert_eq!(message.as_deref(), Some("HTTP status 503"));
+    assert_eq!(message.as_deref(), Some("503 Service Unavailable"));
     assert!(!seen.iter().any(|event| matches!(event, Event::Fatal(_))));
     // A failing page read is not retried.
     assert_eq!(rig.server.under("/s/").len(), 1);

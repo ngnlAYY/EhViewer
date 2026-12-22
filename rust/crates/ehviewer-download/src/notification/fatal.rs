@@ -28,8 +28,10 @@ pub(super) fn initial() -> Notification {
 /// The title and text of `fatal`.
 pub(super) fn update(notification: &mut Notification, fatal: &Fatal) {
     let (title, text) = match fatal {
+        // A ban with a catalog text is the one the application words itself.
+        Fatal::IpBanned(_) if fatal.key().is_some() => (Text::IpBanned, Text::IpBanned),
         Fatal::IpBanned(message) => (Text::IpBanned, Text::Verbatim(message.clone())),
-        Fatal::InsufficientGp => (Text::InsufficientFunds, Text::Verbatim(fatal.to_string())),
+        Fatal::InsufficientGp => (Text::InsufficientFunds, Text::InsufficientGp),
         Fatal::QuotaExceeded => (Text::QuotaExceeded, Text::QuotaExceededText),
     };
     notification.show_time = true;
