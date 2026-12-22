@@ -1,12 +1,19 @@
 //! Downloads that start from odd states: held galleries, imported rows and
 //! the startup order.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_domain::download::DownloadState;
-use ehviewer_download::{Item, Pacing};
+use ehviewer_download::sort_mode::{SortField, SortMode, SortOrder};
+use ehviewer_download::{HostLocation, Item, Library, Manager, SystemClock};
+use ehviewer_engine::Engine;
+use ehviewer_http::{Config, MemoryJar};
+use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::store::PreferencesFile;
 use ehviewer_spider::{Gallery, Mode};
+use ehviewer_storage::downloads;
 use ehviewer_testing::site::{GID, OTHER, Site};
 
 use crate::rig::{Rig, ended, gallery};
@@ -90,11 +97,43 @@ async fn states_the_queue_does_not_hold_are_reset_by_the_next_command() {
 
 #[tokio::test]
 async fn the_list_follows_the_stored_sort_mode_from_startup() {
-    let rig = Rig::with(&Site::new(1), &[("download_sort_mode", Value::Integer(0))]).await;
-    assert_eq!(rig.manager.library().items(), [] as [_; 0]);
-    assert!(rig.manager.is_idle());
-    assert_eq!(
-        Pacing::default().speed_window,
-        Pacing::default().speed_sample
-    );
+    let by_title = SortMode {
+        field: SortField::Title,
+        order: SortOrder::Ascending,
+        group: false,
+    };
+    let rig = Rig::with(
+        &Site::new(1),
+        &[("download_sort_mode", Value::Integer(by_title.encode()))],
+    )
+    .await;
+    let path = rig.temp.path().join("eh.db");
+    let mut database = crate::rig::database(&path);
+    // The database lists the newest first, which is not the order of titles.
+    for (gallery_id, title, time) in [(GID, "a", 1), (OTHER, "b", 2)] {
+        let mut summary = gallery(gallery_id, 1);
+        title.clone_into(&mut summary.title);
+        let item = Item::new(&summary, format!("{gallery_id}-{title}"), None, time);
+        downloads::put_download_info_keeping_favorite(&mut database, &item.to_row()).expect("row");
+    }
+    let library = Library::open(
+        database,
+        Arc::new(HostLocation::new(rig.temp.path().join("download"))),
+        PreferencesFile::new(rig.temp.path().join("settings.preferences_pb")),
+        Arc::new(SystemClock),
+    )
+    .expect("library");
+    let order = |library: &Library| library.items().iter().map(Item::gid).collect::<Vec<_>>();
+    assert_eq!(order(&library), [OTHER, GID]);
+    let engine =
+        Engine::new(Config::new("141.0.7390.122"), Arc::new(MemoryJar::new())).expect("engine");
+    let manager = Manager::new(
+        library,
+        Arc::clone(&rig.registry),
+        engine,
+        Arc::new(|| GallerySite::Public),
+        crate::rig::pacing(),
+    )
+    .expect("manager");
+    assert_eq!(order(manager.library()), [GID, OTHER]);
 }

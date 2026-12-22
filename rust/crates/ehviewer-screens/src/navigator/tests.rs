@@ -1323,28 +1323,6 @@ async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end()
     rig.navigator.confirm_dialog();
     tokio::task::yield_now().await;
     rig.navigator.pump();
-    // Dismiss all queued snackbars so UpdateFailed moves to the front when triggered.
-    while let Some(shown) = rig.navigator.root_view().snackbar {
-        rig.navigator.snackbar_finished(shown.serial, false);
-    }
-
-    // Trigger check failure and install failure so failure_of matches UpdateFailed snackbar.
-    rig.configuration.fail("check");
-    rig.navigator.run(vec![Effect::CheckForUpdate]);
-    tokio::task::yield_now().await;
-    rig.navigator.pump();
-    while let Some(shown) = rig.navigator.root_view().snackbar {
-        if matches!(
-            shown.snackbar.message,
-            ehviewer_screen_rules::shell::snackbar::Message::UpdateFailed(_)
-        ) {
-            assert!(shown.failure.is_some());
-        }
-        rig.navigator.snackbar_measured(48.0);
-        rig.navigator.snackbar_measured(48.0);
-        rig.navigator.snackbar_finished(shown.serial + 99, false);
-        rig.navigator.snackbar_finished(shown.serial, false);
-    }
     rig.configuration.fail("backup");
     rig.configuration.offer_release();
     rig.navigator.run(vec![Effect::InstallNewVersion]);
@@ -1366,7 +1344,7 @@ async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end()
     let uf_snackbar = Snackbar::plain(
         ehviewer_screen_rules::shell::snackbar::Message::UpdateFailed("x".to_owned()),
     );
-    let _ = rig.navigator.host.failure_of(&uf_snackbar);
+    assert!(rig.navigator.host.failure_of(&uf_snackbar).is_none());
 
     // Toast + tip + metered network snackbar + action performed.
     rig.navigator.tip("toast-msg".to_owned(), true);
@@ -1377,6 +1355,43 @@ async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end()
     rig.navigator.tip("bar-msg".to_owned(), false);
     let bar_serial = rig.navigator.root_view().snackbar.expect("snackbar").serial;
     rig.navigator.snackbar_finished(bar_serial, true);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_update_check_shows_with_its_failure() {
+    use ehviewer_screen_rules::shell::snackbar::Message;
+
+    let mut rig = rig();
+    rig.configuration.fail("check");
+    rig.navigator.initialized();
+    // The download location is checked before the update.
+    for _ in 0..3 {
+        rig.navigator.pump();
+        tokio::task::yield_now().await;
+    }
+    rig.navigator.pump();
+
+    let mut failed = Vec::new();
+    while let Some(shown) = rig.navigator.root_view().snackbar {
+        if let Message::UpdateFailed(text) = shown.snackbar.message {
+            failed.push((text, shown.failure.map(|failure| failure.to_string())));
+        }
+        rig.navigator.snackbar_finished(shown.serial, false);
+    }
+    let [(text, failure)] = failed.as_slice() else {
+        panic!("one failed update check: {failed:?}");
+    };
+    assert_eq!(failure.as_ref(), Some(text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_toast_has_its_own_number() {
+    let mut rig = rig();
+    rig.navigator.tip("a".to_owned(), true);
+    let first = rig.navigator.root_view().toast.expect("toast").id;
+    rig.navigator.toast_shown(first);
+    rig.navigator.tip("b".to_owned(), true);
+    assert_ne!(rig.navigator.root_view().toast.expect("toast").id, first);
 }
 
 #[tokio::test(start_paused = true)]

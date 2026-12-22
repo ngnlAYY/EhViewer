@@ -332,3 +332,26 @@ async fn requests_wait_the_configured_delay_between_pages() {
     // second for the delay since the first.
     assert!(start.elapsed() >= Duration::from_millis(250));
 }
+
+#[tokio::test]
+async fn a_request_after_the_delay_has_passed_goes_at_once() {
+    let delay = Duration::from_hours(1);
+    let rig = {
+        let mut rig = Rig::new(&Site::new(7)).await;
+        rig.config.delay = delay;
+        rig
+    };
+    let queen = rig.queen(gallery(7));
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    // The delay runs from when the queen was made, then from the last
+    // request. A wait that grows with the time passed outlasts the wait for
+    // the page.
+    for index in [0, 1] {
+        tokio::time::pause();
+        tokio::time::advance(delay * 2).await;
+        tokio::time::resume();
+        queen.request(index, false, false).unwrap();
+        ready(&mut events, index).await;
+    }
+}

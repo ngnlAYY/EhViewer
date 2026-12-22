@@ -1,5 +1,6 @@
 //! Starting, stopping and deleting downloads.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -60,6 +61,24 @@ async fn a_download_runs_to_completion_and_is_recorded() {
     assert_eq!(rows[0].download.state, 3);
     assert!(rig.dir(GID).join("00000001.jpg").exists());
     assert!(rig.dir(GID).join("ComicInfo.xml").exists());
+}
+
+#[tokio::test]
+async fn starting_records_history_and_marks_the_download() {
+    let rig = Rig::new(&stalled(3, GID)).await;
+    rig.manager
+        .start_download(&gallery(GID, 3), None)
+        .await
+        .expect("start");
+    let database = crate::rig::database(&rig.temp.path().join("eh.db"));
+    let history = ehviewer_storage::library::history(&database).expect("history");
+    assert_eq!(history.iter().map(|row| row.gid).collect::<Vec<_>>(), [GID]);
+    assert_eq!(
+        rig.library.has_downloads(&[GID, OTHER]),
+        HashSet::from([GID])
+    );
+    rig.manager.stop_all().await.expect("stop");
+    rig.idle().await;
 }
 
 #[tokio::test]
@@ -404,19 +423,6 @@ async fn labels_move_downloads_between_lists() {
         Some("Keep")
     );
     assert_eq!(rig.stored()[0].download.label.as_deref(), Some("Keep"));
-}
-
-#[tokio::test]
-async fn non_default_sort_mode_starts_manager_without_reset() {
-    let rig = Rig::with(
-        &Site::new(1),
-        &[(
-            "download_sort_mode",
-            ehviewer_preferences::preferences::Value::Integer(16 | (2 << 1)),
-        )],
-    )
-    .await;
-    assert!(rig.manager.is_idle());
 }
 
 #[test]
