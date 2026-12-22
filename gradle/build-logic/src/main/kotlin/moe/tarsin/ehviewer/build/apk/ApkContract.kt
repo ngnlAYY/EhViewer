@@ -68,7 +68,7 @@ internal object ApkContract {
       "ffi_ehviewer_uniffi_contract_version",
       "uniffi_ehviewer_fn_constructor_shell_start",
       "uniffi_ehviewer_fn_constructor_appearance_open",
-      "uniffi_ehviewer_fn_func_category_colors",
+      "uniffi_ehviewer_fn_func_record_crash",
     )
 
   val NATIVE_LIBRARIES =

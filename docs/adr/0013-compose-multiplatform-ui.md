@@ -158,7 +158,7 @@ toolkit.
 - **Password field.** The sign-in screen's password field is Compose's
   `OutlinedSecureTextField` with the last typed character revealed, the control
   the original uses.
-  The host platform `Desktop` of `rust/apps/ehviewer` serves the tests.
+- **Host.** The host platform `Desktop` of `rust/apps/ehviewer` serves the tests.
 - **Images.** The drawer's header image is a Compose Multiplatform resource of
   `client/shared` (`client/shared/src/commonMain/composeResources/drawable-{mdpi,hdpi,xhdpi,xxhdpi}`,
   the original's `sadpanda_low_poly.webp` files), drawn with `painterResource`

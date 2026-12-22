@@ -273,8 +273,7 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
 
 /** An image search whose snapshot a test sets and whose inputs it records. */
 class FakeImageSearchSurface(
-  initial: ImageSearchSnapshot? =
-    ImageSearchSnapshot("Image Search", null, "Select image", null)
+  initial: ImageSearchSnapshot? = ImageSearchSnapshot("Image Search", null, "Select image", null)
 ) : ImageSearchScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()

@@ -137,6 +137,10 @@ pub const EXEMPT: &[(&str, &str)] = &[
         "TimeZone.getDefault offset read through JNI, device only",
     ),
     (
+        "rust/crates/ehviewer-android/src/proxy/system.rs",
+        "ProxySelector and Proxy calls through JNI, device only",
+    ),
+    (
         "rust/crates/ehviewer-android/src/saf/mod.rs",
         "content resolver and DocumentsContract entry points, device only",
     ),
