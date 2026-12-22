@@ -1,9 +1,12 @@
-use super::{DEFAULT, DEFAULT_FLAG, SortMode, menu};
+use ehviewer_domain::settings::catalog::DOWNLOAD_SORT_MODE;
+
+use super::{DEFAULT, SortMode, menu};
 
 #[test]
 fn the_default_mode_has_the_default_flag() {
-    assert_eq!(DEFAULT.encode(), DEFAULT_FLAG);
-    assert_eq!(SortMode::decode(DEFAULT_FLAG), DEFAULT);
+    let flag = DOWNLOAD_SORT_MODE.default_number();
+    assert_eq!(DEFAULT.encode(), flag);
+    assert_eq!(SortMode::decode(flag), DEFAULT);
 }
 
 #[test]

@@ -7,9 +7,6 @@ pub use ehviewer_domain::download_catalog::{
     DownloadSort as SortMode, DownloadSortField as SortField, DownloadSortOrder as SortOrder,
 };
 
-/// The stored flag of [`DEFAULT`].
-pub const DEFAULT_FLAG: i32 = 5;
-
 /// Newest first, ungrouped.
 pub const DEFAULT: SortMode = SortMode {
     field: SortField::Time,
