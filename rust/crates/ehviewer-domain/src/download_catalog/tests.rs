@@ -194,3 +194,21 @@ fn decoding_defaults_unknown_fields_to_time() {
         );
     }
 }
+
+#[test]
+fn a_grouping_has_a_stored_flag_and_a_saved_name() {
+    for (mode, flag, saved) in [
+        (DownloadFilterMode::Custom, 0, "\"Custom\""),
+        (DownloadFilterMode::Artist, 1, "\"Artist\""),
+    ] {
+        assert_eq!(mode.flag(), flag);
+        assert_eq!(DownloadFilterMode::from_flag(flag), Some(mode));
+        assert_eq!(serde_json::to_string(&mode).unwrap(), saved);
+        assert_eq!(
+            serde_json::from_str::<DownloadFilterMode>(saved).unwrap(),
+            mode
+        );
+    }
+    assert_eq!(DownloadFilterMode::from_flag(2), None);
+    assert_eq!(DownloadFilterMode::DEFAULT, DownloadFilterMode::Artist);
+}

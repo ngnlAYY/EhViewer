@@ -91,11 +91,7 @@ impl fmt::Debug for SitePageModel {
 }
 
 fn url(config: &dyn Configuration, page: SitePage) -> String {
-    let site = if config.number(catalog::GALLERY_SITE) == 1 {
-        GallerySite::ExHentai
-    } else {
-        GallerySite::Public
-    };
+    let site = GallerySite::from_setting(config.number(catalog::GALLERY_SITE));
     match page {
         SitePage::MyTags => site.my_tags_url(),
         SitePage::UserConfig => site.user_config_url(),

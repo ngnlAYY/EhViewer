@@ -2,12 +2,10 @@
 //! options and the tag dictionary.
 
 use ehviewer_domain::contracts::GalleryPage;
+pub use ehviewer_domain::gallery_rules::ALL_CATEGORIES;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
 use super::{Failure, Work};
-
-/// The category mask that selects every category.
-pub const ALL_CATEGORIES: i32 = 0x3ff;
 
 /// Why a page did not load.
 #[derive(Clone, Debug, Eq, PartialEq)]

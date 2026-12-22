@@ -214,3 +214,12 @@ fn each_site_has_its_own_host_and_pages() {
         "https://exhentai.org/mytags"
     );
 }
+
+#[test]
+fn the_setting_value_one_is_exhentai_and_any_other_the_public_site() {
+    assert_eq!(GallerySite::from_setting(0), GallerySite::Public);
+    assert_eq!(GallerySite::from_setting(1), GallerySite::ExHentai);
+    assert_eq!(GallerySite::from_setting(7), GallerySite::Public);
+    assert_eq!(GallerySite::Public.setting_value(), 0);
+    assert_eq!(GallerySite::ExHentai.setting_value(), 1);
+}

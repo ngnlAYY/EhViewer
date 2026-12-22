@@ -3,7 +3,7 @@
 //! Settings live in the preferences file under fixed keys; an absent key reads
 //! as the setting's default.
 
-use ehviewer_domain::settings::catalog;
+use ehviewer_domain::settings::catalog::{self, Setting};
 use std::time::Duration;
 
 use ehviewer_net::gallery::GallerySite;
@@ -12,16 +12,7 @@ use ehviewer_spider::Config;
 
 use crate::error::Error;
 use crate::filter_mode::FilterMode;
-use crate::sort_mode::{self, SortMode};
-
-const THREADS: &str = catalog::MULTI_THREAD_DOWNLOAD.key;
-const DELAY: &str = catalog::DOWNLOAD_DELAY.key;
-const ORIGINAL: &str = catalog::DOWNLOAD_ORIGIN_IMAGE.key;
-const SAVE_AS_CBZ: &str = catalog::SAVE_AS_CBZ.key;
-const SORT_MODE: &str = catalog::DOWNLOAD_SORT_MODE.key;
-const FILTER_MODE: &str = catalog::DOWNLOAD_FILTER_MODE.key;
-const TIMEOUT_SPEED_LEVEL: &str = catalog::TIMEOUT_SPEED.key;
-const JAPANESE_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
+use crate::sort_mode::SortMode;
 
 /// The download settings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,20 +46,20 @@ impl Settings {
     /// [`Error::Setting`] for a key that holds a value of another type, a
     /// negative delay or an unknown filter mode.
     pub fn from_preferences(preferences: &Preferences) -> Result<Self, Error> {
-        let delay = integer(preferences, DELAY, 1000)?;
-        let filter = integer(preferences, FILTER_MODE, FilterMode::DEFAULT.flag())?;
+        let delay = integer(preferences, catalog::DOWNLOAD_DELAY)?;
+        let filter = integer(preferences, catalog::DOWNLOAD_FILTER_MODE)?;
         Ok(Self {
-            threads: integer(preferences, THREADS, 3)?,
+            threads: integer(preferences, catalog::MULTI_THREAD_DOWNLOAD)?,
             delay: Duration::from_millis(
-                u64::try_from(delay).map_err(|_| Error::Setting(DELAY.to_owned()))?,
+                u64::try_from(delay).map_err(|_| invalid(catalog::DOWNLOAD_DELAY))?,
             ),
-            original_images: boolean(preferences, ORIGINAL)?,
-            save_as_cbz: boolean(preferences, SAVE_AS_CBZ)?,
-            sort_mode: SortMode::decode(integer(preferences, SORT_MODE, sort_mode::DEFAULT_FLAG)?),
+            original_images: boolean(preferences, catalog::DOWNLOAD_ORIGIN_IMAGE)?,
+            save_as_cbz: boolean(preferences, catalog::SAVE_AS_CBZ)?,
+            sort_mode: SortMode::decode(integer(preferences, catalog::DOWNLOAD_SORT_MODE)?),
             filter_mode: FilterMode::from_flag(filter)
-                .ok_or_else(|| Error::Setting(FILTER_MODE.to_owned()))?,
-            timeout_speed_level: integer(preferences, TIMEOUT_SPEED_LEVEL, 6)?,
-            japanese_title: boolean(preferences, JAPANESE_TITLE)?,
+                .ok_or_else(|| invalid(catalog::DOWNLOAD_FILTER_MODE))?,
+            timeout_speed_level: integer(preferences, catalog::TIMEOUT_SPEED)?,
+            japanese_title: boolean(preferences, catalog::SHOW_JPN_TITLE)?,
         })
     }
 
@@ -88,20 +79,24 @@ impl Settings {
     }
 }
 
-fn integer(preferences: &Preferences, key: &str, default: i32) -> Result<i32, Error> {
-    match preferences.get(key) {
-        None => Ok(default),
+fn integer(preferences: &Preferences, setting: Setting) -> Result<i32, Error> {
+    match preferences.get(setting.key) {
+        None => Ok(setting.default_number()),
         Some(Value::Integer(value)) => Ok(*value),
-        Some(_) => Err(Error::Setting(key.to_owned())),
+        Some(_) => Err(invalid(setting)),
     }
 }
 
-fn boolean(preferences: &Preferences, key: &str) -> Result<bool, Error> {
-    match preferences.get(key) {
-        None => Ok(false),
+fn boolean(preferences: &Preferences, setting: Setting) -> Result<bool, Error> {
+    match preferences.get(setting.key) {
+        None => Ok(setting.default_flag()),
         Some(Value::Boolean(value)) => Ok(*value),
-        Some(_) => Err(Error::Setting(key.to_owned())),
+        Some(_) => Err(invalid(setting)),
     }
+}
+
+fn invalid(setting: Setting) -> Error {
+    Error::Setting(setting.key.to_owned())
 }
 
 #[cfg(test)]

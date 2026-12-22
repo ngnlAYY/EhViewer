@@ -22,8 +22,6 @@ const NEED_SIGN_IN: &str = catalog::NEED_SIGN_IN.key;
 const DISPLAY_NAME: &str = catalog::DISPLAY_NAME.key;
 const AVATAR: &str = catalog::AVATAR.key;
 const GALLERY_SITE: &str = catalog::GALLERY_SITE.key;
-const SITE_EX: i32 = 1;
-const SITE_PUBLIC: i32 = 0;
 
 /// The account the platform's cookie store holds.
 pub trait Identity: Send + Sync {
@@ -65,11 +63,7 @@ impl SessionStore for Store {
                 username: preferences
                     .stored_text(catalog::DISPLAY_NAME)?
                     .map(str::to_owned),
-                site: if preferences.try_number(catalog::GALLERY_SITE)? == SITE_EX {
-                    GallerySite::ExHentai
-                } else {
-                    GallerySite::Public
-                },
+                site: GallerySite::from_setting(preferences.try_number(catalog::GALLERY_SITE)?),
             })
         })?
     }
@@ -98,11 +92,10 @@ impl SessionStore for Store {
 
     fn publish(&self, mode: SessionMode, site: GallerySite) -> Result<(), Error> {
         self.settings.change(|preferences| {
-            let site = match site {
-                GallerySite::ExHentai => SITE_EX,
-                GallerySite::Public => SITE_PUBLIC,
-            };
-            preferences.set(GALLERY_SITE.to_owned(), Value::Integer(site));
+            preferences.set(
+                GALLERY_SITE.to_owned(),
+                Value::Integer(site.setting_value()),
+            );
             preferences.set(
                 HAS_SIGNED_IN.to_owned(),
                 Value::Boolean(mode == SessionMode::Authenticated),

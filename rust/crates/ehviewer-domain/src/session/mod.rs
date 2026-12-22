@@ -30,6 +30,26 @@ pub enum GallerySite {
 }
 
 impl GallerySite {
+    /// The site of a stored setting value: 1 is `ExHentai`, anything else the
+    /// public site.
+    #[must_use]
+    pub const fn from_setting(value: i32) -> Self {
+        if value == 1 {
+            Self::ExHentai
+        } else {
+            Self::Public
+        }
+    }
+
+    /// The value the setting stores for the site.
+    #[must_use]
+    pub const fn setting_value(self) -> i32 {
+        match self {
+            Self::Public => 0,
+            Self::ExHentai => 1,
+        }
+    }
+
     /// The site's host name.
     #[must_use]
     pub const fn host(self) -> &'static str {

@@ -17,7 +17,6 @@ ehviewer-preferences.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 log.workspace = true
-serde.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]

@@ -31,6 +31,25 @@ pub struct Setting {
     pub default: Default,
 }
 
+impl Setting {
+    /// The flag it reads as while none is stored: `false` unless the default
+    /// is a flag.
+    #[must_use]
+    pub const fn default_flag(self) -> bool {
+        matches!(self.default, Default::Boolean(true))
+    }
+
+    /// The number it reads as while none is stored: 0 unless the default is a
+    /// number.
+    #[must_use]
+    pub const fn default_number(self) -> i32 {
+        match self.default {
+            Default::Integer(value) => value,
+            _ => 0,
+        }
+    }
+}
+
 /// How many favorites categories the site has.
 pub const FAVORITE_SLOTS: usize = 10;
 

@@ -15,9 +15,9 @@ const LAST_UPDATE_TIME: &str = catalog::LAST_UPDATE_TIME.key;
 const TIMEOUT_SPEED_LEVEL: &str = catalog::TIMEOUT_SPEED.key;
 
 /// The days between two checks unless the setting says otherwise.
-pub const DEFAULT_INTERVAL_DAYS: i32 = 7;
+pub const DEFAULT_INTERVAL_DAYS: i32 = catalog::UPDATE_INTERVAL_DAYS.default_number();
 /// The transfer speed level unless the setting says otherwise.
-pub const DEFAULT_TIMEOUT_SPEED_LEVEL: i32 = 6;
+pub const DEFAULT_TIMEOUT_SPEED_LEVEL: i32 = catalog::TIMEOUT_SPEED.default_number();
 
 /// The update settings of one preferences file.
 #[derive(Clone)]

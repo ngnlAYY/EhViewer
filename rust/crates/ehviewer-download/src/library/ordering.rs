@@ -1,8 +1,6 @@
 //! Sorting, inserting and filtering the download list.
 
-use ehviewer_domain::download_catalog::{
-    DownloadFilter, DownloadFilterMode, compare_downloads, download_matcher,
-};
+use ehviewer_domain::download_catalog::{DownloadFilter, compare_downloads, download_matcher};
 
 use super::Library;
 use crate::error::Error;
@@ -77,7 +75,7 @@ impl Library {
         keyword: &str,
     ) -> Vec<i64> {
         let matches = download_matcher(DownloadFilter {
-            mode: DownloadFilterMode::from(mode),
+            mode,
             label,
             state: state.unwrap_or(-1),
             keyword,

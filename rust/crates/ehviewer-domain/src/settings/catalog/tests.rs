@@ -23,6 +23,16 @@ fn defaults_are_the_values_a_fresh_install_reads() {
 }
 
 #[test]
+fn a_default_of_another_kind_reads_as_off_or_zero() {
+    assert!(DESKTOP_SITE.default_flag());
+    assert!(!SAVE_AS_CBZ.default_flag());
+    assert!(!DOWNLOAD_DELAY.default_flag());
+    assert_eq!(DOWNLOAD_DELAY.default_number(), 1000);
+    assert_eq!(DESKTOP_SITE.default_number(), 0);
+    assert_eq!(DISPLAY_NAME.default_number(), 0);
+}
+
+#[test]
 fn a_favorites_category_has_a_title_and_a_count() {
     assert_eq!(favorite_title_key(3), "fav_cat_3");
     assert_eq!(favorite_title_default(3), "Favorites 3");

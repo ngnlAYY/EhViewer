@@ -105,13 +105,39 @@ impl DownloadSort {
     }
 }
 
-/// Download grouping mode used by filtering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The grouping of the download list: by label or by artist. Saved state holds
+/// the variant name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum DownloadFilterMode {
-    /// Match the custom label.
+    /// Downloads are grouped by their label.
     Custom,
-    /// Match an artist value, including the unlabeled sentinel.
+    /// Downloads are grouped by their artists; rows without one form the
+    /// unlabeled group.
     Artist,
+}
+
+impl DownloadFilterMode {
+    /// The mode a new installation starts with.
+    pub const DEFAULT: Self = Self::Artist;
+
+    /// The stored flag.
+    #[must_use]
+    pub const fn flag(self) -> i32 {
+        match self {
+            Self::Custom => 0,
+            Self::Artist => 1,
+        }
+    }
+
+    /// The mode of a stored flag; `None` for an unknown flag.
+    #[must_use]
+    pub const fn from_flag(flag: i32) -> Option<Self> {
+        match flag {
+            0 => Some(Self::Custom),
+            1 => Some(Self::Artist),
+            _ => None,
+        }
+    }
 }
 
 /// Which catalog rows are visible.

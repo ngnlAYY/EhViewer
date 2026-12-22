@@ -20,8 +20,6 @@ pub const FAVORITE_CATEGORIES: usize = catalog::FAVORITE_SLOTS;
 const GALLERY_SITE: &str = catalog::GALLERY_SITE.key;
 const LAST_DAWN_DAYS: &str = catalog::LAST_DAWN_DAYS.key;
 const FAVORITE_CLOUD_COUNT: &str = catalog::FAVORITE_CLOUD_COUNT.key;
-const SITE_EX: i32 = 1;
-const SITE_PUBLIC: i32 = 0;
 
 /// The settings file, shared with every other reader and writer of it.
 #[derive(Clone)]
@@ -43,11 +41,9 @@ impl Settings {
     /// # Errors
     /// The errors of reading the file and of a value of another type.
     pub fn gallery_site(&self) -> Result<GallerySite, Error> {
-        Ok(if self.number(catalog::GALLERY_SITE)? == SITE_EX {
-            GallerySite::ExHentai
-        } else {
-            GallerySite::Public
-        })
+        Ok(GallerySite::from_setting(
+            self.number(catalog::GALLERY_SITE)?,
+        ))
     }
 
     /// [`Self::gallery_site`], with `e-hentai.org` when the setting cannot be
@@ -62,11 +58,8 @@ impl Settings {
     /// # Errors
     /// The errors of reading and writing the file.
     pub fn set_gallery_site(&self, site: GallerySite) -> Result<(), Error> {
-        let stored = match site {
-            GallerySite::ExHentai => SITE_EX,
-            GallerySite::Public => SITE_PUBLIC,
-        };
-        self.change(|preferences| preferences.set(GALLERY_SITE.to_owned(), Value::Integer(stored)))
+        let stored = Value::Integer(site.setting_value());
+        self.change(|preferences| preferences.set(GALLERY_SITE.to_owned(), stored))
     }
 
     /// Whether lists show page counts (default `true`).

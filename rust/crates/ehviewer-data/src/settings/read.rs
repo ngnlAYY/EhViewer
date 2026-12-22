@@ -41,7 +41,7 @@ pub trait TypedRead {
     fn try_flag(&self, setting: Setting) -> Result<bool, WrongType> {
         Ok(self
             .stored_flag(setting)?
-            .unwrap_or_else(|| default_flag(setting)))
+            .unwrap_or_else(|| setting.default_flag()))
     }
 
     /// The number; an absent key reads as the default.
@@ -51,21 +51,21 @@ pub trait TypedRead {
     fn try_number(&self, setting: Setting) -> Result<i32, WrongType> {
         Ok(self
             .stored_number(setting)?
-            .unwrap_or_else(|| default_number(setting)))
+            .unwrap_or_else(|| setting.default_number()))
     }
 
     /// The flag; the default while the key is absent or unusable.
     #[must_use]
     fn flag(&self, setting: Setting) -> bool {
         self.try_flag(setting)
-            .unwrap_or_else(|_| default_flag(setting))
+            .unwrap_or_else(|_| setting.default_flag())
     }
 
     /// The number; the default while the key is absent or unusable.
     #[must_use]
     fn number(&self, setting: Setting) -> i32 {
         self.try_number(setting)
-            .unwrap_or_else(|_| default_number(setting))
+            .unwrap_or_else(|_| setting.default_number())
     }
 
     /// The text; the default, if the setting has one, while the key is absent
@@ -103,16 +103,5 @@ impl TypedRead for Preferences {
             Some(Value::String(value)) => Ok(Some(value)),
             Some(_) => Err(WrongType(setting.key)),
         }
-    }
-}
-
-fn default_flag(setting: Setting) -> bool {
-    matches!(setting.default, Fallback::Boolean(true))
-}
-
-fn default_number(setting: Setting) -> i32 {
-    match setting.default {
-        Fallback::Integer(value) => value,
-        _ => 0,
     }
 }
