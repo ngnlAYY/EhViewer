@@ -25,7 +25,6 @@ pub const MAX_EXTENSION_BYTES: u64 = 512 * 1024;
 pub const MAX_METADATA_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_HEADERS: usize = 1_000_000;
 const BUFFER: usize = 64 * 1024;
-static ZEROS: [u8; BUFFER] = [0; BUFFER];
 
 /// Physical TAR member identity and optional sparse data layout.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -89,7 +88,7 @@ pub fn scan<R: Read + Seek>(source: &mut R) -> Result<Vec<TarMember>, TarError> 
     with_position(source, |source| scan_inner(source))
 }
 
-/// Copy one member, reconstructing holes with a fixed zero buffer. The member's
+/// Copy one member, reconstructing holes from a buffer of zeros. The member's
 /// header and layout come from a scan of `source`. The source is left after the
 /// member, so a compressed one reads a later member without starting over.
 pub(crate) fn extract<R: Read + Seek, W: Write + ?Sized>(
@@ -110,16 +109,18 @@ fn extract_member_body<R: Read + Seek, W: Write + ?Sized>(
 ) -> Result<u64, TarError> {
     source.seek(SeekFrom::Start(member.data_offset))?;
     if let Some(map) = &member.sparse {
+        // Made here: a static would carry the zeros in the library file.
+        let zeros = vec![0; BUFFER];
         let mut position = 0;
         for &(offset, size) in map {
-            fill_zeros(output, offset - position, &ZEROS)?;
+            fill_zeros(output, offset - position, &zeros)?;
             if member.inplace_sparse {
                 source.seek(SeekFrom::Start(member.data_offset + offset))?;
             }
             copy_bytes(source, output, size)?;
             position = offset + size;
         }
-        fill_zeros(output, member.size - position, &ZEROS)?;
+        fill_zeros(output, member.size - position, &zeros)?;
     } else {
         copy_bytes(source, output, member.size)?;
     }

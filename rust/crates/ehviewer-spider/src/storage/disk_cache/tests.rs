@@ -113,12 +113,33 @@ fn files_that_are_not_entries_are_ignored() {
 }
 
 #[test]
-fn a_missing_directory_fails_every_lookup_quietly() {
+fn a_removed_directory_is_made_again() {
     let temp = tempfile::tempdir().unwrap();
-    let cache = DiskCache::new(temp.path().join("c"), 1024).unwrap();
-    std::fs::remove_dir(temp.path().join("c")).unwrap();
+    let directory = temp.path().join("c");
+    let cache = DiskCache::new(&directory, 1024).unwrap();
+    std::fs::remove_dir(&directory).unwrap();
     assert!(!cache.contains("k"));
     assert!(!cache.remove("k"));
+    assert!(cache.read("k").unwrap().is_none());
+    cache.write("k", "x", b"1").unwrap();
+    assert_eq!(cache.read("k").unwrap().unwrap().data, b"1");
+    // A write needs no lookup first.
+    std::fs::remove_dir_all(&directory).unwrap();
+    cache.write("k", "x", b"2").unwrap();
+    assert_eq!(cache.read("k").unwrap().unwrap().data, b"2");
+    // So does the read that finds an entry gone with the directory.
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(cache.read("k").unwrap().is_none());
+    assert!(directory.is_dir());
+}
+
+#[test]
+fn a_directory_that_cannot_be_made_fails_lookups_and_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("c");
+    let cache = DiskCache::new(&directory, 1024).unwrap();
+    std::fs::remove_dir(&directory).unwrap();
+    std::fs::write(&directory, b"a file").unwrap();
     assert!(cache.read("k").is_err());
     assert!(cache.write("k", "x", b"1").is_err());
 }

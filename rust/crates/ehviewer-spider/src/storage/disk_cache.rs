@@ -175,7 +175,9 @@ impl CacheIndex {
 /// files that leave the cache are renamed to a `.tmp` name under the lock and
 /// deleted after it; opening the cache deletes the `.tmp` files an earlier
 /// process left. The order of use outlives the process through the files'
-/// modification times, which reads update at most every ten minutes.
+/// modification times, which reads update at most every ten minutes. A
+/// directory removed while the cache is open is made again by the next read
+/// that misses or write.
 #[derive(Debug)]
 pub struct DiskCache {
     directory: PathBuf,
@@ -277,7 +279,8 @@ impl BlobCache for DiskCache {
 
     fn read(&self, key: &str) -> io::Result<Option<Blob>> {
         let Some((file_name, tag)) = self.find(key) else {
-            fs::metadata(&self.directory)?;
+            // The system may remove the directory of a cache at any time.
+            fs::create_dir_all(&self.directory)?;
             return Ok(None);
         };
         let opened = File::open(self.directory.join(&file_name)).and_then(|mut file| {
@@ -300,7 +303,7 @@ impl BlobCache for DiskCache {
                     index.remove_key(key);
                 }
                 drop(index);
-                fs::metadata(&self.directory)?;
+                fs::create_dir_all(&self.directory)?;
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -310,7 +313,14 @@ impl BlobCache for DiskCache {
     fn write(&self, key: &str, tag: &str, data: &[u8]) -> io::Result<()> {
         let file_name = format!("{}.{}", hex(key), hex(tag));
         let temp = self.scratch_path();
-        if let Err(error) = fs::write(&temp, data) {
+        let written = fs::write(&temp, data).or_else(|error| {
+            if error.kind() != io::ErrorKind::NotFound {
+                return Err(error);
+            }
+            fs::create_dir_all(&self.directory)?;
+            fs::write(&temp, data)
+        });
+        if let Err(error) = written {
             let _ = fs::remove_file(&temp);
             return Err(error);
         }

@@ -281,7 +281,7 @@ fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
     assert_eq!(error.to_string(), Error::UnsupportedSchema.to_string());
     assert!(!scratch.exists());
 
-    // A failed copy of the source stays.
+    // The partial copy of a source that fails is deleted.
     let (_, outcome) = backup::import(
         &mut writer,
         &mut Failing,
@@ -291,7 +291,7 @@ fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
     let error = outcome.unwrap_err();
     assert_eq!(error, ImportError::Copy);
     assert_eq!(error.to_string(), "backup could not be copied for import");
-    assert!(scratch.exists());
+    assert!(!scratch.exists());
 }
 
 #[test]

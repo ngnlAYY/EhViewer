@@ -8,11 +8,10 @@
 //! Without a spool directory, or when the stream does not fit, members are
 //! decoded from the stream, forward from the last position where possible.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{FileExt, OpenOptionsExt};
+use std::os::unix::fs::FileExt;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::ContainerSource;
 use crate::archive_filters::DecodedSource;
@@ -71,7 +70,7 @@ impl Spool {
     /// no file can be made in it.
     pub(super) fn new(directory: Option<&Path>, limit: u64) -> Self {
         Self {
-            file: directory.and_then(|directory| unlinked_file(directory).ok()),
+            file: directory.and_then(|directory| tempfile::tempfile_in(directory).ok()),
             written: 0,
             limit,
         }
@@ -99,24 +98,6 @@ impl Write for Spool {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
-}
-
-/// A new file in `directory` that no name leads to.
-fn unlinked_file(directory: &Path) -> io::Result<File> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let path = directory.join(format!(
-        "archive-spool-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
-    fs::remove_file(path)?;
-    Ok(file)
 }
 
 /// The most a spool file takes where `free` bytes are free, `None` when that

@@ -4,8 +4,8 @@
 //! and opens it like the live one, so older schema versions migrate and an
 //! empty file is created. It then merges table by table. Every step is its own
 //! transaction; when one fails, the earlier ones stay. The copy is closed and
-//! its file deleted afterwards, also after a failure, but not when the copy
-//! itself failed. Labels and downloads are planned with
+//! its file deleted afterwards, also after any failure, including a failed
+//! copy. Labels and downloads are planned with
 //! [`ehviewer_domain::backup_import`] against the `DOWNLOAD_LABELS` and
 //! `DOWNLOADS` rows read here.
 
@@ -100,7 +100,11 @@ pub fn import(
     let mut imported = Imported::default();
     let outcome = start(writer, scratch).and_then(|()| {
         remove_sidecars(scratch)?;
-        copy(source, scratch).map_err(|_| ImportError::Copy)?;
+        copy(source, scratch).map_err(|_| {
+            // The partial copy would hold space until the next import.
+            let _ = fs::remove_file(scratch);
+            ImportError::Copy
+        })?;
         let merged = writer::open(scratch, Database::Eh, platform)
             .map_err(ImportError::Open)
             .and_then(|old| merge(writer, &old, &mut imported));
