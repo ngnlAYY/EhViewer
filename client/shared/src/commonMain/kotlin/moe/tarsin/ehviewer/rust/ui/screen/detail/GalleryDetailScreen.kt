@@ -59,7 +59,10 @@ const val DETAIL_MORE_TAG = "detail-more"
 const val DETAIL_BUSY_TAG = "detail-busy"
 
 /** The window width from which the page uses the wide layout. */
-private val ExpandedWidth = 600.dp
+private val ExpandedWidth = 840.dp
+
+/** The smaller side of the window from which the content keeps the wide margin. */
+private val WideSide = 600.dp
 
 /**
  * The detail page of a gallery. It loads on its own: a spinner, the error a tap asks again, then
@@ -80,7 +83,8 @@ fun GalleryDetailScreen(
   val screen = view.handle
   val state = view.shown() ?: return
   val density = LocalDensity.current
-  val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+  val window = LocalWindowInfo.current.containerSize
+  val (windowWidth, windowHeight) = with(density) { window.width.toDp() to window.height.toDp() }
   val expanded = windowWidth >= ExpandedWidth
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   val offerSnackbar = LocalSnackbarOffer.current
@@ -150,7 +154,7 @@ fun GalleryDetailScreen(
   ) { inner ->
     val direction = LocalLayoutDirection.current
     val navigation = WindowInsets.navigationBars.asPaddingValues()
-    val gap = if (expanded) 24.dp else 16.dp
+    val gap = if (minOf(windowWidth, windowHeight) >= WideSide) 24.dp else 16.dp
     val padding =
       PaddingValues(
         start = gap + inner.calculateStartPadding(direction),

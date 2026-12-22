@@ -2,11 +2,14 @@ package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.filter
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -16,10 +19,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
@@ -68,9 +74,14 @@ class GalleryDetailScreenTest {
   private val images = FakeImages()
   private var backs = 0
 
-  private fun show(session: FakeDetailScreen) {
+  private fun show(session: FakeDetailScreen, fontScale: Float? = null) {
     composeRule.show {
-      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
+      val density = LocalDensity.current
+      CompositionLocalProvider(
+        LocalThumbnailLoader provides ThumbnailLoader(images),
+        LocalDensity provides
+          if (fontScale == null) density else Density(density.density, fontScale),
+      ) {
         GalleryDetailScreen(
           session.view,
           session.actions,
@@ -85,7 +96,7 @@ class GalleryDetailScreenTest {
     FakeDetailScreen(snapshot)
 
   private fun scrollTo(tag: String) {
-    composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(tag))
+    composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
   }
 
   private fun click(tag: String) {
@@ -144,6 +155,34 @@ class GalleryDetailScreenTest {
       ),
       session.calls,
     )
+  }
+
+  @Test
+  @Config(qualifiers = "w640dp-h360dp-xhdpi")
+  fun aWindowNarrowerThanExpandedKeepsTheButtonsSideBySide() {
+    show(session())
+    scrollTo(DETAIL_READ_TAG)
+    composeRule.onNodeWithTag(DETAIL_READ_TAG).assertWidthIsAtLeast(120.dp)
+    composeRule.onNodeWithTag(DETAIL_DOWNLOAD_TAG).assertWidthIsAtLeast(120.dp)
+  }
+
+  @Test
+  fun theReadAndDownloadButtonsGrowWithTheFont() {
+    show(session(), fontScale = 2f)
+    composeRule.onNodeWithTag(DETAIL_READ_TAG).assertHeightIsAtLeast(48.dp)
+    composeRule.onNodeWithTag(DETAIL_DOWNLOAD_TAG).assertHeightIsAtLeast(48.dp)
+  }
+
+  @Test
+  fun aLongFavoriteNameLeavesTheOtherActionsTheirSize() {
+    val page = loadedPage().copy(favoriteText = "A favorite category with a long name ".repeat(3))
+    show(session(detail(DetailBody.Content(content(DetailState.Loaded(page))))))
+    scrollTo(DETAIL_TORRENT_TAG)
+    composeRule
+      .onNodeWithTag(DETAIL_TORRENT_TAG)
+      .performScrollTo()
+      .assertIsDisplayed()
+      .assertWidthIsAtLeast(40.dp)
   }
 
   @Test

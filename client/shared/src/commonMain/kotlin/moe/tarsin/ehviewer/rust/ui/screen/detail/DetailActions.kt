@@ -1,6 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -19,10 +21,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
@@ -75,18 +80,21 @@ internal fun DetailButtons(
   modifier: Modifier = Modifier,
   tall: Boolean = false,
 ) {
-  val height = if (tall) 56.dp else 40.dp
-  val layout = Modifier.height(height)
   if (tall) {
-    ReadButton(content, screen, layout.fillMaxWidth())
-    DownloadButton(content, screen, layout.fillMaxWidth())
+    val layout = Modifier.height(56.dp).fillMaxWidth()
+    ReadButton(content, screen, layout)
+    DownloadButton(content, screen, layout)
   } else {
-    Row(
-      modifier.fillMaxWidth().padding(horizontal = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      DownloadButton(content, screen, layout.weight(1f))
-      ReadButton(content, screen, layout.weight(1f))
+    // Side by side the buttons are as tall as they are drawn: 40 dp, more where the font needs it.
+    // The touch area stays at the minimum size without the layout reserving it.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+      Row(
+        modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        DownloadButton(content, screen, Modifier.weight(1f))
+        ReadButton(content, screen, Modifier.weight(1f))
+      }
     }
   }
 }
@@ -98,7 +106,7 @@ private fun ReadButton(
   modifier: Modifier,
 ) {
   Button(onClick = screen::read, modifier = modifier.testTag(DETAIL_READ_TAG)) {
-    Text(content.readText)
+    Text(content.readText, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -109,7 +117,7 @@ private fun DownloadButton(
   modifier: Modifier,
 ) {
   FilledTonalButton(onClick = screen::download, modifier = modifier.testTag(DETAIL_DOWNLOAD_TAG)) {
-    Text(content.downloadText)
+    Text(content.downloadText, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -153,8 +161,9 @@ internal fun ActionRow(
   screen: GalleryDetailScreenInterface,
   modifier: Modifier = Modifier,
 ) {
+  // The row fills the window and centers its buttons; labels too wide for it scroll sideways.
   Row(
-    modifier.fillMaxWidth(),
+    modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
   ) {
     ActionColumn(page.favoriteText) {

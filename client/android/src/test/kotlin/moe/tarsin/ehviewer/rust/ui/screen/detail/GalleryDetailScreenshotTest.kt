@@ -3,7 +3,7 @@ package moe.tarsin.ehviewer.rust.ui.screen.detail
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -98,7 +98,7 @@ class GalleryDetailScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactPreviews() {
     render(detail(loaded(loadedPage(previewCells(30, clip = true), PreviewState.Loading))))
-    composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(previewTag(29)))
+    composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(previewTag(29)))
     shot("compact_previews")
   }
 
@@ -116,7 +116,7 @@ class GalleryDetailScreenshotTest {
       detail(loaded(loadedPage(shapedPreviews()))),
       FakeImages().apply { sizes = ShapedSizes },
     )
-    composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(previewTag(5)))
+    composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(previewTag(5)))
     shot("compact_preview_shapes")
   }
 
