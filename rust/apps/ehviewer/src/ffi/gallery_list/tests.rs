@@ -147,6 +147,45 @@ fn a_list_the_site_refuses_shows_the_failure() {
     assert_eq!(snapshot.footer, super::ListFooter::Nothing);
 }
 
+/// The text of the Subscription list of a site that answers it with `html`.
+fn subscription_failure(html: &'static str) -> String {
+    let rig = rig_site(None, move |target| {
+        if target.starts_with("/watched") {
+            Reply::ok(html)
+        } else {
+            Reply::ok(LIST.replace("ir irr", "ir"))
+        }
+    });
+    let _ = loaded(&rig);
+    rig.shell.select(DrawerDestination::Subscription);
+    let subscription = until(&rig.shell, &rig.notices, |snapshot| {
+        snapshot.stack.len() == 2
+    });
+    let list = GalleryList::open(&rig.shell, subscription.stack[1].id);
+    let snapshot = shown(&rig, &list, |snapshot| {
+        matches!(snapshot.body, ListBody::Failed { .. })
+    });
+    let ListBody::Failed { message, .. } = snapshot.body else {
+        unreachable!("the body failed");
+    };
+    message
+}
+
+#[test]
+fn an_empty_watched_list_says_to_subscribe_only_when_no_tag_is_watched() {
+    assert_eq!(
+        subscription_failure("<!doctype html><html><body></body></html>"),
+        "The World is Big and the panda sit alone"
+    );
+    assert_eq!(
+        subscription_failure(
+            "<!doctype html><html><body><p class='searchwarn'>You do not have any watched \
+             tags</p></body></html>"
+        ),
+        "Subscribe to tags in Settings->EH->My tags"
+    );
+}
+
 #[test]
 fn a_handle_of_another_entry_has_no_snapshot() {
     let rig = rig(page_ok);

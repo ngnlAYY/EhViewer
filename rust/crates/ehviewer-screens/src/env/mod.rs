@@ -68,6 +68,10 @@ pub trait Env: Send + Sync {
     /// The platform effects the screens request.
     fn effects(&self) -> Arc<dyn Effects>;
 
+    /// What the application says after it put a text on the clipboard;
+    /// `None` where the system announces the copy itself.
+    fn copy_notice(&self) -> Option<String>;
+
     /// The session operations of the sign-in screens.
     fn account(&self) -> Arc<dyn Account>;
 
@@ -118,6 +122,10 @@ impl<E: Env + ?Sized> Env for Arc<E> {
 
     fn effects(&self) -> Arc<dyn Effects> {
         (**self).effects()
+    }
+
+    fn copy_notice(&self) -> Option<String> {
+        (**self).copy_notice()
     }
 
     fn account(&self) -> Arc<dyn Account> {

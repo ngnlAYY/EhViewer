@@ -22,6 +22,9 @@ mod transfers;
 use std::sync::Arc;
 
 use ehviewer_effects::port::Effects;
+use ehviewer_effects::sdk::Sdk;
+use ehviewer_i18n::{Catalog, Locale, Str};
+use ehviewer_locks::Locked;
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{self, Config, Setup};
 use ehviewer_screens::env::{
@@ -36,6 +39,15 @@ use crate::services::Services;
 
 pub use config::{Facts, shell_config};
 
+impl Services {
+    /// The application's language is `locale`: the tag translations and the
+    /// texts the screens' models say follow it.
+    pub fn follow_locale(&self, locale: Locale) {
+        *self.locale.locked() = locale;
+        self.tags.follow_locale(locale);
+    }
+}
+
 impl Env for Services {
     fn handle(&self) -> Handle {
         Self::handle(self)
@@ -43,6 +55,13 @@ impl Env for Services {
 
     fn effects(&self) -> Arc<dyn Effects> {
         Arc::clone(&self.effects)
+    }
+
+    fn copy_notice(&self) -> Option<String> {
+        Sdk::new(self.sdk).announces_copy().then(|| {
+            let catalog = Catalog::new(*self.locale.locked());
+            catalog.text(Str::CopiedToClipboard).to_owned()
+        })
     }
 
     fn account(&self) -> Arc<dyn Account> {

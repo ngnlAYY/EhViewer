@@ -380,6 +380,10 @@ impl Env for Host {
         self.effects.clone()
     }
 
+    fn copy_notice(&self) -> Option<String> {
+        None
+    }
+
     fn account(&self) -> Arc<dyn Account> {
         self.account.clone()
     }

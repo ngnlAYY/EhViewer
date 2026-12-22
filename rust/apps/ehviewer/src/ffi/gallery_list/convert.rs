@@ -18,9 +18,9 @@ use super::records::{
     GalleryListSnapshot, ListBody, ListDialog, ListFab, ListFooter, ListLayout, ToplistChoice,
     ToplistSheet,
 };
-use ehviewer_screens::gallery_list::{Mode, PageRejection};
+use ehviewer_screens::gallery_list::PageRejection;
 
-pub(super) fn title_text(catalog: Catalog, title: &Title) -> String {
+pub(in crate::ffi) fn title_text(catalog: Catalog, title: &Title) -> String {
     match title {
         Title::WhatsHot => text(catalog, Str::WhatsHot),
         Title::AllTime => text(catalog, Str::ToplistAlltime),
@@ -313,14 +313,7 @@ pub(super) fn snapshot(
         };
         item(model.downloaded(gid), read, row, display)
     });
-    let empty = text(
-        catalog,
-        if view.mode == Mode::Subscription {
-            Str::GalleryListEmptyHitSubscription
-        } else {
-            Str::GalleryListEmptyHit
-        },
-    );
+    let empty = text(catalog, Str::GalleryListEmptyHit);
     GalleryListSnapshot {
         title: title_text(catalog, &view.title),
         search_hint: text(

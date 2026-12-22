@@ -86,7 +86,7 @@ impl Shell {
                     translations.mark_changed();
                 }
                 starting.change(|state| {
-                    services.tags.follow_locale(state.locale);
+                    services.follow_locale(state.locale);
                     state.services = Some(services);
                     state.navigator = Some(navigator);
                     state.phase = Phase::Ready;
@@ -367,7 +367,7 @@ impl Shell {
                 state.locale = locale;
                 state.locale_changes += 1;
                 if let Some(services) = &state.services {
-                    services.tags.follow_locale(locale);
+                    services.follow_locale(locale);
                 }
             }
             state.locales = locales;

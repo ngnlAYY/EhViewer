@@ -198,6 +198,7 @@ impl GalleryListModel {
                 self.query.keyword.as_deref(),
                 self.query.category,
                 self.query.advanced_search,
+                true,
             ),
             search_text: self.search.bar.text.clone(),
             search_hint: if self.lists.ex_hentai() {
@@ -235,7 +236,7 @@ impl GalleryListModel {
                     .iter()
                     .map(|keyword| ToplistEntry {
                         keyword,
-                        title: self.title_of(Mode::Toplist, Some(keyword), -1, -1),
+                        title: self.title_of(Mode::Toplist, Some(keyword), -1, -1, true),
                         selected: self.query.keyword.as_deref() == Some(keyword),
                     })
                     .collect()

@@ -54,7 +54,15 @@ impl GalleryListModel {
                 })
                 .collect(),
             loaded: quick.loaded,
-            add_enabled: !self.pager.pages.refresh_state().is_loading(),
+            // Saving reads the rows, which belong to the query only once
+            // every load has ended well.
+            add_enabled: [
+                self.pager.pages.refresh_state(),
+                self.pager.pages.prepend_state(),
+                self.pager.pages.append_state(),
+            ]
+            .iter()
+            .all(|state| state.is_settled()),
         }
     }
 
@@ -426,18 +434,20 @@ impl GalleryListModel {
         })
     }
 
-    /// The name the dialog starts with: the list's title when it is the
-    /// search, otherwise the keyword.
-    fn quick_name(&self) -> String {
+    /// The name the dialog starts with: the list's title, with the kind of
+    /// list where the screen's title is the application's name, or the keyword
+    /// when the list has no title.
+    fn quick_name(&self) -> Title {
         let title = self.title_of(
             self.mode(),
             self.query.keyword.as_deref(),
             self.query.category,
             self.query.advanced_search,
+            false,
         );
         match title {
-            Title::Tag(text) | Title::Uploader(text) | Title::Keyword(text) => text,
-            _ => self.query.keyword.clone().unwrap_or_default(),
+            Title::None => Title::Keyword(self.query.keyword.clone().unwrap_or_default()),
+            title => title,
         }
     }
 }

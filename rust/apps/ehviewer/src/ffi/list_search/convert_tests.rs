@@ -4,7 +4,7 @@ use ehviewer_i18n::Catalog;
 use ehviewer_screen_rules::image_limits::{Summary, View};
 use ehviewer_screens::account_button::Answer;
 use ehviewer_screens::gallery_list::{
-    AdvancedFlag, CategoryChip, Dialog, NameRejection, Notice, SearchFilter,
+    AdvancedFlag, CategoryChip, Dialog, NameRejection, Notice, SearchFilter, Title,
 };
 
 use super::convert::{dialog, filter, limits, notice};
@@ -64,11 +64,33 @@ fn the_page_chip_reads_open_ended_ranges_and_a_chip_of_no_category_is_left_out()
 }
 
 #[test]
+fn a_quick_search_starts_with_the_title_in_the_applications_language() {
+    for (title, expected) in [
+        (Title::Homepage, "Homepage"),
+        (Title::Subscription, "Subscription"),
+        (Title::Keyword("cats".to_owned()), "cats"),
+    ] {
+        let shown = dialog(
+            english(),
+            &Dialog::QuickSearchName {
+                initial: title,
+                save_progress: false,
+                rejection: None,
+            },
+        );
+        assert!(matches!(
+            shown,
+            Some(SearchDialog::QuickName { initial, .. }) if initial == expected
+        ));
+    }
+}
+
+#[test]
 fn the_dialogs_of_the_search_name_their_questions_and_the_page_dialogs_are_the_lists() {
     let taken = dialog(
         english(),
         &Dialog::QuickSearchName {
-            initial: String::new(),
+            initial: Title::None,
             save_progress: false,
             rejection: Some(NameRejection::Taken),
         },

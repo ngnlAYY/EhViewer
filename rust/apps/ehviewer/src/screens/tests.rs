@@ -79,6 +79,25 @@ fn a_launch_page_outside_the_drawer_does_not_start() {
 }
 
 #[test]
+fn a_copy_is_announced_in_the_applications_language_before_android_13() {
+    use ehviewer_i18n::{Catalog, Locale, Str};
+    use ehviewer_screens::env::Env;
+
+    let root = tempfile::tempdir().unwrap();
+    let mut services = Arc::into_inner(services(root.path())).expect("the only handle");
+    for locale in [Locale::Base, Locale::Ja] {
+        services.follow_locale(locale);
+        services.sdk = 32;
+        assert_eq!(
+            services.copy_notice().as_deref(),
+            Some(Catalog::new(locale).text(Str::CopiedToClipboard))
+        );
+        services.sdk = 33;
+        assert_eq!(services.copy_notice(), None);
+    }
+}
+
+#[test]
 fn timeout_failure_maps_to_timeout_key_and_offload_catches_panics() {
     use ehviewer_i18n::{Catalog, Locale, Str};
     use ehviewer_screens::env::Failure;

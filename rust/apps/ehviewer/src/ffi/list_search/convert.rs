@@ -16,6 +16,7 @@ use ehviewer_screens::gallery_list::{
 use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
 
 use super::super::access::{format_one, text};
+use super::super::gallery_list::convert::title_text;
 use super::records::{
     AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, BarSnapshot, CategoryChoice,
     LimitsBody, LimitsSummary, ListSearchSnapshot, MenuChoice, QuickChoice, QuickSnapshot,
@@ -183,7 +184,7 @@ pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<SearchDialog> 
         } => Some(SearchDialog::QuickName {
             title: text(catalog, Str::AddQuickSearchDialogTitle),
             hint: text(catalog, Str::QuickSearch),
-            initial: initial.clone(),
+            initial: title_text(catalog, initial),
             save_progress_text: text(catalog, Str::SaveProgress),
             save_progress: *save_progress,
             error: rejection.map(|rejection| match rejection {

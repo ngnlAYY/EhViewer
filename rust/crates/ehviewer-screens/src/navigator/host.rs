@@ -124,12 +124,7 @@ impl Navigator {
             match effect {
                 Effect::LetSystemHandleBack => system = true,
                 Effect::PromptUrlText { initial } => self.root.prompt(initial),
-                Effect::CopyToClipboard(text) => {
-                    self.perform(Request::CopyText {
-                        text,
-                        sensitive: false,
-                    });
-                }
+                Effect::CopyToClipboard(text) => self.copy(text),
                 Effect::ShowSnackbar(_) | Effect::DismissSnackbar => {
                     self.host.snackbar_serial += 1;
                 }
@@ -331,6 +326,24 @@ impl Navigator {
                 log::warn!("The platform did not perform the request: {error}");
                 false
             }
+        }
+    }
+
+    fn copy(&mut self, text: String) {
+        let copied = self.perform(Request::CopyText {
+            text,
+            sensitive: false,
+        });
+        if copied {
+            self.announce_copy();
+        }
+    }
+
+    /// Says that a text reached the clipboard, where the system does not. A
+    /// toast, which stays above the sheet or dialog that copied.
+    pub(super) fn announce_copy(&mut self) {
+        if let Some(notice) = self.env.copy_notice() {
+            self.tip(notice, true);
         }
     }
 

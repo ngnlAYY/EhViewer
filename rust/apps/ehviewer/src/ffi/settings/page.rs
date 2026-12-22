@@ -197,6 +197,7 @@ impl Page for AdvancedModel {
     fn view(&self, catalog: Catalog) -> SettingsSnapshot {
         let view = self.view();
         let mut shown = snapshot(catalog, &view.rows, &[]);
+        shown.busy = view.busy.then(|| plain(catalog, Str::PleaseWait));
         if let Some(notice) = &view.notice {
             shown.notice = Some(advanced_notice(catalog, notice));
         }

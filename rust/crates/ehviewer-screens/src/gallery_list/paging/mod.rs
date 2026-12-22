@@ -7,6 +7,8 @@
 //! supersedes the one in flight. The kind of each load and what it does to the
 //! query are `ehviewer_screen_rules::list_paging`'s.
 
+use std::collections::HashSet;
+
 use ehviewer_screen_rules::list_paging::Load;
 
 use super::view::Row;
@@ -221,7 +223,8 @@ impl Paging {
     }
 
     /// A load ended. A reload replaces the rows; a load before or after adds
-    /// its page to that side. A failed load keeps the rows.
+    /// its page to that side, without the galleries already listed. A failed
+    /// load keeps the rows.
     pub fn landed(&mut self, load: Load, result: Result<Page, LoadError>) {
         self.in_flight = false;
         match (load, result) {
@@ -236,20 +239,31 @@ impl Paging {
             }
             (Load::Refresh { .. }, Err(error)) => self.refresh = LoadState::Error(error),
             (Load::Prepend, Ok(page)) => {
-                self.rows.splice(0..0, page.rows);
+                let fresh = self.unlisted(page.rows);
+                self.rows.splice(0..0, fresh);
                 self.before = page.previous;
                 self.prepend = Self::edge(self.before.as_ref());
                 self.changes.replaced(self.rows.len());
             }
             (Load::Prepend, Err(error)) => self.prepend = LoadState::Error(error),
             (Load::Append, Ok(page)) => {
-                self.rows.extend(page.rows);
+                let fresh = self.unlisted(page.rows);
+                self.rows.extend(fresh);
                 self.after = page.next;
                 self.append = Self::edge(self.after.as_ref());
                 self.changes.grown(self.rows.len());
             }
             (Load::Append, Err(error)) => self.append = LoadState::Error(error),
         }
+    }
+
+    /// The rows of `page` whose gallery the list does not have. A ranking
+    /// that shifts between two requests repeats galleries across pages, and
+    /// the renderer keys its rows by gallery.
+    fn unlisted(&self, mut page: Vec<Row>) -> Vec<Row> {
+        let mut seen: HashSet<i64> = self.rows.iter().map(|row| row.gallery.gallery_id).collect();
+        page.retain(|row| seen.insert(row.gallery.gallery_id));
+        page
     }
 
     fn begin(&mut self, load: Load, key: String) -> LoadRequest {

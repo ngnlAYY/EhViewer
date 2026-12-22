@@ -48,6 +48,10 @@ impl Navigator {
             Dialog::NewVersion => self.host.offer().cloned().map(root::Dialog::NewVersion),
             Dialog::UrlText => None,
         });
+        // A startup dialog that replaces the URL prompt ends it.
+        let url_prompt = matches!(shell.dialog, Some(Dialog::UrlText))
+            .then(|| self.root.url_prompt().map(str::to_owned))
+            .flatten();
         root::View {
             drawer: Drawer {
                 items: shell.drawer_items,
@@ -55,7 +59,7 @@ impl Navigator {
                 gestures: shell.nav_gestures_enabled,
             },
             gate: self.root.gate(),
-            url_prompt: self.root.url_prompt().map(str::to_owned),
+            url_prompt,
             back_enabled: self.back_target() != BackTarget::System,
             dialog,
             snackbar: shell.snackbar.map(|snackbar| root::Shown {
@@ -161,8 +165,14 @@ impl Navigator {
         request: Request,
         tag: Tag,
     ) -> Option<Answer> {
+        let copy = matches!(request, Request::CopyText { .. });
         match self.env.effects().perform(request) {
-            Ok(Outcome::Done) => Some(Answer::Done),
+            Ok(Outcome::Done) => {
+                if copy {
+                    self.announce_copy();
+                }
+                Some(Answer::Done)
+            }
             Ok(Outcome::Started(ticket)) => {
                 self.router.register(ticket, owner, tag);
                 None

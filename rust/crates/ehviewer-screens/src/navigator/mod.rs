@@ -157,6 +157,7 @@ impl Navigator {
             epoch: tokio::time::Instant::now(),
         };
         navigator.restore(entries);
+        navigator.sync_drawer();
         Ok((navigator, setup))
     }
 
@@ -325,16 +326,18 @@ impl Navigator {
         }
     }
 
-    /// Registers the drawer of the screens that want it and drops the
-    /// registration of the others; `true` when one changed.
+    /// Registers the drawer of the top screen when it wants it and drops
+    /// every other registration: the drawer is swiped only over a screen that
+    /// has it, never over one pushed on top of such a screen. `true` when a
+    /// registration changed.
     fn sync_drawer(&mut self) -> bool {
         let mut moved = false;
-        let reading = self.top_screen() == Some(Screen::Reader);
-        for entry in &mut self.stack {
+        let top = self.stack.len().checked_sub(1);
+        for (index, entry) in self.stack.iter_mut().enumerate() {
             if !drawer_screen(entry.destination.screen()) {
                 continue;
             }
-            let wanted = !reading && entry.model.drawer_wanted();
+            let wanted = Some(index) == top && entry.model.drawer_wanted();
             if wanted != entry.drawer {
                 entry.drawer = wanted;
                 let key = handle_key(entry.id);
@@ -469,6 +472,7 @@ impl Navigator {
             self.shell
                 .update(&self.links, Action::DestinationChanged(screen));
         }
+        self.sync_drawer();
         self.changes.bump();
     }
 }

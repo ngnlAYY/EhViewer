@@ -4,7 +4,8 @@ use ehviewer_domain::destination::Destination;
 
 use super::step_tests::loaded;
 use super::tests::pumped;
-use super::{Dialog, GalleryListModel, NameRejection, Notice, QuickRow, query};
+use super::{Dialog, GalleryListModel, NameRejection, Notice, QuickRow, Title, query};
+use crate::env::LoadError;
 use crate::navigator::{Command, Model, Query};
 use crate::testing::{Host, Wrote, quick_search, settle};
 
@@ -75,6 +76,33 @@ async fn the_add_button_waits_for_the_list_to_load() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_list_that_failed_to_load_cannot_be_saved() {
+    let host = Host::new();
+    let first = host.lists.pages.expect();
+    let mut list = crate::gallery_list::tests::list(&host, &Destination::HomePage);
+    settle().await;
+    first.send(Err(LoadError::NoHits)).unwrap();
+    pumped(&mut list).await;
+    assert!(!list.quick_sheet().add_enabled);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_of_one_category_is_named_after_it() {
+    let host = Host::new();
+    let mut category = query::blank(query::HOME);
+    category.category = 2;
+    let mut list = loaded(&host, &Destination::GalleryList(category), 0..5, None).await;
+    list.quick_add_tapped(0);
+    assert!(matches!(
+        list.view().dialog,
+        Some(Dialog::QuickSearchName {
+            initial: Title::Category(2),
+            ..
+        })
+    ));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_image_search_cannot_be_saved() {
     let host = Host::new();
     let mut image = query::blank(4);
@@ -103,7 +131,7 @@ async fn adding_asks_for_a_name_and_keeps_the_dialog_until_the_name_is_usable() 
     assert_eq!(
         list.view().dialog,
         Some(Dialog::QuickSearchName {
-            initial: String::new(),
+            initial: Title::Homepage,
             save_progress: true,
             rejection: None
         })
@@ -147,7 +175,7 @@ async fn the_name_dialog_starts_with_the_title_and_the_remembered_choice() {
     assert_eq!(
         list.view().dialog,
         Some(Dialog::QuickSearchName {
-            initial: "cats".to_owned(),
+            initial: Title::Keyword("cats".to_owned()),
             save_progress: false,
             rejection: None
         })

@@ -1,20 +1,27 @@
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
+use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::port::Error;
+use ehviewer_effects::request::Uri;
+use ehviewer_i18n::Str;
 use ehviewer_screen_rules::eh_settings::FavSlotSummary;
-use ehviewer_screens::navigator::{Answer, Model, SavedEntry, SavedStack};
+use ehviewer_screens::env::Env;
+use ehviewer_screens::navigator::{Answer, Context, EntryId, Model, SavedEntry, SavedStack};
 use ehviewer_screens::settings::{
-    Choice, Id, Kind, Label, LicensesModel, Row, Summary, about, advanced, download, eh, privacy,
+    AdvancedModel, Choice, Id, Kind, Label, LicensesModel, Row, Summary, about, advanced, download,
+    eh, privacy,
 };
+use ehviewer_screens::view::Changes;
 
-use super::page::{decode, display_path};
+use super::page::{Page, decode, display_path};
 use super::text::styled;
 use ehviewer_i18n::{Catalog, Locale};
 
 use super::*;
 use crate::ffi::tests::{Notice, PATIENCE, ready, running, signed_in, until};
 use crate::ffi::{Destination, ShellSnapshot};
+use crate::services::{Desktop, Services};
 
 type Fixture = (Arc<Shell>, Receiver<Notice>, u64);
 
@@ -290,6 +297,38 @@ fn the_advanced_page_lists_the_languages_by_their_own_names() {
     let snapshot = page_until(&fixture, &advanced, |snapshot| snapshot.notice.is_some());
     assert!(snapshot.notice.is_some());
     advanced.dismiss_notice();
+}
+
+#[test]
+fn the_advanced_page_is_busy_while_it_writes_a_picked_document() {
+    let root = tempfile::tempdir().unwrap();
+    let services = Services::start(&Desktop::new(root.path())).unwrap();
+    services.wait_for_background();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let _entered = runtime.enter();
+    let env: Arc<dyn Env> = Arc::new(services);
+    let mut model = AdvancedModel::new(&Context {
+        id: EntryId::new(1),
+        env,
+        changes: Changes::new(),
+    });
+    let english = Catalog::new(Locale::Base);
+    assert_eq!(Page::view(&model, english).busy, None);
+    let document = Uri::new(format!("file://{}/out.db", root.path().display()));
+    // The tag of the export.
+    model.answered(
+        1,
+        Answer::Event(Event::Picked {
+            ticket: Ticket::new(0),
+            uri: Some(document),
+        }),
+    );
+    assert_eq!(
+        Page::view(&model, english).busy.as_deref(),
+        Some(english.text(Str::PleaseWait))
+    );
 }
 
 #[test]

@@ -53,9 +53,14 @@ struct Fake {
     downloads: Arc<crate::testing::ScriptedDownloads>,
     configuration: Arc<crate::testing::ScriptedConfiguration>,
     searches: Arc<crate::testing::ScriptedSearches>,
+    copied: Arc<Mutex<Option<String>>>,
 }
 
 impl Env for Fake {
+    fn copy_notice(&self) -> Option<String> {
+        self.copied.locked().clone()
+    }
+
     fn handle(&self) -> Handle {
         Handle::current()
     }
@@ -248,6 +253,7 @@ struct Rig {
     configuration: Arc<crate::testing::ScriptedConfiguration>,
     downloads: Arc<crate::testing::ScriptedDownloads>,
     searches: Arc<crate::testing::ScriptedSearches>,
+    copied: Arc<Mutex<Option<String>>>,
     navigator: Navigator,
     probes: Probes,
     recorder: Arc<Recorder>,
@@ -261,12 +267,14 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
     let downloads = Arc::new(crate::testing::ScriptedDownloads::default());
     let configuration = Arc::new(crate::testing::ScriptedConfiguration::default());
     let searches = Arc::new(crate::testing::ScriptedSearches::default());
+    let copied = Arc::<Mutex<Option<String>>>::default();
     let (navigator, _) = Navigator::start(
         Arc::new(Fake {
             effects: recorder.clone(),
             downloads: downloads.clone(),
             configuration: configuration.clone(),
             searches: searches.clone(),
+            copied: copied.clone(),
         }),
         Box::new(probes.clone()),
         events,
@@ -278,6 +286,7 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
         configuration,
         downloads,
         searches,
+        copied,
         navigator,
         probes,
         recorder,
@@ -664,6 +673,7 @@ async fn the_blank_factory_builds_screens_without_state() {
             downloads: Arc::default(),
             configuration: Arc::default(),
             searches: Arc::default(),
+            copied: Arc::default(),
         }),
         Box::new(Blanks),
         events,
@@ -808,9 +818,11 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
     assert!(!rig.navigator.root_view().drawer.gestures);
     rig.navigator.navigate(Target::History, false);
     assert!(rig.navigator.root_view().drawer.gestures);
+    // A screen covered by one without a drawer takes its registration along.
     rig.navigator.navigate(detail(1), false);
-    assert!(rig.navigator.root_view().drawer.gestures);
+    assert!(!rig.navigator.root_view().drawer.gestures);
     assert!(rig.navigator.pop());
+    assert!(rig.navigator.root_view().drawer.gestures);
     assert!(rig.navigator.pop());
     assert!(!rig.navigator.root_view().drawer.gestures);
 }
@@ -993,6 +1005,74 @@ async fn a_link_nobody_reads_is_offered_as_text_to_edit() {
     rig.navigator.deliver(other("later"));
     rig.navigator.deliver(Intent::Main);
     assert_eq!(rig.navigator.root_view().url_prompt, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_is_announced_where_the_system_does_not() {
+    let mut rig = rig();
+    rig.navigator.initialized();
+    let copy = |rig: &mut Rig| {
+        rig.probes
+            .control(0)
+            .locked()
+            .outbox
+            .push(Command::Platform {
+                request: Request::CopyText {
+                    text: "magnet".to_owned(),
+                    sensitive: false,
+                },
+                tag: 1,
+            });
+        rig.navigator.pump();
+    };
+    let shown = |rig: &mut Rig| {
+        let toast = rig.navigator.root_view().toast;
+        if let Some(toast) = &toast {
+            rig.navigator.toast_shown(toast.id);
+        }
+        toast.map(|toast| toast.text)
+    };
+
+    copy(&mut rig);
+    assert_eq!(shown(&mut rig), None);
+
+    *rig.copied.locked() = Some("Copied".to_owned());
+    copy(&mut rig);
+    assert_eq!(shown(&mut rig).as_deref(), Some("Copied"));
+
+    // The text the URL prompt puts on the clipboard is a copy too.
+    rig.navigator.deliver(Intent::View(Some(Uri::Other {
+        text: "nonsense".to_owned(),
+    })));
+    rig.navigator.confirm_url_text("edited".to_owned());
+    assert_eq!(shown(&mut rig).as_deref(), Some("Copied"));
+
+    // A clipboard that refuses the text has nothing to announce.
+    rig.recorder.fail_with(Some(port::Error::Failed));
+    copy(&mut rig);
+    assert_eq!(shown(&mut rig), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_startup_dialog_replaces_the_url_prompt() {
+    let mut rig = rig();
+    rig.configuration.offer_release();
+    rig.navigator.initialized();
+    rig.navigator.deliver(Intent::View(Some(Uri::Other {
+        text: "nonsense".to_owned(),
+    })));
+    assert!(rig.navigator.root_view().url_prompt.is_some());
+    // The download location check, then the update check, answer.
+    for _ in 0..2 {
+        tokio::task::yield_now().await;
+        rig.navigator.pump();
+    }
+    let view = rig.navigator.root_view();
+    assert!(matches!(
+        view.dialog,
+        Some(crate::root::Dialog::NewVersion(_))
+    ));
+    assert_eq!(view.url_prompt, None);
 }
 
 #[tokio::test(start_paused = true)]

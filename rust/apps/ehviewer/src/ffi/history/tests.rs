@@ -240,6 +240,9 @@ impl ehviewer_screens::env::Env for WrapperEnv {
     fn effects(&self) -> Arc<dyn ehviewer_effects::port::Effects> {
         ehviewer_screens::env::Env::effects(self.inner.as_ref())
     }
+    fn copy_notice(&self) -> Option<String> {
+        ehviewer_screens::env::Env::copy_notice(self.inner.as_ref())
+    }
     fn account(&self) -> Arc<dyn ehviewer_screens::env::Account> {
         ehviewer_screens::env::Env::account(self.inner.as_ref())
     }

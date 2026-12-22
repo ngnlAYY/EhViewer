@@ -213,6 +213,21 @@ async fn each_step_says_where_it_went_or_that_it_failed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_page_is_busy_while_a_picked_document_is_written_or_read() {
+    let host = Host::new();
+    let mut model = model(&host);
+    for tag in 0..3 {
+        model.answered(tag, picked(None));
+        assert!(!model.view().busy);
+        model.answered(tag, picked(Some("content://doc/x")));
+        assert!(model.view().busy);
+        settle().await;
+        model.pump();
+        assert!(!model.view().busy);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_closed_picker_runs_nothing() {
     let host = Host::new();
     let mut model = model(&host);

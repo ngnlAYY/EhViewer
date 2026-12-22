@@ -9,13 +9,15 @@ use super::view::{Mode, Title};
 
 impl GalleryListModel {
     /// The title of a list in `mode` with `keyword`, `category` and
-    /// `advanced_search`, as the domain picks it.
+    /// `advanced_search`, as the domain picks it. With `app_name` the plain
+    /// home list is titled with the application's name.
     pub(super) fn title_of(
         &self,
         mode: Mode,
         keyword: Option<&str>,
         category: i32,
         advanced_search: i32,
+        app_name: bool,
     ) -> Title {
         let text = keyword.unwrap_or_default().to_owned();
         let title = steps::Title {
@@ -23,7 +25,7 @@ impl GalleryListModel {
             keyword: query::shape(keyword),
             category,
             advanced_search,
-            app_name: true,
+            app_name,
         };
         let effect = steps::update(&steps::Action::TitleShown(title))
             .unwrap_or_default()

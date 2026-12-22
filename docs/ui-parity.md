@@ -310,7 +310,7 @@ baselines by eye on the same window and density:
 | --- | --- | --- |
 | The expanded search with the history rows | `search_bar/compact_recent_searches` | Same bar, back arrow, hint, image search icon, divider, rows and delete icons; this application adds the category chips and the filter chips of the list search above the history |
 | The image limits dialog (counted) | `avatar/compact_limits_counted` | Same title, meter, texts, funds and reset button; the meter is a wavy indicator and the button is rounded here |
-| The image search screen | `imagesearch/compact_initial`, `compact_search_without_image` | Same card, button, search button and snackbar; the title bar belongs to the shell here |
+| The image search screen | `imagesearch/compact_initial`, `compact_search_without_image` | Same card, button, search button and snackbar; the title bar belongs to the shell here and has a back arrow, which the original's lacks |
 | The bar's scroll offset | none | The bar leaves the screen while the list scrolls down and returns while it scrolls up, as the original's `searchBarOffsetY` |
 
 The other baselines of the three directories (the picked and deleted states,

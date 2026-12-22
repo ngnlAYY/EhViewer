@@ -85,6 +85,7 @@ use ehviewer_effects::event::Events;
 use ehviewer_effects::port::Effects;
 use ehviewer_engine::Engine;
 use ehviewer_http::Config;
+use ehviewer_i18n::Locale;
 use ehviewer_locks::Locked;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::WebPages;
@@ -181,6 +182,8 @@ pub struct Services {
     /// The advanced options' search-in flags, which live as long as the
     /// process.
     pub(crate) search_flags: Arc<std::sync::Mutex<i32>>,
+    /// The locale of the texts the screens' models say themselves.
+    pub(crate) locale: std::sync::Mutex<Locale>,
     /// Counts the times the activity resumed.
     pub(crate) resumes: tokio::sync::watch::Sender<u64>,
     /// The recorded searches; none when the database cannot be opened.
@@ -424,6 +427,7 @@ impl Services {
             database_platform: environment.database.clone(),
             remembered,
             search_flags: Arc::default(),
+            locale: std::sync::Mutex::new(Locale::Base),
             resumes: tokio::sync::watch::channel(0).0,
             search_history,
             events: std::sync::Mutex::new(Some(events)),
@@ -471,18 +475,6 @@ impl Services {
             if let Err(error) = file.flush() {
                 log::error!("preferences write: {error}");
             }
-        }
-    }
-
-    /// Blocks until the startup tasks have ended; they end by themselves.
-    ///
-    /// # Panics
-    /// When called from a thread that runs a task of an async runtime.
-    #[cfg(test)]
-    pub(crate) fn wait_for_background(&self) {
-        let task = self.background.locked().take();
-        if let (Some(task), Some(runtime)) = (task, &self.runtime) {
-            let _ = runtime.block_on(task);
         }
     }
 }

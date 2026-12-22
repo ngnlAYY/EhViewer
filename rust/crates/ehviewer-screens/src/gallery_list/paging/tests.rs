@@ -149,6 +149,28 @@ fn failed_loads_before_and_after_keep_the_rows_and_retry_one_at_a_time() {
 }
 
 #[test]
+fn a_gallery_that_moved_between_pages_is_listed_once() {
+    // A ranking shifts between two requests, so a page repeats a gallery.
+    let mut paging = loaded(page(10..15, Some("p"), Some("n")));
+    paging.item_shown(4).unwrap();
+    paging.landed(Load::Prepend, Ok(page(8..11, Some("q"), None)));
+    assert_eq!(gids(&paging), [8, 9, 10, 11, 12, 13, 14]);
+    paging.item_shown(6).unwrap();
+    let mut repeating = page(14..17, None, Some("m"));
+    repeating.rows.extend(rows(16..18));
+    paging.landed(Load::Append, Ok(repeating));
+    assert_eq!(gids(&paging), (8..18).collect::<Vec<_>>());
+    assert!(!paging.append_state().end_reached());
+
+    // A page with nothing new still moves the cursor on.
+    let request = paging.item_shown(9).unwrap();
+    assert_eq!(request.key.as_deref(), Some("m"));
+    paging.landed(Load::Append, Ok(page(8..10, None, None)));
+    assert_eq!(paging.rows().len(), 10);
+    assert!(paging.append_state().end_reached());
+}
+
+#[test]
 fn a_reload_supersedes_loads_in_flight() {
     let mut paging = loaded(page(0..30, Some("p"), Some("n")));
     paging.item_shown(25).unwrap();

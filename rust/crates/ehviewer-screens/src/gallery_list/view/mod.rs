@@ -128,7 +128,7 @@ pub enum Dialog {
     /// The name of a new quick search, answered with `submit_quick_name`.
     QuickSearchName {
         /// The name the dialog starts with.
-        initial: String,
+        initial: Title,
         /// Whether the save-progress box starts checked.
         save_progress: bool,
         /// Why the last input was refused.

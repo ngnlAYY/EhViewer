@@ -72,6 +72,8 @@ pub struct View {
     pub rows: Vec<Row>,
     /// The message to show.
     pub notice: Option<Notice>,
+    /// A log dump, an export or an import runs.
+    pub busy: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -101,6 +103,8 @@ pub struct AdvancedModel {
     effects: Arc<dyn Effects>,
     state: State,
     backup: Option<Arc<dyn Backup>>,
+    /// A step on a picked document runs.
+    busy: bool,
     steps: Slot,
     rounds: Slot,
 }
@@ -115,6 +119,7 @@ impl AdvancedModel {
             effects: context.env.effects(),
             state: State::new(),
             backup: None,
+            busy: false,
             steps: Slot::default(),
             rounds: Slot::default(),
         }
@@ -165,6 +170,7 @@ impl AdvancedModel {
         View {
             rows,
             notice: self.page.notices.front().cloned(),
+            busy: self.busy,
         }
     }
 
@@ -257,6 +263,7 @@ impl AdvancedModel {
             Step::Export => self.page.config.export_database(document.clone()),
             Step::Import => self.page.config.import_database(document.clone()),
         };
+        self.busy = true;
         self.base.spawn(&self.steps, async move {
             Message::Ended(step, document, work.await)
         });
@@ -332,6 +339,7 @@ impl Model for AdvancedModel {
         while let Some(message) = self.base.message() {
             match message {
                 Message::Ended(step, document, result) => {
+                    self.busy = false;
                     let succeeded = result.is_ok();
                     let action = match step {
                         Step::Log => Action::LogDumped { succeeded },

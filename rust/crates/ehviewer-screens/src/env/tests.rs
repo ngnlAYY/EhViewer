@@ -15,6 +15,7 @@ async fn a_shared_host_is_a_host() {
         .perform(Request::OpenUrl("https://e-hentai.org".to_owned()))
         .unwrap();
     assert_eq!(host.effects.requests().len(), 1);
+    assert_eq!(again.copy_notice(), None);
     drop(host.take_events());
     assert_eq!(again.handle().spawn(async { 3 }).await.unwrap(), 3);
     assert!(again.web_pages().is_some());

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
+use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::store::PreferencesFile;
 use ehviewer_storage::downloads::{Download, DownloadInfo};
@@ -25,6 +26,19 @@ pub const HOSTS: [&str; 6] = [
     "forums.e-hentai.org",
     "raw.githubusercontent.com",
 ];
+
+impl Services {
+    /// Blocks until the startup tasks have ended; they end by themselves.
+    ///
+    /// # Panics
+    /// When called from a thread that runs a task of an async runtime.
+    pub(crate) fn wait_for_background(&self) {
+        let task = self.background.locked().take();
+        if let (Some(task), Some(runtime)) = (task, &self.runtime) {
+            let _ = runtime.block_on(task);
+        }
+    }
+}
 
 /// Routes of every host to `origin`.
 pub fn routes(origin: &str) -> Vec<Route> {
