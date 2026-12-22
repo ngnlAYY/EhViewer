@@ -311,6 +311,25 @@ async fn the_loader_counts_each_change_of_a_page_once() {
     assert_eq!(loader.take_changed(), BTreeSet::new());
 }
 
+#[tokio::test]
+async fn a_page_decoded_while_it_is_asked_for_is_not_decoded_again() {
+    for _ in 0..300 {
+        let fake = Fake::stored(3);
+        let loader = loader(&fake);
+        let mut changes = loader.subscribe();
+        // The shown page is decoded at once, and the request finds the decode
+        // running, just ended or shown.
+        loader.set_start_page(0);
+        loader.request(0).unwrap();
+        for index in 0..3 {
+            until(&loader, index, is_ready).await;
+        }
+        // Each page gets its size and its image once.
+        changes.wait_for(|count| *count >= 6).await.unwrap();
+        assert_eq!(*changes.borrow(), 6);
+    }
+}
+
 /// A renderer that takes every still page and knows which it keeps.
 #[derive(Debug, Default)]
 struct Kept(Mutex<BTreeSet<u64>>);

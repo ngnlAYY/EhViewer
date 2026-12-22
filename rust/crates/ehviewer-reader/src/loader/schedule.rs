@@ -117,7 +117,14 @@ impl PageLoader {
                 ReaderScheduleAction::SetPrevious { index } => {
                     inner.previous.store(i64::from(*index), Ordering::SeqCst);
                 }
-                ReaderScheduleAction::ResetOne { index } => inner.pages[*index as usize].reset(),
+                ReaderScheduleAction::ResetOne { index } => {
+                    // A decode that ended since the plan was made has answered it:
+                    // the page keeps that image and is not decoded again.
+                    let desk = inner.desk.locked();
+                    if !desk.answers(*index as usize) {
+                        inner.pages[*index as usize].reset();
+                    }
+                }
                 ReaderScheduleAction::UseCached { index } => {
                     let image: Arc<Image> = Arc::clone(
                         cached

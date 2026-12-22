@@ -147,6 +147,12 @@ impl Desk {
         self.cache.get(index)
     }
 
+    /// Whether the cache answers a request of `index`: it has the page's image,
+    /// and the page is not being fetched again.
+    pub(super) fn answers(&self, index: usize) -> bool {
+        self.refetched != Some(index) && self.cache.contains(index)
+    }
+
     /// A viewer holds `index` from now on.
     pub(super) fn hold(&mut self, index: usize) {
         self.held.insert(index);
