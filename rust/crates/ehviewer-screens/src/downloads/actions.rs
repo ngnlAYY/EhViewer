@@ -74,7 +74,7 @@ impl DownloadsModel {
             }
         }
         if selection_changed {
-            self.rebuild_cards();
+            self.recheck_cards();
         }
         self.base.bump();
     }
@@ -179,7 +179,7 @@ impl DownloadsModel {
         self.fab.expanded = false;
         let taken = std::mem::take(&mut self.selected);
         if !taken.is_empty() {
-            self.rebuild_cards();
+            self.recheck_cards();
         }
         self.base.bump();
         taken

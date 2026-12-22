@@ -288,7 +288,7 @@ impl DownloadsModel {
         if !self.selected.is_empty() {
             self.selected.clear();
             self.fab.expanded = false;
-            self.rebuild_cards();
+            self.recheck_cards();
         }
         self.base.bump();
     }
@@ -395,6 +395,19 @@ impl DownloadsModel {
             })
             .collect();
         self.set_cards(cards);
+    }
+
+    /// Sets the check marks to the selection and marks the cards that flipped;
+    /// nothing else of a card depends on it, so no card is built anew.
+    fn recheck_cards(&mut self) {
+        let selected: HashSet<i64> = self.selected.iter().copied().collect();
+        for (index, card) in self.cards.iter_mut().enumerate() {
+            let checked = selected.contains(&card.gallery.gallery_id);
+            if card.checked != checked {
+                card.checked = checked;
+                self.changes.changed(index);
+            }
+        }
     }
 
     /// Takes `cards` as the list and marks what reads differently.

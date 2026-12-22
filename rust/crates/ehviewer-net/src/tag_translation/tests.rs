@@ -182,6 +182,31 @@ fn suggests_from_the_checked_in_dictionary() {
     );
 }
 
+/// Counts the reads that reach the source.
+struct Counted<'a> {
+    input: &'a [u8],
+    reads: &'a mut usize,
+}
+
+impl std::io::Read for Counted<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        *self.reads += 1;
+        self.input.read(buffer)
+    }
+}
+
+#[test]
+fn the_source_is_read_in_blocks() {
+    let input = format!(r#"{{"f":{{"a":"{}"}}}}"#, "x".repeat(4000));
+    let mut reads = 0;
+    let source = Counted {
+        input: input.as_bytes(),
+        reads: &mut reads,
+    };
+    TagIndex::parse(source, false).unwrap();
+    assert!(reads < 16, "{reads} reads");
+}
+
 #[test]
 fn input_bounds_are_enforced() {
     let cached = CACHED.as_bytes();

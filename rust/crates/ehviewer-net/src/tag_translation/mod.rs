@@ -160,10 +160,12 @@ impl TagIndex {
     }
 
     fn parse_within(reader: impl Read, remote: bool, budget: u64) -> Result<Self, Error> {
-        let reader = Bounded {
+        // The JSON parser asks for one byte at a time; the buffer keeps those
+        // requests off the source and the budget check.
+        let reader = io::BufReader::new(Bounded {
             inner: reader,
             remaining: budget,
-        };
+        });
         let groups = if remote {
             let source: RemoteDictionary =
                 serde_json::from_reader(reader).map_err(|_| invalid())?;

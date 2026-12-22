@@ -12,7 +12,7 @@ use crate::{
 };
 use ehviewer_database::schema::Database;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use rusqlite::{Params, Row};
+use rusqlite::{Params, Row, Statement};
 use std::collections::{HashMap, HashSet};
 
 const GALLERY_LOAD: &str = "SELECT * FROM GALLERIES WHERE GID = ?";
@@ -141,27 +141,84 @@ impl From<&GalleryItemSummary> for Gallery {
     }
 }
 
-/// Maps a `GALLERIES` row, shared with the download list.
-pub(crate) fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
-    Ok(Gallery {
-        gid: room_values::long(row, "GID")?,
-        token: room_values::text(row, "TOKEN")?,
-        title: room_values::nullable_text(row, "TITLE")?,
-        title_jpn: room_values::nullable_text(row, "TITLE_JPN")?,
-        thumb_key: room_values::nullable_text(row, "THUMB")?,
-        category: room_values::int(row, "CATEGORY")?,
-        posted: room_values::nullable_text(row, "POSTED")?,
-        uploader: room_values::nullable_text(row, "UPLOADER")?,
-        rating: room_values::float(row, "RATING")?,
-        simple_tags: room_values::nullable_text(row, "SIMPLE_TAGS")?.map(|tags| {
-            tags.split(SIMPLE_TAGS_SEPARATOR)
-                .map(str::to_owned)
-                .collect()
-        }),
-        pages: room_values::int(row, "PAGES")?,
-        simple_language: room_values::nullable_text(row, "SIMPLE_LANGUAGE")?,
-        favorite_slot: room_values::int(row, "FAVORITE_SLOT")?,
-    })
+/// Where a statement holds the `GALLERIES` columns. Lists look the names up
+/// once rather than for every row.
+#[derive(Clone, Copy)]
+pub(crate) struct GalleryColumns {
+    gid: usize,
+    token: usize,
+    title: usize,
+    title_jpn: usize,
+    thumb_key: usize,
+    category: usize,
+    posted: usize,
+    uploader: usize,
+    rating: usize,
+    simple_tags: usize,
+    pages: usize,
+    simple_language: usize,
+    favorite_slot: usize,
+}
+
+impl GalleryColumns {
+    pub(crate) fn of(statement: &Statement<'_>) -> Result<Self, Corrupt> {
+        let at = |name| statement.column_index(name).map_err(|_| Corrupt);
+        Ok(Self {
+            gid: at("GID")?,
+            token: at("TOKEN")?,
+            title: at("TITLE")?,
+            title_jpn: at("TITLE_JPN")?,
+            thumb_key: at("THUMB")?,
+            category: at("CATEGORY")?,
+            posted: at("POSTED")?,
+            uploader: at("UPLOADER")?,
+            rating: at("RATING")?,
+            simple_tags: at("SIMPLE_TAGS")?,
+            pages: at("PAGES")?,
+            simple_language: at("SIMPLE_LANGUAGE")?,
+            favorite_slot: at("FAVORITE_SLOT")?,
+        })
+    }
+
+    /// Maps a row of the statement the columns were taken from.
+    pub(crate) fn read(self, row: &Row<'_>) -> Result<Gallery, Corrupt> {
+        Ok(Gallery {
+            gid: room_values::long(row, self.gid)?,
+            token: room_values::text(row, self.token)?,
+            title: room_values::nullable_text(row, self.title)?,
+            title_jpn: room_values::nullable_text(row, self.title_jpn)?,
+            thumb_key: room_values::nullable_text(row, self.thumb_key)?,
+            category: room_values::int(row, self.category)?,
+            posted: room_values::nullable_text(row, self.posted)?,
+            uploader: room_values::nullable_text(row, self.uploader)?,
+            rating: room_values::float(row, self.rating)?,
+            simple_tags: room_values::nullable_text(row, self.simple_tags)?.map(|tags| {
+                tags.split(SIMPLE_TAGS_SEPARATOR)
+                    .map(str::to_owned)
+                    .collect()
+            }),
+            pages: room_values::int(row, self.pages)?,
+            simple_language: room_values::nullable_text(row, self.simple_language)?,
+            favorite_slot: room_values::int(row, self.favorite_slot)?,
+        })
+    }
+}
+
+/// Maps the one `GALLERIES` row a query gives.
+fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
+    GalleryColumns::of(row.as_ref())?.read(row)
+}
+
+/// Maps the `GALLERIES` rows of one statement.
+pub(crate) fn gallery_rows() -> impl FnMut(&Row<'_>) -> Result<Gallery, Corrupt> {
+    let mut columns = None;
+    move |row| {
+        let found = match columns {
+            Some(found) => found,
+            None => *columns.insert(GalleryColumns::of(row.as_ref())?),
+        };
+        found.read(row)
+    }
 }
 
 fn time_row(row: &Row<'_>) -> Result<TimeRecord, Corrupt> {
@@ -174,7 +231,7 @@ fn time_row(row: &Row<'_>) -> Result<TimeRecord, Corrupt> {
 fn rows<T>(
     store: &Store,
     sql: &str,
-    map: impl Fn(&Row<'_>) -> Result<T, Corrupt>,
+    map: impl FnMut(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Vec<T>, Error> {
     query::rows(store, Database::Eh, sql, [], map)
 }
@@ -203,7 +260,7 @@ pub fn gallery(store: &Store, gid: i64) -> Result<Option<Gallery>, Error> {
 ///
 /// A redacted [`Error`]; no partial list is returned.
 pub fn galleries(store: &Store) -> Result<Vec<Gallery>, Error> {
-    rows(store, GALLERY_LIST, gallery_row)
+    rows(store, GALLERY_LIST, gallery_rows())
 }
 
 /// History rows whose gallery exists, by `TIME`.

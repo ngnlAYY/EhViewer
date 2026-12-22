@@ -916,3 +916,24 @@ async fn the_grid_drops_the_selection_it_cannot_show() {
     model.tap(1);
     assert_eq!(read_gallery(&pumped(&mut model).await), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_selection_changes_only_the_marks_of_the_cards() {
+    let host = host();
+    let mut model = model(&host);
+    let title = |model: &DownloadsModel| model.cards()[1].title.as_ptr();
+    let built = title(&model);
+    model.long_press(1);
+    assert_eq!(checked(&model), [1]);
+    assert_eq!(title(&model), built);
+    model.select_all();
+    assert_eq!(checked(&model), [1, 2, 3, 4]);
+    assert_eq!(title(&model), built);
+    model.stop_selected();
+    assert_eq!(checked(&model), Vec::<i64>::new());
+    assert_eq!(title(&model), built);
+    model.long_press(1);
+    model.toggle_grid();
+    assert_eq!(checked(&model), Vec::<i64>::new());
+    assert_eq!(title(&model), built);
+}

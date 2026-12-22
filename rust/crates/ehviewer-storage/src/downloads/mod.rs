@@ -7,12 +7,12 @@
 //! stored values.
 
 use crate::{
-    library::{self, Gallery},
+    library::{Gallery, GalleryColumns},
     query::{self, Error, Store, redacted_debug},
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
-use rusqlite::Row;
+use rusqlite::{Row, Statement};
 use std::collections::HashMap;
 
 const DOWNLOAD_LIST: &str = "SELECT * FROM DOWNLOADS ORDER BY TIME";
@@ -67,14 +67,64 @@ pub use writes::{
     remove_dirname, remove_download_infos, update_downloads, upsert_download,
 };
 
-fn download_row(row: &Row<'_>) -> Result<Download, Corrupt> {
-    Ok(Download {
-        gid: room_values::long(row, "GID")?,
-        state: room_values::int(row, "STATE")?,
-        legacy: room_values::int(row, "LEGACY")?,
-        time: room_values::long(row, "TIME")?,
-        label: room_values::nullable_text(row, "LABEL")?,
-    })
+/// Where a statement holds the `DOWNLOADS` columns.
+#[derive(Clone, Copy)]
+struct DownloadColumns {
+    gid: usize,
+    state: usize,
+    legacy: usize,
+    time: usize,
+    label: usize,
+}
+
+impl DownloadColumns {
+    fn of(statement: &Statement<'_>) -> Result<Self, Corrupt> {
+        let at = |name| statement.column_index(name).map_err(|_| Corrupt);
+        Ok(Self {
+            gid: at("GID")?,
+            state: at("STATE")?,
+            legacy: at("LEGACY")?,
+            time: at("TIME")?,
+            label: at("LABEL")?,
+        })
+    }
+
+    fn read(self, row: &Row<'_>) -> Result<Download, Corrupt> {
+        Ok(Download {
+            gid: room_values::long(row, self.gid)?,
+            state: room_values::int(row, self.state)?,
+            legacy: room_values::int(row, self.legacy)?,
+            time: room_values::long(row, self.time)?,
+            label: room_values::nullable_text(row, self.label)?,
+        })
+    }
+}
+
+/// Where the joined statement of [`download_infos`] holds its columns.
+#[derive(Clone, Copy)]
+struct InfoColumns {
+    gallery: GalleryColumns,
+    dirname: usize,
+    download: DownloadColumns,
+}
+
+impl InfoColumns {
+    fn of(statement: &Statement<'_>) -> Result<Self, Corrupt> {
+        Ok(Self {
+            gallery: GalleryColumns::of(statement)?,
+            dirname: statement.column_index("DIRNAME").map_err(|_| Corrupt)?,
+            download: DownloadColumns::of(statement)?,
+        })
+    }
+
+    fn read(self, row: &Row<'_>) -> Result<DownloadInfo, Corrupt> {
+        Ok(DownloadInfo {
+            gallery: self.gallery.read(row)?,
+            dirname: room_values::nullable_text(row, self.dirname)?,
+            artists: Vec::new(),
+            download: self.download.read(row)?,
+        })
+    }
 }
 
 fn dirname_row(row: &Row<'_>) -> Result<Dirname, Corrupt> {
@@ -90,7 +140,14 @@ fn dirname_row(row: &Row<'_>) -> Result<Dirname, Corrupt> {
 ///
 /// A redacted [`Error`]; no partial list is returned.
 pub fn downloads(store: &Store) -> Result<Vec<Download>, Error> {
-    query::rows(store, Database::Eh, DOWNLOAD_LIST, [], download_row)
+    let mut columns = None;
+    query::rows(store, Database::Eh, DOWNLOAD_LIST, [], |row| {
+        let found = match columns {
+            Some(found) => found,
+            None => *columns.insert(DownloadColumns::of(row.as_ref())?),
+        };
+        found.read(row)
+    })
 }
 
 /// Downloads newest first, with gallery, directory name and artists.
@@ -105,13 +162,13 @@ pub fn download_infos(store: &Store) -> Result<Vec<DownloadInfo>, Error> {
         .unchecked_transaction()
         .map_err(|_| Error::Unreadable)?;
     // A missing gallery leaves its `NOT NULL` columns `NULL`, which is corrupt.
+    let mut columns = None;
     let mut infos = query::collect(&transaction, DOWNLOAD_JOIN_LIST, [], |row| {
-        Ok(DownloadInfo {
-            gallery: library::gallery_row(row)?,
-            dirname: room_values::nullable_text(row, "DIRNAME")?,
-            artists: Vec::new(),
-            download: download_row(row)?,
-        })
+        let found = match columns {
+            Some(found) => found,
+            None => *columns.insert(InfoColumns::of(row.as_ref())?),
+        };
+        found.read(row)
     })?;
     let artists = query::collect(&transaction, ARTIST_LIST, [], |row| {
         Ok((

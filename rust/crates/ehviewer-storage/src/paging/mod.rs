@@ -223,7 +223,7 @@ pub fn initial_load(
         title_param.as_slice(),
         load,
         item_count,
-        library::gallery_row,
+        library::gallery_rows(),
     )?;
     Ok(InitialPage { item_count, page })
 }
@@ -250,7 +250,7 @@ pub fn non_initial_load(
         title_param.as_slice(),
         load,
         item_count,
-        library::gallery_row,
+        library::gallery_rows(),
     )
 }
 
