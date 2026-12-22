@@ -18,6 +18,7 @@ const RAR5: &[u8] = include_bytes!("../../test_data/rar5-images.rar");
 const RAR4_ENCRYPTED: &[u8] = include_bytes!("../../test_data/rar4-encrypted-images.rar");
 const RAR5_ENCRYPTED: &[u8] = include_bytes!("../../test_data/rar5-encrypted-images.rar");
 const SEVEN_ZIP: &[u8] = include_bytes!("../../test_data/images.7z");
+const SEVEN_ZIP_PPMD: &[u8] = include_bytes!("../../test_data/ppmd-images.7z");
 const SEVEN_ZIP_ENCRYPTED: &[u8] = include_bytes!("../../test_data/encrypted-images.7z");
 const ZIP_ENCRYPTED: &[u8] = include_bytes!("../../test_data/encrypted-images.zip");
 const TAR: &[u8] = include_bytes!("../../test_data/images.tar");
@@ -849,6 +850,19 @@ fn a_seven_zip_dictionary_over_the_limit_fails_the_extraction() {
     let mut archive = ImageArchive::open(fixture_file(&within), false).unwrap();
     assert_eq!(archive.extract(0).unwrap(), b"one");
     let over = lzma2_seven_zip_of(&[("a.png", b"one")], 34);
+    let mut archive = ImageArchive::open(fixture_file(&over), false).unwrap();
+    let error = archive.extract(0).unwrap_err();
+    assert!(error.to_string().contains("memory"), "{error}");
+}
+
+#[test]
+fn a_seven_zip_ppmd_model_over_the_limit_fails_the_extraction() {
+    // Made by 7-Zip with a 16 MiB model.
+    assert_plain(SEVEN_ZIP_PPMD, 1, b"ppmd page\nppmd page\nppmd page\n");
+    // The PPMd coder declares the order, then the model size: 257 MiB.
+    let mut coder = vec![0x23, 0x03, 0x04, 0x01, 0x05, 6];
+    coder.extend((257_u32 << 20).to_le_bytes());
+    let over = seven_zip_with(&coder, vec![0; 16], &[], &[("a.png", b"one")], 0);
     let mut archive = ImageArchive::open(fixture_file(&over), false).unwrap();
     let error = archive.extract(0).unwrap_err();
     assert!(error.to_string().contains("memory"), "{error}");

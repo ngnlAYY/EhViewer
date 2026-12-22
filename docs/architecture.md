@@ -87,7 +87,7 @@ visibility and dialogs come from Rust.
 ├── rust/
 │   ├── apps/ehviewer/    composition root; library ehviewer -> libehviewer.so, the UniFFI surface
 │   ├── crates/           libraries, one bounded responsibility each
-│   ├── vendor/           patched zip, lzma-rust2, image-webp
+│   ├── vendor/           patched zip, lzma-rust2, sevenz-rust2, image-webp
 │   └── test_data/        offline fixtures several crates share
 ├── build.gradle.kts, settings.gradle.kts, gradle/, gradlew   the Gradle build and build-logic
 ├── client/

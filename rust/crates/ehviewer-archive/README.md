@@ -26,7 +26,8 @@ galleries arrive in.
   the block that holds the member and only up to it, so a late member of a
   solid block costs the earlier ones' decoding; a member name that climbs out
   of its directory fails the 7z decode. 7z allows dictionaries of up to
-  256 MiB and decodes on one thread, so it holds no more than that.
+  256 MiB, PPMd models included, and decodes on one thread, so no decoder's
+  dictionary or model is larger than that.
   A gzip or XZ container can only be read forward. `open_spooling` keeps its
   decoded stream in an unlinked file of at most 4 GiB in the given directory,
   so members are read at any position and nothing is left behind, also after a
@@ -40,9 +41,9 @@ galleries arrive in.
   `AndroidManifest.xml` (UTF-8 or UTF-16 string pool, manifest at most
   8 MiB, every length and index checked).
 
-Decoder allocations are bounded through `ehviewer-codec-limits`; the zip and
-lzma-rust2 crates are patched in `vendor/` for that. 7z uses `sevenz-rust2`
-(AES-256, bzip2, PPMd) and RAR uses `rars`.
+Decoder allocations are bounded through `ehviewer-codec-limits`; the zip,
+lzma-rust2 and sevenz-rust2 crates are patched in `vendor/` for that. 7z uses
+`sevenz-rust2` (AES-256, bzip2, PPMd) and RAR uses `rars`.
 
 ## Evidence and gates
 

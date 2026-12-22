@@ -5,7 +5,7 @@ resolver = "3"
 # Every package lives in one of these directories; no second member list.
 members = ["rust/apps/*", "rust/crates/*"]
 # Patched upstream crates; rust/vendor/README.md lists each patch.
-exclude = ["rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/image-webp", "tools/xtask"]
+exclude = ["rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/image-webp", "rust/vendor/sevenz-rust2", "tools/xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -90,6 +90,7 @@ pedantic = { level = "deny", priority = -1 }
 [patch.crates-io]
 image-webp = { path = "rust/vendor/image-webp" }
 lzma-rust2 = { path = "rust/vendor/lzma-rust2" }
+sevenz-rust2 = { path = "rust/vendor/sevenz-rust2" }
 zip = { path = "rust/vendor/zip" }
 
 [profile.dev]
