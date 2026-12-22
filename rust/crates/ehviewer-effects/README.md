@@ -3,7 +3,8 @@
 The platform effects the screens request, independent of the UI toolkit: a
 typed port, the events that come back, and the rules the platform
 implementations share. Depends on `ehviewer-domain` (the system bars effect)
-and `tokio` (the event channel).
+and `tokio` (the event channel), and on `ehviewer-locks` under the `testing`
+feature.
 
 ## Modules
 
@@ -52,14 +53,10 @@ and `tokio` (the event channel).
 - `gallery`: `NewImage`, the media store record of a saved image (pending
   below `Pictures/EhViewer` with scoped storage, otherwise at its path in the
   shared pictures directory), the picture paths and the directory preparation.
-- `desktop`: `Desktop`, the port on a desktop host: `wl-copy`, `xclip` or
-  `pbcopy` copy text, `xdg-open`, `open` or `rundll32` open an `http` or
-  `https` address, and `delete_document` removes the file a path or `file://`
-  address names; every other effect is `Unsupported`. `Runner` runs the
-  programs; `Process` is the host's.
 - `recorder`: `Recorder`, an `Effects` that records requests and answers
   from values a test sets; its document file is the one that
-  `open_for_read`, `open_for_write` and `delete_document` act on.
+  `open_for_read`, `open_for_write` and `delete_document` act on. It exists
+  under the `testing` feature, which callers enable for their tests only.
 
 ## Checks
 

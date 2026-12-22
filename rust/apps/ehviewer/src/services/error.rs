@@ -9,8 +9,6 @@ use ehviewer_storage::writer::OpenError;
 /// or cookies.
 #[derive(Debug)]
 pub enum Error {
-    /// No per-user data directory can be named.
-    UserData,
     /// The platform's directories or facts could not be read.
     Platform(io::ErrorKind),
     /// A platform call failed.
@@ -44,7 +42,6 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UserData => f.write_str("no per-user data directory"),
             Self::Platform(kind) => write!(f, "platform: {kind}"),
             Self::PlatformCall { step, cause } => write!(f, "platform {step}: {cause}"),
             Self::Directory(kind) => write!(f, "application directory: {kind}"),

@@ -139,7 +139,6 @@ fn pages() -> Vec<(&'static str, Vec<u8>)> {
 #[tokio::test]
 async fn a_zip_is_sorted_naturally_and_its_images_decode() {
     let archive = opened(open(&zip(&pages(), None), "My Book.zip", None, &[]));
-    assert_eq!(archive.password, None);
     let loader = &archive.loader;
     assert_eq!(loader.size(), 3);
     assert_eq!(loader.title(), "My Book");
@@ -274,7 +273,6 @@ async fn a_locked_archive_is_a_typed_state_a_password_answers() {
     assert!(prompt.provide_password("secret").unwrap());
     assert!(prompt.provide_password("anything now").unwrap());
     let archive = prompt.into_opened().unwrap();
-    assert_eq!(archive.password.as_deref(), Some("secret"));
     assert_eq!(archive.loader.size(), 2);
     assert_eq!(size_of(&archive.loader, 0).await, (32, 48));
     assert_eq!(size_of(&archive.loader, 1).await, (6, 4));
@@ -288,7 +286,6 @@ async fn saved_passwords_unlock_the_archive_without_a_prompt() {
         None,
         &["nope", "secret", "unused"],
     ));
-    assert_eq!(archive.password.as_deref(), Some("secret"));
     assert_eq!(size_of(&archive.loader, 0).await, (32, 48));
     assert!(matches!(
         open(&locked(), "a.cbz", None, &["nope"]),
@@ -324,7 +321,6 @@ async fn rar_and_7z_archives_open_as_pages() {
 #[tokio::test]
 async fn locked_rar_and_7z_archives_take_saved_and_typed_passwords() {
     let unlocked = opened(open(RAR5_ENCRYPTED, "a.rar", None, &["nope", "password"]));
-    assert_eq!(unlocked.password.as_deref(), Some("password"));
     assert_eq!(unlocked.loader.size(), 1);
     let Ok(Opening::PasswordRequired(mut prompt)) =
         open(SEVEN_ZIP_ENCRYPTED, "a.7z", None, &["nope"])

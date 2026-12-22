@@ -224,30 +224,6 @@ async fn the_body_limit_is_inclusive() {
 }
 
 #[tokio::test]
-async fn the_head_is_returned_without_reading_a_body_over_the_limit() {
-    let server = Server::start(|_| Reply::status(500, "0123456789").with("X-Kind", "page")).await;
-    let mut config = Config::new(CHROME);
-    config.body_limit = 4;
-    let (transport, _) = with_config(config);
-    let plan = get(&server.url("/"), true);
-    assert!(matches!(
-        transport.send(&plan, None).await,
-        Err(Error::BodyTooLarge { limit: 4 })
-    ));
-    let head = transport.send_head(&plan, None).await.unwrap();
-    assert_eq!(head.status, 500);
-    assert_eq!(head.url.as_str(), plan.url);
-    assert_eq!(head.headers.get("x-kind").as_deref(), Some("page"));
-}
-
-#[tokio::test]
-async fn a_head_that_cannot_be_sent_is_an_error() {
-    let (transport, _) = default_transport();
-    let error = transport.send_head(&get("page.html", true), None).await;
-    assert!(matches!(error, Err(Error::InvalidUrl)), "{error:?}");
-}
-
-#[tokio::test]
 async fn the_status_is_the_callers_to_judge() {
     let server = Server::start(|_| Reply::status(503, "busy")).await;
     let (transport, _) = default_transport();

@@ -81,15 +81,15 @@ fn the_host_supplies_the_effects_and_their_answers_arrive_as_events() {
 }
 
 #[test]
-fn the_desktop_host_opens_and_copies_only() {
-    use ehviewer_effects::port::{Error as EffectError, Outcome};
+fn a_host_without_effects_answers_every_request_with_unsupported() {
+    use ehviewer_effects::port::Error as EffectError;
     use ehviewer_effects::request::Request;
 
     let root = tempfile::tempdir().unwrap();
     let services = start(root.path()).unwrap();
     assert_eq!(
         services.effects.perform(Request::OpenUrl(String::new())),
-        Ok(Outcome::Done)
+        Err(EffectError::Unsupported)
     );
     assert_eq!(
         services.effects.perform(Request::PickDirectory),

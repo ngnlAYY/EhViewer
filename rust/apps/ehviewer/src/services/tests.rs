@@ -283,7 +283,6 @@ fn a_settings_write_that_fails_at_a_flush_is_kept_for_the_next_one() {
 #[test]
 fn errors_name_their_step_without_paths() {
     let errors = [
-        Error::UserData,
         Error::Platform(std::io::ErrorKind::NotFound),
         Error::PlatformCall {
             step: "environment",
@@ -312,7 +311,7 @@ fn errors_name_their_step_without_paths() {
     ];
     assert_eq!(
         converted.map(|error| error.to_string()),
-        [&errors[4], &errors[6], &errors[7], &errors[8], &errors[11]].map(ToString::to_string)
+        [&errors[3], &errors[5], &errors[6], &errors[7], &errors[10]].map(ToString::to_string)
     );
     for error in errors {
         let text = error.to_string();

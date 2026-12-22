@@ -12,9 +12,9 @@ product and business rules live in the workspace crates.
 
 - `services`: the `Services::start(&dyn Host)` composition root, the runtime
   and process lifecycle, background tasks, crash and logging wiring, media
-  caches, the Android host (`android.rs`) and the desktop host. Changed
-  settings and visited galleries are written behind their callers;
-  `Services::flush` waits for them.
+  caches and the Android host (`android.rs`). Changed settings and visited
+  galleries are written behind their callers; `Services::flush` waits for
+  them. The `Desktop` host exists for the crate's tests only.
 - `screens`: host implementations of the `ehviewer-screens::env` traits over
   `Services`. Long database and file work runs on the blocking pool through
   `blocking.rs`; some short reads and writes run on the calling thread.

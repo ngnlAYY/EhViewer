@@ -1,6 +1,4 @@
-use super::{
-    Destination, DrawerIcon, DrawerItem, GalleryRef, Links, PageRef, Screen, url_destination,
-};
+use super::{Destination, DrawerItem, GalleryRef, Links, PageRef, Screen, url_destination};
 
 struct FakeLinks;
 
@@ -46,7 +44,7 @@ impl Links for FakeLinks {
 }
 
 #[test]
-fn the_drawer_lists_eight_items_in_order_each_with_its_screen_and_icon() {
+fn the_drawer_lists_eight_items_in_order_each_with_its_screen() {
     let screens = DrawerItem::ALL.map(DrawerItem::screen);
     assert_eq!(
         screens,
@@ -59,19 +57,6 @@ fn the_drawer_lists_eight_items_in_order_each_with_its_screen_and_icon() {
             Screen::History,
             Screen::Downloads,
             Screen::Settings,
-        ]
-    );
-    assert_eq!(
-        DrawerItem::ALL.map(DrawerItem::icon),
-        [
-            DrawerIcon::Home,
-            DrawerIcon::Subscriptions,
-            DrawerIcon::Whatshot,
-            DrawerIcon::FormatListNumbered,
-            DrawerIcon::Favorite,
-            DrawerIcon::History,
-            DrawerIcon::Download,
-            DrawerIcon::Settings,
         ]
     );
     for item in DrawerItem::ALL {

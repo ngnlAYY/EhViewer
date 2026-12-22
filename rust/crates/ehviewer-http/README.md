@@ -7,8 +7,8 @@ Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
 
 ## Modules
 
-- `transport`: `Transport` (`follow_desktop_site` reads the desktop `User-Agent` choice from a source for every request), whose `send`, `send_head`, `fetch`, `original_image_location`
-  and `stream` run a plan; `send_head` returns the status, final URL and headers without reading the body. A plan whose `follow_redirects` is set follows
+- `transport`: `Transport` (`follow_desktop_site` reads the desktop `User-Agent` choice from a source for every request), whose `send`, `fetch`, `original_image_location`
+  and `stream` run a plan. A plan whose `follow_redirects` is set follows
   up to 20 `GET` redirects (never from `https` to `http`); another returns
   the first response.
 - `config`: `Config`, with the production timeouts from
@@ -21,9 +21,8 @@ Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
 - `jar`: `CookieJar`, the store the transport reads and writes; `MemoryJar`;
   and `ManagedJar`, the application's cookie store over a platform
   `CookieManager` (cookie strings and `Set-Cookie` headers by URL, `flush`,
-  an awaited `remove_all_cookies`). `ManagedJar` also reads the site cookies
-  (signed in, user id, Hath perks, identity cookies, Cloudflare clearance),
-  clears `igneous`.
+  an awaited `remove_all_cookies`). `ManagedJar` also reads the site cookies of e-hentai.org
+  (signed in, Cloudflare clearance).
   Each request carries `cookie::store::request_header`; each
   response's `Set-Cookie` headers, redirects included, go through
   `cookie::store::response_writes`.

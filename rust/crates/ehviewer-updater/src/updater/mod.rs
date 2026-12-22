@@ -45,6 +45,7 @@ impl Updater {
     }
 
     /// The clocks of the downloads, replaced for tests of timing.
+    #[cfg(test)]
     #[must_use]
     pub fn with_timing(mut self, timing: Timing) -> Self {
         self.timing = timing;

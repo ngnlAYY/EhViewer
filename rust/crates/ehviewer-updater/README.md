@@ -14,13 +14,13 @@ is an `Installed`, both supplied by the host. Depends on `ehviewer-domain`
   `Installed` and preferences file. Nothing runs by itself; a screen calls it
   (the application's startup check is `check(false)` once the network is up).
 - `Endpoint`: the repository's API URL (`Endpoint::github("owner/name")`
-  or `Endpoint::at(url)`) and an optional bearer token that only requests to
-  the API's host carry.
+  or `Endpoint::at(url)`) and an optional bearer token, which only tests set, that
+  only requests to the API's host carry.
 - `Installed`: the application id, version name, abbreviated commit and its
   time, whether the build is a snapshot, the flavor and the ABIs.
 - `settings`: `Settings` reads and writes `ci_update_channel` (default: the
-  build is a snapshot), `update_interval_days` (7), `last_update_time`
-  (the build's commit time) and reads `timeout_speed_level` (6).
+  build is a snapshot) and `last_update_time` (the build's commit time), and
+  reads `update_interval_days` (7) and `timeout_speed_level` (6).
 - `download`: `fetch` streams a package into a scratch file beside the target,
   extracts an update ZIP (a URL ending in `zip`) into a second one, requires
   the APK to declare the installed application id, and renames it onto the

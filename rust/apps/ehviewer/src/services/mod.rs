@@ -21,7 +21,6 @@
 //!
 //! - `build`: the commit and the channel the application was built from.
 //! - `environment`: the [`Environment`] a [`Host`] reports.
-//! - `desktop`: [`Desktop`], the host application's platform.
 //! - `android`: the Android platform (Android builds only).
 //! - `layout`: the paths below the environment's directories.
 //! - `databases`: the opening of the database files.
@@ -38,7 +37,6 @@
 //! - `cleanup`: the reports, the media marker and the scratch directories.
 //! - `crash`: the crash reports and the log capture.
 //! - `background`: the tasks that run after the services are returned.
-//! - `zone`: the host's time zone.
 //! - `host`: [`Host`], the platform the services run on.
 //! - `location`: the download location the settings name.
 //! - `system_log`: [`SystemLog`], the log of the whole device.
@@ -65,7 +63,9 @@ pub mod state;
 pub(crate) mod testing;
 
 pub use media::{loaders, location, tags, thumbnails};
-pub use platform::{desktop, environment, layout, zone};
+#[cfg(test)]
+pub use platform::desktop;
+pub use platform::{environment, layout};
 pub use runtime::{
     background, build, cleanup, crash, daily, parse_errors, process, system_log, update,
 };
@@ -97,6 +97,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 pub use background::Progress;
 pub use build::Build;
 pub use daily::{DailyScheduler, EventNotices};
+#[cfg(test)]
 pub use desktop::Desktop;
 pub use environment::{Environment, Package};
 pub use error::Error;

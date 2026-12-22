@@ -2,13 +2,12 @@
 
 use std::future::Future;
 
-use ehviewer_net::cookie::store::{CLEAR_IGNEOUS, SiteCookies, site_cookies};
+use ehviewer_net::cookie::store::{SiteCookies, site_cookies};
 use url::Url;
 
 use super::CookieJar;
 
 const E_HENTAI: &str = "https://e-hentai.org";
-const EX_HENTAI: &str = "https://exhentai.org";
 
 /// The platform's cookie manager: cookie strings and `Set-Cookie` headers by
 /// URL. Its methods may be called from any thread.
@@ -29,22 +28,11 @@ pub trait CookieManager: Send + Sync {
     fn remove_all_cookies(&self) -> impl Future<Output = ()> + Send;
 }
 
-/// The identity cookies of the signed-in account.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct IdentityCookies {
-    /// `ipb_member_id` of e-hentai.org.
-    pub member_id: Option<String>,
-    /// `ipb_pass_hash` of e-hentai.org.
-    pub pass_hash: Option<String>,
-    /// `igneous` of exhentai.org.
-    pub igneous: Option<String>,
-}
-
 /// The application's cookies, kept in a [`CookieManager`].
 ///
 /// The rules of [`ehviewer_net::cookie::store`] decide what is read and what
 /// is written; this type runs the manager calls. Reads of the site cookies
-/// look at `https://e-hentai.org` and `https://exhentai.org`.
+/// look at `https://e-hentai.org`.
 #[derive(Debug)]
 pub struct ManagedJar<M> {
     manager: M,
@@ -73,38 +61,10 @@ impl<M: CookieManager> ManagedJar<M> {
         self.site(E_HENTAI).signed_in
     }
 
-    /// The user id: `ipb_member_id`.
-    #[must_use]
-    pub fn user_id(&self) -> Option<String> {
-        self.site(E_HENTAI).member_id
-    }
-
-    /// The Hath perks: `hath_perks` up to its first `-`.
-    #[must_use]
-    pub fn hath_perks(&self) -> Option<String> {
-        self.site(E_HENTAI).hath_perks
-    }
-
-    /// The stored identity cookies.
-    #[must_use]
-    pub fn identity_cookies(&self) -> IdentityCookies {
-        let public = self.site(E_HENTAI);
-        IdentityCookies {
-            member_id: public.member_id,
-            pass_hash: public.pass_hash,
-            igneous: self.site(EX_HENTAI).igneous,
-        }
-    }
-
     /// A `cf_clearance` cookie is stored for e-hentai.org.
     #[must_use]
     pub fn is_cloudflare_bypassed(&self) -> bool {
         self.site(E_HENTAI).cloudflare_bypassed
-    }
-
-    /// Removes `igneous` of exhentai.org.
-    pub fn clear_igneous(&self) {
-        self.manager.set_cookie(EX_HENTAI, CLEAR_IGNEOUS);
     }
 
     fn site(&self, url: &str) -> SiteCookies {

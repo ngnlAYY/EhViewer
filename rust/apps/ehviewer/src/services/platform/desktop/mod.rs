@@ -1,9 +1,8 @@
-//! The host application's platform: a per-user data directory and an
-//! in-memory cookie jar.
+//! The platform of the crate's tests: directories below one root, an
+//! in-memory cookie jar, local time equal to UTC and no platform effects.
 
-use std::ffi::OsString;
 use std::future::Future;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -14,18 +13,18 @@ use ehviewer_reader::decode::Device;
 use ehviewer_storage::writer::{JournalMode, Platform};
 use url::Url;
 
+// The attribute tells the coverage gate that this is test code.
+#[cfg(test)]
 mod memory;
 
-use crate::services::Error;
 use crate::services::layout::APPLICATION_ID;
-use crate::services::zone::SystemZone;
 use crate::services::{Environment, Host, Identity, Package};
 
 /// The Chrome version the `User-Agent` carries on the host.
 const CHROME_VERSION: &str = "140.0.0.0";
 /// The page size of the host's database files.
 const PAGE_SIZE: i64 = 4096;
-/// The window the desktop binary opens.
+/// The screen the platform reports, in pixels.
 const SCREEN: (u32, u32) = (480, 800);
 
 /// The account of the in-memory cookie store.
@@ -44,7 +43,16 @@ impl Identity for JarIdentity {
     fn flush(&self) {}
 }
 
-/// The platform of the desktop binary.
+/// The time zone of the platform.
+struct Utc;
+
+impl Zone for Utc {
+    fn offset_seconds(&self, _epoch_seconds: i64) -> i32 {
+        0
+    }
+}
+
+/// The platform of the crate's tests.
 pub struct Desktop {
     environment: Environment,
     jar: Arc<MemoryJar>,
@@ -105,27 +113,6 @@ impl Desktop {
         self.environment.routes = routes;
         self
     }
-
-    /// The platform in the user's data directory: `$XDG_DATA_HOME`, else
-    /// `$HOME/.local/share`, then the application id.
-    ///
-    /// # Errors
-    /// [`Error::UserData`] when neither variable names a directory.
-    pub fn per_user() -> Result<Self, Error> {
-        Self::in_user_data(|name| std::env::var_os(name))
-    }
-
-    fn in_user_data(variable: impl Fn(&str) -> Option<OsString>) -> Result<Self, Error> {
-        let absolute = |name: &str| {
-            variable(name)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-        };
-        let data = absolute("XDG_DATA_HOME")
-            .or_else(|| absolute("HOME").map(|home| home.join(".local").join("share")))
-            .ok_or(Error::UserData)?;
-        Ok(Self::new(data.join(APPLICATION_ID)))
-    }
 }
 
 impl Host for Desktop {
@@ -142,15 +129,7 @@ impl Host for Desktop {
     }
 
     fn zone(&self) -> Arc<dyn Zone> {
-        Arc::new(SystemZone)
-    }
-
-    fn effects(
-        &self,
-        sink: ehviewer_effects::event::Sink,
-    ) -> Arc<dyn ehviewer_effects::port::Effects> {
-        drop(sink);
-        Arc::new(ehviewer_effects::desktop::Desktop::host())
+        Arc::new(Utc)
     }
 }
 

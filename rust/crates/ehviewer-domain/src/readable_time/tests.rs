@@ -115,12 +115,3 @@ fn a_span_takes_the_largest_unit_it_exceeds_one_and_a_half_times() {
     assert_eq!(interval(0), (0, Unit::Second));
     assert_eq!(interval(-5 * SECOND), (-5, Unit::Second));
 }
-
-#[test]
-fn the_quantity_is_the_low_bits_of_the_count() {
-    let interval = Interval {
-        count: (1 << 32) + 3,
-        unit: Unit::Second,
-    };
-    assert_eq!(interval.quantity(), 3);
-}

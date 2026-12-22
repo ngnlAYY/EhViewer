@@ -67,9 +67,9 @@ plain async and sync Rust with typed results and no UI. Depends on
   rating and page range), each stored as a CBOR byte array under
   `SearchCategory` and `AdvancedSearchOption`; a value of another shape is
   `Error::SettingType`.
-- `dawn`: `event_notice` (the monster event can be hidden), `check_dawn` (the
-  daily news read for a signed-in account once per UTC day) and the last-seen
-  day in the settings. Notices are returned as HTML for the caller to show.
+- `dawn`: `check_dawn` (the daily news read for a signed-in account once per
+  UTC day) and the last-seen day in the settings. Notices are returned as HTML
+  for the caller to show; the settings can hide the monster event.
   `Schedule::plan` is the periodic job that runs the check: one run per 24
   hours (`PERIOD`), first at the next local time of day (seconds after
   midnight) of a `Clock`, whole seconds; the time is resolved on the local

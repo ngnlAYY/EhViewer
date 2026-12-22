@@ -43,6 +43,7 @@ impl Endpoint {
 
     /// The endpoint with a bearer token that every request to the API's host
     /// carries.
+    #[cfg(test)]
     #[must_use]
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
         self.token = Some(token.into());

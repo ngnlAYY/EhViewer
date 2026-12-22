@@ -14,15 +14,6 @@ use crate::error::Error;
 const MONSTER_EVENT: &str = "You have encountered a monster!";
 
 impl Data {
-    /// The notice an event pane `html` becomes: the pane itself, unless the
-    /// settings hide the monster event and the pane announces it.
-    ///
-    /// # Errors
-    /// The error of reading the settings.
-    pub fn event_notice(&self, html: String) -> Result<Option<String>, Error> {
-        self.handles().event_notice(html)
-    }
-
     /// Runs the daily event check: when the account is signed in (the stored
     /// setting, else `session_signed_in`) and no event pane was seen on the
     /// current UTC day, reads the news page. A news page with an event pane
@@ -58,6 +49,8 @@ impl Data {
 }
 
 impl Handles {
+    /// The notice an event pane `html` becomes: the pane itself, unless the
+    /// settings hide the monster event and the pane announces it.
     pub(crate) fn event_notice(&self, html: String) -> Result<Option<String>, Error> {
         if self.settings.hide_hv_events()? && html.contains(MONSTER_EVENT) {
             Ok(None)

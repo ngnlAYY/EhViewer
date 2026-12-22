@@ -56,12 +56,10 @@ pub struct ArchiveFile {
     pub gallery: Option<ArchiveGallery>,
 }
 
-/// An open archive: the loader and the password that unlocked it.
+/// An open archive.
 pub struct OpenedArchive {
     /// The loader of the archive's images, one page per image member.
     pub loader: PageLoader,
-    /// The password the archive was unlocked with, for the caller to save.
-    pub password: Option<String>,
 }
 
 /// The result of opening an archive.
@@ -69,7 +67,7 @@ pub enum Opening {
     /// The archive is readable.
     Ready(OpenedArchive),
     /// The archive needs a password.
-    PasswordRequired(PasswordPrompt),
+    PasswordRequired(Box<PasswordPrompt>),
 }
 
 /// A locked archive waiting for its password.
@@ -133,12 +131,12 @@ impl ArchivePageLoader {
         if unlocked {
             return build(reader, &archive.name, archive.gallery, config).map(Opening::Ready);
         }
-        Ok(Opening::PasswordRequired(PasswordPrompt {
+        Ok(Opening::PasswordRequired(Box::new(PasswordPrompt {
             reader,
             name: archive.name,
             gallery: archive.gallery,
             config: Box::new(config),
-        }))
+        })))
     }
 }
 
@@ -148,10 +146,6 @@ fn build(
     gallery: Option<ArchiveGallery>,
     mut config: Config,
 ) -> Result<OpenedArchive, ArchiveError> {
-    let password = reader
-        .password()
-        .and_then(|password| std::str::from_utf8(password).ok())
-        .map(str::to_owned);
     let title = gallery.as_ref().map_or_else(
         || basename(name).unwrap_or(name).to_owned(),
         |gallery| gallery.title.clone(),
@@ -168,7 +162,6 @@ fn build(
     };
     Ok(OpenedArchive {
         loader: PageLoader::new(source, config)?,
-        password,
     })
 }
 

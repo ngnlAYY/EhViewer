@@ -287,12 +287,6 @@ impl ImageArchive {
         }
     }
 
-    /// The password the archive was unlocked with.
-    #[must_use]
-    pub fn password(&self) -> Option<&[u8]> {
-        self.password.as_ref().map(|password| password.as_slice())
-    }
-
     /// The image members in page order; empty while the archive is locked.
     #[must_use]
     pub fn entries(&self) -> &[ImageEntry] {

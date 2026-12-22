@@ -156,18 +156,6 @@ pub struct Interval {
     pub unit: Unit,
 }
 
-impl Interval {
-    /// The count a plural form is chosen by: the low 32 bits of the count.
-    #[must_use]
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "plural forms are chosen by the 32-bit count"
-    )]
-    pub fn quantity(self) -> i32 {
-        self.count as i32
-    }
-}
-
 /// The span of `millis` in the largest unit it exceeds one and a half times,
 /// and in seconds when it exceeds none.
 #[must_use]

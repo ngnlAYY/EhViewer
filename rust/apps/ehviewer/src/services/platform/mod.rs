@@ -1,6 +1,6 @@
-//! Platform host adapters, directories and time-zone services.
+//! Platform host adapters and directories.
 
+#[cfg(test)]
 pub mod desktop;
 pub mod environment;
 pub mod layout;
-pub mod zone;

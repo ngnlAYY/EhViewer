@@ -72,6 +72,7 @@ impl Settings {
     ///
     /// # Errors
     /// As [`Self::set_ci_channel`].
+    #[cfg(test)]
     pub fn set_interval_days(&self, days: i32) -> Result<(), Error> {
         self.write(INTERVAL_DAYS, Value::Integer(days))
     }

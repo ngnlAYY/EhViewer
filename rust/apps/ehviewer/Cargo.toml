@@ -31,7 +31,6 @@ ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 ehviewer-thumbnail.workspace = true
 ehviewer-updater.workspace = true
-chrono = { workspace = true, features = ["clock"] }
 log.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 uniffi.workspace = true
@@ -44,6 +43,7 @@ android_logger.workspace = true
 jni.workspace = true
 
 [dev-dependencies]
+ehviewer-effects = { workspace = true, features = ["testing"] }
 ehviewer-testing.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

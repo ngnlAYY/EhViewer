@@ -80,7 +80,6 @@ fn assert_plain(fixture: &[u8], count: usize, expected: &[u8]) {
     );
     assert_eq!(output, expected);
     assert_eq!(archive.extract(0).unwrap(), expected);
-    assert!(archive.password().is_none());
 }
 
 fn assert_encrypted(fixture: &[u8], password: &[u8], expected: &[u8]) {
@@ -99,9 +98,7 @@ fn assert_encrypted(fixture: &[u8], password: &[u8], expected: &[u8]) {
     assert!(archive.needs_password());
     assert!(archive.provide_password(password).unwrap());
     assert!(!archive.needs_password());
-    assert_eq!(archive.password(), Some(password));
     assert!(archive.provide_password(b"anything now").unwrap());
-    assert_eq!(archive.password(), Some(password));
     assert_eq!(archive.extract(0).unwrap(), expected);
 }
 

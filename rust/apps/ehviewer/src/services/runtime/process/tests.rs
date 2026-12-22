@@ -40,11 +40,14 @@ fn every_caller_gets_the_services_the_first_start_built() {
 #[test]
 fn a_failed_start_stays_failed_for_every_caller() {
     let process = Process::new();
-    let error = process.services(|| Err(Error::UserData)).err().unwrap();
-    assert!(matches!(error, Error::UserData));
+    let error = process
+        .services(|| Err(Error::Setting("kept")))
+        .err()
+        .unwrap();
+    assert!(matches!(error, Error::Setting("kept")));
     let root = tempfile::tempdir().unwrap();
     let again = process.services(|| start(root.path())).err().unwrap();
-    assert!(matches!(again, Error::UserData));
+    assert!(matches!(again, Error::Setting("kept")));
     assert!(process.started().is_some_and(|started| started.is_err()));
 }
 

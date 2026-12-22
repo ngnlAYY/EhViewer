@@ -1,4 +1,4 @@
-//! The event notice and the daily check.
+//! The daily check and its event notice.
 
 use ehviewer_data::Error;
 use ehviewer_preferences::preferences::Value;
@@ -17,38 +17,33 @@ fn news_requests(harness: &Harness) -> usize {
         .count()
 }
 
-#[tokio::test]
-async fn an_event_is_a_notice() {
-    let harness = Harness::start().await;
-    assert_eq!(
-        harness
-            .data
-            .event_notice("pane".to_owned())
-            .unwrap()
-            .as_deref(),
-        Some("pane")
-    );
+/// The site with a news page whose event pane says `text`.
+async fn announcing(text: &'static str, hide: bool) -> Harness {
+    let entries = [("hide_hv_events", Value::Boolean(hide))];
+    Harness::with(&entries, move |request| {
+        if request.path() == "/news.php" {
+            Reply::ok(fixture("news.html").replace(EVENT, text))
+        } else {
+            site(request)
+        }
+    })
+    .await
 }
 
 #[tokio::test]
 async fn the_monster_event_is_hidden_only_when_the_settings_say_so() {
     let monster = "You have encountered a monster! Fight";
-    let hiding = Harness::with(&[("hide_hv_events", Value::Boolean(true))], site).await;
-    assert_eq!(hiding.data.event_notice(monster.to_owned()).unwrap(), None);
-    assert!(
-        hiding
-            .data
-            .event_notice("other".to_owned())
-            .unwrap()
-            .is_some()
+    let hiding = announcing(monster, true).await;
+    assert_eq!(hiding.data.check_dawn(true).await.unwrap(), None);
+    let other = announcing("other", true).await;
+    assert_eq!(
+        other.data.check_dawn(true).await.unwrap().as_deref(),
+        Some("other")
     );
-    let showing = Harness::start().await;
-    assert!(
-        showing
-            .data
-            .event_notice(monster.to_owned())
-            .unwrap()
-            .is_some()
+    let showing = announcing(monster, false).await;
+    assert_eq!(
+        showing.data.check_dawn(true).await.unwrap().as_deref(),
+        Some(monster)
     );
 }
 

@@ -130,20 +130,6 @@ struct RemoteTag {
     name: String,
 }
 
-impl Query {
-    /// Rejects a keyword longer than [`MAX_KEYWORD_BYTES`] and a limit above
-    /// [`MAX_SUGGESTIONS`]; callers validate before they query.
-    ///
-    /// # Errors
-    /// Returns the body-free input error.
-    pub fn validate(&self) -> Result<(), Error> {
-        if self.keyword.len() > MAX_KEYWORD_BYTES || self.limit > MAX_SUGGESTIONS {
-            return Err(invalid());
-        }
-        Ok(())
-    }
-}
-
 /// A reader that fails once more than its budget has been read.
 struct Bounded<R> {
     inner: R,

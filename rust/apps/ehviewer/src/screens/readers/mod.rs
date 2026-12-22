@@ -245,7 +245,7 @@ impl Readers for Viewers {
                 match loaders.archive(archive, &saved).map_err(failure)? {
                     Opening::Ready(opened) => Ok(Archive::Ready(opened.loader)),
                     Opening::PasswordRequired(prompt) => Ok(Archive::Locked(Arc::new(Unlock {
-                        prompt: Arc::new(Mutex::new(Some(prompt))),
+                        prompt: Arc::new(Mutex::new(Some(*prompt))),
                         settings,
                     }))),
                 }

@@ -49,37 +49,6 @@ async fn the_request_timeout_covers_the_body() {
 }
 
 #[tokio::test]
-async fn the_head_does_not_wait_for_a_slow_body() {
-    let gate = Arc::new(Notify::new());
-    let server_gate = Arc::clone(&gate);
-    let server = Server::start(move |_| {
-        Reply::chunked(vec![
-            Chunk::new("head"),
-            Chunk::new("tail").gated(Arc::clone(&server_gate)),
-        ])
-    })
-    .await;
-    let (transport, _) = with_config(config(Some(1_000), None, None));
-    let plan = get(&server.url("/"), true);
-    let head = transport.send_head(&plan, None).await.unwrap();
-    assert_eq!(head.status, 200);
-    gate.notify_one();
-}
-
-#[tokio::test]
-async fn the_request_timeout_covers_the_head() {
-    let gate = Arc::new(Notify::new());
-    let server_gate = Arc::clone(&gate);
-    let server = Server::start(move |_| Reply::ok("late").gated(Arc::clone(&server_gate))).await;
-    let (transport, _) = with_config(config(Some(50), None, None));
-    let error = transport
-        .send_head(&get(&server.url("/"), true), None)
-        .await;
-    assert!(matches!(error, Err(Error::Timeout)), "{error:?}");
-    gate.notify_one();
-}
-
-#[tokio::test]
 async fn the_request_timeout_covers_every_redirect() {
     let server = Server::start(|request| match request.path() {
         "/end" => Reply::ok("end"),

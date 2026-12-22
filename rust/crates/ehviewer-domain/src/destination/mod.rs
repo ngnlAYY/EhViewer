@@ -177,27 +177,6 @@ impl<L> Destination<L> {
     }
 }
 
-/// The icon a drawer item shows.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DrawerIcon {
-    /// Home.
-    Home,
-    /// Subscriptions.
-    Subscriptions,
-    /// Whatshot.
-    Whatshot,
-    /// A numbered list.
-    FormatListNumbered,
-    /// A heart.
-    Favorite,
-    /// A clock with an arrow.
-    History,
-    /// A download arrow.
-    Download,
-    /// A gear.
-    Settings,
-}
-
 /// An entry of the navigation drawer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DrawerItem {
@@ -268,21 +247,6 @@ impl DrawerItem {
             Self::History => Destination::History,
             Self::Downloads => Destination::Downloads,
             Self::Settings => Destination::Settings,
-        }
-    }
-
-    /// The icon the item shows.
-    #[must_use]
-    pub const fn icon(self) -> DrawerIcon {
-        match self {
-            Self::HomePage => DrawerIcon::Home,
-            Self::Subscription => DrawerIcon::Subscriptions,
-            Self::Whatshot => DrawerIcon::Whatshot,
-            Self::Toplist => DrawerIcon::FormatListNumbered,
-            Self::Favourites => DrawerIcon::Favorite,
-            Self::History => DrawerIcon::History,
-            Self::Downloads => DrawerIcon::Download,
-            Self::Settings => DrawerIcon::Settings,
         }
     }
 

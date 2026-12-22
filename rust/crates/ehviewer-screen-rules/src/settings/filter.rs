@@ -22,22 +22,8 @@
 use std::collections::HashSet;
 use std::fmt;
 
-/// What a filter matches, in the order the screen groups them.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Mode {
-    /// A gallery's title.
-    Title,
-    /// A gallery's uploader.
-    Uploader,
-    /// A gallery's tag.
-    Tag,
-    /// A gallery's tag namespace.
-    TagNamespace,
-    /// A comment's poster.
-    Commenter,
-    /// A comment's text.
-    Comment,
-}
+/// What a filter matches.
+pub use ehviewer_domain::gallery_filter::Mode;
 
 /// The modes in the order the screen shows them.
 const MODES: [Mode; 6] = [

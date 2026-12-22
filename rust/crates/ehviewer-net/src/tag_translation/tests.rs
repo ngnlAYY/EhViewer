@@ -183,7 +183,7 @@ fn suggests_from_the_checked_in_dictionary() {
 }
 
 #[test]
-fn input_and_query_bounds_are_enforced() {
+fn input_bounds_are_enforced() {
     let cached = CACHED.as_bytes();
     let length = cached.len() as u64;
     assert!(TagIndex::parse_within(cached, false, length).is_ok());
@@ -195,19 +195,6 @@ fn input_and_query_bounds_are_enforced() {
     assert_eq!(
         TagIndex::parse_within(endless, false, 1024).unwrap_err(),
         invalid()
-    );
-
-    assert!(query("a", true, MAX_SUGGESTIONS).validate().is_ok());
-    assert!(query("a", true, MAX_SUGGESTIONS + 1).validate().is_err());
-    assert!(
-        query(&"a".repeat(MAX_KEYWORD_BYTES), true, 1)
-            .validate()
-            .is_ok()
-    );
-    assert!(
-        query(&"a".repeat(MAX_KEYWORD_BYTES + 1), true, 1)
-            .validate()
-            .is_err()
     );
 }
 

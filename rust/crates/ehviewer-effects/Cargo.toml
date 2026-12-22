@@ -1,18 +1,23 @@
 [package]
 name = "ehviewer-effects"
-description = "The platform effects the screens request: a typed port, its events and its rules, with a desktop implementation"
+description = "The platform effects the screens request: a typed port, its events and its rules"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The recording `Effects` for the tests of callers.
+testing = ["dep:ehviewer-locks"]
+
 [dependencies]
 ehviewer-domain.workspace = true
-ehviewer-locks.workspace = true
+ehviewer-locks = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
+ehviewer-locks.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 

@@ -204,7 +204,7 @@ fn the_fingerprint_is_the_sha1_of_the_picked_file() {
             .block_on(stores.image_hash("content://image/1".to_owned()))
             .is_err()
     );
-    // The desktop has no way to read a picked document.
+    // The test host has no way to read a picked document.
     assert!(
         services
             .handle()

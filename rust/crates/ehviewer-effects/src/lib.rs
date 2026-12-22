@@ -11,17 +11,16 @@
 //!   [`Ticket`](event::Ticket) the request returned.
 //! - `sdk`, `share`, `settings`, `window`, `language`, `clipboard`,
 //!   `mime` and `gallery` are the rules the platform implementations share.
-//! - `desktop` implements the port for a desktop host: the clipboard and
-//!   opening a URL through the host's programs.
-//! - `recorder` is a recording implementation for the tests of callers.
+//! - `recorder` is a recording implementation for the tests of callers, behind
+//!   the `testing` feature.
 
 pub mod clipboard;
-pub mod desktop;
 pub mod event;
 pub mod gallery;
 pub mod language;
 pub mod mime;
 pub mod port;
+#[cfg(any(test, feature = "testing"))]
 pub mod recorder;
 pub mod request;
 pub mod sdk;

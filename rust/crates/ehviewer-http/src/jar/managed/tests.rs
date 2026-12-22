@@ -118,35 +118,14 @@ fn a_header_that_does_not_parse_stores_nothing() {
 fn the_site_reads_follow_the_stored_cookies() {
     let jar = signed_in();
     assert!(jar.has_signed_in());
-    assert_eq!(jar.user_id().as_deref(), Some("1234567"));
-    assert_eq!(jar.hath_perks().as_deref(), Some("m2"));
     assert!(jar.is_cloudflare_bypassed());
-    assert_eq!(
-        jar.identity_cookies(),
-        IdentityCookies {
-            member_id: Some("1234567".to_owned()),
-            pass_hash: Some("0123abcd".to_owned()),
-            igneous: Some("fedc".to_owned()),
-        }
-    );
 }
 
 #[test]
 fn an_empty_store_reads_as_signed_out() {
     let jar = ManagedJar::new(Memory::default());
     assert!(!jar.has_signed_in());
-    assert_eq!(jar.user_id(), None);
-    assert_eq!(jar.hath_perks(), None);
     assert!(!jar.is_cloudflare_bypassed());
-    assert_eq!(jar.identity_cookies(), IdentityCookies::default());
-}
-
-#[test]
-fn clearing_igneous_removes_it_for_the_exhentai_host_only() {
-    let jar = signed_in();
-    jar.clear_igneous();
-    assert_eq!(jar.identity_cookies().igneous, None);
-    assert!(jar.has_signed_in());
 }
 
 #[tokio::test]

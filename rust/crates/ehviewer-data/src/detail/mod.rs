@@ -17,7 +17,7 @@ pub struct DetailLoad {
     /// The page, prepared by [`Data::fill_detail`] with its comments filtered.
     pub page: GalleryDetailPage,
     /// The event pane to show as a notice; `None` when the page has none or
-    /// the settings hide it (see [`Data::event_notice`]).
+    /// the settings hide its monster event.
     pub notice: Option<String>,
 }
 

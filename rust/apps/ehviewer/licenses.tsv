@@ -5,7 +5,6 @@ alloc-no-stdlib	2.0.4	BSD-3-Clause	https://github.com/dropbox/rust-alloc-no-stdl
 alloc-stdlib	0.2.4	BSD-3-Clause	https://github.com/dropbox/rust-alloc-no-stdlib
 android_log-sys	0.3.2	MIT OR Apache-2.0	https://github.com/rust-mobile/android_log-sys-rs
 android_logger	0.15.1	MIT OR Apache-2.0	https://github.com/rust-mobile/android_logger-rs
-android_system_properties	0.1.6	MIT OR Apache-2.0	https://github.com/nical/android_system_properties
 anyhow	1.0.105	MIT OR Apache-2.0	https://github.com/dtolnay/anyhow
 async-compression	0.4.48	MIT OR Apache-2.0	https://github.com/Nullus157/async-compression
 atomic-waker	1.1.2	Apache-2.0 OR MIT	https://github.com/smol-rs/atomic-waker
@@ -28,7 +27,6 @@ camino	1.2.6	MIT OR Apache-2.0	https://github.com/camino-rs/camino
 cbc	0.2.1	MIT OR Apache-2.0	https://github.com/RustCrypto/block-modes
 cfg-if	1.0.5	MIT OR Apache-2.0	https://github.com/rust-lang/cfg-if
 chacha20	0.10.2	MIT OR Apache-2.0	https://github.com/RustCrypto/stream-ciphers
-chrono	0.4.45	MIT OR Apache-2.0	https://github.com/chronotope/chrono
 ciborium	0.2.2	Apache-2.0	https://github.com/enarx/ciborium
 ciborium-io	0.2.2	Apache-2.0	https://github.com/enarx/ciborium
 ciborium-ll	0.2.2	Apache-2.0	https://github.com/enarx/ciborium
@@ -83,7 +81,6 @@ hybrid-array	0.4.14	MIT OR Apache-2.0	https://github.com/RustCrypto/hybrid-array
 hyper	1.13.0	MIT	https://hyper.rs
 hyper-rustls	0.27.10	Apache-2.0 OR ISC OR MIT	https://github.com/rustls/hyper-rustls
 hyper-util	0.1.21	MIT	https://hyper.rs
-iana-time-zone	0.1.65	MIT OR Apache-2.0	https://github.com/strawlab/iana-time-zone
 icu_collections	2.3.0	Unicode-3.0	https://icu4x.unicode.org
 icu_locale_core	2.3.0	Unicode-3.0	https://icu4x.unicode.org
 icu_normalizer	2.3.0	Unicode-3.0	https://icu4x.unicode.org

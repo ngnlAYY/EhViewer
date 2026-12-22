@@ -12,8 +12,6 @@
 //! - Pages are read as bytes, and the decisions of
 //!   [`ehviewer_net::engine_decision`] map the login bounce and the
 //!   original-image `Location` rule to an [`Error`].
-//! - A caller that needs only the status and headers asks for a [`Head`], and
-//!   the body is not read.
 //! - Large transfers are a [`Download`], a byte stream without a timeout;
 //!   [`pace`] reads one with a connect clock and a minimum speed.
 //! - JSON API requests are an [`ApiRequest`], signed with an [`ApiKey`].
@@ -39,7 +37,7 @@ pub use config::{Config, Route};
 pub use credentials::Credentials;
 pub use error::Error;
 pub use headers::Headers;
-pub use jar::{CookieJar, CookieManager, IdentityCookies, ManagedJar, MemoryJar};
+pub use jar::{CookieJar, CookieManager, ManagedJar, MemoryJar};
 pub use proxy::ProxySource;
-pub use response::{Download, Head, Response};
+pub use response::{Download, Response};
 pub use transport::Transport;
