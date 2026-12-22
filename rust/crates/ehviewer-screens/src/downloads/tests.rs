@@ -616,6 +616,46 @@ async fn the_state_menu_filters_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_changed_filter_brings_the_search_bar_back() {
+    let host = host();
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    let resets = |model: &DownloadsModel| model.view().search_bar_resets;
+    assert_eq!(resets(&model), 0);
+
+    model.choose_state();
+    model.state_picked(5);
+    assert_eq!(resets(&model), 1);
+    model.select_group(Some("a"));
+    assert_eq!(resets(&model), 2);
+    model.search_submitted("gallery");
+    pumped(&mut model).await;
+    assert_eq!(resets(&model), 3);
+
+    // Neither what happens to the downloads nor coming back moves the bar,
+    // even when the list empties.
+    host.downloads.edit(Vec::clear);
+    host.downloads.emit(&DownloadEvent::Removed(
+        item(1, DownloadState::Finished, Some("a")).into(),
+    ));
+    pumped(&mut model).await;
+    model.on_resume();
+    model.select_group(Some("a"));
+    assert_eq!(model.view().body, Body::Empty);
+    assert_eq!(resets(&model), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_shown_download_has_the_page_the_reading_stopped_at() {
+    let host = host();
+    host.downloads
+        .configure(|options| options.show_progress = true);
+    *host.details.read.lock().unwrap() = 11;
+    let model = model(&host);
+    assert!(model.cards().iter().all(|card| card.read == Some(12)));
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_reading_progress_is_reset_after_asking() {
     let host = host();
     let mut model = model(&host);

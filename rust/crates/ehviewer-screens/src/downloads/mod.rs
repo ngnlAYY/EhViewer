@@ -16,6 +16,10 @@
 //!   download included) reads the list again. The events that wait are taken
 //!   together and read the list at most once. Only an event that changes what
 //!   the screen shows moves the revision.
+//! - **Search bar.** A list read with another filter (group, grouping, state,
+//!   keyword or the shown group's name) counts a reset, which brings the
+//!   scrolled-away search bar back: the new list may be too short to scroll it
+//!   back. Downloads that change under the same filter count none.
 //! - **Selection.** A long press selects, a tap selects or deselects while
 //!   anything is selected and otherwise opens the reader. The action button
 //!   offers the selection's actions (select all, start, stop, remove, move)
@@ -45,13 +49,13 @@ mod bar;
 mod cards;
 mod deliver;
 mod labels;
+mod list;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
-use ehviewer_download::item::state_code;
 use ehviewer_screen_rules::list_selection as selection;
 
 pub use view::{
@@ -121,6 +125,9 @@ pub struct DownloadsModel {
     /// The settings, as last read.
     options: DownloadOptions,
     filter: FilterState,
+    /// The filter the list was last read with.
+    shown_filter: FilterState,
+    search_bar_resets: u64,
     items: Vec<DownloadItem>,
     shown: Vec<i64>,
     reads: HashMap<i64, i32>,
@@ -164,6 +171,8 @@ impl DownloadsModel {
             slots: Slots::default(),
             options,
             bar: BarHost::new(bar, filter.keyword.clone()),
+            shown_filter: filter.clone(),
+            search_bar_resets: 0,
             filter,
             items: Vec::new(),
             shown: Vec::new(),
@@ -255,6 +264,7 @@ impl DownloadsModel {
                 Layout::List
             },
             body,
+            search_bar_resets: self.search_bar_resets,
             selecting,
             fab,
             search: Search {
@@ -334,103 +344,6 @@ impl DownloadsModel {
             .map(|(_, tag)| tag)
             .find(|tag| tag != name)
             .unwrap_or_else(|| name.to_owned())
-    }
-
-    /// Reads the list again: the downloads, the ones the filter shows and how
-    /// far they were read.
-    fn reload(&mut self) {
-        self.restoring = false;
-        self.options = self.downloads.options();
-        self.items = self.downloads.items();
-        self.shown = self.downloads.visible(
-            self.filter.mode,
-            self.filter.label.as_deref(),
-            self.filter.state.map(state_code),
-            &self.filter.keyword,
-        );
-        let shown: HashSet<i64> = self.shown.iter().copied().collect();
-        self.selected.retain(|gid| shown.contains(gid));
-        self.refresh_reads();
-        self.rebuild_cards();
-        self.rebuild_sheet();
-    }
-
-    fn rebuild_sheet(&mut self) {
-        self.sheet = self.read_sheet();
-    }
-
-    fn refresh_reads(&mut self) {
-        self.reads.clear();
-        if self.options.show_progress {
-            let shown: HashSet<i64> = self.shown.iter().copied().collect();
-            let gids: Vec<i64> = self
-                .items
-                .iter()
-                .filter(|item| item.state == DownloadState::Finished && shown.contains(&item.gid()))
-                .map(DownloadItem::gid)
-                .collect();
-            if !gids.is_empty() {
-                self.reads = self.details.read_pages(&gids);
-            }
-        }
-    }
-
-    pub(super) fn rebuild_cards(&mut self) {
-        let ex_hentai = self.lists.ex_hentai();
-        let by_gid: HashMap<i64, &DownloadItem> =
-            self.items.iter().map(|item| (item.gid(), item)).collect();
-        let selected: HashSet<i64> = self.selected.iter().copied().collect();
-        let cards: Vec<Card> = self
-            .shown
-            .iter()
-            .filter_map(|gid| by_gid.get(gid).copied())
-            .map(|item| {
-                cards::card(
-                    item,
-                    self.options.japanese_title,
-                    ex_hentai,
-                    selected.contains(&item.gid()),
-                    &self.reads,
-                )
-            })
-            .collect();
-        self.set_cards(cards);
-    }
-
-    /// Sets the check marks to the selection and marks the cards that flipped;
-    /// nothing else of a card depends on it, so no card is built anew.
-    fn recheck_cards(&mut self) {
-        let selected: HashSet<i64> = self.selected.iter().copied().collect();
-        for (index, card) in self.cards.iter_mut().enumerate() {
-            let checked = selected.contains(&card.gallery.gallery_id);
-            if card.checked != checked {
-                card.checked = checked;
-                self.changes.changed(index);
-            }
-        }
-    }
-
-    /// Takes `cards` as the list and marks what reads differently.
-    fn set_cards(&mut self, cards: Vec<Card>) {
-        let appended = self.cards.len() <= cards.len()
-            && self
-                .cards
-                .iter()
-                .zip(&cards)
-                .all(|(old, new)| old.gallery.gallery_id == new.gallery.gallery_id);
-        if appended {
-            for (index, (old, new)) in self.cards.iter().zip(&cards).enumerate() {
-                if old != new {
-                    self.changes.changed(index);
-                }
-            }
-            if cards.len() > self.cards.len() {
-                self.changes.grown(cards.len());
-            }
-        } else {
-            self.changes.replaced(cards.len());
-        }
-        self.cards = cards;
     }
 
     /// Waits for the next event of `feed`.

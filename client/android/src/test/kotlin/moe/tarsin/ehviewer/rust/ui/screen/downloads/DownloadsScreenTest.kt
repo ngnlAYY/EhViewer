@@ -209,6 +209,24 @@ class DownloadsScreenTest {
   }
 
   @Test
+  fun aChangedFilterBringsTheScrolledAwaySearchBarBack() {
+    val surface = show(fakeDownloadsSnapshot(count = 20))
+    composeRule.onNodeWithTag(DOWNLOADS_LIST_TAG).performTouchInput { swipeUp() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(DOWNLOADS_MENU_TAG).assertIsNotDisplayed()
+
+    // An empty list cannot scroll the bar back, and emptying alone leaves it where it is.
+    val emptied = fakeDownloadsSnapshot(count = 0)
+    surface.state.value = emptied
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(DOWNLOADS_MENU_TAG).assertIsNotDisplayed()
+
+    surface.state.value = emptied.copy(searchBarResets = 1uL)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(DOWNLOADS_MENU_TAG).assertIsDisplayed()
+  }
+
+  @Test
   fun groupSheetEditsReordersSwipesDeletesAndPicksGroups() {
     val surface = show()
     composeRule.onNodeWithTag(DOWNLOADS_MENU_TAG).performClick()

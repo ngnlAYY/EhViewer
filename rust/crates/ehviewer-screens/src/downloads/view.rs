@@ -98,6 +98,9 @@ pub struct Card {
     pub state: DownloadState,
     /// How far the download has come.
     pub status: Status,
+    /// The page the reader stopped at, counted from one, when progress shows
+    /// and the gallery was read.
+    pub read: Option<i32>,
     /// What the card's button does.
     pub button: Button,
     /// Whether the download is selected.
@@ -270,6 +273,9 @@ pub struct View {
     pub layout: Layout,
     /// What the body shows.
     pub body: Body,
+    /// How often the filter changed what the list shows, each of which brings
+    /// the search bar back.
+    pub search_bar_resets: u64,
     /// Whether any download is selected; the cards then select on a tap.
     pub selecting: bool,
     /// The action button.

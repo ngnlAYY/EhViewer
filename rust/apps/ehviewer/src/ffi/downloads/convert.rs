@@ -93,12 +93,10 @@ fn badge_pages(card: &Card) -> Option<String> {
     if pages <= 0 {
         return None;
     }
-    Some(match card.status {
-        Status::Finished {
-            read: Some(read), ..
-        } => format!("{read}/{pages}"),
-        _ => pages.to_string(),
-    })
+    Some(
+        card.read
+            .map_or_else(|| pages.to_string(), |read| format!("{read}/{pages}")),
+    )
 }
 
 fn card(catalog: Catalog, card: &Card) -> DownloadsCard {
@@ -338,6 +336,7 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog, held: Held) -> 
             },
             Body::Cards => DownloadsBody::Cards,
         },
+        search_bar_resets: view.search_bar_resets,
         cards,
         patch,
         selecting: view.selecting,

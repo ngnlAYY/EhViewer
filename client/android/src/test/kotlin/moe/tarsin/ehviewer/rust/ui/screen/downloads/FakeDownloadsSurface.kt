@@ -83,6 +83,7 @@ fun fakeDownloadsSnapshot(
     searchHint = "Search downloads",
     layout = ListLayout(grid = grid, thumbColumns = 3u, wideColumns = true, thumbSize = 40u),
     body = body,
+    searchBarResets = 0uL,
     cards = List(count) { fakeDownloadCard(it) },
     patch = wholeList(count),
     selecting = selecting,

@@ -269,6 +269,9 @@ pub struct DownloadsSnapshot {
     pub layout: ListLayout,
     /// What fills the list's area.
     pub body: DownloadsBody,
+    /// How often the filter changed what the list shows: each change brings
+    /// the scrolled-away search bar back.
+    pub search_bar_resets: u64,
     /// The downloads shown, in list order: those `patch` places.
     pub cards: Vec<DownloadsCard>,
     /// Where `cards` go in the cards the caller holds.

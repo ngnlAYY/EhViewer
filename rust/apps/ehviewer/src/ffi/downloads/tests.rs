@@ -111,6 +111,7 @@ fn seed_downloads_services(server_origin: &str, root: &std::path::Path) -> Arc<S
         })
         .unwrap();
     services.data.put_read_page(1, 3).unwrap();
+    services.data.put_read_page(2, 5).unwrap();
     services
 }
 
@@ -155,6 +156,11 @@ fn downloads_screen_covers_cards_labels_dialogs_filters_and_search() {
     );
     assert_eq!(first.cards[0].progress, DownloadsProgress::Idle);
     assert!(first.cards[0].badge_pages.is_some());
+    // An unfinished download's badge has the reading progress; its line does
+    // not.
+    let unfinished = first.cards.iter().find(|card| card.gid == 2).unwrap();
+    assert_eq!(unfinished.badge_pages.as_deref(), Some("6/10"));
+    assert!(!unfinished.status.contains('/'));
     assert!(
         first
             .sheet

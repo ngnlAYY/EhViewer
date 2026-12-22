@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,6 +146,8 @@ fun DownloadsScreen(
   val field = rememberTextFieldState()
   FollowSearchText(field, state.bar.text, bar::setText)
   val offset = rememberSearchBarOffset()
+  // A list read with another filter may be too short to scroll the bar back.
+  LaunchedEffect(state.searchBarResets) { offset.reset() }
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
       SearchBarScreen(
