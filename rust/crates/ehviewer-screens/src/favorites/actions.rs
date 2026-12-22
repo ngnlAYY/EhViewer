@@ -150,7 +150,7 @@ impl FavoritesModel {
             self.category.id(),
             self.batch.destination.take().map(Category::id),
         );
-        self.base.detach(async move {
+        self.base.commit(async move {
             Message::Batch {
                 rest,
                 result: work.await,

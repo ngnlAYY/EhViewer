@@ -245,7 +245,8 @@ impl GalleryDetailModel {
             .transfer
             .port
             .request_archive(self.gallery_id, self.token.clone(), option);
-        // Each choice has reached the site, so each answer is delivered.
+        // Each choice has reached the site, so each answer is delivered while the
+        // screen lives.
         self.base
             .detach(async move { Message::ArchiveRequested(work.await) });
     }

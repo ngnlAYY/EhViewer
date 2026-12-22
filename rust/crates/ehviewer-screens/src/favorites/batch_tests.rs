@@ -3,7 +3,7 @@ use ehviewer_screen_rules::favorites::Category;
 
 use super::tests::{checked, cloud, host, local, offline, pumped};
 use super::{Destination, Dialog, FabAction, Name, Notice};
-use crate::testing::{FavoriteCall as Call, cloud_page};
+use crate::testing::{FavoriteCall as Call, cloud_page, settle};
 
 fn plan(action: Batch, refresh: bool) -> Plan {
     Plan { action, refresh }
@@ -204,4 +204,17 @@ async fn the_dialogs_answer_only_while_they_are_asked() {
     model.fab_tapped(FabAction::Download);
     assert_eq!(model.view().dialog, None);
     assert_eq!(host.favorites.calls().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_batch_goes_on_after_the_screen_is_left() {
+    let host = host();
+    let mut model = local(&host).await;
+    model.long_press(2);
+    model.fab_tapped(FabAction::Move);
+    let batch = host.favorites.batches.expect();
+    model.move_to(3);
+    drop(model);
+    settle().await;
+    assert!(batch.send(Ok(())).is_ok());
 }

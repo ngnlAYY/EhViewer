@@ -1,7 +1,7 @@
 use super::tests::{actions, pumped};
 use super::{Choice, NOTE_LIMIT, Notice, Sheet};
 use crate::env::Failure;
-use crate::testing::{Host, gallery};
+use crate::testing::{Host, gallery, settle};
 
 fn changed(host: &Host) -> Vec<(i64, i32, String)> {
     host.details.changed.lock().unwrap().clone()
@@ -199,4 +199,18 @@ async fn a_download_button_asks_to_remove_with_the_listed_title() {
             remove_files: false
         })
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_favorite_change_goes_on_after_the_screen_is_left() {
+    let host = Host::new();
+    let answer = host.details.changes.expect();
+    let mut actions = actions(&host);
+    let mut favorite = gallery(1);
+    favorite.favorite_slot = 4;
+    actions.open(favorite);
+    actions.pick(Choice::Unfavorite);
+    drop(actions);
+    settle().await;
+    assert!(answer.send(Ok(false)).is_ok());
 }

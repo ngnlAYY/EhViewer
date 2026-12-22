@@ -99,7 +99,7 @@ impl GalleryActions {
         if direct {
             self.base.spawn(&self.changes, message);
         } else {
-            self.base.detach(message);
+            self.base.commit(message);
         }
     }
 
