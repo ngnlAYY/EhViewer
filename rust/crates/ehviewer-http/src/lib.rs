@@ -30,6 +30,7 @@ pub mod error;
 pub mod headers;
 pub mod jar;
 pub mod pace;
+pub mod proxy;
 pub mod response;
 pub mod transport;
 
@@ -39,5 +40,6 @@ pub use credentials::Credentials;
 pub use error::Error;
 pub use headers::Headers;
 pub use jar::{CookieJar, CookieManager, IdentityCookies, ManagedJar, MemoryJar};
+pub use proxy::ProxySource;
 pub use response::{Download, Head, Response};
 pub use transport::Transport;

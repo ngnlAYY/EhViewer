@@ -1,8 +1,11 @@
 use std::fs::{self, File, FileTimes};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use ehviewer_net::tag_translation::Query;
+use ehviewer_testing::Chunk;
+use tokio::sync::Notify;
 
 use super::{Error, Source, TagDatabase};
 use crate::services::testing::{Reply, Server, closed_origin, engine};
@@ -18,6 +21,7 @@ fn source(origin: &str) -> Source {
         data_file: "tags.json".to_owned(),
         data_url: format!("{origin}/data"),
         max_bytes: 1024,
+        idle_limit: Duration::from_millis(500),
     }
 }
 
@@ -310,5 +314,34 @@ fn errors_name_their_cause_without_a_url() {
     for error in errors {
         let text = error.to_string();
         assert!(!text.is_empty() && !text.contains("://"), "{text}");
+    }
+}
+
+/// A server whose dataset stops before its head, or after it.
+async fn stalling(before_head: bool, gate: &Arc<Notify>) -> Server {
+    let gate = Arc::clone(gate);
+    Server::start(move |request| match request.target.as_str() {
+        "/sha" => Reply::ok("one"),
+        _ if before_head => Reply::ok(DATASET).gated(Arc::clone(&gate)),
+        _ => Reply::chunked(vec![Chunk::new(DATASET).gated(Arc::clone(&gate))]),
+    })
+    .await
+}
+
+#[tokio::test]
+async fn a_dataset_that_stalls_fails_the_update() {
+    for before_head in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let gate = Arc::new(Notify::new());
+        let server = stalling(before_head, &gate).await;
+        let tags = database(root.path(), &server.origin());
+        let engine = engine(&server.origin());
+        let updated = tokio::time::timeout(Duration::from_secs(20), tags.update(&engine)).await;
+        assert!(
+            matches!(updated, Ok(Err(Error::Http(ehviewer_http::Error::Timeout)))),
+            "{before_head}: {updated:?}"
+        );
+        assert_eq!(files(root.path()), [] as [&str; 0]);
+        gate.notify_waiters();
     }
 }

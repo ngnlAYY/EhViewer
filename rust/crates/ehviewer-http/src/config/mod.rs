@@ -1,8 +1,11 @@
 //! The transport's settings.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, Timeouts};
+
+use crate::proxy::ProxySource;
 
 /// The most bytes a page read buffers, 512 KiB; a longer body is an error.
 pub const BODY_LIMIT: usize = 0x80000;
@@ -42,6 +45,9 @@ pub struct Config {
     pub extra_roots: Vec<Vec<u8>>,
     /// The hosts whose requests go to another origin.
     pub routes: Vec<Route>,
+    /// The proxy of each connection; without a source, reqwest's own choice
+    /// from the environment variables applies.
+    pub proxy: Option<Arc<dyn ProxySource>>,
 }
 
 impl Config {
@@ -56,6 +62,7 @@ impl Config {
             body_limit: BODY_LIMIT,
             extra_roots: Vec::new(),
             routes: Vec::new(),
+            proxy: None,
         }
     }
 }

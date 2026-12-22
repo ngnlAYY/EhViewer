@@ -27,6 +27,8 @@ Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
   Each request carries `cookie::store::request_header`; each
   response's `Set-Cookie` headers, redirects included, go through
   `cookie::store::response_writes`.
+- `proxy`: `ProxySource`, which names the `http` proxy of each connection as
+  it is made; `Config::proxy` holds one.
 - `headers`: the response's `Headers`.
 - `response`: `Response` (bytes, `text()`) and `Download` (a body drained
   chunk by chunk, or `collect`ed within a limit, with no timeout).
@@ -46,6 +48,9 @@ Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
   `Authorization`, the `http_defaults` headers (`Accept` for a plan without
   one, `Accept-Language`, `User-Agent`), `Cookie`, then the body's
   `Content-Type`. HTTP/1 names are title-cased.
+- Proxy: the source of `Config::proxy`; without one, reqwest's choice from the
+  environment variables. A pooled connection keeps the route it was made with.
+  No proxy credentials are sent.
 - Timeouts: 10 s for a whole page read, redirects and body included, and none
   for connecting or reading; `stream` has none.
 - Libraries: reqwest 0.13 over rustls with HTTP/2; gzip, deflate and

@@ -5,16 +5,19 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use ehviewer_engine::Engine;
+use ehviewer_i18n::Locale;
 use ehviewer_locks::Locked;
 use ehviewer_net::exchange::Plan;
 use ehviewer_net::tag_translation::{MAX_INPUT_BYTES, Query, TagIndex, TagSuggestion};
 use tokio::sync::watch;
 
 const DAY: Duration = Duration::from_hours(24);
+const IDLE_LIMIT: Duration = Duration::from_secs(10);
 /// The suffix of the cached dataset, which holds the published JSON.
 const DATA_SUFFIX: &str = ".rust-v1";
 const STAGING_SUFFIX: &str = ".tmp";
@@ -33,6 +36,8 @@ pub struct Source {
     pub data_url: String,
     /// The most bytes of dataset accepted.
     pub max_bytes: u64,
+    /// The longest the dataset download may deliver nothing.
+    pub idle_limit: Duration,
 }
 
 impl Source {
@@ -49,6 +54,7 @@ impl Source {
                 "https://raw.githubusercontent.com/EhTagTranslation/DatabaseReleases/refs/heads/master/db.text.json"
                     .to_owned(),
             max_bytes: MAX_INPUT_BYTES,
+            idle_limit: IDLE_LIMIT,
         }
     }
 }
@@ -100,6 +106,8 @@ pub struct TagDatabase {
     directory: PathBuf,
     source: Source,
     index: Mutex<Option<Arc<TagIndex>>>,
+    /// Whether the application's language is one the dictionary translates to.
+    chinese: AtomicBool,
     loads: watch::Sender<()>,
     update: tokio::sync::Mutex<()>,
 }
@@ -112,6 +120,7 @@ impl TagDatabase {
             directory: directory.into(),
             source,
             index: Mutex::new(None),
+            chinese: AtomicBool::new(false),
             loads: watch::Sender::new(()),
             update: tokio::sync::Mutex::new(()),
         }
@@ -123,7 +132,24 @@ impl TagDatabase {
         self.current().is_some()
     }
 
-    /// A receiver that changes with every dictionary loaded from now on.
+    /// Follows the language the application shows its texts in. A change is
+    /// announced as a load is, since it changes the translations offered.
+    pub fn follow_locale(&self, locale: Locale) {
+        let chinese = matches!(locale, Locale::ZhCn | Locale::ZhHk | Locale::ZhTw);
+        if self.chinese.swap(chinese, Ordering::Relaxed) != chinese {
+            self.loads.send_replace(());
+        }
+    }
+
+    /// Whether tags are translated: a dictionary is loaded and the
+    /// application's language is Chinese, the only one it translates to.
+    #[must_use]
+    pub fn translatable(&self) -> bool {
+        self.chinese.load(Ordering::Relaxed) && self.initialized()
+    }
+
+    /// A receiver that changes with every dictionary loaded from now on, and
+    /// with a change of the language that decides [`Self::translatable`].
     #[must_use]
     pub fn loads(&self) -> watch::Receiver<()> {
         self.loads.subscribe()
@@ -260,11 +286,22 @@ impl TagDatabase {
         }
     }
 
+    /// Waits for one step of the download, at most the idle limit.
+    async fn within_idle<T>(
+        &self,
+        step: impl Future<Output = Result<T, ehviewer_http::Error>>,
+    ) -> Result<T, Error> {
+        tokio::time::timeout(self.source.idle_limit, step)
+            .await
+            .map_err(|_| ehviewer_http::Error::Timeout)?
+            .map_err(Error::Http)
+    }
+
     /// Streams the dataset into `target`, at most `max_bytes` of it.
     async fn fetch_data(&self, engine: &Engine, target: &Path) -> Result<(), Error> {
-        let mut download = engine
-            .transport()
-            .stream(&Plan::get(self.source.data_url.as_str(), None), None)
+        let plan = Plan::get(self.source.data_url.as_str(), None);
+        let mut download = self
+            .within_idle(engine.transport().stream(&plan, None))
             .await?;
         if !(200..300).contains(&download.status) {
             return Err(Error::Status(download.status));
@@ -272,7 +309,7 @@ impl TagDatabase {
         let target_owned = target.to_path_buf();
         let mut file = Some(blocking(move || File::create(target_owned)).await??);
         let mut total = 0_u64;
-        while let Some(chunk) = download.chunk().await? {
+        while let Some(chunk) = self.within_idle(download.chunk()).await? {
             total += chunk.len() as u64;
             if total > self.source.max_bytes {
                 return Err(Error::TooLarge);

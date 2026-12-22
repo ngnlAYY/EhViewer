@@ -1,8 +1,10 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_http::Config;
 use ehviewer_http::pace::{PacedBody, Stopped, Timing};
 use ehviewer_testing::{Chunk, Reply, Server};
+use tokio::sync::Notify;
 
 use crate::support::{CHROME, get, with_config};
 
@@ -72,4 +74,24 @@ async fn a_failing_status_and_a_missed_connect_clock_stop_the_transfer() {
     let plan = get(&silent, false);
     let failed = PacedBody::open(&transport, &plan, None, &timing, 0).await;
     assert!(matches!(failed, Err(Stopped::ConnectTimeout)));
+}
+
+#[tokio::test]
+async fn a_body_that_never_starts_is_too_slow() {
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
+    let server = Server::start(move |_| {
+        Reply::chunked(vec![Chunk::new("never").gated(Arc::clone(&server_gate))])
+    })
+    .await;
+    let (transport, _) = with_config(Config::new(CHROME));
+    let plan = get(&server.url("/"), true);
+    let mut timing = quick();
+    timing.connect = Duration::from_millis(300);
+    let mut body = PacedBody::open(&transport, &plan, None, &timing, 1)
+        .await
+        .unwrap();
+    let stopped = tokio::time::timeout(Duration::from_secs(20), body.chunk()).await;
+    assert!(matches!(stopped, Ok(Err(Stopped::LowSpeed))), "{stopped:?}");
+    gate.notify_one();
 }

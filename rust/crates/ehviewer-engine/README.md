@@ -21,8 +21,9 @@ parsed domain page or a typed [`Error`]. Depends on `ehviewer-domain`,
   their reset, news.
 - `catalog`: gallery list, detail, previews, favorites page and note, and the
   metadata fill of a list.
-- `favorites`: single and bulk favorite changes, favorites added one by one;
-  a single change reads only the response head.
+- `favorites`: single and bulk favorite changes, favorites added one by one.
+  A change (favorites, quota reset, archive request) counts as taken for a 2xx
+  page only, and a comment post for a 2xx or redirect status.
 - `feedback`: comment, rating, comment vote and tag vote.
 - `reader`: original image location, page tokens, reader pages (HTML and API)
   and gallery tokens.

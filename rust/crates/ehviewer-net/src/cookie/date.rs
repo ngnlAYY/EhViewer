@@ -117,7 +117,7 @@ fn pad(value: i64, width: usize) -> String {
 }
 
 /// Days from 1 January 1970 to the first day of `month` (1 to 12) of `year`.
-fn days_from_civil(year: i64, month: i64) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let year_of_era = year - era * 400;
@@ -152,7 +152,7 @@ fn julian_from_fixed(fixed: i64) -> (i64, i64, i64) {
 }
 
 /// The year, month (1 to 12) and day of month of a day counted from 1970.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);
     let day_of_era = shifted - era * 146_097;

@@ -2,7 +2,6 @@
 
 use std::borrow::Cow;
 
-use chrono::NaiveDateTime;
 use ehviewer_domain::contracts::{GalleryComment, GalleryCommentsPage};
 use tl::{HTMLTag, Node, NodeHandle, Parser, VDom};
 
@@ -244,11 +243,9 @@ fn unescaped_inner_text(
 }
 
 fn parse_comment_time(value: &str, prefix: &str) -> Option<i64> {
-    value
-        .strip_prefix(prefix)
-        .and_then(|value| NaiveDateTime::parse_and_remainder(value, "%d %B %Y, %R").ok())
-        .map(|(date_time, _)| date_time.and_utc().timestamp_millis())
+    posted::millis(value.strip_prefix(prefix)?)
 }
 
+mod posted;
 #[cfg(test)]
 mod tests;

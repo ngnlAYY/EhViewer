@@ -72,3 +72,25 @@ fn the_filters_are_added_listed_flipped_and_deleted() {
     let env: Arc<dyn Env> = services;
     assert_eq!(runtime.block_on(env.filters().load()).unwrap().len(), 5);
 }
+
+#[test]
+fn a_comment_filter_that_does_not_compile_is_not_stored() {
+    let runtime = Runtime::new().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let (services, _server) = services(&runtime, root.path());
+    let filters = Stored {
+        data: Arc::clone(&services.data),
+    };
+
+    assert!(
+        runtime
+            .block_on(filters.add(Mode::Comment, "(".to_owned()))
+            .is_err()
+    );
+    assert_eq!(runtime.block_on(filters.load()).unwrap(), [] as [_; 0]);
+    // Only comment filters are expressions.
+    runtime
+        .block_on(filters.add(Mode::Commenter, "(".to_owned()))
+        .unwrap()
+        .expect("a new filter has an id");
+}

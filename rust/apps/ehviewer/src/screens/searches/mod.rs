@@ -103,7 +103,7 @@ impl Searches for Stores {
     fn tags(&self, term: &str) -> Vec<LoadedTag> {
         let request = Query {
             keyword: term.to_owned(),
-            translate: self.flag(catalog::SHOW_TAG_TRANSLATIONS),
+            translate: self.flag(catalog::SHOW_TAG_TRANSLATIONS) && self.tags.translatable(),
             limit: TAG_LIMIT,
         };
         self.tags

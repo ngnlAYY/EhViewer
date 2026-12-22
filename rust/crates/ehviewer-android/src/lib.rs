@@ -10,6 +10,8 @@
 //!   download manager's `Location`.
 //! - `images` is the reader's platform decoder for HEIC, HEIF and AVIF.
 //! - `location` chooses and checks the download location.
+//! - `proxy` is the system's HTTP proxy: the reading of the platform's answer
+//!   runs on every target, the call on Android.
 //! - `provider` names the addresses of the application's file provider.
 //! - `runtime` reaches the JVM and the application `Context`.
 //! - `environment` reads the application's directories and the device's facts.
@@ -50,6 +52,7 @@ pub mod images;
 pub mod install;
 pub mod location;
 pub mod provider;
+pub mod proxy;
 #[cfg(target_os = "android")]
 pub mod runtime;
 #[cfg(target_os = "android")]

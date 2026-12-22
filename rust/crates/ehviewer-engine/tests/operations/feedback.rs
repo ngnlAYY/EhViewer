@@ -167,3 +167,15 @@ async fn a_tag_vote_the_site_rejects_shows_its_message() {
         Failure::Other("The tag is invalid".to_owned())
     );
 }
+
+#[tokio::test]
+async fn a_comment_the_site_does_not_take_fails() {
+    let (engine, server) = answering(|request| match request.method.as_str() {
+        "POST" => Reply::status(503, "unavailable"),
+        _ => Reply::ok(fixture("gallery_comments.html")),
+    })
+    .await;
+    let result = engine.comment_gallery(PUBLIC, GALLERY, "c", None).await;
+    assert!(matches!(result, Err(Error::HttpStatus(503))), "{result:?}");
+    assert_eq!(server.requests().len(), 1);
+}

@@ -134,7 +134,7 @@ impl Engine {
             gid,
             token: token.to_owned(),
         });
-        let read = || self.page(&request, None, |text| Ok(parse_target(text)?));
+        let read = || self.change(&request, |text| Ok(parse_target(text)?));
         if is_hath {
             read().await?;
             return Ok(None);

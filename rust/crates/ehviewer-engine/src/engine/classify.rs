@@ -21,6 +21,12 @@ pub(crate) enum Rejection {
     Rethrow(Error),
 }
 
+impl From<Failure> for Rejection {
+    fn from(failure: Failure) -> Self {
+        Self::Failure(failure)
+    }
+}
+
 impl From<ehviewer_net::Error> for Rejection {
     fn from(error: ehviewer_net::Error) -> Self {
         Self::Failure(failure_of(error))

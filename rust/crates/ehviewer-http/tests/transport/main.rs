@@ -5,6 +5,7 @@ mod cookies;
 mod decisions;
 mod errors;
 mod pace;
+mod proxy;
 mod redirects;
 mod requests;
 mod routes;

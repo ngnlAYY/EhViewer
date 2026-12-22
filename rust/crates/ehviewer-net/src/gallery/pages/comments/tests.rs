@@ -150,3 +150,70 @@ fn parses_success_and_reports_the_warning_as_an_error() {
         Err(Error::Invalid("Comment access denied".to_owned()))
     );
 }
+
+#[test]
+fn comment_dates_accept_and_reject_these_texts() {
+    let table: [(&str, Option<i64>); 54] = [
+        ("3 August 2026, 13:45", Some(1_785_764_700_000)),
+        ("03 August 2026, 13:45 UTC by:", Some(1_785_764_700_000)),
+        ("3 Aug 2026, 13:45", Some(1_785_764_700_000)),
+        ("3 aUgUsT 2026, 13:45", Some(1_785_764_700_000)),
+        ("  3   August2026,13:45", Some(1_785_764_700_000)),
+        ("3August 2026, 1:5", Some(1_785_719_100_000)),
+        ("\t3\u{a0}August\n2026,\t13:45", Some(1_785_764_700_000)),
+        ("3 August 2026, 13:455", Some(1_785_764_700_000)),
+        ("3 August 2026, 13:45trailing", Some(1_785_764_700_000)),
+        ("3 August 2026,  13: 45", Some(1_785_764_700_000)),
+        ("3 August 2026, 13 :45", None),
+        ("1 January 1970, 00:00", Some(0)),
+        ("31 December 1969, 23:59", Some(-60_000)),
+        ("1 May 1, 0:00", Some(-62_125_228_800_000)),
+        ("10 October 1582, 12:00", Some(-12_219_681_600_000)),
+        ("29 February 2024, 12:00", Some(1_709_208_000_000)),
+        ("29 February 2000, 12:00", Some(951_825_600_000)),
+        ("29 February 2023, 12:00", None),
+        ("29 February 1900, 12:00", None),
+        ("31 April 2026, 12:00", None),
+        ("31 December 2026, 23:59", Some(1_798_761_540_000)),
+        ("0 August 2026, 13:45", None),
+        ("32 August 2026, 13:45", None),
+        ("003 August 2026, 13:45", None),
+        ("3 August 2026, 24:00", None),
+        ("3 August 2026, 13:60", None),
+        ("3 August 20265, 13:45", None),
+        ("3 August +2026, 13:45", Some(1_785_764_700_000)),
+        ("3 August -1, 13:45", Some(-62_180_216_100_000)),
+        ("3 August +12345, 13:45", Some(327_421_921_500_000)),
+        ("3 August 0, 13:45", Some(-62_148_593_700_000)),
+        ("3 August +262142, 13:45", Some(8_210_253_879_900_000)),
+        ("3 August +262143, 13:45", None),
+        ("3 August -262144, 13:45", None),
+        ("3 August +262144, 13:45", None),
+        ("3 August -262143, 13:45", Some(-8_334_582_689_700_000)),
+        ("3 August -262145, 13:45", None),
+        ("3 August +99999999999999999999, 13:45", None),
+        ("3 August +, 13:45", None),
+        ("3 August - 1, 13:45", None),
+        ("3 Sept 2026, 13:45", None),
+        ("3 Augu 2026, 13:45", None),
+        ("3 Au 2026, 13:45", None),
+        ("3 8 2026, 13:45", None),
+        ("3 August 2026 13:45", None),
+        ("3 August 2026 , 13:45", None),
+        ("3 August 2026, 13", None),
+        ("3 August 2026, 13:", None),
+        ("3 August, 13:45", None),
+        ("August 3 2026, 13:45", None),
+        ("-3 August 2026, 13:45", None),
+        ("+3 August 2026, 13:45", None),
+        ("\u{663} August 2026, 13:45", None),
+        ("", None),
+    ];
+    for (input, expected) in table {
+        assert_eq!(
+            parse_comment_time(&format!("Posted on {input}"), "Posted on "),
+            expected,
+            "{input:?}"
+        );
+    }
+}

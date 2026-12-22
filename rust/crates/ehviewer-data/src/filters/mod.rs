@@ -13,6 +13,15 @@ use crate::error::Error;
 mod pattern;
 pub(crate) use pattern::Pattern;
 
+/// Checks that `pattern` can be the text of a comment filter.
+///
+/// # Errors
+/// [`Error::Pattern`] when it is not a regular expression the filtering of
+/// comments accepts.
+pub fn check_comment_pattern(pattern: &str) -> Result<(), Error> {
+    Pattern::new(pattern).map(drop).map_err(|_| Error::Pattern)
+}
+
 impl Data {
     /// The stored filters, in storage order.
     ///

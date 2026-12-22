@@ -210,3 +210,12 @@ fn input_and_query_bounds_are_enforced() {
             .is_err()
     );
 }
+
+#[test]
+fn the_range_folded_without_a_case_mapping_has_none() {
+    for value in '\u{3000}'..='\u{9fff}' {
+        assert_eq!(simple_fold(value), value);
+        assert!(value.to_uppercase().eq([value]), "{value:?}");
+        assert!(value.to_lowercase().eq([value]), "{value:?}");
+    }
+}

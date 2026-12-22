@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_data::Data;
+use ehviewer_data::filters::check_comment_pattern;
 use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 use ehviewer_screens::env::{Failure, Filters, Work};
 use ehviewer_storage::lists::{Filter, FilterMode};
@@ -72,6 +73,9 @@ impl Filters for Stored {
     fn add(&self, mode: Mode, text: String) -> Work<Result<Option<i64>, Failure>> {
         let data = Arc::clone(&self.data);
         try_blocking(move || {
+            if mode == Mode::Comment {
+                check_comment_pattern(&text).map_err(failure)?;
+            }
             let filter = Filter {
                 mode: storage_mode(mode),
                 text,

@@ -1,7 +1,7 @@
 //! The application's services, built once per process and independent of the
 //! UI toolkit.
 //!
-//! [`Services::start` ](Services::start) opens the application's state in a fixed
+//! [`Services::start`](Services::start) opens the application's state in a fixed
 //! order: the directories and the database file, the settings file with its
 //! repairs, the crash handler and the log switch, the cookie store of the
 //! [`Host`], the HTTP transport and the site engine, the database (created,
@@ -264,6 +264,7 @@ impl Services {
         let mut config = Config::new(environment.chrome_version.clone());
         config.desktop_site = startup.desktop_site;
         config.routes.clone_from(&environment.routes);
+        config.proxy = host.proxy();
         let engine = Engine::new(config, host.cookies())?;
         engine.follow_desktop_site(live::desktop_site(settings.clone()));
         if let Some(directory) = layout.parse_error.clone() {

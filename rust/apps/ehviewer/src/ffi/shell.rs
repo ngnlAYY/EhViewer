@@ -88,6 +88,7 @@ impl Shell {
                     translations.mark_changed();
                 }
                 starting.change(|state| {
+                    services.tags.follow_locale(state.locale);
                     state.services = Some(services);
                     state.navigator = Some(navigator);
                     state.phase = Phase::Ready;
@@ -101,6 +102,12 @@ impl Shell {
             Err(message) => starting.change(|state| state.phase = Phase::Failed { message }),
         });
         Arc::new(Self { inner })
+    }
+
+    /// The services, once they run.
+    #[cfg(test)]
+    pub(super) fn services(&self) -> Option<Arc<crate::services::Services>> {
+        self.inner.state().services.clone()
     }
 
     /// The access of the handle of entry `entry`; see [`Access`].
@@ -381,6 +388,9 @@ impl Shell {
             if locale != state.locale {
                 state.locale = locale;
                 state.locale_changes += 1;
+                if let Some(services) = &state.services {
+                    services.tags.follow_locale(locale);
+                }
             }
             state.locales = locales;
         });

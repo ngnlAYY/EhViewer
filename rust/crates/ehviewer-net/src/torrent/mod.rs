@@ -25,14 +25,39 @@ pub fn parse(html: &str) -> Result<TorrentListPage, Error> {
         .query_selector("table")
         .into_iter()
         .flatten()
-        .filter_map(|handle| handle.get(parser))
-        .filter_map(|table| parse_table(&table.inner_html(parser)))
+        .filter_map(|handle| handle.get(parser)?.as_tag())
+        .filter_map(|table| {
+            let (start, end) = table.boundaries(parser);
+            parse_table(table_source(html, start, end + 1))
+        })
         .collect();
     Ok(TorrentListPage { torrents })
 }
 
+/// The source text of the table at `start`, which the parser ends at `end`.
+///
+/// The text is read from the source: writing a parsed tree out again recurses
+/// once per level of nesting. The parser ends a table it finds no end of, such
+/// as one with an element left open inside, right after its opening tag; such a
+/// table reaches up to the next table tag, so that the texts of damaged tables
+/// do not overlap.
+fn table_source(html: &str, start: usize, end: usize) -> &str {
+    let parsed = &html[start..end];
+    if parsed.ends_with("</table>") {
+        return parsed;
+    }
+    let after = &html[end..];
+    let length = ["<table", "</table"]
+        .iter()
+        .filter_map(|tag| after.find(tag))
+        .min()
+        .unwrap_or(after.len());
+    &html[start..end + length]
+}
+
 fn parse_table(html: &str) -> Option<TorrentEntry> {
-    if html.contains("Expunged") {
+    // Every row has the link: the search spares the other tables the pattern.
+    if html.contains("Expunged") || !html.contains("document.location=") {
         return None;
     }
     let groups = regex!(

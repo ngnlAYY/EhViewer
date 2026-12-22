@@ -253,7 +253,7 @@ impl Configuration for Configured {
     }
 
     fn tags_translatable(&self) -> bool {
-        self.tags.initialized()
+        self.tags.translatable()
     }
 
     fn languages(&self) -> Vec<String> {

@@ -104,7 +104,7 @@ impl Engine {
     /// `Failure::InsufficientFunds` when the site refuses for lack of funds.
     pub async fn reset_image_limits(&self) -> Result<(), Error> {
         let plan = Exchange::ResetImageLimits.plan(SITE);
-        self.page(&plan, None, |text| {
+        self.change(&plan, |text| {
             home::parse_reset_limits(text)
                 .map(|_| ())
                 .map_err(Rejection::from)

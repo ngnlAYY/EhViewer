@@ -18,12 +18,14 @@ impl Engine {
     /// Moves a gallery to the favorites category `destination` (`0..=9`)
     /// with `note`, or removes it with `-1`.
     ///
-    /// Only the response head is read: the site answers with a page whatever
-    /// it did.
+    /// The answer has no success markup to check, so the change counts as
+    /// taken when it is a page with a 2xx status.
     ///
     /// # Errors
-    /// `Failure::Other` for a category outside `-1` and `0..=9`, and the
-    /// errors of the request.
+    /// `Failure::Other` for a category outside `-1` and `0..=9`,
+    /// `Failure::NeedLogin` for the login bounce, `Failure::IpBanned` for a
+    /// plain-text answer, and the errors of page reads for another status or an
+    /// empty answer.
     pub async fn modify_favorite(
         &self,
         site: GallerySite,
@@ -42,8 +44,7 @@ impl Engine {
                 note: note.to_owned(),
             },
         )?;
-        self.transport().send_head(&plan, None).await?;
-        Ok(())
+        self.change(&plan, |_| Ok(())).await
     }
 
     /// Moves the galleries `gids` from the category `source` to `destination`
@@ -69,8 +70,7 @@ impl Engine {
                 destination,
             },
         )?;
-        self.page(&plan, None, |text| Ok(favorites::parse(text)?))
-            .await
+        self.change(&plan, |text| Ok(favorites::parse(text)?)).await
     }
 
     /// Adds each gallery to the category `destination`, one after another,

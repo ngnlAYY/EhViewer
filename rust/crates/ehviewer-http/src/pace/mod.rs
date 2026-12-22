@@ -22,7 +22,8 @@ const MIN_WINDOW: Duration = Duration::from_millis(10);
 /// The clocks of a transfer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Timing {
-    /// How long a request may take until its response head arrives.
+    /// How long a request may take until its response head arrives, and under
+    /// a minimum speed how long the first body bytes may take after it.
     pub connect: Duration,
     /// The length of the rolling window the transfer speed is measured over.
     pub speed_window: Duration,
@@ -103,6 +104,9 @@ pub struct PacedBody {
     tracker: SpeedTracker,
     ticker: Interval,
     min_speed: i64,
+    /// When the head arrived, and how long the first bytes may take from then.
+    opened: Instant,
+    first_bytes: Duration,
     /// The announced length, read before the body is consumed.
     content_length: Option<u64>,
     received: u64,
@@ -110,7 +114,8 @@ pub struct PacedBody {
 
 impl PacedBody {
     /// Sends the plan and waits for a successful response head. The body is
-    /// then held to `min_speed` bytes per second; zero or less accepts any.
+    /// then held to `min_speed` bytes per second, and its first bytes to the
+    /// connect clock; zero or less accepts any speed and any wait.
     ///
     /// # Errors
     /// [`Stopped::ConnectTimeout`] when the head takes longer than the connect
@@ -137,6 +142,8 @@ impl PacedBody {
             tracker: SpeedTracker::new(timing.speed_window),
             ticker,
             min_speed,
+            opened: Instant::now(),
+            first_bytes: timing.connect,
             received: 0,
         })
     }
@@ -168,7 +175,12 @@ impl PacedBody {
             tokio::select! {
                 biased;
                 _ = self.ticker.tick(), if self.min_speed > 0 => {
-                    if self.tracker.sample().is_some_and(|speed| speed < self.min_speed) {
+                    // A body that has not started has no speed to sample.
+                    let unstarted =
+                        self.received == 0 && self.opened.elapsed() >= self.first_bytes;
+                    if unstarted
+                        || self.tracker.sample().is_some_and(|speed| speed < self.min_speed)
+                    {
                         return Err(Stopped::LowSpeed);
                     }
                 }

@@ -10,7 +10,6 @@ publish.workspace = true
 
 [dependencies]
 ehviewer-domain.workspace = true
-chrono.workspace = true
 percent-encoding.workspace = true
 quick-xml.workspace = true
 regex-lite.workspace = true

@@ -15,6 +15,7 @@ use ehviewer_android::images::android_images;
 use ehviewer_android::location::display;
 use ehviewer_android::location::{Location, Permissions, Tree};
 use ehviewer_android::location::{choose_directory, choose_tree};
+use ehviewer_android::proxy::SystemProxy;
 use ehviewer_android::runtime::{self, Runtime};
 use ehviewer_android::saf::{self, ContentStore, TreePermissions};
 use ehviewer_android::webview::{AndroidSurface, JarCookies};
@@ -23,7 +24,7 @@ use ehviewer_data::dawn::Schedule;
 use ehviewer_download::{Manager, Service};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
-use ehviewer_http::CookieJar;
+use ehviewer_http::{CookieJar, ProxySource};
 use ehviewer_reader::decode::{Device, PlatformDecoder};
 use ehviewer_screens::env::{Settings, Sink as PageSink, WebPage, WebPages};
 use ehviewer_storage::writer::{JournalMode, Platform};
@@ -267,6 +268,10 @@ impl Host for Android {
 
     fn cookies(&self) -> Arc<dyn CookieJar> {
         Arc::clone(&self.jar) as Arc<dyn CookieJar>
+    }
+
+    fn proxy(&self) -> Option<Arc<dyn ProxySource>> {
+        Some(Arc::new(SystemProxy::new(self.runtime)))
     }
 
     fn identity(&self) -> Arc<dyn Identity> {

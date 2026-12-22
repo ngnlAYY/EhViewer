@@ -9,7 +9,7 @@ use ehviewer_download::service::Command;
 use ehviewer_download::{Location, Manager};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
-use ehviewer_http::CookieJar;
+use ehviewer_http::{CookieJar, ProxySource};
 use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_screens::env::WebPages;
 use ehviewer_updater::Endpoint;
@@ -38,6 +38,12 @@ pub trait Host {
 
     /// The cookie store of the transport; every call returns the same store.
     fn cookies(&self) -> Arc<dyn CookieJar>;
+
+    /// The proxy of the transport's connections; a host without a system
+    /// proxy setting names none.
+    fn proxy(&self) -> Option<Arc<dyn ProxySource>> {
+        None
+    }
 
     /// The account the cookie store holds.
     fn identity(&self) -> Arc<dyn Identity>;

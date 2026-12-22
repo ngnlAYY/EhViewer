@@ -44,15 +44,17 @@ plain async and sync Rust with typed results and no UI. Depends on
   (`ehviewer_domain::library`), runs its single effect, updates the gallery and
   publishes a `FavoriteStatus`: it updates the cached detail, feeds every
   `FavoriteEvents` subscription (`favorite_events`) and stores the slot of the
-  gallery in the database. `modify_favorites` is the bulk move or
-  deletion, prepared like a favorites page; `run_favorite_batch` executes a
-  `favorite_batch::Plan`.
+  gallery in the database. `run_favorite_batch` executes a
+  `favorite_batch::Plan`; its bulk move or deletion only checks that the
+  site took it, and an upload removes the local rows after every addition is
+  taken.
 - `filters`: the stored filters (`filters`, `add_filter`, `toggle_filter`,
   `delete_filter`) and `filter_comments`: the score threshold of the settings, the
   commenter filters and the comment filters, whose expressions are
   `fancy-regex` patterns evaluated on the comment body, written in the Java
   syntax (see "Comment filter expressions"); an expression the engine rejects
-  is `Error::Pattern`.
+  is `Error::Pattern`, which `check_comment_pattern` answers before one is
+  stored.
 - `quick_searches`: `quick_searches`, `add_quick_search`,
   `remove_quick_search`, `save_quick_search_order`, over
   `ehviewer_domain::quick_search` and the storage lists.

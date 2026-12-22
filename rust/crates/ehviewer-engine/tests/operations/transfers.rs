@@ -1,4 +1,5 @@
 use ehviewer_domain::session::Failure;
+use ehviewer_engine::Error;
 use ehviewer_net::gallery::archive::parse_list;
 use ehviewer_net::{home, torrent};
 use ehviewer_testing::{Reply, Server};
@@ -201,4 +202,13 @@ async fn an_archive_download_reports_the_sites_refusals() {
         .archive_download(PUBLIC, 42, "0123456789", "org", false)
         .await;
     assert_eq!(failure(result), Failure::InsufficientFunds);
+}
+
+#[tokio::test]
+async fn an_hath_download_the_site_does_not_take_fails() {
+    let (engine, _server) = answering(|_| Reply::status(503, "<!DOCTYPE html><html></html>")).await;
+    let result = engine
+        .archive_download(PUBLIC, 42, "0123456789", "org", true)
+        .await;
+    assert!(matches!(result, Err(Error::HttpStatus(503))), "{result:?}");
 }

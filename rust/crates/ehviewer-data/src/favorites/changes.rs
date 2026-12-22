@@ -1,10 +1,9 @@
 //! Favorite changes across the local and cloud stores.
 
-use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::favorite_batch::{Action, Plan};
 use ehviewer_domain::library::{LocalFavoriteAction, plan_local_favorite_mutation};
 use ehviewer_locks::Locked;
-use ehviewer_net::gallery::favorite_mutation::{FavoriteMutation, build};
 use ehviewer_storage::library::Gallery;
 
 use std::sync::Arc;
@@ -100,37 +99,6 @@ impl Data {
         Ok(plan.added)
     }
 
-    /// Moves the cloud favorites `gallery_ids` from category `source` to
-    /// `destination` (`-1` deletes them) and returns the favorites page the
-    /// site answers with, prepared like [`Self::favorites`].
-    ///
-    /// # Errors
-    /// The errors of the engine request, the metadata fill and the database
-    /// and settings reads.
-    pub async fn modify_favorites(
-        &self,
-        gallery_ids: &[i64],
-        source: i32,
-        destination: i32,
-    ) -> Result<GalleryFavoritesPage, Error> {
-        let handles = self.handles();
-        let site = blocking(move || handles.site()).await??;
-        let mutation = FavoriteMutation::Bulk {
-            ids: gallery_ids.to_vec(),
-            source,
-            destination,
-        };
-        let url = build(site, &mutation)
-            .map_err(ehviewer_engine::Error::from)?
-            .url;
-        let mut page = self
-            .engine
-            .modify_favorites(site, gallery_ids, source, destination)
-            .await?;
-        self.enrich(site, &mut page.page.items, &url, false).await?;
-        Ok(page)
-    }
-
     /// Runs the batch `plan` on the selected `galleries` of a favorites list
     /// whose category is `source`; `destination` is the category the galleries
     /// go to, absent for deletions.
@@ -166,9 +134,7 @@ impl Data {
                 })
                 .await?
             }
-            (Action::DeleteCloud, None) => {
-                self.modify_favorites(&ids, source, REMOVE).await.map(drop)
-            }
+            (Action::DeleteCloud, None) => self.change_cloud_favorites(&ids, source, REMOVE).await,
             (Action::UploadThenRemoveLocal, Some(destination)) => {
                 let handles = self.handles();
                 let site = blocking(move || handles.site()).await??;
@@ -200,15 +166,33 @@ impl Data {
                 })
                 .await?
             }
-            (Action::MoveCloud, Some(destination)) => self
-                .modify_favorites(&ids, source, destination)
-                .await
-                .map(drop),
+            (Action::MoveCloud, Some(destination)) => {
+                self.change_cloud_favorites(&ids, source, destination).await
+            }
             (Action::DeleteCloud, Some(_))
             | (Action::UploadThenRemoveLocal | Action::SaveLocal | Action::MoveCloud, None) => {
                 Err(Error::InvalidInput)
             }
         }
+    }
+}
+
+impl Data {
+    /// Moves the cloud favorites `gallery_ids` from category `source` to
+    /// `destination` (`-1` deletes them). The page the site answers with
+    /// only tells whether it took the change.
+    async fn change_cloud_favorites(
+        &self,
+        gallery_ids: &[i64],
+        source: i32,
+        destination: i32,
+    ) -> Result<(), Error> {
+        let handles = self.handles();
+        let site = blocking(move || handles.site()).await??;
+        self.engine
+            .modify_favorites(site, gallery_ids, source, destination)
+            .await?;
+        Ok(())
     }
 }
 

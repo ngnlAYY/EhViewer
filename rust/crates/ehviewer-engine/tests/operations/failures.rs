@@ -93,6 +93,12 @@ impl Op {
         )
     }
 
+    /// Whether the operation changes something from the answered page, so
+    /// that a bad status fails it whatever the page.
+    fn changes(self) -> bool {
+        matches!(self, ResetImageLimits | ArchiveDownload)
+    }
+
     /// Whether the parser accepts the plain page `HTML`.
     fn accepts_plain_page(self) -> bool {
         matches!(
@@ -206,8 +212,10 @@ async fn a_cloudflare_challenge_is_reported_before_anything_else() {
         |_| Reply::status(403, HTML).with("cf-mitigated", "challenge"),
         false,
         |op, result| match result {
-            Ok(()) => assert!(op.accepts_plain_page(), "{op:?}"),
-            Err(Error::CloudflareChallenge) => assert!(!op.accepts_plain_page(), "{op:?}"),
+            Ok(()) => assert!(op.accepts_plain_page() && !op.changes(), "{op:?}"),
+            Err(Error::CloudflareChallenge) => {
+                assert!(!op.accepts_plain_page() || op.changes(), "{op:?}");
+            }
             Err(error) => panic!("{op:?}: {error:?}"),
         },
     )
@@ -268,7 +276,7 @@ async fn a_bad_status_with_an_unparsable_page_is_the_status() {
         |_| Reply::status(503, HTML),
         false,
         |op, result| {
-            if op.accepts_plain_page() {
+            if op.accepts_plain_page() && !op.changes() {
                 assert!(result.is_ok(), "{op:?}: {result:?}");
             } else {
                 assert!(

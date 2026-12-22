@@ -176,6 +176,19 @@ fn the_labels_follow_the_device_locale() {
 }
 
 #[test]
+fn the_translations_follow_the_language_shown() {
+    let (shell, notices) = running(&["zh-Hans-CN"], None, signed_in);
+    until(&shell, &notices, ready);
+    let services = shell.services().unwrap();
+    let mut translations = services.tags.loads();
+    for (language, changes) in [("de-DE", true), ("en-US", false), ("zh-TW", true)] {
+        shell.set_locales(tags(&[language]));
+        assert_eq!(translations.has_changed().unwrap(), changes, "{language}");
+        translations.borrow_and_update();
+    }
+}
+
+#[test]
 fn the_phase_follows_the_start() {
     let (release, wait_for_release) = channel::<()>();
     let (shell, notices) = started(&[], move || {

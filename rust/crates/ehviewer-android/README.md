@@ -22,6 +22,9 @@ Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 - `cookies`, `webview`, `images`, `effects`, `install`: the `WebView` cookie
   jar and sign-in page, the decoder of HEIC, HEIF and AVIF, the `Effects` port
   and the package installer.
+- `proxy`: the system's HTTP proxy from the platform's `ProxySelector`, asked
+  for each connection, PAC and the exclusion list included; no proxy
+  authentication.
 - `entry`, `service`, `daily`, `detached`: activity intents and shortcuts, the
   download service and its notifications (texts from the `ehviewer-i18n`
   catalog), the daily check work, and work that outlives its caller.
@@ -29,5 +32,5 @@ Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 ## Checks
 
 Host tests cover the entry, document, location, provider, service, daily,
-image and web view event rules against in-memory or recording implementations.
+image, web view event and proxy answer rules against in-memory or recording implementations.
 The modules that call the platform build for Android only.

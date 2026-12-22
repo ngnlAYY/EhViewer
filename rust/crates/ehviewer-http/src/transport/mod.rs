@@ -22,6 +22,7 @@ use crate::credentials::Credentials;
 use crate::error::Error;
 use crate::headers::Headers;
 use crate::jar::CookieJar;
+use crate::proxy::ProxySource;
 use crate::response::{Download, Head, Response};
 
 /// Where the desktop `User-Agent` choice comes from.
@@ -66,9 +67,10 @@ impl Transport {
             chrome_version,
             desktop_site,
             body_limit,
+            proxy,
         } = config;
         Ok(Self {
-            client: build_client(timeouts, &extra_roots)?,
+            client: build_client(timeouts, &extra_roots, proxy)?,
             jar,
             routes: routes::parse(&routes)?,
             user_agents: [false, true].map(|desktop| {
@@ -263,7 +265,11 @@ impl Transport {
     }
 }
 
-fn build_client(timeouts: Timeouts, extra_roots: &[Vec<u8>]) -> Result<reqwest::Client, Error> {
+fn build_client(
+    timeouts: Timeouts,
+    extra_roots: &[Vec<u8>],
+    proxy: Option<Arc<dyn ProxySource>>,
+) -> Result<reqwest::Client, Error> {
     let roots = extra_roots
         .iter()
         .map(|der| reqwest::Certificate::from_der(der))
@@ -279,6 +285,9 @@ fn build_client(timeouts: Timeouts, extra_roots: &[Vec<u8>]) -> Result<reqwest::
     }
     if let Some(millis) = timeouts.socket_millis {
         builder = builder.read_timeout(Duration::from_millis(millis));
+    }
+    if let Some(source) = proxy {
+        builder = builder.proxy(reqwest::Proxy::custom(move |url| source.proxy_for(url)));
     }
     builder.build().map_err(client_error)
 }

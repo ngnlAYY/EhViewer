@@ -10,7 +10,9 @@ use ehviewer_domain::favorite_batch::{Action, Plan};
 use ehviewer_preferences::preferences::Value;
 use ehviewer_storage::library;
 
-use crate::support::{Harness, NOW_MILLIS, listed};
+use ehviewer_testing::Reply;
+
+use crate::support::{Harness, NOW_MILLIS, listed, site};
 
 fn gallery(slot: i32) -> GalleryItemSummary {
     let mut gallery = listed().remove(1);
@@ -265,34 +267,15 @@ fn a_status_is_the_favorite_state_of_a_gallery() {
 }
 
 #[tokio::test]
-async fn a_bulk_move_posts_the_ids_and_prepares_the_answered_page() {
-    let harness = Harness::start().await;
-    harness.data.add_local_favorites(&listed()).unwrap();
-    let page = harness.data.modify_favorites(&[1, 2], 3, 5).await.unwrap();
-    let request = &harness.server.requests()[0];
-    assert_eq!(request.target, "/favorites.php?favcat=3");
-    let body = request.body_text();
-    assert!(body.contains("ddact=fav5") && body.contains("modifygids%5B%5D=1"));
-    assert_eq!(page.page.items.len(), 2);
-    assert_eq!(page.page.items[1].favorite_slot, -1);
-    // The page names a rated gallery, so its metadata is requested with the
-    // mutation's URL as referer.
-    let api = harness
-        .server
-        .requests()
-        .into_iter()
-        .find(|r| r.path() == "/api.php")
-        .unwrap();
-    assert_eq!(
-        api.header("Referer"),
-        Some("https://e-hentai.org/favorites.php?favcat=3")
-    );
-}
-
-#[tokio::test]
 async fn a_bulk_move_to_an_invalid_category_is_refused() {
     let harness = Harness::start().await;
-    assert!(harness.data.modify_favorites(&[1], 3, 12).await.is_err());
+    assert!(
+        harness
+            .data
+            .run_favorite_batch(&plan(Action::MoveCloud), &listed(), 3, Some(12))
+            .await
+            .is_err()
+    );
     assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
@@ -450,4 +433,50 @@ async fn a_batch_without_its_destination_or_with_an_extra_one_is_refused() {
         ));
     }
     assert_eq!(harness.server.requests(), [] as [_; 0]);
+}
+
+#[tokio::test]
+async fn an_upload_the_site_does_not_take_keeps_the_local_rows() {
+    let harness = Harness::with(&[], |_| Reply::status(503, "<html>unavailable</html>")).await;
+    let galleries = listed();
+    harness.data.add_local_favorites(&galleries[..1]).unwrap();
+    assert!(
+        harness
+            .data
+            .run_favorite_batch(
+                &plan(Action::UploadThenRemoveLocal),
+                &galleries[..1],
+                -2,
+                Some(7)
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        harness
+            .data
+            .is_local_favorite(galleries[0].gallery_id)
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_bulk_move_reads_no_metadata_for_the_answered_page() {
+    let harness = Harness::with(&[], |request| match request.path() {
+        "/api.php" => Reply::status(500, "unavailable"),
+        _ => site(request),
+    })
+    .await;
+    harness
+        .data
+        .run_favorite_batch(&plan(Action::MoveCloud), &listed(), 4, Some(6))
+        .await
+        .unwrap();
+    assert!(
+        harness
+            .server
+            .requests()
+            .iter()
+            .all(|request| request.path() != "/api.php")
+    );
 }

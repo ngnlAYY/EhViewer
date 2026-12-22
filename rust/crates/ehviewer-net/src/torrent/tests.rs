@@ -106,3 +106,38 @@ fn row(
         "<table><tr><td><span{style}>2026-08-03 12:34</span></td><td><span>x</span> 1.5 MiB</td><td><span>x</span> {seeds}</td><td><span>x</span> {peers}</td><td><span>x</span> {downloads}</td><td><span>x</span> uploader</td><td><a onclick=\"document.location='/get/{hash_file_name}.torrent'; return false\">{name}</a></td></tr></table>"
     )
 }
+
+#[test]
+fn a_table_whose_end_the_parser_misses_keeps_its_row() {
+    let kept = row("", "1", "2", "3", HASH, "kept");
+    // An open element inside the table, or no end at all.
+    for input in [
+        kept.replace("<tr>", "<p><tr>"),
+        kept.replace("</table>", ""),
+    ] {
+        let page = parse(&input).expect("a damaged table should parse");
+        assert_eq!(page.torrents.len(), 1, "{input}");
+        assert_eq!(page.torrents[0].name, "kept");
+    }
+}
+
+#[test]
+fn deep_and_nested_damage_parses_on_a_small_stack() {
+    let deep = format!("<!doctype html><table>{}", "<div>".repeat(50_000));
+    let closed = format!(
+        "<!doctype html><table>{}{}</table>",
+        "<div>".repeat(50_000),
+        "</div>".repeat(50_000)
+    );
+    let nested = "<table><tr><td>abcdefghij".repeat(2_000);
+    let parsed = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || {
+            for input in [deep, closed, nested] {
+                assert_eq!(parse(&input).expect("damage").torrents, Vec::new());
+            }
+        })
+        .expect("a thread")
+        .join();
+    assert!(parsed.is_ok());
+}

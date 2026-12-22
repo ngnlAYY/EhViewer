@@ -3,6 +3,7 @@ use std::sync::Arc;
 use ehviewer_domain::library::QuickSearchSnapshot;
 use ehviewer_effects::event::channel;
 use ehviewer_effects::recorder::Recorder;
+use ehviewer_i18n::Locale;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{Env, QuickSearch, Searches, Work};
 
@@ -238,6 +239,7 @@ fn a_loaded_dictionary_suggests_tags_with_their_hints() {
             data_file: "tags.json".to_owned(),
             data_url: format!("{origin}/data"),
             max_bytes: 1024,
+            idle_limit: std::time::Duration::from_secs(10),
         },
     ));
     services.handle().block_on(tags.refresh(&engine(&origin)));
@@ -251,6 +253,18 @@ fn a_loaded_dictionary_suggests_tags_with_their_hints() {
     let found = stores.tags("aa");
     assert_ne!(found, [] as [_; 0]);
     assert!(found.iter().any(|tag| tag.tag.contains("aa")));
+    stores
+        .settings
+        .change(|preferences| {
+            preferences.set("show_tag_translations".to_owned(), Value::Boolean(true));
+        })
+        .unwrap();
+    let hinted = |language| {
+        stores.tags.follow_locale(language);
+        stores.tags("aa").iter().any(|tag| tag.hint.is_some())
+    };
+    assert!(!hinted(Locale::Base));
+    assert!(hinted(Locale::ZhTw));
 }
 
 #[test]

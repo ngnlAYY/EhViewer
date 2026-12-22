@@ -782,7 +782,6 @@ version = "0.1.0"
 name = "ehviewer-net"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "ehviewer-domain",
  "percent-encoding",
  "quick-xml",

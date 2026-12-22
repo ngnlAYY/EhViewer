@@ -151,7 +151,7 @@ impl Lists for Library {
         let shown = settings_read::read(&self.settings, |preferences| {
             preferences.flag(catalog::SHOW_TAG_TRANSLATIONS)
         });
-        (shown && self.tags.initialized())
+        (shown && self.tags.translatable())
             .then(|| translated(keyword, |prefix, tag| self.tags.translation(prefix, tag)))
     }
 

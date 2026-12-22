@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use ehviewer_data::Error;
 use ehviewer_domain::session::Failure;
+use ehviewer_i18n::Locale;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{Advanced, Env, ListDisplay, Lists, LoadError, SearchOptions};
@@ -239,6 +240,7 @@ fn a_loaded_dictionary_translates_the_namespace_and_the_tag() {
             data_file: "tags.json".to_owned(),
             data_url: format!("{origin}/data"),
             max_bytes: 1024,
+            idle_limit: std::time::Duration::from_secs(10),
         },
     ));
     rig.runtime.block_on(tags.refresh(&engine(&origin)));
@@ -251,10 +253,18 @@ fn a_loaded_dictionary_translates_the_namespace_and_the_tag() {
         flags: Arc::default(),
     };
     store(&rig, "show_tag_translations", Value::Boolean(true));
-    assert_eq!(
-        lists.translate_tag("female:aa"),
-        Some(("F".to_owned(), "hint".to_owned()))
-    );
+    for language in [Locale::Base, Locale::Ja] {
+        lists.tags.follow_locale(language);
+        assert_eq!(lists.translate_tag("female:aa"), None, "{language:?}");
+    }
+    for language in [Locale::ZhCn, Locale::ZhHk, Locale::ZhTw] {
+        lists.tags.follow_locale(language);
+        assert_eq!(
+            lists.translate_tag("female:aa"),
+            Some(("F".to_owned(), "hint".to_owned())),
+            "{language:?}"
+        );
+    }
 }
 
 #[test]

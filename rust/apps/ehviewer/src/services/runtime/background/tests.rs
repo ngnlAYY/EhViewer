@@ -121,6 +121,7 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
         data_file: "tags.json".to_owned(),
         data_url: format!("{origin}/data"),
         max_bytes: 1024,
+        idle_limit: std::time::Duration::from_secs(10),
     };
     let progress = Arc::new(Progress::default());
     let cookies = Arc::new(Cookies(AtomicBool::new(cookies)));

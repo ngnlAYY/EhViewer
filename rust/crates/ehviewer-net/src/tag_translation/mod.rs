@@ -393,6 +393,11 @@ fn simple_fold(value: char) -> char {
     if value.is_ascii() {
         return value.to_ascii_lowercase();
     }
+    // CJK punctuation, kana and ideographs, most of a translated name, have
+    // no case.
+    if matches!(value, '\u{3000}'..='\u{9fff}') {
+        return value;
+    }
     let mut upper = value.to_uppercase();
     let first = upper.next().unwrap();
     let upper = if upper.next().is_none() { first } else { value };

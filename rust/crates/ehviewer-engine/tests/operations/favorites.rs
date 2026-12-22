@@ -11,9 +11,12 @@ use crate::support::{
     unreachable_engine,
 };
 
+/// An answer of the favorite popup.
+const POPUP: &str = "<!DOCTYPE html><html><body></body></html>";
+
 #[tokio::test]
-async fn a_favorite_is_posted_to_the_popup_without_reading_the_answer() {
-    let (engine, server) = answering(|_| Reply::status(500, "error page")).await;
+async fn a_favorite_is_posted_to_the_popup() {
+    let (engine, server) = serving(POPUP).await;
     engine
         .modify_favorite(PUBLIC, 42, "0123456789", 3, "my note")
         .await
@@ -36,28 +39,55 @@ async fn a_favorite_is_posted_to_the_popup_without_reading_the_answer() {
 }
 
 #[tokio::test]
-async fn a_favorite_change_does_not_buffer_the_answer() {
+async fn a_favorite_change_the_site_does_not_take_fails() {
+    for status in [302, 403, 500, 503] {
+        let (engine, _server) = answering(move |_| Reply::status(status, POPUP)).await;
+        let result = engine.modify_favorite(PUBLIC, 42, "t", 3, "").await;
+        assert!(
+            matches!(result, Err(Error::HttpStatus(found)) if found == status),
+            "{status}: {result:?}"
+        );
+    }
+    let (engine, _server) =
+        answering(|_| Reply::redirect("https://forums.e-hentai.org/bounce_login.php?b=d")).await;
+    assert!(
+        engine
+            .modify_favorite(PUBLIC, 42, "t", 3, "")
+            .await
+            .is_err()
+    );
+    let (engine, _server) = serving("Your IP address has been temporarily banned").await;
+    assert!(matches!(
+        failure(engine.modify_favorite(PUBLIC, 42, "t", 3, "").await),
+        Failure::IpBanned(_)
+    ));
+    let (engine, _server) = serving("").await;
+    let result = engine.modify_favorite(PUBLIC, 42, "t", 3, "").await;
+    assert!(matches!(result, Err(Error::EmptyResponse(_))), "{result:?}");
+}
+
+#[tokio::test]
+async fn an_answer_over_the_body_limit_is_a_failure() {
     let limit = Config::new(CHROME).body_limit;
     let server = Server::start(move |_| Reply::ok(vec![b'x'; limit + 1])).await;
     let engine = Engine::new(routed(&server), Arc::new(MemoryJar::new())).unwrap();
-    engine
-        .modify_favorite(PUBLIC, 42, "0123456789", 3, "")
-        .await
-        .unwrap();
-    assert_eq!(server.requests().len(), 1);
-    let error = engine.modify_favorites(PUBLIC, &[42], 0, 3).await;
-    assert!(
-        matches!(
-            error,
-            Err(Error::Http(ehviewer_http::Error::BodyTooLarge { .. }))
-        ),
-        "{error:?}"
-    );
+    for result in [
+        engine.modify_favorite(PUBLIC, 42, "t", 3, "").await,
+        engine.modify_favorites(PUBLIC, &[42], 0, 3).await.map(drop),
+    ] {
+        assert!(
+            matches!(
+                result,
+                Err(Error::Http(ehviewer_http::Error::BodyTooLarge { .. }))
+            ),
+            "{result:?}"
+        );
+    }
 }
 
 #[tokio::test]
 async fn a_favorite_is_removed_with_the_removal_category() {
-    let (engine, server) = serving("").await;
+    let (engine, server) = serving(POPUP).await;
     engine
         .modify_favorite(EX, 42, "0123456789", -1, "")
         .await
@@ -143,7 +173,7 @@ async fn a_batch_answer_that_is_not_a_page_is_the_parsers_failure() {
 
 #[tokio::test(start_paused = true)]
 async fn favorites_added_one_by_one_start_a_second_apart() {
-    let (engine, server) = serving_without_timeouts("").await;
+    let (engine, server) = serving_without_timeouts(POPUP).await;
     let started = tokio::time::Instant::now();
     engine
         .add_favorites(

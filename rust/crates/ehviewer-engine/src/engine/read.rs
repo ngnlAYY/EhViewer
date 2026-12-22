@@ -1,5 +1,6 @@
 //! The page read: send, decide, parse, classify.
 
+use ehviewer_domain::session::Failure;
 use ehviewer_http::{ApiKey, ApiRequest, Credentials, Response};
 use ehviewer_net::exchange::Plan;
 
@@ -34,6 +35,45 @@ impl Engine {
     ) -> Result<T, Error> {
         let response = self.transport().fetch(plan, credentials).await?;
         self.conclude(&response, parse)
+    }
+
+    /// Sends `plan`, which changes something on the site: like
+    /// [`Engine::page`], and the change counts as taken only for a 2xx answer
+    /// that is a page. The site's ban notices are plain text.
+    ///
+    /// `parse` reads the page first, so that a failure it names stays that
+    /// failure.
+    pub(crate) async fn change<T>(
+        &self,
+        plan: &Plan,
+        parse: impl FnOnce(&str) -> Parsed<T>,
+    ) -> Result<T, Error> {
+        let response = self.transport().fetch(plan, None).await?;
+        self.require_status(&response, response.is_success())?;
+        self.conclude(
+            &response,
+            text(|body| {
+                let parsed = parse(body)?;
+                if body
+                    .trim_start_matches('\u{feff}')
+                    .trim_start()
+                    .starts_with('<')
+                {
+                    Ok(parsed)
+                } else {
+                    Err(Failure::IpBanned(body.to_owned()).into())
+                }
+            }),
+        )
+    }
+
+    /// The classified failure of a response whose status is not `accepted`.
+    pub(crate) fn require_status(&self, response: &Response, accepted: bool) -> Result<(), Error> {
+        if accepted {
+            return Ok(());
+        }
+        let rejection = Rejection::Unparsed("the status is not a success".to_owned());
+        Err(self.classify(response, rejection))
     }
 
     /// Sends the JSON `request` as a page to parse, like [`Engine::page`].

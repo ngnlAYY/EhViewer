@@ -22,7 +22,8 @@ impl Engine {
     /// the page the response's `Location` names, or else the gallery page.
     ///
     /// # Errors
-    /// The errors of the post and of page reads.
+    /// The errors of the post, which counts as taken for a 2xx or redirect
+    /// status only, and of page reads.
     pub async fn comment_gallery(
         &self,
         site: GallerySite,
@@ -32,6 +33,8 @@ impl Engine {
     ) -> Result<GalleryCommentsPage, Error> {
         let post = comment_post(site, url, comment, comment_id);
         let response = self.transport().send(&post, None).await?;
+        let taken = response.is_success() || (300..400).contains(&response.status);
+        self.require_status(&response, taken)?;
         let read = Exchange::CommentResult {
             url: url.to_owned(),
             location: response.headers.get("Location").map(Cow::into_owned),

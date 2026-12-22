@@ -236,3 +236,15 @@ async fn news_that_is_not_html_is_an_ip_ban() {
         Failure::IpBanned("news response is not HTML".to_owned())
     );
 }
+
+#[tokio::test]
+async fn a_quota_reset_the_site_does_not_take_fails() {
+    let (engine, _server) = answering(|_| Reply::status(503, "<html>unavailable</html>")).await;
+    let result = engine.reset_image_limits().await;
+    assert!(matches!(result, Err(Error::HttpStatus(503))), "{result:?}");
+    let (engine, _server) = serving("Your IP address has been temporarily banned").await;
+    assert!(matches!(
+        failure(engine.reset_image_limits().await),
+        Failure::IpBanned(_)
+    ));
+}
