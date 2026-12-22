@@ -369,6 +369,7 @@ fn a_preview_opens_the_reader_and_the_tags_the_list() {
     screen.similar();
     screen.category();
     screen.uploader();
+    screen.previews_in_view(3, 5);
     screen.preview_shown(5);
     screen.retry_previews();
     let _ = &screen;

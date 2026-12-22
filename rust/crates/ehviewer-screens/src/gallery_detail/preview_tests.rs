@@ -5,6 +5,7 @@ use ehviewer_domain::contracts::GalleryPreviewPage;
 
 use ehviewer_domain::preview_paging::Load;
 use ehviewer_thumbnail::request::Decode;
+use tokio::sync::oneshot;
 
 use super::previews::{Landed, Previews};
 use super::tests::{fetched, loaded, pumped};
@@ -106,21 +107,30 @@ async fn the_download_threads_limit_how_many_pages_load_at_once() {
 async fn a_fast_scroll_reads_the_threads_and_then_only_near_the_last_position() {
     let host = Host::new();
     host.details.settings.lock().unwrap().threads = 2;
-    let mut model = open(&host).await;
-    let mut next = fetched();
-    Arc::make_mut(&mut next.page).previews.total = 80;
-    let refreshed = host.details.fetches.expect();
-    model.refresh();
-    refreshed.send(Ok(next)).unwrap();
-    pumped(&mut model).await;
+    let mut model = long(&host).await;
 
-    let mut answers: VecDeque<_> = (0..20).map(|_| host.details.previews.expect()).collect();
+    let answers = (0..20).map(|_| host.details.previews.expect()).collect();
     for preview_page in 1..20 {
+        model.previews_in_view(preview_page * 4, preview_page * 4);
         model.preview_shown(preview_page * 4);
     }
     settle().await;
     assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
 
+    answer_every_read(&host, &mut model, answers).await;
+    let read = host.details.previewed.lock().unwrap().clone();
+    assert!(read[2..].iter().all(|page| *page >= 17), "{read:?}");
+    assert!(read.contains(&19));
+    assert_eq!(grid(&model).1, LoadState::Idle);
+}
+
+/// Answers each read of a grid of four to a page until none is left.
+async fn answer_every_read(
+    host: &Host,
+    model: &mut GalleryDetailModel,
+    mut answers: VecDeque<oneshot::Sender<Result<GalleryPreviewPage, Failure>>>,
+) {
+    settle().await;
     let mut answered = 0;
     loop {
         let next = host
@@ -134,13 +144,66 @@ async fn a_fast_scroll_reads_the_threads_and_then_only_near_the_last_position() 
         let answer = answers.pop_front().unwrap();
         answer.send(Ok(page(preview_page * 4, 4))).unwrap();
         answered += 1;
-        pumped(&mut model).await;
+        pumped(model).await;
         settle().await;
     }
-    let read = host.details.previewed.lock().unwrap().clone();
-    assert!(read[2..].iter().all(|page| *page >= 17), "{read:?}");
-    assert!(read.contains(&19));
+}
+
+/// A grid of 80 positions, four to a preview page.
+async fn long(host: &Arc<Host>) -> GalleryDetailModel {
+    let mut model = open(host).await;
+    let mut next = fetched();
+    Arc::make_mut(&mut next.page).previews.total = 80;
+    let refreshed = host.details.fetches.expect();
+    model.refresh();
+    refreshed.send(Ok(next)).unwrap();
+    pumped(&mut model).await;
+    model
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_page_of_the_positions_in_view_is_read() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().threads = 1;
+    let mut model = long(&host).await;
+    let answers = (0..20).map(|_| host.details.previews.expect()).collect();
+    model.previews_in_view(40, 59);
+    for position in 40..60 {
+        model.preview_shown(position);
+    }
+    answer_every_read(&host, &mut model, answers).await;
+    assert!(grid(&model).0[40..60].iter().all(|loaded| *loaded));
     assert_eq!(grid(&model).1, LoadState::Idle);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_panic_inside_a_read_fails_its_page_and_the_queue_goes_on() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().threads = 1;
+    let mut model = open(&host).await;
+    let (first, second) = (
+        host.details.previews.expect(),
+        host.details.previews.expect(),
+    );
+    model.preview_shown(9);
+    settle().await;
+    // The scripted read panics when its answer is gone.
+    drop(first);
+    pumped(&mut model).await;
+    settle().await;
+    assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
+    second.send(Ok(page(8, 2))).unwrap();
+    pumped(&mut model).await;
+    assert!(matches!(grid(&model).1, LoadState::Failed(_)));
+
+    let again = host.details.previews.expect();
+    model.retry_previews();
+    settle().await;
+    again.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    let (items, state) = grid(&model);
+    assert!(items.iter().all(|loaded| *loaded));
+    assert_eq!(state, LoadState::Idle);
 }
 
 #[tokio::test(start_paused = true)]

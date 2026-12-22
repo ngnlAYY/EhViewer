@@ -5,19 +5,22 @@
 //! page asks for the pages of its window (`ehviewer_domain::preview_paging`).
 //! Across all of them at most as many pages load at a time as the download
 //! thread setting says, read when a load starts; the others wait, the ones
-//! asked for last first. A shown preview drops the waiting pages far from
-//! it, so a fast scroll reads where it stops. Every loaded preview is stored
-//! in the disk cache when the setting that preloads thumbnails aggressively
-//! is on, read when the page lands. The failure of a load shows, once no page
-//! is loading or waiting, until its pages are asked for again, and a retry
-//! reads every page that failed.
+//! asked for last first. The positions in view drop the waiting pages far
+//! from them, so a fast scroll reads where it stops and every preview on
+//! screen keeps its page. Every loaded preview is stored in the disk cache
+//! when the setting that preloads thumbnails aggressively is on, read when the
+//! page lands. The failure of a load shows, once no page is loading or
+//! waiting, until its pages are asked for again, and a retry reads every page
+//! that failed.
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind, GalleryPreviewPage};
 use ehviewer_domain::preview_paging::{Load, missing_pages, refresh_key, window};
 use ehviewer_thumbnail::prefetch::{around, preview_distance};
 use ehviewer_thumbnail::request::Request;
+use tokio::task::JoinSet;
 
 use super::{GalleryDetailModel, Message};
 use crate::env::Failure;
@@ -26,7 +29,7 @@ use crate::view::RowChanges;
 /// How many positions around a shown preview are loaded ahead.
 const PREFETCH_LIMIT: i32 = 100;
 
-/// How many preview pages from the shown one a waiting page stays wanted.
+/// How many preview pages from those in view a waiting page stays wanted.
 const KEPT_PAGES: i32 = 2;
 
 /// Whether the previews are loading.
@@ -218,15 +221,16 @@ impl Previews {
         added > moved
     }
 
-    /// Drops the waiting pages far from the preview at `position`.
-    fn keep_near(&mut self, position: i32) {
+    /// Drops the waiting pages far from the positions `first` to `last`.
+    fn keep_near(&mut self, first: i32, last: i32) {
         let size = self.page_size();
-        if size == 0 || position < 0 || position >= self.first.total {
+        let total = self.first.total;
+        if size == 0 || total <= 0 {
             return;
         }
-        let shown = position / size;
-        self.queued
-            .retain(|page| (page - shown).abs() <= KEPT_PAGES);
+        let page_of = |position: i32| position.clamp(0, total - 1) / size;
+        let kept = page_of(first) - KEPT_PAGES..=page_of(last) + KEPT_PAGES;
+        self.queued.retain(|page| kept.contains(page));
     }
 
     /// The next page to read while fewer than `threads` are being read.
@@ -322,10 +326,14 @@ impl GalleryDetailModel {
         self.previews.row_changes()
     }
 
-    /// The preview at `position` shows: loads the preview pages it needs and
-    /// drops the waiting ones far from it.
+    /// The grid shows the positions `first` to `last`: drops the waiting
+    /// preview pages far from them.
+    pub fn previews_in_view(&mut self, first: i32, last: i32) {
+        self.previews.keep_near(first, last);
+    }
+
+    /// The preview at `position` shows: loads the preview pages it needs.
     pub fn preview_shown(&mut self, position: i32) {
-        self.previews.keep_near(position);
         let mut pages = Vec::new();
         for (load, key) in self.previews.wanted(position) {
             for page in self.previews.pages_of(load, key) {
@@ -356,11 +364,20 @@ impl GalleryDetailModel {
         let threads = self.details.preview_settings().threads;
         while let Some(page) = self.previews.next_page(threads) {
             let grid = self.previews.grid;
-            let work = self
-                .details
-                .previews(self.gallery_id, self.token.clone(), page);
+            let details = Arc::clone(&self.details);
+            let (gallery_id, token) = (self.gallery_id, self.token.clone());
             self.base.detach(async move {
-                let result = work.await.map(|read| read.previews);
+                // A task of its own, so a panic inside the read fails its page
+                // and gives the turn back; leaving the screen still aborts it.
+                let mut read = JoinSet::new();
+                read.spawn(async move { details.previews(gallery_id, token, page).await });
+                let result = read
+                    .join_next()
+                    .await
+                    .expect("one read was spawned")
+                    .map_err(|error| Failure::new(error.to_string()))
+                    .and_then(|read| read)
+                    .map(|read| read.previews);
                 Message::Previews(Landed { grid, page, result })
             });
         }

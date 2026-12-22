@@ -72,6 +72,9 @@ internal fun GalleryDetailContent(
         val before = reported
         reported = if (previews.isEmpty()) emptySet() else visiblePositions.toSet()
         if (visiblePositions.isEmpty() || previews.isEmpty()) return@collect
+        // Before the new cells ask for their pages: pages waiting far from all that show are
+        // dropped.
+        screen.previewsInView(visiblePositions.first(), visiblePositions.last())
         for (pos in visiblePositions) {
           if (pos !in before) screen.previewShown(pos)
         }

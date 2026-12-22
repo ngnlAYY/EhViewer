@@ -89,6 +89,12 @@ impl GalleryDetailScreen {
             .unwrap_or_default()
     }
 
+    /// The grid shows the positions `first` to `last`: drops the waiting
+    /// preview pages far from them.
+    pub fn previews_in_view(&self, first: i32, last: i32) {
+        self.write(|model| model.previews_in_view(first, last));
+    }
+
     /// The preview at `position` shows: loads the preview pages it needs.
     pub fn preview_shown(&self, position: i32) {
         self.write(|model| model.preview_shown(position));

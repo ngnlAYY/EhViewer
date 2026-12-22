@@ -54,6 +54,8 @@ internal class FakeDetailScreen(initial: DetailSnapshot? = null) : GalleryDetail
     return prefetched
   }
 
+  override fun previewsInView(first: Int, last: Int) = call("previewsInView:$first:$last")
+
   override fun previewShown(position: Int) = call("previewShown:$position")
 
   override fun retryPreviews() = call("retryPreviews")

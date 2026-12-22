@@ -14,8 +14,10 @@
 //!   retries.
 //! - **Previews.** [`preview_shown`](GalleryDetailModel::preview_shown) loads
 //!   the preview pages around a position, as many at a time as the download
-//!   thread setting says; with the aggressive preload setting every loaded
-//!   preview also goes to the disk cache.
+//!   thread setting says, and
+//!   [`previews_in_view`](GalleryDetailModel::previews_in_view) drops the
+//!   waiting pages far from the positions on screen; with the aggressive preload
+//!   setting every loaded preview also goes to the disk cache.
 //!   [`preview_changes`](GalleryDetailModel::preview_changes) tells which
 //!   positions got their image, and
 //!   [`page_revision`](GalleryDetailModel::page_revision) when the tags and
