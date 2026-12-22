@@ -138,6 +138,81 @@ async fn an_archived_download_updates_only_the_added_pages() {
     assert!(String::from_utf8_lossy(&entries[4].1).contains("<PageCount>4</PageCount>"));
 }
 
+/// An archive of two pages of a gallery that then has four, whose fourth image
+/// is answered by `last`.
+async fn outgrown_archive(last: fn() -> Reply) -> Rig {
+    let total = Arc::new(AtomicUsize::new(2));
+    let mut site = Site::new(2);
+    let per = site.per_preview;
+    let shown = Arc::clone(&total);
+    site.previews = Arc::new(move |page, _| {
+        Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page, GID))
+    });
+    site.image = Arc::new(move |index, _| {
+        if index == 3 {
+            last()
+        } else {
+            Reply::ok(image_bytes(index))
+        }
+    });
+    let rig = Rig::with(&site, &archiving()).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    cleaned(&rig).await;
+    total.store(4, Ordering::SeqCst);
+    rig
+}
+
+/// The update left the old archive and the page it added.
+fn assert_added_page_kept(rig: &Rig) {
+    assert_eq!(
+        std::fs::read(rig.dir(GID).join("00000003.jpg")).expect("added page"),
+        image_bytes(2)
+    );
+    let entries = entries(std::fs::read(rig.dir(GID).join("42.cbz")).expect("archive"));
+    let pages = entries.iter().filter(|(name, _)| name != "ComicInfo.xml");
+    assert_eq!(pages.count(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_archive_update_keeps_the_pages_it_added() {
+    let rig = outgrown_archive(|| Reply::status(503, "down")).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 4), None)
+        .await
+        .expect("update");
+    let item = ended(&mut events, GID).await;
+    assert_eq!(item.state, DownloadState::Failed);
+    rig.idle().await;
+    assert_added_page_kept(&rig);
+}
+
+#[tokio::test]
+async fn a_stopped_archive_update_keeps_the_pages_it_added() {
+    let rig = outgrown_archive(|| Reply::ok(image_bytes(3)).after(Duration::from_secs(30))).await;
+    rig.manager
+        .start_download(&gallery(GID, 4), None)
+        .await
+        .expect("update");
+    let added = async {
+        while !rig.dir(GID).join("00000003.jpg").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), added)
+        .await
+        .expect("third page");
+    rig.manager.stop_download(GID).await.expect("stop");
+    rig.idle().await;
+    assert_added_page_kept(&rig);
+}
+
 #[tokio::test]
 async fn an_archived_download_drops_removed_pages_without_the_network() {
     let total = Arc::new(AtomicUsize::new(3));

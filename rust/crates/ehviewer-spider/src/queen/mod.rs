@@ -71,6 +71,8 @@ pub(crate) struct Core {
     fetching: Fetching,
     jobs: HashMap<usize, Job>,
     completed: bool,
+    /// Whether the queen is stopping or stopped; no job starts after that.
+    stopped: bool,
 }
 
 /// The page fetcher of one gallery.
@@ -134,6 +136,7 @@ impl Queen {
                 fetching: Fetching::Requests,
                 jobs: HashMap::new(),
                 completed: false,
+                stopped: false,
             }),
             info: Mutex::new(None),
             listeners: Mutex::new(Vec::new()),

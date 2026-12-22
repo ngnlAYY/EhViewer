@@ -67,6 +67,9 @@ impl Queen {
         force: bool,
         original: bool,
     ) {
+        if core.stopped {
+            return;
+        }
         let current = core.jobs.get(&index);
         let active = current.is_some_and(Job::is_active);
         let skip_hath = force && !original && active;
@@ -147,7 +150,7 @@ impl Queen {
     /// Starts every page; later requests only wait for their page's job.
     pub(super) fn enter_download_mode(self: &Arc<Self>) {
         let mut core = self.core.locked();
-        if core.fetching == Fetching::Everything {
+        if core.stopped || core.fetching == Fetching::Everything {
             return;
         }
         let pages: Vec<usize> = (0..core.states.len()).collect();

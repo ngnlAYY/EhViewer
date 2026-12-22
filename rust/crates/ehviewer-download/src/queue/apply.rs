@@ -193,7 +193,9 @@ impl Manager {
     }
 
     /// Gives the queen reference back; when that stops the queen, an archived
-    /// gallery loses its page files.
+    /// gallery loses its page files. A gallery whose archive holds another
+    /// number of pages keeps them: its update did not finish, and they are in
+    /// no archive.
     pub(super) async fn release(&self, held: Held) {
         match self
             .registry
@@ -209,11 +211,14 @@ impl Manager {
                         .map_err(archive::Error::Io)
                         .and_then(|directory| {
                             directory.map_or(Ok(false), |directory| {
-                                archive::post_archive(
-                                    directory.as_ref(),
-                                    gallery.summary.gallery_id,
-                                    save_as_cbz,
-                                )
+                                let gallery_id = gallery.summary.gallery_id;
+                                if save_as_cbz
+                                    && archive::archived_pages(directory.as_ref(), gallery_id)?
+                                        != usize::try_from(gallery.summary.page_count).ok()
+                                {
+                                    return Ok(false);
+                                }
+                                archive::post_archive(directory.as_ref(), gallery_id, save_as_cbz)
                             })
                         })
                 })

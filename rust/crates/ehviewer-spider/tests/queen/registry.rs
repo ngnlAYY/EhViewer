@@ -1,12 +1,79 @@
 //! One queen per gallery, with read and download references.
 
-use std::sync::Arc;
+use std::io;
+use std::sync::{Arc, Mutex, mpsc};
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_net::cache_keys::image_key;
-use ehviewer_spider::{BlobCache, Error, Mode};
+use ehviewer_spider::storage::HostDownloads;
+use ehviewer_spider::{BlobCache, Directory, Downloads, Error, Mode, Registry, Services};
 use ehviewer_testing::site::{GID, Site};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::rig::{Rig, gallery, ready};
+
+/// Downloads whose directory creation reports itself and then waits for the
+/// gate to open.
+struct Gated {
+    inner: Arc<HostDownloads>,
+    creating: UnboundedSender<()>,
+    gate: Mutex<mpsc::Receiver<()>>,
+}
+
+impl Downloads for Gated {
+    fn directory(
+        &self,
+        gallery: &GalleryItemSummary,
+        create: bool,
+    ) -> io::Result<Option<Arc<dyn Directory>>> {
+        if create {
+            let _ = self.creating.send(());
+            // A closed gate stays open.
+            let _ = self.gate.lock().unwrap().recv();
+        }
+        self.inner.directory(gallery, create)
+    }
+
+    fn artists_written(&self, gid: i64, artists: &[String]) {
+        self.inner.artists_written(gid, artists);
+    }
+}
+
+#[tokio::test]
+async fn a_download_released_while_its_directory_is_made_fetches_nothing() {
+    let rig = Rig::new(&Site::new(3)).await;
+    let (creating, mut created) = unbounded_channel();
+    let (open, gate) = mpsc::channel();
+    let registry = Registry::new(
+        Services {
+            downloads: Arc::new(Gated {
+                inner: Arc::clone(&rig.downloads),
+                creating,
+                gate: Mutex::new(gate),
+            }),
+            ..rig.services()
+        },
+        rig.config.clone().fixed(),
+    );
+    let queen = registry.obtain(gallery(3), Mode::Download).unwrap();
+    created.recv().await.unwrap();
+    let release = registry.release(&queen, Mode::Download, false);
+    tokio::pin!(release);
+    // The release starts while the directory is still being made.
+    tokio::select! {
+        biased;
+        _ = &mut release => panic!("released before the directory was made"),
+        () = std::future::ready(()) => {}
+    }
+    drop(open);
+    release.await.unwrap();
+    // Every task of the queen has ended once only this reference is left.
+    while Arc::strong_count(&queen) > 1 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(rig.server.under("/img/").len(), 0);
+    assert!(!rig.directory().join("00000001.jpg").exists());
+}
 
 #[tokio::test]
 async fn a_gallery_has_one_queen_for_all_its_references() {

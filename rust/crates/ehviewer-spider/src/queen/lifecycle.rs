@@ -84,11 +84,15 @@ impl Queen {
         Ok(pages)
     }
 
-    /// Ends the queen: every fetch is cancelled and waited for, a download
-    /// gets its `ComicInfo.xml` and the metadata is stored. With `save_as_cbz` a download
-    /// directory that holds its `<gid>.cbz` gets neither, because the files
-    /// are about to be removed.
+    /// Ends the queen: no fetch starts any more, every running one is
+    /// cancelled and waited for, a download gets its `ComicInfo.xml` and the
+    /// metadata is stored. With `save_as_cbz` a download directory that holds
+    /// its `<gid>.cbz` gets neither, because the files are about to be removed.
     pub async fn stop(&self, save_as_cbz: bool) {
+        self.core.locked().stopped = true;
+        // Waits for a mode update that is making the download directory, so
+        // that nothing makes it after the stop.
+        let _serial = self.update_lock.lock().await;
         self.end_jobs().await;
         if save_as_cbz {
             let den = Arc::clone(&self.den);
