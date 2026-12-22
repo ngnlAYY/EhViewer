@@ -33,7 +33,7 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::blocking::offload;
-use super::failure::failure;
+use super::failure::{failure, logged};
 use super::settings_read;
 use crate::services::VisitLog;
 
@@ -318,13 +318,11 @@ impl Details for Pages {
     }
 
     fn favorite_categories(&self) -> Vec<String> {
-        self.data
-            .settings()
-            .favorite_categories()
-            .unwrap_or_else(|error| {
-                log::error!("favorite categories: {error}");
-                Vec::new()
-            })
+        logged(
+            "favorite categories",
+            self.data.settings().favorite_categories(),
+        )
+        .unwrap_or_default()
     }
 
     fn change_favorite(
@@ -409,26 +407,15 @@ impl Details for Pages {
     }
 
     fn read_page(&self, gallery_id: i64) -> i32 {
-        self.data.read_page(gallery_id).unwrap_or_else(|error| {
-            log::error!("reading progress: {error}");
-            0
-        })
+        logged("reading progress", self.data.read_page(gallery_id)).unwrap_or_default()
     }
 
     fn read_pages(&self, gallery_ids: &[i64]) -> HashMap<i64, i32> {
-        self.data.read_pages(gallery_ids).unwrap_or_else(|error| {
-            log::error!("reading batch progress: {error}");
-            HashMap::new()
-        })
+        logged("reading batch progress", self.data.read_pages(gallery_ids)).unwrap_or_default()
     }
 
     fn is_local_favorite(&self, gallery_id: i64) -> bool {
-        self.data
-            .is_local_favorite(gallery_id)
-            .unwrap_or_else(|error| {
-                log::error!("local favorite: {error}");
-                false
-            })
+        logged("local favorite", self.data.is_local_favorite(gallery_id)).unwrap_or_default()
     }
 
     fn favorites(&self) -> Box<dyn FavoriteFeed> {

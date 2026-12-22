@@ -13,7 +13,7 @@ use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{CloudQuery, Failure, Favorites, LocalPage, Work};
 
 use super::blocking::{offload, try_blocking};
-use super::failure::failure;
+use super::failure::{failure, logged};
 use super::settings_read;
 
 /// The favorites lists, categories and batches over the services.
@@ -23,16 +23,10 @@ pub(super) struct Shelf {
     pub settings: SharedPreferences,
 }
 
-impl Shelf {
-    fn logged<T>(what: &str, result: Result<T, ehviewer_data::Error>) -> Option<T> {
-        result.map_err(|error| log::error!("{what}: {error}")).ok()
-    }
-}
-
 impl Favorites for Shelf {
     /// The signed-in setting, else whether the cookies are present.
     fn signed_in(&self) -> bool {
-        Self::logged("signed-in setting", self.data.settings().stored_signed_in())
+        logged("signed-in setting", self.data.settings().stored_signed_in())
             .flatten()
             .unwrap_or_else(|| self.session.store().has_auth_cookies())
     }
@@ -52,7 +46,7 @@ impl Favorites for Shelf {
     }
 
     fn names(&self) -> Vec<String> {
-        Self::logged(
+        logged(
             "favorite category names",
             self.data.settings().favorite_categories(),
         )
@@ -60,7 +54,7 @@ impl Favorites for Shelf {
     }
 
     fn counts(&self) -> Vec<i32> {
-        Self::logged(
+        logged(
             "favorite category counts",
             self.data.settings().favorite_counts(),
         )
@@ -68,7 +62,7 @@ impl Favorites for Shelf {
     }
 
     fn cloud_count(&self) -> i32 {
-        Self::logged(
+        logged(
             "cloud favorite count",
             self.data.settings().favorite_cloud_count(),
         )
@@ -76,7 +70,7 @@ impl Favorites for Shelf {
     }
 
     fn local_count(&self) -> usize {
-        Self::logged("local favorite count", self.data.local_favorite_count()).unwrap_or_default()
+        logged("local favorite count", self.data.local_favorite_count()).unwrap_or_default()
     }
 
     fn local(
@@ -97,7 +91,7 @@ impl Favorites for Shelf {
     }
 
     fn random_local(&self) -> Option<GalleryItemSummary> {
-        Self::logged("random local favorite", self.data.random_local_favorite()).flatten()
+        logged("random local favorite", self.data.random_local_favorite()).flatten()
     }
 
     fn cloud(&self, query: CloudQuery) -> Work<Result<GalleryFavoritesPage, Failure>> {
@@ -115,7 +109,7 @@ impl Favorites for Shelf {
     }
 
     fn remember(&self, page: &GalleryFavoritesPage) {
-        let _ = Self::logged("favorite categories", self.data.remember_favorites(page));
+        let _ = logged("favorite categories", self.data.remember_favorites(page));
     }
 
     fn run_batch(

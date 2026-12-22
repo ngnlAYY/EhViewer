@@ -17,6 +17,7 @@ use ehviewer_locks::Locked;
 struct State {
     requests: Vec<Request>,
     failure: Option<Error>,
+    ending_failure: Option<Error>,
     clipboard_url: Option<String>,
     metered: bool,
     app_links_unverified: Option<bool>,
@@ -70,6 +71,12 @@ impl Recorder {
     /// succeed again with `None`.
     pub fn fail_with(&self, failure: Option<Error>) {
         self.state().failure = failure;
+    }
+
+    /// Makes publishing and removing an image fail with `failure` while the
+    /// other calls succeed, or succeed again with `None`.
+    pub fn fail_image_endings_with(&self, failure: Option<Error>) {
+        self.state().ending_failure = failure;
     }
 
     /// Sets the clipboard's link text.
@@ -155,6 +162,11 @@ impl Recorder {
 
     fn failure(&self) -> Result<()> {
         self.state().failure.map_or(Ok(()), Err)
+    }
+
+    fn ending_failure(&self) -> Result<()> {
+        self.failure()?;
+        self.state().ending_failure.map_or(Ok(()), Err)
     }
 }
 
@@ -266,13 +278,13 @@ impl Effects for Recorder {
     }
 
     fn publish_image(&self, image: &Uri) -> Result<()> {
-        self.failure()?;
+        self.ending_failure()?;
         self.state().published.push(image.clone());
         Ok(())
     }
 
     fn delete_image(&self, image: &Uri) -> Result<()> {
-        self.failure()?;
+        self.ending_failure()?;
         self.state().deleted.push(image.clone());
         Ok(())
     }

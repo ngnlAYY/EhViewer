@@ -122,10 +122,8 @@ impl ReaderModel {
     /// Starts the file work of the save that `steps` begin. Leaving the screen
     /// does not stop it, and a later action does not drop what it says.
     fn save_files(&mut self, steps: VecDeque<Effect>) {
-        let Some(loader) = self.reading_ref().map(|open| open.loader.clone()) else {
-            return;
-        };
-        let Some(run) = self.run.as_ref() else {
+        let loader = self.reading_ref().map(|open| open.loader.clone());
+        let (Some(loader), Some(run)) = (loader, self.run.as_ref()) else {
             return;
         };
         let save = Save {
@@ -154,10 +152,8 @@ impl ReaderModel {
     )]
     fn effect(&mut self, effect: Effect) -> Flow {
         let platform = self.readers.platform();
-        let Some(loader) = self.reading_ref().map(|open| open.loader.clone()) else {
-            return Flow::Wait;
-        };
-        let Some(run) = self.run.as_mut() else {
+        let loader = self.reading_ref().map(|open| open.loader.clone());
+        let (Some(loader), Some(run)) = (loader, self.run.as_mut()) else {
             return Flow::Wait;
         };
         match effect {

@@ -8,7 +8,7 @@ use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_screen_rules::shell::clipboard::text_hash;
-use ehviewer_screens::env::{Details, Env};
+use ehviewer_screens::env::{Details, Env, ReadFeed as _};
 use ehviewer_thumbnail::request::Request;
 use tokio::runtime::Runtime;
 
@@ -215,6 +215,31 @@ fn the_preview_settings_are_read_where_they_are_used() {
     assert_eq!((settings.threads, settings.aggressive), (5, true));
     store(catalog::MULTI_THREAD_DOWNLOAD.key, Value::Integer(0));
     assert_eq!(details.preview_settings().threads, 1);
+}
+
+#[test]
+fn a_late_reader_of_the_positions_gets_the_newest_and_then_the_end() {
+    let (send, receive) = tokio::sync::broadcast::channel(1);
+    let mut reads = super::Reads(receive);
+    for page in 1..=3 {
+        send.send((7, page)).unwrap();
+    }
+    drop(send);
+    let runtime = Runtime::new().unwrap();
+    assert_eq!(runtime.block_on(reads.next()), Some((7, 3)));
+    assert_eq!(runtime.block_on(reads.next()), None);
+}
+
+#[test]
+fn a_gallery_is_a_local_favorite_only_when_it_was_added() {
+    let rig = rig();
+    let (details, gallery) = (rig.details(), summary());
+    assert!(!details.is_local_favorite(gallery.gallery_id));
+    rig.services
+        .data
+        .add_local_favorites(std::slice::from_ref(&gallery))
+        .unwrap();
+    assert!(details.is_local_favorite(gallery.gallery_id));
 }
 
 #[test]

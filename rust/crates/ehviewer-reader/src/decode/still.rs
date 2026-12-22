@@ -79,8 +79,11 @@ fn upright(
     if orientation == Orientation::NoTransforms {
         return Ok((rgba, width, height));
     }
-    let stored = RgbaImage::from_raw(width, height, rgba)
-        .ok_or_else(|| Error::Corrupt("the pixels do not match the size".to_owned()))?;
+    let Some(stored) = RgbaImage::from_raw(width, height, rgba) else {
+        return Err(Error::Corrupt(
+            "the pixels do not match the size".to_owned(),
+        ));
+    };
     let mut image = DynamicImage::ImageRgba8(stored);
     image.apply_orientation(orientation);
     let (width, height) = (image.width(), image.height());

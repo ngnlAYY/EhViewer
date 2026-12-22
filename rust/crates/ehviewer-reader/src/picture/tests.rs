@@ -1,4 +1,5 @@
 use super::*;
+use crate::decode::Error;
 
 /// A renderer that takes the images it is set to and records what it is
 /// told.
@@ -138,4 +139,51 @@ fn an_image_the_renderer_does_not_take_keeps_its_pixels() {
     assert_eq!(animated.durations().len(), 2);
     assert!(animated.unpin());
     assert!(taking.discarded.locked().is_empty() && recorder.discarded.locked().is_empty());
+}
+
+/// An animation whose frames are one pixel of their index; frame 1 panics
+/// the first time it is drawn.
+#[derive(Debug, Default)]
+struct Panicking {
+    canvas: [u8; 4],
+    next: u8,
+    panicked: bool,
+}
+
+impl Forward for Panicking {
+    fn rewind(&mut self) {
+        self.next = 0;
+    }
+
+    fn advance(&mut self) -> Result<(), Error> {
+        if self.next == 1 && !self.panicked {
+            self.panicked = true;
+            panic!("a broken frame");
+        }
+        self.canvas = [self.next; 4];
+        self.next += 1;
+        Ok(())
+    }
+
+    fn canvas(&self) -> &[u8] {
+        &self.canvas
+    }
+}
+
+#[test]
+fn a_frame_that_panics_is_not_shown_and_the_next_one_starts_over() {
+    let playback = || {
+        let mut decoder = Panicking::default();
+        decoder.advance().expect("the first frame");
+        Playback::new(vec![Duration::ZERO; 3], 4, Box::new(decoder))
+    };
+    let first = playback();
+    assert!(!first.frame(1, |_| panic!("there are no pixels to take")));
+    let mut taken = Vec::new();
+    assert!(first.frame(2, |pixels| taken.extend_from_slice(pixels)));
+    assert_eq!(taken, [2; 4]);
+
+    // Each playback has its own place, so it equals only itself.
+    assert_eq!(first, first);
+    assert_ne!(first, playback());
 }

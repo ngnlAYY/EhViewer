@@ -7,6 +7,14 @@ fn open(data: Vec<u8>) -> Result<AnimationDecoder> {
 }
 
 #[test]
+fn a_decoder_is_shown_without_its_bytes() {
+    let decoder = open(include_bytes!("test_data/lossless-blend.webp").to_vec()).unwrap();
+    let shown = format!("{decoder:?}");
+    assert!(shown.starts_with("AnimationDecoder { info: ImageInfo {"));
+    assert!(!shown.contains("data"));
+}
+
+#[test]
 fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
     for (encoded, expected) in [
         (

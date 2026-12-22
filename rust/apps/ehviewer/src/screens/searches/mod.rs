@@ -21,6 +21,7 @@ use ehviewer_storage::lists;
 use crate::services::TagDatabase;
 
 use super::blocking::blocking;
+use super::failure::logged;
 use super::settings_read;
 
 /// The recorded searches, the quick searches, the tag dictionary and the
@@ -31,11 +32,6 @@ pub(super) struct Stores {
     pub tags: Arc<TagDatabase>,
     pub settings: SharedPreferences,
     pub effects: Arc<dyn Effects>,
-}
-
-/// Logs the error of a store, whose texts carry no stored value.
-fn logged<T>(what: &str, result: Result<T, ehviewer_data::Error>) -> Option<T> {
-    result.map_err(|error| log::error!("{what}: {error}")).ok()
 }
 
 fn stored(search: lists::QuickSearch) -> Option<QuickSearch> {

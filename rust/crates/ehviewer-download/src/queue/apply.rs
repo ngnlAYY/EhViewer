@@ -259,10 +259,10 @@ impl Manager {
             self.settle(token, move |manager| async move {
                 stopped(stop).await;
                 let _gate = manager.gate.lock().await;
-                if manager.expected(token).is_none() {
-                    return;
-                }
-                let Some(item) = manager.library.item(gallery_id) else {
+                let Some(item) = manager
+                    .expected(token)
+                    .and_then(|gallery_id| manager.library.item(gallery_id))
+                else {
                     return;
                 };
                 if let Err(error) = manager.begin(token, Arc::new(item)).await {

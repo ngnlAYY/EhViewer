@@ -26,7 +26,7 @@ use tokio::runtime::Handle;
 use crate::services::{Loaders, Locations, VisitLog};
 
 use super::blocking::offload;
-use super::failure::failure;
+use super::failure::{failure, logged};
 use super::settings_read;
 
 mod downloaded;
@@ -163,10 +163,7 @@ impl Readers for Viewers {
                 let temp = temp;
                 offload(move || {
                     let start = if reads_progress(page) {
-                        data.read_page(gallery_id).unwrap_or_else(|error| {
-                            log::error!("reading progress: {error}");
-                            0
-                        })
+                        logged("reading progress", data.read_page(gallery_id)).unwrap_or_default()
                     } else {
                         page
                     };
@@ -322,9 +319,10 @@ impl Readers for Viewers {
         let page = i32::try_from(progress.page).unwrap_or(i32::MAX);
         drop(self.handle.spawn_blocking(move || {
             visits.wait();
-            if let Err(error) = data.put_read_page(progress.gallery_id, page) {
-                log::error!("reading progress: {error}");
-            }
+            logged(
+                "reading progress",
+                data.put_read_page(progress.gallery_id, page),
+            );
         }));
     }
 }

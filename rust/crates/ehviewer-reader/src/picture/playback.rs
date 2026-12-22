@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use ehviewer_locks::Locked;
@@ -75,8 +75,17 @@ impl Playback {
     /// each; an earlier one starts over from the first. It decodes on the
     /// calling thread, one caller at a time.
     pub fn frame(&self, index: usize, take: impl FnOnce(&[u8])) -> bool {
-        if index >= self.durations.len() {
+        let Some(cursor) = self.drawn(index) else {
             return false;
+        };
+        take(cursor.decoder.canvas());
+        true
+    }
+
+    /// The cursor with frame `index` on its canvas.
+    fn drawn(&self, index: usize) -> Option<MutexGuard<'_, Cursor>> {
+        if index >= self.durations.len() {
+            return None;
         }
         let mut cursor = self.cursor.locked();
         // Unset while decoding, so a failure or a panic starts over.
@@ -88,13 +97,12 @@ impl Playback {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 log::warn!("animation frame {index}: {error}");
-                return false;
+                return None;
             }
-            Err(_) => return false,
+            Err(_) => return None,
         }
         cursor.drawn = Some(index);
-        take(cursor.decoder.canvas());
-        true
+        Some(cursor)
     }
 }
 
