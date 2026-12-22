@@ -3,6 +3,12 @@
 use super::{Effect, State};
 use ehviewer_domain::destination::{Destination, Links, url_destination};
 
+/// How many characters of a shared text become the search keyword. The screen
+/// saves its keyword several times over in the activity's instance state, and
+/// an unbounded one overflows the binder transaction that carries it, which
+/// ends the process. The site refuses far shorter searches.
+const MAX_SHARED_KEYWORD: usize = 1_000;
+
 /// The data of a view intent, classified by its scheme.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Uri {
@@ -100,8 +106,13 @@ impl State {
                 }
             }
             Intent::Send(Shared::Text(Some(keyword))) => {
-                let destination = url_destination(links, &keyword)
-                    .unwrap_or_else(|| Destination::GalleryList(links.keyword_list(&keyword)));
+                let destination = url_destination(links, &keyword).unwrap_or_else(|| {
+                    let end = keyword
+                        .char_indices()
+                        .nth(MAX_SHARED_KEYWORD)
+                        .map_or(keyword.len(), |(end, _)| end);
+                    Destination::GalleryList(links.keyword_list(&keyword[..end]))
+                });
                 effects.push(navigate(destination));
             }
             Intent::Send(Shared::Image(Some(stream))) => {

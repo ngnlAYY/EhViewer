@@ -211,6 +211,26 @@ fn the_launch_intent_is_handled_once_the_content_composes_unless_the_launch_rest
 }
 
 #[test]
+fn a_shared_keyword_is_cut_to_a_length_the_saved_state_holds() {
+    for (shared, keyword) in [
+        ("字".repeat(5000), "字".repeat(1000)),
+        ("cats".to_owned(), "cats".to_owned()),
+    ] {
+        let mut state = composed(CONFIG);
+        let effects = run(
+            &mut state,
+            Action::NewIntent(Intent::Send(Shared::Text(Some(shared)))),
+        );
+        assert_eq!(
+            effects,
+            [navigate(Destination::GalleryList(format!(
+                "keyword:{keyword}"
+            )))]
+        );
+    }
+}
+
+#[test]
 fn initialization_starts_the_checks_the_secure_screen_and_the_intents_in_order() {
     let mut state = created(Config {
         metered_warning: true,
