@@ -947,6 +947,30 @@ async fn shuffle_can_open_any_download_of_a_long_list() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_download_the_list_stops_showing_leaves_the_selection() {
+    let host = host();
+    let mut model = model(&host);
+    model.long_press(1);
+    model.tap(3);
+    model.select_group(Some("a"));
+    assert_eq!(checked(&model), [1]);
+    assert!(model.view().selecting);
+    // Showing it again does not select it again, and no action reaches it.
+    model.select_group(Some(""));
+    assert_eq!(checked(&model), [1]);
+    model.start_selected();
+    pumped(&mut model).await;
+    assert_eq!(
+        host.downloads.calls().last(),
+        Some(&Call::StartRange(vec![1]))
+    );
+
+    model.long_press(1);
+    model.select_group(Some("b"));
+    assert!(!model.view().selecting);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_grid_drops_the_selection_it_cannot_show() {
     let host = host();
     let mut model = model(&host);
