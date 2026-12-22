@@ -33,7 +33,6 @@ impl FavoritesModel {
                 bar: self.bar.bar.view(),
                 text: self.bar.text.clone(),
                 hint: heading.name,
-                locally: heading.locally,
             },
             body: self.pager.body(),
             footer: self.pager.footer(),

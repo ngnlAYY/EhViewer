@@ -33,19 +33,22 @@ pub(super) enum Phase {
     Finished,
 }
 
-/// The dialog on screen.
+/// The dialog on screen. The caller shows it from the state and reports how
+/// it ends.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Dialog {
-    /// The invalid-download-location warning.
+    /// The invalid-download-location warning, which has a confirm button only.
     DownloadLocation,
-    /// The unverified-app-links prompt and its "don't show again" box.
+    /// The unverified-app-links prompt and its "don't show again" box; report
+    /// `AppLinkBoxChecked`, `DialogConfirmed`, `DialogCancelPressed` or
+    /// `DialogDismissed`.
     AppLink {
         /// The box is checked.
         checked: bool,
     },
     /// The text dialog for a URL that cannot be parsed.
     UrlText,
-    /// The update offer.
+    /// The update offer; report `DialogConfirmed` or `DialogDismissed`.
     NewVersion,
 }
 
@@ -97,7 +100,6 @@ impl State {
         } else {
             self.startup = Phase::DownloadLocationDialog;
             self.open_dialog(Dialog::DownloadLocation, effects);
-            effects.push(Effect::ShowDownloadLocationDialog);
         }
     }
 
@@ -123,7 +125,6 @@ impl State {
         if has_unverified == Some(true) {
             self.startup = Phase::AppLinkDialog;
             self.open_dialog(Dialog::AppLink { checked: false }, effects);
-            effects.push(Effect::ShowAppLinkDialog);
         } else {
             self.after_app_links(effects);
         }
@@ -205,7 +206,6 @@ impl State {
             Ok(true) => {
                 self.startup = Phase::UpdateOffer;
                 self.open_dialog(Dialog::NewVersion, effects);
-                effects.push(Effect::OfferNewVersion);
             }
             Ok(false) => self.startup = Phase::Finished,
             Err(text) => self.update_failed(text, effects),

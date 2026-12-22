@@ -6,7 +6,6 @@ use ehviewer_domain::contracts::{
     ArchiveFunds, GalleryComment, GalleryDetailPage, GalleryItemSummary, GalleryTagGroup,
     GalleryTagVote, GalleryVersionSummary, TorrentEntry,
 };
-use ehviewer_domain::display_rules::rating_bucket;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_thumbnail::request::Request;
 
@@ -148,8 +147,6 @@ pub struct Favorite {
 /// The gallery's rating.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rating {
-    /// The rating's text, `1..=10`; `None` has no text.
-    pub bucket: Option<u8>,
     /// The stars.
     pub value: f32,
     /// How many ratings were given.
@@ -360,7 +357,6 @@ impl GalleryDetailModel {
                 note: info.favorite_note.clone(),
             },
             rating: Rating {
-                bucket: rating_bucket(info.rating).ok().flatten(),
                 value: info.rating,
                 count: page.detail.rating_count,
             },

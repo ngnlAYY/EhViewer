@@ -94,7 +94,6 @@ pub struct State {
     nav_drawer_open: bool,
     side_sheet_open: bool,
     drawer_handles: Vec<i64>,
-    side_sheet_contents: Vec<u64>,
     snackbar_padding_dp: f32,
 }
 
@@ -141,7 +140,6 @@ impl State {
             nav_drawer_open: false,
             side_sheet_open: false,
             drawer_handles: Vec::new(),
-            side_sheet_contents: Vec::new(),
             snackbar_padding_dp: 0.0,
         };
         Ok((state, setup))
@@ -220,17 +218,14 @@ impl State {
     #[must_use]
     pub fn view(&self) -> View {
         let selected = DrawerItem::selected(self.current);
-        let drawer_enabled = self.drawer_enabled();
         View {
-            splash_visible: !self.composed,
             drawer_items: DrawerItem::ALL.map(|item| DrawerEntry {
                 item,
                 selected: selected == Some(item),
             }),
-            drawer_enabled,
             // Open, the drawer always takes swipes so that it can be swiped shut.
-            nav_gestures_enabled: (drawer_enabled && !self.side_sheet_open) || self.nav_drawer_open,
-            side_sheet_gestures_enabled: !self.side_sheet_contents.is_empty() && drawer_enabled,
+            nav_gestures_enabled: (self.drawer_enabled() && !self.side_sheet_open)
+                || self.nav_drawer_open,
             lock_overlay: self.composed && self.config.authentication_supported,
             dialog: self.dialog,
             snackbar: self.snackbars.showing().cloned(),
@@ -264,12 +259,6 @@ impl State {
             Action::DrawerHandleRemoved(key) => {
                 if let Some(index) = self.drawer_handles.iter().position(|&held| held == key) {
                     self.drawer_handles.remove(index);
-                }
-            }
-            Action::SideSheetContentAdded(id) => self.side_sheet_contents.insert(0, id),
-            Action::SideSheetContentRemoved(id) => {
-                if let Some(index) = self.side_sheet_contents.iter().position(|&held| held == id) {
-                    self.side_sheet_contents.remove(index);
                 }
             }
             Action::BackPressed {

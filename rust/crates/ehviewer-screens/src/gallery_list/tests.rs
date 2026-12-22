@@ -69,7 +69,7 @@ async fn the_home_list_loads_its_first_page() {
 
     let view = list.view();
     assert_eq!(
-        (view.body, view.footer, view.row_count),
+        (view.body, view.footer, list.rows().len()),
         (Body::Rows, Footer::None, 3)
     );
     assert!(view.pull_offered);

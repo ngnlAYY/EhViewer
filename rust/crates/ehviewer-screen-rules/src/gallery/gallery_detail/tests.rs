@@ -4,9 +4,8 @@ use Action::{BrowserPicked, ClearConfirmed, RefreshPicked, RetryTapped, SharePic
 use Effect::{
     AskDocument, AskTags, CacheDetail, ClearCache, ClearError, ConfirmClear, ExportArchive,
     FetchDetail, ForgetCached, OfferReadFrom, OpenBrowser, OpenReader, PreloadPreviews,
-    RecordHistory, RecordListed, RememberLink, SayCleared, SayDownloadFirst, SayExportFailed,
-    SayExported, SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowError,
-    ShowListed, VoteTags,
+    RecordHistory, RecordListed, RememberLink, SayDownloadFirst, SayExportFailed, SayExported,
+    SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowListed, VoteTags,
 };
 
 const fn load(shown: bool, failed: bool, cached: bool) -> Action {
@@ -52,9 +51,9 @@ fn a_fetched_page_is_cached_recorded_and_shown() {
 }
 
 #[test]
-fn a_failed_load_records_the_listed_gallery_and_shows_the_error() {
-    assert_eq!(update(failed_fetch(true)), vec![RecordListed, ShowError]);
-    assert_eq!(update(failed_fetch(false)), vec![ShowError]);
+fn a_failed_load_records_only_the_listed_gallery() {
+    assert_eq!(update(failed_fetch(true)), vec![RecordListed]);
+    assert_eq!(update(failed_fetch(false)), []);
     assert_eq!(update(RetryTapped), vec![ClearError]);
 }
 
@@ -114,7 +113,7 @@ fn clearing_the_cache_needs_the_page_and_a_confirmation() {
         update(Action::ClearCachePicked { loaded: true }),
         vec![ConfirmClear]
     );
-    assert_eq!(update(ClearConfirmed), vec![ClearCache, SayCleared]);
+    assert_eq!(update(ClearConfirmed), vec![ClearCache]);
 }
 
 #[test]

@@ -36,8 +36,6 @@ pub struct Search {
     pub text: String,
     /// What the field's hint names.
     pub hint: Name,
-    /// Whether a search runs on the device.
-    pub locally: bool,
 }
 
 /// An action button.

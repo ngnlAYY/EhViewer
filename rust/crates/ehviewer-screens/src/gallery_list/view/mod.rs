@@ -192,8 +192,6 @@ pub struct View {
     pub search_text: String,
     /// The search field's hint.
     pub search_hint: SearchHint,
-    /// How many rows are loaded.
-    pub row_count: usize,
     /// What fills the area.
     pub body: Body,
     /// What follows the rows.

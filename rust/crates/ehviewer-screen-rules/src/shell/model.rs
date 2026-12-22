@@ -87,11 +87,6 @@ pub enum Action {
     /// A screen's registration ended; the first registration with the key
     /// goes.
     DrawerHandleRemoved(i64),
-    /// A screen provided side sheet content under an id; it becomes the
-    /// content shown.
-    SideSheetContentAdded(u64),
-    /// A screen's side sheet content ended.
-    SideSheetContentRemoved(u64),
     /// Back was pressed.
     BackPressed {
         /// The current screen has an enabled Back handler.
@@ -207,15 +202,8 @@ pub enum Effect<L> {
     /// Check that the download location is an existing directory; report
     /// `DownloadLocationChecked`.
     CheckDownloadLocation,
-    /// Show the invalid-download-location warning, which has a confirm button
-    /// only.
-    ShowDownloadLocationDialog,
     /// Read the app-link verification state; report `AppLinksRead`.
     ReadAppLinks,
-    /// Show the unverified-app-links prompt with a "don't show again" box;
-    /// report `AppLinkBoxChecked`, `DialogConfirmed`, `DialogCancelPressed` or
-    /// `DialogDismissed`.
-    ShowAppLinkDialog,
     /// Store that the app-link tip is not shown again.
     StoreAppLinkVerifyTip,
     /// Open the system's open-by-default settings for the package; report
@@ -225,9 +213,6 @@ pub enum Effect<L> {
     OpenApplicationDetails,
     /// Check for an update off the main thread; report `UpdateChecked`.
     CheckForUpdate,
-    /// Show the new-version offer; report `DialogConfirmed` or
-    /// `DialogDismissed`.
-    OfferNewVersion,
     /// Install the offered release: back the database up when the setting
     /// says so, download the package and hand it to the installer; report
     /// `NewVersionOffered`.
@@ -269,16 +254,10 @@ pub struct DrawerEntry {
     reason = "one flag per rendered switch"
 )]
 pub struct View {
-    /// The splash screen still covers the activity.
-    pub splash_visible: bool,
     /// The drawer's rows, in order.
     pub drawer_items: [DrawerEntry; 8],
-    /// A screen registered for the drawer.
-    pub drawer_enabled: bool,
     /// The navigation drawer reacts to swipes.
     pub nav_gestures_enabled: bool,
-    /// The side sheet reacts to swipes.
-    pub side_sheet_gestures_enabled: bool,
     /// The app lock overlays the shell.
     pub lock_overlay: bool,
     /// The dialog on screen.

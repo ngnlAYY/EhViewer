@@ -175,7 +175,6 @@ impl GalleryCommentsModel {
             commenting: self.commenting,
             draft: self.draft.text.text().to_owned(),
             draft_spans: self.draft.text.spans(),
-            editing: self.draft.editing.is_some(),
             loading_more: self.loading_more,
             refreshing: self.refreshing,
             dialog: self.dialog.clone(),

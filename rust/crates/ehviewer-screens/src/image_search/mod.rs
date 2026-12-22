@@ -33,8 +33,6 @@ pub enum Notice {
 pub struct View {
     /// The picked image's address, which the screen previews.
     pub image: Option<String>,
-    /// Whether a search is reading the image.
-    pub searching: bool,
     /// The message being shown.
     pub notice: Option<Notice>,
 }
@@ -78,7 +76,6 @@ impl ImageSearchModel {
     pub fn view(&self) -> View {
         View {
             image: self.state.view().image,
-            searching: self.searching,
             notice: self.notice.clone(),
         }
     }

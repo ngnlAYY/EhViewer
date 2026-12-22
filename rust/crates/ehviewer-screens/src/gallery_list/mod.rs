@@ -206,7 +206,6 @@ impl GalleryListModel {
             } else {
                 SearchHint::EHentai
             },
-            row_count: self.pager.pages.rows().len(),
             body: self.pager.body(),
             footer: self.pager.footer(),
             refreshing: self.pager.refreshing,

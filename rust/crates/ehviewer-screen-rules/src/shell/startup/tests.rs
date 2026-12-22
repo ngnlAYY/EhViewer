@@ -30,7 +30,7 @@ fn an_invalid_download_location_warns_and_opens_the_download_settings_when_confi
     let mut state = composed(CONFIG);
     assert_eq!(
         run(&mut state, Action::DownloadLocationChecked { valid: false }),
-        vec![Effect::ShowDownloadLocationDialog]
+        [] as [_; 0]
     );
     assert_eq!(
         run(&mut state, Action::DialogConfirmed),
@@ -110,7 +110,7 @@ fn confirming_the_app_link_prompt_opens_the_settings_and_stores_a_checked_box() 
     let mut state = at_app_links();
     assert_eq!(
         run(&mut state, Action::AppLinksRead(Some(true))),
-        vec![Effect::ShowAppLinkDialog]
+        [] as [_; 0]
     );
     run(&mut state, Action::AppLinkBoxChecked(true));
     assert_eq!(
@@ -221,7 +221,7 @@ fn a_newer_release_is_offered_and_the_offer_may_fail() {
     let mut state = at_update();
     assert_eq!(
         run(&mut state, Action::UpdateChecked(Ok(true))),
-        vec![Effect::OfferNewVersion]
+        [] as [_; 0]
     );
     assert_eq!(
         run(&mut state, Action::NewVersionOffered(Ok(()))),

@@ -99,8 +99,6 @@ pub struct Toast {
 pub struct View {
     /// The navigation drawer.
     pub drawer: Drawer,
-    /// The sign-in gate.
-    pub gate: SignInGate,
     /// The text of the URL prompt, while it is open.
     pub url_prompt: Option<String>,
     /// Whether Back does something in the application: it closes the drawer,

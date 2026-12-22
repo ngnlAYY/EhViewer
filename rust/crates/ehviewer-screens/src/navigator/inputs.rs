@@ -58,7 +58,6 @@ impl Navigator {
                 open: self.shell.nav_drawer_open(),
                 gestures: shell.nav_gestures_enabled,
             },
-            gate: self.root.gate(),
             url_prompt,
             back_enabled: self.back_target() != BackTarget::System,
             dialog,

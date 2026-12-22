@@ -186,7 +186,7 @@ async fn an_edit_loads_the_comment_into_the_draft_and_posts_it_by_id() {
     model.action_picked(CommentAction::Edit);
     let view = model.view();
     assert_eq!(view.dialog, None);
-    assert!(view.commenting && view.editing);
+    assert!(view.commenting && model.draft.editing.is_some());
     assert_eq!(view.draft, "comment 2");
     assert_eq!(
         view.draft_spans,
@@ -207,7 +207,7 @@ async fn an_edit_loads_the_comment_into_the_draft_and_posts_it_by_id() {
     answer.send(Ok(page_of(&[2]))).unwrap();
     pumped(&mut model).await;
     assert_eq!(model.view().notice, Some(Notice::Edited));
-    assert!(!model.view().editing);
+    assert!(model.draft.editing.is_none());
 
     model.comment_tapped(0);
     model.action_picked(CommentAction::Copy);
@@ -224,11 +224,11 @@ async fn an_edit_loads_the_comment_into_the_draft_and_posts_it_by_id() {
     answer.send(Err(offline())).unwrap();
     pumped(&mut model).await;
     assert_eq!(model.view().notice, Some(Notice::EditFailed(offline())));
-    assert!(model.view().editing);
+    assert!(model.draft.editing.is_some());
 
     model.reply();
     let view = model.view();
-    assert!(!view.editing && view.draft.is_empty());
+    assert!(model.draft.editing.is_none() && view.draft.is_empty());
 }
 
 #[tokio::test(start_paused = true)]

@@ -79,8 +79,6 @@ pub struct View {
     pub draft: String,
     /// The draft's styles, one style per span, in byte offsets.
     pub draft_spans: Vec<TextSpan>,
-    /// Whether the draft edits a comment.
-    pub editing: bool,
     /// Whether the more button's progress indicator shows.
     pub loading_more: bool,
     /// Whether the pull's refresh indicator shows.

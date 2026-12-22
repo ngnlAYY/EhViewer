@@ -206,10 +206,9 @@ pub enum Effect {
     ForgetLabel,
     /// Load the gallery's note.
     FetchNote,
-    /// Ask where to put the gallery, with its note.
+    /// Ask where to put the gallery, with its note, and apply the slot and
+    /// note picked.
     AskSlot,
-    /// Apply the slot and note picked.
-    ApplyPicked,
     /// Apply the slot that decided, without a note.
     ApplyChosen,
     /// Ask to confirm the removal; report `RemovalConfirmed`.
@@ -333,15 +332,15 @@ fn entries_sorted(existing: bool, added: bool) -> Vec<Effect> {
 
 /// The chooser, with the note loaded first when asked.
 fn favourite_requested(placement: Placement) -> Vec<Effect> {
-    use Effect::{ApplyChosen, ApplyPicked, AskSlot, FetchNote};
+    use Effect::{ApplyChosen, AskSlot, FetchNote};
     let Placement::Ask { fetch_note } = placement else {
         return vec![ApplyChosen];
     };
-    let mut effects = Vec::with_capacity(3);
+    let mut effects = Vec::with_capacity(2);
     if fetch_note {
         effects.push(FetchNote);
     }
-    effects.extend([AskSlot, ApplyPicked]);
+    effects.push(AskSlot);
     effects
 }
 

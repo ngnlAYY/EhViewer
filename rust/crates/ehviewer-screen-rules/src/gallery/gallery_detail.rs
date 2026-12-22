@@ -140,8 +140,6 @@ pub enum Effect {
     RecordListed,
     /// Show the page.
     ShowDetail,
-    /// Show the error the load gave.
-    ShowError,
     /// Preload the page's previews.
     PreloadPreviews,
     /// Clear the error.
@@ -168,8 +166,6 @@ pub enum Effect {
     ConfirmClear,
     /// Clear the gallery's image cache.
     ClearCache,
-    /// Say the cache was cleared.
-    SayCleared,
     /// Open the link in another app.
     OpenBrowser,
     /// Say to download the gallery first.
@@ -194,9 +190,8 @@ pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{
         AskDocument, AskTags, CacheDetail, ClearCache, ClearError, ConfirmClear, ExportArchive,
         ForgetCached, OfferReadFrom, OpenBrowser, OpenReader, PreloadPreviews, RecordHistory,
-        RecordListed, RememberLink, SayCleared, SayDownloadFirst, SayExportFailed, SayExported,
-        SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowError, ShowListed,
-        VoteTags,
+        RecordListed, RememberLink, SayDownloadFirst, SayExportFailed, SayExported, SaySignInFirst,
+        SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowListed, VoteTags,
     };
     match action {
         Action::LoadAsked {
@@ -204,8 +199,8 @@ pub fn update(action: Action) -> Vec<Effect> {
             failed,
             cached,
         } => load(shown, failed, cached),
-        Action::DetailFetched(Fetch::Failed { listed: true }) => vec![RecordListed, ShowError],
-        Action::DetailFetched(Fetch::Failed { listed: false }) => vec![ShowError],
+        Action::DetailFetched(Fetch::Failed { listed: true }) => vec![RecordListed],
+        Action::DetailFetched(Fetch::Failed { listed: false }) => vec![],
         Action::DetailFetched(Fetch::Page) => vec![CacheDetail, RecordHistory, ShowDetail],
         Action::DetailShown { preload: true } => vec![PreloadPreviews],
         Action::RetryTapped => vec![ClearError],
@@ -217,7 +212,7 @@ pub fn update(action: Action) -> Vec<Effect> {
         Action::TagsVoted { failed: false } => vec![CacheDetail, ShowDetail, SayVoted],
         Action::RefreshPicked => vec![ForgetCached, ShowListed, ClearError],
         Action::ClearCachePicked { loaded: true } => vec![ConfirmClear],
-        Action::ClearConfirmed => vec![ClearCache, SayCleared],
+        Action::ClearConfirmed => vec![ClearCache],
         Action::BrowserPicked => vec![OpenBrowser],
         Action::ExportPicked { finished: true } => vec![AskDocument],
         Action::ExportPicked { finished: false } => vec![SayDownloadFirst],

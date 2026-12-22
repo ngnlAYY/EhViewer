@@ -727,7 +727,7 @@ async fn signing_in_replaces_the_gated_stack_with_the_start_destination() {
         ..config()
     };
     let mut rig = rig_with(gated, None).unwrap();
-    assert_eq!(rig.navigator.root_view().gate, SignInGate::Closed);
+    assert_eq!(rig.navigator.root.gate(), SignInGate::Closed);
     rig.navigator.navigate(Target::WebViewSignIn, false);
     rig.probes
         .control(0)
@@ -737,7 +737,7 @@ async fn signing_in_replaces_the_gated_stack_with_the_start_destination() {
     rig.navigator.pump();
     assert_eq!(screens(&rig), [Screen::Whatshot]);
     assert_eq!(rig.navigator.shell().current(), Screen::Whatshot);
-    assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
+    assert_eq!(rig.navigator.root.gate(), SignInGate::Open);
     assert_eq!(rig.probes.count(), 3);
 
     rig.probes
@@ -767,7 +767,7 @@ async fn signing_in_on_a_pushed_webview_returns_to_the_screen_below() {
     rig.navigator.pump();
 
     assert_eq!(screens(&rig), [Screen::HomePage]);
-    assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
+    assert_eq!(rig.navigator.root.gate(), SignInGate::Open);
 }
 
 #[tokio::test]
@@ -784,7 +784,7 @@ async fn signing_in_on_a_pushed_sign_in_screen_returns_to_the_screen_below() {
     rig.navigator.pump();
 
     assert_eq!(screens(&rig), [Screen::HomePage]);
-    assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
+    assert_eq!(rig.navigator.root.gate(), SignInGate::Open);
 }
 
 #[tokio::test]
@@ -802,7 +802,7 @@ async fn a_launch_page_outside_the_drawer_keeps_the_gate_closed() {
         .push(Command::SignedIn);
     rig.navigator.pump();
     assert_eq!(screens(&rig), [Screen::SignIn]);
-    assert_eq!(rig.navigator.root_view().gate, SignInGate::Closed);
+    assert_eq!(rig.navigator.root.gate(), SignInGate::Closed);
 }
 
 #[tokio::test]

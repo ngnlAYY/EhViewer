@@ -6,13 +6,13 @@ use Action::{
     MovePicked, MoveRequested, ReadPicked, RemovalConfirmed, RemoveRequested, UnfavouritePicked,
 };
 use Effect::{
-    AddFavourite, ApplyChosen, ApplyPicked, AskLabel, AskNotifications, AskSlot, ChangeLabel,
-    CheckLabel, ConfirmRemove, DeleteDownload, DeleteFiles, DeleteRange, FetchNote, ForgetLabel,
-    MoveDownload, OfferDelete, OfferDownload, OfferFavourite, OfferMove, OfferRead,
-    OfferUnfavourite, OpenReader, PickAction, PickLabel, RecordVisit, RememberLabel,
-    RememberRemoveFiles, RemoveDownload, RemoveFavourite, ResumeExisting, SayAdded,
-    SayFavouriteFailed, SayFavourited, SayUnfavouriteFailed, SayUnfavourited, SortEntries,
-    StartDownload, StartUnlabelled, StartWithDefault, StartWithPicked,
+    AddFavourite, ApplyChosen, AskLabel, AskNotifications, AskSlot, ChangeLabel, CheckLabel,
+    ConfirmRemove, DeleteDownload, DeleteFiles, DeleteRange, FetchNote, ForgetLabel, MoveDownload,
+    OfferDelete, OfferDownload, OfferFavourite, OfferMove, OfferRead, OfferUnfavourite, OpenReader,
+    PickAction, PickLabel, RecordVisit, RememberLabel, RememberRemoveFiles, RemoveDownload,
+    RemoveFavourite, ResumeExisting, SayAdded, SayFavouriteFailed, SayFavourited,
+    SayUnfavouriteFailed, SayUnfavourited, SortEntries, StartDownload, StartUnlabelled,
+    StartWithDefault, StartWithPicked,
 };
 
 const fn menu(downloaded: bool, favorited: bool) -> Action {
@@ -124,11 +124,11 @@ fn a_favourite_asks_only_when_told_to() {
     assert_eq!(requested(Placement::Decided), vec![ApplyChosen]);
     assert_eq!(
         requested(Placement::Ask { fetch_note: false }),
-        vec![AskSlot, ApplyPicked]
+        vec![AskSlot]
     );
     assert_eq!(
         requested(Placement::Ask { fetch_note: true }),
-        vec![FetchNote, AskSlot, ApplyPicked]
+        vec![FetchNote, AskSlot]
     );
 }
 

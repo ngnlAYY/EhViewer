@@ -368,7 +368,6 @@ async fn rating_asks_a_guest_to_sign_in_and_sends_the_rating_of_anyone_else() {
         panic!("loaded")
     };
     assert_eq!((loaded.rating.value, loaded.rating.count), (4.0, 11));
-    assert_eq!(loaded.rating.bucket, Some(8));
     assert_eq!(host.details.cached(5).unwrap().detail.rating_count, 11);
 
     host.details

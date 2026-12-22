@@ -88,7 +88,7 @@ async fn the_search_opens_the_list_of_the_images_fingerprint() {
 
     model.search();
     model.search();
-    assert!(model.view().searching);
+    assert!(model.searching);
     settle().await;
     assert_eq!(host.searches.hashed(), ["content://image/1"]);
     assert_eq!(model.pump(), [] as [_; 0]);
@@ -96,7 +96,7 @@ async fn the_search_opens_the_list_of_the_images_fingerprint() {
     hash.send(Ok("0123abcd".to_owned())).unwrap();
     settle().await;
     let commands = model.pump();
-    assert!(!model.view().searching);
+    assert!(!model.searching);
     assert!(matches!(
         commands.as_slice(),
         [Command::Navigate {
@@ -122,7 +122,7 @@ async fn an_unreadable_image_shows_why() {
         model.view().notice,
         Some(Notice::Unreadable(Failure::new("gone")))
     );
-    assert!(!model.view().searching);
+    assert!(!model.searching);
 }
 
 #[tokio::test(start_paused = true)]

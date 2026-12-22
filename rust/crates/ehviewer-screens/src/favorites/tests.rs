@@ -103,7 +103,6 @@ async fn the_screen_opens_on_the_remembered_category() {
             bar: SearchBar::default(),
             text: String::new(),
             hint: Name::Local,
-            locally: true
         }
     );
     assert_eq!(view.body, Body::Rows);
@@ -215,7 +214,7 @@ async fn a_cloud_category_pages_by_links_and_remembers_the_categories() {
     let view = model.view();
     assert_eq!(model.category(), Category::Cloud(3));
     assert_eq!(view.title.name, Name::Category("Shelf 3".to_owned()));
-    assert!(!view.search.locally);
+    assert!(!model.heading().locally);
     assert_eq!(view.position.scroll_resets, 1);
     assert_eq!(view.position.search_bar_resets, 0);
     assert_eq!(

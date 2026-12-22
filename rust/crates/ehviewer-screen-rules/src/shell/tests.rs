@@ -196,9 +196,7 @@ fn creation_enables_edge_to_edge_and_clears_the_layout_stable_flag_before_api_30
 fn the_launch_intent_is_handled_once_the_content_composes_unless_the_launch_restores() {
     let intent = Intent::Send(Shared::Text(Some("cats".to_owned())));
     let (mut fresh, _) = State::create(CONFIG, None, intent.clone()).unwrap();
-    assert!(fresh.view().splash_visible);
     let effects = run(&mut fresh, Action::Initialized);
-    assert!(!fresh.view().splash_visible);
     assert!(effects.contains(&navigate(Destination::GalleryList(
         "keyword:cats".to_owned()
     ))));
@@ -320,10 +318,7 @@ fn clicking_a_drawer_item_navigates_and_closes_the_drawer() {
 #[test]
 fn drawer_gestures_follow_the_registrations_and_the_side_sheet() {
     let mut state = created(CONFIG);
-    let view = state.view();
-    assert!(
-        !view.drawer_enabled && !view.nav_gestures_enabled && !view.side_sheet_gestures_enabled
-    );
+    assert!(!state.drawer_enabled() && !state.view().nav_gestures_enabled);
 
     run(&mut state, Action::DrawerHandleAdded(7));
     run(&mut state, Action::DrawerHandleAdded(7));
@@ -333,9 +328,6 @@ fn drawer_gestures_follow_the_registrations_and_the_side_sheet() {
     run(&mut state, Action::DrawerHandleRemoved(9));
     assert!(state.drawer_enabled());
 
-    run(&mut state, Action::SideSheetContentAdded(1));
-    run(&mut state, Action::SideSheetContentAdded(2));
-    assert!(state.view().side_sheet_gestures_enabled);
     run(&mut state, Action::SideSheetSettled { open: true });
     assert!(!state.view().nav_gestures_enabled);
     run(&mut state, Action::NavDrawerSettled { open: true });
@@ -343,12 +335,7 @@ fn drawer_gestures_follow_the_registrations_and_the_side_sheet() {
     run(&mut state, Action::NavDrawerSettled { open: false });
     run(&mut state, Action::SideSheetSettled { open: false });
     run(&mut state, Action::DrawerHandleRemoved(7));
-    assert!(!state.view().nav_gestures_enabled && !state.view().side_sheet_gestures_enabled);
-    run(&mut state, Action::SideSheetContentRemoved(2));
-    run(&mut state, Action::SideSheetContentRemoved(5));
-    run(&mut state, Action::SideSheetContentRemoved(1));
-    run(&mut state, Action::DrawerHandleAdded(1));
-    assert!(!state.view().side_sheet_gestures_enabled);
+    assert!(!state.view().nav_gestures_enabled);
 }
 
 #[test]
