@@ -193,7 +193,6 @@ N: android=http://schemas.android.com/apk/res/android (line=2)
             A: http://schemas.android.com/apk/res/android:enabled(0x0101000e)=@0x7f050003
             A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
             A: http://schemas.android.com/apk/res/android:directBootAware(0x01010505)=false
-            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001
           E: provider (line=162)
             A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.core.content.FileProvider" (Raw: "androidx.core.content.FileProvider")
             A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false

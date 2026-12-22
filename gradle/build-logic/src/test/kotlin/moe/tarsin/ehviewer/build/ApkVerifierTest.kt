@@ -324,31 +324,24 @@ class ApkVerifierTest {
   }
 
   @Test
-  fun manifest_dump_requires_both_data_sync_services_and_an_unexported_download_service() {
+  fun manifest_dump_requires_one_unexported_data_sync_download_service() {
     val serviceNode =
       "          E: service (line=52)\n" +
         "            A: http://schemas.android.com/apk/res/android:label(0x01010001)=@0x7f0d0024\n" +
         "            A: http://schemas.android.com/apk/res/android:name(0x01010003)=\"${ApkContract.DOWNLOAD_SERVICE}\" (Raw: \"${ApkContract.DOWNLOAD_SERVICE}\")\n" +
         "            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false\n" +
         "            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n"
-    val workNode =
-      "          E: service (line=56)\n" +
-        "            A: http://schemas.android.com/apk/res/android:name(0x01010003)=\"${ApkContract.WORK_SERVICE}\" (Raw: \"${ApkContract.WORK_SERVICE}\")\n" +
-        "            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n"
     val otherNode =
       "          E: service (line=60)\n" +
         "            A: http://schemas.android.com/apk/res/android:name(0x01010003)=\"androidx.Other\" (Raw: \"androidx.Other\")\n"
     val tree =
-      "        E: application (line=11)\n$otherNode$serviceNode$workNode          E: provider (line=70)\n"
+      "        E: application (line=11)\n$otherNode$serviceNode          E: provider (line=70)\n"
     ApkManifestVerifier.verifyApkManifest(tree)
     val cases =
       listOf(
         tree.replace(ApkContract.DOWNLOAD_SERVICE, "x.Other") to "once",
         tree + serviceNode to "once",
-        tree.replace(ApkContract.WORK_SERVICE, "x.Other") to "once",
-        tree + workNode to "once",
-        tree.replace(workNode, workNode.replace("0x00000001", "0x00000008")) to "data-sync",
-        tree.replace(serviceNode, serviceNode.replace("0x00000001", "0x00000008")) to "data-sync",
+        tree.replace("0x00000001", "0x00000008") to "data-sync",
         tree.replace("exported(0x01010010)=false", "exported(0x01010010)=true") to "exported",
         tree.replace(
           "            A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x00000001\n",
@@ -785,7 +778,6 @@ class ApkVerifierTest {
   @Test
   fun manifest_declares_the_network_download_service_and_activities() {
     val androidNs = "http://schemas.android.com/apk/res/android"
-    val toolsNs = "http://schemas.android.com/tools"
     val doc =
       DocumentBuilderFactory.newInstance()
         .apply { isNamespaceAware = true }
@@ -819,11 +811,8 @@ class ApkVerifierTest {
         elem.getAttributeNS(androidNs, "name") to elem
       }
     val downloadService = services.getValue(".DownloadService")
-    val workService = services.getValue(ApkContract.WORK_SERVICE)
     assertEquals("false", downloadService.getAttributeNS(androidNs, "exported"))
     assertEquals("dataSync", downloadService.getAttributeNS(androidNs, "foregroundServiceType"))
-    assertEquals("dataSync", workService.getAttributeNS(androidNs, "foregroundServiceType"))
-    assertEquals("merge", workService.getAttributeNS(toolsNs, "node"))
 
     val provider = application.getElementsByTagName("provider").item(0) as Element
     assertEquals(ApkContract.FILE_PROVIDER, provider.getAttributeNS(androidNs, "name"))

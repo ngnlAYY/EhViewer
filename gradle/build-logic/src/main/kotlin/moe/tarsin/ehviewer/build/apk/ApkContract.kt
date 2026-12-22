@@ -58,7 +58,6 @@ internal object ApkContract {
     )
 
   const val DOWNLOAD_SERVICE = "$APPLICATION_ID.DownloadService"
-  const val WORK_SERVICE = "androidx.work.impl.foreground.SystemForegroundService"
   const val DOWNLOAD_SERVICE_TYPE = "0x00000001"
 
   val NATIVE_EXPORTS =

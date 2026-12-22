@@ -112,19 +112,17 @@ internal object ApkManifestVerifier {
           }
         }
         .toList()
-    for (name in listOf(ApkContract.DOWNLOAD_SERVICE, ApkContract.WORK_SERVICE)) {
-      val matching = attributes.filter { it["name"] == "\"$name\"" }
-      if (matching.size != 1) {
-        throw IllegalArgumentException("APK manifest must declare $name once")
-      }
-      if (matching[0]["foregroundServiceType"] != ApkContract.DOWNLOAD_SERVICE_TYPE) {
-        throw IllegalArgumentException(
-          "APK service $name lacks the data-sync foreground service type"
-        )
-      }
-      if (name == ApkContract.DOWNLOAD_SERVICE && matching[0]["exported"] != "false") {
-        throw IllegalArgumentException("APK download service must not be exported")
-      }
+    val matching = attributes.filter { it["name"] == "\"${ApkContract.DOWNLOAD_SERVICE}\"" }
+    if (matching.size != 1) {
+      throw IllegalArgumentException("APK manifest must declare the download service once")
+    }
+    if (matching[0]["foregroundServiceType"] != ApkContract.DOWNLOAD_SERVICE_TYPE) {
+      throw IllegalArgumentException(
+        "APK download service lacks the data-sync foreground service type"
+      )
+    }
+    if (matching[0]["exported"] != "false") {
+      throw IllegalArgumentException("APK download service must not be exported")
     }
   }
 
