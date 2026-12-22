@@ -158,14 +158,19 @@ impl Manager {
         }
     }
 
-    /// Whether a download that was let go of still changes its directory.
+    /// Whether a listed download that was let go of still changes its
+    /// directory. A gallery that has left the list is not counted: there is no
+    /// download to report the end of its stop with, so followers would never
+    /// look again.
     #[must_use]
     pub fn is_stopping(&self) -> bool {
         self.queue
             .locked()
             .stopping
-            .values()
-            .any(|stop| stop.has_changed().is_ok())
+            .iter()
+            .any(|(gallery_id, stop)| {
+                stop.has_changed().is_ok() && self.library.with_item(*gallery_id, |_| ()).is_some()
+            })
     }
 
     /// Whether nothing runs and nothing waits.

@@ -505,6 +505,22 @@ async fn a_deferred_start_waits_for_a_stop_registered_after_the_one_it_awaited()
 }
 
 #[tokio::test]
+async fn a_pending_stop_counts_only_while_its_gallery_is_listed() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = build(&fixture);
+    let pending = pending_stop(&manager);
+    assert!(manager.is_stopping());
+
+    // Nothing reports the end of the stop of an unlisted gallery, so nothing
+    // may be held back for it, though its directory is still waited for.
+    fixture.library.remove(&[GID]).unwrap();
+    assert!(!manager.is_stopping());
+    assert!(manager.stopping(GID).is_some());
+    drop(pending);
+}
+
+#[tokio::test]
 async fn a_cleanup_waits_for_a_pending_stop_of_its_gallery() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
