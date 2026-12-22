@@ -20,6 +20,7 @@ log.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
+ehviewer-domain = { workspace = true, features = ["testing"] }
 ehviewer-database.workspace = true
 ehviewer-http.workspace = true
 ehviewer-testing.workspace = true

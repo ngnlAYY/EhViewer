@@ -14,25 +14,17 @@ use crate::services::{Desktop, Services};
 
 fn gallery(gid: i64) -> GalleryItemSummary {
     GalleryItemSummary {
-        gallery_id: gid,
         title: format!("Hist {gid}"),
         token: format!("tok{gid}"),
-        title_japanese: None,
         thumbnail_key: format!("h{gid}.jpg"),
         category: 2,
         posted: "2024-01-01 00:00".to_owned(),
         uploader: Some("user".to_owned()),
-        disowned: false,
         rating: 4.0,
-        rated: false,
         tags: vec!["artist:a".to_owned()],
         page_count: 10,
-        thumbnail_width: 0,
-        thumbnail_height: 0,
         language: Some("English".to_owned()),
-        favorite_slot: -2,
-        favorite_name: None,
-        favorite_note: None,
+        ..GalleryItemSummary::sample(gid)
     }
 }
 

@@ -85,25 +85,11 @@ pub(crate) fn fixture(settings: &[(&str, Value)]) -> Fixture {
 /// A listed gallery.
 pub(crate) fn summary(gallery_id: i64, title: &str) -> GalleryItemSummary {
     GalleryItemSummary {
-        gallery_id,
         title: title.to_owned(),
-        token: "abcdef1234".to_owned(),
-        title_japanese: None,
-        thumbnail_key: String::new(),
-        category: 0,
-        posted: String::new(),
-        uploader: None,
-        disowned: false,
-        rating: 4.5,
-        rated: false,
         tags: vec!["female:glasses".to_owned()],
         page_count: 3,
-        thumbnail_width: 0,
-        thumbnail_height: 0,
         language: Some("english".to_owned()),
-        favorite_slot: -2,
-        favorite_name: None,
-        favorite_note: None,
+        ..GalleryItemSummary::sample(gallery_id)
     }
 }
 

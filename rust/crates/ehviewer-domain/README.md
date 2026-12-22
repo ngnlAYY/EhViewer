@@ -6,7 +6,9 @@ other crates depend on this one, never the reverse.
 
 ## Modules
 
-- `contracts`: the page and detail values the network parsers return.
+- `contracts`: the page and detail values the network parsers return. Under the
+  `testing` feature, which callers enable for their tests only,
+  `GalleryItemSummary::sample` is the gallery their fixtures build on.
 - `destination`, `system_bars`: shared navigation targets, drawer items, link
   grammars and system-bar effects.
 - Downloads: `download` (queue and progress), `download_catalog`,

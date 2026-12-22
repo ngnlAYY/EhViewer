@@ -22,6 +22,7 @@ zune-core = { version = "0.5", default-features = false, features = ["std"] }
 zune-jpeg = { version = "0.5", default-features = false, features = ["neon", "std", "x86"] }
 
 [dev-dependencies]
+ehviewer-domain = { workspace = true, features = ["testing"] }
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
 ehviewer-net.workspace = true

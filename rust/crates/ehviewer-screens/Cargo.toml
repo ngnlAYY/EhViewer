@@ -23,6 +23,7 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
+ehviewer-domain = { workspace = true, features = ["testing"] }
 ehviewer-effects = { workspace = true, features = ["testing"] }
 ehviewer-locks.workspace = true
 ehviewer-spider.workspace = true

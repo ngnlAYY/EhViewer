@@ -272,25 +272,12 @@ fn only_the_page_and_date_dialogs_are_shown_by_this_surface() {
 fn listed(pages: i32) -> Row {
     Row {
         gallery: GalleryItemSummary {
-            gallery_id: 1,
-            title: "Title".to_owned(),
             token: "token".to_owned(),
-            title_japanese: None,
             thumbnail_key: "cover".to_owned(),
             category: 2,
-            posted: String::new(),
-            uploader: None,
-            disowned: false,
             rating: 4.0,
-            rated: false,
-            tags: Vec::new(),
             page_count: pages,
-            thumbnail_width: 0,
-            thumbnail_height: 0,
-            language: None,
-            favorite_slot: -2,
-            favorite_name: None,
-            favorite_note: None,
+            ..GalleryItemSummary::sample(1)
         },
         thumbnail: Request::gallery("cover", false, None),
     }

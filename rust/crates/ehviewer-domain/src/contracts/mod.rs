@@ -62,6 +62,36 @@ pub struct GalleryItemSummary {
     pub favorite_note: Option<String>,
 }
 
+#[cfg(feature = "testing")]
+impl GalleryItemSummary {
+    /// The listed gallery `gallery_id` that test fixtures vary with struct
+    /// update syntax.
+    #[must_use]
+    pub fn sample(gallery_id: i64) -> Self {
+        Self {
+            gallery_id,
+            title: "Title".to_owned(),
+            token: "abcdef1234".to_owned(),
+            title_japanese: None,
+            thumbnail_key: String::new(),
+            category: 0,
+            posted: String::new(),
+            uploader: None,
+            disowned: false,
+            rating: 4.5,
+            rated: false,
+            tags: Vec::new(),
+            page_count: 0,
+            thumbnail_width: 0,
+            thumbnail_height: 0,
+            language: None,
+            favorite_slot: -2,
+            favorite_name: None,
+            favorite_note: None,
+        }
+    }
+}
+
 /// One cursor-based page of catalog results.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalleryPage {

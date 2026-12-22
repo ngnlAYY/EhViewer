@@ -91,25 +91,9 @@ fn site(
 
 fn summary(pages: i32) -> GalleryItemSummary {
     GalleryItemSummary {
-        gallery_id: GID,
-        title: "Title".to_owned(),
-        token: "abcdef1234".to_owned(),
         title_japanese: Some("タイトル".to_owned()),
-        thumbnail_key: String::new(),
-        category: 0,
-        posted: String::new(),
-        uploader: None,
-        disowned: false,
-        rating: 4.5,
-        rated: false,
-        tags: Vec::new(),
         page_count: pages,
-        thumbnail_width: 0,
-        thumbnail_height: 0,
-        language: None,
-        favorite_slot: -2,
-        favorite_name: None,
-        favorite_note: None,
+        ..GalleryItemSummary::sample(GID)
     }
 }
 

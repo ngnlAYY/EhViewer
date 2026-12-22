@@ -181,25 +181,16 @@ impl Account for Scripted {
 /// A gallery as a list shows it.
 pub(crate) fn gallery(gid: i64) -> GalleryItemSummary {
     GalleryItemSummary {
-        gallery_id: gid,
         title: format!("gallery {gid}"),
         token: format!("token{gid}"),
-        title_japanese: None,
         thumbnail_key: format!("key{gid}"),
         category: 2,
         posted: "2026-01-01 00:00".to_owned(),
         uploader: Some("uploader".to_owned()),
-        disowned: false,
-        rating: 4.5,
-        rated: false,
-        tags: Vec::new(),
         page_count: 10,
         thumbnail_width: 200,
         thumbnail_height: 280,
-        language: None,
-        favorite_slot: -2,
-        favorite_name: None,
-        favorite_note: None,
+        ..GalleryItemSummary::sample(gid)
     }
 }
 

@@ -89,25 +89,13 @@ fn seed_downloads_services(server_origin: &str, root: &std::path::Path) -> Arc<S
     services
         .data
         .record_history(&ehviewer_domain::contracts::GalleryItemSummary {
-            gallery_id: 1,
             title: "Gallery 1".to_owned(),
             token: "tok1".to_owned(),
-            title_japanese: None,
             thumbnail_key: "t1.jpg".to_owned(),
             category: 2,
-            posted: String::new(),
             uploader: Some("uploader".to_owned()),
-            disowned: false,
-            rating: 4.5,
-            rated: false,
-            tags: Vec::new(),
             page_count: 10,
-            thumbnail_width: 0,
-            thumbnail_height: 0,
-            language: None,
-            favorite_slot: -2,
-            favorite_name: None,
-            favorite_note: None,
+            ..ehviewer_domain::contracts::GalleryItemSummary::sample(1)
         })
         .unwrap();
     services.data.put_read_page(1, 3).unwrap();

@@ -8,6 +8,10 @@ repository.workspace = true
 description = "Domain rules and shared types of the EhViewer application"
 publish.workspace = true
 
+[features]
+# Sample values for the tests of callers.
+testing = []
+
 [dependencies]
 ciborium.workspace = true
 quick-xml.workspace = true
