@@ -6,6 +6,7 @@ mod blocking;
 mod comments;
 mod config;
 mod configuration;
+mod detail_reads;
 mod details;
 mod downloads;
 mod failure;
@@ -90,6 +91,7 @@ impl Env for Services {
     fn details(&self) -> Arc<dyn Details> {
         Arc::new(details::Pages {
             data: Arc::clone(&self.data),
+            notices: self.notices.clone(),
             settings: self.settings.clone(),
             thumbnails: self.images.loader().clone(),
             registry: Arc::clone(&self.registry),
@@ -103,6 +105,7 @@ impl Env for Services {
     fn comments(&self) -> Arc<dyn Comments> {
         Arc::new(comments::Discussion {
             data: Arc::clone(&self.data),
+            notices: self.notices.clone(),
         })
     }
 
@@ -117,6 +120,7 @@ impl Env for Services {
     fn readers(&self) -> Arc<dyn Readers> {
         Arc::new(readers::Viewers {
             data: Arc::clone(&self.data),
+            notices: self.notices.clone(),
             visits: self.visits.clone(),
             downloads: Arc::clone(&self.downloads),
             loaders: self.loaders.clone(),

@@ -23,9 +23,10 @@ use ehviewer_screens::reader::{Choice, Flag, ReaderSettings, Setting};
 use ehviewer_spider::Gallery;
 use tokio::runtime::Handle;
 
-use crate::services::{Loaders, Locations, VisitLog};
+use crate::services::{EventNotices, Loaders, Locations, VisitLog};
 
 use super::blocking::offload;
+use super::detail_reads;
 use super::failure::{failure, logged};
 use super::settings_read;
 
@@ -36,6 +37,8 @@ mod tests;
 /// The reader's loaders, settings and progress over the services.
 pub(super) struct Viewers {
     pub data: Arc<Data>,
+    /// Where the event pane of a detail page is posted.
+    pub notices: Option<Arc<dyn EventNotices>>,
     /// The visits that may still be on their way into the history: a reading
     /// position is stored after the gallery it belongs to.
     pub visits: VisitLog,
@@ -101,6 +104,7 @@ impl Locked for Unlock {
 /// that keeps it. A reader restored in a new process has nothing in memory.
 async fn known_gallery(
     data: &Arc<Data>,
+    notices: Option<Arc<dyn EventNotices>>,
     downloads: &Manager,
     visits: &VisitLog,
     gallery_id: i64,
@@ -133,7 +137,9 @@ async fn known_gallery(
             all_comments: false,
         },
     );
-    let page = data.gallery_detail(&url).await.map_err(failure)?.page;
+    let page = detail_reads::read(data, notices, &url)
+        .await
+        .map_err(failure)?;
     let gallery = page.detail.gallery_info.clone();
     data.cache_detail(page);
     visits.record(gallery.clone());
@@ -149,12 +155,14 @@ impl Readers for Viewers {
     ) -> Work<Result<Opened, Failure>> {
         let visits = self.visits.clone();
         let data = Arc::clone(&self.data);
+        let notices = self.notices.clone();
         let loaders = self.loaders.clone();
         let downloads = Arc::clone(&self.downloads);
         let settings = self.settings.clone();
         let temp = self.temp.clone();
         Box::pin(async move {
-            let gallery = known_gallery(&data, &downloads, &visits, gallery_id, token).await?;
+            let gallery =
+                known_gallery(&data, notices, &downloads, &visits, gallery_id, token).await?;
             let (start, downloaded) = {
                 let data = Arc::clone(&data);
                 let downloads = Arc::clone(&downloads);

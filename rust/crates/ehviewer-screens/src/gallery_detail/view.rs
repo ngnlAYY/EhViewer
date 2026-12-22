@@ -99,8 +99,6 @@ pub struct ArchiveRow {
 /// A message the screen shows and forgets.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Notice {
-    /// The site's event pane.
-    Event(String),
     /// The action needs a signed-in account.
     SignInFirst,
     /// The tags were voted.

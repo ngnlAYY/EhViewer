@@ -19,15 +19,12 @@ use super::{Failure, Work};
 /// A future that borrows the value that makes it.
 pub type Borrowed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// A detail page the site answered and the event notice that came with it.
+/// A detail page the site answered.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fetched {
     /// The page, prepared for the lists and the database, its comments
     /// filtered.
     pub page: Arc<GalleryDetailPage>,
-    /// The site's event pane as a notice; `None` when the page has none or the
-    /// settings hide it.
-    pub notice: Option<String>,
 }
 
 /// The settings the previews read, as they are stored now.

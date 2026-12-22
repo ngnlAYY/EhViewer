@@ -1,7 +1,10 @@
 //! The gallery detail: preparation, comments, the event notice and the cache.
 
-use ehviewer_data::Error;
+use std::sync::{Arc, Mutex};
+
+use ehviewer_data::{Data, Error};
 use ehviewer_domain::contracts::GalleryDetailPage;
+use ehviewer_locks::Locked as _;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_storage::lists::{Filter, FilterMode};
@@ -11,6 +14,19 @@ use crate::support::{DETAIL_URL, Harness, TODAY, fixture, site};
 
 fn page() -> GalleryDetailPage {
     detail::parse(&fixture("gallery_detail.html")).expect("detail")
+}
+
+/// Reads the detail page and collects the notices of the read.
+async fn read(data: &Data) -> (Result<GalleryDetailPage, Error>, Vec<String>) {
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&notices);
+    let page = data
+        .gallery_detail(DETAIL_URL, move |notice| {
+            sink.locked().push(notice.to_owned());
+        })
+        .await;
+    let notices = notices.locked().clone();
+    (page, notices)
 }
 
 fn monster_site(request: &Recorded) -> Reply {
@@ -77,15 +93,26 @@ async fn an_unfavorited_local_favorite_shows_the_local_slot() {
 #[tokio::test]
 async fn a_loaded_detail_is_prepared_and_its_event_is_noted() {
     let harness = Harness::start().await;
-    let load = harness.data.gallery_detail(DETAIL_URL).await.unwrap();
-    assert_eq!(
-        load.page.detail.gallery_info.language.as_deref(),
-        Some("EN")
-    );
-    assert_eq!(load.notice, load.page.event_html);
-    assert!(load.notice.is_some());
+    let (page, notices) = read(&harness.data).await;
+    let page = page.unwrap();
+    assert_eq!(page.detail.gallery_info.language.as_deref(), Some("EN"));
+    assert_eq!(notices, [page.event_html.unwrap()]);
     assert_eq!(harness.data.settings().last_dawn_days().unwrap(), TODAY);
-    assert_eq!(load.page.comments.comments.len(), 1);
+    assert_eq!(page.comments.comments.len(), 1);
+}
+
+#[tokio::test]
+async fn a_read_that_fails_after_the_event_is_noted_still_notifies() {
+    // The comment filter reads its threshold after the event is noted.
+    let harness = Harness::with(
+        &[("comment_threshold", Value::String("x".to_owned()))],
+        site,
+    )
+    .await;
+    let (page, notices) = read(&harness.data).await;
+    assert!(matches!(page, Err(Error::SettingType(_))));
+    assert_eq!(notices, ["<strong>Event &amp; reward</strong>"]);
+    assert_eq!(harness.data.settings().last_dawn_days().unwrap(), TODAY);
 }
 
 #[tokio::test]
@@ -101,23 +128,26 @@ async fn a_detail_without_an_event_leaves_the_last_dawn_day() {
         }
     })
     .await;
-    let load = harness.data.gallery_detail(DETAIL_URL).await.unwrap();
-    assert_eq!(load.notice, None);
+    let (page, notices) = read(&harness.data).await;
+    page.unwrap();
+    assert_eq!(notices, [] as [String; 0]);
     assert_eq!(harness.data.settings().last_dawn_days().unwrap(), 0);
 }
 
 #[tokio::test]
 async fn the_hidden_monster_event_is_noted_but_not_shown() {
     let harness = Harness::with(&[("hide_hv_events", Value::Boolean(true))], monster_site).await;
-    let load = harness.data.gallery_detail(DETAIL_URL).await.unwrap();
-    assert_eq!(load.notice, None);
+    let (page, notices) = read(&harness.data).await;
+    page.unwrap();
+    assert_eq!(notices, [] as [String; 0]);
     assert_eq!(harness.data.settings().last_dawn_days().unwrap(), TODAY);
 
     let shown = Harness::with(&[], monster_site).await;
-    let load = shown.data.gallery_detail(DETAIL_URL).await.unwrap();
+    let (page, notices) = read(&shown.data).await;
+    page.unwrap();
     assert_eq!(
-        load.notice.as_deref(),
-        Some("<strong>You have encountered a monster!</strong>")
+        notices,
+        ["<strong>You have encountered a monster!</strong>"]
     );
 }
 
@@ -133,15 +163,15 @@ async fn comments_of_a_loaded_detail_are_filtered_by_the_stored_filters() {
             id: None,
         })
         .unwrap();
-    let load = harness.data.gallery_detail(DETAIL_URL).await.unwrap();
-    assert_eq!(load.page.comments.comments, [] as [_; 0]);
+    let page = read(&harness.data).await.0.unwrap();
+    assert_eq!(page.comments.comments, [] as [_; 0]);
 }
 
 #[tokio::test]
 async fn detail_failures_are_the_engines() {
     let harness = Harness::with(&[], |_| Reply::status(404, "<html>missing</html>")).await;
     assert!(matches!(
-        harness.data.gallery_detail(DETAIL_URL).await,
+        read(&harness.data).await.0,
         Err(Error::Engine(ehviewer_engine::Error::HttpStatus(404)))
     ));
 }

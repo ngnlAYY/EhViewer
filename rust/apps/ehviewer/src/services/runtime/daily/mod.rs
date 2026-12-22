@@ -1,4 +1,5 @@
-//! The daily event check as a job the platform scheduler runs.
+//! The daily event check as a job the platform scheduler runs, and the
+//! notification of an event pane.
 
 use ehviewer_data::clock::Clock;
 use ehviewer_data::dawn::Schedule;

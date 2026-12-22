@@ -33,9 +33,10 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::blocking::offload;
+use super::detail_reads;
 use super::failure::{failure, logged};
 use super::settings_read;
-use crate::services::VisitLog;
+use crate::services::{EventNotices, VisitLog};
 
 #[cfg(test)]
 mod tests;
@@ -44,6 +45,8 @@ mod tests;
 /// services.
 pub(super) struct Pages {
     pub data: Arc<Data>,
+    /// Where the event pane of a page is posted.
+    pub notices: Option<Arc<dyn EventNotices>>,
     pub settings: SharedPreferences,
     pub thumbnails: Thumbnails,
     pub registry: Arc<Registry>,
@@ -125,12 +128,12 @@ impl Details for Pages {
     fn fetch(&self, gallery_id: i64, token: String) -> Work<Result<Fetched, Failure>> {
         let url = self.url(gallery_id, &token);
         let data = Arc::clone(&self.data);
+        let notices = self.notices.clone();
         Box::pin(async move {
-            data.gallery_detail(&url)
+            detail_reads::read(&data, notices, &url)
                 .await
-                .map(|load| Fetched {
-                    page: Arc::new(load.page),
-                    notice: load.notice,
+                .map(|page| Fetched {
+                    page: Arc::new(page),
                 })
                 .map_err(failure)
         })

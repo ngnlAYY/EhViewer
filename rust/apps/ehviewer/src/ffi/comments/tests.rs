@@ -9,7 +9,7 @@ use super::super::gallery_detail::tests::{loaded, rig};
 use super::super::gallery_list::tests::Rig;
 use super::super::tests::{PATIENCE, until};
 use super::super::{Destination, tests::ready};
-use super::{Cards, ago, notice, plain};
+use super::{Cards, ago, notice};
 use super::{
     CommentAction, CommentsDialog, CommentsPadding, CommentsScreen, CommentsSnapshot, DraftFormat,
     DraftSpan, DraftStyle,
@@ -223,7 +223,6 @@ fn a_comment_is_dated_by_its_age() {
     assert_eq!(at(10 * DAY, english()), "Mar 1");
     assert_eq!(at(400 * DAY, english()), "Feb 5, 1971");
     assert_eq!(at(400 * DAY, chinese), "1971年2月5日");
-    assert!(plain("<b>a</b><img src=x>b").starts_with("ab"));
 }
 
 #[test]

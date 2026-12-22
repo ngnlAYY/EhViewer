@@ -6,6 +6,7 @@ use ehviewer_domain::settings::catalog;
 use ehviewer_effects::event::channel;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::recorder::Recorder;
+use ehviewer_locks::Locked as _;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -20,7 +21,7 @@ use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use super::downloaded::{archive_in, copy_out, save_password, saved_passwords};
-use crate::services::testing::{Reply, Server, routes};
+use crate::services::testing::{Posted, Reply, Server, routes};
 use crate::services::{Desktop, Services};
 
 const DETAIL: &str =
@@ -34,6 +35,11 @@ struct Rig {
 }
 
 fn rig() -> Rig {
+    rig_posting(None)
+}
+
+/// A rig whose event panes go to `notices`.
+fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {
         let target = request.target.as_str();
@@ -45,9 +51,10 @@ fn rig() -> Rig {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let services =
+    let mut services =
         Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
     services.wait_for_background();
+    services.notices = notices.map(|posted| posted as _);
     Rig {
         runtime,
         services: Arc::new(services),
@@ -61,6 +68,7 @@ impl Rig {
     fn viewers(&self, effects: Arc<dyn Effects>) -> super::Viewers {
         super::Viewers {
             data: Arc::clone(&self.services.data),
+            notices: None,
             visits: self.services.visits.clone(),
             downloads: Arc::clone(&self.services.downloads),
             loaders: self.services.loaders.clone(),
@@ -392,7 +400,8 @@ fn a_gallery_only_the_database_knows_opens_from_its_row() {
 
 #[test]
 fn a_gallery_nothing_knows_is_read_from_the_site() {
-    let rig = rig();
+    let posted = Arc::new(Posted::default());
+    let rig = rig_posting(Some(Arc::clone(&posted)));
     let info = page().detail.gallery_info;
     let opened = rig
         .runtime
@@ -402,6 +411,7 @@ fn a_gallery_nothing_knows_is_read_from_the_site() {
         )
         .expect("the gallery opens");
     assert_eq!(opened.gallery.gallery_id, info.gallery_id);
+    assert_eq!(*posted.0.locked(), [page().event_html.unwrap()]);
     opened.loader.close();
 }
 

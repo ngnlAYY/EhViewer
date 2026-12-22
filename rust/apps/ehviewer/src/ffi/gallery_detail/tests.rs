@@ -139,9 +139,8 @@ fn the_page_shows_display_ready_texts() {
     let comments = page.comments.as_ref().unwrap();
     assert_eq!(comments.comments.len(), 1);
     assert_eq!(comments.footer, "No more comments");
-    assert_eq!(snapshot.notice.as_deref(), Some("Event & reward"));
-    screen.dismiss_notice();
-    assert_eq!(screen.snapshot(0).unwrap().notice, None);
+    // The page's event pane is a notification, not a message of the screen.
+    assert_eq!(snapshot.notice, None);
 }
 
 #[test]
@@ -278,6 +277,16 @@ fn the_dialogs_the_body_asks_for_are_records() {
     screen.read_from_answered(false);
     screen.newer_version(0);
     screen.comment_link("https://example.org/");
+}
+
+#[test]
+fn a_message_leaves_once_it_was_shown() {
+    let (rig, screen) = rig(|| Reply::ok(DETAIL));
+    loaded(&rig, &screen);
+    screen.rate();
+    assert!(screen.snapshot(0).unwrap().notice.is_some());
+    screen.dismiss_notice();
+    assert_eq!(screen.snapshot(0).unwrap().notice, None);
 }
 
 #[test]

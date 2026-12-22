@@ -8,7 +8,6 @@ use ehviewer_screens::gallery_detail::{
 };
 
 use super::super::access::{narrow, text};
-use super::super::comments::plain;
 use super::records::{
     ArchiveItem, DetailDialog, FundsItem, InfoAction, InfoRow, ReadOffer, TorrentRow,
 };
@@ -116,7 +115,8 @@ pub(super) fn info_rows(catalog: Catalog, model: &GalleryDetailModel, cover: &st
         copy(Str::KeyFavoriteCount, detail.favorite_count.to_string()),
         copy(Str::KeyFavorited, (info.favorite_slot > -1).to_string()),
         copy(Str::KeyRatingCount, detail.rating_count.to_string()),
-        copy(Str::KeyRating, info.rating.to_string()),
+        // Debug keeps the decimal of a whole rating: "4.0".
+        copy(Str::KeyRating, format!("{:?}", info.rating)),
         copy(Str::KeyTorrents, detail.torrent_count.to_string()),
         copy(Str::KeyTorrentUrl, model.torrent_url()),
         copy(
@@ -231,7 +231,6 @@ pub(super) fn dialog(
 /// The text of a notice.
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     let key = match notice {
-        Notice::Event(html) => return plain(html),
         Notice::VoteFailed(failure) | Notice::TransferFailed(failure) => {
             return failure.text(catalog);
         }

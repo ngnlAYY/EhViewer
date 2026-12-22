@@ -97,14 +97,15 @@ impl DailyScheduler for DailyJob {
     }
 }
 
-/// The notification of an event pane, as the daily check worker posts it.
+/// The notification of an event pane, the same one the daily check worker
+/// posts.
 struct Panes(Notifications);
 
 impl EventNotices for Panes {
     fn post(&self, html: &str) {
         let posted = self.0.parse(html).and_then(|notice| self.0.post(notice));
         if let Err(error) = posted {
-            log::error!("daily check notification: {error}");
+            log::error!("event notification: {error}");
         }
     }
 }

@@ -2,8 +2,8 @@ use std::fs::{self, File, FileTimes};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use ehviewer_data::Data;
@@ -22,7 +22,7 @@ use crate::services::layout::Layout;
 use crate::services::session::{Identity, Store};
 use crate::services::tags::{Source, TagDatabase};
 use crate::services::testing::{
-    Reply, Server, closed_origin, desktop, download, engine, layout, start,
+    Posted, Reply, Server, closed_origin, desktop, download, engine, layout, start,
 };
 use crate::services::{Desktop, EventNotices, Host, Services};
 
@@ -41,15 +41,6 @@ impl Identity for Cookies {
     }
 
     fn flush(&self) {}
-}
-
-#[derive(Default)]
-struct Posted(Mutex<Vec<String>>);
-
-impl EventNotices for Posted {
-    fn post(&self, html: &str) {
-        self.0.locked().push(html.to_owned());
-    }
 }
 
 struct Rig {

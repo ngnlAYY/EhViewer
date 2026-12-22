@@ -397,7 +397,6 @@ async fn a_newer_version_opens_its_own_screen() {
     answer
         .send(Ok(super::Fetched {
             page: Arc::new(page),
-            notice: None,
         }))
         .unwrap();
     pumped(&mut model).await;

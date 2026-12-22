@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
@@ -15,7 +15,17 @@ use ehviewer_storage::downloads::{Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 pub use ehviewer_testing::{Reply, Server, closed_origin};
 
-use crate::services::{Desktop, Error, Host, Layout, Services};
+use crate::services::{Desktop, Error, EventNotices, Host, Layout, Services};
+
+/// The event panes posted as notifications, in order.
+#[derive(Default)]
+pub struct Posted(pub Mutex<Vec<String>>);
+
+impl EventNotices for Posted {
+    fn post(&self, html: &str) {
+        self.0.locked().push(html.to_owned());
+    }
+}
 
 /// The hosts the application talks to.
 pub const HOSTS: [&str; 6] = [

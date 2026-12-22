@@ -35,7 +35,6 @@ pub(super) async fn pumped(model: &mut GalleryDetailModel) -> Vec<Command> {
 pub(super) fn fetched() -> Fetched {
     Fetched {
         page: Arc::new(detail_page(5, previews(0, 4), 10)),
-        notice: None,
     }
 }
 
@@ -73,12 +72,7 @@ async fn the_page_loads_is_cached_and_recorded() {
     let mut model = model(&host);
     assert_eq!(model.view().body, Body::Loading);
 
-    answer
-        .send(Ok(Fetched {
-            notice: Some("an event".to_owned()),
-            ..fetched()
-        }))
-        .unwrap();
+    answer.send(Ok(fetched())).unwrap();
     pumped(&mut model).await;
 
     let content = content(&model);
@@ -87,11 +81,6 @@ async fn the_page_loads_is_cached_and_recorded() {
     assert_eq!(content.cover.disk_key.as_deref(), Some("key5"));
     assert!(host.details.cached(5).is_some());
     assert_eq!(*host.details.history.lock().unwrap(), [5]);
-    assert_eq!(
-        model.view().notice,
-        Some(Notice::Event("an event".to_owned()))
-    );
-    model.dismiss_notice();
     assert_eq!(model.view().notice, None);
 }
 
@@ -175,7 +164,6 @@ async fn refresh_forgets_the_cached_page_and_loads_again() {
     answer
         .send(Ok(Fetched {
             page: Arc::new(detail_page(5, previews(0, 4), 10)),
-            notice: None,
         }))
         .unwrap();
     pumped(&mut model).await;

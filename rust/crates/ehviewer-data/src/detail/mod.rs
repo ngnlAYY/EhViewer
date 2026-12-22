@@ -11,41 +11,41 @@ use crate::cache::SieveCache;
 use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
 
-/// A loaded gallery detail page and the event pane notice that came with it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DetailLoad {
-    /// The page, prepared by [`Data::fill_detail`] with its comments filtered.
-    pub page: GalleryDetailPage,
-    /// The event pane to show as a notice; `None` when the page has none or
-    /// the settings hide its monster event.
-    pub notice: Option<String>,
-}
-
 impl Data {
     /// Reads the gallery detail page at `url`.
     ///
     /// A page with an event pane stores today as the last day an event was
-    /// seen. The page is then prepared with [`Self::fill_detail`] and its
-    /// comments are filtered with [`Self::filter_comments`]. The page is not
+    /// seen and passes the pane to `notify`, unless the settings hide its
+    /// monster event. The page is then prepared with [`Self::fill_detail`] and
+    /// its comments are filtered with [`Self::filter_comments`]. The page is not
     /// cached; see [`Self::cache_detail`].
+    ///
+    /// The stored day keeps the daily check from reporting the event, so
+    /// `notify` runs right after it on the same blocking thread: a later step
+    /// that fails, or a caller that drops this future, does not lose the notice.
     ///
     /// # Errors
     /// The errors of the engine read, of the settings and of the filters and
     /// database reads.
-    pub async fn gallery_detail(&self, url: &str) -> Result<DetailLoad, Error> {
+    pub async fn gallery_detail(
+        &self,
+        url: &str,
+        notify: impl FnOnce(&str) + Send + 'static,
+    ) -> Result<GalleryDetailPage, Error> {
         let handles = self.handles();
         let site = blocking(move || handles.site()).await??;
         let mut page = self.engine.gallery_detail(site, url).await?;
         let handles = self.handles();
         blocking(move || {
-            let notice = match page.event_html.clone() {
-                Some(html) => handles.note_event(html)?,
-                None => None,
-            };
+            if let Some(html) = page.event_html.clone()
+                && let Some(notice) = handles.note_event(html)?
+            {
+                notify(&notice);
+            }
             handles.fill_detail(&mut page)?;
             page.comments.comments =
                 handles.filter_comments(std::mem::take(&mut page.comments.comments))?;
-            Ok(DetailLoad { page, notice })
+            Ok(page)
         })
         .await?
     }

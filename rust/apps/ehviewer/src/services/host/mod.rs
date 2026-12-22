@@ -92,8 +92,9 @@ pub trait Host {
         None
     }
 
-    /// The platform's notification of an event pane the daily check found at
-    /// the start; a host without notifications drops the pane.
+    /// The platform's notification of an event pane, found by the daily check
+    /// at the start or on a detail page; a host without notifications drops
+    /// the pane.
     fn event_notices(&self) -> Option<Arc<dyn EventNotices>> {
         None
     }

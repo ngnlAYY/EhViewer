@@ -190,6 +190,8 @@ pub struct Services {
     pub(crate) search_history: Option<Arc<SearchHistory>>,
     events: std::sync::Mutex<Option<Events>>,
     pub(crate) scheduler: Option<Arc<dyn DailyScheduler>>,
+    /// Where the event pane of a detail page read is posted.
+    pub(crate) notices: Option<Arc<dyn EventNotices>>,
     pub(crate) progress: Arc<Progress>,
     /// The startup tasks, for tests that wait for their end.
     #[cfg(test)]
@@ -373,6 +375,7 @@ impl Services {
             Arc::clone(&identity),
         ))));
         let progress = Arc::new(Progress::default());
+        let notices = host.event_notices();
         let task = runtime.spawn(background::run(background::Job {
             settings: settings.clone(),
             identity,
@@ -384,7 +387,7 @@ impl Services {
             layout: layout.clone(),
             progress: Arc::clone(&progress),
             check_events: launch != Launch::Worker,
-            notices: host.event_notices(),
+            notices: notices.clone(),
         }));
         #[cfg(not(test))]
         drop(task);
@@ -432,6 +435,7 @@ impl Services {
             search_history,
             events: std::sync::Mutex::new(Some(events)),
             scheduler,
+            notices,
             progress,
             #[cfg(test)]
             background: std::sync::Mutex::new(Some(task)),

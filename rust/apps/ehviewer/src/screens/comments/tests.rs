@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryDetailPage;
+use ehviewer_locks::Locked as _;
 use ehviewer_net::gallery::detail;
 use ehviewer_screens::env::Env;
 use tokio::runtime::Runtime;
 
-use crate::services::testing::{Reply, Server, closed_origin, routes};
+use crate::services::testing::{Posted, Reply, Server, closed_origin, routes};
 use crate::services::{Desktop, Services};
 
 const DETAIL: &str =
@@ -21,6 +22,11 @@ struct Rig {
 }
 
 fn rig(origin: Option<&str>) -> Rig {
+    rig_posting(origin, None)
+}
+
+/// A rig whose event panes go to `notices`.
+fn rig_posting(origin: Option<&str>, notices: Option<Arc<Posted>>) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {
         let target = request.target.as_str();
@@ -32,9 +38,10 @@ fn rig(origin: Option<&str>) -> Rig {
     }));
     let root = tempfile::tempdir().unwrap();
     let origin = origin.map_or_else(|| server.origin(), str::to_owned);
-    let services =
+    let mut services =
         Services::start(&Desktop::new(root.path()).with_routes(routes(&origin))).unwrap();
     services.wait_for_background();
+    services.notices = notices.map(|posted| posted as _);
     Rig {
         runtime,
         services: Arc::new(services),
@@ -66,6 +73,21 @@ fn every_comment_loads_from_the_site() {
             .iter()
             .any(|target| target.contains("hc=1"))
     );
+}
+
+#[test]
+fn loading_every_comment_posts_the_event_pane() {
+    let posted = Arc::new(Posted::default());
+    let rig = rig_posting(None, Some(Arc::clone(&posted)));
+    let info = page().detail.gallery_info;
+    rig.runtime
+        .block_on(
+            rig.services
+                .comments()
+                .load_all(info.gallery_id, info.token),
+        )
+        .unwrap();
+    assert_eq!(*posted.0.locked(), [page().event_html.unwrap()]);
 }
 
 #[test]

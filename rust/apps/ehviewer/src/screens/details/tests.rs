@@ -4,6 +4,7 @@ use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_effects::request::Uri;
+use ehviewer_locks::Locked as _;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
@@ -12,7 +13,7 @@ use ehviewer_screens::env::{Details, Env, ReadFeed as _};
 use ehviewer_thumbnail::request::Request;
 use tokio::runtime::Runtime;
 
-use crate::services::testing::{Reply, Server, closed_origin, routes};
+use crate::services::testing::{Posted, Reply, Server, closed_origin, routes};
 use crate::services::{Desktop, Services};
 
 const DETAIL: &str =
@@ -32,6 +33,11 @@ struct Rig {
 }
 
 fn rig() -> Rig {
+    rig_posting(None)
+}
+
+/// A rig whose event panes go to `notices`.
+fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {
         let target = request.target.as_str();
@@ -48,9 +54,10 @@ fn rig() -> Rig {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let services =
+    let mut services =
         Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
     services.wait_for_background();
+    services.notices = notices.map(|posted| posted as _);
     Rig {
         runtime,
         services: Arc::new(services),
@@ -81,6 +88,7 @@ fn summary() -> GalleryItemSummary {
 fn pages(rig: &Rig, effects: Arc<Recorder>) -> super::Pages {
     super::Pages {
         data: Arc::clone(&rig.services.data),
+        notices: None,
         settings: rig.services.settings.clone(),
         thumbnails: rig.services.images.loader().clone(),
         registry: Arc::clone(&rig.services.registry),
@@ -89,6 +97,39 @@ fn pages(rig: &Rig, effects: Arc<Recorder>) -> super::Pages {
         session: Arc::clone(&rig.services.session),
         visits: rig.services.visits.clone(),
     }
+}
+
+#[test]
+fn a_read_page_posts_its_event_pane_as_a_notification() {
+    let posted = Arc::new(Posted::default());
+    let rig = rig_posting(Some(Arc::clone(&posted)));
+    let info = summary();
+    rig.runtime
+        .block_on(rig.details().fetch(info.gallery_id, info.token))
+        .unwrap();
+    assert_eq!(*posted.0.locked(), [page().event_html.unwrap()]);
+}
+
+#[test]
+fn a_read_that_fails_after_the_event_pane_still_posts_it() {
+    let posted = Arc::new(Posted::default());
+    let rig = rig_posting(Some(Arc::clone(&posted)));
+    // The comment filter reads its threshold after the event is noted.
+    rig.services
+        .settings
+        .change(|preferences| {
+            preferences.set(
+                catalog::COMMENT_THRESHOLD.key.to_owned(),
+                Value::String("x".to_owned()),
+            );
+        })
+        .unwrap();
+    let info = summary();
+    let read = rig
+        .runtime
+        .block_on(rig.details().fetch(info.gallery_id, info.token));
+    assert!(read.is_err());
+    assert_eq!(*posted.0.locked(), [page().event_html.unwrap()]);
 }
 
 #[test]
@@ -466,6 +507,7 @@ fn a_removed_download_leaves_the_list_with_or_without_its_files() {
     let info = summary();
     let details = super::Pages {
         data: Arc::clone(&rig.services.data),
+        notices: None,
         settings: rig.services.settings.clone(),
         thumbnails: rig.services.images.loader().clone(),
         registry: Arc::clone(&rig.services.registry),

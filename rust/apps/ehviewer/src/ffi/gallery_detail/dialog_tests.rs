@@ -1,5 +1,5 @@
 use ehviewer_domain::contracts::{ArchiveFunds, TorrentEntry};
-use ehviewer_i18n::{Catalog, Locale};
+use ehviewer_i18n::{Catalog, Locale, Str};
 use ehviewer_screens::env::Failure;
 use ehviewer_screens::gallery_detail::{
     ArchiveLabel, ArchiveRow, CostLabel, Dialog, GalleryDetailModel, Notice,
@@ -8,7 +8,7 @@ use ehviewer_screens::gallery_detail::{
 use super::DetailBody;
 use super::dialogs::{dialog, grouped, info_rows, notice, rating_text};
 use super::records::{DetailDialog, InfoAction, InfoRow};
-use super::tests::rig;
+use super::tests::{loaded, rig};
 use crate::ffi::tests::PATIENCE;
 use crate::services::testing::Reply;
 
@@ -173,7 +173,6 @@ fn the_torrents_and_archives_are_rows() {
 fn every_notice_has_a_text() {
     let failure = || Failure::new("because");
     let notices = [
-        Notice::Event("<b>x</b> &amp; y".to_owned()),
         Notice::SignInFirst,
         Notice::TagsVoted,
         Notice::VoteFailed(failure()),
@@ -194,11 +193,26 @@ fn every_notice_has_a_text() {
         .iter()
         .map(|shown| notice(english(), shown))
         .collect();
-    assert_eq!(texts[0], "x & y");
-    assert_eq!(texts[3], "because");
+    assert_eq!(texts[2], "because");
     assert!(texts.iter().all(|text| !text.is_empty()));
     let unique: std::collections::HashSet<_> = texts.iter().collect();
-    assert_eq!(unique.len(), 15);
+    assert_eq!(unique.len(), 14);
+}
+
+#[test]
+fn the_information_sheet_keeps_the_decimal_of_a_whole_rating() {
+    const DETAIL: &str =
+        include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
+    let (rig, screen) =
+        rig(|| Reply::ok(DETAIL.replace("var average_rating = 4.5;", "var average_rating = 4.0;")));
+    loaded(&rig, &screen);
+    let rows = screen
+        .access
+        .snapshot_with(|model: &GalleryDetailModel, catalog, _| info_rows(catalog, model, "cover"))
+        .unwrap();
+    let key = english().text(Str::KeyRating).to_owned();
+    let rating = rows.iter().find(|row| row.key == key).unwrap();
+    assert_eq!(rating.value, "4.0");
 }
 
 #[test]

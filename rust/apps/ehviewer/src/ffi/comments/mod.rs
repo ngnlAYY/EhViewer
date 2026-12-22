@@ -129,19 +129,6 @@ fn offset_at(clock: Option<&Arc<dyn Clock>>, millis: i64) -> i32 {
     clock.map_or(0, |clock| clock.utc_offset_seconds(millis.div_euclid(1000)))
 }
 
-/// The text of a comment's or an event's markup.
-pub(super) fn plain(html: &str) -> String {
-    body::runs(html)
-        .into_iter()
-        .map(|run| match run {
-            BodyRun::Text { text, .. } => text,
-            BodyRun::Image { .. } => String::new(),
-        })
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
 /// The text a notice shows.
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     use ehviewer_domain::gallery_actions::VoteFeedback;

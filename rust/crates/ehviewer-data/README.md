@@ -24,7 +24,8 @@ plain async and sync Rust with typed results and no UI. Depends on
   title and tags. A list the filters empty has no previous or next page. A cloud
   favorites page is not filtered; `cloud_favorites` also stores the category
   names, counts and their total in the settings.
-- `detail`: `gallery_detail` reads a detail page, notes its event pane, fills
+- `detail`: `gallery_detail` reads a detail page, notes its event pane and passes
+  its notice to the caller's callback before any later step can fail, fills
   it with `fill_detail` (language code, simple tags with `_` for weak ones,
   local favorite slot) and filters its comments. The detail cache keeps the 25
   latest pages with SIEVE eviction (`cache`); `cache_detail`, `cached_detail`

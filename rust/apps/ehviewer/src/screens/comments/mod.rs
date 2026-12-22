@@ -12,11 +12,15 @@ use ehviewer_screens::env::{Comments, Failure, Work};
 use ehviewer_storage::lists::{Filter, FilterMode};
 
 use super::blocking::offload;
+use super::detail_reads;
 use super::failure::failure;
+use crate::services::EventNotices;
 
 /// The comments of a gallery over the data services.
 pub(super) struct Discussion {
     pub data: Arc<Data>,
+    /// Where the event pane of a detail page is posted.
+    pub notices: Option<Arc<dyn EventNotices>>,
 }
 
 impl Discussion {
@@ -45,10 +49,11 @@ impl Comments for Discussion {
     ) -> Work<Result<GalleryCommentsPage, Failure>> {
         let url = self.url(gallery_id, &token, true);
         let data = Arc::clone(&self.data);
+        let notices = self.notices.clone();
         Box::pin(async move {
-            data.gallery_detail(&url)
+            detail_reads::read(&data, notices, &url)
                 .await
-                .map(|load| load.page.comments)
+                .map(|page| page.comments)
                 .map_err(failure)
         })
     }

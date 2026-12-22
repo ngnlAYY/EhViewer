@@ -101,11 +101,8 @@ impl GalleryDetailModel {
     pub(super) fn fetched(&mut self, result: Result<Fetched, Failure>) {
         let listed = matches!(self.shown, Shown::Listed(_));
         let (fetch, error) = match result {
-            Ok(Fetched { page, notice }) => {
+            Ok(Fetched { page }) => {
                 self.staged = Some(page);
-                if let Some(text) = notice {
-                    self.notice = Some(Notice::Event(text));
-                }
                 (Fetch::Page, None)
             }
             Err(failure) => (Fetch::Failed { listed }, Some(failure)),
