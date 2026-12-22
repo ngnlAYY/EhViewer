@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.build
 
+import java.io.File
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
@@ -92,6 +93,8 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
           AndroidAbi.byTriple(requireNotNull(triple)),
           apiLevel.get(),
           packRelocations = profile.get() == "release",
+          // Not inputs: the library does not depend on where these directories are.
+          remaps = pathRemaps(root, System.getenv(), File(System.getProperty("user.home"))),
         )
       } else {
         emptyMap()
