@@ -534,6 +534,28 @@ async fn the_service_stays_while_a_queued_command_has_not_finished() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_commands_of_a_later_intent_wait_for_those_of_the_earlier() {
+    let fixture = fixture(true);
+    let (release, held) = tokio::sync::oneshot::channel();
+    *fixture.downloads.hold.lock().expect("hold") = Some(held);
+    let range = |id| Command::StartRange(vec![id]);
+    drop(fixture.controller.start(range(1)));
+    drop(fixture.controller.start(range(2)));
+    fixture.controller.on_create();
+    fixture.controller.on_command(Some(Request::Queued));
+    settle(Duration::from_millis(1)).await;
+    drop(fixture.controller.start(range(3)));
+    fixture.controller.on_command(Some(Request::Queued));
+    settle(Duration::from_millis(1)).await;
+    release.send(()).expect("held");
+    settle(Duration::from_millis(1)).await;
+    assert_eq!(
+        *fixture.downloads.handled.lock().expect("handled"),
+        [range(1), range(2), range(3)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_sender_of_a_command_receives_its_outcome() {
     let fixture = fixture(true);
     let started = fixture.controller.start(Command::StartAll);

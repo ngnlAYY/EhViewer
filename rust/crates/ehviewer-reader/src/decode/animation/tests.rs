@@ -44,8 +44,8 @@ fn a_gif_over_the_keep_budget_plays_the_same_frames_from_a_playback() {
     let kept = gif(GIF.to_vec(), 768, 1 << 20).unwrap();
     assert_eq!(kept.frames.len(), 3);
     let streamed = gif(GIF.to_vec(), 767, 1 << 20).unwrap();
-    // The file, the canvas and the first frame.
-    check(kept, streamed, GIF.len() as u64 + 2 * 256);
+    // The file, the canvas and the raster of a frame.
+    check(kept, streamed, GIF.len() as u64 + 256);
 }
 
 #[test]
@@ -54,7 +54,22 @@ fn a_webp_over_the_keep_budget_plays_the_same_frames_from_a_playback() {
     let kept = webp(WEBP.to_vec(), 576, 1 << 20).unwrap();
     assert_eq!(kept.frames.len(), 6);
     let streamed = webp(WEBP.to_vec(), 575, 1 << 20).unwrap();
-    check(kept, streamed, WEBP.len() as u64 + 2 * 96);
+    check(kept, streamed, WEBP.len() as u64 + 96);
+}
+
+#[test]
+fn frames_within_the_limit_are_kept_when_a_playback_would_not_fit() {
+    // The playback holds the file and three canvases of 256 bytes.
+    let moving = gif(GIF.to_vec(), 0, 768).unwrap();
+    assert_eq!((moving.frames.len(), moving.playback.is_none()), (3, true));
+
+    let still = [
+        b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff".as_slice(),
+        b"\x2c\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0\x3b",
+    ]
+    .concat();
+    let still = gif(still, 0, 4).unwrap();
+    assert_eq!((still.frames.len(), still.playback.is_none()), (1, true));
 }
 
 #[test]

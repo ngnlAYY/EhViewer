@@ -61,11 +61,7 @@ impl GalleryActions {
             added: !self.downloading.is_empty(),
         }) {
             if effect == Effect::ResumeExisting {
-                for gallery in &existing {
-                    let work = self.downloads.start(gallery.clone(), None);
-                    self.base
-                        .commit(async move { Message::Started(work.await) });
-                }
+                self.start_in_order(&existing, None);
             } else if effect == Effect::CheckLabel {
                 self.check_label();
             } else if effect == Effect::SayAdded {
@@ -139,10 +135,27 @@ impl GalleryActions {
 
     /// Starts every new download in `label`.
     pub(super) fn start(&mut self, label: Option<&str>) {
-        for gallery in std::mem::take(&mut self.downloading) {
-            let work = self.downloads.start(gallery, label.map(str::to_owned));
-            self.base
-                .commit(async move { Message::Started(work.await) });
-        }
+        let galleries = std::mem::take(&mut self.downloading);
+        self.start_in_order(&galleries, label);
+    }
+
+    /// Starts `galleries` one after the other, so that they wait in the
+    /// download list in the order they were chosen in, and reports the first
+    /// failure.
+    fn start_in_order(&mut self, galleries: &[GalleryItemSummary], label: Option<&str>) {
+        let works: Vec<_> = galleries
+            .iter()
+            .map(|gallery| {
+                self.downloads
+                    .start(gallery.clone(), label.map(str::to_owned))
+            })
+            .collect();
+        self.base.commit(async move {
+            let mut outcome = Ok(());
+            for work in works {
+                outcome = outcome.and(work.await);
+            }
+            Message::Started(outcome)
+        });
     }
 }

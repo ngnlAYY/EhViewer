@@ -234,7 +234,7 @@ toolkit.
   `./gradlew checkKotlinCoverage` requires 95% of the lines of every source
   file with code (Kover reports lines per file; a file of `expect` declarations
   or bodiless interfaces has no record), except the device-only code
-  [testing](../testing.md#evidence-lanes) lists. The UI takes the session
+  [testing](../testing.md#coverage) lists. The UI takes the session
   (the shell and the theme settings) as the `ShellSession` interface, so the
   tests drive it with a fake.
 

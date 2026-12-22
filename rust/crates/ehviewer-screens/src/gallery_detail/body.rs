@@ -157,6 +157,8 @@ impl GalleryDetailModel {
                 if let (Some(rating), Shown::Detail(page)) =
                     (self.staged_rating.take(), &mut self.shown)
                 {
+                    // The comments screen may have kept newer comments since.
+                    super::run::take_cached_comments(self.details.as_ref(), page);
                     let edited = Arc::make_mut(page);
                     edited.detail.gallery_info.rating = rating.rating;
                     edited.detail.rating_count = rating.rating_count;

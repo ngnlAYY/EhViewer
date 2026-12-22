@@ -416,3 +416,25 @@ async fn a_newer_version_opens_its_own_screen() {
         }]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_rating_answered_after_new_comments_keeps_them() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    let answer = host.details.rates.expect();
+    model.rate();
+    model.rating_chosen(4.0);
+    let mut newer = (*fetched().page).clone();
+    newer.comments.comments = vec![crate::testing::comment(9, "z")];
+    host.details.cache(Arc::new(newer));
+    answer
+        .send(Ok(GalleryRating {
+            rating: 4.0,
+            rating_count: 11,
+        }))
+        .unwrap();
+    pumped(&mut model).await;
+    let cached = host.details.cached(5).unwrap();
+    assert_eq!(cached.detail.rating_count, 11);
+    assert_eq!(cached.comments.comments.len(), 1);
+}

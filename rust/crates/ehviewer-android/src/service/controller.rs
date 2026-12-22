@@ -82,6 +82,9 @@ pub struct Controller<P, D> {
     runtime: Handle,
     origin: Instant,
     pending: Mutex<Pending>,
+    /// Held by the intent whose commands run, so that no command of a later
+    /// one comes between them.
+    turn: tokio::sync::Mutex<()>,
     run: Mutex<Option<Run<P>>>,
 }
 
@@ -95,6 +98,7 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
             runtime,
             origin: Instant::now(),
             pending: Mutex::new(Pending::default()),
+            turn: tokio::sync::Mutex::new(()),
             run: Mutex::new(None),
         })
     }
@@ -203,15 +207,17 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         else {
             return;
         };
-        let commands = {
-            let mut pending = self.pending.locked();
-            pending.running += 1;
-            request.map_or_else(Vec::new, |request| request.commands(&mut pending.queue))
-        };
+        self.pending.locked().running += 1;
         let controller = Arc::clone(self);
         self.runtime.spawn(async move {
-            for queued in commands {
-                execute(controller.downloads.as_ref(), queued).await;
+            {
+                let _turn = controller.turn.lock().await;
+                let commands = request.map_or_else(Vec::new, |request| {
+                    request.commands(&mut controller.pending.locked().queue)
+                });
+                for queued in commands {
+                    execute(controller.downloads.as_ref(), queued).await;
+                }
             }
             let mut pending = controller.pending.locked();
             pending.running -= 1;

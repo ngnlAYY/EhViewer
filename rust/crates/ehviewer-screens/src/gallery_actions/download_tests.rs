@@ -153,3 +153,20 @@ async fn a_failed_start_replaces_the_notice_with_the_failure() {
         Some(Notice::Failed(Failure::new("queue")))
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn several_downloads_start_one_after_the_other() {
+    let host = Host::new();
+    let (first, held) = tokio::sync::oneshot::channel();
+    *host.downloads.held.lock().unwrap() = Some(held);
+    let mut actions = actions(&host);
+    actions.download(vec![gallery(1), gallery(2)]);
+    pumped(&mut actions).await;
+    assert_eq!(*host.downloads.completed.lock().unwrap(), [] as [_; 0]);
+    first.send(()).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(
+        *host.downloads.completed.lock().unwrap(),
+        [Call::Start(1, None), Call::Start(2, None)]
+    );
+}

@@ -58,8 +58,9 @@ struct Indexed<D> {
 }
 
 /// The frames of a GIF with their delays and its play count. All frames are
-/// kept when they take at most `keep` bytes; a playback holds at most `limit`
-/// bytes, and no frame is bigger than that.
+/// kept when they take at most `keep` bytes, and up to `limit` bytes when a
+/// playback would hold more than that or the image does not move; a playback
+/// holds at most `limit` bytes, and no frame is bigger than that.
 pub(super) fn gif(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animated, Error> {
     let plays = gif_plays(&source);
     let index = GifAnimation::index(source)?;
@@ -128,9 +129,13 @@ fn collect<D: Forward + 'static>(
         plays,
     } = indexed;
     let canvas = u64::from(width) * u64::from(height) * 4;
+    let total = canvas.saturating_mul(durations.len() as u64);
+    // The first frame is kept beside the decoder.
+    let held = decoder_bytes.saturating_add(canvas);
+    let playable = durations.len() > 1 && held <= limit;
     let mut frames = Vec::new();
     let mut playback = None;
-    if canvas.saturating_mul(durations.len() as u64) <= keep {
+    if total <= keep || !playable && total <= limit {
         for duration in durations {
             match decoder.advance() {
                 Ok(()) => frames.push(copy(decoder.canvas(), duration)?),
@@ -141,18 +146,16 @@ fn collect<D: Forward + 'static>(
                 }
             }
         }
-    } else {
-        // The first frame is kept beside the decoder.
-        let held = decoder_bytes.saturating_add(canvas);
-        if held > limit {
-            return Err(Error::TooLarge { width, height });
-        }
+    } else if playable {
         decoder.advance()?;
-        let first = durations.first().copied().unwrap_or_default();
-        frames.push(copy(decoder.canvas(), first)?);
-        if durations.len() > 1 {
-            playback = Some(Arc::new(Playback::new(durations, held, Box::new(decoder))));
-        }
+        frames.push(copy(decoder.canvas(), durations[0])?);
+        playback = Some(Arc::new(Playback::new(
+            durations,
+            decoder_bytes,
+            Box::new(decoder),
+        )));
+    } else {
+        return Err(Error::TooLarge { width, height });
     }
     Ok(Animated {
         frames,

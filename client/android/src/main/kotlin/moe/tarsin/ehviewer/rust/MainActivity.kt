@@ -64,6 +64,17 @@ class MainActivity : AppCompatActivity(), RootPlatform {
     )
   }
 
+  /**
+   * Below Android 12 AppCompat changes the mode of the resources alone, so the views learn of it
+   * here: the Compose tree and the styles of the system bars.
+   */
+  override fun onNightModeChanged(mode: Int) {
+    super.onNightModeChanged(mode)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      window.peekDecorView()?.dispatchConfigurationChanged(resources.configuration)
+    }
+  }
+
   override fun onProvideAssistContent(outContent: AssistContent?) {
     super.onProvideAssistContent(outContent)
     assistUrl?.let { outContent?.webUri = it.toUri() }
