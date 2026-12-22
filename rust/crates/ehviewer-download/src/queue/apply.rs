@@ -11,7 +11,7 @@ use ehviewer_domain::download::{DownloadQueueError, DownloadQueuePlan, DownloadS
 use ehviewer_spider::{Gallery, Mode};
 
 use super::commands::Completion;
-use super::{Current, Held, Manager, blocking, stopped};
+use super::{Current, Held, Manager, blocking};
 use crate::archive;
 use crate::error::Error;
 use crate::event::Event;
@@ -172,7 +172,7 @@ impl Manager {
     }
 
     /// Starts the download of `gallery_id`, which the plan made the running
-    /// one. While the queen of its last run still stops, the run waits for it.
+    /// one. While the gallery is stopping, the run waits for it.
     fn start<'a>(
         self: &'a Arc<Self>,
         gallery_id: i64,
@@ -192,12 +192,11 @@ impl Manager {
                 });
                 token
             };
-            let Some(stop) = self.stopping(gallery_id) else {
+            if self.stopping(gallery_id).is_none() {
                 return self.begin(token, item).await;
-            };
+            }
             self.settle(token, move |manager| async move {
-                stopped(stop).await;
-                let _gate = manager.gate.lock().await;
+                let _gate = manager.gate_when_stopped(gallery_id).await;
                 let Some(item) = manager
                     .expected(token)
                     .and_then(|gallery_id| manager.library.item(gallery_id))

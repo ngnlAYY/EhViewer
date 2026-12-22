@@ -18,19 +18,28 @@ impl Manager {
     /// Whoever touches the directory next waits for the task.
     pub(super) fn let_go(self: &Arc<Self>, held: Held) {
         let gallery_id = held.queen.gallery().summary.gallery_id;
+        let manager = Arc::clone(self);
+        self.occupy(gallery_id, async move { manager.release(held).await });
+    }
+
+    /// Runs `work`, which changes the directory of `gallery_id`, in a task of
+    /// its own. The gallery is stopping until the task ends.
+    fn occupy(self: &Arc<Self>, gallery_id: i64, work: impl Future<Output = ()> + Send + 'static) {
         let (ended, stop) = watch::channel(());
+        {
+            let mut queue = self.queue.locked();
+            queue.stopping.retain(|_, stop| stop.has_changed().is_ok());
+            queue.stopping.insert(gallery_id, stop);
+        }
         let manager = Arc::clone(self);
         tokio::spawn(async move {
-            manager.release(held).await;
+            work.await;
             drop(ended);
             // Tells the followers to look again at what still runs.
             if let Some(item) = manager.library.item(gallery_id) {
                 manager.library.emit(&Event::Changed(Arc::new(item)));
             }
         });
-        let mut queue = self.queue.locked();
-        queue.stopping.retain(|_, stop| stop.has_changed().is_ok());
-        queue.stopping.insert(gallery_id, stop);
     }
 
     /// Gives the queen reference back and removes the redundant page files
@@ -53,20 +62,25 @@ impl Manager {
 
     /// Cleans up after the readers that share the queen of `held`, in a task
     /// that no command waits for.
-    fn clean_when_stopped(self: &Arc<Self>, held: Held) {
+    pub(super) fn clean_when_stopped(self: &Arc<Self>, held: Held) {
         let manager = Arc::clone(self);
         tokio::spawn(async move {
             held.queen.stopped().await;
-            // No run starts under the gate, so the directory stays as it is.
-            let _gate = manager.gate.lock().await;
             let gallery = held.queen.gallery();
+            let gallery_id = gallery.summary.gallery_id;
+            // A run takes its queen under the gate, and not while the gallery
+            // is stopping, so no run writes into a directory being cleaned.
+            let _gate = manager.gate_when_stopped(gallery_id).await;
             // A run that holds a queen cleans up when it lets go of it.
-            let running = manager.queue.locked().current.as_ref().is_some_and(|run| {
-                run.gallery_id == gallery.summary.gallery_id && run.held.is_some()
-            });
+            let running = manager
+                .queue
+                .locked()
+                .current
+                .as_ref()
+                .is_some_and(|run| run.gallery_id == gallery_id && run.held.is_some());
             if !running {
                 let library = Arc::clone(&manager.library);
-                clean(library, gallery, held.save_as_cbz).await;
+                manager.occupy(gallery_id, clean(library, gallery, held.save_as_cbz));
             }
         });
     }

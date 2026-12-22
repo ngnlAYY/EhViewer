@@ -78,8 +78,8 @@ struct Queue {
     /// yet.
     starting: bool,
     tokens: u64,
-    /// The released queens that may still write into their download
-    /// directory, by gallery; the channel closes when the queen has stopped.
+    /// The galleries whose download directory a released queen or a cleanup
+    /// may still change; the channel closes when it no longer does.
     stopping: HashMap<i64, watch::Receiver<()>>,
 }
 
@@ -135,7 +135,8 @@ impl Manager {
         &self.library
     }
 
-    /// The stop of the last run of `gallery_id`, while it has not ended.
+    /// The pending stop of `gallery_id`: the release of its last run or the
+    /// cleanup after it, while it has not ended.
     fn stopping(&self, gallery_id: i64) -> Option<watch::Receiver<()>> {
         self.queue
             .locked()
@@ -145,7 +146,19 @@ impl Manager {
             .cloned()
     }
 
-    /// Whether a download that was let go of still writes into its directory.
+    /// Takes the gate at a moment when `gallery_id` is not stopping.
+    async fn gate_when_stopped(&self, gallery_id: i64) -> tokio::sync::MutexGuard<'_, ()> {
+        loop {
+            let gate = self.gate.lock().await;
+            let Some(stop) = self.stopping(gallery_id) else {
+                return gate;
+            };
+            drop(gate);
+            stopped(stop).await;
+        }
+    }
+
+    /// Whether a download that was let go of still changes its directory.
     #[must_use]
     pub fn is_stopping(&self) -> bool {
         self.queue

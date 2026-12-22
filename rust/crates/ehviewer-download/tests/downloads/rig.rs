@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use ehviewer_database::schema::Database;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_download::{Event, HostLocation, Item, Library, Manager, Pacing, SystemClock};
+use ehviewer_download::{
+    Event, HostLocation, Item, Library, Location, Manager, Pacing, SystemClock,
+};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
 use ehviewer_net::gallery::GallerySite;
@@ -78,6 +80,25 @@ impl Rig {
         settings: &[(&str, Value)],
         tune: impl FnOnce(&mut Config),
     ) -> Self {
+        Self::build(site, settings, tune, |host| Arc::new(host)).await
+    }
+
+    /// A rig as [`Rig::with`] whose downloads are under the location that
+    /// `locate` makes of the host one.
+    pub async fn located(
+        site: &Site,
+        settings: &[(&str, Value)],
+        locate: impl FnOnce(HostLocation) -> Arc<dyn Location>,
+    ) -> Self {
+        Self::build(site, settings, |_| {}, locate).await
+    }
+
+    async fn build(
+        site: &Site,
+        settings: &[(&str, Value)],
+        tune: impl FnOnce(&mut Config),
+        locate: impl FnOnce(HostLocation) -> Arc<dyn Location>,
+    ) -> Self {
         let server = Server::start(site.handler()).await;
         let temp = tempfile::tempdir().expect("temp dir");
         let mut file = PreferencesFile::new(temp.path().join("settings.preferences_pb"));
@@ -91,7 +112,7 @@ impl Rig {
         std::fs::create_dir_all(temp.path().join("download")).expect("download root");
         let library = Library::open(
             database(&temp.path().join("eh.db")),
-            Arc::new(HostLocation::new(temp.path().join("download"))),
+            locate(HostLocation::new(temp.path().join("download"))),
             file,
             Arc::new(SystemClock),
         )

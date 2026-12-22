@@ -11,11 +11,13 @@ use ehviewer_http::{Config as HttpConfig, MemoryJar};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{Config, Downloads, Gallery, Mode, Queen, Registry, Services};
+use tokio::sync::watch;
 
 use super::commands::Completion;
 use super::{Current, Held, Manager, Pacing};
 use crate::error::Error;
 use crate::testing::{Fixture, add, fixture, summary};
+use ehviewer_locks::Locked;
 
 const GID: i64 = 7;
 
@@ -445,4 +447,96 @@ async fn release_logs_unregistered_queen_and_corrupt_archive_cleanup_errors() {
         std::future::Future::poll(release_fut.as_mut(), &mut cx),
         std::task::Poll::Ready(())
     ));
+}
+
+/// Yields until `done`, failing rather than hanging when it never is.
+async fn yield_until(done: impl Fn() -> bool) {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !done() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("reached");
+}
+
+/// Puts a pending stop of `GID` in place and returns what ends it.
+fn pending_stop(manager: &Manager) -> watch::Sender<()> {
+    let (ended, stop) = watch::channel(());
+    manager.queue.locked().stopping.insert(GID, stop);
+    ended
+}
+
+#[tokio::test]
+async fn a_deferred_start_waits_for_a_stop_registered_after_the_one_it_awaited() {
+    let fixture = fixture(&[]);
+    let item = add(&fixture.library, GID, "Title", 1);
+    let directory = Downloads::directory(fixture.library.as_ref(), &item.summary(), true)
+        .unwrap()
+        .unwrap();
+    // An unreadable archive ends the run without a request once it begins.
+    directory
+        .write_file(&format!("{GID}.cbz"), b"corrupt")
+        .unwrap();
+    let (manager, _services) = build(&fixture);
+    let first = pending_stop(&manager);
+
+    let gate = manager.gate.lock().await;
+    let mut plan = waiting_plan(
+        vec![DownloadStateChange {
+            gallery_id: GID,
+            previous: DownloadState::None,
+            current: DownloadState::Downloading,
+        }],
+        Some(GID),
+        None,
+    );
+    plan.snapshot.waiting = Vec::new();
+    manager.apply(plan, None).await.unwrap();
+    drop(first);
+    let second = pending_stop(&manager);
+    drop(gate);
+
+    // The run either takes up the second stop or begins despite it.
+    yield_until(|| second.receiver_count() == 2 || manager.expected(1).is_none()).await;
+    assert_eq!(manager.expected(1), Some(GID));
+    drop(second);
+    yield_until(|| manager.expected(1).is_none()).await;
+}
+
+#[tokio::test]
+async fn a_cleanup_waits_for_a_pending_stop_of_its_gallery() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, services) = build(&fixture);
+    let mut gallery = Gallery {
+        summary: summary(GID, "Title"),
+        tag_groups: None,
+    };
+    gallery.summary.page_count = 1;
+    let directory = Downloads::directory(fixture.library.as_ref(), &gallery.summary, true)
+        .unwrap()
+        .unwrap();
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("00000001.jpg", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"page").unwrap();
+    directory
+        .write_file(&format!("{GID}.cbz"), zip.finish().unwrap().get_ref())
+        .unwrap();
+    directory.write_file("00000001.jpg", b"page").unwrap();
+    let queen = Queen::new(services, Config::new(GallerySite::Public).fixed(), gallery);
+    queen.stop(false).await;
+
+    let pending = pending_stop(&manager);
+    manager.clean_when_stopped(Held {
+        queen,
+        save_as_cbz: true,
+    });
+    // The cleanup either takes up the pending stop or removes the page.
+    let paged = || directory.exists("00000001.jpg").unwrap();
+    yield_until(|| pending.receiver_count() == 2 || !paged()).await;
+    assert!(paged());
+    drop(pending);
+    yield_until(|| !paged()).await;
 }
