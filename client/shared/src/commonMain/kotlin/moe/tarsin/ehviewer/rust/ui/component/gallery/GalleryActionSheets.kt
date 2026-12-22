@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -49,6 +48,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.GalleryAction
@@ -235,7 +235,7 @@ internal fun FavoriteSlotDialog(
         style = MaterialTheme.typography.titleMedium,
       )
       CircularLayout(Modifier.fillMaxWidth().aspectRatio(1f)) {
-        val note = rememberTextFieldState(sheet.note)
+        val note = rememberDialogFieldState(sheet.note)
         TextField(
           state = note,
           modifier = Modifier.fillMaxWidth(NOTE_WIDTH).aspectRatio(1f).testTag(NOTE_FIELD_TAG),

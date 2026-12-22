@@ -20,7 +20,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -52,6 +51,7 @@ import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.ReaderDialog
 import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderSettingsPage
@@ -75,7 +75,7 @@ internal fun PasswordDialog(
   texts: ReaderTexts,
   labels: DialogLabels,
 ) {
-  val field = rememberTextFieldState()
+  val field = rememberDialogFieldState()
   EhAlertDialog(
     onDismissRequest = reader::passwordDismissed,
     onConfirm = { reader.passwordEntered(field.text.toString()) },

@@ -138,9 +138,9 @@ impl Transport {
         .await
     }
 
-    /// Sends the plan for a page to parse: like [`Transport::send`], and a
-    /// response whose final URL starts with the forums' login bounce is an
-    /// error before its body is read.
+    /// Sends the plan for a page to parse: like [`Transport::send`], and an
+    /// answer from the forums' login bounce, or a redirect to it that is not
+    /// followed, is an error before its body is read.
     ///
     /// The status is the caller's to judge. A plan with `attempts` above 1 is
     /// sent again by the caller when the whole fetch-and-parse fails.
@@ -228,11 +228,16 @@ impl Transport {
     ) -> Result<Response, Error> {
         self.within(async {
             let Exchanged { response, url } = self.chain(plan, credentials, json, None).await?;
-            let segment = location::first_segment(url.as_str());
-            if check_login
-                && engine_decision::response(Some(&segment))
+            let bounced = |reference: &str| {
+                engine_decision::response(Some(&location::first_segment(reference)))
                     == engine_decision::Response::NotLoggedIn
-            {
+            };
+            let next = response
+                .headers()
+                .get(LOCATION)
+                .filter(|_| response.status().is_redirection())
+                .and_then(|location| location.to_str().ok());
+            if check_login && (bounced(url.as_str()) || next.is_some_and(bounced)) {
                 return Err(Error::NotLoggedIn);
             }
             self.read(response, url).await

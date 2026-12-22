@@ -341,12 +341,30 @@ async fn a_page_that_lands_on_the_login_bounce_needs_a_login() {
 #[tokio::test]
 async fn a_post_redirect_is_returned_and_its_empty_body_is_an_ip_ban() {
     every_operation(
-        |_| Reply::redirect("/bounce_login.php"),
+        |_| Reply::redirect("/"),
         false,
         |op, result| {
             if !op.gets() && !matches!(op, Comment) {
                 assert!(
                     matches!(result, Err(Error::EmptyResponse(GallerySite::Public))),
+                    "{op:?}: {result:?}"
+                );
+            }
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_post_redirected_to_the_login_bounce_needs_a_login() {
+    every_operation(
+        |_| Reply::redirect("https://forums.e-hentai.org/bounce_login.php?b=d"),
+        false,
+        |op, result| {
+            // The page read after a comment follows the redirect.
+            if !op.gets() && !matches!(op, Comment) {
+                assert!(
+                    matches!(result, Err(Error::Failure(Failure::NeedLogin))),
                     "{op:?}: {result:?}"
                 );
             }

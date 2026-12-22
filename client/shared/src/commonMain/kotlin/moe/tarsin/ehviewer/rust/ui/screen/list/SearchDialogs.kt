@@ -10,7 +10,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -40,6 +39,7 @@ import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.EntrySearchInterface
 import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.SearchDialog
@@ -124,8 +124,8 @@ private fun PageRangeDialog(
   search: ListSearchInterface,
   labels: DialogLabels,
 ) {
-  val from = rememberTextFieldState(dialog.from.field())
-  val to = rememberTextFieldState(dialog.to.field())
+  val from = rememberDialogFieldState(dialog.from.field())
+  val to = rememberDialogFieldState(dialog.to.field())
   LaunchedEffect(dialog.from) {
     if ((from.text.toString().toIntOrNull() ?: 0) != dialog.from) {
       from.setTextAndPlaceCursorAtEnd(dialog.from.field())
@@ -200,7 +200,7 @@ private fun QuickNameDialog(
   search: ListSearchInterface,
   labels: DialogLabels,
 ) {
-  val name = rememberTextFieldState(dialog.initial)
+  val name = rememberDialogFieldState(dialog.initial)
   var progress by remember { mutableStateOf(dialog.saveProgress) }
   EhAlertDialog(
     onDismissRequest = search::cancelDialog,

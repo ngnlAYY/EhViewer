@@ -23,7 +23,8 @@ use super::{DocumentStore, Entry, Kind, check_name, mime_type};
 /// - A write ([`Directory::create`] and the target of a rename) takes a name the
 ///   listing lacks to be free: writing a file costs no listing. Over a file
 ///   added since, a create leaves the provider to number the new document, and
-///   a rename the provider refuses lists again, replaces that file and retries.
+///   a rename the provider refuses or answers with a numbered name lists again,
+///   replaces that file and retries.
 /// - A remembered entry that has gone from the store fails its call with
 ///   [`io::ErrorKind::NotFound`] and is forgotten.
 /// - [`Directory::names`] always lists.
@@ -97,23 +98,29 @@ impl<S: DocumentStore> DocumentDirectory<S> {
             .filter(|entry| entry.kind == Kind::File))
     }
 
-    /// Deletes the file a rename replaces.
-    fn displace(&self, target: &Entry) -> io::Result<()> {
-        match self.store.delete(&target.id) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+    /// Deletes the file `entry`.
+    fn displace(&self, entry: &Entry) -> io::Result<()> {
+        match self.store.delete(&entry.id) {
+            Err(error) if self.listed(&entry.name)? => Err(error),
             _ => {
-                self.forget(&target.name);
+                self.forget(&entry.name);
                 Ok(())
             }
         }
     }
 
-    /// Renames the file `source` to the name `to`, which nothing remembered has.
-    fn move_to(&self, source: &Entry, to: &str) -> io::Result<()> {
+    /// Renames the file `source` to the name `to`, which nothing remembered has,
+    /// and returns the name the provider gave it.
+    fn move_to(&self, source: &Entry, to: &str) -> io::Result<String> {
         let id = self.store.rename(&source.id, to)?;
         self.forget(&source.name);
-        self.remember(to, id);
-        Ok(())
+        // A provider that does not tell is taken at its word.
+        let name = match self.store.display_name(&id) {
+            Ok(Some(name)) => name,
+            Ok(None) | Err(_) => to.to_owned(),
+        };
+        self.remember(&name, id);
+        Ok(name)
     }
 
     fn forget(&self, name: &str) {
@@ -201,8 +208,10 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
         if let Some(target) = self.target(to)? {
             self.displace(&target)?;
         }
-        let Err(error) = self.move_to(&source, to) else {
-            return Ok(());
+        let (name, refusal) = match self.move_to(&source, to) {
+            Ok(name) if name == to => return Ok(()),
+            Ok(name) => (name, None),
+            Err(error) => (from.to_owned(), Some(error)),
         };
         let children = self.refresh()?;
         let file = |name: &str| {
@@ -210,14 +219,14 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
                 .iter()
                 .find(|entry| entry.name == name && entry.kind == Kind::File)
         };
-        match (file(from), file(to)) {
-            (None, Some(_)) => Ok(()),
+        match (file(&name), file(to), refusal) {
             // Another program put a file there since the listing.
-            (Some(source), Some(target)) => {
+            (Some(source), Some(target), _) => {
                 self.displace(target)?;
-                self.move_to(source, to)
+                self.move_to(source, to).map(drop)
             }
-            _ => Err(self.gone(from, error)),
+            (_, None, Some(error)) => Err(self.gone(from, error)),
+            _ => Ok(()),
         }
     }
 
@@ -225,19 +234,7 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
         let Some(entry) = self.find(name)? else {
             return Ok(());
         };
-        match self.store.delete(&entry.id) {
-            Ok(()) => {
-                self.forget(name);
-                Ok(())
-            }
-            Err(error) => {
-                if self.listed(name)? {
-                    Err(error)
-                } else {
-                    Ok(())
-                }
-            }
-        }
+        self.displace(&entry)
     }
 }
 

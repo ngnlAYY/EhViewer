@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -27,6 +26,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDrawerTopAppBar
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
 import moe.tarsin.ehviewer.rust.ui.component.SideSheetRow
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.GalleryListInterface
 import uniffi.ehviewer.ListDialog
 import uniffi.ehviewer.ToplistSheet
@@ -45,7 +45,7 @@ fun toplistTag(keyword: String): String = "toplist-$keyword"
 internal fun ListDialogs(dialog: ListDialog, list: GalleryListInterface, labels: DialogLabels) {
   when (dialog) {
     is ListDialog.Page -> {
-      val input = rememberTextFieldState()
+      val input = rememberDialogFieldState()
       EhAlertDialog(
         onDismissRequest = list::cancelDialog,
         onConfirm = { list.submitPage(input.text.toString()) },

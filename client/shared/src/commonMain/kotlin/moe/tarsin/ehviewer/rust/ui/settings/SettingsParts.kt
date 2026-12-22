@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -38,6 +37,7 @@ import moe.tarsin.ehviewer.rust.ui.component.BackButton
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.SettingsDialog
 import uniffi.ehviewer.SettingsPageInterface
 
@@ -95,7 +95,7 @@ fun PageTopBar(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SignOutBody(dialog: SettingsDialog.SignOut, page: SettingsPageInterface) {
-  val cookies = rememberTextFieldState(dialog.cookies)
+  val cookies = rememberDialogFieldState(dialog.cookies)
   Column {
     Text(dialog.warning.toAnnotated())
     Spacer(Modifier.height(16.dp))

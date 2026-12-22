@@ -20,6 +20,10 @@ use crate::archive_filters::DecodedSource;
 /// The largest decoded stream kept in a spool file.
 const MAX_SPOOL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
+/// The space a spool file leaves free for everything else that writes while
+/// the archive is open.
+const RESERVED_BYTES: u64 = 512 * 1024 * 1024;
+
 /// A reader of a file at a position of its own, so the offset the descriptor
 /// shares with its clones neither moves nor matters.
 pub(super) struct Positioned {
@@ -115,9 +119,22 @@ fn unlinked_file(directory: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// The most a spool file takes where `free` bytes are free, `None` when that
+/// is unknown.
+pub(super) fn spool_limit(free: Option<u64>) -> u64 {
+    free.map_or(0, |free| free.saturating_sub(RESERVED_BYTES))
+        .min(MAX_SPOOL_BYTES)
+}
+
+fn free_bytes(directory: &Path) -> Option<u64> {
+    let space = rustix::fs::statvfs(directory).ok()?;
+    space.f_bavail.checked_mul(space.f_frsize)
+}
+
 /// The decoded container of `file`: spooled into `directory` when possible.
 pub(super) fn open(file: &File, directory: Option<&Path>) -> io::Result<ContainerSource> {
-    let mut spool = Spool::new(directory, MAX_SPOOL_BYTES);
+    let limit = spool_limit(directory.and_then(free_bytes));
+    let mut spool = Spool::new(directory.filter(|_| limit > 0), limit);
     let source = DecodedSource::new_copying(Positioned::new(file.try_clone()?), &mut spool)?;
     Ok(match spool.into_file() {
         Some(spooled) if source.is_filtered() => ContainerSource::Spooled(spooled),

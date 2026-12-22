@@ -15,6 +15,7 @@ flate2.workspace = true
 lzma-rust2 = { version = "=0.18.0", default-features = false, features = ["std", "xz"] }
 rars = "=0.4.8"
 rawzip = "=0.5.1"
+rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 sevenz-rust2 = { version = "=0.21.4", default-features = false, features = ["aes256", "bzip2", "ppmd", "util"] }
 tar.workspace = true
 thiserror.workspace = true

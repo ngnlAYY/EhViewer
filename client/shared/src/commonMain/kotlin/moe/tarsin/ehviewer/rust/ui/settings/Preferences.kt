@@ -238,8 +238,7 @@ fun SliderPreference(
           Box(modifier = Modifier.padding(start = PreferencePadding)) {
             RollingNumber(
               number =
-                if (moving == null) shown
-                else shownAt(position, min, max, steps, shownPositions),
+                if (moving == null) shown else shownAt(position, min, max, steps, shownPositions),
               color = MaterialTheme.colorScheme.onSurface,
               style = MaterialTheme.typography.bodyLarge,
               length = VALUE_DIGITS,

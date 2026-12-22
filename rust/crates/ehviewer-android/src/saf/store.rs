@@ -55,33 +55,6 @@ impl ContentStore {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the provider has no such file"))?;
         Ok(file_of(descriptor))
     }
-
-    /// `OpenableColumns.DISPLAY_NAME` of `document`; `None` when its provider
-    /// names none.
-    pub(crate) fn display_name(self, document: &str) -> io::Result<Option<String>> {
-        with_resolver(self.runtime, |env, resolver| {
-            let uri = parse(env, document)?;
-            let cursor = query(env, resolver, &uri, &["_display_name"])?;
-            if cursor.is_null() {
-                return Ok(None);
-            }
-            let found = env
-                .call_method(
-                    &cursor,
-                    jni_str!("moveToFirst"),
-                    jni_sig!(() -> boolean),
-                    &[],
-                )?
-                .z()?;
-            let name = if found {
-                column(env, &cursor, 0)
-            } else {
-                Ok(None)
-            };
-            close(env, &cursor)?;
-            name
-        })
-    }
 }
 
 #[allow(
@@ -265,6 +238,31 @@ impl DocumentStore for ContentStore {
             Ok(mime?.is_some_and(|mime| mime == DIRECTORY_MIME))
         })
         .unwrap_or(false)
+    }
+
+    fn display_name(&self, document: &str) -> io::Result<Option<String>> {
+        with_resolver(self.runtime, |env, resolver| {
+            let uri = parse(env, document)?;
+            let cursor = query(env, resolver, &uri, &["_display_name"])?;
+            if cursor.is_null() {
+                return Ok(None);
+            }
+            let found = env
+                .call_method(
+                    &cursor,
+                    jni_str!("moveToFirst"),
+                    jni_sig!(() -> boolean),
+                    &[],
+                )?
+                .z()?;
+            let name = if found {
+                column(env, &cursor, 0)
+            } else {
+                Ok(None)
+            };
+            close(env, &cursor)?;
+            name
+        })
     }
 
     fn create_file(&self, directory: &str, name: &str, mime: &str) -> io::Result<String> {

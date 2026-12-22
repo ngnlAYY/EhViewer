@@ -637,6 +637,7 @@ dependencies = [
  "lzma-rust2",
  "rars",
  "rawzip",
+ "rustix",
  "sevenz-rust2",
  "tar",
  "tempfile",

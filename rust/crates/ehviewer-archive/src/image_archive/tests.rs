@@ -796,6 +796,15 @@ fn a_spool_that_cannot_hold_the_stream_is_given_up() {
 }
 
 #[test]
+fn a_spool_leaves_space_free() {
+    const MIB: u64 = 1024 * 1024;
+    assert_eq!(filtered::spool_limit(None), 0);
+    assert_eq!(filtered::spool_limit(Some(512 * MIB)), 0);
+    assert_eq!(filtered::spool_limit(Some(612 * MIB)), 100 * MIB);
+    assert_eq!(filtered::spool_limit(Some(u64::MAX)), 4096 * MIB);
+}
+
+#[test]
 fn a_positioned_reader_ignores_the_shared_offset() {
     let mut shared = fixture_file(b"0123456789");
     let mut reader = filtered::Positioned::new(shared.try_clone().unwrap());

@@ -32,6 +32,8 @@ pub(crate) struct MemoryStore {
     pub(crate) rename_fails_after: AtomicBool,
     /// A rename fails and changes nothing.
     pub(crate) rename_fails: AtomicBool,
+    /// A rename to a taken name fails instead of numbering the document.
+    pub(crate) rename_refuses_taken: AtomicBool,
     /// A delete removes the document, then reports a failure.
     pub(crate) delete_fails_after: AtomicBool,
     /// A delete fails and changes nothing.
@@ -58,6 +60,22 @@ fn denied() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "permission revoked")
 }
 
+/// `name`, numbered before its extension while a document of `parent` other
+/// than `document` has it, as providers keep names unique.
+fn free_name(nodes: &HashMap<String, Node>, parent: &str, name: &str, document: &str) -> String {
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let mut free = name.to_owned();
+    let mut number = 0;
+    while nodes
+        .iter()
+        .any(|(id, node)| id != document && node.parent == parent && node.name == free)
+    {
+        number += 1;
+        free = format!("{stem} ({number}).{extension}");
+    }
+    free
+}
+
 impl MemoryStore {
     fn check(&self) -> io::Result<()> {
         if self.revoked.load(Ordering::SeqCst) {
@@ -70,16 +88,7 @@ impl MemoryStore {
     fn insert(&self, parent: &str, name: &str, kind: Kind, mime: &str) -> io::Result<String> {
         self.check()?;
         let mut nodes = self.nodes.locked();
-        let mut name = name.to_owned();
-        // A provider keeps names unique by numbering the new document.
-        let mut number = 0;
-        while nodes
-            .values()
-            .any(|node| node.parent == parent && node.name == name)
-        {
-            number += 1;
-            name = format!("{name} ({number})");
-        }
+        let name = free_name(&nodes, parent, name, "");
         let id = format!("doc-{}", self.next.fetch_add(1, Ordering::SeqCst));
         nodes.insert(
             id.clone(),
@@ -154,6 +163,12 @@ impl DocumentStore for MemoryStore {
                 .is_some_and(|node| node.kind == Kind::Directory)
     }
 
+    fn display_name(&self, document: &str) -> io::Result<Option<String>> {
+        self.check()?;
+        let nodes = self.nodes.locked();
+        Ok(nodes.get(document).map(|node| node.name.clone()))
+    }
+
     fn create_file(&self, directory: &str, name: &str, mime: &str) -> io::Result<String> {
         self.insert(directory, name, Kind::File, mime)
     }
@@ -168,17 +183,17 @@ impl DocumentStore for MemoryStore {
             return Err(io::Error::other("rename refused"));
         }
         let mut nodes = self.nodes.locked();
-        // A provider refuses a name another document of the directory has.
-        let parent = nodes.get(document).map(|node| node.parent.clone());
-        if nodes.iter().any(|(id, node)| {
-            id != document && node.name == name && Some(&node.parent) == parent.as_ref()
-        }) {
+        let parent = nodes
+            .get(document)
+            .map(|node| node.parent.clone())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;
+        let free = free_name(&nodes, &parent, name, document);
+        if free != name && self.rename_refuses_taken.load(Ordering::SeqCst) {
             return Err(io::Error::other("the name is taken"));
         }
-        let node = nodes
-            .get_mut(document)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;
-        name.clone_into(&mut node.name);
+        if let Some(node) = nodes.get_mut(document) {
+            node.name = free;
+        }
         if self.rename_fails_after.load(Ordering::SeqCst) {
             return Err(io::Error::other("rename reported a failure"));
         }
@@ -191,8 +206,9 @@ impl DocumentStore for MemoryStore {
             return Err(io::Error::other("delete refused"));
         }
         let mut nodes = self.nodes.locked();
+        // The storage provider throws an exception that names no missing file.
         if nodes.remove(document).is_none() {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "no such document"));
+            return Err(io::Error::other("no such document"));
         }
         let children: Vec<String> = nodes
             .iter()

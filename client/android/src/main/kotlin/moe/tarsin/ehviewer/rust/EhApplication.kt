@@ -4,8 +4,8 @@ import android.app.Application
 import uniffi.ehviewer.recordCrash
 
 /**
- * The application of every process: it hands the exceptions no code caught to Rust, which writes the
- * crash report.
+ * The application of every process: it hands the exceptions no code caught to Rust, which writes
+ * the crash report.
  */
 class EhApplication : Application() {
   override fun onCreate() {

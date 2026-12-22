@@ -51,7 +51,7 @@ async fn a_signed_request_without_a_key_sends_nothing() {
 
 #[tokio::test]
 async fn a_redirect_of_an_api_post_is_returned_unfollowed() {
-    let server = Server::start(|_| Reply::redirect("/bounce_login.php")).await;
+    let server = Server::start(|_| Reply::redirect("/next.php")).await;
     let (transport, _) = default_transport();
     let response = transport
         .fetch_api(&request(server.url("/api.php"), false), None)
@@ -60,7 +60,18 @@ async fn a_redirect_of_an_api_post_is_returned_unfollowed() {
     assert_eq!(response.status, 302);
     assert_eq!(
         response.headers.get("Location").as_deref(),
-        Some("/bounce_login.php")
+        Some("/next.php")
     );
+    assert_eq!(server.paths(), ["/api.php"]);
+}
+
+#[tokio::test]
+async fn a_post_redirected_to_the_login_bounce_is_not_logged_in() {
+    let server = Server::start(|_| Reply::redirect("/bounce_login.php")).await;
+    let (transport, _) = default_transport();
+    let result = transport
+        .fetch_api(&request(server.url("/api.php"), false), None)
+        .await;
+    assert!(matches!(result, Err(Error::NotLoggedIn)), "{result:?}");
     assert_eq!(server.paths(), ["/api.php"]);
 }

@@ -50,12 +50,10 @@ async fn a_favorite_change_the_site_does_not_take_fails() {
     }
     let (engine, _server) =
         answering(|_| Reply::redirect("https://forums.e-hentai.org/bounce_login.php?b=d")).await;
-    assert!(
-        engine
-            .modify_favorite(PUBLIC, 42, "t", 3, "")
-            .await
-            .is_err()
-    );
+    assert!(matches!(
+        failure(engine.modify_favorite(PUBLIC, 42, "t", 3, "").await),
+        Failure::NeedLogin
+    ));
     let (engine, _server) = serving("Your IP address has been temporarily banned").await;
     assert!(matches!(
         failure(engine.modify_favorite(PUBLIC, 42, "t", 3, "").await),

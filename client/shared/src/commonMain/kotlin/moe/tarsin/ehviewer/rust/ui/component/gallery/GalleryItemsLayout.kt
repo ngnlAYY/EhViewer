@@ -29,6 +29,7 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalGrid
 import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import moe.tarsin.ehviewer.rust.ui.component.Footer
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import moe.tarsin.ehviewer.rust.ui.processToken
 import uniffi.ehviewer.ListFooter
 import uniffi.ehviewer.ListLayout
 import uniffi.ehviewer.ThumbnailKey
@@ -111,15 +112,18 @@ fun GalleryItemsLayout(
 
 /**
  * Runs [reset] for each new value of [resets]. The value last seen is saved, so a list that comes
- * back with its saved scroll position keeps it while the value is the same.
+ * back with its saved scroll position keeps it while the value is the same. The values count from
+ * the start of the process, so the first one after an earlier process saved the position is only
+ * noted.
  */
 @Composable
 private fun ResetEffect(resets: Any, reset: suspend () -> Unit) {
   var seen by rememberSaveable { mutableStateOf<String?>(null) }
   LaunchedEffect(resets) {
-    if (seen != resets.toString()) {
-      reset()
-      seen = resets.toString()
+    val current = "$processToken/$resets"
+    if (seen != current) {
+      if (seen?.startsWith("$processToken/") != false) reset()
+      seen = current
     }
   }
 }

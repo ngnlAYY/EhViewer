@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -47,6 +46,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.HALF_STARS
 import moe.tarsin.ehviewer.rust.ui.component.gallery.RatingInput
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.ArchiveItem
 import uniffi.ehviewer.DetailDialog
 import uniffi.ehviewer.GalleryDetailScreenInterface
@@ -148,7 +148,7 @@ private fun AddTagsDialog(
   labels: DialogLabels,
 ) {
   val tags = remember { mutableStateListOf<String>() }
-  val field = rememberTextFieldState()
+  val field = rememberDialogFieldState()
   fun take() {
     val typed = field.text.toString().trim()
     if (typed.isNotEmpty() && typed !in tags) tags.add(typed)

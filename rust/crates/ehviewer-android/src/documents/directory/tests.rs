@@ -150,12 +150,26 @@ fn writing_pages_lists_the_folder_once() {
 
 #[test]
 fn a_target_another_program_added_is_still_replaced() {
+    for refuses in [false, true] {
+        let (store, directory) = rig();
+        store.rename_refuses_taken.store(refuses, Ordering::SeqCst);
+        directory.write_file("a.jpg.tmp", b"new").unwrap();
+        let other = store.create_file(ROOT, "a.jpg", "image/jpeg").unwrap();
+        directory.rename("a.jpg.tmp", "a.jpg").unwrap();
+        assert_eq!(directory.names().unwrap(), ["a.jpg"]);
+        assert_ne!(store.find(ROOT, "a.jpg").unwrap(), other);
+        assert_eq!(text(&directory, "a.jpg"), "new");
+    }
+}
+
+#[test]
+fn a_target_another_program_deleted_does_not_stop_a_rename() {
     let (store, directory) = rig();
+    directory.write_file("a.jpg", b"old").unwrap();
     directory.write_file("a.jpg.tmp", b"new").unwrap();
-    let other = store.create_file(ROOT, "a.jpg", "image/jpeg").unwrap();
+    store.remove(&store.find(ROOT, "a.jpg").unwrap());
     directory.rename("a.jpg.tmp", "a.jpg").unwrap();
     assert_eq!(directory.names().unwrap(), ["a.jpg"]);
-    assert_ne!(store.find(ROOT, "a.jpg").unwrap(), other);
     assert_eq!(text(&directory, "a.jpg"), "new");
 }
 

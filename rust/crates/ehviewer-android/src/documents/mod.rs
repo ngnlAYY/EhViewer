@@ -61,6 +61,12 @@ pub trait DocumentStore: Send + Sync {
     /// unreadable document is `false`.
     fn is_directory(&self, document: &str) -> bool;
 
+    /// The name the store shows the document by; `None` when it tells none.
+    ///
+    /// # Errors
+    /// Any failure to ask, including a document that is gone.
+    fn display_name(&self, document: &str) -> io::Result<Option<String>>;
+
     /// Creates a file with the given MIME type in a directory and returns its
     /// identifier.
     ///

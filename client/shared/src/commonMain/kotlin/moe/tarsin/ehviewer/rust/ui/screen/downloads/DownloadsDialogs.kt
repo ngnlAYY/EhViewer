@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -32,6 +31,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.DownloadsDialog
 import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.EntrySearchInterface
@@ -187,7 +187,7 @@ private fun LabelNameDialog(
   downloads: DownloadsScreenInterface,
   labels: DialogLabels,
 ) {
-  val field = rememberTextFieldState(dialog.text)
+  val field = rememberDialogFieldState(dialog.text)
   EhAlertDialog(
     onDismissRequest = downloads::dismissDialog,
     onConfirm = { downloads.confirmLabel(field.text.toString()) },
