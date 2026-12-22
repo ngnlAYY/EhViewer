@@ -278,3 +278,33 @@ async fn read_pages_batches_and_omits_unread_galleries() {
     assert_eq!(pages.len(), 1);
     assert_eq!(pages.get(&galleries[0].gallery_id), Some(&9));
 }
+
+#[tokio::test]
+async fn a_stored_gallery_reads_back_as_its_summary() {
+    let harness = Harness::start().await;
+    let gallery = &listed()[0];
+    assert_eq!(
+        harness.data.stored_summary(gallery.gallery_id).unwrap(),
+        None
+    );
+    harness.data.record_history(gallery).unwrap();
+    let stored = harness
+        .data
+        .stored_summary(gallery.gallery_id)
+        .unwrap()
+        .expect("the history keeps the gallery");
+    assert_eq!(
+        (
+            stored.gallery_id,
+            stored.token,
+            stored.title,
+            stored.page_count
+        ),
+        (
+            gallery.gallery_id,
+            gallery.token.clone(),
+            gallery.title.clone(),
+            gallery.page_count
+        )
+    );
+}

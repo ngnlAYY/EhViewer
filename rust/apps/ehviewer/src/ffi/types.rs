@@ -192,6 +192,10 @@ pub struct SavedEntry {
     pub destination: Destination,
     /// What the screen kept, as text the platform stores unchanged.
     pub state: Option<String>,
+    /// The identity of the entry, which it keeps when it is restored; a state
+    /// saved without one gives the entry a new one.
+    #[uniffi(default = None)]
+    pub id: Option<u64>,
 }
 
 /// The back stack as the platform's saved state keeps it.

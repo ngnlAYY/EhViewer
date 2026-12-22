@@ -150,6 +150,10 @@ pub trait Model: Any + Send {
         false
     }
 
+    /// Called when a new activity attached, for a model that has set something
+    /// on the window: the new window needs it again.
+    fn on_attached(&mut self) {}
+
     /// Called when this entry becomes the top of the stack again.
     fn on_resume(&mut self) {}
 

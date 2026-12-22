@@ -1,7 +1,7 @@
 //! The reader's side of the host over memory: a loader over scripted pages and
 //! the answers a test releases one by one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -182,6 +182,8 @@ pub(crate) struct ScriptedReaders {
     pub archived: Mutex<Vec<String>>,
     pub stored: Mutex<Vec<Setting>>,
     pub progress: Mutex<Vec<ReadProgress>>,
+    /// The documents the platform shows by another name than their address.
+    pub shown: Mutex<HashMap<String, String>>,
 }
 
 impl Default for ScriptedReaders {
@@ -199,6 +201,7 @@ impl Default for ScriptedReaders {
             archived: Mutex::default(),
             stored: Mutex::default(),
             progress: Mutex::default(),
+            shown: Mutex::default(),
         }
     }
 }
@@ -246,6 +249,12 @@ impl Readers for ScriptedReaders {
     fn provide_image(&self, _loader: PageLoader, _index: usize) -> Work<Option<Uri>> {
         let answer = self.images.next();
         Box::pin(async move { answer.await.expect("an answer") })
+    }
+
+    fn shown_document(&self, document: &Uri) -> String {
+        let address = document.as_str();
+        let shown = self.shown.locked().get(address).cloned();
+        shown.unwrap_or_else(|| address.to_owned())
     }
 
     fn now(&self) -> i64 {

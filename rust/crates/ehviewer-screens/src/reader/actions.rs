@@ -2,15 +2,15 @@
 //! plans them.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use ehviewer_effects::event::Event;
-use ehviewer_effects::gallery::{NewImage, picture_path, prepare_directory};
+use ehviewer_effects::gallery::prepare_directory;
 use ehviewer_effects::mime::image_type;
-use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::{Permission, Request, Uri};
-use ehviewer_reader::loader::PageLoader;
 use ehviewer_screen_rules::page_actions::{Action, Effect, update};
 
+use super::store::Save;
 use super::{Dialog, Flag, Message, Notice, ReaderModel};
 use crate::navigator::{Answer, Tag};
 
@@ -43,17 +43,6 @@ enum Flow {
     Next,
     Wait,
     Report(Action),
-}
-
-/// Writes page `index` to `target`.
-fn write(effects: &dyn Effects, loader: &PageLoader, index: usize, target: &Uri) -> bool {
-    match effects.open_for_write(target) {
-        Ok(mut file) => loader.save(index, &mut file),
-        Err(error) => {
-            log::warn!("the page cannot be written: {error}");
-            false
-        }
-    }
 }
 
 impl ReaderModel {
@@ -117,12 +106,41 @@ impl ReaderModel {
     fn act(&mut self, action: Action) {
         let mut queue: VecDeque<Effect> = update(action).into();
         while let Some(effect) = queue.pop_front() {
+            if matches!(effect, Effect::InsertImage { .. } | Effect::WriteDocument) {
+                queue.push_front(effect);
+                self.save_files(queue);
+                return;
+            }
             match self.effect(effect) {
                 Flow::Next => {}
                 Flow::Wait => return,
                 Flow::Report(report) => queue = update(report).into(),
             }
         }
+    }
+
+    /// Starts the file work of the save that `steps` begin. Leaving the screen
+    /// does not stop it, and a later action does not drop what it says.
+    fn save_files(&mut self, steps: VecDeque<Effect>) {
+        let Some(loader) = self.reading_ref().map(|open| open.loader.clone()) else {
+            return;
+        };
+        let Some(run) = self.run.as_ref() else {
+            return;
+        };
+        let save = Save {
+            effects: Arc::clone(&self.effects),
+            readers: Arc::clone(&self.readers),
+            loader,
+            page: run.page,
+            scoped: self.readers.platform().scoped_storage,
+            name: run.filename.clone().unwrap_or_default(),
+            pictures: self.effects.pictures_directory().unwrap_or_default(),
+            document: run.document.clone(),
+        };
+        let work = self.handle.spawn_blocking(move || save.run(steps));
+        self.base
+            .commit(async move { Message::Stored(work.await.unwrap_or_default()) });
     }
 
     fn ask(&mut self, request: Request, waiting: Waiting) {
@@ -142,7 +160,6 @@ impl ReaderModel {
         let Some(run) = self.run.as_mut() else {
             return Flow::Wait;
         };
-        let pictures = self.effects.pictures_directory().unwrap_or_default();
         match effect {
             Effect::ProvideImage => {
                 let work = self.readers.provide_image(loader, run.page);
@@ -199,67 +216,19 @@ impl ReaderModel {
                     .pictures_directory()
                     .is_some_and(|directory| prepare_directory(&directory).is_ok()),
             }),
-            Effect::InsertImage { pending } => {
-                let name = run.filename.clone().unwrap_or_default();
-                let image = NewImage::new(&name, pending, &pictures, self.readers.now());
-                run.image = self.effects.insert_image(&image).ok();
-                Flow::Report(Action::ImageInserted {
-                    inserted: run.image.is_some(),
-                })
-            }
-            Effect::WriteImage => {
-                let written = run
-                    .image
-                    .clone()
-                    .is_some_and(|image| write(self.effects.as_ref(), &loader, run.page, &image));
-                Flow::Report(Action::ImageWritten {
-                    written,
-                    scoped: platform.scoped_storage,
-                })
-            }
-            Effect::DeleteImage => {
-                if let Some(image) = run.image.take()
-                    && let Err(error) = self.effects.delete_image(&image)
-                {
-                    log::warn!("the unwritten image was not removed: {error}");
-                }
-                Flow::Next
-            }
-            Effect::PublishImage => {
-                if let Some(image) = &run.image
-                    && let Err(error) = self.effects.publish_image(image)
-                {
-                    log::warn!("the saved image was not published: {error}");
-                }
-                Flow::Next
-            }
-            Effect::ShowSaved => {
-                let name = run.filename.clone().unwrap_or_default();
-                let path = if run.kind == Kind::SaveTo {
-                    run.document
-                        .as_ref()
-                        .map_or_default(|document| document.as_str().to_owned())
-                } else {
-                    picture_path(&name, platform.scoped_storage, &pictures)
-                };
-                self.say(Notice::Saved { path })
-            }
             Effect::PickDocument => {
                 let name = run.filename.clone().unwrap_or_default();
                 let mime = image_type(&name).to_owned();
                 self.ask(Request::CreateDocument { name, mime }, Waiting::Picker);
                 Flow::Wait
             }
-            Effect::WriteDocument => {
-                let written = run.document.clone().is_some_and(|document| {
-                    write(self.effects.as_ref(), &loader, run.page, &document)
-                });
-                if written {
-                    Flow::Next
-                } else {
-                    Flow::Report(Action::SaveToFailed)
-                }
-            }
+            // These touch files; `act` gives them to the blocking thread.
+            Effect::InsertImage { .. }
+            | Effect::WriteImage
+            | Effect::DeleteImage
+            | Effect::PublishImage
+            | Effect::ShowSaved
+            | Effect::WriteDocument => Flow::Wait,
         }
     }
 

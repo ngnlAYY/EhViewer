@@ -109,6 +109,10 @@ pub trait Effects: Send + Sync {
     /// the store refuses.
     fn insert_image(&self, image: &NewImage) -> Result<Uri>;
 
+    /// The name the provider of the document `uri` shows it by; `None` when
+    /// it names none or the host has no providers.
+    fn display_name(&self, uri: &Uri) -> Option<String>;
+
     /// Opens the document `source` for reading.
     ///
     /// # Errors
@@ -189,6 +193,10 @@ impl Effects for Unsupported {
 
     fn insert_image(&self, _image: &NewImage) -> Result<Uri> {
         Err(Error::Unsupported)
+    }
+
+    fn display_name(&self, _uri: &Uri) -> Option<String> {
+        None
     }
 
     fn open_for_read(&self, _source: &Uri) -> io::Result<File> {

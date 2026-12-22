@@ -32,17 +32,19 @@
 //!   its inversion changes. The color overlay and the dimming are view data.
 //! - **Page actions.** A long tap opens the page's sheet; retry, share, copy,
 //!   save and save to a document follow `ehviewer_screen_rules::page_actions`
-//!   through the platform's effects.
+//!   through the platform's effects; the file work of a save runs on a blocking
+//!   thread.
 //! - **Leaving.** Leaving the stack closes the loader, stores the reading
 //!   progress and gives the window back.
 //!
-//! `Saved::Reader` keeps the gallery and the page.
+//! `Saved::Reader` keeps the gallery and the page once a page showed.
 
 mod actions;
 mod navigate;
 mod open;
 mod settings;
 mod sizes;
+mod store;
 mod view;
 
 use std::collections::{HashMap, VecDeque};
@@ -89,6 +91,8 @@ enum Message {
     Tried(Result<bool, Failure>),
     Unlocked(Result<PageLoader, Failure>),
     Provided(Option<ehviewer_effects::request::Uri>),
+    /// What a save's file work has to say.
+    Stored(Vec<Notice>),
 }
 
 #[derive(Default)]
@@ -375,11 +379,11 @@ impl Model for ReaderModel {
             Source::Gallery { gallery_id, .. } => Some(*gallery_id),
             Source::Archive { .. } => None,
         };
-        let page = self.reading_ref().map_or_else(
-            || self.restored.unwrap_or(0),
-            |open| open.loader.start_page(),
-        );
-        Saved::Reader { gallery_id, page }
+        let page = self.reading_ref().map(|open| open.loader.start_page());
+        // A reader that showed no page keeps none: the destination's page
+        // says where it opens.
+        page.or(self.restored)
+            .map_or(Saved::Blank, |page| Saved::Reader { gallery_id, page })
     }
 
     fn pump(&mut self) -> Vec<Command> {
@@ -389,6 +393,13 @@ impl Model for ReaderModel {
         }
         self.follow();
         self.base.take_commands()
+    }
+
+    fn on_attached(&mut self) {
+        if self.reading_ref().is_some() {
+            self.apply_window();
+            self.apply_bars();
+        }
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {

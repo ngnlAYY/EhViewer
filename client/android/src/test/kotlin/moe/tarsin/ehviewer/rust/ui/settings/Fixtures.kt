@@ -58,7 +58,25 @@ internal object Fixtures {
     value: Int,
     shown: Int = value,
     summary: String? = null,
-  ) = row(id, title, summary, RowControl.Slider(min, max, steps, value, shown))
+    shownPositions: List<Int> = emptyList(),
+  ) = row(id, title, summary, RowControl.Slider(min, max, steps, value, shown, shownPositions))
+
+  /** A slider whose positions stand for speeds, at level 6. */
+  fun timeoutSpeed() =
+    page(
+      listOf(
+        slider(
+          RowId.TIMEOUT_SPEED,
+          "Timeout speed",
+          3,
+          10,
+          6,
+          6,
+          shown = 64,
+          shownPositions = listOf(0, 16, 32, 64, 128, 256, 512, 1024),
+        )
+      )
+    )
 
   /** The hub of the pages. */
   val hubRows =

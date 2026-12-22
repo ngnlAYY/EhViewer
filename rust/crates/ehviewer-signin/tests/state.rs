@@ -128,17 +128,6 @@ fn sign_in_screen_empty_username_leaves_sticky_password_error() {
 }
 
 #[test]
-fn sign_in_screen_text_edits_do_not_clear_errors() {
-    for username_error in [false, true] {
-        for password_error in [false, true] {
-            let mut state = seed_errors(username_error, password_error);
-            assert_ignored(&mut state, LoginAction::FieldsEdited);
-            assert_ignored(&mut state, LoginAction::FieldsEdited);
-        }
-    }
-}
-
-#[test]
 fn sign_in_screen_whitespace_counts_as_nonempty_without_trimming() {
     let username = String::from(" \t\n");
     let password = String::from(" ");
@@ -164,7 +153,6 @@ fn sign_in_screen_error_icon_hides_toggle_without_resetting_visibility() {
     );
     assert_eq!(state.view().password_icon, PasswordIcon::ErrorInfo);
     assert_ignored(&mut state, LoginAction::TogglePasswordVisibility);
-    assert_ignored(&mut state, LoginAction::FieldsEdited);
     let _ = submit(&mut state, fields(false, false));
     assert!(!state.view().password_hidden);
     assert_eq!(state.view().password_icon, PasswordIcon::VisibilityOff);
@@ -189,7 +177,6 @@ fn sign_in_screen_password_and_guest_busy_checks_precede_validation() {
         assert_ignored(&mut state, LoginAction::Submit(fields(true, true)));
         assert_ignored(&mut state, LoginAction::Submit(fields(false, false)));
         assert_ignored(&mut state, LoginAction::EnterGuest);
-        assert_ignored(&mut state, LoginAction::FieldsEdited);
         assert!(!state.view().show_username_error);
         assert!(!state.view().show_password_error);
     }
@@ -265,7 +252,6 @@ fn sign_in_screen_failure_orders_focus_spinner_dialog_and_retains_busy() {
     assert!(!state.view().progress_indicator_visible);
     assert_ignored(&mut state, LoginAction::EnterGuest);
     assert_ignored(&mut state, LoginAction::Submit(fields(true, true)));
-    assert_ignored(&mut state, LoginAction::FieldsEdited);
     assert_ignored(
         &mut state,
         LoginAction::SignInCompleted {

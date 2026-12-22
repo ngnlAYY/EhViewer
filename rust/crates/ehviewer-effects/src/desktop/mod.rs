@@ -104,6 +104,10 @@ impl<R: Runner> Effects for Desktop<R> {
         Unsupported.insert_image(image)
     }
 
+    fn display_name(&self, uri: &Uri) -> Option<String> {
+        Unsupported.display_name(uri)
+    }
+
     fn open_for_read(&self, source: &Uri) -> io::Result<File> {
         Unsupported.open_for_read(source)
     }

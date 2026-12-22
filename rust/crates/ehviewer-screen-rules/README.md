@@ -1,9 +1,8 @@
 # ehviewer-screen-rules
 
 Stateless screen decision rules and shell state machines for `EhViewer`.
-Depends on `ehviewer-domain` (for shared contracts, catalog and gallery rules,
-`destination` and `system_bars`) and `serde`; has no UI, filesystem or network
-access.
+Depends on `ehviewer-domain` (for shared contracts, catalog and gallery rules
+and `destination`) and `serde`; has no UI, filesystem or network access.
 
 ## Modules
 

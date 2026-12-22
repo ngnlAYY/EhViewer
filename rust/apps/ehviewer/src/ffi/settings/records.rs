@@ -104,6 +104,9 @@ pub enum RowControl {
         value: i32,
         /// The number the value is shown as.
         shown: i32,
+        /// The number each position from `min` to `max` is shown as, for a
+        /// slider that moves; empty when a position shows its own value.
+        shown_positions: Vec<i32>,
     },
     /// A choice of the application's language.
     Language {

@@ -52,6 +52,16 @@ impl Data {
         self.listed.locked().get(&gallery_id).cloned()
     }
 
+    /// The summary the database keeps of the gallery, such as one the history
+    /// names, whether or not it was visited since the application started.
+    ///
+    /// # Errors
+    /// The error of the database read.
+    pub fn stored_summary(&self, gallery_id: i64) -> Result<Option<GalleryItemSummary>, Error> {
+        let stored = library::gallery(&self.database(), gallery_id)?;
+        Ok(stored.map(GalleryItemSummary::from))
+    }
+
     /// The page the reader stopped at in the gallery; `0` when it was not
     /// read.
     ///

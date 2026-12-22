@@ -466,6 +466,27 @@ async fn settings_apply_their_effects_and_the_overlays_are_view_data() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_attached_activity_gets_the_window_of_the_open_reader_again() {
+    let host = Host::new();
+    let (mut model, _loader) = reading(&host, 3, 0).await;
+    model.set(Setting::Choice(Choice::Orientation, 4));
+    model.set(Setting::Flag(Flag::CustomBrightness, true));
+    model.set(Setting::Choice(Choice::BrightnessValue, -300));
+    let before = host.effects.requests().len();
+    model.on_attached();
+    let requests = host.effects.requests().split_off(before);
+    for request in [
+        Request::HoldOrientation(Orientation::LockedPortrait),
+        Request::KeepScreenOn(true),
+        Request::SetBrightness(Brightness::Minimum),
+        Request::Bars(BarsEffect::HideStatusBar),
+        Request::Bars(BarsEffect::HideNavigationBar),
+    ] {
+        assert!(requests.contains(&request), "{request:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_settings_sheet_hides_the_bars_on_the_color_filter_page() {
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 3, 0).await;
@@ -564,12 +585,25 @@ async fn a_restart_reopens_on_the_saved_page_of_the_same_gallery() {
     };
     let _answer = host.readers.galleries.expect();
     let model = ReaderModel::new(&context(&host), &target(1), Some(&other));
+    assert_eq!(model.saved(), Saved::Blank);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reader_that_never_showed_a_page_saves_none() {
+    let host = Host::new();
+    let answer = host.readers.galleries.expect();
+    let mut model = ReaderModel::new(&context(&host), &target(-1), None);
+    assert_eq!(model.saved(), Saved::Blank);
+    assert!(answer.send(Err(Failure::new("offline"))).is_ok());
+    settle().await;
+    model.pump();
+    assert_eq!(model.saved(), Saved::Blank);
+    // Restored from that, the reader opens at the destination's page.
+    let _answer = host.readers.galleries.expect();
+    let _restored = ReaderModel::new(&context(&host), &target(-1), Some(&model.saved()));
     assert_eq!(
-        model.saved(),
-        Saved::Reader {
-            gallery_id: Some(5),
-            page: 0
-        }
+        lock_pages(&host.readers.opened).last(),
+        Some(&(5, "token5".to_owned(), -1))
     );
 }
 
@@ -597,13 +631,7 @@ async fn an_archive_asks_for_its_password_until_it_is_right() {
             busy: false
         })
     );
-    assert_eq!(
-        model.saved(),
-        Saved::Reader {
-            gallery_id: None,
-            page: 0
-        }
-    );
+    assert_eq!(model.saved(), Saved::Blank);
 
     model.password_entered("  ");
     assert_eq!(

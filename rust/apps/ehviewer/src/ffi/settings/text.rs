@@ -321,6 +321,7 @@ fn control(catalog: Catalog, row: &Row) -> (RowControl, Option<String>) {
             steps,
             value,
             shown,
+            shown_positions,
         } => (
             RowControl::Slider {
                 min: *min,
@@ -328,6 +329,7 @@ fn control(catalog: Catalog, row: &Row) -> (RowControl, Option<String>) {
                 steps: *steps,
                 value: *value,
                 shown: *shown,
+                shown_positions: shown_positions.clone(),
             },
             None,
         ),

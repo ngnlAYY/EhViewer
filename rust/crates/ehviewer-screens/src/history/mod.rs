@@ -198,11 +198,17 @@ impl HistoryModel {
         for (index, row) in self.rows.iter_mut().enumerate() {
             let gallery_id = row.gallery.gallery_id;
             let mut changed = before.contains(&gallery_id) != self.downloaded.contains(&gallery_id);
-            if refresh_reads && let Some(row_pages) = &mut row.pages {
-                let read = read_page(options, &pages, gallery_id);
-                changed |= row_pages.read != read;
-                row_pages.read = read;
-            }
+            let page_count = row.gallery.page_count;
+            let shown = (options.show_pages && page_count != 0).then(|| Pages {
+                total: page_count,
+                read: if refresh_reads {
+                    read_page(options, &pages, gallery_id)
+                } else {
+                    row.pages.and_then(|pages| pages.read)
+                },
+            });
+            changed |= row.pages != shown;
+            row.pages = shown;
             if changed {
                 self.changes.changed(index);
             }

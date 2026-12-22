@@ -141,6 +141,7 @@ private fun SettingRow(row: SettingsRow, page: SettingsPageInterface, session: S
         steps = control.steps,
         value = control.value,
         shown = control.shown,
+        shownPositions = control.shownPositions,
         onValueChangeFinished = { page.slide(row.id, it) },
         modifier = modifier,
         enabled = row.enabled,

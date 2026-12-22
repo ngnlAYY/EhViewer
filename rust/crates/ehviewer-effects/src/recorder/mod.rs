@@ -27,6 +27,7 @@ struct State {
     installable: bool,
     pictures: Option<PathBuf>,
     document: Option<PathBuf>,
+    display_name: Option<String>,
     inserted: Vec<NewImage>,
     published: Vec<Uri>,
     deleted: Vec<Uri>,
@@ -121,6 +122,11 @@ impl Recorder {
     /// whatever the address.
     pub fn set_document_file(&self, path: Option<PathBuf>) {
         self.state().document = path;
+    }
+
+    /// Sets the name every document is shown by.
+    pub fn set_display_name(&self, name: Option<&str>) {
+        self.state().display_name = name.map(str::to_owned);
     }
 
     /// The images added to the media store.
@@ -220,6 +226,10 @@ impl Effects for Recorder {
             "content://media/external/images/{}",
             state.inserted.len()
         )))
+    }
+
+    fn display_name(&self, _uri: &Uri) -> Option<String> {
+        self.state().display_name.clone()
     }
 
     fn open_for_read(&self, _source: &Uri) -> io::Result<File> {

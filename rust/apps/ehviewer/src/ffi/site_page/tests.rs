@@ -25,6 +25,7 @@ fn opened(
         entries: [Target::HomePage, target]
             .into_iter()
             .map(|destination| SavedEntry {
+                id: None,
                 destination,
                 saved: None,
             })

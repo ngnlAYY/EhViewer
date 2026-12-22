@@ -501,7 +501,11 @@ class EhNavHostTest {
       SavedStack(
         1u,
         destinations.mapIndexed { index, destination ->
-          SavedEntry(destination, if (index % 2 == 0) "{\"kept\":$index}" else null)
+          SavedEntry(
+            destination,
+            if (index % 2 == 0) "{\"kept\":$index}" else null,
+            if (index % 3 == 0) null else index.toULong(),
+          )
         },
       )
     assertEquals(saved, StackSaver.decode(StackSaver.encode(saved)))
@@ -599,13 +603,25 @@ class EhNavHostTest {
 
   @OptIn(ExperimentalTestApi::class)
   @Test
-  fun aListKeepsItsPlaceAcrossARecreationButNotAcrossANewProcess() =
+  fun aListKeepsItsPlaceAcrossARecreationAndANewProcess() =
     runAndroidComposeUiTest<ComponentActivity> {
-      fun session(instance: Long) =
-        FakeSession(snapshot(listOf(Destination.HomePage)), instance).apply {
-          surfaces[0uL] = FakeSurface(fakeList(count = 80))
+      fun session(id: ULong) =
+        FakeSession(snapshot(listOf(Destination.HomePage))).apply {
+          snapshot.value =
+            snapshot.value.copy(stack = listOf(StackEntry(id, Destination.HomePage, "主页", true)))
+          surfaces[id] = FakeSurface(fakeList(count = 80))
         }
-      var current = session(1L)
+      // A new process shows no entry until its services run.
+      fun restart(next: FakeSession, replace: (FakeSession) -> Unit, restore: () -> Unit) {
+        val ready = next.snapshot.value
+        next.snapshot.value = snapshot(emptyList(), phase = Phase.Starting)
+        replace(next)
+        restore()
+        waitForIdle()
+        next.snapshot.value = ready
+        waitForIdle()
+      }
+      var current = session(0uL)
       val tester = StateRestorationTester(this)
       tester.setContent {
         EhTheme {
@@ -617,9 +633,11 @@ class EhNavHostTest {
       onNodeWithTag(LIST_TAG).performScrollToIndex(60)
       tester.emulateSaveAndRestore()
       onNodeWithTag(galleryTag(60)).assertIsDisplayed()
-      // A new process numbers its entries anew, so the first one here may be another entry.
-      current = session(2L)
-      tester.emulateSaveAndRestore()
+      // The restored entry has the identity it had.
+      restart(session(0uL), { current = it }, tester::emulateSaveAndRestore)
+      onNodeWithTag(galleryTag(60)).assertIsDisplayed()
+      // Another entry does not get what this one saved.
+      restart(session(1uL), { current = it }, tester::emulateSaveAndRestore)
       onNodeWithTag(galleryTag(0)).assertIsDisplayed()
     }
 }

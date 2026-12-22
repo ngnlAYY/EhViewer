@@ -15,7 +15,8 @@ enum Control {
         min: i32,
         max: i32,
         steps: i32,
-        shown: fn(i32) -> i32,
+        /// The number a value is shown as, when it is not the value itself.
+        shown: Option<fn(i32) -> i32>,
     },
 }
 
@@ -31,7 +32,7 @@ macro_rules! slider {
             min: $min,
             max: $max,
             steps: $steps,
-            shown: |value| value,
+            shown: None,
         }
     };
 }
@@ -235,7 +236,7 @@ const SPECS: &[Spec] = &[
             min: MIN_SPEED_LEVEL,
             max: 10,
             steps: 6,
-            shown: speed_kib_per_second,
+            shown: Some(speed_kib_per_second),
         },
     ),
     spec!(
@@ -309,7 +310,13 @@ pub(super) fn row(config: &dyn Configuration, id: Id) -> Row {
                 max: *max,
                 steps: *steps,
                 value,
-                shown: shown(value),
+                shown: shown.map_or(value, |shown| shown(value)),
+                shown_positions: shown.map_or_else(Vec::new, |shown| {
+                    let parts = steps + 1;
+                    (0..=parts)
+                        .map(|position| shown(min + position * (max - min) / parts))
+                        .collect()
+                }),
             }
         }
     };

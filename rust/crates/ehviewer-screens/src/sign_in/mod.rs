@@ -150,13 +150,11 @@ impl SignInModel {
     /// Replaces the username field's text.
     pub fn set_username(&mut self, text: String) {
         self.username = text;
-        self.edited();
     }
 
     /// Replaces the password field's text.
     pub fn set_password(&mut self, text: String) {
         self.password = text;
-        self.edited();
     }
 
     /// The sign-in button or the keyboard's action: checks the fields and
@@ -200,10 +198,6 @@ impl SignInModel {
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
         self.base.bump();
-    }
-
-    fn edited(&mut self) {
-        self.apply(LoginAction::FieldsEdited);
     }
 
     fn apply(&mut self, action: LoginAction) {

@@ -1,11 +1,15 @@
 //! The back stack as a value that survives a restart.
 
-use super::entry::Target;
+use super::Navigator;
+use super::entry::{EntryId, Target};
 use super::model::Saved;
 
 /// One saved entry.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SavedEntry {
+    /// The identity the entry had, which it keeps when it is restored; `None`
+    /// gives it a new one.
+    pub id: Option<EntryId>,
     /// The destination with its arguments.
     pub destination: Target,
     /// What the model kept.
@@ -54,5 +58,28 @@ impl SavedStack {
     #[must_use]
     pub fn usable(&self) -> bool {
         self.version == Self::VERSION && !self.entries.is_empty()
+    }
+}
+
+impl Navigator {
+    /// Builds the entries of a start: each keeps the identity it was saved
+    /// with, and one without its own gets one that comes after every kept one.
+    pub(super) fn restore(&mut self, entries: Vec<SavedEntry>) {
+        self.next_id = entries
+            .iter()
+            .filter_map(|entry| entry.id)
+            .map(|id| id.number().saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        for SavedEntry {
+            id,
+            destination,
+            saved,
+        } in entries
+        {
+            let id = id.filter(|id| self.stack.iter().all(|entry| entry.id != *id));
+            let id = id.unwrap_or_else(|| self.new_id());
+            self.insert(id, destination, saved.as_ref());
+        }
     }
 }

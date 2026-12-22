@@ -8,6 +8,7 @@ use ehviewer_effects::request::{Permission, Request, Uri};
 use super::tests::reading;
 use super::{Dialog, Flag, Notice, ReaderModel, Setting};
 use crate::navigator::{Answer, Command, Model as _};
+use crate::scope;
 use crate::testing::{Host, settle};
 
 /// The platform requests an action made, with their tags.
@@ -39,6 +40,18 @@ async fn provide(
 
 fn notice(model: &ReaderModel) -> Option<Notice> {
     model.view().notice
+}
+
+/// Waits for the file work of an action to say how it ended.
+async fn stored(model: &mut ReaderModel) {
+    let mut wakes = scope::wakes();
+    loop {
+        model.pump();
+        if notice(model).is_some() {
+            return;
+        }
+        wakes.changed().await.unwrap();
+    }
 }
 
 const IMAGE: &str = "file:///temp/Title - 2.png";
@@ -147,6 +160,9 @@ async fn save_writes_the_page_through_the_media_store() {
     host.effects.set_document_file(Some(file.clone()));
     let (mut model, _loader) = reading(&host, 3, 0).await;
     model.save(1);
+    // The write is not on the thread that asked for it.
+    assert_eq!(notice(&model), None);
+    stored(&mut model).await;
     assert_eq!(platform(&mut model), [] as [_; 0]);
 
     assert_eq!(fs::read(&file).unwrap(), b"page 1");
@@ -169,6 +185,7 @@ async fn a_page_that_cannot_be_written_is_removed_and_says_so_before_saying_it_s
     let host = Host::new();
     let (mut model, _loader) = reading(&host, 3, 0).await;
     model.save(0);
+    stored(&mut model).await;
     assert_eq!(host.effects.deleted().len(), 1);
     assert_eq!(host.effects.published(), [] as [_; 0]);
     assert_eq!(notice(&model), Some(Notice::CannotSave));
@@ -208,6 +225,7 @@ async fn save_before_scoped_storage_asks_for_storage_access() {
     model.save(1);
     let requests = platform(&mut model);
     model.answered(requests[0].1, Answer::Done);
+    stored(&mut model).await;
     let inserted = host.effects.inserted();
     assert!(
         matches!(&inserted[0].placement, Placement::Shared { path } if path.ends_with("EhViewer/Title - 2.png"))
@@ -239,6 +257,7 @@ async fn an_unprepared_directory_or_media_store_cannot_save() {
     host.readers.platform.lock().unwrap().scoped_storage = true;
     host.effects.fail_with(Some(Error::Failed));
     model.save(1);
+    stored(&mut model).await;
     assert_eq!(notice(&model), Some(Notice::CannotSave));
 }
 
@@ -266,6 +285,7 @@ async fn save_to_writes_the_page_to_the_picked_document() {
             uri: Some(Uri::new("content://documents/3")),
         }),
     );
+    stored(&mut model).await;
     assert_eq!(fs::read(&file).unwrap(), b"page 2");
     assert_eq!(
         notice(&model),
@@ -306,5 +326,50 @@ async fn a_dismissed_picker_does_nothing_and_a_failed_one_says_no_app_can_take_i
             uri: Some(Uri::new("content://documents/4")),
         }),
     );
+    stored(&mut model).await;
     assert_eq!(notice(&model), Some(Notice::NoActivity));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_picked_document_is_named_by_the_path_the_platform_shows() {
+    let host = Host::new();
+    let files = tempfile::tempdir().unwrap();
+    host.effects
+        .set_document_file(Some(files.path().join("picked.png")));
+    host.readers.shown.lock().unwrap().insert(
+        "content://documents/3".to_owned(),
+        "/storage/emulated/0/Download/Title - 3.png".to_owned(),
+    );
+    let (mut model, _loader) = reading(&host, 3, 0).await;
+    model.save_to(2);
+    let requests = platform(&mut model);
+    model.answered(
+        requests[0].1,
+        Answer::Event(Event::Picked {
+            ticket: Ticket::new(1),
+            uri: Some(Uri::new("content://documents/3")),
+        }),
+    );
+    stored(&mut model).await;
+    assert_eq!(
+        notice(&model),
+        Some(Notice::Saved {
+            path: "/storage/emulated/0/Download/Title - 3.png".to_owned()
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn leaving_during_a_save_still_publishes_the_image() {
+    let host = Host::new();
+    let files = tempfile::tempdir().unwrap();
+    host.effects
+        .set_document_file(Some(files.path().join("saved.png")));
+    let (mut model, _loader) = reading(&host, 3, 0).await;
+    let mut wakes = scope::wakes();
+    model.save(1);
+    drop(model);
+    while host.effects.published().is_empty() {
+        wakes.changed().await.unwrap();
+    }
 }

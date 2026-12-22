@@ -47,6 +47,7 @@ pub(super) fn restored(saved: SavedStack) -> Stack {
             .entries
             .into_iter()
             .map(|entry| SavedEntry {
+                id: entry.id.map(EntryId::new),
                 destination: entry.destination.into(),
                 saved: entry.state.as_deref().and_then(Saved::decode),
             })
@@ -246,6 +247,7 @@ impl Shell {
                 .entries
                 .into_iter()
                 .map(|entry| SavedRecord {
+                    id: entry.id.map(EntryId::number),
                     destination: Destination::from(&entry.destination),
                     state: entry.saved.as_ref().map(Saved::encode),
                 })
@@ -345,6 +347,12 @@ impl Shell {
     /// The toast numbered `id` was shown.
     pub fn toast_shown(&self, id: u64) {
         self.inner.act(|navigator| navigator.toast_shown(id));
+    }
+
+    /// A new activity attached: what the application set on the window of the
+    /// one before is set on its window.
+    pub fn attached(&self) {
+        self.inner.act(Navigator::attached);
     }
 
     /// The activity resumed: the clipboard is checked for a gallery link.

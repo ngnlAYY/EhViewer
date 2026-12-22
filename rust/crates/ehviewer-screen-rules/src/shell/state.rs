@@ -38,7 +38,6 @@
 use std::collections::VecDeque;
 
 use ehviewer_domain::destination::{Destination, DrawerItem, Links, Screen};
-use ehviewer_domain::system_bars::SystemBars;
 
 use super::back::{BackTarget, back_target};
 use super::clipboard::{
@@ -97,7 +96,6 @@ pub struct State {
     drawer_handles: Vec<i64>,
     side_sheet_contents: Vec<u64>,
     snackbar_padding_dp: f32,
-    bars: SystemBars,
 }
 
 impl State {
@@ -145,7 +143,6 @@ impl State {
             drawer_handles: Vec::new(),
             side_sheet_contents: Vec::new(),
             snackbar_padding_dp: 0.0,
-            bars: SystemBars::default(),
         };
         Ok((state, setup))
     }
@@ -238,7 +235,6 @@ impl State {
             dialog: self.dialog,
             snackbar: self.snackbars.showing().cloned(),
             snackbar_padding_dp: self.snackbar_padding_dp,
-            system_bars: self.bars,
         }
     }
 
@@ -331,9 +327,6 @@ impl State {
             }
             Action::ImageHashed(hash) => self.image_hashed(links, Some(&hash), &mut effects),
             Action::ImageHashFailed => self.image_hashed(links, None, &mut effects),
-            Action::SystemBars(bars) => {
-                effects.extend(self.bars.apply(bars).into_iter().map(Effect::SystemBars));
-            }
         }
         effects
     }

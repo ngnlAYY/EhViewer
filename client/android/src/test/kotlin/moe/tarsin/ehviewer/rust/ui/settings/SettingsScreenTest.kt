@@ -131,6 +131,18 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun aMovedSliderShowsWhatItsPositionStandsFor() {
+    val shell = show(Fixtures.timeoutSpeed(), SettingsKind.DOWNLOAD)
+    val slider =
+      SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
+        hasAnyAncestor(hasTestTag(preferenceTag(RowId.TIMEOUT_SPEED.name)))
+    rule.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { it(8f) }
+    rule.waitForIdle()
+    assertEquals(listOf("slide TIMEOUT_SPEED 8"), shell.settings.calls)
+    rule.onNodeWithText("256").assertIsDisplayed()
+  }
+
+  @Test
   fun aLanguageIsPickedByItsOwnName() {
     val shell = show(Fixtures.advanced(), SettingsKind.ADVANCED)
     tap(RowId.APP_LANGUAGE)

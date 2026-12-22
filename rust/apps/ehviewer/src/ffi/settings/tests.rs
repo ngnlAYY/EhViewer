@@ -23,10 +23,12 @@ type Fixture = (Arc<Shell>, Receiver<Notice>, u64);
 fn open(locales: &[&str], destination: Destination) -> Fixture {
     let stack = SavedStack::new(vec![
         SavedEntry {
+            id: None,
             destination: Destination::Settings.into(),
             saved: None,
         },
         SavedEntry {
+            id: None,
             destination: destination.into(),
             saved: None,
         },

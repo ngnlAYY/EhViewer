@@ -147,24 +147,6 @@ impl<M: Send + 'static> Scope<M> {
         None
     }
 
-    /// Waits for the next message that is not superseded; pending forever
-    /// while no task runs.
-    pub async fn next(&mut self) -> M {
-        loop {
-            if let Some(delivery) = self.receiver.recv().await
-                && delivery.slot.accepts(delivery.token)
-            {
-                return delivery.message;
-            }
-        }
-    }
-
-    /// How many tasks have not ended.
-    #[must_use]
-    pub fn running(&self) -> usize {
-        self.tasks.len()
-    }
-
     /// Aborts every task and takes the messages not yet read, superseded ones
     /// too, so that what they own can be released.
     pub fn finish(&mut self) -> Vec<M> {

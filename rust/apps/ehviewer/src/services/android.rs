@@ -238,6 +238,10 @@ impl Locations for TreeLocations {
         Ok(saf::download_location(self.runtime, &location))
     }
 
+    fn shown_document(&self, uri: &str) -> String {
+        display::shown(uri, &self.external_storage, &self.external_caches)
+    }
+
     fn shown(&self, target: &Target) -> String {
         match target {
             Target::Directory(path) => path.display().to_string(),

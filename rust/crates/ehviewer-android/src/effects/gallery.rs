@@ -99,6 +99,16 @@ pub(super) fn insert(android: &Android, image: &NewImage) -> Result<Uri, EffectE
     }
 }
 
+/// The name the document's provider shows it by.
+pub(super) fn display_name(android: &Android, uri: &Uri) -> Option<String> {
+    ContentStore::new(android.runtime)
+        .display_name(uri.as_str())
+        .unwrap_or_else(|error| {
+            log::warn!("display name: {error}");
+            None
+        })
+}
+
 /// Opens the document for reading.
 pub(super) fn open_for_read(android: &Android, source: &Uri) -> io::Result<File> {
     ContentStore::new(android.runtime).open(source.as_str(), "r")

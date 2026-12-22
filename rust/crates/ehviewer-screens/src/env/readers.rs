@@ -73,6 +73,10 @@ pub trait Readers: Send + Sync {
     /// address, or `None` when it cannot be copied.
     fn provide_image(&self, loader: PageLoader, index: usize) -> Work<Option<Uri>>;
 
+    /// The text the user's document `document` is named by: its path where the
+    /// platform has one, else its address.
+    fn shown_document(&self, document: &Uri) -> String;
+
     /// The time in seconds since the epoch.
     fn now(&self) -> i64;
 

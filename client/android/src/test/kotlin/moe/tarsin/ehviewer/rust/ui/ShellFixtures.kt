@@ -75,8 +75,7 @@ import uniffi.ehviewer.WebViewSignInScreenInterface
 import uniffi.ehviewer.WebViewSignInSnapshot
 
 /** A session whose snapshot a test sets and whose inputs it records. */
-internal class FakeSession(initial: ShellSnapshot, override val instance: Long = 1L) :
-  ShellSession {
+internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override val snapshot: MutableStateFlow<ShellSnapshot> = MutableStateFlow(initial)
   val selected = mutableListOf<DrawerDestination>()
   val settled = mutableListOf<Boolean>()

@@ -8,7 +8,7 @@ other crates depend on this one, never the reverse.
 
 - `contracts`: the page and detail values the network parsers return.
 - `destination`, `system_bars`: shared navigation targets, drawer items, link
-  grammars and system-bar state/effects.
+  grammars and system-bar effects.
 - Downloads: `download` (queue and progress), `download_catalog`,
   `download_metadata`, `download_startup`, `comic_info`, `comic_info_policy`,
   `spider_info` (the download metadata file), `download_files` (page file

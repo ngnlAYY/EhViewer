@@ -22,6 +22,7 @@ fn an_unsupported_host_performs_nothing() {
         host.open_for_write(&uri).expect_err("unsupported").kind(),
         io::ErrorKind::Unsupported
     );
+    assert_eq!(host.display_name(&uri), None);
     assert_eq!(
         host.open_for_read(&uri).expect_err("unsupported").kind(),
         io::ErrorKind::Unsupported

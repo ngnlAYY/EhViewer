@@ -14,7 +14,8 @@ pub type Query = GalleryListUrlState;
 /// A destination with its arguments.
 pub type Target = Destination<Query>;
 
-/// The identity of one entry of the back stack; never reused.
+/// The identity of one entry of the back stack; no two entries of a stack share
+/// one, and a restored entry keeps its own.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct EntryId(u64);
 

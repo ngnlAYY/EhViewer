@@ -172,6 +172,9 @@ fn images_are_recorded_and_documents_are_written() {
         .delete_document(&target)
         .expect_err("already removed");
     assert_eq!(gone.kind(), std::io::ErrorKind::NotFound);
+    assert_eq!(recorder.display_name(&target), None);
+    recorder.set_display_name(Some("book.cbz"));
+    assert_eq!(recorder.display_name(&target).as_deref(), Some("book.cbz"));
     recorder.set_document_file(None);
     assert_eq!(
         recorder

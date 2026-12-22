@@ -488,3 +488,20 @@ async fn a_visit_since_the_last_read_reads_the_loaded_length_again_on_resume() {
     assert_eq!(host.history.calls().last(), Some(&Call::First(None, 80)));
     assert_eq!(model.rows().len(), 80);
 }
+
+#[tokio::test(start_paused = true)]
+async fn rows_follow_the_page_setting_when_the_screen_comes_back() {
+    let host = host(1..=2);
+    host.history.options.lock().unwrap().show_pages = true;
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    let total = model.rows()[0].gallery.page_count;
+    assert!(model.rows()[0].pages.is_some());
+
+    host.history.options.lock().unwrap().show_pages = false;
+    model.on_resume();
+    assert_eq!(model.rows()[0].pages, None);
+    host.history.options.lock().unwrap().show_pages = true;
+    model.on_resume();
+    assert_eq!(model.rows()[0].pages, Some(Pages { total, read: None }));
+}

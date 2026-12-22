@@ -356,10 +356,12 @@ async fn a_fresh_launch_starts_where_the_shell_says() {
 async fn a_saved_stack_is_restored_with_what_its_models_kept() {
     let stack = SavedStack::new(vec![
         SavedEntry {
+            id: None,
             destination: Target::Favourites,
             saved: Some(Saved::Blank),
         },
         SavedEntry {
+            id: None,
             destination: detail(5),
             saved: None,
         },
@@ -375,6 +377,7 @@ async fn a_saved_stack_is_restored_with_what_its_models_kept() {
 #[tokio::test]
 async fn a_stack_that_cannot_be_restored_falls_back_to_the_start() {
     let entry = SavedEntry {
+        id: None,
         destination: Target::Settings,
         saved: None,
     };
@@ -1434,4 +1437,58 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
         Some(crate::root::Dialog::DownloadLocation)
     );
     let _ = no_offer.navigator.back();
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_attached_activity_gets_the_secure_screen_again() {
+    use ehviewer_domain::settings::catalog;
+
+    let mut rig = rig();
+    rig.configuration.put_flag(catalog::ENABLED_SECURITY, true);
+    rig.navigator.initialized();
+    rig.navigator.pump();
+    let before = rig.recorder.requests().len();
+    rig.navigator.attached();
+    rig.navigator.pump();
+    assert_eq!(
+        rig.recorder.requests()[before..],
+        [Request::SetSecureScreen(true)]
+    );
+}
+
+#[tokio::test]
+async fn restored_entries_keep_their_identities_and_new_ones_get_none_of_them() {
+    let mut rig = rig();
+    rig.navigator.navigate(Target::History, false);
+    rig.navigator.navigate(detail(1), false);
+    rig.navigator.pop();
+    rig.navigator.navigate(detail(2), false);
+    let ids = |rig: &Rig| -> Vec<u64> {
+        let stack = rig.navigator.view().stack;
+        stack.iter().map(|entry| entry.id.number()).collect()
+    };
+    assert_eq!(ids(&rig), [0, 1, 3]);
+    let mut again = rig_with(config(), Some(rig.navigator.save())).unwrap();
+    assert_eq!(ids(&again), [0, 1, 3]);
+    again.navigator.navigate(detail(3), false);
+    assert_eq!(ids(&again), [0, 1, 3, 4]);
+}
+
+#[tokio::test]
+async fn an_entry_saved_without_an_identity_of_its_own_gets_a_new_one() {
+    let entry = |id: Option<u64>| SavedEntry {
+        id: id.map(EntryId::new),
+        destination: Target::Settings,
+        saved: None,
+    };
+    let stack = SavedStack::new(vec![entry(None), entry(Some(7)), entry(Some(7))]);
+    let rig = rig_with(config(), Some(stack)).unwrap();
+    let ids: Vec<u64> = rig
+        .navigator
+        .view()
+        .stack
+        .iter()
+        .map(|entry| entry.id.number())
+        .collect();
+    assert_eq!(ids, [8, 7, 9]);
 }

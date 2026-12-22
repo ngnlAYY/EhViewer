@@ -68,6 +68,7 @@ impl ReaderModel {
             }
             Message::Tried(result) => self.tried(&result),
             Message::Provided(image) => self.provided(image.as_ref()),
+            Message::Stored(notices) => self.notices.extend(notices),
         }
     }
 

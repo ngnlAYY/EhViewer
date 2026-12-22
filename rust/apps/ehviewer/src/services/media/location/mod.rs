@@ -138,6 +138,12 @@ pub trait Locations: Send + Sync {
         }
     }
 
+    /// The text the document `uri` the user picked is shown as: a path where
+    /// the platform has one for it, else its address.
+    fn shown_document(&self, uri: &str) -> String {
+        uri.to_owned()
+    }
+
     /// The text the location `target` is shown as: a path where the platform
     /// has one for it.
     fn shown(&self, target: &Target) -> String {

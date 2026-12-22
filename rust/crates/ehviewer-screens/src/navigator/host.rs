@@ -386,6 +386,16 @@ impl Navigator {
         self.act(Action::AppLinkBoxChecked(checked));
     }
 
+    /// A new activity attached: its window has nothing of what the
+    /// application set on the one before, so all of it is set again.
+    pub fn attached(&mut self) {
+        self.host.secure_screen = None;
+        self.host.settings_read = None;
+        for entry in &mut self.stack {
+            entry.model.on_attached();
+        }
+    }
+
     /// The activity resumed.
     pub fn resumed(&mut self) {
         self.env.configuration().resumed();

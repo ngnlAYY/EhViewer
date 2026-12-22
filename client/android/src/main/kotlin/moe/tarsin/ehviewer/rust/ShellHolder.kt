@@ -21,6 +21,14 @@ object ShellHolder {
     session?.also { it.setLocales(locales) }
       ?: RustShellSession(locales, facts, restored).also { session = it }
 
+  /**
+   * A new activity attached: the running session sets the window's state on it. The call returns
+   * before the activity's first frame, whose window changes Rust queued on the main thread.
+   */
+  fun attached() {
+    session?.attached()
+  }
+
   /** Hands the intents the activities delivered to the running session. */
   fun receiveIntents() {
     session?.receiveIntents()

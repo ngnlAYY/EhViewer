@@ -31,6 +31,7 @@ fn stack() -> SavedStack {
         ]
         .into_iter()
         .map(|destination| SavedEntry {
+            id: None,
             destination,
             saved: None,
         })

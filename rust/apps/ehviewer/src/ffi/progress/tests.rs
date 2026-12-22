@@ -19,6 +19,7 @@ fn opened(gid: i64, token: &str, locales: &[&str]) -> (Rig, std::sync::Arc<Progr
         ]
         .into_iter()
         .map(|destination| SavedEntry {
+            id: None,
             destination,
             saved: None,
         })

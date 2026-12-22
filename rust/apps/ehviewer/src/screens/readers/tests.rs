@@ -3,6 +3,9 @@ use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryDetailPage;
 use ehviewer_domain::settings::catalog;
+use ehviewer_effects::event::channel;
+use ehviewer_effects::port::Effects;
+use ehviewer_effects::recorder::Recorder;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -34,7 +37,8 @@ fn rig() -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {
         let target = request.target.as_str();
-        if target.starts_with("/g/") {
+        // The site has no gallery 1.
+        if target.starts_with("/g/") && !target.starts_with("/g/1/") {
             Reply::ok(DETAIL)
         } else {
             Reply::status(404, "")
@@ -53,6 +57,22 @@ fn rig() -> Rig {
 }
 
 impl Rig {
+    /// The reader's side of the host over `effects`.
+    fn viewers(&self, effects: Arc<dyn Effects>) -> super::Viewers {
+        super::Viewers {
+            data: Arc::clone(&self.services.data),
+            visits: self.services.visits.clone(),
+            downloads: Arc::clone(&self.services.downloads),
+            loaders: self.services.loaders.clone(),
+            settings: self.services.settings.clone(),
+            effects,
+            locations: Arc::clone(&self.services.locations),
+            clock: Arc::clone(&self.services.clock),
+            handle: self.services.handle(),
+            temp: None,
+        }
+    }
+
     fn readers(&self) -> Arc<dyn Readers> {
         self.services.readers()
     }
@@ -129,14 +149,14 @@ fn the_progress_of_a_closed_reader_is_stored_in_the_background() {
 }
 
 #[test]
-fn a_gallery_without_its_page_does_not_open_and_one_with_it_opens_at_the_stored_page() {
+fn a_gallery_the_site_lacks_does_not_open_and_a_known_one_opens_at_the_stored_page() {
     let rig = rig();
     let readers = rig.readers();
     let info = page().detail.gallery_info;
     let gid = info.gallery_id;
     let missing = rig
         .runtime
-        .block_on(readers.open_gallery(gid, info.token.clone(), 0));
+        .block_on(readers.open_gallery(1, info.token.clone(), 0));
     assert!(missing.is_err());
 
     rig.services.data.cache_detail(page());
@@ -227,15 +247,8 @@ fn a_page_is_copied_to_the_shared_temporary_directory() {
     };
     let temp = tempfile::tempdir().unwrap();
     let viewers = super::Viewers {
-        data: Arc::clone(&rig.services.data),
-        visits: rig.services.visits.clone(),
-        downloads: Arc::clone(&rig.services.downloads),
-        loaders: rig.services.loaders.clone(),
-        settings: rig.services.settings.clone(),
-        effects: Arc::clone(&rig.services.effects),
-        clock: Arc::clone(&rig.services.clock),
-        handle: rig.services.handle(),
         temp: Some(temp.path().join("temp")),
+        ..rig.viewers(Arc::clone(&rig.services.effects))
     };
     let uri = rig
         .runtime
@@ -346,9 +359,72 @@ fn a_downloaded_gallery_opens_through_the_archive_its_directory_holds() {
     writer.finish().unwrap();
     assert!(
         rig.runtime
-            .block_on(readers.open_gallery(gid, info.token, 0))
+            .block_on(readers.open_gallery(gid, info.token.clone(), 0))
             .is_err()
     );
+    // One whose password was saved opens.
+    save_password(&rig.services.settings, "secret");
+    let opened = rig
+        .runtime
+        .block_on(readers.open_gallery(gid, info.token, 0))
+        .expect("the saved password opens it");
+    assert_eq!(opened.loader.size(), 1);
+    opened.loader.close();
+}
+
+#[test]
+fn a_gallery_only_the_database_knows_opens_from_its_row() {
+    let rig = rig();
+    let mut info = page().detail.gallery_info;
+    info.gallery_id = 1;
+    rig.services.data.record_history(&info).unwrap();
+    // A process that started since knows the gallery from the database alone.
+    let again = Services::start(&Desktop::new(rig.root.path())).unwrap();
+    again.wait_for_background();
+    assert!(again.data.listed(1).is_none());
+    let opened = rig
+        .runtime
+        .block_on(again.readers().open_gallery(1, info.token.clone(), 0))
+        .expect("the gallery opens");
+    assert_eq!(opened.gallery.title, info.title);
+    opened.loader.close();
+}
+
+#[test]
+fn a_gallery_nothing_knows_is_read_from_the_site() {
+    let rig = rig();
+    let info = page().detail.gallery_info;
+    let opened = rig
+        .runtime
+        .block_on(
+            rig.readers()
+                .open_gallery(info.gallery_id, info.token.clone(), 0),
+        )
+        .expect("the gallery opens");
+    assert_eq!(opened.gallery.gallery_id, info.gallery_id);
+    opened.loader.close();
+}
+
+#[test]
+fn an_archive_at_a_content_address_is_named_as_its_provider_names_it() {
+    let rig = rig();
+    let path = rig.archive("stored.cbz", None);
+    let (sink, _events) = channel();
+    let effects = Arc::new(Recorder::new(sink));
+    effects.set_document_file(Some(path.into()));
+    let viewers = rig.viewers(effects.clone());
+    let title = || {
+        let source = "content://documents/document/msf%3A1".to_owned();
+        let Ok(Archive::Ready(loader)) = rig.runtime.block_on(viewers.open_archive(source)) else {
+            panic!("the archive opens");
+        };
+        let title = loader.title().to_owned();
+        loader.close();
+        title
+    };
+    assert_eq!(title(), "msf%3A1");
+    effects.set_display_name(Some("my book.cbz"));
+    assert_eq!(title(), "my book");
 }
 
 /// A directory that only streams one file.

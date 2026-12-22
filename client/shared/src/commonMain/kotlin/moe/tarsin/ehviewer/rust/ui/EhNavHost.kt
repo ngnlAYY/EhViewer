@@ -152,7 +152,7 @@ fun EhNavHost(
         .collect { if (it) session.resumed() else session.paused() }
     }
   }
-  val entries = rememberEntryStates(snapshot.stack, session)
+  val entries = rememberEntryStates(snapshot.stack)
   val fabPadding = animateDpAsState(application.snackbarPadding.dp, label = "SnackbarFabPadding")
   val drawer = application.drawer
   val drawerState = rememberDrawerState(if (drawer.open) DrawerValue.Open else DrawerValue.Closed)
@@ -287,7 +287,7 @@ fun EhNavHost(
               is Phase.Ready ->
                 top?.let { entry ->
                   CompositionLocalProvider(LocalThumbnailLoader provides session.thumbnails) {
-                    entries.SaveableStateProvider(entryStateKey(session, entry)) {
+                    entries.SaveableStateProvider(entryStateKey(entry)) {
                       EntryScreen(entry, session, labels, openDrawer)
                     }
                   }

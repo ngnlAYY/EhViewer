@@ -48,12 +48,6 @@ import uniffi.ehviewer.WebViewSignInSnapshot
  * input is a call into the navigator.
  */
 interface ShellSession {
-  /**
-   * A number of this session that no session of an earlier process shares. The ids of the stack's
-   * entries are unique within it only.
-   */
-  val instance: Long
-
   /** The shell as Rust shows it now; it moves when the listener of the Rust side is told. */
   val snapshot: StateFlow<ShellSnapshot>
 

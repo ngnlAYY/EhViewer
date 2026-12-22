@@ -103,6 +103,7 @@ impl Env for Services {
             loaders: self.loaders.clone(),
             settings: self.settings.clone(),
             effects: Arc::clone(&self.effects),
+            locations: Arc::clone(&self.locations),
             clock: Arc::clone(&self.clock),
             handle: Self::handle(self),
             temp: self.layout.external_temp.clone(),

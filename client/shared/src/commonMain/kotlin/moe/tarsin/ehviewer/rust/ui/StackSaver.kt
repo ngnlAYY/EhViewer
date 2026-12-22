@@ -7,15 +7,17 @@ import uniffi.ehviewer.SavedStack
 
 /**
  * The back stack as values the platform's saved state keeps: a version and, per entry, the name of
- * the destination followed by its arguments, and the text of what the screen kept. Rust decides
- * whether a stack is usable and reads the texts; this only carries them.
+ * the destination followed by its arguments, the text of what the screen kept and the entry's
+ * identity. Rust decides whether a stack is usable and reads the texts; this only carries them.
  */
 object StackSaver {
   /** Encodes [stack] into lists and primitives that the platform's saved state stores. */
   fun encode(stack: SavedStack): ArrayList<Any?> =
     arrayListOf(
       stack.version.toLong(),
-      ArrayList(stack.entries.map { arrayListOf(encode(it.destination), it.state) }),
+      ArrayList(
+        stack.entries.map { arrayListOf(encode(it.destination), it.state, it.id?.toLong()) }
+      ),
     )
 
   /** The stack [saved] holds; null when it is not one this encoder wrote. */
@@ -29,7 +31,11 @@ object StackSaver {
         entries.map { entry ->
           val parts = entry as? List<*> ?: return null
           val destination = decode(parts.getOrNull(0) as? List<*> ?: return null) ?: return null
-          SavedEntry(destination, parts.getOrNull(1) as? String)
+          SavedEntry(
+            destination,
+            parts.getOrNull(1) as? String,
+            (parts.getOrNull(2) as? Long)?.toULong(),
+          )
         },
       )
     } catch (_: IndexOutOfBoundsException) {

@@ -129,6 +129,10 @@ fn a_file_platform_reaches_directories_and_shows_their_path() {
         Some(std::io::ErrorKind::Unsupported)
     );
     assert_eq!(FileLocations.shown(&tree), "content://tree/1");
+    assert_eq!(
+        FileLocations.shown_document("content://document/1"),
+        "content://document/1"
+    );
 }
 
 #[test]

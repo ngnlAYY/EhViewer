@@ -258,6 +258,10 @@ impl Effects for Android {
         gallery::insert(self, image)
     }
 
+    fn display_name(&self, uri: &Uri) -> Option<String> {
+        gallery::display_name(self, uri)
+    }
+
     fn open_for_read(&self, source: &Uri) -> io::Result<File> {
         gallery::open_for_read(self, source)
     }

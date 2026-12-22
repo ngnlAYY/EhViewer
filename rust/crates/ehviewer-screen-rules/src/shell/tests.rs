@@ -3,7 +3,6 @@ use super::intent::{Intent, Shared, Uri};
 use super::snackbar::{Duration, Message, Snackbar, SnackbarResult};
 use super::{Action, CLIPBOARD_READ_DELAY_MS, Config, Effect, Error, Platform, Setup, State};
 use ehviewer_domain::destination::{Destination, DrawerItem, GalleryRef, Links, PageRef, Screen};
-use ehviewer_domain::system_bars::{BarsAction, BarsEffect};
 
 /// Links whose lists are strings: a URL containing `/list` is a list, `g/<gid>/<token>`
 /// a detail and `s/<token>/<gid>-<page>` a page; strict matching needs `https://`.
@@ -395,30 +394,6 @@ fn the_lock_overlay_shows_once_composed_when_the_device_can_authenticate() {
     run(&mut state, Action::Initialized);
     assert!(state.view().lock_overlay);
     assert!(!composed(CONFIG).view().lock_overlay);
-}
-
-#[test]
-fn system_bar_actions_change_the_bars() {
-    let mut state = created(CONFIG);
-    assert_eq!(
-        run(
-            &mut state,
-            Action::SystemBars(BarsAction::SetSystemBarsVisible(false))
-        ),
-        vec![
-            Effect::SystemBars(BarsEffect::HideStatusBar),
-            Effect::SystemBars(BarsEffect::HideNavigationBar)
-        ]
-    );
-    run(
-        &mut state,
-        Action::SystemBars(BarsAction::Observed {
-            status: true,
-            navigation: true,
-        }),
-    );
-    let bars = state.view().system_bars;
-    assert!(bars.status_visible() && bars.navigation_visible());
 }
 
 #[test]

@@ -486,6 +486,7 @@ fn the_saved_stack_restores_the_destinations() {
     let saved = saved_once_failed(&shell, &notices);
     assert_eq!(saved.entries.len(), 3);
     assert!(saved.entries.iter().all(|entry| entry.state.is_some()));
+    assert!(saved.entries.iter().all(|entry| entry.id.is_some()));
 
     let restored = super::shell::restored(saved.clone());
     assert!(restored.entries.iter().all(|entry| entry.saved.is_some()));
@@ -509,10 +510,12 @@ fn the_start_takes_the_stack_the_platform_saved() {
         version: 1,
         entries: vec![
             SavedEntry {
+                id: None,
                 destination: Destination::History,
                 state: None,
             },
             SavedEntry {
+                id: None,
                 destination: Destination::GalleryList {
                     query: ListQuery {
                         mode: 0,
@@ -790,6 +793,7 @@ fn shell_access_and_startup_conversions_cover_root_dialogs_snackbars_and_toasts(
     shell.check_app_link_box(true);
     shell.confirm_dialog();
     shell.cancel_dialog();
+    shell.attached();
     shell.resumed();
     shell.paused();
     shell.lock_focused();

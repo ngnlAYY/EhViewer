@@ -5,7 +5,6 @@ use super::intent::Intent;
 use super::snackbar::{Snackbar, SnackbarResult};
 use super::startup::Dialog;
 use ehviewer_domain::destination::{Destination, DrawerItem, Screen};
-use ehviewer_domain::system_bars::{BarsAction, BarsEffect, SystemBars};
 
 /// What the shell cannot start with.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -164,8 +163,6 @@ pub enum Action {
     ImageHashed(String),
     /// The shared image could not be read; the intents behind it go on.
     ImageHashFailed,
-    /// A screen changes the system bars.
-    SystemBars(BarsAction),
 }
 
 /// An effect the caller runs, in order.
@@ -254,8 +251,6 @@ pub enum Effect<L> {
     QueryMeteredNetwork,
     /// Open the system's internet connectivity panel.
     OpenInternetPanel,
-    /// Change the system bars.
-    SystemBars(BarsEffect),
 }
 
 /// One row of the drawer.
@@ -293,6 +288,4 @@ pub struct View {
     /// The bottom padding floating buttons keep to clear the snackbar host,
     /// in dp.
     pub snackbar_padding_dp: f32,
-    /// The system bars.
-    pub system_bars: SystemBars,
 }

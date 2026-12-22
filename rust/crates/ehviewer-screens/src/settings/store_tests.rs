@@ -12,6 +12,7 @@ fn slider(config: &ScriptedConfiguration, id: Id) -> (i32, i32, i32, i32, i32) {
             steps,
             value,
             shown,
+            ..
         } => (min, max, steps, value, shown),
         other => panic!("{other:?}"),
     }
@@ -48,6 +49,22 @@ fn the_timeout_slider_shows_the_speed_of_its_level() {
     assert_eq!(slider(&config, Id::TimeoutSpeed), (3, 10, 6, 6, 64));
     config.put_number(catalog::TIMEOUT_SPEED, 3);
     assert_eq!(slider(&config, Id::TimeoutSpeed).4, 0);
+}
+
+#[test]
+fn a_slider_that_shows_other_numbers_names_the_number_of_every_position() {
+    let config = ScriptedConfiguration::default();
+    let positions = |id| match row(&config, id).kind {
+        Kind::Slider {
+            shown_positions, ..
+        } => shown_positions,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        positions(Id::TimeoutSpeed),
+        [0, 16, 32, 64, 128, 256, 512, 1024]
+    );
+    assert_eq!(positions(Id::ListThumbSize), [] as [i32; 0]);
 }
 
 #[test]

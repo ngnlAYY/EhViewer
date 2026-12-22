@@ -4,10 +4,21 @@ use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
-use super::{Scope, Slot};
+use super::{Scope, Slot, wakes};
 
 fn scope() -> Scope<u32> {
     Scope::new(Handle::current())
+}
+
+/// The next message that is not superseded, awaited as a host awaits it.
+async fn next(scope: &mut Scope<u32>) -> u32 {
+    let mut wakes = wakes();
+    loop {
+        if let Some(message) = scope.try_next() {
+            return message;
+        }
+        wakes.changed().await.unwrap();
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -15,9 +26,8 @@ async fn a_result_arrives_as_a_message() {
     let mut scope = scope();
     let slot = Slot::default();
     scope.spawn(&slot, async { 7 });
-    assert_eq!(scope.next().await, 7);
+    assert_eq!(next(&mut scope).await, 7);
     assert_eq!(scope.try_next(), None);
-    assert_eq!(scope.running(), 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -33,8 +43,8 @@ async fn a_superseded_request_never_arrives() {
     assert!(!slot.accepts(old));
     assert!(slot.accepts(new));
     open.send(()).unwrap();
-    assert_eq!(scope.next().await, 2);
-    let late = timeout(Duration::from_secs(1), scope.next()).await;
+    assert_eq!(next(&mut scope).await, 2);
+    let late = timeout(Duration::from_secs(1), next(&mut scope)).await;
     assert!(late.is_err());
     assert_eq!(scope.try_next(), None);
 }

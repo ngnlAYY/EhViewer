@@ -1,6 +1,5 @@
 package moe.tarsin.ehviewer.rust.ui
 
-import kotlin.random.Random
 import kotlinx.atomicfu.locks.reentrantLock
 import kotlinx.atomicfu.locks.withLock
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +56,6 @@ import uniffi.ehviewer.WebViewSignInScreen
 class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: SavedStack?) :
   ShellSession {
   private val lock = reentrantLock()
-  override val instance = Random.nextLong()
 
   /** The count of the change notices of each entry a screen was opened for. */
   private val notices = HashMap<ULong, MutableStateFlow<Long>>()
@@ -130,6 +128,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override fun snackbarMeasured(height: Float) = shell.snackbarMeasured(height)
 
   override fun toastShown(id: ULong) = shell.toastShown(id)
+
+  /** A new activity attached: its window gets what the application set on the one before. */
+  fun attached() = shell.attached()
 
   override fun resumed() = shell.resumed()
 

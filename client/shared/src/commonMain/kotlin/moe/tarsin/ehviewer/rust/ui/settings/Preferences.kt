@@ -207,7 +207,7 @@ fun SliderPreference(
   onValueChangeFinished: (Int) -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
-  display: (Int) -> Int = { it },
+  shownPositions: List<Int> = emptyList(),
 ) {
   var moving by remember(value) { mutableStateOf<Float?>(null) }
   val position = moving ?: value.toFloat()
@@ -227,12 +227,19 @@ fun SliderPreference(
             valueRange = min.toFloat()..max.toFloat(),
             steps = steps,
             onValueChangeFinished = {
-              moving?.let { onValueChangeFinished(it.roundToInt()) }
+              moving?.let {
+                val released = it.roundToInt()
+                onValueChangeFinished(released)
+                // The stored value stays, so no new one ends the move.
+                if (released == value) moving = null
+              }
             },
           )
           Box(modifier = Modifier.padding(start = PreferencePadding)) {
             RollingNumber(
-              number = if (moving == null) shown else display(position.roundToInt()),
+              number =
+                if (moving == null) shown
+                else shownAt(position, min, max, steps, shownPositions),
               color = MaterialTheme.colorScheme.onSurface,
               style = MaterialTheme.typography.bodyLarge,
               length = VALUE_DIGITS,
@@ -242,6 +249,21 @@ fun SliderPreference(
       }
     },
   )
+}
+
+/**
+ * The number a slider shows while its thumb is at [position]: that of the step the thumb is on in
+ * [shownPositions], or the value itself when the slider names none.
+ */
+private fun shownAt(
+  position: Float,
+  min: Int,
+  max: Int,
+  steps: Int,
+  shownPositions: List<Int>,
+): Int {
+  val step = ((position - min) * (steps + 1) / (max - min)).roundToInt()
+  return shownPositions.getOrNull(step) ?: position.roundToInt()
 }
 
 /**

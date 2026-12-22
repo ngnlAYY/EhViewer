@@ -90,6 +90,8 @@ class MainActivity : AppCompatActivity(), RootPlatform {
       ShellHolder.receiveIntents()
     }
     enableEdgeToEdge()
+    // After the window's own setup, which the session's state goes on top of.
+    ShellHolder.attached()
     setContent {
       EhApp(
         start = { restored -> ShellHolder.obtain(deviceLocales(), platformFacts(), restored) },

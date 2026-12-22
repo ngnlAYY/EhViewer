@@ -6,12 +6,14 @@ use std::sync::{Arc, Mutex};
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::Clock;
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::reader_navigation::reads_progress;
 use ehviewer_download::Manager;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Uri;
 use ehviewer_effects::sdk::Sdk;
 use ehviewer_locks::Locked as _;
+use ehviewer_net::gallery::request::{Navigation, navigation_url};
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::archive::{ArchiveFile, Opening, PasswordPrompt};
@@ -21,7 +23,7 @@ use ehviewer_screens::reader::{Choice, Flag, ReaderSettings, Setting};
 use ehviewer_spider::Gallery;
 use tokio::runtime::Handle;
 
-use crate::services::{Loaders, VisitLog};
+use crate::services::{Loaders, Locations, VisitLog};
 
 use super::blocking::offload;
 use super::failure::failure;
@@ -41,6 +43,7 @@ pub(super) struct Viewers {
     pub loaders: Loaders,
     pub settings: SharedPreferences,
     pub effects: Arc<dyn Effects>,
+    pub locations: Arc<dyn Locations>,
     pub clock: Arc<dyn Clock>,
     pub handle: Handle,
     pub temp: Option<PathBuf>,
@@ -93,29 +96,65 @@ impl Locked for Unlock {
     }
 }
 
+/// The gallery the reader is asked for: as the application holds it, as the
+/// database keeps it, or else as the site shows it, which records the visit
+/// that keeps it. A reader restored in a new process has nothing in memory.
+async fn known_gallery(
+    data: &Arc<Data>,
+    downloads: &Manager,
+    visits: &VisitLog,
+    gallery_id: i64,
+    token: String,
+) -> Result<GalleryItemSummary, Failure> {
+    let held = data
+        .cached_detail(gallery_id)
+        .map(|page| page.detail.gallery_info.clone())
+        .or_else(|| data.listed(gallery_id))
+        .or_else(|| {
+            downloads
+                .library()
+                .item(gallery_id)
+                .map(|item| item.summary())
+        });
+    if let Some(gallery) = held {
+        return Ok(gallery);
+    }
+    let database = Arc::clone(data);
+    let stored = offload(move || database.stored_summary(gallery_id).map_err(failure)).await?;
+    if let Some(gallery) = stored {
+        return Ok(gallery);
+    }
+    let url = navigation_url(
+        data.settings().gallery_site_or_default(),
+        &Navigation::Detail {
+            gid: gallery_id,
+            token,
+            index: 0,
+            all_comments: false,
+        },
+    );
+    let page = data.gallery_detail(&url).await.map_err(failure)?.page;
+    let gallery = page.detail.gallery_info.clone();
+    data.cache_detail(page);
+    visits.record(gallery.clone());
+    Ok(gallery)
+}
+
 impl Readers for Viewers {
     fn open_gallery(
         &self,
         gallery_id: i64,
-        _token: String,
+        token: String,
         page: i32,
     ) -> Work<Result<Opened, Failure>> {
+        let visits = self.visits.clone();
         let data = Arc::clone(&self.data);
         let loaders = self.loaders.clone();
         let downloads = Arc::clone(&self.downloads);
+        let settings = self.settings.clone();
         let temp = self.temp.clone();
         Box::pin(async move {
-            let gallery = data
-                .cached_detail(gallery_id)
-                .map(|page| page.detail.gallery_info.clone())
-                .or_else(|| data.listed(gallery_id))
-                .or_else(|| {
-                    downloads
-                        .library()
-                        .item(gallery_id)
-                        .map(|item| item.summary())
-                })
-                .ok_or_else(|| Failure::new("the gallery is not known"))?;
+            let gallery = known_gallery(&data, &downloads, &visits, gallery_id, token).await?;
             let (start, downloaded) = {
                 let data = Arc::clone(&data);
                 let downloads = Arc::clone(&downloads);
@@ -137,7 +176,13 @@ impl Readers for Viewers {
                             .map_err(failure)?;
                     let loader = if let Some((file, name)) = held {
                         match loaders
-                            .downloaded(file, name, &gallery, start)
+                            .downloaded(
+                                file,
+                                name,
+                                &gallery,
+                                start,
+                                &downloaded::saved_passwords(&settings),
+                            )
                             .map_err(failure)?
                         {
                             Opening::Ready(opened) => Some(opened.loader),
@@ -184,7 +229,13 @@ impl Readers for Viewers {
                     File::open(&source)
                 }
                 .map_err(failure)?;
-                let name = source.rsplit('/').next().unwrap_or(&source).to_owned();
+                // A content address names its file by an opaque or encoded id.
+                let provided = source
+                    .starts_with("content://")
+                    .then(|| effects.display_name(&Uri::new(source.as_str())))
+                    .flatten();
+                let name = provided
+                    .unwrap_or_else(|| source.rsplit('/').next().unwrap_or(&source).to_owned());
                 let archive = ArchiveFile {
                     file,
                     name,
@@ -255,6 +306,10 @@ impl Readers for Viewers {
                 .flatten()
                 .map(|address| Uri::new(address.as_str()))
         })
+    }
+
+    fn shown_document(&self, document: &Uri) -> String {
+        self.locations.shown_document(document.as_str())
     }
 
     fn now(&self) -> i64 {

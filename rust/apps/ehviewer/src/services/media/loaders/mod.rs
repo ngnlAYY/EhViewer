@@ -156,8 +156,8 @@ impl Loaders {
 
     /// The loader of the archive `file` a download of `gallery` holds,
     /// starting on `start_page`; the pages keep the archive's order and the
-    /// reading progress is the gallery's. Must be called inside a Tokio
-    /// runtime.
+    /// reading progress is the gallery's. A locked archive is tried with
+    /// `saved_passwords`. Must be called inside a Tokio runtime.
     ///
     /// # Errors
     /// [`ArchiveError`] for an unreadable or unsupported archive.
@@ -167,6 +167,7 @@ impl Loaders {
         name: String,
         gallery: &GalleryItemSummary,
         start_page: usize,
+        saved_passwords: &[String],
     ) -> Result<Opening, ArchiveError> {
         let startup = self.startup();
         let mut config = self.configured(&startup);
@@ -184,7 +185,7 @@ impl Loaders {
                 .to_owned(),
             }),
         };
-        ArchivePageLoader::open(archive, &[], config)
+        ArchivePageLoader::open(archive, saved_passwords, config)
     }
 }
 

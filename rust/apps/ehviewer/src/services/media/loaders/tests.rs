@@ -260,6 +260,7 @@ async fn a_downloaded_archive_opens_as_its_gallery() {
             "7.cbz".to_owned(),
             &gallery().summary,
             2,
+            &[],
         )
         .unwrap();
     let Opening::Ready(opened) = opening else {

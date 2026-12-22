@@ -66,8 +66,6 @@ pub enum LoginAction {
     EnterGuest,
     /// Click on the password visibility button; absent and ignored while password error is shown.
     TogglePasswordVisibility,
-    /// Caller changed either field. Existing errors intentionally remain sticky.
-    FieldsEdited,
     /// Registration button, still available during a job.
     OpenRegistration,
     /// `WebView` sign-in button, still available during a job.
@@ -334,7 +332,6 @@ impl LoginState {
                 }
                 Vec::new()
             }
-            LoginAction::FieldsEdited => Vec::new(),
             LoginAction::OpenRegistration => vec![LoginEffect::OpenRegistration],
             LoginAction::OpenWebView => vec![LoginEffect::NavigateWebViewSignIn],
             LoginAction::SignInCompleted { job, outcome } => self.finish_sign_in(job, outcome),

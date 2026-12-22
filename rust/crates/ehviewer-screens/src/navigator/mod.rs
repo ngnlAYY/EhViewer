@@ -7,8 +7,13 @@
 //! model, and with it the work in flight, when the entry leaves the stack.
 //!
 //! **Start.** A fresh launch starts at the shell's start destination. A
-//! restored launch rebuilds the saved entries; a [`SavedStack`] of another
+//! restored launch rebuilds the saved entries with their identities, so what
+//! the renderer saved under them is theirs again; a [`SavedStack`] of another
 //! version or without entries is not restored.
+//!
+//! **Activities.** The navigator outlives an activity. A new one has a window
+//! with nothing set on it, so [`attached`](Navigator::attached) sets the
+//! window's state again.
 //!
 //! **Links.** [`open_url`](Navigator::open_url) opens a URL as the shell's
 //! rules do: a gallery list, then a gallery detail, then a reader page.
@@ -120,6 +125,7 @@ impl Navigator {
         let entries = restored.map_or_else(
             || {
                 vec![SavedEntry {
+                    id: None,
                     destination: shell.start_destination(),
                     saved: None,
                 }]
@@ -150,9 +156,7 @@ impl Navigator {
             lock,
             epoch: tokio::time::Instant::now(),
         };
-        for SavedEntry { destination, saved } in entries {
-            navigator.push(destination, saved.as_ref());
-        }
+        navigator.restore(entries);
         Ok((navigator, setup))
     }
 
@@ -222,6 +226,7 @@ impl Navigator {
             self.stack
                 .iter()
                 .map(|entry| SavedEntry {
+                    id: Some(entry.id),
                     destination: entry.destination.clone(),
                     saved: Some(entry.model.saved()),
                 })
@@ -387,9 +392,18 @@ impl Navigator {
         self.stack.last().map(|entry| entry.destination.screen())
     }
 
-    fn push(&mut self, destination: Target, saved: Option<&Saved>) {
+    fn new_id(&mut self) -> EntryId {
         let id = EntryId::new(self.next_id);
         self.next_id += 1;
+        id
+    }
+
+    fn push(&mut self, destination: Target, saved: Option<&Saved>) {
+        let id = self.new_id();
+        self.insert(id, destination, saved);
+    }
+
+    fn insert(&mut self, id: EntryId, destination: Target, saved: Option<&Saved>) {
         let changes = self.changes.child();
         let context = Context {
             id,
